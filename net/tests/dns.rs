@@ -4,6 +4,8 @@
 #![cfg(feature = "socket-dns")]
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+mod support;
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -142,7 +144,7 @@ impl Host {
             tx: outbound.clone(),
         };
         let mut cfg = Config::new(HardwareAddress::Ip);
-        cfg.random_seed = seed;
+        support::seed_sources(&mut cfg, seed);
         let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
         iface.update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::Ipv4(addr), 24)).unwrap();
@@ -164,7 +166,7 @@ impl Host {
             tx: outbound.clone(),
         };
         let mut cfg = Config::new(HardwareAddress::Ip);
-        cfg.random_seed = seed;
+        support::seed_sources(&mut cfg, seed);
         let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
         iface.update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::Ipv6(addr), 64)).unwrap();
@@ -1123,7 +1125,7 @@ fn concurrent_queries_use_distinct_ports_on_borrowed_slots() {
         tx: outbound.clone(),
     };
     let mut cfg = Config::new(HardwareAddress::Ip);
-    cfg.random_seed = 0x5555_aaaa;
+    support::seed_sources(&mut cfg, 0x5555_aaaa);
     let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_V4), 24)).unwrap();
@@ -1876,4 +1878,171 @@ fn bindings_are_reused_after_completion_and_cancellation() {
         }
         t += 10;
     }
+}
+
+/// Datagrams that arrive in the same poll as a lookup's reply never cost
+/// it the reply: junk from the server's address with the wrong ID, and
+/// datagrams from anywhere else, all queued ahead of the reply on the
+/// lookup's port.
+#[test]
+fn junk_in_the_same_poll_does_not_lose_the_reply() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x5151_0001);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let qh = start(&mut host, h, "flood.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (_, _, src_port, _, payload) = parse_v4_udp(&sent[0]);
+    let txid = txid_of(payload);
+    let qname = payload[12..payload.len() - 4 - 11].to_vec();
+    for k in 0..8u16 {
+        let junk = build_dns_reply(
+            txid.wrapping_add(1 + k),
+            0x8180,
+            &qname,
+            1,
+            &[(&[0xc0, 0x0c], 1, 60, &[6, 6, 6, 6])],
+        );
+        host.inbound
+            .borrow_mut()
+            .push_back(ipv4_udp(SERVER1_V4, CLIENT_V4, 53, src_port, &junk));
+        host.inbound
+            .borrow_mut()
+            .push_back(ipv4_udp(SPOOF_V4, CLIENT_V4, 53, src_port, &junk));
+    }
+    let good = build_dns_reply(
+        txid,
+        0x8180,
+        &qname,
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[1, 2, 3, 4])],
+    );
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, src_port, &good);
+    let addrs = host.dns_mut(h).get_query_result(qh).unwrap();
+    assert_eq!(addrs.as_slice(), &[IpAddress::v4(1, 2, 3, 4)]);
+}
+
+/// A device that always has another frame: a flood.
+struct FloodWire {
+    wire: LoopWire,
+    frame: Vec<u8>,
+    taken: usize,
+}
+
+impl Device for FloodWire {
+    type RxToken<'a> = Rx;
+    type TxToken<'a> = Tx;
+
+    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
+        self.taken += 1;
+        if self.taken > 100_000 {
+            return None;
+        }
+        Some((Rx(self.frame.clone()), Tx(self.wire.tx.clone())))
+    }
+
+    fn transmit(&mut self, timestamp: Instant) -> Option<Tx> {
+        self.wire.transmit(timestamp)
+    }
+
+    fn capabilities(&self) -> DeviceCapabilities {
+        self.wire.capabilities()
+    }
+}
+
+/// One poll takes at most the receive budget of frames from a device that
+/// never runs dry, then sends what is owed, and asks to be polled again at
+/// once.
+#[test]
+fn a_flood_does_not_stop_the_poll_sending() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x5151_0002);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let _ = start(&mut host, h, "flood.example", DnsQueryType::A);
+    let mut flood = FloodWire {
+        wire: LoopWire {
+            rx: host.inbound.clone(),
+            tx: host.outbound.clone(),
+        },
+        frame: ipv4_udp(SPOOF_V4, CLIENT_V4, 9, 9, &[0; 64]),
+        taken: 0,
+    };
+    let _ = host
+        .iface
+        .poll(Instant::from_millis(0), &mut flood, &mut host.set);
+    assert_eq!(flood.taken, fictionet_net::iface::RECEIVE_BUDGET);
+    let sent = host.take_sent();
+    // The query goes out among the ICMP errors the frames to port 9 draw.
+    assert!(sent.iter().any(|p| p[9] == 17 && parse_v4_udp(p).3 == 53));
+    assert_eq!(
+        host.iface.poll_at(Instant::from_millis(0), &host.set),
+        Some(Instant::from_millis(0))
+    );
+}
+
+#[test]
+fn configured_dns_timer_controls_the_first_retry() {
+    use fictionet_net::socket::dns::DnsTimers;
+
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    assert!(host.set.set_dns_timers(DnsTimers {
+        no_history_ms: 6000,
+        ..DnsTimers::DEFAULT
+    }));
+    assert!(!host.set.set_dns_timers(DnsTimers {
+        retry_limit: 0,
+        ..DnsTimers::DEFAULT
+    }));
+    let active = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(host.iface.context(), "timed.example", DnsQueryType::A)
+        .unwrap();
+    host.poll_at_ms(0);
+    assert_eq!(host.take_sent().len(), 1);
+    host.poll_at_ms(7500);
+    assert!(host.take_sent().is_empty());
+    host.poll_at_ms(8999);
+    assert!(host.take_sent().is_empty());
+    host.poll_at_ms(9000);
+    assert_eq!(host.take_sent().len(), 1);
+}
+
+#[test]
+fn changing_dns_timers_restarts_pending_queries() {
+    use fictionet_net::socket::dns::DnsTimers;
+
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let active = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(host.iface.context(), "retimed.example", DnsQueryType::A)
+        .unwrap();
+    host.poll_at_ms(0);
+    assert_eq!(host.take_sent().len(), 1);
+
+    let timers = DnsTimers {
+        no_history_ms: 6000,
+        ..DnsTimers::DEFAULT
+    };
+    assert!(host.set.set_dns_timers(timers));
+    host.poll_at_ms(100);
+    assert_eq!(host.take_sent().len(), 1);
+
+    assert!(host.set.set_dns_timers(timers));
+    host.poll_at_ms(9099);
+    assert!(host.take_sent().is_empty());
+    host.poll_at_ms(9100);
+    assert_eq!(host.take_sent().len(), 1);
 }

@@ -165,6 +165,7 @@ pub const fn envelope(p: &[u8]) -> Option<Envelope> {
 /// first-hop routers verified against the Default Router List and Neighbor
 /// Cache, and no configured MTU.
 pub struct View<'a> {
+    max_mtu: u32,
     /// The interface's addresses held.
     pub own: &'a [Own],
     /// The Destination Cache.
@@ -192,7 +193,7 @@ impl ndp::ReceiverView for View<'_> {
         first_hop_router_in(self.dests, self.cache, self.routers, destination)
     }
     fn configured_mtu(&self) -> Option<u32> {
-        None
+        Some(self.max_mtu)
     }
 }
 
@@ -252,11 +253,7 @@ const fn gather(got: &mut Gathered, event: ndp::Event) {
                     got.tlla = Some(link);
                 }
             }
-            ndp::NdOption::Mtu(mtu)
-                if (mtu >= crate::nd::MIN_LINK_MTU) & (mtu <= crate::nd::MAX_ETHERNET_MTU) =>
-            {
-                got.mtu = mtu;
-            }
+            ndp::NdOption::Mtu(mtu) => got.mtu = mtu,
             _ => {}
         },
         ndp::Event::End => {}
@@ -265,8 +262,8 @@ const fn gather(got: &mut Gathered, event: ndp::Event) {
 
 /// Decodes the ND message that `envelope` locates in `p`.
 ///
-/// Checks the message against `own`, Destination Cache `dests`, Neighbor Cache
-/// `cache`, and Default Router List `routers`; returns `None` on discard.
+/// Checks the message against the interface state and ignores MTU options
+/// outside the supported range. Returns `None` on discard.
 #[must_use]
 pub fn read(
     p: &[u8],
@@ -275,6 +272,26 @@ pub fn read(
     dests: &[Dest6],
     cache: &[Neighbour6],
     routers: &[Router6],
+) -> Option<Read> {
+    read_with_mtu(
+        p,
+        envelope,
+        own,
+        dests,
+        cache,
+        routers,
+        crate::nd::MAX_ETHERNET_MTU,
+    )
+}
+
+pub(crate) fn read_with_mtu(
+    p: &[u8],
+    envelope: &Envelope,
+    own: &[Own],
+    dests: &[Dest6],
+    cache: &[Neighbour6],
+    routers: &[Router6],
+    max_mtu: u32,
 ) -> Option<Read> {
     let codec = ndp::Envelope {
         source: envelope.source,
@@ -287,6 +304,7 @@ pub fn read(
     let Ok(mut parser) = ndp::Message::receiving(
         codec,
         View {
+            max_mtu,
             own,
             dests,
             cache,

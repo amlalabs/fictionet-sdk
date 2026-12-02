@@ -9,7 +9,7 @@ use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
 use fictionet_proto_ip::ip::{Direction, protocol};
 use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
-use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
+use crate::reasm::{Key, Phase, Placed, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast4, lookup4};
 use crate::{Above, Acquiring, Cidr4, Host, Ip, Memory, Refused, UDP, mask4};
 
@@ -121,8 +121,9 @@ impl<M: Memory> Host<M> {
     /// never a loopback address, which "MUST NOT appear outside a host"
     /// (section 3.2.1.3 (g)). A valid source: not the limited broadcast, a
     /// directed broadcast of one of the host's prefixes, a multicast group,
-    /// a loopback address or class E; {0, 0} stays valid, the source of a
-    /// host learning its address.
+    /// a loopback address or class E, or, but on a loopback link, one of
+    /// the host's own addresses; {0, 0} stays valid, the source of a host
+    /// learning its address.
     #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub fn addressed4(&self, source: u32, destination: u32, link: LinkCast) -> Cast4 {
@@ -143,6 +144,11 @@ impl<M: Memory> Host<M> {
             if let Some(b) = broadcast_of(cidr)
                 && b == source
             {
+                return Cast4::Not;
+            }
+            // One of this host's own addresses arrives only on a loopback
+            // (Linux fib_validate_source: a martian source elsewhere).
+            if (cidr.address == source) & !self.config.loopback {
                 return Cast4::Not;
             }
             cast = classify4(cast, cidr, destination);
@@ -609,7 +615,7 @@ fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8
         return;
     }
     let total = u16::from_be_bytes([invoking[2], invoking[3]]);
-    if total <= 68 || usize::from(total) <= original.header_len {
+    if total <= ipv4::MIN_FORWARD_MTU || usize::from(total) <= original.header_len {
         return;
     }
     let announced = u16::from_be_bytes([message[6], message[7]]);
@@ -630,9 +636,9 @@ fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8
             }
             index += 1;
         }
-        host.lower_pmtu4(destination, 68);
+        host.lower_pmtu4(destination, ipv4::MIN_FORWARD_MTU);
     } else if announced < total {
-        host.lower_pmtu4(destination, announced.max(68));
+        host.lower_pmtu4(destination, announced);
     }
 }
 
@@ -878,18 +884,13 @@ fn fragment<'a, M: Memory>(
         return Arrival::Done;
     };
     let more = h.more_fragments;
-    let start = (h.fragment_offset as usize) * 8;
+    let start = (h.fragment_offset as usize) * ipv4::FRAGMENT_OFFSET_UNIT;
     let data = &p[h.header_len..h.total_len];
     // RFC 791 section 3.2: every fragment but the last carries a
     // multiple of eight octets; one that does not is refused.
     if more & !data.len().is_multiple_of(8) {
         return Arrival::Done;
     }
-    if (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len()) {
-        return Arrival::Done;
-    }
-    let eff = if now > ip.host.now { now } else { ip.host.now };
-    let end = start + data.len();
     let key = Key {
         version: Version::V4,
         source: u128::from(h.source),
@@ -897,6 +898,15 @@ fn fragment<'a, M: Memory>(
         protocol: h.protocol,
         id: u32::from(h.identification),
     };
+    if (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len()) {
+        let at = ip.reasm.find(&key);
+        if at != ip.reasm.count {
+            ip.reasm.free(at);
+        }
+        return Arrival::Done;
+    }
+    let eff = if now > ip.host.now { now } else { ip.host.now };
+    let end = start + data.len();
     ip.expire_key(&key, eff);
     let at = slot_for(
         &mut ip.reasm,
@@ -911,15 +921,28 @@ fn fragment<'a, M: Memory>(
     let now = eff;
     // RFC 791 section 3.2: one total length; RFC 3168 section 5.3: no CE
     // with Not-ECT. A set that breaks either is not reassembled.
-    if !ip.reasm.ends(at, end, more) {
+    if !ip.reasm.ends(at, end, more) || !ip.reasm.mark_ecn(at, h.tos & 3) {
         ip.reasm.free(at);
         return Arrival::Done;
     }
-    if !ip.reasm.mark_ecn(at, h.tos & 3) {
-        ip.reasm.free(at);
-        return Arrival::Done;
+    // A fragment repeating held data is ignored; one overlapping it
+    // drops the datagram, as Linux since 4.19 (ip_frag_queue,
+    // IPFRAG_OVERLAP; RFC 5722's rule for IPv6). No page free for it: it is
+    // dropped (a slot it opened goes with it).
+    let repeated = (end > start) && ip.reasm.covered(at, start, end);
+    if !repeated {
+        match ip.reasm.place(at, start, data) {
+            Placed::In => {}
+            Placed::Overlap => {
+                ip.reasm.free(at);
+                return Arrival::Done;
+            }
+            Placed::Full => {
+                ip.reasm.drop_if_empty(at);
+                return Arrival::Done;
+            }
+        }
     }
-    let _ = ip.reasm.place(at, start, data, Overlaps::Allowed);
     if (start == 0) && (ip.reasm.slots.as_ref()[at].head == 0) {
         ip.reasm.keep_headers(at, &p[..h.header_len]);
         let slot = &mut ip.reasm.slots.as_mut()[at];
@@ -953,12 +976,9 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
 /// More Fragments and the offset cleared and "TL <- TDL+(IHL*4)"; RFC 3168
 /// section 5.3's ECN), then handled as a datagram that came whole.
 fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
+    ip.reasm.assemble(at);
     let slot = ip.reasm.slot(at);
     let unit = ip.reasm.unit_mut(at);
-    if unit.len() > ip.host.config.mtu {
-        ip.reasm.free(at);
-        return Arrival::Done;
-    }
     let ecn = ecn_of(slot.ecn, unit[1]);
     if !ipv4::rejoin(unit, slot.head, ecn) {
         ip.reasm.free(at);
@@ -1149,7 +1169,7 @@ fn report<M: Memory>(
     if (h.protocol == ICMP) && is_icmp_error(&d[h.header_len..]) {
         return;
     }
-    if !host.limit4.take(now) {
+    if !host.limit4.take_with_rate(now, host.config.icmp_error_rate) {
         return;
     }
     let quoted = if d.len() < h.header_len + 8 {

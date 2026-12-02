@@ -18,7 +18,10 @@ mod arrive;
 mod assemble;
 mod congestion;
 mod conn;
+mod cookie;
+mod flight;
 mod icmp;
+mod listener;
 mod memory;
 mod output;
 mod ring;
@@ -43,12 +46,16 @@ pub use congestion::{
 pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
     Conn, Crossing, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
-    IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened,
-    PartialAck, R1_RETRANSMISSIONS, RecoveryExit, RecvCold, ReopenState, Report, ReportSwitch,
-    Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State, Timers,
+    INVALID_RATELIMIT_MS, IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS,
+    MIN_SEND_MSS, MSL_MS, Nagle, Opened, PartialAck, R1_RETRANSMISSIONS, RecoveryExit, RecvCold, ReopenState,
+    Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps,
+    State, TCP_FIN_TIMEOUT_MS, TCP_KEEPALIVE_INTVL_MS, TCP_KEEPALIVE_PROBES, Timers,
 };
+pub use cookie::{Cookie, TsOptions};
+pub use flight::{flight_runs_for, flight_runs_for_ipv4_floor};
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
-pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
+pub use listener::{LISTENERS, Listener, NO_LISTENER};
+pub use memory::{Arenas, Config, EARLY_RUNS, Layout, MAX_HALF, Memory, layout, runs_for};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
 pub use seq::{CYCLE, FAR, lift_seq, lt32, reached, sub0, wire};
@@ -193,7 +200,48 @@ pub struct Name {
     pub generation: u64,
 }
 
-/// A reset the host owes for a segment no connection took.
+/// The options and window of a SYN,ACK the host owes with no row: a SYN
+/// cookie's (RFC 4987 section 3.6). A reset carries none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SynOptions {
+    /// The MSS option; 0 for none.
+    pub mss: u16,
+    /// The Window Scale option's shift.
+    pub shift: Option<u8>,
+    /// Whether it carries SACK-Permitted.
+    pub sack: segment::Permitted,
+    /// The window field.
+    pub window: u16,
+}
+
+impl SynOptions {
+    /// None: a reset.
+    pub const NONE: Self = Self {
+        mss: 0,
+        shift: None,
+        sack: segment::Permitted::No,
+        window: 0,
+    };
+}
+
+/// Whether the host answers a SYN its listener has no room for with a SYN
+/// cookie (Linux `tcp_syncookies` 1: only when the queue overflows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cookies {
+    /// No cookie key was given: such a SYN is dropped.
+    Off,
+    /// Cookies under `key`, the last sent at `sent_at` (`FAR` for none).
+    On {
+        /// The cookie key, from its own entropy source.
+        key: [u8; 32],
+        /// When the last cookie went: a cookie ACK is checked only within
+        /// two minutes of it (Linux `tcp_synq_no_recent_overflow`).
+        sent_at: u64,
+    },
+}
+
+/// A reset the host owes for a segment no connection took, or a SYN
+/// cookie's SYN,ACK (`syn` not [`SynOptions::NONE`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Owed {
     /// The ends, as a segment this host sends reads them.
@@ -214,6 +262,8 @@ pub struct Owed {
     pub ts_val: u32,
     /// `TSecr` carried when `ts_present` is true.
     pub ts_ecr: u32,
+    /// A SYN,ACK's options and window.
+    pub syn: SynOptions,
 }
 
 impl PartialEq for Owed {
@@ -227,6 +277,7 @@ impl PartialEq for Owed {
             & (self.ts_present == other.ts_present)
             & (self.ts_val == other.ts_val)
             & (self.ts_ecr == other.ts_ecr)
+            & (self.syn == other.syn)
     }
 }
 
@@ -249,7 +300,8 @@ pub enum Arrived {
     Ignored,
     /// Taken by the row at this index.
     Row(usize),
-    /// For no row: answered by the CLOSED rules.
+    /// For no row: answered by the CLOSED rules, or, a SYN for a listener
+    /// with no room, with a SYN cookie.
     Closed,
 }
 
@@ -284,6 +336,11 @@ pub struct Tcp<M: Memory> {
     /// The secret key of the ISN's keyed function `F()` (RFC 6528 section
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
     pub key: [u8; 32],
+    /// Whether a SYN the listener has no room for gets a SYN cookie.
+    pub cookies: Cookies,
+    /// The listeners: each port and bound a passive OPEN listens on, kept
+    /// while a row it opened is open.
+    pub listeners: M::Listeners,
     /// The row a pull looks at first.
     pub turn: usize,
     /// What `prepare` chose.
@@ -306,12 +363,47 @@ pub struct Tcp<M: Memory> {
     /// matching `Rfc.clock l now = max (latest l) now`.
     pub clock: u64,
     /// The link MTU of each family, IPv4 then IPv6, as the host last set
-    /// it, or zero where it set none: a segment IP refuses as too large
-    /// recomputes its row's send MSS from it (`refused_chosen`).
+    /// it, or zero where it set none. It sets the MSS offered in a SYN and
+    /// provides a fallback when a segment is refused without a path MTU.
     pub link_mtu: (u32, u32),
+    /// The flow index: for each chain, the first row of the rows whose
+    /// connection's ports fall in it (`flow_of`), linked by place through
+    /// `Conn::flow_next`; `FLOW_END` for none.
+    pub flows: [u32; FLOWS],
     /// What the clause checker's recorder keeps of the host's calls.
     #[cfg(feature = "trace")]
     pub trace: trace::HostTrace,
+}
+
+/// How many chains the flow index has (a power of two).
+pub const FLOWS: usize = 256;
+
+/// No row: the end of a flow chain, and the chain of a row in none.
+pub const FLOW_END: u32 = u32::MAX;
+
+/// The flow chain of a connection with local port `local` and remote port
+/// `remote`.
+///
+/// A multiplicative hash of the two ports, its top eight bits. The
+/// addresses are left out; the rows a chain holds are told apart by their
+/// whole ends.
+#[inline]
+#[must_use]
+pub const fn flow_of(local: u16, remote: u16) -> usize {
+    (((local as u32) << 16 | remote as u32).wrapping_mul(0x9E37_79B1) >> 24) as usize
+}
+
+/// The flow chain `row` belongs in: by its ends while synchronizing or
+/// synchronized; none (`FLOW_END`) in CLOSED or LISTEN.
+#[must_use]
+pub const fn flow_chain<B, E>(row: &Conn<B, E>) -> u32 {
+    match row.incarnation.state {
+        State::Closed | State::Listen => FLOW_END,
+        _ => flow_of(
+            row.incarnation.ends.local_port,
+            row.incarnation.ends.remote_port,
+        ) as u32,
+    }
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -501,6 +593,42 @@ pub const fn send_of_with(network: &Network, len: usize, tos: u8, hop_limit: Opt
 
 /// A reset owed for nothing: the value of an empty place of the owed
 /// arena.
+/// The segment `owed` is: a reset, or a SYN cookie's SYN,ACK with its
+/// options.
+const fn owed_outgoing(owed: &Owed) -> Outgoing {
+    let mut options = Summary::absent();
+    if owed.ts_present {
+        options.timestamps = Some(segment::Timestamps {
+            value: owed.ts_val,
+            echo: owed.ts_ecr,
+        });
+    }
+    if owed.syn.mss != 0 {
+        options.mss = Some(owed.syn.mss);
+    }
+    options.window_scale = owed.syn.shift;
+    options.sack_permitted = owed.syn.sack;
+    Outgoing {
+        source_port: owed.ends.local_port,
+        destination_port: owed.ends.remote_port,
+        sequence: owed.seq,
+        acknowledgment: owed.ack,
+        flags: owed.flags,
+        window: owed.syn.window,
+        urgent: 0,
+        options,
+    }
+}
+
+/// The length of the segment `owed` is.
+const fn owed_len(owed: &Owed) -> usize {
+    match segment::header_len(&owed.ends.network, &owed_outgoing(owed), 0, 0) {
+        Some(len) => len,
+        None => segment::FIXED_LEN,
+    }
+}
+
+/// The host's empty owed place.
 pub const NO_RESET: Owed = Owed {
     ends: Ends {
         network: Network::V4 {
@@ -518,6 +646,7 @@ pub const NO_RESET: Owed = Owed {
     ts_present: false,
     ts_val: 0,
     ts_ecr: 0,
+    syn: SynOptions::NONE,
 };
 
 /// TCP's protocol number.
@@ -541,7 +670,19 @@ impl<M: Memory> Tcp<M> {
     /// take no segment).
     #[must_use]
     #[cfg_attr(feature = "trace", traced(host::new))]
-    pub fn new(config: &Config, mut arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
+    pub fn new(config: &Config, arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
+        Self::with_listeners(config, arenas, key, M::Listeners::default())
+    }
+
+    /// Creates a host using an explicit listener arena. Each place holds
+    /// one distinct passive bind. The arena is cleared during construction.
+    #[must_use]
+    pub fn with_listeners(
+        config: &Config,
+        mut arenas: Arenas<M>,
+        key: [u8; 32],
+        mut listeners: M::Listeners,
+    ) -> Option<Self> {
         if (config.receive_bytes > MAX_HALF) | (config.send_bytes > MAX_HALF) {
             return None;
         }
@@ -557,12 +698,15 @@ impl<M: Memory> Tcp<M> {
             return None;
         }
         memory::reset_rows(&mut arenas.rows);
+        listeners.as_mut().fill(NO_LISTENER);
         Some(Self {
             rows: arenas.rows,
             owed: arenas.owed,
             owed_start: 0,
             owed_len: 0,
             key,
+            cookies: Cookies::Off,
+            listeners,
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
@@ -572,6 +716,7 @@ impl<M: Memory> Tcp<M> {
             deferred_at: FAR,
             clock: 0,
             link_mtu: (0, 0),
+            flows: [FLOW_END; FLOWS],
             #[cfg(feature = "trace")]
             trace: trace::HostTrace::new(),
         })
@@ -625,25 +770,80 @@ impl<M: Memory> Tcp<M> {
 
     /// Like [`find`](Self::find), comparing against the incoming `network`
     /// (peer as source) and ports in place without copying `Network` into
-    /// `Ends` on the hot path.
+    /// `Ends` on the hot path. The connection is looked for in the flow
+    /// chain of the segment's ports first; when none there holds it, every
+    /// row is looked at, which also finds the listener (`find_after`).
     #[allow(
         clippy::inline_always,
         reason = "inlining into Tcp::take avoids materializing 56-byte Ends on established segments"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn find_for(
-        &self,
+        &mut self,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
+        let first = self.flows[flow_of(destination_port, source_port)] as usize;
+        if let Some(row) = self.rows.row(first)
+            && matches!(
+                matches_peer(row, network, source_port, destination_port),
+                Match::Connection
+            )
+        {
+            return Some(first);
+        }
+        self.find_after(first, network, source_port, destination_port)
+    }
+
+    /// [`find_for`](Self::find_for) past the first row of the segment's
+    /// flow chain, `first`: the rest of the chain, then every row.
+    #[cold]
+    #[inline(never)]
+    fn find_after(
+        &mut self,
+        first: usize,
         network: &Network,
         source_port: u16,
         destination_port: u16,
     ) -> Option<usize> {
         let count = self.rows.count();
+        let mut found = count;
+        let mut at = first;
+        while at < count && found == count {
+            // A chain runs up by place; anything else ends it (the rows
+            // changed under it), and the scan below finds the row.
+            let next = if let Some(row) = self.rows.row(at) {
+                row.flow_next as usize
+            } else {
+                count
+            };
+            at = if next > at { next } else { count };
+            if at < count
+                && let Some(row) = self.rows.row(at)
+                && matches!(
+                    matches_peer(row, network, source_port, destination_port),
+                    Match::Connection
+                )
+            {
+                found = at;
+            }
+        }
+        if found < count {
+            return Some(found);
+        }
+
+        // No row of the chain is the connection: every row, the first
+        // that is, or else the first in LISTEN that takes the segment. A
+        // connection found here was missing from its chain (its ends were
+        // written where the host did not see it), so the index is built
+        // again.
         let mut listener = count;
         let mut at = 0;
-        while at < count {
+        while at < count && found == count {
             if let Some(row) = self.rows.row(at) {
                 match matches_peer(row, network, source_port, destination_port) {
-                    Match::Connection => return Some(at),
+                    Match::Connection => found = at,
                     Match::Listener => {
                         if listener == count {
                             listener = at;
@@ -654,11 +854,203 @@ impl<M: Memory> Tcp<M> {
             }
             at += 1;
         }
-        if listener < count {
+        if found < count {
+            self.refile_all();
+            Some(found)
+        } else if listener < count {
             Some(listener)
         } else {
             None
         }
+    }
+
+    /// Builds the flow index again from the rows: each row that is
+    /// synchronizing or synchronized goes in the chain of its ends, in
+    /// place order. For when rows changed where the host did not see them
+    /// (a socket set's added, removed or reconnected sockets).
+    #[cold]
+    #[inline(never)]
+    pub fn refile_all(&mut self) {
+        self.flows = [FLOW_END; FLOWS];
+        let mut at = self.rows.count();
+        while at > 0 {
+            at -= 1;
+            if let Some(row) = self.rows.row_mut(at) {
+                let chain = if at < FLOW_END as usize {
+                    flow_chain(row)
+                } else {
+                    FLOW_END
+                };
+                if chain == FLOW_END {
+                    row.flow_next = FLOW_END;
+                } else {
+                    row.flow_next = self.flows[chain as usize];
+                    self.flows[chain as usize] = at as u32;
+                }
+                row.flow_filed = chain;
+            }
+        }
+    }
+
+    /// Puts the row at `at` in the flow chain its ends now belong in
+    /// (`flow_chain`), out of the one it was in: after a call that opened
+    /// it or gave it new ends.
+    #[inline]
+    pub fn file(&mut self, at: usize) {
+        let (want, have, next) = match self.rows.row(at) {
+            Some(row) if at < FLOW_END as usize => (flow_chain(row), row.flow_filed, row.flow_next),
+            _ => return,
+        };
+        if want == have {
+            return;
+        }
+        if have != FLOW_END {
+            // The first row of its chain leaves it at once; a later one
+            // through the chain.
+            if self.flows[have as usize] as usize == at {
+                self.flows[have as usize] = next;
+            } else {
+                self.unlink_later(at, have);
+            }
+        }
+        let first = if want == FLOW_END {
+            FLOW_END
+        } else {
+            self.flows[want as usize]
+        };
+        if first as usize > at {
+            // It goes first: the chain is empty or starts at a later place.
+            if let Some(row) = self.rows.row_mut(at) {
+                row.flow_next = first;
+                row.flow_filed = want;
+            }
+            if want != FLOW_END {
+                self.flows[want as usize] = at as u32;
+            }
+        } else {
+            self.link_later(at, want);
+        }
+    }
+
+    fn flow_next_at(&self, at: usize) -> Option<u32> {
+        match self.rows.row(at) {
+            Some(row) => Some(row.flow_next),
+            None => None,
+        }
+    }
+
+    /// Takes the row at `at` out of the flow chain `chain`, where it is not
+    /// the first row.
+    #[cold]
+    #[inline(never)]
+    fn unlink_later(&mut self, at: usize, chain: u32) {
+        let count = self.rows.count();
+        let mut before = self.flows[chain as usize] as usize;
+        while before < count {
+            let Some(next) = self.flow_next_at(before) else {
+                return;
+            };
+            let next = next as usize;
+            if next <= before {
+                return;
+            }
+            if next == at {
+                let after = self.flow_next_at(at).unwrap_or(FLOW_END);
+                if let Some(row) = self.rows.row_mut(before) {
+                    row.flow_next = after;
+                }
+                return;
+            }
+            before = next;
+        }
+    }
+
+    /// Puts the row at `at` in the flow chain `chain`, whose first row
+    /// lies at an earlier place, before the first row at a later place.
+    #[cold]
+    #[inline(never)]
+    fn link_later(&mut self, at: usize, chain: u32) {
+        let count = self.rows.count();
+        let mut before = self.flows[chain as usize] as usize;
+        let mut next = FLOW_END;
+        while before < count {
+            let Some(row) = self.rows.row(before) else {
+                break;
+            };
+            next = row.flow_next;
+            if next as usize <= before {
+                // A broken chain ends here.
+                next = FLOW_END;
+                break;
+            }
+            if next as usize > at {
+                break;
+            }
+            before = next as usize;
+        }
+        if (next as usize == at) | (before >= at) {
+            // Already there, or the chain is broken: the row stays out,
+            // and the scan finds it.
+            if let Some(row) = self.rows.row_mut(at) {
+                row.flow_next = FLOW_END;
+                row.flow_filed = FLOW_END;
+            }
+            return;
+        }
+        if let Some(row) = self.rows.row_mut(at) {
+            row.flow_next = next;
+            row.flow_filed = chain;
+        }
+        if let Some(row) = self.rows.row_mut(before) {
+            row.flow_next = at as u32;
+        }
+    }
+
+    /// Takes the row at `at` out of the flow index: before it leaves the
+    /// rows.
+    #[cold]
+    #[inline(never)]
+    pub fn unfile(&mut self, at: usize) {
+        let (have, next) = match self.rows.row(at) {
+            Some(row) => (row.flow_filed, row.flow_next),
+            None => return,
+        };
+        if have != FLOW_END {
+            if self.flows[have as usize] as usize == at {
+                self.flows[have as usize] = next;
+            } else {
+                self.unlink_later(at, have);
+            }
+        }
+        if let Some(row) = self.rows.row_mut(at) {
+            row.flow_next = FLOW_END;
+            row.flow_filed = FLOW_END;
+        }
+    }
+
+    /// The first row in LISTEN that takes a segment from `network` to
+    /// `destination_port` from `source_port`, whatever connection holds the
+    /// pair: where a SYN that may reopen TIME-WAIT is handed.
+    fn listener_for(
+        &self,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row(at)
+                && matches!(
+                    matches_peer(row, network, source_port, destination_port),
+                    Match::Listener
+                )
+            {
+                return Some(at);
+            }
+            at += 1;
+        }
+        None
     }
 
     /// The row holding the connection with `ends`, synchronizing or
@@ -775,6 +1167,7 @@ impl<M: Memory> Tcp<M> {
                 ts_present,
                 ts_val,
                 ts_ecr,
+                syn: SynOptions::NONE,
             },
             Reply::ResetAck(ack) => Owed {
                 ends,
@@ -786,6 +1179,7 @@ impl<M: Memory> Tcp<M> {
                 ts_present,
                 ts_val,
                 ts_ecr,
+                syn: SynOptions::NONE,
             },
         };
         let mut at = self.owed_start + self.owed_len;
@@ -862,11 +1256,7 @@ impl<M: Memory> Tcp<M> {
                         matches!((ok_ts, row.paws_rejects_fields(flags, ts)), (true, false));
                     (opt_ok, sum, ts)
                 } else {
-                    (
-                        matches!(row.incarnation.agreed.stamps, Stamps::Off),
-                        0,
-                        None,
-                    )
+                    (true, 0, None)
                 };
                 if opt_ok {
                     let hdr_total = row.incarnation.tx_base_sum
@@ -1006,10 +1396,13 @@ impl<M: Memory> Tcp<M> {
         now: u64,
     ) -> Arrived {
         let now = self.step_clock(now);
-        let Ok(decoded) = segment::decode_received(network, bytes) else {
+        // Borrowed where `decode_received` left it: the summary of the
+        // options is not moved again.
+        let received = segment::decode_received(network, bytes);
+        let Ok(decoded) = &received else {
             return Arrived::Dropped;
         };
-        let seg = seg_of(&decoded, bytes.len());
+        let seg = seg_of(decoded, bytes.len());
         if syn_ignored(seg.flags, syns, network) {
             return Arrived::Ignored;
         }
@@ -1019,9 +1412,28 @@ impl<M: Memory> Tcp<M> {
         };
         let source_port = decoded.fields.source_port;
         let destination_port = decoded.fields.destination_port;
-        let Some(at) = self.find_for(network, source_port, destination_port) else {
+        let found = match self.find_admitted(network, source_port, destination_port) {
+            Some(at) => Some(at),
+            // A cookie ACK for a listener with no row in LISTEN.
+            None => match self.cookie_room(network, &seg, source_port, destination_port, now) {
+                Some(cookie::Room::Row(at)) => Some(at),
+                Some(cookie::Room::Wait) => return Arrived::Dropped,
+                None => None,
+            },
+        };
+        let Some(at) = found else {
             if self.owed_len == self.owed.as_ref().len() {
                 return Arrived::Untaken;
+            }
+            if let Some(arrived) = self.overflow(
+                network,
+                &seg,
+                &decoded.options,
+                source_port,
+                destination_port,
+                now,
+            ) {
+                return arrived;
             }
             let ends = ends_of(network, source_port, destination_port);
             self.owe_with_ts(
@@ -1058,52 +1470,106 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
+        // A SYN that may reopen a TIME-WAIT row (RFC 9293 3.6.1 MAY-2, RFC
+        // 6191) goes to a record in LISTEN on the port, as a new connection:
+        // the TIME-WAIT record ends, and the row the user closed never
+        // reopens. With no listener the TIME-WAIT row answers it.
+        // RFC 6191 reads "TCP Timestamps would be enabled for the new
+        // incarnation" from the listener's offer, or with none from the
+        // row's own. A listener that would answer the SYN with a reset (no
+        // room for text, section 3.7.1) does not take it.
+        let (tw_offers, handed) = self.time_wait_handoff(
+            at,
+            network,
+            source_port,
+            destination_port,
+            &seg,
+            decoded.options.mss,
+        );
+        let tw = at;
+        let at = match handed {
+            Some(listener) => listener,
+            None => at,
+        };
+        // An ACK to a listener may complete a SYN cookie's handshake: the
+        // row then takes it in SYN-RECEIVED.
+        if ((seg.flags & (SYN | ACK | RST)) == ACK)
+            && let Some(row) = self.rows.row(at)
+            && matches!(row.incarnation.state, State::Listen)
+        {
+            let _ = self.cookie_open(at, network, &seg, source_port, destination_port, now);
+        }
         if self.owed_len == self.owed.as_ref().len()
             && (self.row_would_owe_reset(at, &seg)
-                || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss))
+                || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss, network))
         {
             return Arrived::Untaken;
         }
-        let (reply, reported, rst_tos, rst_hop, rst_ts_val, relisten) = match self.rows.row_mut(at)
-        {
-            Some(row) => {
-                let was_syn_recv = matches!(row.incarnation.state, State::SynReceived);
-                let r = arrive_row_with(
-                    row,
-                    &self.key,
-                    &decoded,
-                    seg,
-                    bytes,
-                    network,
-                    source_port,
-                    destination_port,
-                    ce,
-                    now,
-                );
-                let st = row.incarnation.state;
-                // A connection using Timestamps puts its clock in the reset.
-                let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
-                    (0, None, 0)
-                } else {
-                    (
-                        row.tx_tos(0, 0, RST),
-                        row.settings.hop_limit,
-                        row.reset_tsval(),
-                    )
-                };
-                (
-                    r,
-                    row.reports.pending,
-                    tos,
-                    hop,
-                    ts_val,
-                    was_syn_recv & matches!(st, State::Listen),
-                )
+        let prev_max = match (handed, self.rows.row_mut(tw)) {
+            (Some(_), Some(row)) => {
+                let prev_max = row.incarnation.send.max;
+                row.end_time_wait();
+                self.reports_owed = true;
+                Some(prev_max)
             }
-            None => (Reply::None, false, 0, None, 0, false),
+            _ => None,
         };
+        let mtu = self.link_mtu_for(network);
+        let (reply, reported, rst_tos, rst_hop, rst_ts_val, relisten, opened) =
+            match self.rows.row_mut(at) {
+                Some(row) => {
+                    let was_syn_recv = matches!(row.incarnation.state, State::SynReceived);
+                    let was_listen = matches!(row.incarnation.state, State::Listen);
+                    let r = arrive_row_with(
+                        row,
+                        &self.key,
+                        decoded,
+                        seg,
+                        bytes,
+                        network,
+                        source_port,
+                        destination_port,
+                        ce,
+                        tw_offers,
+                        now,
+                        mtu,
+                    );
+                    if let Some(prev_max) = prev_max
+                        && matches!(row.incarnation.state, State::SynReceived)
+                    {
+                        row.reopen.from_tw = true;
+                        row.reopen.prev_max = prev_max;
+                        row.refresh_cold_mask();
+                    }
+                    let st = row.incarnation.state;
+                    // A connection using Timestamps puts its clock in the reset.
+                    let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
+                        (0, None, 0)
+                    } else {
+                        (
+                            row.tx_tos(0, 0, RST),
+                            row.settings.hop_limit,
+                            row.reset_tsval(),
+                        )
+                    };
+                    (
+                        r,
+                        row.reports.pending,
+                        tos,
+                        hop,
+                        ts_val,
+                        was_syn_recv & matches!(st, State::Listen),
+                        was_listen & !matches!(st, State::Closed | State::Listen),
+                    )
+                }
+                None => (Reply::None, false, 0, None, 0, false, false),
+            };
         if relisten {
             let _ = self.settle_listen(at);
+        }
+        // A listener that took a SYN holds its connection now.
+        if opened {
+            self.file(at);
         }
         if reported {
             self.reports_owed = true;
@@ -1201,14 +1667,68 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// A SYN opening a listener or reopening TIME-WAIT owes a reset when it
-    /// leaves no send room. A fresh connection starts with a path allowance
-    /// and default MSS larger than the Timestamps option. In SYN-SENT a SYN
-    /// or SYN,ACK owes one when it leaves an effective send MSS of 0, the
-    /// decision `arrive_syn_sent` makes (RFC 9293 section 3.7.1).
+    fn row_timestamp_offer(&self, at: usize) -> Option<bool> {
+        match self.rows.row(at) {
+            Some(row) => Some(row.settings.offer_timestamps),
+            None => None,
+        }
+    }
+
+    fn row_in_time_wait(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => matches!(row.incarnation.state, State::TimeWait),
+            None => false,
+        }
+    }
+
+    fn row_may_hand_off(&self, at: usize, seg: &Seg, offers: bool) -> bool {
+        match self.rows.row(at) {
+            Some(row) => row.may_hand_off_time_wait(seg, offers),
+            None => false,
+        }
+    }
+
+    fn time_wait_handoff(
+        &self,
+        at: usize,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+        seg: &Seg,
+        mss: Option<u16>,
+    ) -> (bool, Option<usize>) {
+        let current_offer = self.row_timestamp_offer(at).unwrap_or(false);
+        if !has(seg.flags, SYN) || !self.row_in_time_wait(at) {
+            return (current_offer, None);
+        }
+        let Some(listener) = self.listener_for(network, source_port, destination_port) else {
+            return (current_offer, None);
+        };
+        let Some(offers) = self.row_timestamp_offer(listener) else {
+            return (current_offer, None);
+        };
+        let takes = self.row_may_hand_off(at, seg, offers);
+        let reset = self.listen_syn_would_owe_reset(listener, seg, mss, network);
+        (
+            offers,
+            if takes && !reset {
+                Some(listener)
+            } else {
+                None
+            },
+        )
+    }
+
+    /// Whether a SYN leaves room for no text and must be reset.
     #[cold]
     #[inline(never)]
-    fn listen_syn_would_owe_reset(&self, at: usize, seg: &Seg, mss: Option<u16>) -> bool {
+    fn listen_syn_would_owe_reset(
+        &self,
+        at: usize,
+        seg: &Seg,
+        mss: Option<u16>,
+        network: &Network,
+    ) -> bool {
         if !has(seg.flags, SYN) || has(seg.flags, RST) {
             return false;
         }
@@ -1218,19 +1738,15 @@ impl<M: Memory> Tcp<M> {
         if matches!(row.incarnation.state, State::SynSent) {
             return row.send_mss_for(mss, seg.stamps.is_some()) == 0;
         }
-        let Some(mss) = mss else {
+        if has(seg.flags, FIN) || !matches!(row.incarnation.state, State::Listen) {
             return false;
+        }
+        let overhead = if row.syn_timestamp_offer() && seg.stamps.is_some() {
+            arrive::TIMESTAMPS_LEN
+        } else {
+            0
         };
-        let no_room = mss == 0
-            || (u64::from(mss) <= arrive::TIMESTAMPS_LEN
-                && row.settings.offer_timestamps
-                && seg.stamps.is_some());
-        no_room
-            && match row.incarnation.state {
-                State::Listen => true,
-                State::TimeWait => row.can_reopen_time_wait(seg),
-                _ => false,
-            }
+        matches!(mss, Some(0)) || conn::device_mss(network, self.link_mtu_for(network)) <= overhead
     }
 
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset
@@ -1278,25 +1794,24 @@ impl<M: Memory> Tcp<M> {
                     return Some(len);
                 }
                 self.prepared = Prepared::Reset;
-                let head_ts = self.owed.as_ref()[self.owed_start].ts_present;
-                return Some(if head_ts {
-                    segment::FIXED_LEN + 12
-                } else {
-                    segment::FIXED_LEN
-                });
+                return Some(owed_len(&self.owed.as_ref()[self.owed_start]));
             }
         }
         let count = self.rows.count();
-        let mut at = if self.turn < count { self.turn } else { 0 };
-        let mut seen = 0;
-        while seen < count {
-            if let Some(len) = self.offer(at, now) {
-                return Some(len);
-            }
-            seen += 1;
-            at += 1;
-            if at == count {
-                at = 0;
+        if count > 0 {
+            let start = if self.turn < count { self.turn } else { 0 };
+            let mut at = start;
+            loop {
+                if let Some(len) = self.offer(at, now) {
+                    return Some(len);
+                }
+                at += 1;
+                if at == count {
+                    at = 0;
+                }
+                if at == start {
+                    break;
+                }
             }
         }
         self.prepared = Prepared::Nothing;
@@ -1514,12 +2029,7 @@ impl<M: Memory> Tcp<M> {
             ts_ecr,
         );
         self.prepared = Prepared::Reset;
-        let head_ts = self.owed.as_ref()[self.owed_start].ts_present;
-        Some(if head_ts {
-            segment::FIXED_LEN + 12
-        } else {
-            segment::FIXED_LEN
-        })
+        Some(owed_len(&self.owed.as_ref()[self.owed_start]))
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -1599,6 +2109,13 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Nothing;
     }
 
+    const fn link_mtu_for(&self, network: &Network) -> u32 {
+        match network {
+            Network::V4 { .. } => self.link_mtu.0,
+            Network::V6 { .. } => self.link_mtu.1,
+        }
+    }
+
     /// IP refused the segment `choose` chose. `MMS_S` follows the link MTU
     /// (RFC 9293 section 3.7.1: `Eff.snd.MSS = min(SendMSS + 20, MMS_S) -
     /// TCPhdrsize - IPoptionsize`), so the row's send MSS is recomputed from
@@ -1622,10 +2139,7 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     fn link_mtu_of(&self, row: usize) -> u32 {
         match self.rows.row(row) {
-            Some(conn) => match conn.incarnation.ends.network {
-                Network::V4 { .. } => self.link_mtu.0,
-                Network::V6 { .. } => self.link_mtu.1,
-            },
+            Some(conn) => self.link_mtu_for(&conn.incarnation.ends.network),
             None => 0,
         }
     }
@@ -1647,7 +2161,7 @@ impl<M: Memory> Tcp<M> {
             && let Some(conn) = self.rows.row_mut(row)
         {
             let before = conn.incarnation.agreed.send_mss;
-            conn.path_mtu(mtu, 0, 0);
+            conn.path_mtu(mtu, 0, 0, false);
             if conn.incarnation.agreed.send_mss < before {
                 self.prepared = Prepared::Nothing;
                 return;
@@ -1725,31 +2239,14 @@ impl<M: Memory> Tcp<M> {
         owed
     }
 
-    /// Writes the first reset owed into `out`, 20 octets (or 32 with `TSopt`).
+    /// Writes the first segment owed into `out`: a reset, 20 octets (or 32
+    /// with `TSopt`), or a SYN cookie's SYN,ACK.
     #[cold]
     #[inline(never)]
     fn write_reset(&mut self, out: &mut [u8]) {
         let owed = self.take_owed();
-        let mut options = Summary::absent();
-        let header_len = if owed.ts_present {
-            options.timestamps = Some(segment::Timestamps {
-                value: owed.ts_val,
-                echo: owed.ts_ecr,
-            });
-            segment::FIXED_LEN + 12
-        } else {
-            segment::FIXED_LEN
-        };
-        let outgoing = Outgoing {
-            source_port: owed.ends.local_port,
-            destination_port: owed.ends.remote_port,
-            sequence: owed.seq,
-            acknowledgment: owed.ack,
-            flags: owed.flags,
-            window: 0,
-            urgent: 0,
-            options,
-        };
+        let outgoing = owed_outgoing(&owed);
+        let header_len = owed_len(&owed);
         let _ = segment::write(&owed.ends.network, &outgoing, &[], header_len, out);
     }
 
@@ -2022,16 +2519,19 @@ impl<M: Memory> Tcp<M> {
         }
         let now = self.step_clock(now);
         let ts_off = ts_offset(&self.key, &ends);
+        let mtu = self.link_mtu_for(&ends.network);
         let Some(row) = self.rows.row_mut(at) else {
             return Err(CallError::InsufficientResources);
         };
-        match row.open_active(ends, now) {
+        match row.open_active_with_mtu(ends, now, mtu) {
             Ok(()) => {
                 row.incarnation.send_cold.ts_offset = ts_off;
-                Ok(Name {
+                let name = Name {
                     row: at,
                     generation: row.generation,
-                })
+                };
+                self.file(at);
+                Ok(name)
             }
             Err(e) => Err(e),
         }
@@ -2043,26 +2543,36 @@ impl<M: Memory> Tcp<M> {
     /// # Errors
     ///
     /// As `Conn::open_passive`; `InsufficientResources` when there is no
-    /// such row to hold the connection; `PortInUse` when another live
-    /// non-SYN row already holds the port with overlapping address binding.
+    /// such row to hold the connection or every listener record is taken;
+    /// `PortInUse` when another listener (a row in LISTEN or a record kept
+    /// for its connections) already holds the port with an overlapping
+    /// other address binding. One on the same binding joins it as another
+    /// accept slot.
     #[cfg_attr(feature = "trace", traced(host::listen))]
     pub fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<Name, CallError> {
         if self.rows.row(at).is_none() {
             return Err(CallError::InsufficientResources);
         }
-        if self.listen_conflicts(at, port, bound) {
+        if self.listen_conflicts(at, port, bound) | self.listener_conflicts(port, bound) {
             return Err(CallError::PortInUse);
         }
         let Some(row) = self.rows.row_mut(at) else {
             return Err(CallError::InsufficientResources);
         };
-        match row.open_passive(port, bound) {
-            Ok(()) => Ok(Name {
-                row: at,
-                generation: row.generation,
-            }),
-            Err(e) => Err(e),
+        if let Err(e) = row.open_passive(port, bound) {
+            return Err(e);
         }
+        let generation = row.generation;
+        if let Err(e) = self.admit_listen(at) {
+            if let Some(row) = self.rows.row_mut(at) {
+                row.close_row();
+            }
+            return Err(e);
+        }
+        Ok(Name {
+            row: at,
+            generation,
+        })
     }
 
     /// Unified host-level application call entry point (RFC 9293 sections
@@ -2146,16 +2656,19 @@ impl<M: Memory> Tcp<M> {
         }
         self.flush_row_reset(row);
         let ts_off = ts_offset(&self.key, &ends);
+        let mtu = self.link_mtu_for(&ends.network);
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         };
-        match c.open_active(ends, now) {
+        match c.open_active_with_mtu(ends, now, mtu) {
             Ok(()) => {
                 c.incarnation.send_cold.ts_offset = ts_off;
-                TcpHostAnswer::Named(TcpName {
+                let name = TcpName {
                     row,
                     generation: c.generation,
-                })
+                };
+                self.file(row);
+                TcpHostAnswer::Named(name)
             }
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
         }
@@ -2523,6 +3036,9 @@ pub const fn bounds_overlap(a: Bound, b: Bound) -> bool {
 /// Whether `row` conflicts with a passive OPEN on `(port, bound)` under
 /// RFC 9293 section 3.9.1.1 MUST-42 (rows in CLOSED, SYN-SENT, or
 /// SYN-RECEIVED never conflict).
+///
+/// A listener on the same bound does not: the OPEN joins it as another
+/// accept slot.
 #[must_use]
 pub const fn row_listen_conflicts<B, E>(row: &Conn<B, E>, port: u16, bound: Bound) -> bool {
     if row.incarnation.ends.local_port != port {
@@ -2530,7 +3046,19 @@ pub const fn row_listen_conflicts<B, E>(row: &Conn<B, E>, port: u16, bound: Boun
     }
     let st = row.incarnation.state;
     match st {
-        State::Listen => bounds_overlap(row.bound, bound),
+        // A passive OPEN on exactly the listener's bound joins it as an
+        // accept slot; an overlapping other bound conflicts.
+        State::Listen => bounds_overlap(row.bound, bound) & !bounds_equal(row.bound, bound),
+        _ => false,
+    }
+}
+
+/// Whether `a` and `b` are the same bound.
+const fn bounds_equal(a: Bound, b: Bound) -> bool {
+    match (a, b) {
+        (Bound::Any, Bound::Any) => true,
+        (Bound::V4(x), Bound::V4(y)) => x == y,
+        (Bound::V6(x), Bound::V6(y)) => x == y,
         _ => false,
     }
 }
@@ -2729,7 +3257,7 @@ fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[R
 /// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
 /// The timestamp offset (`send_cold.ts_offset`) is already seated when the
-/// row acquires its four-tuple (`open_active`, `listen`, or TIME-WAIT reopen).
+/// row acquires its four-tuple (`open_active`, `listen`, or a SYN handed from TIME-WAIT).
 #[cold]
 #[inline(never)]
 fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
@@ -2831,7 +3359,9 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     1
 }
 
-/// The segment for `row`, by its state, with decoded options and IP's CE flag.
+/// The segment for `row`, by its state, with decoded options and IP's CE
+/// flag; in TIME-WAIT, whether the new incarnation a SYN may open would
+/// offer Timestamps (`tw_offers`, RFC 6191).
 #[allow(
     clippy::too_many_arguments,
     reason = "cold general arrival path avoids constructing Ends until needed"
@@ -2846,7 +3376,9 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
     source_port: u16,
     destination_port: u16,
     ce: bool,
+    tw_offers: bool,
     now: u64,
+    mtu: u32,
 ) -> Reply {
     // The row's clock steps to `now`; its timers run only when one is due
     // (`Conn::tick` does both).
@@ -2868,6 +3400,7 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
                 seg,
                 ends,
                 now,
+                mtu,
             )
         }
         State::SynSent => {
@@ -2902,18 +3435,16 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
                 row.tick(now);
                 return arrive::reset_for(seg);
             }
-            let ends = ends_of(network, source_port, destination_port);
-            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
+            row.arrive_open_with(decoded, seg, bytes, ce, tw_offers)
         }
-        _ => {
-            let ends = ends_of(network, source_port, destination_port);
-            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
-        }
+        _ => row.arrive_open_with(decoded, seg, bytes, ce, tw_offers),
     }
 }
 
 /// A segment for a row in LISTEN (section 3.10.7.2): a reset ignored, an
-/// ACK answered with a reset, a SYN taken.
+/// ACK answered with a reset, a SYN taken. A SYN that also carries FIN is
+/// dropped, as Linux does (`tcp_rcv_state_process`, `TCP_LISTEN`: "if
+/// (th->fin) goto discard"): no client opens with one.
 #[cold]
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
@@ -2926,6 +3457,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     seg: Seg,
     ends: Ends,
     now: u64,
+    mtu: u32,
 ) -> Reply {
     if has(seg.flags, RST) {
         return Reply::None;
@@ -2933,9 +3465,9 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     if has(seg.flags, ACK) {
         return Reply::Reset(seg.ack);
     }
-    if has(seg.flags, SYN) {
+    if has(seg.flags, SYN) & !has(seg.flags, FIN) {
         let ts_off = ts_offset(key, &ends);
-        row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
+        row.accept_syn_with_mtu(mss, window_scale, sack_permitted, seg, ends, now, mtu);
         row.incarnation.send_cold.ts_offset = ts_off;
         if row.incarnation.agreed.send_mss == 0 {
             // An effective send MSS of 0 (RFC 9293 section 3.7.1) leaves no

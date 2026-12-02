@@ -17,6 +17,7 @@
 //! queue section 7.2.2 asks for ("MUST hold at least one packet") is the
 //! upper layer's own, and it holds every packet, not only the latest.
 
+use fictionet_core::{NdSource, Stream};
 use fictionet_proto_link::ndp;
 
 use crate::When;
@@ -776,7 +777,7 @@ pub const NO_ROUTER6: Router6 = Router6 {
     until: 0,
 };
 
-/// How many Destination Cache entries the link keeps.
+/// The default size of the IPv6 Destination Cache.
 pub const DESTS6: usize = 8;
 
 /// One Destination Cache entry (RFC 4861 section 5.1): a destination and
@@ -960,12 +961,13 @@ pub struct Nd<M: Memory> {
     pub solicitations: u8,
     /// When the next goes; `u64::MAX` for never.
     pub solicit_at: u64,
-    /// The state of the random draws.
-    pub seed: u64,
+    /// The keystream of the random draws, from the interface's
+    /// [`NdSource`].
+    pub random: Stream,
     /// Counts the changes to the addresses' states and the routers.
     pub generation: u64,
     /// The Destination Cache.
-    pub dests: [Dest6; DESTS6],
+    pub dests: M::Destinations6,
     /// Whether the interface was enabled.
     pub enabled: Enabled,
     /// When the interface was enabled (its first address installed).
@@ -983,26 +985,28 @@ pub struct Nd<M: Memory> {
     pub dest_next: usize,
 }
 
-/// A random draw between zero and `most`, both included, from the state
-/// `seed`, which it steps.
-const fn draw_from(seed: &mut u64, most: u64) -> u64 {
-    let mut x = *seed;
-    x ^= x << 13;
-    x ^= x >> 7;
-    x ^= x << 17;
-    *seed = x;
+/// The least Retrans Timer or Reachable Time an advertisement sets, in
+/// milliseconds (Linux `ndisc_router_discovery`: HZ/10).
+pub const MIN_ADVERTISED_MS: u64 = 100;
+/// The most Reachable Time an advertisement sets (RFC 4861 section 6.2.1:
+/// "MUST be no greater than 3,600,000 milliseconds").
+pub const MAX_REACHABLE_TIME_MS: u64 = 3_600_000;
+
+/// A random draw between zero and `most`, both included, from the
+/// `ChaCha20` stream `random`, uniform by rejection.
+fn draw_from(random: &mut Stream, most: u64) -> u64 {
     if most == u64::MAX {
-        return x;
+        return random.random_u64();
     }
-    x % (most + 1)
+    random.random_below(most + 1)
 }
 
-/// A random `ReachableTime` for `base` from the state `seed`: between 0.5
-/// and 1.5 times it (RFC 4861 section 6.3.2).
-const fn sample_from(seed: &mut u64, base: u64) -> u64 {
+/// A random `ReachableTime` for `base` from the stream `random`: between
+/// 0.5 and 1.5 times it (RFC 4861 section 6.3.2).
+fn sample_from(random: &mut Stream, base: u64) -> u64 {
     let least = base.div_ceil(2);
     let most = (base / 2).saturating_add(base);
-    least + draw_from(seed, most - least)
+    least + draw_from(random, most - least)
 }
 
 /// Where the address `address` is among `own`, or `own.len()`.
@@ -1036,18 +1040,24 @@ pub const fn own_in(own: &[Own], address: u128, state: OwnState) -> bool {
 
 impl<M: Memory> Nd<M> {
     /// No addresses, no neighbours, the protocol's default variables, and
-    /// random draws from `seed`, on the arenas `own`, `cache` and
-    /// `routers`, every place of which is made empty.
+    /// random draws from `source`, with all entries in the supplied arenas
+    /// initialized as empty.
     #[must_use]
-    pub fn new(seed: u64, own: M::Own, cache: M::Neighbours6, routers: M::Routers6) -> Self {
-        let mut state = seed | 1;
-        let reachable_ms = sample_from(&mut state, REACHABLE_TIME_MS);
+    pub fn new(
+        source: NdSource,
+        own: M::Own,
+        cache: M::Neighbours6,
+        routers: M::Routers6,
+        dests: M::Destinations6,
+    ) -> Self {
+        let mut random = source.into_stream();
+        let reachable_ms = sample_from(&mut random, REACHABLE_TIME_MS);
         let mut nd = Self {
             own,
             own_len: 0,
             cache,
             routers,
-            dests: [NO_DEST6; DESTS6],
+            dests,
             enabled: Enabled::No,
             enabled_at: 0,
             rs_delay: 0,
@@ -1063,24 +1073,25 @@ impl<M: Memory> Nd<M> {
             loopback: Loopback::No,
             solicitations: 0,
             solicit_at: u64::MAX,
-            seed: state,
+            random,
             generation: 0,
         };
         nd.own.as_mut().fill(NO_OWN);
         nd.cache.as_mut().fill(NO_NEIGHBOUR6);
         nd.routers.as_mut().fill(NO_ROUTER6);
+        nd.dests.as_mut().fill(NO_DEST6);
         nd
     }
 
     /// A random draw between zero and `most`, both included.
-    pub const fn draw(&mut self, most: u64) -> u64 {
-        draw_from(&mut self.seed, most)
+    pub fn draw(&mut self, most: u64) -> u64 {
+        draw_from(&mut self.random, most)
     }
 
     /// A random `ReachableTime` for `base`: between 0.5 and 1.5 times it
     /// (RFC 4861 section 6.3.2).
-    pub const fn sample_reachable(&mut self, base: u64) -> u64 {
-        sample_from(&mut self.seed, base)
+    pub fn sample_reachable(&mut self, base: u64) -> u64 {
+        sample_from(&mut self.random, base)
     }
 
     /// The interface's addresses held.
@@ -1369,59 +1380,47 @@ impl<M: Memory> Nd<M> {
         0
     }
 
-    /// Where `destination` is in the Destination Cache, or `DESTS6`.
+    /// Where `destination` is in the Destination Cache, or the cache's length.
     #[must_use]
-    pub const fn dest_place(&self, destination: u128) -> usize {
-        let mut at = 0;
-        while at < DESTS6 {
-            if self.dests[at].destination == destination {
-                return at;
-            }
-            at += 1;
-        }
-        DESTS6
+    pub fn dest_place(&self, destination: u128) -> usize {
+        dest_place_in(self.dests.as_ref(), destination)
     }
 
     /// The first hop the Destination Cache holds for `destination`.
     #[must_use]
-    pub const fn first_hop(&self, destination: u128) -> Option<u128> {
-        if destination == 0 {
-            return None;
-        }
-        let at = self.dest_place(destination);
-        if at == DESTS6 {
-            return None;
-        }
-        Some(self.dests[at].hop)
+    pub fn first_hop(&self, destination: u128) -> Option<u128> {
+        first_hop_in(self.dests.as_ref(), destination)
     }
 
     /// `destination`'s next hop becomes `hop`: in its place, an empty one,
     /// or the next old one collected (RFC 4861 section 5.3).
-    pub const fn set_dest(&mut self, destination: u128, hop: u128) {
-        if destination == 0 {
+    pub fn set_dest(&mut self, destination: u128, hop: u128) {
+        let capacity = self.dests.as_ref().len();
+        if destination == 0 || capacity == 0 {
             return;
         }
         let mut at = self.dest_place(destination);
-        if at == DESTS6 {
+        if at == capacity {
             at = self.dest_place(0);
         }
-        if at == DESTS6 {
+        if at == capacity {
             at = self.dest_next;
-            self.dest_next = (self.dest_next + 1) % DESTS6;
+            self.dest_next = (self.dest_next + 1) % capacity;
         }
-        self.dests[at] = Dest6 { destination, hop };
+        self.dests.as_mut()[at] = Dest6 { destination, hop };
     }
 
     /// Drops every Destination Cache entry whose next hop is `router`
     /// (RFC 4861 sections 6.3.5 and 7.3.3).
-    pub const fn drop_router(&mut self, router: u128) {
+    pub fn drop_router(&mut self, router: u128) {
         if router == 0 {
             return;
         }
         let mut at = 0;
-        while at < DESTS6 {
-            if self.dests[at].hop == router {
-                self.dests[at] = NO_DEST6;
+        let dests = self.dests.as_mut();
+        while at < dests.len() {
+            if dests[at].hop == router {
+                dests[at] = NO_DEST6;
             }
             at += 1;
         }

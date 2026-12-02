@@ -403,7 +403,10 @@ fn test_listen_syn_tiny_mss_is_clamped() {
         },
     );
     assert_eq!(s.state(), State::SynReceived);
-    assert_eq!(s.conn.incarnation.agreed.send_mss, 10);
+    assert_eq!(
+        s.conn.incarnation.agreed.send_mss,
+        fictionet_layer_tcp::MIN_SEND_MSS
+    );
 }
 
 /// smoltcp's `test_listen_syn_zero_mss_is_ignored`: smoltcp takes an MSS
@@ -666,6 +669,34 @@ fn test_syn_received_rst() {
     assert_eq!(s.remote_endpoint(), None);
 }
 
+/// `send` in SYN-RECEIVED queues the data (RFC 9293 section 3.10.2); a
+/// reset then returns the socket to LISTEN (section 3.10.7.4) and the
+/// queued octets go with that connection. The socket tells its user how
+/// many (`take_abandoned`), so octets `send_slice` took are never lost
+/// unseen. DST seed 250828: 932 octets queued in SYN-RECEIVED went with a
+/// forged reset, and the application, not told, wrote on from octet 932
+/// into the listener's next connection.
+#[test]
+fn test_syn_received_rst_tells_the_octets_queued() {
+    let mut s = socket_syn_received();
+    recv(&mut s, 0, &[our_syn_ack()]);
+    assert_eq!(s.send_slice(b"abcdef"), Ok(6));
+    assert_eq!(s.take_abandoned(), 0);
+    s.send(
+        0,
+        &Repr {
+            control: Control::Rst,
+            seq_number: REMOTE_SEQ + 1,
+            ack_number: Some(LOCAL_SEQ),
+            ..SEND_TEMPL
+        },
+    );
+    assert_eq!(s.state(), State::Listen);
+    assert_eq!(s.send_queue(), 0);
+    assert_eq!(s.take_abandoned(), 6);
+    assert_eq!(s.take_abandoned(), 0);
+}
+
 #[test]
 fn test_syn_received_no_window_scaling() {
     let mut s = socket_listen();
@@ -845,7 +876,10 @@ fn test_connect_synack_tiny_mss_is_clamped() {
         },
     );
     assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.incarnation.agreed.send_mss, 10);
+    assert_eq!(
+        s.conn.incarnation.agreed.send_mss,
+        fictionet_layer_tcp::MIN_SEND_MSS
+    );
 }
 
 /// smoltcp's `test_connect_synack_zero_mss_is_ignored`: SendMSS is the

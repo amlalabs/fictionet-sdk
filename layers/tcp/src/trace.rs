@@ -93,6 +93,7 @@
 //!   `link_mtu`, `turn`. `count <n>`: the rows' count is now `n`.
 //! - `seat <row> <receive> <send> <early> <sacked>`: a new row there,
 //!   `Conn::closed` on zeroed buffers and run tables of those lengths.
+//!   An optional flight arena length follows the SACK table length.
 //!   `empty <row>`: the place holds no row.
 //! - `U <row> <call>`: a call on the row itself: `close = RESULT`, `abort =
 //!   RESULT`, `open_passive <port> BOUND = RESULT`, `open_active ENDS <now> =
@@ -313,6 +314,9 @@ pub fn setting(s: &TcpSetting) -> String {
         TcpSetting::Cubic(on) => format!("cubic {}", u8::from(on)),
         TcpSetting::AckDelayMs(ms) => format!("ackdelay {ms}"),
         TcpSetting::KeepAliveMs(ms) => format!("keepalive {ms}"),
+        TcpSetting::KeepAliveIntvlMs(ms) => format!("keepaliveintvl {ms}"),
+        TcpSetting::KeepAliveProbes(n) => format!("keepaliveprobes {n}"),
+        TcpSetting::FinTimeoutMs(ms) => format!("fintimeout {ms}"),
         TcpSetting::UserTimeoutMs(ms) => format!("usertimeout {ms}"),
         TcpSetting::R2Ms(ms) => format!("r2 {ms}"),
         TcpSetting::R1Ms(ms) => format!("r1 {ms}"),
@@ -329,11 +333,14 @@ pub fn setting(s: &TcpSetting) -> String {
 #[must_use]
 pub fn settings(s: &Settings) -> String {
     format!(
-        "{} {} {} {} {} {} {} {} {} {} {} {} {}",
+        "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
         u8::from(matches!(s.nagle, crate::Nagle::On)),
         s.r2_ms,
         s.user_timeout_ms,
         s.keep_alive_ms,
+        s.keep_alive_intvl_ms,
+        s.keep_alive_probes,
+        s.fin_timeout_ms,
         u8::from(matches!(s.reports, crate::ReportSwitch::On)),
         s.tos,
         s.hop_limit
@@ -464,6 +471,8 @@ pub enum Const {
     KeepAlive(u64),
     /// `set_user_timeout`.
     UserTimeout(u64),
+    /// `set_rtt_config`.
+    RttConfig(fictionet_core::rtt::TcpConfig),
     /// `set_timestamps`.
     Timestamps(bool),
     /// `set_r2`.
@@ -502,6 +511,13 @@ impl Const {
             Self::NagleOff => "nagle_off".to_owned(),
             Self::KeepAlive(ms) => format!("set keepalive {ms}"),
             Self::UserTimeout(ms) => format!("set usertimeout {ms}"),
+            Self::RttConfig(c) => {
+                let (clock, initial, floor, ceiling) = c.parameters();
+                match ceiling {
+                    Some(cap) => format!("set rtt {clock} {initial} {floor} {cap}"),
+                    None => format!("set rtt {clock} {initial} {floor} -"),
+                }
+            }
             Self::Timestamps(on) => format!("set ts {}", u8::from(*on)),
             Self::R2(ms) => format!("set r2 {ms}"),
             Self::TakeAdvice(b) => format!("take_advice = {}", u8::from(*b)),
@@ -682,6 +698,13 @@ pub mod conn {
     one!(user_timeout_before, user_timeout_after, u64, (), |v, _r| {
         Const::UserTimeout(v)
     });
+    one!(
+        rtt_config_before,
+        rtt_config_after,
+        fictionet_core::rtt::TcpConfig,
+        (),
+        |v, _r| Const::RttConfig(v)
+    );
     one!(timestamps_before, timestamps_after, bool, (), |v, _r| {
         Const::Timestamps(v)
     });
@@ -766,8 +789,18 @@ pub mod conn {
     // The calls that are not `const`: written out at once.
 
     /// Recorder hook.
-    pub fn open_active_before<B, E>(c: &mut Conn<B, E>, e: &Ends, now: &u64) -> (ConnMark, String) {
-        (conn_enter(c), format!("open_active {} {now}", ends(e)))
+    pub fn open_active_before<B, E>(
+        c: &mut Conn<B, E>,
+        e: &Ends,
+        now: &u64,
+        mtu: &u32,
+    ) -> (ConnMark, String) {
+        let call = if *mtu == 0 {
+            format!("open_active {} {now}", ends(e))
+        } else {
+            format!("open_active_mtu {} {now} {mtu}", ends(e))
+        };
+        (conn_enter(c), call)
     }
     /// Recorder hook.
     pub fn open_active_after<B, E>(
@@ -1171,8 +1204,9 @@ fn sync<M: Memory>(t: &mut Tcp<M>) {
                 c.trace.slot = at;
                 let (rx, tx, early, sacked) = row_shape(c);
                 t.trace.seen[at] = Some(addr);
-                t.trace
-                    .push(format!("seat {at} {rx} {tx} {early} {sacked}"));
+                let flight = c.flight.arena_len();
+                let line = format!("seat {at} {rx} {tx} {early} {sacked} {flight}");
+                t.trace.push(line);
             }
         }
     }

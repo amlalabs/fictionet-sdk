@@ -46,12 +46,18 @@ mod timers;
 
 pub use addresses::{Address, Prefix};
 pub use deque::Deque;
-pub use entropy::{ChaCha20, Generator, Stream};
+pub use entropy::{
+    ChaCha20, CookieKey, DhcpSource, DnsSource, Generator, IsnKey, NdSource, PortSource, Stream,
+    UdpPortSource,
+};
 pub use layer::Routed;
 pub use piece::Piece;
 pub use queue::{Queue, Ring};
 pub use table::{Fold, Matches, Table};
 pub use timers::{TimerArmError, TimerTable};
+
+/// The number of milliseconds in one second.
+pub const MILLIS_PER_SECOND: u64 = 1_000;
 
 /// A moment on the world's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

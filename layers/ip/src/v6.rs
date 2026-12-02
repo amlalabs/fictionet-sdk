@@ -8,7 +8,7 @@ use fictionet_proto_ip::icmp::{self, Echo, Family};
 use fictionet_proto_ip::ip::protocol;
 use fictionet_proto_ip::ipv6::{self, Error as Refusal, Outgoing, Packet as V6, Tail};
 
-use crate::reasm::{HEAD, Key, Overlaps, Placed, Reasm, Version, ecn_of};
+use crate::reasm::{HEAD, Key, Placed, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast6, lookup6};
 use crate::v4::slot_for;
 use crate::{Above, Host, Ip, Memory, Refused};
@@ -583,7 +583,7 @@ fn gather<'a, M: Memory>(
     let Some(f) = ipv6::fragment_at(p, at_f) else {
         return Arrival::Done;
     };
-    let start = (f.offset as usize) * 8;
+    let start = (f.offset as usize) * ipv6::FRAGMENT_OFFSET_UNIT;
     let more = f.more;
     let data = &p[at_f + 8..h.end];
     if data.is_empty()
@@ -614,12 +614,17 @@ fn gather<'a, M: Memory>(
     // other refusal frees the slot and lets them start the packet again.
     // RFC 8200 section 4.5: the fragments agree on one end; RFC 3168
     // section 5.3: no CE with Not-ECT.
-    if matches!(
-        ip.reasm.place(at, start, data, Overlaps::Refused),
-        Placed::Overlap
-    ) {
-        ip.reasm.abandon(at);
-        return Arrival::Done;
+    match ip.reasm.place(at, start, data) {
+        Placed::In => {}
+        Placed::Overlap => {
+            ip.reasm.abandon(at);
+            return Arrival::Done;
+        }
+        // No page free for it: dropped (a slot it opened goes with it).
+        Placed::Full => {
+            ip.reasm.drop_if_empty(at);
+            return Arrival::Done;
+        }
     }
     if !ip.reasm.ends(at, end, more) {
         ip.reasm.free(at);
@@ -651,6 +656,7 @@ fn gather<'a, M: Memory>(
 /// and RFC 3168 section 5.3's ECN (RFC 8200 section 4.5); then handled as
 /// a packet that came whole.
 fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
+    ip.reasm.assemble(at);
     let slot = ip.reasm.slot(at);
     let unit = ip.reasm.unit_mut(at);
     let code = ecn_of(slot.ecn, ipv6::ecn(unit));
@@ -918,7 +924,7 @@ fn report<M: Memory>(
     if host.next_hop6(source).is_none() || (host.icmp.len >= host.icmp.count) {
         return;
     }
-    if !host.limit.take(now) {
+    if !host.limit.take_with_rate(now, host.config.icmp_error_rate) {
         return;
     }
     let room = MTU_MIN - HEADER - 8;

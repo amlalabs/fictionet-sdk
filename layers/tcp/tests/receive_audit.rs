@@ -13,6 +13,7 @@ struct Heap;
 impl Memory for Heap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
@@ -42,6 +43,7 @@ fn made(receive_bytes: usize, send_bytes: usize, runs: usize, seed: u32) -> Host
         receive_bytes,
         send_bytes,
         runs,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -50,7 +52,7 @@ fn made(receive_bytes: usize, send_bytes: usize, runs: usize, seed: u32) -> Host
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -687,12 +689,12 @@ fn a_fin_inside_a_held_run_cuts_the_run() {
     assert_eq!(b.rows[0].early.len, 0, "the run past the FIN is dropped");
 }
 
-/// A FIN kept ahead of RCV.NXT is forgotten with its held text when a full
-/// run table evicts that text (RFC 2018 section 8 reneging); the peer
-/// resends both. After the eviction no FIN is kept, and later in-order text
-/// is taken normally.
+/// A FIN kept ahead of RCV.NXT stays kept while its held text is: the
+/// early text is a map of the receive buffer, so no run is evicted for a
+/// new one (RFC 2018 section 8: reneging is "discouraged"). When the hole
+/// before them fills, the text and the FIN are taken together.
 #[test]
-fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
+fn a_kept_fin_stays_while_its_text_is_held() {
     let (mut a, mut b) = pair(made(4096, 4096, 1, 1), made(4096, 4096, 1, 2), false);
     let segs = small_segments(&mut a, &mut b, 2);
     let mut out = vec![0u8; 1600];
@@ -709,33 +711,34 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
         b.rows[0].incarnation.recv_cold.early_fin,
         fictionet_layer_tcp::FAR
     );
-    // [5, 10) arrives; the one-run table is full, so [20, 40) is evicted,
-    // and the FIN with it.
+    // [5, 10) arrives with a scoreboard of one place: it is held as well,
+    // and the FIN stays kept.
     let _ = b.take(
         &up(),
         &text_at(&segs[0], first.wrapping_add(5), 5),
         Syns::Taken,
         3,
     );
-    assert_eq!(
+    assert_ne!(
         b.rows[0].incarnation.recv_cold.early_fin,
         fictionet_layer_tcp::FAR,
-        "no FIN is kept once its text is evicted"
+        "the FIN stays kept with its text"
     );
-    // [0, 5) joins [5, 10): RCV.NXT is 10 and no text is held.
+    assert_eq!(b.rows[0].early.len, 2);
+    // [0, 5) joins [5, 10); [10, 20) then joins [20, 40) and the FIN.
     let _ = b.take(&up(), &text_at(&segs[0], first, 5), Syns::Taken, 3);
-    // Text from RCV.NXT that runs 60 octets is taken whole.
+    assert_eq!(b.rows[0].receive_queue(), 10);
     let _ = b.take(
         &up(),
-        &text_at(&segs[0], first.wrapping_add(10), 60),
+        &text_at(&segs[0], first.wrapping_add(10), 10),
         Syns::Taken,
         3,
     );
-    assert_eq!(b.rows[0].receive_queue(), 70, "the later text is taken");
+    assert_eq!(b.rows[0].receive_queue(), 40, "the held text is taken");
     assert_eq!(
         b.rows[0].incarnation.state,
-        State::Established,
-        "no FIN was taken"
+        State::CloseWait,
+        "the FIN was taken"
     );
 }
 

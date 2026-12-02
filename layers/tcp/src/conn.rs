@@ -5,12 +5,14 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_interface_datagrams::IcmpMessage;
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
-use fictionet_proto_tcp::segment::Network;
+use fictionet_proto_ip::{ipv4, ipv6};
+use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::assemble::{Run, Runs};
 #[cfg(feature = "cubic")]
 use crate::congestion::Cubic;
 use crate::congestion::{Algorithm, Congestion};
+use crate::flight::Flight;
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
 
@@ -284,7 +286,8 @@ pub struct Timers {
     pub retransmit: u64,
     /// The persist timer (RFC 9293 section 3.8.6.1).
     pub persist: u64,
-    /// The 2 MSL timer of TIME-WAIT (section 3.10.7.4).
+    /// The 2 MSL timer of TIME-WAIT or the deadline of an orphan in
+    /// FIN-WAIT-2.
     pub time_wait: u64,
     /// A delayed acknowledgment is due (section 3.8.6.3).
     pub ack: u64,
@@ -340,7 +343,8 @@ pub enum CloseReport {
     None,
     /// Closed normally via FIN handshake or TIME-WAIT completion.
     Normal,
-    /// Aborted via peer RST or R2 timeout.
+    /// Aborted via peer RST, R2 timeout, unanswered keep-alives or the
+    /// FIN-WAIT-2 timeout.
     Aborted,
     /// Refused: a peer RST in SYN-RECEIVED reached from SYN-SENT (RFC 9293
     /// §3.10.7.4).
@@ -381,7 +385,8 @@ impl IcmpReport {
 pub enum Report {
     /// Normal close (FIN handshake or TIME-WAIT completion; MUST-12).
     ClosedNormally,
-    /// Aborted (peer RST or R2 timeout; MUST-12).
+    /// Aborted (peer RST, R2 timeout, unanswered keep-alives or the
+    /// FIN-WAIT-2 timeout; MUST-12).
     Aborted,
     /// "connection refused": a peer RST in SYN-RECEIVED reached from
     /// SYN-SENT (RFC 9293 §3.10.7.4).
@@ -600,6 +605,10 @@ pub struct RecvCold {
     /// held text, taken when the held text joins up to it (RFC 9293
     /// section 3.10.7.4, SHLD-31); `FAR` when none.
     pub early_fin: u64,
+    /// Host time (ms) of the last ACK owed for an unacceptable segment
+    /// that occupies no sequence space; `FAR` when none
+    /// ([`INVALID_RATELIMIT_MS`]).
+    pub invalid_ack_at: u64,
 }
 
 impl RecvCold {
@@ -612,6 +621,7 @@ impl RecvCold {
         sack_recent: [0; 4],
         sack_recent_len: 0,
         early_fin: FAR,
+        invalid_ack_at: FAR,
     };
 }
 
@@ -816,33 +826,24 @@ impl EcnState {
     };
 }
 
-/// TIME-WAIT reuse state for RFC 6191 / RFC 9293 MAY-2.
+/// A SYN handed from a TIME-WAIT record (RFC 9293 3.6.1 MAY-2, RFC 6191).
+///
+/// The row in LISTEN that took it, now in SYN-RECEIVED, chooses its ISS
+/// above the TIME-WAIT connection's SND.MAX (MAY-2 condition (1)).
 #[derive(Clone, Copy)]
 pub struct ReopenState {
-    /// Saved TIME-WAIT state when reopened by a fresh SYN.
-    pub saved: Option<Incarnation>,
-    /// Whether the current SYN-RECEIVED came from reopening a TIME-WAIT row.
+    /// Whether the current SYN-RECEIVED took a SYN handed from TIME-WAIT.
     pub from_tw: bool,
-    /// Highest `send.max` of the previous TIME-WAIT incarnation (`ReopenIsnOk`).
+    /// `send.max` of the TIME-WAIT connection it was handed from (`ReopenIsnOk`).
     pub prev_max: u64,
 }
 
 impl ReopenState {
-    /// Not reopened from TIME-WAIT.
+    /// No SYN handed from TIME-WAIT.
     pub const NONE: Self = Self {
-        saved: None,
         from_tw: false,
         prev_max: CYCLE,
     };
-
-    /// Whether a prior TIME-WAIT incarnation can be restored.
-    #[allow(
-        clippy::redundant_pattern_matching,
-        reason = "Aeneas translates the option match directly"
-    )]
-    pub(crate) const fn has_saved(&self) -> bool {
-        matches!(self.saved, Some(_))
-    }
 }
 
 /// The configuration set by the application over the lifetime of a row.
@@ -856,6 +857,15 @@ pub struct Settings {
     pub user_timeout_ms: u64,
     /// The keep-alive interval in milliseconds, or `FAR` for off.
     pub keep_alive_ms: u64,
+    /// The time between unanswered keep-alives, in milliseconds (Linux
+    /// `tcp_keepalive_intvl`).
+    pub keep_alive_intvl_ms: u64,
+    /// Unanswered keep-alives after which the connection is deleted, with
+    /// no user timeout (Linux `tcp_keepalive_probes`).
+    pub keep_alive_probes: u8,
+    /// How long an orphan waits for the peer's FIN in FIN-WAIT-2, in
+    /// milliseconds. New text does not restart the deadline.
+    pub fin_timeout_ms: u64,
     /// Whether asynchronous error reports are enabled.
     pub reports: ReportSwitch,
     /// Per-connection Diffserv / TOS octet.
@@ -883,6 +893,9 @@ impl Settings {
         r2_ms: DEFAULT_R2_MS,
         user_timeout_ms: FAR,
         keep_alive_ms: FAR,
+        keep_alive_intvl_ms: TCP_KEEPALIVE_INTVL_MS,
+        keep_alive_probes: TCP_KEEPALIVE_PROBES,
+        fin_timeout_ms: TCP_FIN_TIMEOUT_MS,
         reports: ReportSwitch::On,
         tos: 0,
         hop_limit: None,
@@ -1019,12 +1032,21 @@ pub struct Conn<B, E> {
     pub recovery_exit: Option<RecoveryExit>,
     /// Settings for this application connection.
     pub settings: Settings,
+    pub(crate) next_rtt_config: TcpConfig,
+    /// The application released this connection for background closing.
+    pub(crate) orphaned: bool,
     /// The row may owe a segment: set by every call that can make one owed
     /// (an arrival, a timer, a user call), cleared when a pull finds none
     /// owed. A row with it clear is passed over without planning.
     pub owes: bool,
     /// Something happened the socket layer reads (data, state).
     pub changed: bool,
+    /// The next row, by place, of the host's flow chain this row is in
+    /// (`FLOW_END` for none): the host's index from a segment's ports to
+    /// its row.
+    pub flow_next: u32,
+    /// The host's flow chain this row is in (`FLOW_END` for none).
+    pub flow_filed: u32,
     /// The connection's clock, in milliseconds: the latest time it was
     /// stepped at.
     pub now: u64,
@@ -1044,6 +1066,7 @@ pub struct Conn<B, E> {
     /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
     /// cleared on retransmission timeout (RFC 2018 section 5.1).
     pub sacked: Runs<E>,
+    pub(crate) flight: Flight<E>,
     /// Application text waiting to be sent.
     pub send_buffer: Ring<B>,
     /// Received application text and storage for early text.
@@ -1102,16 +1125,56 @@ pub const DEFAULT_R2_MS: u64 = 180_000;
 pub const MIN_R2_SYN_MS: u64 = 180_000;
 /// Default RFC 5961 section 7 challenge-ACK rate limit per second.
 pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
+/// The least time, in milliseconds, between two ACKs a connection owes for
+/// unacceptable segments that occupy no sequence space.
+///
+/// It is Linux's `tcp_invalid_ratelimit` default (`HZ / 2`): an
+/// out-of-window or PAWS-failed segment, or one acknowledging octets never
+/// sent, is answered at most this often, so two ends that disagree cannot
+/// answer each other without end.
+pub const INVALID_RATELIMIT_MS: u64 = 500;
+/// Linux's default `tcp_fin_timeout`, in milliseconds: how long FIN-WAIT-2
+/// waits for the peer (`TCP_FIN_TIMEOUT`, `include/net/tcp.h`).
+pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;
+/// Linux's `TCP_FIN_TIMEOUT_MAX`, in milliseconds: the longest FIN-WAIT-2
+/// timeout a setting can ask for (`include/net/tcp.h`, 120 s).
+pub const TCP_FIN_TIMEOUT_MAX_MS: u64 = 120_000;
+/// Linux's default `tcp_keepalive_intvl`, in milliseconds
+/// (`TCP_KEEPALIVE_INTVL`, `include/net/tcp.h`).
+pub const TCP_KEEPALIVE_INTVL_MS: u64 = 75_000;
+/// Linux's default `tcp_keepalive_probes` (`TCP_KEEPALIVE_PROBES`,
+/// `include/net/tcp.h`).
+pub const TCP_KEEPALIVE_PROBES: u8 = 9;
 
-/// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
+/// The advertised MSS on a standalone IPv4 row without a configured MTU.
 pub const MSS_V4: u64 = 1460;
-/// The MSS this end offers on IPv6: 1220 octets of the 1280-octet RFC 8201
-/// section 1 minimum MTU (while `discover6 = false`).
+/// The advertised MSS on a standalone IPv6 row without a configured MTU.
 pub const MSS_V6: u64 = 1220;
+
+/// The advertised MSS from an IP packet's device MTU, less the fixed IP
+/// and TCP headers, capped at the protocol's maximum segment length.
+pub const fn device_mss(network: &Network, mtu: u32) -> u64 {
+    let (ip_header, default) = match network {
+        Network::V4 { .. } => (ipv4::HEADER_MIN as u64, MSS_V4),
+        Network::V6 { .. } => (ipv6::HEADER as u64, MSS_V6),
+    };
+    if mtu == 0 {
+        return default;
+    }
+    let segment = (mtu as u64).saturating_sub(ip_header);
+    let cap = min64(segment, segment::max_segment_len(network) as u64);
+    cap.saturating_sub(segment::FIXED_LEN as u64)
+}
 /// The default send MSS without an MSS option (RFC 9293 section 3.7.1).
 pub const DEFAULT_MSS_V4: u64 = 536;
 /// The same on IPv6 (RFC 8200 section 8.3).
 pub const DEFAULT_MSS_V6: u64 = 1220;
+/// The least send MSS a peer's MSS option takes this end to.
+///
+/// It is Linux's `tcp_min_snd_mss` default (`TCP_MIN_SND_MSS`), taken before
+/// the Timestamps option comes off. Without it a peer's option of 1 has
+/// every octet sent in a segment of its own.
+pub const MIN_SEND_MSS: u64 = 48;
 /// The maximum segment lifetime, in milliseconds: "In this specification
 /// the MSL is taken to be 2 minutes" (RFC 9293 section 3.4.1).
 pub const MSL_MS: u64 = 120_000;
@@ -1228,15 +1291,32 @@ impl Incarnation {
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// A closed row on the buffers `rx` and `tx` and the run tables
-    /// `early` (the early text held) and `sacked` (the scoreboard).
+    /// `early` (the early text held) and `sacked` (the scoreboard). Use
+    /// [`Self::closed_with_flight`] to track packets for selective PMTU repair.
     #[must_use]
     pub const fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
+        Self::with_flight_arena(rx, tx, early, sacked, None)
+    }
+
+    /// A closed row with caller-provided storage for sent packet boundaries.
+    /// [`crate::flight_runs_for`] sizes the storage for its send buffer.
+    /// An empty flight table disables selective PMTU retransmissions.
+    #[must_use]
+    pub const fn closed_with_flight(rx: B, tx: B, early: E, sacked: E, flight: E) -> Self {
+        Self::with_flight_arena(rx, tx, early, sacked, Some(flight))
+    }
+
+    const fn with_flight_arena(rx: B, tx: B, early: E, sacked: E, flight: Option<E>) -> Self {
         Self {
             incarnation: Incarnation::EMPTY,
             recovery_exit: None,
             settings: Settings::DEFAULT,
+            next_rtt_config: TcpConfig::DEFAULT,
+            orphaned: false,
             owes: false,
             changed: false,
+            flow_next: crate::FLOW_END,
+            flow_filed: crate::FLOW_END,
             now: 0,
             bound: Bound::Any,
             reset: Reset::None,
@@ -1247,9 +1327,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             recv_buffer: Ring::new(rx),
             early: Runs::new(early),
             sacked: Runs::new(sacked),
+            flight: Flight::new(flight),
             #[cfg(feature = "trace")]
             trace: crate::trace::ConnTrace::NEW,
         }
+    }
+
+    /// Sets the IPv4 path MTU floor while the connection is closed.
+    ///
+    /// Values below the IPv4 forwarding minimum use that minimum.
+    /// Returns false if the row is active or the flight storage is too
+    /// small for the newly requested floor and this row's send buffer.
+    pub fn set_ipv4_path_mtu_floor(&mut self, floor: u16) -> bool {
+        matches!(self.incarnation.state, State::Closed)
+            && self
+                .flight
+                .set_ipv4_path_mtu_floor(floor, self.send_buffer.capacity())
     }
 
     /// Reinitializes the row while retaining its backing allocations.
@@ -1259,8 +1352,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation = Incarnation::EMPTY;
         self.recovery_exit = None;
         self.settings = Settings::DEFAULT;
+        self.orphaned = false;
         self.owes = false;
         self.changed = false;
+        self.flow_next = crate::FLOW_END;
+        self.flow_filed = crate::FLOW_END;
         self.now = 0;
         self.bound = Bound::Any;
         self.reset = Reset::None;
@@ -1271,6 +1367,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.recv_buffer.clear();
         self.early.clear();
         self.sacked.clear();
+        self.flight.clear();
     }
 
     /// Applies one per-connection [`TcpSetting`](fictionet_interface_streams::tcp::TcpSetting).
@@ -1287,6 +1384,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             TcpSetting::R1Ms(_) => {}
             TcpSetting::UserTimeoutMs(ms) => self.set_user_timeout(ms),
             TcpSetting::KeepAliveMs(ms) => self.set_keep_alive(ms),
+            TcpSetting::KeepAliveIntvlMs(ms) => self.set_keep_alive_intvl(ms),
+            TcpSetting::KeepAliveProbes(n) => self.set_keep_alive_probes(n),
+            TcpSetting::FinTimeoutMs(ms) => self.set_fin_timeout(ms),
             TcpSetting::Reports(on) => self.set_reports(on),
             TcpSetting::Tos(tos) => self.set_tos(tos),
             TcpSetting::HopLimit(hl) => match hl {
@@ -1635,8 +1735,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         None
     }
 
-    /// Records a challenge ACK if within the RFC 5961 section 7 rate limit.
+    /// Records a challenge ACK if within the RFC 5961 section 7 rate limit:
+    /// at most one per [`INVALID_RATELIMIT_MS`] with the other ACKs owed
+    /// for unacceptable segments, as Linux's `tcp_send_challenge_ack` runs
+    /// it through the same per-socket `__tcp_oow_rate_limited`, and at most
+    /// `challenge_limit` per `challenge_interval_ms`.
     pub const fn owe_challenge_ack(&mut self) {
+        let at = self.incarnation.recv_cold.invalid_ack_at;
+        if (at <= self.now) && (self.now - at < INVALID_RATELIMIT_MS) {
+            return;
+        }
+        self.incarnation.recv_cold.invalid_ack_at = self.now;
         if (self.incarnation.challenge.count == 0)
             | (sub0(self.now, self.incarnation.challenge.window_ms)
                 >= self.settings.challenge_interval_ms)
@@ -1662,6 +1771,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn unsent(&self) -> u64 {
         let sent = sub0(self.incarnation.send.next, self.incarnation.send.una);
         sub0(self.send_buffer.len as u64, sent)
+    }
+
+    /// Sets the retransmission timer configuration for the next connection.
+    #[cfg_attr(feature = "trace", traced(conn::rtt_config))]
+    pub const fn set_rtt_config(&mut self, config: TcpConfig) {
+        self.next_rtt_config = config;
     }
 
     /// The retransmission timeout in milliseconds.
@@ -1764,6 +1879,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.tw_at_far = now == FAR - 2 * MSL_MS;
         self.incarnation.timers.settle();
         self.changed = true;
+    }
+
+    /// The TIME-WAIT record ends: at its 2 MSL timeout (section 3.10.8,
+    /// "delete the TCB, enter the CLOSED state") or when a SYN that may
+    /// reopen it is handed to a record in LISTEN (`Tcp::take`). The user is
+    /// told the connection closed normally (MUST-12).
+    #[cold]
+    #[inline(never)]
+    pub const fn end_time_wait(&mut self) {
+        self.reports.close = CloseReport::Normal;
+        self.reports.pending = true;
+        self.close_row();
     }
 
     /// Whether a `TIME-WAIT` row has reached its 2 MSL expiry at `now`,

@@ -24,6 +24,9 @@ pub use fictionet_core::Address;
 use fictionet_core::Routed;
 pub use fictionet_interface_packets::LinkCast;
 
+/// Default IPv4 path MTU floor, matching Linux's configurable `min_pmtu`.
+pub const DEFAULT_IPV4_PATH_MTU_FLOOR: u16 = 552;
+
 /// A datagram IP hands a transport, `StackBoundary.Received`.
 ///
 /// It is the one item that crosses between IP and TCP, UDP and ICMP, up as

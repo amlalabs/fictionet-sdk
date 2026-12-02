@@ -14,7 +14,7 @@
 use fictionet_codec::checksum::{Internet, internet};
 use fictionet_codec::parse::Bytewise;
 
-/// The fixed header's length in octets.
+/// The fixed header length in octets (RFC 9293 section 3.1).
 pub const FIXED_LEN: usize = 20;
 /// The most octets an option area has: a Data Offset of 15 words.
 pub const AREA_MAX: usize = 40;

@@ -19,7 +19,8 @@
 mod memory;
 
 pub use memory::{
-    ADDRESSES, Addresses, Arenas, Config, HostConfig, Layout, Memory, layout, queues_fit,
+    ADDRESSES, AddressList, Addresses, Arenas, Config, HostConfig, Layout, Memory, layout,
+    queues_fit,
 };
 
 use fictionet_core::Address;
@@ -88,14 +89,14 @@ pub const MIN_RECEIVE_BUFFER: usize = 1452;
 /// reports as `SendRefusal::DoesNotFit`.
 pub const UNFIT: usize = usize::MAX;
 
-/// 32-bit pseudo-random draw for RFC 6056 Algorithm 1 ephemeral port selection
-/// from `seed` and ephemeral bind counter `step`.
+/// The draw of RFC 6056 Algorithm 1's ephemeral bind number `step`: the
+/// first four octets of block `step` of the `ChaCha20` keystream under
+/// `key`, the ports' own key.
 #[must_use]
-pub const fn ephemeral_draw(seed: u32, step: u32) -> u32 {
-    let z = seed.wrapping_add(step.wrapping_mul(0x9e37_79b9));
-    let z = (z ^ (z >> 16)).wrapping_mul(0x85eb_ca6b);
-    let z = (z ^ (z >> 13)).wrapping_mul(0xc2b2_ae35);
-    z ^ (z >> 16)
+pub fn ephemeral_draw(key: &[u8; 32], step: u64) -> u32 {
+    use fictionet_core::Generator;
+    let block = fictionet_core::ChaCha20.block(key, step);
+    u32::from_le_bytes([block[0], block[1], block[2], block[3]])
 }
 
 /// Whether a received datagram carried a checksum (`Udp.Delivered.checksummed`).
@@ -222,6 +223,18 @@ pub struct Queue<M, P> {
     pub len: usize,
     /// Where the next datagram's data goes.
     pub tail: usize,
+    fragment: Option<SendProgress>,
+}
+
+/// The next fragment of the datagram at the front of a send queue.
+#[derive(Clone, Copy, Debug)]
+pub struct SendProgress {
+    /// The IP identification shared by this datagram's fragments.
+    pub identification: u32,
+    /// The octets of the UDP header and data already sent.
+    pub offset: usize,
+    /// The source used in the first fragment and its UDP checksum.
+    pub source: Address,
 }
 
 impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P> {
@@ -233,6 +246,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             start: 0,
             len: 0,
             tail: 0,
+            fragment: None,
         }
     }
 
@@ -397,11 +411,11 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     /// The first datagram's entry.
     #[inline]
     #[must_use]
-    pub fn front(&self) -> Option<Meta> {
+    pub fn front(&self) -> Option<&Meta> {
         if self.len == 0 {
             return None;
         }
-        Some(self.meta.as_ref()[self.start])
+        Some(&self.meta.as_ref()[self.start])
     }
 
     /// The first datagram's data: its run past any IP options.
@@ -436,6 +450,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         if self.len == 0 {
             return;
         }
+        self.fragment = None;
         self.len -= 1;
         if self.len == 0 {
             self.start = 0;
@@ -448,6 +463,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Empties the queue.
     pub const fn clear(&mut self) {
+        self.fragment = None;
         self.start = 0;
         self.len = 0;
         self.tail = 0;
@@ -455,7 +471,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
 
     /// Checks the source of every datagram queued to send against the
     /// host's addresses (`Entry::Outbound`'s `source`).
-    pub fn check_sources(&mut self, source4: u32, source6: u128, addresses: &Addresses) {
+    pub fn check_sources(&mut self, source4: u32, source6: u128, addresses: &impl AddressList) {
         let entries = self.meta.as_ref().len();
         let mut seen = 0;
         while seen < self.len {
@@ -637,7 +653,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
     /// `source4` and `source6` and `addresses` (RFC 1122 section 3.3.4.2).
     /// Called at bind and whenever the host's addresses change, so a send
     /// never looks them up.
-    pub fn check_source(&mut self, source4: u32, source6: u128, addresses: &Addresses) {
+    pub fn check_source(&mut self, source4: u32, source6: u128, addresses: &impl AddressList) {
         let (checked4, checked6) = match self.address {
             Some(a) => match a {
                 Address::V4(_) => (
@@ -715,7 +731,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
                 needed: m.len,
             });
         }
-        let up = self.copied(handle, &m);
+        let up = self.copied(handle, m);
         let run = self.rx.front_run();
         let options = m.options();
         if options > run.len() {
@@ -855,10 +871,11 @@ pub struct Udp<M: Memory> {
     /// The socket row whose queued datagram elicited `send_error`, or
     /// [`UNFIT`] for a datagram dropped because it no longer fit.
     pub send_error_at: usize,
-    /// Seed for RFC 6056 Algorithm 1 ephemeral port selection.
-    pub ephemeral_seed: u32,
-    /// Number of ephemeral port selections performed so far (wraps modulo 2^32).
-    pub ephemeral_binds: u32,
+    /// The key of the ephemeral ports' keystream (RFC 6056 section 3.3.1).
+    pub ephemeral_key: [u8; 32],
+    /// Number of ephemeral port selections performed so far: the keystream
+    /// block the next one reads.
+    pub ephemeral_binds: u64,
     /// Timestamp at which one or more socket rows were deferred by the layer
     /// below, or `u64::MAX` when no socket row is deferred.
     pub deferred_at: u64,
@@ -882,7 +899,7 @@ impl<M: Memory> Udp<M> {
         if (host.source6 != 0) & group6(host.source6) {
             return None;
         }
-        if any_group(arenas.addresses.as_ref()) {
+        if any_group(&arenas.addresses) {
             return None;
         }
         let need = layout(config);
@@ -908,14 +925,14 @@ impl<M: Memory> Udp<M> {
             rows,
             turn: 0,
             chosen: usize::MAX,
-            source4: source4_of(host.source4, addresses.as_ref()),
+            source4: source4_of(host.source4, &addresses),
             source6: host.source6,
             addresses,
             size4_max: host.size4_max,
             size6_max: host.size6_max,
             send_error: None,
             send_error_at: 0,
-            ephemeral_seed: host.ephemeral_seed,
+            ephemeral_key: host.ephemeral_key,
             ephemeral_binds: 0,
             deferred_at: u64::MAX,
             bootstrap: BootstrapMode::configured(),
@@ -969,28 +986,35 @@ const fn group6(a: u128) -> bool {
 }
 
 /// Whether any of `addresses` is a group address.
-const fn any_group(addresses: &Addresses) -> bool {
+fn any_group(addresses: &impl AddressList) -> bool {
+    let v4 = addresses.ipv4();
+    let v6 = addresses.ipv6();
     let mut at = 0;
-    while at < ADDRESSES {
-        if group4(addresses.v4[at]) | group6(addresses.v6[at]) {
-            return true;
-        }
+    let mut found = false;
+    while at < v4.len() && !found {
+        found = group4(v4[at]);
         at += 1;
     }
-    false
+    let mut at = 0;
+    while at < v6.len() && !found {
+        found = group6(v6[at]);
+        at += 1;
+    }
+    found
 }
 
 /// The interface's IPv4 source address: `source4`, or while that is `0`
 /// the first of `addresses` that is not a group address, so a host that
 /// holds an IPv4 address never sends as one that does not know its address
 /// yet (RFC 1122 section 3.2.1.3 (a)).
-const fn source4_of(source4: u32, addresses: &Addresses) -> u32 {
+fn source4_of(source4: u32, addresses: &impl AddressList) -> u32 {
     if source4 != 0 {
         return source4;
     }
+    let v4 = addresses.ipv4();
     let mut at = 0;
-    while at < ADDRESSES {
-        let a = addresses.v4[at];
+    while at < v4.len() {
+        let a = v4[at];
         if (a != 0) & !group4(a) {
             return a;
         }
@@ -1001,9 +1025,9 @@ const fn source4_of(source4: u32, addresses: &Addresses) -> u32 {
 
 /// Whether `a` is one of `addresses`, `0` never.
 #[inline]
-const fn held4(addresses: &[u32; ADDRESSES], a: u32) -> bool {
+const fn held4(addresses: &[u32], a: u32) -> bool {
     let mut at = 0;
-    while at < ADDRESSES {
+    while at < addresses.len() {
         if (a != 0) & (addresses[at] == a) {
             return true;
         }
@@ -1014,9 +1038,9 @@ const fn held4(addresses: &[u32; ADDRESSES], a: u32) -> bool {
 
 /// The same for IPv6.
 #[inline]
-const fn held6(addresses: &[u128; ADDRESSES], a: u128) -> bool {
+const fn held6(addresses: &[u128], a: u128) -> bool {
     let mut at = 0;
-    while at < ADDRESSES {
+    while at < addresses.len() {
         if (a != 0) & (addresses[at] == a) {
             return true;
         }
@@ -1029,15 +1053,15 @@ const fn held6(addresses: &[u128; ADDRESSES], a: u128) -> bool {
 /// a broadcast or multicast address; RFC 1122 3.2.1.3, 3.3.4.2, 4.1.3.6):
 /// the interface's source address `source4` or `source6`, or another of
 /// `addresses`.
-const fn holds(source4: u32, source6: u128, addresses: &Addresses, a: &Address) -> bool {
+fn holds(source4: u32, source6: u128, addresses: &impl AddressList, a: &Address) -> bool {
     match *a {
         Address::V4(o) => {
             let n = u32::from_be_bytes(o);
-            ((source4 != 0) & !group4(source4) & (n == source4)) | held4(&addresses.v4, n)
+            ((source4 != 0) & !group4(source4) & (n == source4)) | held4(addresses.ipv4(), n)
         }
         Address::V6(o) => {
             let n = u128::from_be_bytes(o);
-            ((source6 != 0) & !group6(source6) & (n == source6)) | held6(&addresses.v6, n)
+            ((source6 != 0) & !group6(source6) & (n == source6)) | held6(addresses.ipv6(), n)
         }
     }
 }
@@ -1055,7 +1079,7 @@ const fn unspecified(a: &Address) -> bool {
 /// (`holds`), or for an unspecified `a`, whether the interface has a valid
 /// address of its family, `source4` or `source6`, to send it from (RFC
 /// 1122 sections 3.2.1.3, 3.3.4.2, 4.1.3.6).
-const fn check(source4: u32, source6: u128, addresses: &Addresses, a: &Address) -> SourceCheck {
+fn check(source4: u32, source6: u128, addresses: &impl AddressList, a: &Address) -> SourceCheck {
     let held = match *a {
         Address::V4(o) => {
             if u32::from_be_bytes(o) == 0 {
@@ -1400,6 +1424,62 @@ const fn send_of(
 }
 
 impl<M: Memory> Udp<M> {
+    /// Fragment progress for the datagram chosen by `prepare`.
+    #[must_use]
+    #[inline]
+    pub fn send_progress(&self) -> Option<SendProgress> {
+        match self.rows.row(self.chosen) {
+            Some(socket) => socket.tx.fragment,
+            None => None,
+        }
+    }
+
+    /// Writes one fragment's UDP octets and leaves the remaining data in
+    /// the queue until the final fragment is emitted.
+    #[cold]
+    pub fn emit_fragment(&mut self, fragment: SendProgress, out: &mut [u8]) {
+        let at = self.chosen;
+        self.chosen = usize::MAX;
+        let Some(socket) = self.rows.row_mut(at) else {
+            return;
+        };
+        let Some(meta) = socket.tx.front() else {
+            return;
+        };
+        let length = HEADER + meta.len;
+        let offset = fragment.offset;
+        if offset >= length || out.is_empty() || out.len() > length - offset {
+            return;
+        }
+        let data = socket.tx.front_data();
+        if offset == 0 {
+            if out.len() < HEADER {
+                return;
+            }
+            let port = match meta.entry {
+                Entry::Outbound { source_port, .. } => source_port,
+                Entry::Datagram { .. } => socket.port,
+            };
+            let Some(addresses) = udp_addresses(&fragment.source, &meta.remote) else {
+                return;
+            };
+            datagram::write_prefix(&addresses, port, meta.port, data, out);
+        } else {
+            if offset < HEADER {
+                return;
+            }
+            let start = offset - HEADER;
+            out.copy_from_slice(&data[start..start + out.len()]);
+        }
+        let offset = offset + out.len();
+        if offset == length {
+            socket.tx.pop();
+            self.turn = at + 1;
+        } else {
+            socket.tx.fragment = Some(SendProgress { offset, ..fragment });
+        }
+    }
+
     /// The socket bound to `port` that takes datagrams whose specific
     /// destination is `specific`'s from `source`, port `source_port`.
     fn find(
@@ -1666,7 +1746,7 @@ impl<M: Memory> Udp<M> {
     /// not a broadcast or multicast address; RFC 1122 3.2.1.3, 3.3.4.2,
     /// 4.1.3.6): the interface's source address or another of the host's.
     fn own(&self, a: &Address) -> bool {
-        holds(self.source4, self.source6, self.addresses.as_ref(), a)
+        holds(self.source4, self.source6, &self.addresses, a)
     }
 
     /// Takes the first held IPv4 address as the source while there is none
@@ -1676,12 +1756,12 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     pub fn check_sources(&mut self) {
-        self.source4 = source4_of(self.source4, self.addresses.as_ref());
+        self.source4 = source4_of(self.source4, &self.addresses);
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
             if let Some(s) = self.rows.row_mut(at) {
-                s.check_source(self.source4, self.source6, self.addresses.as_ref());
+                s.check_source(self.source4, self.source6, &self.addresses);
             }
             at += 1;
         }
@@ -1810,7 +1890,7 @@ impl<M: Memory> Udp<M> {
 
     /// The entry of the first datagram queued on the socket at `at`.
     #[inline]
-    fn first(&self, at: usize) -> Option<Meta> {
+    fn first(&self, at: usize) -> Option<&Meta> {
         let Some(s) = self.rows.row(at) else {
             return None;
         };
@@ -1903,7 +1983,7 @@ impl<M: Memory> Udp<M> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn first_boots(&self, at: usize) -> bool {
         match self.first(at) {
-            Some(m) => self.boots(&m),
+            Some(m) => self.boots(m),
             None => false,
         }
     }
@@ -1950,12 +2030,7 @@ impl<M: Memory> Udp<M> {
     fn held_source(&self, m: &Meta) -> bool {
         same_family(&m.local, &m.remote)
             & matches!(
-                check(
-                    self.source4,
-                    self.source6,
-                    self.addresses.as_ref(),
-                    &m.local
-                ),
+                check(self.source4, self.source6, &self.addresses, &m.local),
                 SourceCheck::Held
             )
             & fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
@@ -1987,7 +2062,7 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
-        let (held, waits, not_local) = match self.first(at) {
+        let (held, waits, not_local) = match self.first(at).copied() {
             Some(m) => {
                 if unspecified_source(&m, &self.bootstrap) {
                     let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
@@ -2007,7 +2082,7 @@ impl<M: Memory> Udp<M> {
             self.refuse(at);
         }
         if let Some(s) = self.rows.row_mut(at) {
-            s.check_source(self.source4, self.source6, self.addresses.as_ref());
+            s.check_source(self.source4, self.source6, &self.addresses);
         }
         if held {
             Pulled::Nothing
@@ -2142,7 +2217,7 @@ impl<M: Memory> Udp<M> {
                 handle: None,
             };
         };
-        let rand = ephemeral_draw(self.ephemeral_seed, self.ephemeral_binds);
+        let rand = ephemeral_draw(&self.ephemeral_key, self.ephemeral_binds);
         self.ephemeral_binds = self.ephemeral_binds.wrapping_add(1);
         let Some(port) = self.select_ephemeral(req.address, req.remote, rand) else {
             return FromUdp::Bound {
@@ -2162,7 +2237,7 @@ impl<M: Memory> Udp<M> {
             };
         };
         let outcome = s.bind(&chosen_req);
-        s.check_source(self.source4, self.source6, self.addresses.as_ref());
+        s.check_source(self.source4, self.source6, &self.addresses);
         FromUdp::Bound {
             outcome,
             handle: Some(free),
@@ -2229,7 +2304,7 @@ impl<M: Memory> Udp<M> {
             };
         };
         let outcome = s.bind(req);
-        s.check_source(self.source4, self.source6, self.addresses.as_ref());
+        s.check_source(self.source4, self.source6, &self.addresses);
         FromUdp::Bound {
             outcome,
             handle: Some(free),
@@ -2402,7 +2477,7 @@ impl<M: Memory> Udp<M> {
             dont_fragment: req.dont_fragment,
             source: match acquiring {
                 Some(_) => SourceCheck::Unspecified,
-                None => check(self.source4, self.source6, self.addresses.as_ref(), &local),
+                None => check(self.source4, self.source6, &self.addresses, &local),
             },
         };
         let queued = match acquiring {
@@ -2582,10 +2657,10 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         match at {
             Some(at) => match self.first(at) {
                 Some(m) => {
-                    let sendable = if unspecified_source(&m, &self.bootstrap) {
-                        self.sendable_unspecified(&m)
+                    let sendable = if unspecified_source(m, &self.bootstrap) {
+                        self.sendable_unspecified(m)
                     } else {
-                        self.sendable(&m)
+                        self.sendable(m)
                     };
                     if sendable {
                         Pulled::Nothing
@@ -2640,20 +2715,22 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         };
-        if unspecified_source(&m, &self.bootstrap) {
+        if unspecified_source(m, &self.bootstrap) {
+            let m = *m;
             return self.prepare_unspecified(at, &m);
         }
-        if !self.sendable(&m) {
+        if !self.sendable(m) {
             self.chosen = usize::MAX;
             return None;
         }
         let local = resolved(m.local, self.source4, self.source6);
-        self.chosen = at;
-        Some(Header {
+        let header = Header {
             len: HEADER + m.len,
             requested: send_of(local, m.remote, m.entry, HEADER + m.len, false),
             least: 0,
-        })
+        };
+        self.chosen = at;
+        Some(header)
     }
 
     #[allow(

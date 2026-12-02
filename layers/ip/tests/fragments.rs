@@ -40,6 +40,10 @@ impl Memory for Heap {
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
     type MessageBytes = Vec<u8>;
+    type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+    type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
+    type Groups4 = Vec<u32>;
+    type Groups6 = Vec<u128>;
 }
 
 /// Arenas of vectors with what `layout` says `limits` need.
@@ -54,14 +58,22 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
         message_bytes: vec![0; need.messages_bytes],
+        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
+        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
+        groups4: vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0],
+        groups6: vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1],
     }
 }
 
 /// The layer for an MTU of 1500, reassembling 1504 data octets: this
 /// host at `ME`/24 and `ME6`/64.
 fn layer() -> Ip<Heap> {
+    layer_with(Config::new(1500))
+}
+
+fn layer_with(config: Config) -> Ip<Heap> {
     let limits = Limits::new(1500, 1504);
-    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    let mut l = Ip::new(config, &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,
         prefix: 24,
@@ -230,16 +242,42 @@ fn ipv4_fragments_with_reserved_flag_reassemble_and_deliver() {
 }
 
 #[test]
-fn ipv4_fragments_in_any_order_with_overlaps_keep_the_later_copy() {
+fn ipv4_overlapping_fragments_drop_the_datagram_and_duplicates_are_ignored() {
+    // Linux since 4.19 (ip_frag_queue, IPFRAG_OVERLAP): a fragment that
+    // overlaps held data drops the whole datagram (RFC 5722's rule for
+    // IPv6, applied to IPv4); one that repeats held data is ignored.
     let mut l = ip();
     let data = counting(32);
-    l.arrive(0, v4in(&frag4(6, 9, 3, false, 0, &data[24..])));
-    l.arrive(0, v4in(&frag4(6, 9, 1, true, 0, &[0xaa; 16])));
-    l.arrive(0, v4in(&frag4(6, 9, 2, true, 0, &data[16..24])));
-    held(l.arrive(0, v4in(&frag4(6, 9, 0, true, 0, &data[..16]))));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 3, false, 0, &data[24..])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 1, true, 0, &[0xaa; 16])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 0, true, 0, &data[..16])))
+    ));
+    assert!(
+        l.reasm.slots.iter().all(|s| s.phase == Phase::Free),
+        "the overlap dropped the datagram"
+    );
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 2, true, 0, &data[16..24])))
+    ));
+    assert!(l.held().is_none());
+    let mut l = ip();
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 10, 0, true, 0, &data[..16])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 10, 0, true, 0, &data[..16])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 10, 1, true, 0, &data[8..16])))
+    ));
+    held(l.arrive(0, v4in(&frag4(6, 10, 2, false, 0, &data[16..]))));
     let (_, d) = transport(l.held());
-    assert_eq!((d.packet.len(), d.start), (52, 20));
-    assert_eq!(&d.packet[20..], &data[..], "the offset-zero copy came last");
+    assert_eq!(&d.packet[20..], &data[..]);
     l.release(0, None);
 }
 
@@ -376,9 +414,10 @@ fn an_ipv4_reassembly_that_times_out_sends_time_exceeded_if_fragment_zero_came()
     let first = frag4(17, 13, 0, true, 0, &counting(16));
     l.arrive(1000, v4in(&first));
     l.arrive(1000, v4in(&frag4(17, 14, 2, false, 0, &[1; 8])));
-    assert_eq!(l.wake(), 61_000);
-    assert!(drain(&mut l, 60_999).is_empty());
-    let out = drain(&mut l, 61_000);
+    // Linux's ipfrag_time: thirty seconds.
+    assert_eq!(l.wake(), 31_000);
+    assert!(drain(&mut l, 30_999).is_empty());
+    let out = drain(&mut l, 31_000);
     assert_eq!(out.len(), 1, "for the one whose fragment zero came");
     let m = &out[0];
     let h = header4(m).unwrap();
@@ -604,6 +643,32 @@ fn errors_are_rate_limited() {
 }
 
 #[test]
+fn each_ip_family_uses_the_configured_error_burst_and_refill_rate() {
+    let mut config = Config::new(1500);
+    config.icmp_error_rate = fictionet_layer_ip::ErrorRate {
+        burst: 2,
+        per_second: 4,
+    };
+    let mut stack = layer_with(config);
+    let data = [0, 1, 0, 2, 0, 8, 0, 0];
+    let v4 = frag4(17, 1, 0, false, 0, &data);
+    let v6 = v6(17, YOU6, ME6, &data);
+    for (now, expected) in [(0, 2), (249, 0), (250, 1), (749, 1), (750, 1)] {
+        for (make, packet) in [(v4in as fn(&[u8]) -> ToIp<&[u8]>, &v4), (v6in, &v6)] {
+            let mut count = 0;
+            for _ in 0..3 {
+                let Arrival::Up(up) = stack.arrive(now, make(packet)) else {
+                    panic!("a datagram reaches the transport");
+                };
+                stack.refused(now, PairRefusal::Neither(up));
+                count += drain(&mut stack, now).len();
+            }
+            assert_eq!(count, expected, "the error budget at {now}");
+        }
+    }
+}
+
+#[test]
 fn the_walk_names_the_next_header_field() {
     let mut hbh = vec![99, 0, 1, 4, 0, 0, 0, 0];
     hbh.extend_from_slice(&[0; 8]);
@@ -663,7 +728,7 @@ fn a_fragment_after_the_deadline_never_completes_the_old_datagram() {
         "Time Exceeded for the datagram that timed out"
     );
     assert_eq!((out[0][20], out[0][21]), (11, 1));
-    assert_eq!(l.wake(), 180_000, "the new slot's own deadline");
+    assert_eq!(l.wake(), 150_000, "the new slot's own deadline");
 }
 
 #[test]
@@ -675,7 +740,7 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
     echo.extend_from_slice(&counting(8));
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
-    for id in 0..2u16 {
+    for id in 0..u16::try_from(l.host.icmp.count).unwrap() {
         assert!(done(
             l.arrive(0, v4in(&frag4(1, 100 + id, 0, true, 0, &echo[..8])))
         ));
@@ -683,10 +748,7 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
             l.arrive(0, v4in(&frag4(1, 100 + id, 1, false, 0, &echo[8..])))
         ));
     }
-    assert_eq!(
-        l.host.icmp.len, l.host.icmp.count,
-        "two replies owed, the queue full"
-    );
+    assert_eq!(l.host.icmp.len, l.host.icmp.count, "replies fill the queue");
     assert!(done(
         l.arrive(0, v4in(&frag4(17, 31, 0, true, 0, &counting(16))))
     ));
@@ -826,4 +888,156 @@ fn messages_to_an_unresolvable_hop_are_dropped_and_the_others_kept() {
     assert_eq!(out.len(), 1, "only the reply to the hop that resolves");
     let h = header4(&out[0]).unwrap();
     assert_eq!((h.destination, out[0][20]), (THIRD, 0));
+}
+
+/// Starts `n` datagrams of one eight-octet first fragment each, ids from
+/// `first`, at `now`.
+fn small_starts(l: &mut Layer4, first: u16, n: u16, now: u64) {
+    for id in first..first + n {
+        let _ = l.arrive(now, v4in(&frag4(17, id, 0, true, 0, &counting(8))));
+    }
+}
+
+/// A two-fragment datagram with id `id` at `now`: whether it completed.
+fn whole_datagram(l: &mut Layer4, id: u16, now: u64) -> bool {
+    let data = counting(24);
+    let _ = l.arrive(now, v4in(&frag4(17, id, 0, true, 0, &data[..16])));
+    let last = frag4(17, id, 2, false, 0, &data[16..]);
+    let completed = matches!(l.arrive(now, v4in(&last)), Arrival::Held);
+    if completed {
+        l.release(now, None);
+    }
+    completed
+}
+
+#[test]
+fn reassembly_is_bounded_by_the_octets_held_not_by_the_datagrams() {
+    // Linux bounds reassembly by the memory its fragments hold
+    // (ipfrag_high_thresh): a few small partial datagrams leave room for
+    // more.
+    let mut l = ip();
+    small_starts(&mut l, 1000, 4, 0);
+    assert!(
+        whole_datagram(&mut l, 7, 10),
+        "room after four small starts"
+    );
+}
+
+#[test]
+fn over_the_memory_bound_new_fragments_are_dropped_and_nothing_is_evicted() {
+    // Linux since 4.17: while over ipfrag_high_thresh a fragment is dropped;
+    // no partial datagram is evicted for it. They end at their timeout.
+    let mut l = ip();
+    small_starts(&mut l, 1000, 1000, 0);
+    let held = l
+        .reasm
+        .slots
+        .iter()
+        .filter(|s| s.phase == Phase::Gathering)
+        .count();
+    assert!(held > 0);
+    assert!(
+        !whole_datagram(&mut l, 7, 10),
+        "dropped while over the bound"
+    );
+    assert_eq!(
+        l.reasm
+            .slots
+            .iter()
+            .filter(|s| s.phase == Phase::Gathering)
+            .count(),
+        held,
+        "nothing evicted"
+    );
+    let _ = drain(&mut l, 30_000);
+    assert!(whole_datagram(&mut l, 8, 30_001), "room after the timeout");
+}
+
+#[test]
+fn a_datagram_shown_longer_than_the_reassembly_room_frees_what_it_holds() {
+    // DST round 4 (seed 311348 and others): datagrams longer than the
+    // 1504-octet room keep the pages their first fragments took until
+    // their timeout, so a small datagram after them finds none. A
+    // fragment past the room shows the datagram can never be reassembled;
+    // Linux kills a queue that cannot be reassembled (ip_frag_queue /
+    // ip_frag_reasm, inet_frag_kill), so it holds nothing to its timeout.
+    let mut l = ip();
+    let data = counting(1480);
+    for id in 2000..2004 {
+        let _ = l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &data)));
+        let _ = l.arrive(0, v4in(&frag4(17, id, 185, true, 0, &data)));
+    }
+    assert!(
+        whole_datagram(&mut l, 7, 10),
+        "the datagrams past the room hold no pages"
+    );
+}
+
+#[test]
+fn three_refused_datagrams_before_a_drain_are_each_answered() {
+    // DST round 4 (seed 397130): three UDP datagrams to closed ports come
+    // while the next hop is still being resolved; the third Port
+    // Unreachable is lost because the ICMP outbox holds two messages
+    // (layers/ip/src/icmp.rs QUEUE). Linux queues an error behind the
+    // neighbour's resolution (unres_qlen_bytes) and sends all three; the
+    // rate limit (burst 10 here) allows them.
+    let mut l = ip();
+    for id in 30..33 {
+        l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &counting(16))));
+        held(l.arrive(0, v4in(&frag4(17, id, 2, false, 0, &[7; 8]))));
+        let (_, d) = transport(l.held());
+        let kept = l.held_refused(PairRefusal::Refused(PortUnreachable { datagram: d }));
+        l.release(0, Some(kept));
+    }
+    let out = drain(&mut l, 0);
+    assert_eq!(out.len(), 3, "a Port Unreachable for each datagram");
+}
+
+#[test]
+fn a_fragmentation_needed_below_552_leaves_the_ipv4_path_at_552() {
+    // DST round 4 (seeds 20109, 431960, 1009656): a Fragmentation Needed
+    // of 296 or 68 sets the path MTU, and a UDP datagram that fits 552
+    // but not the reported MTU is then refused at the IP layer and lost
+    // (the socket took it). Linux floors the IPv4 path MTU at
+    // net.ipv4.route.min_pmtu, 552 (ip_rt_update_pmtu / __ip_rt_update_pmtu:
+    // "if (mtu < net->ipv4.ip_rt_min_pmtu) { lock = true; mtu = min(old_mtu,
+    // ip_rt_min_pmtu); }"), and sends such datagrams.
+    let mut l = ip();
+    let query = (ME, YOU, 0);
+    let mut notice = fragmentation_needed_notice(17);
+    notice[6..8].copy_from_slice(&296u16.to_be_bytes());
+    notice[2..4].copy_from_slice(&[0, 0]);
+    let sum = internet(&notice);
+    notice[2..4].copy_from_slice(&sum.to_be_bytes());
+    assert!(done(
+        l.arrive(0, v4in(&frag4(1, 41, 0, true, 0, &notice[..16])))
+    ));
+    held(l.arrive(0, v4in(&frag4(1, 41, 2, false, 0, &notice[16..]))));
+    l.release(0, None);
+    assert!(
+        l.max_sizes4(0, query).1 < 1480,
+        "the notice lowered the path"
+    );
+    assert!(
+        l.max_sizes4(0, query).1 >= 552 - 20,
+        "path payload {} after a Fragmentation Needed of 296",
+        l.max_sizes4(0, query).1
+    );
+}
+
+#[test]
+fn a_fragmentation_needed_honors_the_ipv4_path_mtu_floor() {
+    let mut config = Config::new(1500);
+    config.ipv4_path_mtu_floor = 400;
+    let mut ip = layer_with(config);
+    let mut notice = fragmentation_needed_notice(17);
+    notice[6..8].copy_from_slice(&296u16.to_be_bytes());
+    notice[2..4].fill(0);
+    let checksum = internet(&notice);
+    notice[2..4].copy_from_slice(&checksum.to_be_bytes());
+    let _ = ip.arrive(0, v4in(&frag4(1, 41, 0, false, 0, &notice)));
+    assert_eq!(
+        ip.max_sizes4(0, (ME, YOU, 0)).1,
+        400 - ipv4::HEADER_MIN as u32
+    );
 }

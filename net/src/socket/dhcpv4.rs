@@ -27,6 +27,7 @@ use core::ops::Deref;
 #[cfg(feature = "async")]
 use core::task::Waker;
 
+use fictionet_core::{ChaCha20, Generator, Stream};
 use fictionet_engine_dhcp::{
     Arenas, Client, ClientConfig, ClientId, Command, Configuration, Duration as DhcpDuration,
     Entropy, HostContext, Memory, Notice, Output, Parameter, Phase, ProbeResult, Received,
@@ -219,31 +220,43 @@ impl AsRef<[u8]> for PacketBuf {
     }
 }
 
-/// Deterministic pure entropy source driven by the interface seed and the
-/// engine's monotonically increasing draw index (splitmix64).
+/// The client's entropy: `ChaCha20` under a key drawn for this boot from
+/// the interface's DHCP stream, block `index` for draw `index`, so every
+/// draw is a function of the key and the engine's draw index alone.
 #[derive(Debug, Clone, Copy)]
-struct SeedEntropy(u64);
+struct KeyEntropy([u8; 32]);
 
-impl SeedEntropy {
-    const fn mix(mut x: u64) -> u64 {
-        x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        x ^ (x >> 31)
+impl KeyEntropy {
+    /// The eight little-endian words of block `index`.
+    fn words(&self, index: u64) -> [u64; 8] {
+        let block = ChaCha20.block(&self.0, index);
+        let mut words = [0; 8];
+        for (word, bytes) in words.iter_mut().zip(block.as_chunks::<8>().0) {
+            *word = u64::from_le_bytes(*bytes);
+        }
+        words
     }
 }
 
-impl Entropy for SeedEntropy {
+impl Entropy for KeyEntropy {
     fn word(&self, index: u64) -> u32 {
-        (Self::mix(self.0 ^ index.wrapping_mul(0x517c_c1b7_2722_0a95)) >> 32) as u32
+        self.words(index)[0] as u32
     }
 
+    /// Uniform in `[0, upper]`: the first word of the block at or above
+    /// the incomplete range, by rejection.
     fn bounded(&self, index: u64, upper: u64) -> u64 {
+        let words = self.words(index);
         if upper == u64::MAX {
-            Self::mix(self.0 ^ index)
-        } else {
-            Self::mix(self.0 ^ index) % (upper + 1)
+            return words[0];
         }
+        let bound = upper + 1;
+        let threshold = bound.wrapping_neg() % bound;
+        let chosen = words
+            .into_iter()
+            .find(|word| *word >= threshold)
+            .unwrap_or(words[7]);
+        chosen % bound
     }
 }
 
@@ -406,11 +419,7 @@ struct DhcpClient {
 /// and apply [`Event::Configured`] / [`Event::Deconfigured`] to the interface.
 pub struct Socket<'a> {
     client: Option<Box<DhcpClient>>,
-    entropy: SeedEntropy,
-    /// How many times [`Socket::reset`] restarted the client: each start
-    /// draws from its own stream, so a restarted client takes a new
-    /// initial 'xid' (RFC 2131 section 4.1).
-    boots: u64,
+    entropy: KeyEntropy,
     /// Origin timestamp (in milliseconds) corresponding to `client.now() == 0`.
     base_ms: Option<i64>,
     /// Current bound configuration, if any.
@@ -473,8 +482,7 @@ impl<'a> Socket<'a> {
     pub const fn new() -> Self {
         Self {
             client: None,
-            entropy: SeedEntropy(1),
-            boots: 0,
+            entropy: KeyEntropy([0; 32]),
             base_ms: None,
             configured: None,
             config_changed: true,
@@ -611,7 +619,6 @@ impl<'a> Socket<'a> {
         self.pending_probe = None;
         self.client = None;
         self.base_ms = None;
-        self.boots = self.boots.wrapping_add(1);
         if was_configured {
             self.mark_config_changed();
         }
@@ -696,7 +703,7 @@ impl<'a> Socket<'a> {
         &mut self,
         now: Instant,
         hardware_addr: HardwareAddress,
-        seed: u64,
+        random: &mut Stream,
         src: IpEndpoint,
         dst: IpEndpoint,
         payload: &[u8],
@@ -704,7 +711,7 @@ impl<'a> Socket<'a> {
         if !self.accepts(src, dst) {
             return false;
         }
-        self.ensure_booted(now, hardware_addr, seed);
+        self.ensure_booted(now, hardware_addr, random);
         self.advance_clock(now);
 
         let Some(buf) = PacketBuf::from_slice(payload) else {
@@ -736,13 +743,13 @@ impl<'a> Socket<'a> {
         &mut self,
         now: Instant,
         hardware_addr: HardwareAddress,
-        seed: u64,
+        random: &mut Stream,
         emit: F,
     ) -> bool
     where
         F: FnOnce(Ipv4Address, Ipv4Address, u16, u16, &[u8]),
     {
-        self.ensure_booted(now, hardware_addr, seed);
+        self.ensure_booted(now, hardware_addr, random);
         self.advance_clock(now);
         self.drain_engine();
 
@@ -780,10 +787,10 @@ impl<'a> Socket<'a> {
         &mut self,
         now: Instant,
         hardware_addr: HardwareAddress,
-        seed: u64,
+        random: &mut Stream,
         wire: &mut [u8; MAX_OUTGOING_SIZE],
     ) -> Option<Outgoing> {
-        self.ensure_booted(now, hardware_addr, seed);
+        self.ensure_booted(now, hardware_addr, random);
         self.advance_clock(now);
         self.drain_engine();
         let client = self.client.as_mut()?;
@@ -879,7 +886,7 @@ impl<'a> Socket<'a> {
         self.waker.wake();
     }
 
-    fn ensure_booted(&mut self, now: Instant, hardware_addr: HardwareAddress, seed: u64) {
+    fn ensure_booted(&mut self, now: Instant, hardware_addr: HardwareAddress, random: &mut Stream) {
         if self.client.is_some() {
             return;
         }
@@ -943,9 +950,10 @@ impl<'a> Socket<'a> {
         };
         let mut engine = Client::new(config, arenas).expect("DHCP client configuration is sound");
         // RFC 2131 section 4.1: "a different, random initial 'xid' each
-        // time the client is rebooted".
-        let stream = seed.wrapping_add(self.boots.wrapping_mul(0x9e37_79b9_7f4a_7c15));
-        let entropy = SeedEntropy(stream | 1);
+        // time the client is rebooted": each boot draws a new key.
+        let mut key = [0; 32];
+        random.fill(&mut key);
+        let entropy = KeyEntropy(key);
         let _ = engine.command(&entropy, Command::Boot(None));
         self.entropy = entropy;
         self.base_ms = Some(now.total_millis());
@@ -1162,6 +1170,13 @@ mod tests {
     use crate::iface::{Config as IfaceConfig, Interface, SocketSet, SocketStorage};
     use crate::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
     use crate::wire::EthernetAddress;
+
+    /// A test key from the test number `seed`.
+    fn key(seed: u64) -> [u8; 32] {
+        let mut key = [0; 32];
+        key[..8].copy_from_slice(&seed.to_le_bytes());
+        key
+    }
 
     // Frames as a server and the link carry them: the test's own plumbing.
     const ETH_HEADER_LEN: usize = 14;
@@ -1568,7 +1583,7 @@ mod tests {
     fn drive_to_bound(
         sock: &mut Socket<'_>,
         hw: HardwareAddress,
-        seed: u64,
+        seed: &mut Stream,
         t0: Instant,
     ) -> Instant {
         assert!(!sock.dispatch(t0, hw, seed, |_, _, _, _, _| panic!("too early")));
@@ -1622,7 +1637,7 @@ mod tests {
         #[cfg(feature = "async")]
         sock.register_waker(&waker);
         let hw = HardwareAddress::Ethernet(MAC);
-        let seed = 0x1234_5678_9abc_def0;
+        let seed = &mut Stream::new(key(0x1234_5678_9abc_def0));
 
         let t_discover = drive_to_bound(&mut sock, hw, seed, Instant::from_secs(100));
         #[cfg(feature = "async")]
@@ -1677,7 +1692,7 @@ mod tests {
         let mut sock = Socket::new();
         let _ = sock.poll();
         let hw = HardwareAddress::Ethernet(MAC);
-        let seed = 42;
+        let seed = &mut Stream::new(key(42));
         let t0 = Instant::ZERO;
         let _ = sock.dispatch(t0, hw, seed, |_, _, _, _, _| {});
         let t1 = sock.poll_at().unwrap();
@@ -1701,7 +1716,7 @@ mod tests {
     fn interface_poll_end_to_end_ethernet_dora() {
         let mut device = LoopbackDevice::new(Medium::Ethernet);
         let mut iface = Interface::new(
-            IfaceConfig::with_seed(HardwareAddress::Ethernet(MAC), 0),
+            IfaceConfig::for_test(HardwareAddress::Ethernet(MAC), 0),
             &mut device,
             Instant::ZERO,
         );
@@ -1791,7 +1806,7 @@ mod tests {
         let _ = sock.poll();
 
         let hw = HardwareAddress::Ethernet(MAC);
-        let seed = 77;
+        let seed = &mut Stream::new(key(77));
         let _ = sock.dispatch(Instant::ZERO, hw, seed, |_, _, _, _, _| {});
         let t1 = sock.poll_at().unwrap();
         let mut xid = 0;
@@ -1836,7 +1851,7 @@ mod tests {
         let _ = sock.poll();
 
         let hw = HardwareAddress::Ethernet(MAC);
-        let seed = 99;
+        let seed = &mut Stream::new(key(99));
         let _ = sock.dispatch(Instant::ZERO, hw, seed, |_, _, _, _, _| {});
         let t1 = sock.poll_at().unwrap();
         let mut xid = 0;

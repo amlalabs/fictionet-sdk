@@ -26,6 +26,10 @@ impl Memory for Heap {
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
     type MessageBytes = Vec<u8>;
+    type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+    type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
+    type Groups4 = Vec<u32>;
+    type Groups6 = Vec<u128>;
 }
 
 fn heap(limits: &Limits) -> Arenas<Heap> {
@@ -39,6 +43,10 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
         message_bytes: vec![0; need.messages_bytes],
+        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
+        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
+        groups4: vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0],
+        groups6: vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1],
     }
 }
 
@@ -358,4 +366,22 @@ fn rfc1122_redirect_updates_next_hop() {
         Arrival::Done
     ));
     assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(new_gw));
+}
+
+#[test]
+fn multicast_memberships_follow_the_selected_capacity() {
+    let mut limits = Limits::new(1500, 1504);
+    limits.multicast_groups = (10, 0);
+    let mut ip = Ip::new(Config::new(1500), &limits, heap(&limits)).unwrap();
+    let base = 0xef00_0001;
+    for group in base..base + 10 {
+        assert!(ip.host.join_group4(group));
+    }
+    assert!(!ip.host.join_group4(base + 10));
+    assert!(ip.host.leave_group4(base));
+    assert!(ip.host.join_group4(base + 10));
+    assert!(
+        !ip.host
+            .join_group6(0xff02_0000_0000_0000_0000_0000_0000_00fb)
+    );
 }

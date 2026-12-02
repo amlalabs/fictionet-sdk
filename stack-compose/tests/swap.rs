@@ -56,12 +56,17 @@ impl IpMemory for IpArena {
     type Reassembly = Vec<u8>;
     type Messages = [Message; QUEUE];
     type MessageBytes = Vec<u8>;
+    type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+    type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
+    type Groups4 = Vec<u32>;
+    type Groups6 = Vec<u128>;
 }
 
 struct Streams;
 impl TcpMemory for Streams {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = [TcpOwed; RESETS];
 }
@@ -89,7 +94,7 @@ fn ethernet_link(last: u8) -> Link<LinkArrays> {
         LinkArenas::arrays(),
         Medium::Ethernet,
         [2, 0, 0, 0, 0, last],
-        u64::from(last),
+        fictionet_core::NdSource::new([last; 32]),
     )
     .expect("link arenas");
     link.addresses[0] = v4_bits(last);
@@ -98,7 +103,10 @@ fn ethernet_link(last: u8) -> Link<LinkArrays> {
 }
 
 fn ip(last: u8) -> Ip<IpArena> {
-    let limits = IpLimits::new(MESSAGE_MAX, 3072);
+    let limits = IpLimits {
+        slots: SLOTS,
+        ..IpLimits::new(MESSAGE_MAX, 3072)
+    };
     let need = fictionet_layer_ip::layout(&limits);
     let mut ip = Ip::new(
         IpConfig::new(MTU),
@@ -112,6 +120,10 @@ fn ip(last: u8) -> Ip<IpArena> {
             reassembly: vec![0; need.reassembly_bytes],
             messages: [NO_MESSAGE; QUEUE],
             message_bytes: vec![0; need.messages_bytes],
+            path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
+            path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
+            groups4: vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0],
+            groups6: vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1],
         },
     )
     .expect("ip arenas");
@@ -127,7 +139,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
     let mut conn = Conn::closed(
         vec![0; TCP_BUF],
         vec![0; TCP_BUF],
-        vec![Run::EMPTY; runs_for(TCP_BUF)],
+        vec![Run::EMPTY; fictionet_layer_tcp::EARLY_RUNS],
         vec![Run::EMPTY; runs_for(TCP_BUF)],
     );
     conn.settings.ack_delay_ms = 0;
@@ -136,6 +148,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
         receive_bytes: TCP_BUF,
         send_bytes: TCP_BUF,
         runs: runs_for(TCP_BUF),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let mut key = [0u8; 32];

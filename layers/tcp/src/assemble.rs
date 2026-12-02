@@ -6,9 +6,12 @@
 //! place past the held text, and the positions they cover are kept as runs,
 //! in order and apart, each a lifted start and end, in a table on storage
 //! the caller gives once. The table holds as many runs as the storage has
-//! places; a segment that would make one more is dropped, as one lost on
-//! the way. When RCV.NXT reaches the first run, its octets are already in
-//! place and join the held text.
+//! places (`Config::early_runs`, a small number, so a segment's cost is
+//! bounded by it, as smoltcp's assembler's is by
+//! `ASSEMBLER_MAX_SEGMENT_COUNT`); a segment that would make one more is
+//! not held, as one lost on the way, and nothing held is dropped for it.
+//! When RCV.NXT reaches the first run, its octets are already in place and
+//! join the held text.
 //!
 //! The same table is the sender's scoreboard of the ranges the peer
 //! selectively acknowledged (RFC 2018, RFC 6675). A range the full table
@@ -111,12 +114,13 @@ const fn merge_from(rows: &mut [Run], len: usize, i: usize, end: u64) -> (u64, u
     let mut j = i + 1;
     while j < len {
         let run = rows[j];
-        if run.start <= hi {
-            if run.end > hi {
-                hi = run.end;
-            }
-            gone += 1;
+        if run.start > hi {
+            break;
         }
+        if run.end > hi {
+            hi = run.end;
+        }
+        gone += 1;
         j += 1;
     }
     let left = remove(rows, len, i + 1, gone);
@@ -143,6 +147,16 @@ const fn add_at(rows: &mut [Run], len: usize, start: u64, end: u64) -> (Option<u
     let (hi, left) = merge_from(rows, len, i, end);
     rows[i].end = hi;
     (Some(i), left)
+}
+
+/// Whether `start..end` can be recorded in the `len` runs of `rows`: a
+/// place is free, or it touches a run it would merge with.
+const fn fits(rows: &[Run], len: usize, start: u64, end: u64) -> bool {
+    if len < rows.len() {
+        return true;
+    }
+    let i = first_from(rows, len, start);
+    (i < len) && (end >= rows[i].start)
 }
 
 /// RCV.NXT moved to `next`: the end of the held text it now reaches, every
@@ -297,6 +311,13 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
             self.dropped = max64(self.dropped, end);
         }
         at
+    }
+
+    /// Whether `start..end` would be recorded: a place is free, or it
+    /// touches a run it merges with.
+    #[must_use]
+    pub fn fits(&self, start: u64, end: u64) -> bool {
+        fits(self.rows.as_ref(), self.len, start, end)
     }
 
     /// Records `start..end` as held, merged with the runs it touches.

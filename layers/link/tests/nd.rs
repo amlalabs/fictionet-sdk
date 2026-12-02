@@ -16,10 +16,23 @@ use fictionet_layer_link::nd::{
 };
 use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, Memory, Owed, OwnState};
 
+/// Neighbor Discovery's entropy source for the test seed `seed`.
+fn source(seed: u64) -> fictionet_core::NdSource {
+    let mut bytes = [0; 32];
+    bytes[..8].copy_from_slice(&seed.to_le_bytes());
+    fictionet_core::NdSource::new(bytes)
+}
+
 /// A link on arrays of the default sizes.
 fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
-    Link::new(&Config::DEFAULT, Arenas::arrays(), medium, address, seed)
-        .expect("the default layout")
+    Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        medium,
+        address,
+        source(seed),
+    )
+    .expect("the default layout")
 }
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -529,7 +542,9 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
         type Own = <Arrays as Memory>::Own;
         type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; 9];
         type Routers6 = <Arrays as Memory>::Routers6;
+        type Destinations6 = <Arrays as Memory>::Destinations6;
         type Owed = <Arrays as Memory>::Owed;
+        type OwedUp = Vec<fictionet_layer_link::OwedUp>;
     }
 
     let defaults = Arenas::arrays();
@@ -540,15 +555,21 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
         },
         Arenas {
             addresses: defaults.addresses,
+            broadcasts: defaults.broadcasts,
             neighbours: defaults.neighbours,
             own: defaults.own,
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; 9],
             routers6: defaults.routers6,
+            destinations6: defaults.destinations6,
             owed: defaults.owed,
+            owed_up: vec![
+                fictionet_layer_link::NOTHING_UP;
+                fictionet_layer_link::owed_up_places(Config::DEFAULT.neighbours, 9)
+            ],
         },
         Medium::Ethernet,
         OURS,
-        7,
+        source(7),
     )
     .expect("the configured layout");
     install(&mut link, ME);
@@ -715,7 +736,8 @@ fn saturated_parameter_notices_do_not_postpone_resolution_completion() {
 
 #[test]
 fn a_router_advertisement_does_not_change_a_failed_neighbors_cooldown() {
-    for retrans in [1, 5000] {
+    // 100 ms is the least Retrans Timer an advertisement sets.
+    for retrans in [100, 5000] {
         let mut l = assigned();
         let request = hop(YOU);
         l.want(3000, &request);
@@ -1424,6 +1446,36 @@ fn a_trailing_invalid_mtu_option_does_not_overwrite_a_valid_one() {
 }
 
 #[test]
+fn ipv6_advertised_mtu_is_bounded_by_the_device() {
+    let mut link = Link::new_with_mtu(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        source(7),
+        9000,
+    )
+    .expect("the default layout");
+    assert_eq!(link.nd.link_mtu, 9000);
+
+    let mut message = ra(64, 1800, 0, 0, Some(PEER), Some(8000));
+    message.extend_from_slice(&[5, 1, 0, 0]);
+    message.extend_from_slice(&9001u32.to_be_bytes());
+    let frame = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &message);
+    link.arrive(0, Wire { bytes: &frame });
+    assert_eq!(link.nd.link_mtu, 8000);
+
+    let mut request = hop(ALL_NODES);
+    request.bytes = 8000;
+    assert!(matches!(link.header(&request), Sending::Now(_)));
+    request.bytes += 1;
+    assert!(matches!(
+        link.header(&request),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+}
+
+#[test]
 fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
     let mut l = assigned();
     let adv = icmp6(
@@ -1697,7 +1749,9 @@ impl<const ARP: usize, const ND: usize> Memory for NeighbourTables<ARP, ND> {
     type Own = <Arrays as Memory>::Own;
     type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; ND];
     type Routers6 = <Arrays as Memory>::Routers6;
+    type Destinations6 = <Arrays as Memory>::Destinations6;
     type Owed = <Arrays as Memory>::Owed;
+    type OwedUp = Vec<fictionet_layer_link::OwedUp>;
 }
 
 fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<NeighbourTables<ARP, ND>> {
@@ -1710,15 +1764,21 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
         },
         Arenas {
             addresses: defaults.addresses,
+            broadcasts: defaults.broadcasts,
             neighbours: [fictionet_layer_link::NO_NEIGHBOUR; ARP],
             own: defaults.own,
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; ND],
             routers6: defaults.routers6,
+            destinations6: defaults.destinations6,
             owed: defaults.owed,
+            owed_up: vec![
+                fictionet_layer_link::NOTHING_UP;
+                fictionet_layer_link::owed_up_places(ARP, ND)
+            ],
         },
         Medium::Ethernet,
         OURS,
-        7,
+        source(7),
     )
     .expect("the configured layout");
     install(&mut link, ME);
@@ -1730,6 +1790,31 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
         Pulled::Up(ToIp::Address(AddressReport::Assigned(ME)))
     ));
     link
+}
+
+#[test]
+fn a_large_neighbour_cache_can_report_each_failed_resolution() {
+    let mut link = assigned_with_neighbours::<1, 21>();
+    for offset in 0..20 {
+        link.want(3000, &hop(YOU + offset));
+    }
+    assert_eq!(link.nd.active_count(), 20);
+
+    for now in [3000, 4000, 5000, 6000] {
+        drain(&mut link, now);
+    }
+    let mut failures = Vec::new();
+    while let Pulled::Up(record) = link.pull(6000) {
+        if let ToIp::Unreachable(report) = record {
+            failures.push(report.next_hop);
+        }
+    }
+    assert_eq!(
+        failures,
+        (0..20)
+            .map(|offset| Address::v6(YOU + offset))
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -1783,20 +1868,36 @@ fn ipv6_resolutions_release_credits_after_the_last_ipv6_address_is_withdrawn() {
         bytes: 40,
         tos: 0,
     };
-    for now in [3000, 4000, 5000, 6000] {
-        assert!(matches!(link.header(&request4), Sending::Later));
-        link.want(now, &request4);
-        let frames = drain(&mut link, now);
-        if now == 5000 {
-            assert_eq!(frames.len(), 1);
-            assert_eq!(frames[0][12..14], [0x86, 0xdd]);
-            assert_eq!(frames[0][54], 133);
-        } else {
-            assert!(frames.is_empty(), "{now}: {frames:?}");
+    assert!(matches!(link.header(&request4), Sending::Later));
+    link.want(3000, &request4);
+    let requests = drain(&mut link, 3000);
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0][12..14], [0x08, 0x06]);
+
+    for now in [4000, 5000, 6000] {
+        drain(&mut link, now);
+    }
+    assert_eq!(link.nd.active_count(), 0);
+    let mut failed6 = Vec::new();
+    while let Pulled::Up(record) = link.pull(6000) {
+        if let ToIp::Unreachable(report) = record
+            && matches!(report.next_hop, Address::V6(_))
+        {
+            failed6.push(report.next_hop);
         }
     }
-    assert_eq!(link.owed_up_len, 16);
-    link.want(6000, &request4);
+    assert_eq!(
+        failed6,
+        (0..16)
+            .map(|offset| Address::v6(YOU + offset))
+            .collect::<Vec<_>>()
+    );
+
+    let next_arp = Frame {
+        next_hop: Address::v4(0xc000_0203),
+        ..request4
+    };
+    link.want(6000, &next_arp);
     let requests = drain(&mut link, 6000);
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0][12..14], [0x08, 0x06]);
@@ -1874,4 +1975,45 @@ fn unresolved_na_queue_reclaims_oldest_slot_for_assigned_ns() {
         not_rs(replies).iter().any(|s| s.kind == 136),
         "expected NA reply after reclaiming unresolved NA slot"
     );
+}
+
+/// L3 (resource bounds): a Router Advertisement's Retrans Timer and
+/// Reachable Time are floored at 100 ms, as Linux floors them
+/// (ndisc_router_discovery: HZ/10), so an advertisement cannot have the
+/// host solicit every millisecond; Reachable Time is capped at RFC 4861
+/// section 6.2.1's MAX_REACHABLE_TIME, 3,600,000 ms.
+#[test]
+fn advertised_neighbour_timers_are_kept_within_bounds() {
+    let mut l = assigned();
+    let advertisement = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 1, 1, None, None),
+    );
+    l.arrive(
+        10,
+        Wire {
+            bytes: &advertisement,
+        },
+    );
+    assert_eq!(l.nd.retrans_ms, 100);
+    assert_eq!(l.nd.base_reachable_ms, 100);
+    let advertisement = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, u32::MAX, 2000, None, None),
+    );
+    l.arrive(
+        20,
+        Wire {
+            bytes: &advertisement,
+        },
+    );
+    assert_eq!(l.nd.base_reachable_ms, 3_600_000);
 }

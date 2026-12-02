@@ -655,7 +655,7 @@ fn valid_v4_data(message: Message, data: &[u8]) -> bool {
 }
 
 /// Encodes one whole ICMP message into `out` and gives its length: the
-/// header from [`write`], `data` after it, and the checksum over the whole
+/// header from [`write()`], `data` after it, and the checksum over the whole
 /// message via [`seal4`] (RFC 792). Fixed-length messages (Timestamp and
 /// Information) require `data` to be empty; error messages require `data`
 /// to begin with a valid quoted IPv4 header ([`valid_v4_quote`], or
@@ -697,7 +697,7 @@ pub fn encode_v4(message: Message, data: &[u8], out: &mut [u8]) -> Result<usize,
 }
 
 /// Encodes one whole `ICMPv6` message from `source` to `destination` into
-/// `out` and gives its length: the header from [`write`], `data` after it,
+/// `out` and gives its length: the header from [`write()`], `data` after it,
 /// and the checksum over the pseudo-header and message via [`seal6`]
 /// (RFC 4443 section 2.3).
 ///

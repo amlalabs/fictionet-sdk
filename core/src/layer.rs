@@ -124,7 +124,7 @@ pub trait Holds {
 /// hands the layer above the record [`Takes::held`] gives, whose octets lie
 /// in this layer's memory, in the same call. A refusal of it is read while
 /// that record lives ([`Takes::held_refused`]) and answered after, with the
-/// unit let go ([`Layer::release`]).
+/// unit let go ([`Holds::release`]).
 pub trait Takes<'a>: Layer + Holds {
     /// The record the layer below hands this layer: its octets and what the
     /// layer below says of them.
@@ -154,7 +154,7 @@ pub trait Takes<'a>: Layer + Holds {
 
     /// What this layer keeps of `why`, the layer above's refusal of the
     /// record `held` gave, to answer it once that record is gone
-    /// ([`Layer::release`]).
+    /// ([`Holds::release`]).
     fn held_refused(&self, why: Self::UpperRefusal) -> <Self as Holds>::Answer;
 
     /// A record this layer owes the layer above with no input from below:

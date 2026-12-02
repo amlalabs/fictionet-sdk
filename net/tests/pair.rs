@@ -482,6 +482,46 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     );
 }
 
+/// DST round 13 (N27), seed 18000088 (ours>smol conn 23): the link's MTU
+/// falls to 296; the router answers the client's 576-octet segment with a
+/// Fragmentation Needed of 296. The client floors its IPv4 path at 552 (as
+/// Linux's `min_pmtu`) but keeps setting Don't Fragment, so every segment
+/// it sends again is dropped too, and it gives up at R2. RFC 1191 3: "the
+/// host MUST force the PMTU Discovery process to converge": it either sends
+/// datagrams that fit the next-hop MTU or ceases setting DF (Linux clears DF
+/// on a path locked at its minimum, `ip_dont_fragment`).
+#[test]
+fn after_a_fragmentation_needed_below_552_no_datagram_over_the_path_has_df_set() {
+    for mtu in [576u16, 296, 68] {
+        let mut w = World::new(Medium::Ip);
+        w.now += 1;
+        w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+            .send_slice(&[1; 100])
+            .unwrap();
+        let sent = intercept(&mut w);
+        assert_eq!(sent.len(), 1);
+        w.da.rx
+            .borrow_mut()
+            .push_back(unreachable(4, mtu, &sent[0][..28]));
+        w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+        let more: Vec<u8> = (0..2000).map(|i| i as u8).collect();
+        w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+            .send_slice(&more)
+            .unwrap();
+        w.now += 2000;
+        let frames = intercept(&mut w);
+        assert!(!frames.is_empty());
+        for f in &frames {
+            let df = f[6] & 0x40 != 0;
+            assert!(
+                f.len() <= usize::from(mtu) || !df,
+                "next-hop MTU {mtu}: a {}-octet datagram with DF set",
+                f.len()
+            );
+        }
+    }
+}
+
 #[test]
 fn tcp_ignores_icmp_quotes_without_the_full_sequence_number() {
     let mut w = World::new(Medium::Ip);
@@ -586,6 +626,12 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         "truncated 45-byte IPv4 frame must not be padded or delivered"
     );
 
+    w.a.set_receive_limit(eth46.len() - 1);
+    w.da.rx.borrow_mut().push_back(eth46.clone());
+    w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
+    assert!(w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err());
+
+    w.a.set_receive_limit(eth46.len());
     w.da.rx.borrow_mut().push_back(eth46);
     w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
     let (got, _) =
@@ -593,6 +639,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
             .recv()
             .expect("complete 46-byte unpadded IPv4 UDP frame must be delivered");
     assert_eq!(got, payload);
+    w.a.set_receive_limit(usize::MAX);
 
     // 4. Blind-pad forgery check: configure 10.0.0.0/23 (valid host address in
     //    a /23), receive a 41-byte ARP request truncated from target 10.0.0.1
@@ -723,22 +770,28 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         fictionet_net::iface::PollIngressSingleResult::PacketProcessed
     );
 
-    // 7. Oversized 1997-byte unicast IPv4 frame must be rejected on
-    //    deliver_frame_eth (matching ethernet::decode's 1996-byte envelope max).
-    let mut eth1997 = Vec::with_capacity(1997);
-    eth1997.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
-    eth1997.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
-    eth1997.extend_from_slice(&0x0800u16.to_be_bytes());
-    eth1997.extend_from_slice(&ipv4(17, 2, 0, [10, 0, 0, 2], my_ip, 20 + udp.len()));
-    eth1997.extend_from_slice(&udp);
-    eth1997.resize(1997, 0);
-    assert_eq!(eth1997.len(), 1997);
-    w.da.rx.borrow_mut().push_back(eth1997);
+    // A padded IPv4 frame may exceed the transmit MTU up to the receive limit.
+    let frame_limit = w.da.capabilities().max_transmission_unit + 64;
+    w.a.set_receive_limit(frame_limit);
+    let mut frame = Vec::with_capacity(frame_limit);
+    frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
+    frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
+    frame.extend_from_slice(&0x0800u16.to_be_bytes());
+    frame.extend_from_slice(&ipv4(17, 2, 0, [10, 0, 0, 2], my_ip, 20 + udp.len()));
+    frame.extend_from_slice(&udp);
+    for len in [frame_limit + 1, 1997] {
+        frame.resize(len, 0);
+        w.da.rx.borrow_mut().push_back(frame.clone());
+        w.a.poll(t6, &mut w.da, &mut w.sa);
+        assert!(
+            w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
+            "a {len}-byte frame exceeds the configured receive limit of {frame_limit}"
+        );
+    }
+    frame.resize(frame_limit, 0);
+    w.da.rx.borrow_mut().push_back(frame);
     w.a.poll(t6, &mut w.da, &mut w.sa);
-    assert!(
-        w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
-        "1997-byte unicast IPv4 frame past ethernet::decode's 1996-byte envelope must be rejected"
-    );
+    assert!(w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_ok());
 }
 
 #[test]

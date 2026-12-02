@@ -302,13 +302,8 @@ fn deliver_option(
         }
     }
     if let NdOption::Mtu(mtu) = option {
-        if ((role == Role::Host) & (mtu < 1280)) | (mtu > 1500) {
+        if ((role == Role::Host) & (mtu < 1280)) | (mtu > configured_mtu.unwrap_or(1500)) {
             return false;
-        }
-        if let Some(limit) = configured_mtu {
-            if mtu > limit {
-                return false;
-            }
         }
     }
     true

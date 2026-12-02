@@ -17,6 +17,7 @@ struct Heap;
 impl Memory for Heap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
@@ -31,6 +32,7 @@ fn made(seed: u32) -> Host {
         receive_bytes: BYTES,
         send_bytes: BYTES,
         runs: runs_for(BYTES),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -39,7 +41,7 @@ fn made(seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -396,6 +398,66 @@ fn lost_syn_ack_small_writes_send_one_segment() {
     let smss = w.b.rows[0].incarnation.agreed.send_mss;
     let sizes = small_writes(&mut w.b, now, 4, false);
     assert_one_segment("B", smss, &sizes);
+}
+
+/// After losing a SYN, TCP keeps a one-segment initial window (RFC 5681
+/// section 3.1). A local IP refusal can lower the SMSS using a path MTU
+/// learned from another connection. The next send must fit one segment
+/// at the smaller SMSS.
+#[test]
+fn lost_syn_then_path_refusal_sends_one_segment() {
+    let mut w = World::new();
+    active_open(&mut w);
+    w.handshake(&mut lose_first(Dir::AtoB, initial_syn));
+    let now = w.now;
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
+    let data = vec![7u8; 4 * smss as usize];
+    assert_eq!(w.a.rows[0].send(&data).unwrap(), data.len());
+    let (len, _) = w.a.choose(now).unwrap();
+    assert!(len as u64 > 576 - 20, "the first segment is {len} octets");
+    w.a.too_large_chosen(now, 576);
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
+    assert!(smss <= 536, "SMSS {smss} after the refusal");
+    let mut out = vec![0u8; 70_000];
+    let mut sizes = Vec::new();
+    while let Some((n, _)) = w.a.pull(&mut out, now) {
+        let (_, len) = shape(&out[..n]);
+        if len > 0 {
+            sizes.push(len);
+        }
+    }
+    assert_one_segment("A", smss, &sizes);
+}
+
+/// As [`lost_syn_then_path_refusal_sends_one_segment`] with no SYN lost:
+/// after the refusal the first flight stays within the initial window of
+/// the new SMSS (RFC 5681 section 3.1, equation 1: 4 * 536 = 2144 octets).
+#[test]
+fn path_refusal_keeps_the_initial_window_of_the_new_smss() {
+    let mut w = World::new();
+    active_open(&mut w);
+    w.handshake(&mut |_, _| false);
+    let now = w.now;
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
+    let data = vec![7u8; 8 * smss as usize];
+    assert_eq!(w.a.rows[0].send(&data).unwrap(), data.len());
+    let (len, _) = w.a.choose(now).unwrap();
+    assert!(len as u64 > 576 - 20, "the first segment is {len} octets");
+    w.a.too_large_chosen(now, 576);
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
+    let mut out = vec![0u8; 70_000];
+    let mut sizes = Vec::new();
+    while let Some((n, _)) = w.a.pull(&mut out, now) {
+        let (_, len) = shape(&out[..n]);
+        if len > 0 {
+            sizes.push(len);
+        }
+    }
+    let sent: u64 = sizes.iter().map(|&n| n as u64).sum();
+    assert!(
+        sent <= initial_window(smss),
+        "{sent} octets in the first flight for SMSS {smss}: {sizes:?}"
+    );
 }
 
 /// A Packet Too Big after a lost SYN: the path MSS falls while SND.UNA =

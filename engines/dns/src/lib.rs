@@ -636,6 +636,30 @@ pub struct Dns<
 /// million years.
 pub const CLOCK_LIMIT: u64 = 4_611_686_018_427_387_904;
 
+/// The shortest configurable UDP retry delay, in milliseconds.
+pub const UDP_MINIMUM_LOWER_MS: u32 = 2_000;
+const UDP_MINIMUM_UPPER_MS: u32 = 5_000;
+/// The smallest configurable RTT estimate without sample history, in milliseconds.
+pub const NO_HISTORY_LOWER_MS: u32 = 5_000;
+const NO_HISTORY_UPPER_MS: u32 = 10_000;
+
+/// Whether the configured retry timing fits the resolver's scheduling bounds.
+#[must_use]
+pub const fn timers_valid(
+    udp_minimum: u32,
+    no_history: u32,
+    retry_limit: u32,
+    tcp_wait: u64,
+) -> bool {
+    (udp_minimum >= UDP_MINIMUM_LOWER_MS)
+        & (udp_minimum <= UDP_MINIMUM_UPPER_MS)
+        & (no_history >= NO_HISTORY_LOWER_MS)
+        & (no_history <= NO_HISTORY_UPPER_MS)
+        & (retry_limit != 0)
+        & (tcp_wait != 0)
+        & (tcp_wait < CLOCK_LIMIT)
+}
+
 /// Usable query ports from 1024 up (RFC 5452 section 9.2).
 const HIGH_PORTS: u64 = 64512;
 
@@ -671,13 +695,12 @@ impl<
         if (S > 64) | (config.work_limit as u64 > A as u64) {
             return None;
         }
-        if (config.udp_minimum < 2000) | (config.udp_minimum > 5000) {
-            return None;
-        }
-        if (config.no_history < 5000) | (config.no_history > 10000) {
-            return None;
-        }
-        if (config.retry_limit == 0) | (config.tcp_wait == 0) | (config.tcp_wait >= CLOCK_LIMIT) {
+        if !timers_valid(
+            config.udp_minimum,
+            config.no_history,
+            config.retry_limit,
+            config.tcp_wait,
+        ) {
             return None;
         }
         if (config.source_count > P) | (config.excluded_count > X) {

@@ -3,7 +3,7 @@
 //! in place in the row's buffers, each answered with the RFC's own error
 //! where the RFC refuses it.
 
-use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
+use fictionet_core::rtt::Tcp as Estimator;
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
 use fictionet_proto_tcp::segment::{self, Network};
@@ -13,9 +13,8 @@ use crate::assemble::Run;
 use crate::congestion::Congestion;
 use crate::conn::{
     Bound, COLD_DEFERRED, COLD_IW, COLD_RX, Cc, ChallengeLimit, CloseReport, Conn, DEFAULT_MSS_V4,
-    DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, FirstHandoff, IcmpReport, Idle, Isn, MSS_V4, MSS_V6,
-    Nagle, Opened, RecvCold, ReopenState, Reset, RetransLimits, Sack, SendCold, Stamps, State,
-    Timers,
+    DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, FirstHandoff, IcmpReport, Idle, Isn, Nagle, Opened,
+    RecvCold, ReopenState, Reset, RetransLimits, Sack, SendCold, Stamps, State, Timers, device_mss,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR};
@@ -193,15 +192,6 @@ impl<B, E> Conn<B, E> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
-    /// The MSS this end offers, and the send MSS before the peer's option,
-    /// on `network`.
-    const fn mss_for(network: &Network) -> (u64, u64) {
-        match network {
-            Network::V4 { .. } => (MSS_V4, DEFAULT_MSS_V4),
-            Network::V6 { .. } => (MSS_V6, DEFAULT_MSS_V6),
-        }
-    }
-
     /// The sending side, its ISS chosen when the first SYN is built
     /// (`seat_iss`), and the connection's timers stopped, the keep-alive
     /// counted from now.
@@ -217,6 +207,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.last_rx_ack_window = 0;
         self.sacked.clear();
         self.send_buffer.clear();
+        self.flight.clear();
         self.recv_buffer.clear();
         self.early.clear();
         self.incarnation.recv_cold = RecvCold::EMPTY;
@@ -247,7 +238,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.incarnation.cc.cubic = crate::congestion::Cubic::INITIAL;
         }
-        self.incarnation.rtt_config = TcpConfig::default();
+        self.incarnation.rtt_config = self.next_rtt_config;
         self.incarnation.rtt = Estimator::new(&self.incarnation.rtt_config);
         self.incarnation.min_rtt_sample = None;
         self.incarnation.congestion = Congestion::opened(
@@ -319,16 +310,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     pub(crate) const fn reset_settings(&mut self) {
         self.settings = crate::conn::Settings::DEFAULT;
-        self.incarnation.soft_error = None;
-        self.incarnation.idle = Idle::Off;
-        self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
-        self.incarnation.keep_alive_at = FAR;
-        self.incarnation.user_timeout_at = FAR;
         self.incarnation.retrans = RetransLimits::DEFAULT;
         self.incarnation.challenge = ChallengeLimit::DEFAULT;
         self.incarnation.ecn = EcnState::OFF;
         self.incarnation.cc = Cc::DEFAULT;
-        self.refresh_cold_mask();
     }
 
     /// An active OPEN to `ends` at `now` (section 3.10.1): SYN-SENT; the
@@ -340,11 +325,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `ConnectionAlreadyExists` when the row is neither CLOSED nor LISTEN;
     /// `RemoteSocketUnspecified` for a remote address or port of zero;
     /// `InvalidRemote` for a broadcast or multicast remote (MUST-46).
-    #[cfg_attr(feature = "trace", traced(conn::open_active))]
     pub fn open_active(&mut self, ends: Ends, now: u64) -> Result<(), CallError> {
+        self.open_active_with_mtu(ends, now, 0)
+    }
+
+    /// Opens actively using the device's IP MTU for the local MSS.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Conn::open_active`].
+    #[cfg_attr(feature = "trace", traced(conn::open_active))]
+    pub fn open_active_with_mtu(
+        &mut self,
+        ends: Ends,
+        now: u64,
+        mtu: u32,
+    ) -> Result<(), CallError> {
         if let Some(e) = self.open_active_refusal(&ends) {
             return Err(e);
         }
+        self.orphaned = false;
         self.reset_settings();
         self.owes = true;
         self.incarnation.ends = ends;
@@ -363,11 +363,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.reports.r1 = false;
         self.reports.abandoned = 0;
         self.reports.pending = false;
-        let mss = Self::mss_for(&ends.network);
-        self.incarnation.agreed.receive_mss = mss.0;
-        self.incarnation.agreed.send_mss = mss.1;
+        let local_mss = device_mss(&ends.network, mtu);
+        let default = match ends.network {
+            Network::V4 { .. } => DEFAULT_MSS_V4,
+            Network::V6 { .. } => DEFAULT_MSS_V6,
+        };
+        let send_mss = crate::seq::min64(default, local_mss);
+        self.incarnation.agreed.receive_mss = local_mss;
+        self.incarnation.agreed.send_mss = send_mss;
         self.incarnation.congestion = Congestion::opened(
-            mss.1,
+            send_mss,
             self.incarnation.send.iss,
             crate::congestion::Repair::Partial,
         );
@@ -396,7 +401,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.open_passive_refusal() {
             return Err(e);
         }
+        self.orphaned = false;
         self.reset_settings();
+        self.incarnation.soft_error = None;
+        self.incarnation.idle = Idle::Off;
+        self.refresh_cold_mask();
         self.incarnation.ends.local_port = port;
         self.incarnation.ends.remote_port = 0;
         self.bound = bound;
@@ -421,6 +430,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         ends: Ends,
         now: u64,
     ) {
+        self.accept_syn_with_mtu(mss, window_scale, sack_permitted, seg, ends, now, 0);
+    }
+
+    /// Accepts a SYN using the device's IP MTU for the local MSS.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn accept_syn_with_mtu(
+        &mut self,
+        mss: Option<u16>,
+        window_scale: Option<u8>,
+        sack_permitted: segment::Permitted,
+        seg: Seg,
+        ends: Ends,
+        now: u64,
+        mtu: u32,
+    ) {
         self.owes = true;
         self.incarnation.ends = ends;
         self.incarnation.tx_base_sum = segment::pseudo_const(&ends.network)
@@ -429,6 +453,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.tx_max_len = segment::max_segment_len(&ends.network);
         self.now = now;
         self.start_sending();
+        self.incarnation.agreed.receive_mss = device_mss(&ends.network, mtu);
         self.incarnation.challenge = ChallengeLimit::DEFAULT;
         self.incarnation.retrans.first_handoff = FirstHandoff::None;
         let shift = shift_for(self.recv_buffer.capacity());
@@ -636,6 +661,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.changed = true;
         Ok(())
+    }
+
+    /// Whether the application released this connection.
+    #[must_use]
+    pub const fn is_orphaned(&self) -> bool {
+        self.orphaned
+    }
+
+    /// Gives up the application's ownership and closes its send side.
+    /// The transport can finish the close in the background. When this row
+    /// is in FIN-WAIT-2, its orphan deadline starts at `now`.
+    pub const fn release_application(&mut self, now: u64) {
+        if self.orphaned {
+            return;
+        }
+        self.orphaned = true;
+        if now > self.now {
+            self.now = now;
+        }
+        let _ = self.close();
+        if matches!(self.incarnation.state, State::FinWait2) {
+            self.arm_fin_wait_2();
+        }
     }
 
     /// ABORT (section 3.10.5): the row CLOSED, its buffers flushed. In

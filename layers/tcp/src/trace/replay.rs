@@ -22,8 +22,8 @@ use super::{
     unit,
 };
 use crate::{
-    Algorithm, Arenas, Bound, Built, Config, Conn, Ecn, Ends, Memory, NO_RESET, Nagle, Owed,
-    Prepared, RESETS, ReportSwitch, Run, SendParams, Settings, Syns, Tcp, layout,
+    Algorithm, Arenas, Bound, Built, Config, Conn, Cookies, Ecn, Ends, Memory, NO_RESET, Nagle,
+    Owed, Prepared, RESETS, ReportSwitch, Run, SendParams, Settings, Syns, Tcp, layout,
 };
 
 /// A row of the replay's hosts.
@@ -35,6 +35,7 @@ pub struct Heap;
 impl Memory for Heap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [crate::Listener; crate::LISTENERS];
     type Rows = Vec<Row>;
     type Owed = Vec<Owed>;
 }
@@ -66,6 +67,7 @@ pub struct SlotHeap;
 impl Memory for SlotHeap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [crate::Listener; crate::LISTENERS];
     type Rows = Slots;
     type Owed = [Owed; RESETS];
 }
@@ -364,6 +366,9 @@ impl<'a> Words<'a> {
             "cubic" => TcpSetting::Cubic(self.flag()?),
             "ackdelay" => TcpSetting::AckDelayMs(self.num()?),
             "keepalive" => TcpSetting::KeepAliveMs(self.num()?),
+            "keepaliveintvl" => TcpSetting::KeepAliveIntvlMs(self.num()?),
+            "keepaliveprobes" => TcpSetting::KeepAliveProbes(self.num()?),
+            "fintimeout" => TcpSetting::FinTimeoutMs(self.num()?),
             "usertimeout" => TcpSetting::UserTimeoutMs(self.num()?),
             "r2" => TcpSetting::R2Ms(self.num()?),
             "r1" => TcpSetting::R1Ms(self.num()?),
@@ -402,6 +407,9 @@ impl<'a> Words<'a> {
             r2_ms: self.num()?,
             user_timeout_ms: self.num()?,
             keep_alive_ms: self.num()?,
+            keep_alive_intvl_ms: self.num()?,
+            keep_alive_probes: self.num()?,
+            fin_timeout_ms: self.num()?,
             reports: if self.flag()? {
                 ReportSwitch::On
             } else {
@@ -467,16 +475,18 @@ fn header(line: &str) -> Result<Host, String> {
                 receive_bytes,
                 send_bytes,
                 runs,
+                early_runs: crate::EARLY_RUNS,
                 resets,
             };
             let need = layout(&config);
             let rows = (0..need.rows)
                 .map(|_| {
-                    Conn::closed(
+                    Conn::closed_with_flight(
                         vec![0; need.receive_bytes],
                         vec![0; need.send_bytes],
+                        vec![Run::EMPTY; need.early],
                         vec![Run::EMPTY; need.runs],
-                        vec![Run::EMPTY; need.runs],
+                        vec![Run::EMPTY; 16],
                     )
                 })
                 .collect();
@@ -497,6 +507,8 @@ fn header(line: &str) -> Result<Host, String> {
             owed_start: 0,
             owed_len: 0,
             key: [0; 32],
+            cookies: Cookies::Off,
+            listeners: [crate::NO_LISTENER; crate::LISTENERS],
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
@@ -506,6 +518,7 @@ fn header(line: &str) -> Result<Host, String> {
             deferred_at: u64::MAX,
             clock: 0,
             link_mtu: (0, 0),
+            flows: [crate::FLOW_END; crate::FLOWS],
             trace: HostTrace::net(),
         }))),
         k => Err(format!("not a header: {k}")),
@@ -514,15 +527,6 @@ fn header(line: &str) -> Result<Host, String> {
 
 // ---------------------------------------------------------------------
 // One line.
-
-fn closed(rx: usize, tx: usize, early: usize, sacked: usize) -> Row {
-    Conn::closed(
-        vec![0; rx],
-        vec![0; tx],
-        vec![Run::EMPTY; early],
-        vec![Run::EMPTY; sacked],
-    )
-}
 
 fn written(row: &mut Row, bytes: &[u8]) -> Result<(), String> {
     let free = row.send_buffer.free_mut();
@@ -561,7 +565,14 @@ where
         }
         "seat" => {
             let at = w.num()?;
-            let row = closed(w.num()?, w.num()?, w.num()?, w.num()?);
+            let rx = vec![0; w.num()?];
+            let tx = vec![0; w.num()?];
+            let early = vec![Run::EMPTY; w.num()?];
+            let sacked = vec![Run::EMPTY; w.num()?];
+            // Older traces used the implicit sixteen-slot flight table.
+            let flight_slots = if w.at < w.words.len() { w.num()? } else { 16 };
+            let flight = vec![Run::EMPTY; flight_slots];
+            let row = Conn::closed_with_flight(rx, tx, early, sacked, flight);
             t.rows.seat(at, row)?;
             line.to_owned()
         }
@@ -879,6 +890,19 @@ fn row_step(row: &mut Row, w: &mut Words<'_>) -> Result<String, String> {
                 row.set_user_timeout(v);
                 Const::UserTimeout(v)
             }
+            "rtt" => {
+                let clock = w.num()?;
+                let initial = w.num()?;
+                let floor = w.num()?;
+                let ceiling = match w.word()? {
+                    "-" => None,
+                    text => Some(text.parse().map_err(|_| "invalid RTT ceiling")?),
+                };
+                let config = fictionet_core::rtt::TcpConfig::new(clock, initial, floor, ceiling)
+                    .ok_or("invalid RTT configuration")?;
+                row.set_rtt_config(config);
+                Const::RttConfig(config)
+            }
             "ts" => {
                 let v = w.flag()?;
                 row.set_timestamps(v);
@@ -965,6 +989,13 @@ fn text_step(row: &mut Row, kind: &str, w: &mut Words<'_>) -> Result<String, Str
             let now: u64 = w.num()?;
             let r = row.open_active(e, now);
             format!("open_active {} {now} = {}", ends(&e), unit(&r))
+        }
+        "open_active_mtu" => {
+            let e = w.ends()?;
+            let now: u64 = w.num()?;
+            let mtu: u32 = w.num()?;
+            let r = row.open_active_with_mtu(e, now, mtu);
+            format!("open_active_mtu {} {now} {mtu} = {}", ends(&e), unit(&r))
         }
         "seat_iss" => {
             let iss: u32 = w.num()?;

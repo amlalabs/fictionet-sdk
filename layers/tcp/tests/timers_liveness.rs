@@ -16,6 +16,7 @@ struct Heap;
 impl Memory for Heap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
@@ -29,6 +30,7 @@ fn made(receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
         receive_bytes,
         send_bytes,
         runs,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -37,7 +39,7 @@ fn made(receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -647,24 +649,187 @@ fn fin_into_answered_zero_window_stays_open() {
 }
 
 // ---------------------------------------------------------------------------
+// FIN-WAIT-2.
+// ---------------------------------------------------------------------------
+
+/// A closes, its FIN is acknowledged, and B never sends its own FIN nor
+/// anything else. As Linux deletes an orphaned FIN-WAIT-2 connection after
+/// `tcp_fin_timeout` (60 s; net/ipv4/tcp_input.c `tcp_rcv_state_process`,
+/// FIN-WAIT-1 case, and the FIN-WAIT-2 minisock of tcp_minisocks.c), A is
+/// deleted 60 s after it entered FIN-WAIT-2, silently (no reset).
+#[test]
+fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].release_application(w.now);
+    let stop = w.run(w.now + 100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    assert_eq!(w.b.rows[0].incarnation.state, State::CloseWait);
+    let entered = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    let stop = w.run(entered + 60_000 - 1, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    let stop = w.run(entered + 3_600_000, &mut never);
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    let closed_at = w
+        .wakes
+        .iter()
+        .find(|x| x.0 > entered && x.1 == FAR)
+        .map(|x| x.0);
+    assert_eq!(closed_at, Some(entered + 60_000));
+    assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
+}
+
+#[test]
+fn fin_wait_2_socket_with_a_reader_stays_open() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].close().unwrap();
+    let stop = w.run(w.now + 60_100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    w.b.rows[0].send(&[5]).unwrap();
+    let stop = w.run(w.now + 100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].receive_queue(), 1);
+    w.a.rows[0].consume(1);
+}
+
+/// In FIN-WAIT-2 the peer trickles one octet every 59 s, which the test
+/// drains from the orphan to isolate the timer. The deadline runs from the
+/// entry to FIN-WAIT-2 and new text does not restart it: a peer that
+/// trickles text cannot hold the slot, and A is deleted 60 s after it
+/// entered FIN-WAIT-2, silently (no reset).
+#[test]
+fn fin_wait_2_trickling_peer_is_deleted_after_tcp_fin_timeout() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].release_application(w.now);
+    let stop = w.run(w.now + 100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    let entered = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    let mut heard = 0;
+    for _ in 0..4 {
+        let at = w.now + 59_000;
+        let stop = w.run(at, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        if w.a.rows[0].incarnation.state != State::FinWait2 {
+            break;
+        }
+        w.b.rows[0].send(&[5; 1]).unwrap();
+        let stop = w.run(w.now + 100, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        let got = w.a.rows[0].receive_queue();
+        heard += got;
+        w.a.rows[0].consume(got);
+    }
+    assert!(heard > 0, "A took the first octet in FIN-WAIT-2");
+    let stop = w.run(entered + 3_600_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    let closed_at = w
+        .wakes
+        .iter()
+        .find(|x| x.0 > entered && x.1 == FAR)
+        .map(|x| x.0);
+    assert_eq!(closed_at, Some(entered + 60_000));
+    assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
+}
+
+// ---------------------------------------------------------------------------
 // Keep-alives and the user timeout.
 // ---------------------------------------------------------------------------
 
-/// Keep-alives on, peer silent: keep-alives go at the interval and never
-/// close the connection by themselves (MUST-29); no busy poll.
+/// Keep-alives on, peer silent, no user timeout: as Linux does
+/// (`tcp_keepalive_timer`, net/ipv4/tcp_timer.c), the first keep-alive
+/// goes after the idle interval, the next ones every
+/// `tcp_keepalive_intvl` (75 s), and the connection is deleted when the
+/// timer after the `tcp_keepalive_probes`th (9th) unanswered one expires.
+/// No busy poll, no reset.
 #[test]
-fn keep_alive_silent_peer_no_user_timeout() {
+fn keep_alive_silent_peer_no_user_timeout_closes_after_linux_probes() {
     let mut w = connected(4096, 4096);
     w.a.rows[0].set_keep_alive(10_000);
     let t0 = w.now;
     let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
-    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
     let ka: Vec<u64> = w
         .sent(Dir::AtoB)
         .filter(|s| s.t > t0)
         .map(|s| s.t)
         .collect();
-    assert!(ka.len() > 100, "{ka:?}");
+    assert_eq!(ka.len(), 9, "{ka:?}");
+    let heard = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
+    for p in ka.windows(2) {
+        assert_eq!(p[1] - p[0], 75_000, "{ka:?}");
+    }
+    assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    let closed_at = w.wakes.iter().find(|x| x.0 > t0 && x.1 == FAR).map(|x| x.0);
+    assert_eq!(closed_at, Some(ka[8] + 75_000), "{ka:?}");
+}
+
+/// A keep-alive goes only once nothing was heard for the interval in force
+/// (RFC 9293 section 3.8.4, MUST-26), as Linux's `tcp_keepalive_timer`
+/// checks before each probe: raising the interval after an unanswered
+/// keep-alive moves the next one to the new interval after the peer was
+/// last heard, past `tcp_keepalive_intvl`.
+#[test]
+fn keep_alive_after_raised_interval_waits_for_it() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    let t0 = w.now;
+    let heard = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    let stop = w.run(heard + 10_001, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.probes_unanswered, 1);
+    w.a.rows[0].set_keep_alive(200_000);
+    let stop = w.run(heard + 400_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let ka: Vec<u64> = w
+        .sent(Dir::AtoB)
+        .filter(|s| s.t > t0)
+        .map(|s| s.t)
+        .collect();
+    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
+    assert_eq!(ka[1], heard + 200_000, "{ka:?}");
+    assert_eq!(ka[2], heard + 275_000, "{ka:?}");
+}
+
+/// Keep-alives on and answered: the connection stays open for hours.
+#[test]
+fn keep_alive_answered_peer_stays_open() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    let t0 = w.now;
+    let stop = w.run(t0 + 3_600_000, &mut never);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert!(w.sent(Dir::AtoB).filter(|s| s.t > t0).count() > 100);
     assert_eq!(w.a.rows[0].incarnation.state, State::Established);
 }
 
@@ -726,6 +891,57 @@ fn keep_alive_due_does_not_swallow_an_owed_window_update() {
         "B's data waited {first:?} ms after the window opened\nA:\n{}\nB:\n{}",
         tail(&timeline(&w, Dir::AtoB), 6),
         tail(&timeline(&w, Dir::BtoA), 6)
+    );
+}
+
+/// A sends `total` octets to B, whose application reads all it has every
+/// 5 ms; B acknowledges with a 200 ms delayed-ACK time and, if given,
+/// keep-alives at `keep_alive` ms. Answers how long the transfer took.
+fn bulk_to_b(total: usize, keep_alive: Option<u64>) -> u64 {
+    let mut w = connected(4096, 4096);
+    w.b.rows[0].apply_setting(fictionet_interface_streams::tcp::TcpSetting::AckDelayMs(
+        200,
+    ));
+    if let Some(ms) = keep_alive {
+        w.b.rows[0].set_keep_alive(ms);
+    }
+    let t0 = w.now;
+    let mut written = 0;
+    let mut read = 0;
+    while read < total {
+        assert!(
+            w.now < t0 + 600_000,
+            "{read} of {total} octets in 600 s\nA:\n{}\nB:\n{}",
+            tail(&timeline(&w, Dir::AtoB), 12),
+            tail(&timeline(&w, Dir::BtoA), 12)
+        );
+        if written < total {
+            let chunk = (total - written).min(4096);
+            written += w.a.rows[0].send(&vec![1; chunk]).unwrap_or(0);
+        }
+        let stop = w.run(w.now + 5, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        let q = w.b.rows[0].receive_queue();
+        w.b.rows[0].consume(q);
+        read += q;
+    }
+    w.now - t0
+}
+
+/// RFC 1122 4.2.3.2 and 4.2.3.6: with the keep-alive interval shorter than
+/// the delayed-ACK time, a keep-alive comes due while an ACK is delayed.
+/// The keep-alive carries SEG.SEQ = SND.NXT-1 and the peer drops its ACK
+/// field (RFC 9293 section 3.10.7.4, first check), so the owed ACK must
+/// go as a normal ACK. DST seeds 130693 and 454350 (B1): the ACK went only
+/// inside the keep-alive, and the sender moved one segment per RTO.
+#[test]
+fn keep_alive_shorter_than_ack_delay_keeps_the_transfer_rate() {
+    let total = 64 * 1024;
+    let plain = bulk_to_b(total, None);
+    let with_keep_alive = bulk_to_b(total, Some(50));
+    assert!(
+        with_keep_alive <= plain,
+        "keep-alives at 50 ms: {with_keep_alive} ms; without: {plain} ms"
     );
 }
 
@@ -1243,6 +1459,11 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
     w.b.rows[0].close().unwrap();
     let t_close = w.now;
     for _ in 0..240 {
+        // Once B's FIN went, B reaches FIN-WAIT-2, whose deadline new text
+        // does not restart: A's stream stops there.
+        if w.sent(Dir::BtoA).any(|s| s.t >= t_close && s.fin()) {
+            break;
+        }
         w.a.rows[0].send(&[3; 10]).unwrap();
         let q = w.b.rows[0].receive_queue();
         w.b.rows[0].consume(q);

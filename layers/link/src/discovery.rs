@@ -8,9 +8,8 @@ use fictionet_proto_link::ndp;
 
 use crate::nd::{
     self, ALL_NODES, ALL_ROUTERS, Actions, DELAY_FIRST_PROBE_TIME_MS, Entry, Event, IsRouter,
-    MAX_ETHERNET_MTU, MAX_RTR_SOLICITATION_DELAY_MS, MAX_RTR_SOLICITATIONS, MIN_LINK_MTU,
-    NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, OwnState, RTR_SOLICITATION_INTERVAL_MS,
-    Reach, Routers, Solicit, Verdict,
+    MAX_RTR_SOLICITATION_DELAY_MS, MAX_RTR_SOLICITATIONS, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6,
+    Neighbour6, Own, OwnState, RTR_SOLICITATION_INTERVAL_MS, Reach, Routers, Solicit, Verdict,
 };
 use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read, TargetLink};
 use crate::{Link, Medium, Memory, Owed, When};
@@ -48,13 +47,16 @@ impl<M: Memory> Link<M> {
         {
             return true;
         }
-        let Some(read) = ndwire::read(
+        // Keep accepting standard Ethernet advertisements on smaller devices.
+        // The advertised value is clamped to the device below.
+        let Some(read) = ndwire::read_with_mtu(
             p,
             &envelope,
             self.nd.owned(),
-            &self.nd.dests,
+            self.nd.dests.as_ref(),
             self.nd.cache.as_ref(),
             self.nd.routers.as_ref(),
+            self.device_mtu.max(crate::MTU),
         ) else {
             return true;
         };
@@ -274,18 +276,21 @@ impl<M: Memory> Link<M> {
         if cur_hop_limit != 0 {
             self.nd.cur_hop_limit = cur_hop_limit;
         }
-        let reachable = u64::from(reachable_time);
+        // Both times are floored at 100 ms, as Linux floors them
+        // (ndisc_router_discovery, HZ/10), and Reachable Time capped at
+        // MAX_REACHABLE_TIME (RFC 4861 section 6.2.1).
+        let reachable = clamp_ms(reachable_time, nd::MAX_REACHABLE_TIME_MS);
         let reachable_changed = (reachable != 0) & (reachable != self.nd.base_reachable_ms);
         if reachable_changed {
             self.nd.base_reachable_ms = reachable;
             self.nd.reachable_ms = self.nd.sample_reachable(reachable);
         }
         if retrans_timer != 0 {
-            self.nd.retrans_ms = u64::from(retrans_timer);
+            self.nd.retrans_ms = clamp_ms(retrans_timer, u64::from(u32::MAX));
         }
         let timing_changed = reachable_changed | (retrans_timer != 0);
-        if (read.mtu >= MIN_LINK_MTU) & (read.mtu <= MAX_ETHERNET_MTU) {
-            self.nd.link_mtu = read.mtu;
+        if read.mtu != 0 {
+            self.nd.link_mtu = read.mtu.min(self.device_mtu);
         }
         if (self.nd.cur_hop_limit != old_hop) | (self.nd.link_mtu != old_mtu) {
             let _ = self.owe_up(crate::OwedUp::Parameters(self.parameters()));
@@ -514,13 +519,13 @@ impl<M: Memory> Link<M> {
     }
 
     fn fail_resolution6(&mut self, now: u64, address: u128) {
-        if !self.queue_up(crate::OwedUp::Unreachable(address), crate::UP_CAPACITY) {
+        if !self.queue_up(crate::OwedUp::Unreachable(address), self.up_capacity()) {
             return;
         }
         self.drop_owed_na_to(address);
         let at = self.nd.place(address);
         if at < self.nd.cache_len() {
-            let deadline = active_at(now.saturating_add(crate::UNREACHABLE_MS));
+            let deadline = active_at(now.saturating_add(self.unreachable_ms));
             let failed = &mut self.nd.cache.as_mut()[at];
             failed.failed = true;
             failed.deadline = deadline;
@@ -1376,4 +1381,19 @@ const fn same_reach(a: Reach, b: Reach) -> bool {
             | (Reach::Delay, Reach::Delay)
             | (Reach::Probe, Reach::Probe)
     )
+}
+
+/// An advertised time of `value` ms kept within [`nd::MIN_ADVERTISED_MS`]
+/// and `most`; 0 (unspecified) stays 0.
+const fn clamp_ms(value: u32, most: u64) -> u64 {
+    let value = value as u64;
+    if value == 0 {
+        0
+    } else if value < nd::MIN_ADVERTISED_MS {
+        nd::MIN_ADVERTISED_MS
+    } else if value > most {
+        most
+    } else {
+        value
+    }
 }

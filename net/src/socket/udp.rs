@@ -285,6 +285,14 @@ impl<'a> Socket<'a> {
         }
     }
 
+    /// Takes datagrams only from `remote` from now on (RFC 8085 section
+    /// 5.1): a datagram from any other address or port is dropped before
+    /// it is queued.
+    #[cfg(feature = "socket-dns")]
+    pub(crate) const fn take_only_from(&mut self, remote: IpEndpoint) {
+        self.row.remote = Some((address_of(remote.addr), remote.port));
+    }
+
     /// Unbinds the socket and empties its buffers.
     #[allow(
         clippy::missing_const_for_fn,
@@ -567,7 +575,7 @@ impl<'a> Socket<'a> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv(&mut self) -> Result<(&[u8], UdpMetadata), RecvError> {
-        let Some(m) = self.row.rx.front() else {
+        let Some(&m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
         self.row.rx.pop();
@@ -586,7 +594,7 @@ impl<'a> Socket<'a> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<(usize, UdpMetadata), RecvError> {
-        let Some(m) = self.row.rx.front() else {
+        let Some(&m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
         let payload = self.row.rx.data(&m);
@@ -610,7 +618,7 @@ impl<'a> Socket<'a> {
     /// `Exhausted` when none waits.
     #[inline]
     pub fn peek(&mut self) -> Result<(&[u8], &UdpMetadata), RecvError> {
-        let Some(m) = self.row.rx.front() else {
+        let Some(&m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
         self.peeked = metadata_of(&m);

@@ -17,7 +17,7 @@
 use crate::ip::Extension;
 use fictionet_codec::parse::Span;
 
-/// The fixed header's length in octets.
+/// The fixed header length in octets (RFC 8200 section 3).
 pub const HEADER: usize = 40;
 /// Hop-by-Hop Options.
 pub const HOP_BY_HOP: u8 = 0;
@@ -835,11 +835,16 @@ pub const fn fragment_at(p: &[u8], at: usize) -> Option<Fragment> {
     })
 }
 
+/// The size of the Fragment header (RFC 8200 section 4.5).
+pub const FRAGMENT_HEADER_LEN: usize = 8;
+/// The fragment offset unit in octets (RFC 8200 section 4.5).
+pub const FRAGMENT_OFFSET_UNIT: usize = crate::ipv4::FRAGMENT_OFFSET_UNIT;
+
 /// The eight octets of the Fragment header `fragment`, its two reserved
 /// fields zero ("Initialized to zero for transmission", RFC 8200 section
 /// 4.5). The offset's top three bits do not fit the field and are dropped.
 #[must_use]
-pub const fn fragment_octets(fragment: &Fragment) -> [u8; 8] {
+pub const fn fragment_octets(fragment: &Fragment) -> [u8; FRAGMENT_HEADER_LEN] {
     let more: u16 = if fragment.more { 1 } else { 0 };
     let word = ((fragment.offset & 0x1fff) << 3) | more;
     let id = fragment.identification;
@@ -1613,7 +1618,7 @@ fn after_chain(next: u8, headers: &[Extension]) -> u8 {
 /// 2675 section 2). Gives the packet's length, or `None` when `out` is too
 /// short, a header has no layout, a header is not the one the Next Header
 /// before it names, or the packet is not one a node sends to a node `R`
-/// ([`valid`]: no header or option its receiver must refuse, and no rule
+/// (no header or option its receiver must refuse, and no rule
 /// on sending broken; RFC 8200 sections 4 to 4.5, RFC 2675, RFC 2711, RFC
 /// 4302, RFC 4303, RFC 7112).
 pub fn encode<R: Recognizes>(
