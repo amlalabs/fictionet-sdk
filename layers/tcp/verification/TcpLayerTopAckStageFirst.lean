@@ -582,7 +582,7 @@ variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slic
 open TcpLayerTopCloseArriveAckSyncSpec in
 /-- **A first resend owed after the ACK stage.** Either the stage entered fast recovery
 (`HighRxt` = SND.UNA after it; on an ACK of new data the old `recover` is below it, else the row
-was outside fast recovery); or `HighRxt` is kept and: the ACK did not advance, the resend was
+was outside fast recovery); or `HighRxt` and `recover` are kept and: the ACK did not advance, the resend was
 owed before and the recovery state is kept; or the ACK advanced and the row is in fast recovery
 with the resend owed before or `HighRxt` at or below the new SND.UNA; or the ACK advanced and
 the resend was owed before, outside fast recovery. -/
@@ -596,6 +596,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
       (before.send.una.val < ack.val → before.congestion.recover.val < ack.val) ∧
       (¬ before.send.una.val < ack.val → before.congestion.recovery ≠ .Fast)) ∨
     (row.send_cold.rxt = before.send_cold.rxt ∧
+      row.congestion.recover = before.congestion.recover ∧
       ((¬ before.send.una.val < ack.val ∧ before.incarnation.resend = .First ∧
           row.congestion.recovery = before.congestion.recovery) ∨
         (before.send.una.val < ack.val ∧
@@ -621,7 +622,8 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
     · have fa := advance_una_inner_first iR iM eR eM _ _ _ _ _ (advSpec adv).1
       obtain ⟨rx, -⟩ := advance_una_inner_retx iR iM eR eM _ _ _ _ _ (advSpec adv).1
       have aU : acked.send.una = ack := by simpa only [adv, ↓reduceIte] using aUna
-      refine Or.inr ⟨kr'.1.trans (rx.trans kp.1), Or.inr ⟨adv, ?_⟩⟩
+      refine Or.inr ⟨kr'.1.trans (rx.trans kp.1),
+        by rw [rowCong, same, (advSpec adv).2.1], Or.inr ⟨adv, ?_⟩⟩
       rcases fa selF' with ⟨f, e⟩ | ⟨nf, e⟩
       · refine Or.inl ⟨kr'.2.2.trans f, e.imp (fun e' => by rw [← kp.2.1]; exact e')
           (fun le => ?_)⟩
@@ -637,7 +639,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
           fun _ f => en.2.2.2.1 (kp.2.2.trans f)⟩
         rw [kr'.1, rxtE, pUna]
         simp only [adv, ↓reduceIte]
-      · obtain ⟨-, recovK⟩ := (nadvSpec adv).2 en
+      · obtain ⟨recoverK, recovK⟩ := (nadvSpec adv).2 en
         have kept : (acked.incarnation.resend = .First → prepared.incarnation.resend = .First) ∧
             acked.send_cold.rxt = prepared.send_cold.rxt := by
           by_cases test : duplicateAckTest prepared seg ack = true
@@ -653,6 +655,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
             subst e
             exact ⟨id, rfl⟩
         exact Or.inr ⟨kr'.1.trans (kept.2.trans kp.1),
+          by rw [rowCong, same, recoverK]; exact frame.2.1,
           Or.inl ⟨adv, by rw [← kp.2.1]; exact kept.1 selF', kr'.2.2.trans (recovK.trans kp.2.2)⟩⟩
   · -- the SACK loss entry
     have rx : selected = acked ∨ selected.send_cold.rxt = acked.send.una := by

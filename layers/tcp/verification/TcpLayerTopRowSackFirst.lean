@@ -155,6 +155,37 @@ theorem open_append_calm {a : Agreed} {tr es : List (Entry Msg)} (q : ∀ e ∈ 
     lossEpisode_append_calm a tr _ (fun e he => q e (List.mem_of_mem_take he))]
   exact hep
 
+/-- Reaction entries (records and loss detections) appended to a log whose episode is open
+leave it open at every new prefix: a reaction never ends an episode. -/
+theorem open_append_reaction {a : Agreed} {tr es : List (Entry Msg)}
+    (react : ∀ e ∈ es, TcpLayerTopRowRecovery.Reaction e)
+    (hep : (lossEpisode a tr).1.isSome = true) :
+    ∀ j, tr.length < j → j ≤ (tr ++ es).length →
+      (lossEpisode a ((tr ++ es).take j)).1.isSome = true := by
+  intro j hj _
+  rw [List.take_append, List.take_of_length_le (Nat.le_of_lt hj)]
+  cases h : (lossEpisode a (tr ++ es.take (j - tr.length))).1 with
+  | some _ => rfl
+  | none =>
+    have hn := TcpLayerTopRowRecovery.lossEpisode_none_of_append_reaction a tr _
+      (fun e he => react e (List.mem_of_mem_take he)) h
+    rw [hn] at hep
+    cases hep
+
+/-- A receipt after which the episode is open, then reaction entries: open at every new
+prefix. -/
+theorem open_append_rx_reaction {a : Agreed} {tr es : List (Entry Msg)} {x : Rx} {m : RecvMore}
+    (react : ∀ e ∈ es, TcpLayerTopRowRecovery.Reaction e)
+    (hepRx : (lossEpisode a (tr ++ [.received x m])).1.isSome = true) :
+    ∀ j, tr.length < j → j ≤ (tr ++ .received x m :: es).length →
+      (lossEpisode a ((tr ++ .received x m :: es).take j)).1.isSome = true := by
+  intro j hj hle
+  rw [show tr ++ Entry.received x m :: es = (tr ++ [Entry.received x m]) ++ es by simp] at hle ⊢
+  by_cases h1 : j ≤ (tr ++ [Entry.received x m]).length
+  · rw [List.take_append_of_le_length h1, List.take_of_length_le (by simp; omega)]
+    exact hepRx
+  · exact open_append_reaction react hepRx j (by omega) hle
+
 /-- One entry appended: the only new prefix is the whole log. -/
 theorem open_snoc {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
     (hep : (lossEpisode a (tr ++ [e])).1.isSome = true) :
