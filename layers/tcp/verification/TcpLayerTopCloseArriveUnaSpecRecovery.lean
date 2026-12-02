@@ -26,11 +26,14 @@ variable {B E : Type}
 
 private theorem sack_window_total_spec (c : congestion.Congestion) (flight pipe : U64) :
     ∃ cw' : U64, congestion.sack_window c flight pipe = ok { c with cwnd := cw' } ∧
-      cw'.val ≤ c.cwnd.val := by
+      cw'.val ≤ c.cwnd.val ∧ min c.cwnd.val c.ssthresh.val ≤ cw'.val := by
   unfold congestion.sack_window
   obtain ⟨i, hi, _⟩ := seq_sub0_spec flight pipe
   obtain ⟨i2, hi2, hi2v⟩ := seq_min64_total c.cwnd (core.num.U64.saturating_add c.ssthresh i)
-  exact ⟨i2, by simp only [hi, bind_ok, lift, hi2], by rw [hi2v]; omega⟩
+  refine ⟨i2, by simp only [hi, bind_ok, lift, hi2], by rw [hi2v]; exact Nat.min_le_left _ _, ?_⟩
+  rw [hi2v, core.num.U64.saturating_add_val_eq]
+  have bound : c.ssthresh.val ≤ UScalar.max .U64 := by scalar_tac
+  omega
 
 theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
@@ -43,7 +46,8 @@ theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           incarnation.congestion := { c.incarnation.congestion with cwnd := cw' },
           incarnation.send_cold := { c.incarnation.send_cold with room := rm', sack_resent := 0#u64 } } ∧
       cw'.val ≤ c.incarnation.congestion.cwnd.val ∧
-      (c.incarnation.resend = conn.Resend.First → rs = conn.Resend.First) := by
+      (c.incarnation.resend = conn.Resend.First → rs = conn.Resend.First) ∧
+      min c.congestion.cwnd.val c.congestion.ssthresh.val ≤ cw'.val := by
   unfold arrive.Conn.sack_recovery
   obtain ⟨edge, hedge, _⟩ := runs_lost_edge_total eR eM lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val
     (TcpLayerSackInv.runsInv_mono hsacked (Nat.le_succ _) (Nat.le_refl _)) hmax_lim c.incarnation.congestion.mss hwf.1
@@ -52,33 +56,33 @@ theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
   obtain ⟨fl, hfl, _⟩ := seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
   have hflight : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl := by
     unfold congestion.flight; exact hfl
-  obtain ⟨cw', hcw', hcwle⟩ := sack_window_total_spec c.incarnation.congestion fl pipe
+  obtain ⟨cw', hcw', hcwle, floor⟩ := sack_window_total_spec c.incarnation.congestion fl pipe
   simp only [hedge, bind_ok, hpipe, hflight, hcw']
   cases hrs : c.incarnation.resend with
   | First =>
     exact ⟨conn.Resend.First, cw', c.incarnation.send_cold.room, by simp only [bind_ok, uncurry_apply_pair, ↓reduceIte],
-      hcwle, fun _ => rfl⟩
+      hcwle, (fun _ => rfl), floor⟩
   | No | Lost =>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     by_cases hbud : c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget
-    · exact ⟨conn.Resend.No, cw', c.incarnation.send_cold.room, by simp [hbud], hcwle, fun h => by cases h⟩
+    · exact ⟨conn.Resend.No, cw', c.incarnation.send_cold.room, by simp [hbud], hcwle, (fun h => by cases h), floor⟩
     · have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
       have hm := hwf.1
       obtain ⟨pm, hpm, hpmv⟩ := ok_of_spec
         (UScalar.add_spec (x := pipe) (y := c.incarnation.congestion.mss) (by rw [u64_max_eq]; omega))
       simp only [hbud, ↓reduceIte, hpm, bind_ok]
       by_cases hlt : c.incarnation.congestion.ssthresh < pm
-      · exact ⟨conn.Resend.No, cw', c.incarnation.send_cold.room, by simp [hlt], hcwle, fun h => by cases h⟩
+      · exact ⟨conn.Resend.No, cw', c.incarnation.send_cold.room, by simp [hlt], hcwle, (fun h => by cases h), floor⟩
       · obtain ⟨i1, hi1, _⟩ := seq_max64_total c.incarnation.send.una c.incarnation.send_cold.rxt
         obtain ⟨a, b, hfh⟩ := runs_first_hole_total eR eM lwE c.sacked i1 edge hsacked.len_le
         simp only [hlt, ↓reduceIte, hi1, bind_ok, hfh, uncurry_apply_pair]
         by_cases hge : a >= b
-        · exact ⟨conn.Resend.No, cw', c.incarnation.send_cold.room, by simp [hge], hcwle, fun h => by cases h⟩
+        · exact ⟨conn.Resend.No, cw', c.incarnation.send_cold.room, by simp [hge], hcwle, (fun h => by cases h), floor⟩
         · have hge_pm : pm.val ≤ c.incarnation.congestion.ssthresh.val := by
             have : ¬ (c.incarnation.congestion.ssthresh.val < pm.val) := hlt; omega
           obtain ⟨i4, hi4, _⟩ := ok_of_spec (UScalar.sub_spec (x := c.incarnation.congestion.ssthresh) (y := pipe) (by omega))
           exact ⟨conn.Resend.Lost, cw', i4, by simp only [hge, ↓reduceIte, hi4, bind_ok], hcwle,
-            fun h => by cases h⟩
+            (fun h => by cases h), floor⟩
 
 theorem recovery_acked_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)

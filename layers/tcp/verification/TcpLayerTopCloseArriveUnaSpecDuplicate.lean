@@ -802,7 +802,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         | Sack =>
           have heta : ({ self1 with incarnation.congestion := { self1.incarnation.congestion with recovery := .Fast, repair := .Sack } } : conn.Conn B E) =
               self1 := by simp only [self1, ← hrc, ← hrp]
-          obtain ⟨rs2, cw', rm', hsr, hcwle, hrsF⟩ :=
+          obtain ⟨rs2, cw', rm', hsr, hcwle, hrsF, _⟩ :=
             sack_recovery_total_spec iR iM eR eM lwE self1 hsacked (by dsimp only [self1]; omega) hmax_lim hwf3
           refine ⟨rs2, cw', { sc1 with room := rm', sack_resent := 0#u64 }, ?_,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcwle, (fun h => by cases h), hrsF,
