@@ -4,10 +4,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
-    layout, runs_for,
+    Arenas, Bound, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
+    runs_for,
 };
-use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary, Timestamps};
+use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
 struct Heap;
 
@@ -56,20 +56,12 @@ const B: u32 = 0x0a00_0002;
 const X: u32 = 0x0a00_0063;
 
 const F_SYN: u8 = 0x02;
-const F_RST: u8 = 0x04;
 const F_ACK: u8 = 0x10;
 
 const fn to_b(source: u32) -> Network {
     Network::V4 {
         source,
         destination: B,
-    }
-}
-
-const fn from_b(destination: u32) -> Network {
-    Network::V4 {
-        source: B,
-        destination,
     }
 }
 
