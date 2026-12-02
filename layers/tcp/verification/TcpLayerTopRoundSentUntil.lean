@@ -29,7 +29,7 @@ interval's upper end when it fits 64 bits, and before any sample at least the RT
 `FAR`. -/
 def RoundRr (rtt : fictionet_core.rtt.Tcp) (rr : U64) : Prop :=
   (∀ est, rtt.estimate = some est →
-    (est.smoothed.upper.val + 65535) / 65536 < 18446744073709551616 →
+    (est.smoothed.upper.val + 65535) / 65536 ≤ 18446744073709551615 →
     rr.val = (est.smoothed.upper.val + 65535) / 65536) ∧
   (rtt.estimate = none → min rtt.rto.val 18446744073709551615 ≤ rr.val)
 
@@ -449,6 +449,10 @@ private theorem sat_add_val (a b : U64) :
     (core.num.U64.saturating_add a b).val = min 18446744073709551615 (a.val + b.val) := by
   rw [core.num.U64.saturating_add_val_eq, u64_max_val]
 
+private theorem rounded_upper_bound (upper : Nat) :
+    upper ≤ ((upper + 65535) / 65536) * 65536 := by
+  omega
+
 /-- **The round's end after a fast-recovery send, against the log's smoothed RTT.** For a send
 that occupies sequence space in fast recovery, a finite `ep_round_until` covers the
 log's smoothed RTT, or the initial RTO before the first sample. -/
@@ -468,6 +472,7 @@ theorem sent_round_until {B E : Type}
           else 0))
     (occ : built.plan.seq.val < e1)
     (hrto : 1000 ≤ old.incarnation.rtt.rto.val)
+    (bounded : (RttProofs.tcp old.incarnation.rtt).Bounded)
     (finite : sent.incarnation.send_cold.ep_round_until.val < seq.FAR.val) :
     (now.val : Rat) +
         max 1 (((rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate.map
@@ -480,8 +485,7 @@ theorem sent_round_until {B E : Type}
         (min 18446744073709551615 (now.val + max rr.val 1)) := by
     rw [hu, roundMax_val, sat_add_val, roundMax_val]; rfl
   have fits : now.val + max rr.val 1 < 18446744073709551615 := by
-    change sent.incarnation.send_cold.ep_round_until.val < 18446744073709551615 at finite
-    rw [huv] at finite
+    rw [far_val, huv] at finite
     omega
   have key (delay : Nat) (lower : delay ≤ max rr.val 1) :
       now.val + delay ≤ sent.incarnation.send_cold.ep_round_until.val := by
@@ -524,8 +528,13 @@ theorem sent_round_until {B E : Type}
       have hcm : (65536 : Rat) * m ≤ (e.smoothed.upper.val : Rat) := by
         have := hc.1.2
         simpa [RttProofs.estimate, RttProofs.interval, RttSpec.Precision.scale] using this
+      have native := (bounded.2.2 (RttProofs.estimate e) (by simp [RttProofs.tcp, hne])).2.1
+      simp only [RttProofs.estimate, RttProofs.interval, RttSpec.Precision.endpointLimit,
+        RttSpec.Precision.scale] at native
       have hrr := hsome e hne (by omega)
-      have hq : e.smoothed.upper.val ≤ rr.val * 65536 := by rw [hrr]; omega
+      have hq : e.smoothed.upper.val ≤ rr.val * 65536 := by
+        rw [hrr]
+        exact rounded_upper_bound _
       have hk := key (max rr.val 1) (Nat.le_refl _)
       have hk' : ((now.val + max rr.val 1 : Nat) : Rat) ≤
           (sent.incarnation.send_cold.ep_round_until.val : Rat) := by exact_mod_cast hk
