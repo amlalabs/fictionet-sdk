@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_Params_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,15 +23,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::row]:
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::row]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.Server.row
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (row : Std.Usize) :
+  Clause0_Places Clause0_Joined) (row : Std.Usize) :
   Result server.Binding
   := do
   let s ←
@@ -38,15 +39,15 @@ def server.receive.Server.row
       self.arenas.bindings
   Slice.index_usize s row
 
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::params_of]:
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::params_of]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.Server.params_of
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (row : Option Std.Usize) :
+  Clause0_Places Clause0_Joined) (row : Option Std.Usize) :
   Result server.Params
   := do
   match row with

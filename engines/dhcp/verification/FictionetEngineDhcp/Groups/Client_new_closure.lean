@@ -189,6 +189,7 @@ def Client.new
                   known_tried := false,
                   discover_sent := false,
                   reboot_rejected := false,
+                  nak_backoff_ms := 0#u64,
                   inform_address := none,
                   previous_address := none,
                   offer_count := 0#usize,

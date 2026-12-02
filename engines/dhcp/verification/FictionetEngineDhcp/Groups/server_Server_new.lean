@@ -4,13 +4,14 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.LIMIT
 public import FictionetEngineDhcp.Groups.server_Arenas
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_config_ADDRESSES
 public import FictionetEngineDhcp.Groups.server_config_vendor_value_sound
 public import FictionetEngineDhcp.Groups.server_table_outside_rows_loop
 public import FictionetEngineDhcp.Groups.server_request_JOINED_BYTES
 public import FictionetEngineDhcp.Groups.server_table_sole_holder_loop
 public import FictionetEngineDhcp.Groups.server_table_declined_sound_loop
+public import FictionetEngineDhcp.Groups.server_upkeep_Server_build_places_loop0
 public import FictionetEngineDhcp.Groups.server_Restored
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,18 +30,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<'c, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::new]:
+/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<'c, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::new]:
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Server.new
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (config : server.config.Config)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
+  (config : server.config.Config)
   (arenas : server.Arenas M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (now_ms : Std.U64) (restored : server.Restored) :
+  Clause0_Places Clause0_Joined) (now_ms : Std.U64)
+  (restored : server.Restored) :
   Result (Option (server.Server M Clause0_Bindings Clause0_Offers
-    Clause0_Declined Clause0_Joined))
+    Clause0_Declined Clause0_Places Clause0_Joined))
   := do
   let i ← LIMIT
   if now_ms > i
@@ -66,34 +69,50 @@ def server.Server.new
         else
           let i3 ← rows - inside1
           let outside_max ← lift (UScalar.cast .Usize i3)
-          let now_s ← now_ms / 1000#u64
+          let heads ← lift (UScalar.cast .Usize inside1)
+          let i4 := Slice.len config.pools
+          let i5 ← lift (UScalar.cast .U64 i4)
+          let lists ← 2#u64 * i5
           let s2 ←
-            MemoryInst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref
-              arenas.bindings
-          let b1 ←
-            server.table.bindings_sound config s2 restored.bindings now_s
-          if b1
-          then
-            let b2 ← server.table.declined_sound s1 restored.declined now_s
-            if b2
+            MemoryInst.coreconvertAsRefSelf_PlacesSlicePlaceInst.as_ref
+              arenas.places
+          let i6 := Slice.len s2
+          let i7 ← lift (UScalar.cast .U64 i6)
+          let i8 ← inside1 + lists
+          if i7 < i8
+          then ok none
+          else
+            let now_s ← now_ms / 1000#u64
+            let s3 ←
+              MemoryInst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref
+                arenas.bindings
+            let b1 ←
+              server.table.bindings_sound config s3 restored.bindings now_s
+            if b1
             then
-              let outside ←
-                server.table.outside_rows s1 restored.declined config.pools
-              if outside > outside_max
-              then ok none
-              else
-                ok (some
-                  {
-                    now_ms,
-                    bindings_len := restored.bindings,
-                    offers_len := 0#usize,
-                    declined_len := restored.declined,
-                    declined_outside_max := outside_max,
-                    config,
-                    arenas
-                  })
+              let b2 ← server.table.declined_sound s1 restored.declined now_s
+              if b2
+              then
+                let outside ←
+                  server.table.outside_rows s1 restored.declined config.pools
+                if outside > outside_max
+                then ok none
+                else
+                  let built ←
+                    server.upkeep.Server.build_places MemoryInst
+                      {
+                        now_ms,
+                        bindings_len := restored.bindings,
+                        offers_len := 0#usize,
+                        declined_len := restored.declined,
+                        declined_outside_max := outside_max,
+                        heads,
+                        config,
+                        arenas
+                      }
+                  ok (some built)
+              else ok none
             else ok none
-          else ok none
     else ok none
 
 end fictionet_engine_dhcp

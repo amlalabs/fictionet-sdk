@@ -886,6 +886,19 @@ impl<'a> Socket<'a> {
         self.waker.wake();
     }
 
+    /// The lease the client asks for: the maximum lease duration, when it
+    /// is set and finite.
+    fn requested_lease(&self) -> Option<DhcpDuration> {
+        self.max_lease_duration.and_then(|d| {
+            let secs = u32::try_from(d.secs()).unwrap_or(u32::MAX);
+            if secs == 0 || secs == u32::MAX {
+                None
+            } else {
+                Some(DhcpDuration::Seconds(secs))
+            }
+        })
+    }
+
     fn ensure_booted(&mut self, now: Instant, hardware_addr: HardwareAddress, random: &mut Stream) {
         if self.client.is_some() {
             return;
@@ -906,15 +919,7 @@ impl<'a> Socket<'a> {
             length: prl.len(),
         };
 
-        let requested_lease = self.max_lease_duration.and_then(|d| {
-            let secs = u32::try_from(d.secs()).unwrap_or(u32::MAX);
-            if secs == 0 || secs == u32::MAX {
-                None
-            } else {
-                Some(DhcpDuration::Seconds(secs))
-            }
-        });
-
+        let requested_lease = self.requested_lease();
         let config = ClientConfig {
             htype: 1,
             hlen: mac.len() as u8,
@@ -940,6 +945,8 @@ impl<'a> Socket<'a> {
             reboot_fallback: true,
             transaction_identifiers: XidPolicy::Random,
             retransmission_identifiers: XidPolicy::Reuse,
+            lease_seconds_min: fictionet_engine_dhcp::LEASE_SECONDS_MIN,
+            nak_backoff_milliseconds_max: fictionet_engine_dhcp::NAK_BACKOFF_MILLISECONDS_MAX,
         };
 
         let arenas = Arenas {

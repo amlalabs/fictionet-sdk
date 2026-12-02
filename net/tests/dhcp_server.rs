@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use fictionet_engine_dhcp::server::{
     Arenas, Authority, Binding, Config as ServerConfig, Declined, LeaseRequests, Limits, Memory,
-    Offer, Param, Pool, Restored, Server, Span, Unicast, VendorItems, layout,
+    Offer, Param, Place, Pool, Restored, Server, Span, Unicast, VendorItems, layout,
 };
 use fictionet_engine_dhcp::{Codes, Duration, HostContext};
 use fictionet_net::iface::{Config, Interface, SocketSet, SocketStorage};
@@ -77,6 +77,7 @@ impl Memory for Heap {
     type Bindings = Vec<Binding>;
     type Offers = Vec<Offer>;
     type Declined = Vec<Declined>;
+    type Places = Vec<Place>;
     type Joined = Vec<u8>;
 }
 
@@ -154,6 +155,7 @@ fn server_config(pools: &[Pool]) -> ServerConfig<'_> {
         server_name: b"",
         boot_file: b"",
         client_id_bytes_max: 64,
+        hardware_clients_max: 4,
         vendor_items: VendorItems::One,
     }
 }
@@ -175,6 +177,7 @@ fn engine<'c>(cfg: ServerConfig<'c>) -> Server<'c, Heap> {
             };
             l.declined
         ],
+        places: vec![Place::EMPTY; l.places],
         joined: vec![0; l.joined],
     };
     let nothing = Restored {

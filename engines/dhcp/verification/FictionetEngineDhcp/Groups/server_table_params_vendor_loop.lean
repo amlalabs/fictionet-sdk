@@ -94,20 +94,23 @@ def server.table.binding_sound
       if b1 && (b.key.length > 16#usize)
       then ok false
       else
-        let p ← Slice.index_usize config.pools b.pool
-        let b2 ← server.config.on_pool p b.address
-        if b2
-        then
-          match b.expires_s with
-          | none => server.table.stored_sound config.vendor_items b.params
-          | some t =>
-            if t > now_s
-            then
-              let i1 ← t - now_s
-              if i1 >= server.table.REMAINING_S
-              then ok false
+        if b.hardware.length > 16#u8
+        then ok false
+        else
+          let p ← Slice.index_usize config.pools b.pool
+          let b2 ← server.config.on_pool p b.address
+          if b2
+          then
+            match b.expires_s with
+            | none => server.table.stored_sound config.vendor_items b.params
+            | some t =>
+              if t > now_s
+              then
+                let i1 ← t - now_s
+                if i1 >= server.table.REMAINING_S
+                then ok false
+                else server.table.stored_sound config.vendor_items b.params
               else server.table.stored_sound config.vendor_items b.params
-            else server.table.stored_sound config.vendor_items b.params
-        else ok false
+          else ok false
 
 end fictionet_engine_dhcp
