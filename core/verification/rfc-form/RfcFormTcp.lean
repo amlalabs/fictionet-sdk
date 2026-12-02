@@ -537,6 +537,16 @@ theorem ValidTraceUntimed.event_ok {Secret : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := trace
   exact events pe member
 
+theorem EventOk.received_action {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {x : Rx} (event : EventOk net cfg a (p, .received x)) :
+    if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
+      x.d.action = .dropSilent
+    else ActionOk cfg a p x := by
+  obtain ⟨_, _, _, _, _, _, received⟩ := event
+  have receive : RecvOk net cfg a p x := received
+  obtain ⟨_, _, _, _, _, _, _, action, _⟩ := receive
+  exact action
+
 theorem EventOk.sent_rules {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} {tx : Tx} (event : EventOk net cfg a (p, .sent tx)) :
     SendRules net cfg a p tx := by

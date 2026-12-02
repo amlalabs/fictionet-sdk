@@ -473,7 +473,7 @@ theorem startPrefix_passive_of_toListen {Message Secret : Type}
       subst hlast_eq
       have hev_last := hv.2.2.2.2.2.2.2.2.2.2 (init_p, .received x_last)
         (by rw [hsp_p, Uniq.withPrefix_snoc]; simp)
-      have hact_last := hev_last.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      have hact_last := hev_last.received_action
       have hsp_ok : phase a init_p = .synReceived ∧ passiveOpen init_p = true := by
         by_cases hdisc : (discardsSyn x_last.arrival || (x_last.seg.header.flags.syn && net.localGroup)) = true
         · simp only [hdisc, ↓reduceIte, hact_tl] at hact_last; cases hact_last
