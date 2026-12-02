@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetLayerTcp.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.arrive_SYN
@@ -89,9 +87,10 @@ def cookie.Tcp.cookie_room
   let o ←
     cookie.Tcp.cookie_of memoryMemoryInst self network seg source_port
       destination_port now
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
+  let b := core.option.Option.is_none o
+  if b
+  then ok (none, self)
+  else
     let o1 ←
       cookie.Tcp.half_open memoryMemoryInst self network destination_port
     match o1 with
@@ -99,31 +98,26 @@ def cookie.Tcp.cookie_room
       let (o2, self1) ←
         listener.Tcp.listener_of_peer memoryMemoryInst self network
           destination_port
-      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (some cookie.Room.Wait, self1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o3 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            cookie.Room residual
-        ok (o3, self1)
+      let b1 := core.option.Option.is_none o2
+      if b1
+      then ok (none, self1)
+      else ok (some cookie.Room.Wait, self1)
     | some «at» =>
       let (o2, row_mut_back) ←
         memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
           self.rows «at»
-      let (cf1, branch_back) ←
-        core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let val1 ←
+      match o2 with
+      | none => let t := row_mut_back none
+                ok (none, { self with rows := t })
+      | some row =>
+        let row1 ←
           arrive.Conn.passive_back_to_listen
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst val
-        let (s, b) ←
-          match val1.incarnation.state with
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+        let (s, b1) ←
+          match row1.incarnation.state with
           | conn.State.Closed => ok (conn.State.Closed, false)
           | conn.State.Listen => ok (conn.State.Listen, true)
           | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -135,36 +129,22 @@ def cookie.Tcp.cookie_room
           | conn.State.Closing => ok (conn.State.Closing, false)
           | conn.State.LastAck => ok (conn.State.LastAck, false)
           | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-        if b
+        if b1
         then
-          let o3 :=
-            branch_back (core.ops.control_flow.ControlFlow.Continue
-              { val1 with incarnation := { val1.incarnation with state := s } })
-          let t := row_mut_back o3
+          let t :=
+            row_mut_back (some
+              { row1 with incarnation := { row1.incarnation with state := s } })
           ok (some (cookie.Room.Row «at»),
             {
               self
                 with
                 rows := t,
-                reports_owed := (self.reports_owed || val1.reports.pending)
+                reports_owed := (self.reports_owed || row1.reports.pending)
             })
         else
-          let o3 :=
-            branch_back (core.ops.control_flow.ControlFlow.Continue
-              { val1 with incarnation := { val1.incarnation with state := s } })
-          let t := row_mut_back o3
+          let t :=
+            row_mut_back (some
+              { row1 with incarnation := { row1.incarnation with state := s } })
           ok (none, { self with rows := t })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o3 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            cookie.Room residual
-        let o4 := branch_back cf1
-        let t := row_mut_back o4
-        ok (o3, { self with rows := t })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        cookie.Room residual
-    ok (o1, self)
 
 end fictionet_layer_tcp

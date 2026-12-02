@@ -370,12 +370,21 @@ impl<M: Memory> Tcp<M> {
         destination_port: u16,
         now: u64,
     ) -> Option<Room> {
-        self.cookie_of(network, seg, source_port, destination_port, now)?;
+        if self
+            .cookie_of(network, seg, source_port, destination_port, now)
+            .is_none()
+        {
+            return None;
+        }
         let Some(at) = self.half_open(network, destination_port) else {
-            self.listener_of_peer(network, destination_port)?;
+            if self.listener_of_peer(network, destination_port).is_none() {
+                return None;
+            }
             return Some(Room::Wait);
         };
-        let row = self.rows.row_mut(at)?;
+        let Some(row) = self.rows.row_mut(at) else {
+            return None;
+        };
         row.passive_back_to_listen();
         if matches!(row.incarnation.state, State::Listen) {
             self.reports_owed |= row.reports.pending;
