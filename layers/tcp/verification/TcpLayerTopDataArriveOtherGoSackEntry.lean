@@ -284,6 +284,9 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws) env hmatch0 hft
       hseg oldSynAcked rfl hack hsyn hak
   obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1)
+    (hloss := fun _ _ h => by
+      rw [sameUna]
+      exact TcpLayerTopDataGeneralGoReact.lossSuffix_loss_una c c' _ _ h)
     (hsettle := fun _ _ _ => ⟨Entry.lossDetected c.now.val (UInt32.ofNat c.send.una.val),
       by show Entry.lossDetected _ _ ∈ TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c)
          simp [TcpLayerTopDataGeneralGoReact.lossSuffix], Or.inr ⟨_, _, rfl⟩⟩)

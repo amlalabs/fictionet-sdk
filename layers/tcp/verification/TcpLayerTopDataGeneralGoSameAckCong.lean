@@ -1114,6 +1114,11 @@ def quietReaction (c c' : conn.Conn B E) (t : Nat) (reduced : Bool) : List (Entr
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ::
     TcpLayerTopDataProcBurst.optCwnd reduced t
 
+theorem quietReaction_no_loss (c c' : conn.Conn B E) (time : Nat) (reduced : Bool)
+    (t : Nat) (y : UInt32) : Entry.lossDetected t y ∉ quietReaction c c' time reduced := by
+  unfold quietReaction
+  split <;> cases reduced <;> simp [TcpLayerTopDataProcBurst.optCwnd]
+
 /-- A same or older ACK whose native step leaves the epoch active keeps the
 bounds across the receive and its quiet congestion reaction. -/
 theorem rowCubicSync_quiet_ack

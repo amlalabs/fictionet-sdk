@@ -449,7 +449,8 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed)
         rs ∧
-      ProcRowOk mem laws config key s' l' at_ c' inc' ∧ TcpLayerTopRowRecovery.RtoEst c' inc' := by
+      ProcRowOk mem laws config key s' l' at_ c' inc' ∧ TcpLayerTopRowRecovery.RtoEst c' inc' ∧
+      (∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) := by
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq (by
@@ -1929,7 +1930,8 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     have hagr_inc' : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
     rw [hagr_inc', proto_procInc, htw_cw]
     exact (hTW htw).2.1
-  refine ⟨?_, hrlku.2.2.2.2⟩
+  refine ⟨?_, hrlku.2.2.2.2,
+    (fun t y h => pinReaction_loss_una c c2 c' ack sg c.now.val t y (by rwa [hrsDef]))⟩
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
     hst'3 hack_owed' howes' hcms' hrep' hring_in
     hearly_cap_in hearly_runs_in hirs_in hedge_in hnext_ge_in

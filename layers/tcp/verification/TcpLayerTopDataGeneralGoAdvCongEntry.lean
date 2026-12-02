@@ -606,6 +606,13 @@ def entryReaction (c' : conn.Conn B E) (t : Nat) (reduced : Bool) : List (Entry 
       c'.congestion.mss.val⟩ ::
     TcpLayerTopDataProcBurst.optCwnd reduced t
 
+theorem entryReaction_loss_una (row : conn.Conn B E) (time : Nat) (reduced : Bool)
+    {t : Nat} {y : UInt32} (member : Entry.lossDetected t y ∈ entryReaction row time reduced) :
+    y = UInt32.ofNat row.send.una.val := by
+  have equal : t = time ∧ y = UInt32.ofNat row.send.una.val := by
+    cases reduced <;> simpa [entryReaction, TcpLayerTopDataProcBurst.optCwnd] using member
+  exact equal.2
+
 /-- A congestion record after a receive's RTT sample and report and a loss
 detection answers no ordinary ACK: congestion avoidance grows nothing there. -/
 theorem caGrowth_entry_take {M : Type} (a : Agreed) (base hs q : List (Entry M)) (e0 : Entry M)
