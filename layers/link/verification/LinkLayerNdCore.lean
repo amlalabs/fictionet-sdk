@@ -7856,6 +7856,24 @@ theorem step_nsUnsendable_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_
     q''.failed4 = q.failed4 := by
   obtain ⟨-, -, -, -, m, -, rfl⟩ := h; rfl
 
+private structure Apply6PlacementFields (before routed queued placed : ArrayLink) : Prop where
+  nd_own : placed.nd.own = before.nd.own
+  nd_own_len : placed.nd.own_len = before.nd.own_len
+  nd_cache : placed.nd.cache = before.nd.cache
+  nd_retrans_ms : placed.nd.retrans_ms = before.nd.retrans_ms
+  nd_reachable_ms : placed.nd.reachable_ms = before.nd.reachable_ms
+  nd_routers : placed.nd.routers = routed.nd.routers
+  nd_dests : placed.nd.dests = routed.nd.dests
+  now : placed.now = before.now
+  due : placed.due = before.due
+  address : placed.address = before.address
+  owed : placed.owed = queued.owed
+  owed_start : placed.owed_start = queued.owed_start
+  owed_len : placed.owed_len = queued.owed_len
+  owed_up : placed.owed_up = queued.owed_up
+  owed_up_start : placed.owed_up_start = queued.owed_up_start
+  owed_up_len : placed.owed_up_len = queued.owed_up_len
+
 private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (en : nd.Entry)
     (actions : nd.Actions) (confirmed : discovery.Confirmed)
@@ -7891,12 +7909,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       hruns_col, hsil_col, hqcol_f, hact_lt', hother_ne, hcache_eq', hfields', hns_perm',
       hns_t, hnu_b, hpl_spaced, hpl_since, hpl_want, hpl_live, hprevious⟩ := hpre
     have hs3_eq' : s3 = { s2 with nd := { s2.nd with ns_unheld := s3.nd.ns_unheld } } := hs3_eq
-    have hs3_nd_f : s3.nd.own = s.nd.own ∧ s3.nd.own_len = s.nd.own_len ∧ s3.nd.cache = s.nd.cache ∧
-        s3.nd.retrans_ms = s.nd.retrans_ms ∧ s3.nd.reachable_ms = s.nd.reachable_ms ∧
-        s3.nd.routers = s1.nd.routers ∧ s3.nd.dests = s1.nd.dests ∧
-        s3.now = s.now ∧ s3.due = s.due ∧ s3.address = s.address ∧
-        s3.owed = s2.owed ∧ s3.owed_start = s2.owed_start ∧ s3.owed_len = s2.owed_len ∧
-        s3.owed_up = s2.owed_up ∧ s3.owed_up_start = s2.owed_up_start ∧ s3.owed_up_len = s2.owed_up_len := by
+    have hs3_nd_f : Apply6PlacementFields s s1 s2 s3 := by
       rw [hs3_eq']
       exact ⟨hs2_nd_fields.own, hs2_nd_fields.own_len, hs2_nd_fields.cache, hs2_nd_fields.retrans_ms,
         hs2_nd_fields.reachable_ms, hs2_nd_fields.routers,
@@ -7911,8 +7924,8 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     have hpl_cf := And.intro (c1 hpl_live) (And.intro c2 (And.intro (c3 hpl_live) (And.intro c4
       (And.intro c5 (And.intro c6 (And.intro c7 (And.intro c8 (And.intro (c9 hpl_live) c10))))))))
     -- Analyze `finish_apply6`
-    obtain ⟨asrc, hasrc, _, hasrc_z⟩ := assigned_source_spec s3.nd (by rw [hs3_nd_f.2.1]; exact inv.own_len_le)
-      (fun i hi o ho => (inv.own_nonzero i (by rw [← hs3_nd_f.2.1]; exact hi) o (by rw [← hs3_nd_f.1]; exact ho)).1)
+    obtain ⟨asrc, hasrc, _, hasrc_z⟩ := assigned_source_spec s3.nd (by rw [hs3_nd_f.nd_own_len]; exact inv.own_len_le)
+      (fun i hi o ho => (inv.own_nonzero i (by rw [← hs3_nd_f.nd_own_len]; exact hi) o (by rw [← hs3_nd_f.nd_own]; exact ho)).1)
     have hno_ass : asrc = 0#u128 → ¬ ∃ a, q_col.nd.assigned a = true := by
       intro haz; rintro ⟨a, ha⟩
       unfold _root_.Link.Calls.NdState.assigned at ha
@@ -7921,7 +7934,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       obtain ⟨o, ho, hfm⟩ := List.mem_filterMap.mp hx
       cases hst : o.state <;> simp [hst] at hfm
       · subst hfm; simp at hxp
-      · exact hasrc_z haz o (by rw [hs3_nd_f.1, hs3_nd_f.2.1]; exact ho) hst
+      · exact hasrc_z haz o (by rw [hs3_nd_f.nd_own, hs3_nd_f.nd_own_len]; exact ho) hst
     -- Branch in `finish_apply6`: `want_ns ≠ Nothing ∧ asrc = 0` vs not
     have hns_branch : ∃ (place1 : nd.Neighbour6) (es_ns : List _root_.Link.Calls.Ev) (q_ns : _root_.Link.Calls.State),
         (∀ {α : Type} (K : ArrayNd × nd.Entry × U64 × U64 × U8 × nd.Solicit → Result α),
@@ -7964,7 +7977,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           cases h : place.want_ns <;> simp [h, readSolicit] at hwn_nz ⊢
         obtain ⟨dl1, hdl1, hdl1v, _⟩ := active_at_val (core.num.U64.saturating_add s.now s3.nd.retrans_ms)
         have hdl1_val : dl1.val = activeAt (s.now.val + s.nd.retrans_ms.val) := by
-          rw [hdl1v, u64_saturating_add_val, hs3_nd_f.2.2.2.1]; unfold activeAt; simp only [u64_max_nat]; omega
+          rw [hdl1v, u64_saturating_add_val, hs3_nd_f.nd_retrans_ms]; unfold activeAt; simp only [u64_max_nat]; omega
         let sent1 : U8 := core.num.U8.saturating_add place.sent 1#u8
         have hsent1_val : sent1.val = place.sent.val + 1 := by
           have h := UScalar.saturating_add_val_eq place.sent 1#u8
@@ -8080,14 +8093,14 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s3.nd.cache sl3
     have hc_val : c_arr.val = s.nd.cache.val.set at1.val place1 := by
       have hb : sl3.val = s.nd.cache.val.set at1.val place1 := by
-        rw [hsl3v, slice_set_val, Array.val_to_slice, hs3_nd_f.2.2.1]
+        rw [hsl3v, slice_set_val, Array.val_to_slice, hs3_nd_f.nd_cache]
       rw [arrayMutBack_val s3.nd.cache sl3 (by rw [hb, List.length_set, cache_len_8]; rfl), hb]
     let s4_pre : ArrayLink := { s3 with nd := { s3.nd with cache := c_arr } }
     have hsch1 := schedule_spec s4_pre place1.deadline
     let s4 : ArrayLink := { s4_pre with due := if place1.deadline < s4_pre.due then place1.deadline else s4_pre.due }
     have hs4_due : s4.due.val = min s.due.val place1.deadline.val := by
       change (if place1.deadline < s3.due then place1.deadline else s3.due).val = _
-      rw [hs3_nd_f.2.2.2.2.2.2.2.2.1]
+      rw [hs3_nd_f.due]
       by_cases h : place1.deadline < s.due
       · rw [ite_eq_left_of_eq_true _ _ (eq_true h)]; have : place1.deadline.val < s.due.val := h; omega
       · rw [ite_eq_right_of_eq_false _ _ (eq_false h)]; have : s.due.val ≤ place1.deadline.val := Nat.not_lt.mp h; omega
@@ -8115,7 +8128,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           · rw [ite_eq_right_of_eq_false _ _ (eq_false h)]; have : s4.due.val ≤ ready.val := Nat.not_lt.mp h; omega
         have hready_act : ready.val = activeAt (whenReady place.ns_spaced_from s.nd.retrans_ms.val) := by
           unfold activeAt; rw [hreadyv, hrv]
-          have h2 : s4.nd.retrans_ms = s.nd.retrans_ms := hs3_nd_f.2.2.2.1
+          have h2 : s4.nd.retrans_ms = s.nd.retrans_ms := hs3_nd_f.nd_retrans_ms
           rw [h2]
         refine ⟨s5, fun K => by simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hr, hready, hs5_sch]; rfl, rfl, by omega, by omega, fun _ => by omega⟩
     obtain ⟨s5, hs5_exec, hs5_eq, hs5_due_s, hs5_due_dl, hs5_due_ns⟩ := hsch2
@@ -8128,10 +8141,10 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     have hs5_owed : s5.owed = s2.owed ∧ s5.owed_start = s2.owed_start ∧ s5.owed_len = s2.owed_len ∧
         s5.owed_up = s2.owed_up ∧ s5.owed_up_start = s2.owed_up_start ∧ s5.owed_up_len = s2.owed_up_len ∧
         s5.now = s.now ∧ s5.address = s.address := by
-      rw [hs5_eq]; exact ⟨hs3_nd_f.2.2.2.2.2.2.2.2.2.2.1, hs3_nd_f.2.2.2.2.2.2.2.2.2.2.2.1,
-        hs3_nd_f.2.2.2.2.2.2.2.2.2.2.2.2.1, hs3_nd_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        hs3_nd_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hs3_nd_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
-        hs3_nd_f.2.2.2.2.2.2.2.1, hs3_nd_f.2.2.2.2.2.2.2.2.2.1⟩
+      rw [hs5_eq]; exact ⟨hs3_nd_f.owed, hs3_nd_f.owed_start,
+        hs3_nd_f.owed_len, hs3_nd_f.owed_up,
+        hs3_nd_f.owed_up_start, hs3_nd_f.owed_up_len,
+        hs3_nd_f.now, hs3_nd_f.address⟩
     have hqns_cache_addr : q_ns.nd.cache (ip6Of address) = some (readEntry en) := by
       rw [hqns_cache, hcache_eq']
       have hne_other : ∀ j < 8, j ≠ at1.val → ∀ nb, (s.nd.cache.val.set at1.val place)[j]? = some nb → nb.address ≠ address := by
