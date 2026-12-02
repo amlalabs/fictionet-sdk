@@ -1430,8 +1430,9 @@ private theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
     | zero =>
       intro x y sz k hle hm hl
       rw [discovery.Link.drop_owed_na_to_loop.eq_1, ite_eq_right (show ¬ (k < x.owed_len) by scalar_tac), ok.injEq] at hl
-      simp only [Prod.mk.injEq] at hl
-      exact ⟨hl.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩
+      have same : x = y := congrArg LinkLayerNdCore.linkOfFields hl
+      subst y
+      exact ⟨rfl, rfl, rfl⟩
     | succ m ih =>
       intro x y sz k hle hm hl
       have hlt : k < x.owed_len := by scalar_tac
@@ -1475,8 +1476,9 @@ private theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} 
     | zero =>
       intro x y link sz k hle hm hl
       rw [discovery.Link.resolve_owed_na_loop.eq_1, ite_eq_right (show ¬ (k < x.owed_len) by scalar_tac), ok.injEq] at hl
-      simp only [Prod.mk.injEq] at hl
-      exact ⟨hl.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩
+      have same : x = y := congrArg LinkLayerNdCore.linkOfFields hl
+      subst y
+      exact ⟨rfl, rfl, rfl⟩
     | succ m ih =>
       intro x y link sz k hle hm hl
       have hlt : k < x.owed_len := by scalar_tac
@@ -2331,8 +2333,9 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
     | zero =>
       intro a b sz k hle hm hl
       rw [discovery.Link.expire_anycast_owed_loop.eq_1, ite_eq_right (show ¬ (k < a.owed_len) by scalar_tac), ok.injEq] at hl
-      simp only [Prod.mk.injEq] at hl
-      exact ⟨hl.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩
+      have same : a = b := congrArg LinkLayerNdCore.linkOfFields hl
+      subst b
+      exact ⟨rfl, rfl, rfl⟩
     | succ m ih =>
       intro a b sz k hle hm hl
       have hlt : k < a.owed_len := by scalar_tac
@@ -2375,11 +2378,9 @@ private theorem prune_owed_loop0_eq_or_hole_inc :
   | zero =>
     intro x y now sz k hle hm hl
     rw [discovery.Link.prune_owed_loop0.eq_1, ite_eq_right (show ¬ (k < x.owed_len) by scalar_tac), ok.injEq] at hl
-    simp only [Prod.mk.injEq] at hl
-    have hnd : y.nd = x.nd := hl.2.2.2.2.2.2.2.1.symm
-    have hnow : y.now = x.now := hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm
-    have hdue : y.due = x.due := hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm
-    exact ⟨hnow, by rw [hnd], Or.inl ⟨by rw [hnd], hdue⟩⟩
+    have same : x = y := congrArg LinkLayerNdCore.linkOfFields hl
+    subst y
+    exact ⟨rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
   | succ m ih =>
     intro x y now sz k hle hm hl
     have hlt : k < x.owed_len := by scalar_tac
