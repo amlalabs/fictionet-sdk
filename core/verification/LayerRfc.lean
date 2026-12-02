@@ -703,6 +703,45 @@ structure HeldThen {E B U W D : Type} (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) 
         Rel s' (l ++ es) (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
+/-- Combined well-founded progress across `pull`, quiet `prepare`, `wake`,
+and the outputs of one time, measured by `rank` and `burst`. -/
+structure Progress (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (r : Rfc E B U W D)
+    (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) (rank burst : S → Nat) :
+    Prop where
+  /-- `pull = .Taken` lowers `rank`. -/
+  taken : ∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s
+  /-- `pull = .Nothing` does not raise `rank`. -/
+  nothing : ∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') →
+    rank s' ≤ rank s
+  /-- A quiet `prepare = none` does not raise `rank`. -/
+  quiet : ∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
+    rank s' ≤ rank s
+  /-- When `prepare = none` and `pull = .Nothing` at `now` with a finite wake
+  `w ≠ U64.max` (and `r.clock l now < U64.max / 2`), `w` lies strictly in the
+  future and polling at `w` produces a down output, produces an up record,
+  reaches true quiescence (`wake = U64.max` and `pull = .Nothing`), or lowers
+  `rank`. -/
+  wakes : ∀ {s l h} (now : U64) s' s'' (w : U64),
+    Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
+    m.pull s' now = ok (.Nothing, s'') →
+    m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
+    r.clock l now < w.val ∧
+      ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
+        (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
+          (∃ w'' s4, m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max ∧
+            m.pull s3 w = ok (.Nothing, s4)) ∨
+          rank s3 < rank s')
+  /-- `emit` lowers `burst`. -/
+  emit : ∀ {s l h} (now : U64) hd s' out s'' out',
+    Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+    out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
+    burst s'' < burst s
+  /-- `unsent` lowers `burst`. -/
+  unsent : ∀ {s l h} (now : U64) hd s' f s'',
+    Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+    m.LayerInst.unsent s' now f = ok s'' →
+    burst s'' < burst s
+
 /-- The translated layer `m`, with its API `api`, meets the RFC spec `r`,
 its items read by `rd`, on the states `Rel` relates to an RFC log and to
 what crossed, answering lengths of at most `bound`; its refusals hold the
@@ -827,39 +866,8 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   before, unless a deadline was already missed. -/
   wake : ∀ {s l h}, Rel s l h → ∃ w : U64, m.LayerInst.wake s = ok w ∧
     (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
-  /-- Combined well-founded progress across `pull`, quiet `prepare`, `wake`,
-  and per-instant `emit`/`unsent` burst termination:
-  (1) `pull = .Taken` strictly decreases `rank`;
-  (2) `pull = .Nothing` and quiet `prepare = none` never increase `rank`;
-  (3) when both `prepare = none` and `pull = .Nothing` at `now` with a finite
-      wake `w ≠ U64.max` (and `r.clock l now < U64.max / 2`), `w` lies strictly
-      in the future (`r.clock l now < w.val`) and polling at `w` either produces
-      a down output, produces an up record, reaches true quiescence (`wake = U64.max`
-      AND `pull = .Nothing`), or strictly decreases `rank`;
-  (4) `emit` and `unsent` strictly decrease `burst` so the layer comes to rest
-      in finitely many steps at any fixed instant `now`. -/
-  progress : ∃ (rank burst : S → Nat),
-    (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
-    (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
-    (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
-    (∀ {s l h} (now : U64) s' s'' (w : U64),
-      Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
-      m.pull s' now = ok (.Nothing, s'') →
-      m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
-      r.clock l now < w.val ∧
-        ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
-          (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
-            (∃ w'' s4, m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max ∧
-              m.pull s3 w = ok (.Nothing, s4)) ∨
-            rank s3 < rank s')) ∧
-    (∀ {s l h} (now : U64) hd s' out s'' out',
-      Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
-      out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
-      burst s'' < burst s) ∧
-    (∀ {s l h} (now : U64) hd s' f s'',
-      Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
-      m.LayerInst.unsent s' now f = ok s'' →
-      burst s'' < burst s)
+  /-- Well-founded progress at one time and across wakes (`Progress`). -/
+  progress : ∃ (rank burst : S → Nat), Progress m r Rel rank burst
 
 /-- The layer built by `new` refines the RFC spec `r cfg`: for every
 configuration the constructor returns normally, the layer it builds meets
