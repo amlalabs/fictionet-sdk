@@ -3436,6 +3436,44 @@ theorem ack_round_entry_first (fast : c2.congestion.recovery = .Fast)
     rwa [acked] at bound
   · exact hrec.2.1.fast_una_le hst.four
 
+omit hrel hNB hDue hrun hout x hx es hlog hes in
+/-- An advancing ACK that stays in the current episode carries the round through the ACK site. -/
+theorem ack_round_advancing (moves : c.send.una.val < c2.send.una.val)
+    (kept : c2.congestion.recover = c.congestion.recover) (fast : c2.congestion.recovery = .Fast)
+    (sackBound : sack_len.val ≤ 4) :
+    c2.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
+    TcpLayerTopAckStageGate.RoundTiming c c2 ∧
+    (c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
+      (c2.send_cold.ep_seg_sent = 0#u64 ∧
+        (TcpLayerTopRoundArrive.BlockCovers c sack sack_len ∨
+          (c.send_cold.ep_round_until.val < seq.FAR.val ∧
+            c.send_cold.ep_round_until.val ≤ c.now.val) ∨
+          c.send_cold.ep_last_seq.val < c2.send.una.val))) ∧
+    (c.congestion.repair = .Partial →
+      c2.send_cold.ep_partial = .Seen ∧ c2.incarnation.resend ≠ .Lost) := by
+  obtain ⟨ack, _, _, r, stage, after, una2⟩ := ack_stage_after henv hack
+  obtain ⟨_, resend, cold, _, congestion, _, _⟩ :=
+    TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  obtain ⟨oldFast, within⟩ := ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack moves kept fast
+  have advancing : c.send.una.val < ack.val := by
+    by_contra nonadvancing
+    simp only [una2, nonadvancing, ↓reduceIte] at moves
+    exact (Nat.lt_irrefl _ moves)
+  have acked : c2.send.una = ack := by simp only [una2, advancing, ↓reduceIte]
+  have lower : 4294967296 ≤ c.send.una.val := by
+    have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    rw [← cycle]
+    exact Nat.le_trans henv.iss_lo henv.iss_le_una
+  have upper : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
+  have span : c.send.max.val - c.send.una.val < 2147483648 := by have := henv.flight_le; omega
+  obtain ⟨budget, timing, count, partialPhase⟩ := TcpLayerTopRoundArrive.advancing_ack_round_reason stage
+    advancing (by rw [← acked]; exact within) oldFast (congestion ▸ fast) sackBound lower upper
+    henv.una_le_max span
+  refine ⟨by rw [cold]; exact budget, ⟨by rw [cold]; exact timing.last,
+    by rw [cold]; exact timing.until_⟩, ?_, ?_⟩
+  · rw [cold, acked]; exact count
+  · rw [cold, resend]; exact partialPhase
+
 omit hrel hNB hDue hrun in
 /-- **`RowRecovery.fast_gate` of the row after the ACK stage** (`AckSackStage.gate`): the row
 clauses carry across the stage; a partial-ACK flag after it is the old one on an ACK of nothing

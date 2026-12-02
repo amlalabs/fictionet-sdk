@@ -189,7 +189,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         have aFast : selected.congestion.recovery = .Fast := rowRec.symm.trans rf
         obtain ⟨bFast, notOver⟩ := advFast adv rf (rowRecover.trans aRecover)
         have fa := faA (pRec.trans bFast) (by rw [pRecover]; exact Nat.not_lt.mpr notOver) aFast
-        obtain ⟨fa1, fa2, fa3, fa4⟩ := fa
+        obtain ⟨fa1, fa2, fa3, fa4⟩ := fa.1
         obtain ⟨bNext, bCredit, bBudget, bLost, bFirst⟩ := oldF bFast
         refine fast_of_selected rRes rCold rNext rowCong rowMax ⟨aNextMax bNext, ?_, ?_, ?_, ?_⟩
         · rcases cbA with ⟨e, -⟩ | e
