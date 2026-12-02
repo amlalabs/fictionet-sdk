@@ -749,19 +749,6 @@ theorem emit_new_octets_of_established
     change row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 at flight
     omega
 
-/-- An emit of new text has queued text past SND.MAX. -/
-theorem emit_iw_queued
-    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (live : HasFourTuple row'.state) (est : established inc.agreed inc.proto = true)
-    (newText : 0 < newOctets inc.agreed inc.proto tx.seg) :
-    row.send.max.val < textStart row + row.send_buffer.len.val := by
-  rw [emit_new_octets_of_established C live est] at newText
-  have positive : 0 < s'.built.plan.text.val := by omega
-  have span := (C.hspan positive).2.1
-  have start : row.incarnation.send.una.val ≤ textStart row := Nat.le_max_left _ _
-  unfold conn.Conn.send
-  omega
-
 /-- **`RowRecovery.iw_count` across the emit.** A send keeps SND.UNA, the ISS, the bit
 (`sent_iwBit`), the congestion state and our SYNs (no SYN once established); a send of new text
 under the bit extends SND.MAX and is counted natively (`sent_initial_count`), and the count stays
@@ -854,7 +841,7 @@ theorem emit_iw_count (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
     -- the count stays within the new octets sent, so within SND.MAX
     have hbound : TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log ++ [.sent tx more]) ≤
         row'.send.max.val := by
-      have h1 := iwSends_le_sentNew inc.agreed (entries inc.log ++ [.sent tx more])
+      have h1 := TcpLayerTopStreamCwndBndRow.iwSends_le_sentNew inc.agreed (entries inc.log ++ [.sent tx more])
       have h2 := sentNew_le_max C.hrm' f (by
         change row'.incarnation.send.una.val ≤ row'.incarnation.send.max.val
         rw [C.hcore.send_una_eq, hmaxv]
