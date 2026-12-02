@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_NdSource
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.MTU
@@ -149,7 +148,6 @@ def Link.new_with_mtu
           upward_notices := config.upward_notices,
           now := 0#u64,
           due := core.num.U64.MAX,
-          unheld_since := When.Never,
           arp_due := core.num.U64.MAX
         })
   else ok none

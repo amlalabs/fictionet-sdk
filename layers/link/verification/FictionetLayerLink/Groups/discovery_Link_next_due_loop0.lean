@@ -83,7 +83,7 @@ def discovery.Link.next_due_loop1
   (i19 : Std.U64) (w : When) (w1 : When) (i20 : Std.Usize) (t7 : Clause0_Owed)
   (i21 : Std.Usize) (i22 : Std.Usize) (t8 : Clause0_OwedUp) (i23 : Std.Usize)
   (i24 : Std.Usize) (i25 : Std.Usize) (i26 : Std.U64) (i27 : Std.U64)
-  (w2 : When) (i28 : Std.U64) (due : Std.U64) (cache : Slice nd.Neighbour6)
+  (i28 : Std.U64) (due : Std.U64) (cache : Slice nd.Neighbour6)
   (place : Std.Usize) :
   Result Std.U64
   := do
@@ -157,7 +157,6 @@ def discovery.Link.next_due_loop1
                 upward_notices := i25,
                 now := i26,
                 due := i27,
-                unheld_since := w2,
                 arp_due := i28
               } n.ns_spaced_from
           let ready ← discovery.active_at i30
@@ -168,7 +167,7 @@ def discovery.Link.next_due_loop1
     let place1 ← place + 1#usize
     discovery.Link.next_due_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5
       nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 l i15 i16 s i17 t6 e i18 i19
-      w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 w2 i28 due1 cache place1
+      w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 due1 cache place1
   else ok due
 partial_fixpoint
 
@@ -226,8 +225,7 @@ def discovery.Link.next_due
       self.nd.enabled self.nd.enabled_at self.nd.rs_delay self.nd.last_rs
       self.nd.ns_unheld self.nd.dest_next self.owed self.owed_start
       self.owed_len self.owed_up self.owed_up_start self.owed_up_len
-      self.upward_notices self.now self.due self.unheld_since self.arp_due due
-      cache 0#usize
+      self.upward_notices self.now self.due self.arp_due due cache 0#usize
   let routers ←
     memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
       self.nd.routers

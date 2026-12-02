@@ -40,6 +40,7 @@ public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Want
+public import FictionetLayerLink.Groups.Origin
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.nd_ALL_NODES
@@ -146,6 +147,9 @@ public import FictionetLayerLink.Groups.Medium_Insts_CoreCmpPartialEqMedium_eq
 public import FictionetLayerLink.Groups.Kept_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Kept_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.Kept_Insts_CoreCmpPartialEqKept_eq
+public import FictionetLayerLink.Groups.Origin_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.Origin_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerLink.Groups.Origin_Insts_CoreCmpPartialEqOrigin_eq
 public import FictionetLayerLink.Groups.Want_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Want_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.Want_Insts_CoreCmpPartialEqWant_eq
@@ -163,6 +167,7 @@ public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.EMPTY_PACKET
 public import FictionetLayerLink.Groups.NeighbourHint_EMPTY
 public import FictionetLayerLink.Groups.neighbour_matches
+public import FictionetLayerLink.Groups.same_origin
 public import FictionetLayerLink.Groups.be32
 public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
@@ -206,13 +211,13 @@ public import FictionetLayerLink.Groups.Link_neighbours_mut
 public import FictionetLayerLink.Groups.Link_remember_neighbour
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_first_empty_loop
+public import FictionetLayerLink.Groups.Link_oldest_of_loop
 public import FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLink.Groups.Link_cached_link
 public import FictionetLayerLink.Groups.Link_lookup_slot
 public import FictionetLayerLink.Groups.Link_lookup_closure_closure
 public import FictionetLayerLink.Groups.Link_lookup_closure
 public import FictionetLayerLink.Groups.Insert
-public import FictionetLayerLink.Groups.Link_unheld_live
 public import FictionetLayerLink.Groups.Link_failed4_loop
 public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_wanted_loop

@@ -5,12 +5,10 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.when_ready_at
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_first_empty_loop
-public import FictionetLayerLink.Groups.Link_unheld_live
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
 @[expose] public section
@@ -59,26 +57,11 @@ def Link.request_header
     if i = i1
     then
       let due ← Link.next_arp memoryMemoryInst self1
-      let b ← Link.unheld_live memoryMemoryInst self1 self.now
-      let due1 ←
-        if (self1.addresses_len = 0#usize) && b
-        then
-          do
-          let unheld ← when_ready_at self1.unheld_since self1.keep_ms
-          let unheld1 ←
-            if unheld = core.num.U64.MAX
-            then core.num.U64.MAX - 1#u64
-            else ok unheld
-          if unheld1 < due
-          then ok unheld1
-          else ok due
-        else ok due
       let i2 ← core.num.U64.MAX - 1#u64
       let i3 ← Link.free_place memoryMemoryInst self1 self.now
-      let i4 ← Link.neighbours_len memoryMemoryInst self1
-      if ((due1 = core.num.U64.MAX) && (self.now >= i2)) && (i3 = i4)
+      if ((due = core.num.U64.MAX) && (self.now >= i2)) && (i3 = i1)
       then ok (none, { self1 with arp_due := i2 })
-      else ok (none, { self1 with arp_due := due1 })
+      else ok (none, { self1 with arp_due := due })
     else
       ok (some { len := MIN_FRAME, requested := (), least := 0#usize }, self1)
 

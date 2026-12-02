@@ -9,6 +9,7 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Want
+public import FictionetLayerLink.Groups.Origin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,6 +50,7 @@ structure Neighbour where
   sent : Std.U8
   want : Want
   asked : When
+  origin : Origin
 
 /-- Trait declaration: [fictionet_layer_link::memory::Memory]
     Source: 'layers/link/src/memory.rs'

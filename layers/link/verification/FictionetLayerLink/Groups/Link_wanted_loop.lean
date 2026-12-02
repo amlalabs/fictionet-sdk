@@ -7,7 +7,6 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.spaced
 public import FictionetLayerLink.Groups.Link_neighbours_len
-public import FictionetLayerLink.Groups.Link_unheld_live
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -82,8 +81,7 @@ def Link.wanted
   Result Std.Usize
   := do
   let count ← Link.neighbours_len memoryMemoryInst self
-  let b ← Link.unheld_live memoryMemoryInst self now
-  if (self.addresses_len = 0#usize) || b
+  if self.addresses_len = 0#usize
   then ok count
   else Link.wanted_loop memoryMemoryInst self.neighbours now count 0#usize
 

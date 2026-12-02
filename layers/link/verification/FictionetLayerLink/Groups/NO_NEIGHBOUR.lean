@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Want
+public import FictionetLayerLink.Groups.Origin
 public import FictionetLayerLink.Groups.Kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,7 +38,8 @@ def NO_NEIGHBOUR : Neighbour :=
     «until» := 0#u64,
     sent := 0#u8,
     want := Want.No,
-    asked := When.Never
+    asked := When.Never,
+    origin := Origin.Peer
   }
 
 end fictionet_layer_link
