@@ -95,7 +95,8 @@ theorem R1Row.of_received {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         ¬ sameR1Stall inc.agreed (entries inc.log ++ es) (r1Pos row) k₀
           (entries inc.log ++ es).length) ∧
         (HasFourTuple row'.state → row'.retrans.r1_advised = false)))
-    (advisedKept : row'.retrans.r1_advised = true → row'.settings.reports = .On →
+    (advisedKept : (row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred) →
+      row'.retrans.r1_advised = true → row'.settings.reports = .On →
       row.retrans.r1_advised = true ∧ row.settings.reports = .On)
     (clock' : R1Clock row') :
     R1Row row' inc' := by
@@ -134,7 +135,7 @@ theorem R1Row.of_received {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         exact noTimer _ (List.mem_of_getElem? timer) t₀ rfl
       exact broken k₀ hlt st
   · rcases stall with ext | ⟨_, off⟩
-    · obtain ⟨old, on0⟩ := advisedKept adv on
+    · obtain ⟨old, on0⟩ := advisedKept run adv on
       obtain ⟨k, t, st, hr, rep⟩ := h.advised (four f) (running run) old on0
       have hk := sameR1Stall_lt st
       rw [agreed, log, hy]
@@ -225,8 +226,82 @@ theorem R1Row.of_idle {row : conn.Conn Bf Rn} {inc : Inc Msg}
     rw [List.take_length] at at0
     exact noPos _ at0
 
+/-- **Entries that are no expiries after a log with nothing outstanding and none held**, for a
+row that has nothing outstanding and none held after them: no count, no stall. -/
+theorem R1Row.of_idle_append {row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)}
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es)
+    (noTimer : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t)
+    (flight : earliestOutstanding inc.agreed (proj (entries inc.log)) = none)
+    (origin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
+    (idle : row'.send.max.val ≤ row'.send.una.val)
+    (handoff : row'.retrans.first_handoff = .None) :
+    R1Row row' inc' := by
+  have noPos : ∀ y, earliestRtoPosition inc.agreed (entries inc.log) ≠ some y := by
+    intro y h
+    simp [earliestRtoPosition, flight, origin] at h
+  have zero : retransmissionTimeouts inc'.agreed (entries inc'.log) (r1Pos row') = 0 := by
+    have le := retransmissionTimeouts_append_le inc.agreed (entries inc.log) es (r1Pos row')
+      noTimer
+    rw [retransmissionTimeouts_of_no_position _ _ _ (noPos _)] at le
+    rw [agreed, log]
+    omega
+  have notRunning : ¬ (row'.send.una.val < row'.send.max.val ∨
+      row'.retrans.first_handoff = .Deferred) := by
+    rintro (lt | held)
+    · omega
+    · rw [handoff] at held; cases held
+  refine ⟨fun _ run => absurd run notRunning, fun _ _ cnt => (by omega), fun _ => ?_,
+    fun _ run => absurd run notRunning, fun _ run => absurd run notRunning⟩
+  show ReportInStall inc'.agreed (entries inc'.log) (r1Pos row')
+  rw [agreed, log]
+  refine ReportInStall.of_fresh (fun k₀ t₀ timer stall => ?_)
+  have hlt : k₀ < (entries inc.log).length := by
+    by_contra hge
+    rw [List.getElem?_append_right (Nat.le_of_not_lt hge)] at timer
+    exact noTimer _ (List.mem_of_getElem? timer) t₀ rfl
+  have pre : (entries inc.log ++ es).take (entries inc.log).length = entries inc.log := by simp
+  have len : (entries inc.log).length ≤ (entries inc.log ++ es).length := by simp
+  rcases stall with ⟨_, st, _⟩ | ⟨_, ⟨o, _, _, act⟩, _⟩
+  · have at0 := (st (entries inc.log).length (Nat.le_of_lt hlt) len).1
+    rw [pre, outstanding_false_of_idle flight] at at0
+    cases at0
+  · have at0 := (act (entries inc.log).length (Nat.le_of_lt hlt) len).1
+    rw [pre] at at0
+    exact noPos _ at0
+
 #print axioms R1Row.of_idle
 #print axioms R1Row.lowerDeferred
+/-- **Entries that are calm, no sends and no expiries**, for a row that keeps the parts the
+facts read. -/
+theorem R1Row.append_calm {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : R1Row row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (next : row'.send.next = row.send.next)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (advised : row'.retrans.r1_advised = row.retrans.r1_advised)
+    (settings : row'.settings.reports = row.settings.reports)
+    (clock : R1Clock row → R1Clock row')
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es)
+    (calm : Calm inc.agreed (entries inc.log) es)
+    (noTimer : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t)
+    (noSend : ∀ e ∈ es, ∀ s n, e ≠ .sent s n)
+    (answered : probesAnswered inc'.agreed inc'.proto = false →
+      probesAnswered inc.agreed inc.proto = false)
+    (peer : (peerSyn inc.proto).isSome = true → (peerSyn inc'.proto).isSome = true)
+    (syns : ourSyns inc'.proto = ourSyns inc.proto) :
+    R1Row row' inc' :=
+  h.of_received four iss una smax next handoff agreed log noTimer noSend
+    (fun _ g => by rw [una, recover, recovery]; exact g) (fun _ pa => answered pa) peer syns
+    (Or.inl (fun k st => sameR1Stall_append_calm calm st))
+    (fun _ adv on => ⟨by rw [← advised]; exact adv, by rw [← settings]; exact on⟩) (clock h.clock)
+
 #print axioms R1Row.of_advance
 #print axioms R1Row.of_received
 

@@ -198,6 +198,48 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
         omega
       exact Or.inr ⟨cnt, reportOf hit old on⟩
 
+/-- **The R1 facts across the tick's retransmission backoff** with data outstanding
+(`TickRtoBackoff`), from the slot's invariant and the backoff's count. -/
+theorem R1Row.tick_rto {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool}
+    {slot : Usize} {row row1 : conn.Conn Bf Rn} {inc : Inc Msg} {lcfg : LocalConfig}
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
+    (old : RowRecovery row inc)
+    (hbr : TcpLayerTopTimersTickRtoShape.TickRtoBackoff row clk)
+    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
+    (retry : TcpLayerTopTimersTickRtoOk.BackoffRetry lcfg inc row clk) :
+    R1Row row1 (Inc.appendOwn inc ((rtoEntries inc row row1.congestion clk).map Ev.entry)) := by
+  obtain ⟨four, rowI, r2, a', at', pt', wt', _, _, _, _, _, _, _, _, _, _, _, probeSince,
+    advised, _, _, _, _, _, _, hcong, _, fields, _, _, kept⟩ :=
+    TcpLayerTopTimersTickRtoShape.tick_rto_shape
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      hinv rfl hbr hrun
+  have flight : row.send.una.val < row.send.max.val := hbr.2.2.2.2.1
+  have timer := hbr.2.2.2.1
+  have notTw : row.state ≠ .TimeWait := fun tw => by
+    rw [matched.tw_una_max tw] at flight
+    exact Nat.lt_irrefl _ flight
+  have una : row1.send.una = row.send.una := kept .sendUna (by decide)
+  have finite : row.retrans.retry_since.val < seq.FAR.val := by
+    apply (TcpLayerTopTimersTickDeferredReceipt.u64_lt_far_iff _).mpr
+    intro far
+    have stopped := old.una_since_far four (Or.inl flight) far
+    rw [stopped] at timer
+    exact Nat.lt_irrefl _ timer.2
+  refine old.r1.rto matched four notTw (fun _ => four) (Or.inl flight)
+    (old.retrans_origin_sync four flight).1 finite una (kept .sendIss (by decide))
+    (kept .sendWindow (by decide)) (kept .probeAnswered (by decide)) probeSince
+    (kept .reportsEnabled (by decide)) fields.counted_expiry retry.1 advised (fun _ => ?_)
+  have recover := hcong.2.2.1
+  rw [una]
+  exact ⟨by omega, hcong.not_fast⟩
+
+#print axioms R1Row.tick_rto
 #print axioms R1Row.rto
 
 end TcpLayerTopRowRecovery

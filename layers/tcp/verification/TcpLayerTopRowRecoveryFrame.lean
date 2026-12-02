@@ -428,8 +428,9 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     have rs : row'.settings.reports = row.settings.reports := e .reportSwitch (by simp [RFld.reads])
     have pa : row'.probe_answered = row.probe_answered := e .probeAnswered (by simp [RFld.reads])
     have old : R1Row row inc := h
-    exact old.append_quiet (es := []) s i u m n rc ry d a rfl (by simp) (by simp)
-      (fun on => by rw [← rs]; exact on) (fun c => c.of_same s i u m d w p pa c2)
+    exact old.append_quiet (es := []) s i u m n rc ry d rfl (by simp) (by simp)
+      (fun _ a' s' => ⟨by rw [← a]; exact a', by rw [← rs]; exact s'⟩)
+      (fun c => c.of_same s i u m d w p pa c2)
 
 /-- **The frame theorem.** A step that changes only the row parts in `changed`
 and keeps the log reading of the fields in `logKept` keeps every field that reads
