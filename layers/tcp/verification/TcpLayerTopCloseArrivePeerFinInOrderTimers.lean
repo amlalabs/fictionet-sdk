@@ -711,7 +711,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
     · exact Or.inr (Or.inr e)
     · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
   have hedge_lim : c.recv.edge.val < seq.LIMIT.val := by
-    have h1 := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft |>.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have h1 := (hRows.connected_receive_bounds hslot hft).edge_lt_limit
     omega
   have hylim : y.recv.next.val < seq.LIMIT.val := by omega
   obtain ⟨c6'', hrun'', -, hfreshSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec
@@ -882,7 +882,7 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     · exact Or.inr (Or.inr e)
     · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
   have hedge_lim : c.recv.edge.val < seq.LIMIT.val := by
-    have h1 := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft |>.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have h1 := (hRows.connected_receive_bounds hslot hft).edge_lt_limit
     omega
   have hylim : y.recv.next.val < seq.LIMIT.val := by omega
   obtain ⟨c6'', hrun'', -, hfreshSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec

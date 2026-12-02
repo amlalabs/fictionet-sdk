@@ -1043,12 +1043,13 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   fun hft => ?_⟩
                 have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
                 have clocks := hrows.connected_clock_bounds hslot hft
+                have receiveBounds := hrows.connected_receive_bounds hslot hft
                 have rttBounds := hrows.connected_rtt_bounds hslot hft
                 exact ⟨hfw.1, hfw.2.1, hfw.2.2.1, hfw.2.2.2.1, hfw.2.2.2.2.1, hfw.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, rttBounds.config_valid,
+                  receiveBounds.irs_min, receiveBounds.irs_le_next, receiveBounds.next_le_edge,
+                  receiveBounds.window_limit, receiveBounds.window_fits_shift,
+                  receiveBounds.edge_lt_limit, rttBounds.config_valid,
                   rttBounds.estimate_bounded, rttBounds.rto_min,
                   rttBounds.rto_max,
                   Nat.le_trans clocks.keep_alive_from hnow_mono,
@@ -1168,6 +1169,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             rw [hfin_none] at hmb; simpa using hmb
           have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
           have clocks := hrows.connected_clock_bounds hslot hft
+          have receiveBounds := hrows.connected_receive_bounds hslot hft
           have rttBounds := hrows.connected_rtt_bounds hslot hft
           have hcold' : ColdMaskSound row0' :=
             user_send_data_cold_sound _ _ (bufLaw laws) row0 row0' data urgent (.Ok ())
@@ -1710,12 +1712,12 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     by rw [show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.2.1,
                     by rw [hr_agreed]; exact hfw.2.2.2.2.2.2.2.2.1,
                     by rw [hr_agreed]; exact hfw.2.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_recv]; exact hfw.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_recv]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_recv]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_recv]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_recv, hr_agreed]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_recv]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                    by rw [hr_recv]; exact receiveBounds.irs_min,
+                    by rw [hr_recv]; exact receiveBounds.irs_le_next,
+                    by rw [hr_recv]; exact receiveBounds.next_le_edge,
+                    by rw [hr_recv]; exact receiveBounds.window_limit,
+                    by rw [hr_recv, hr_agreed]; exact receiveBounds.window_fits_shift,
+                    by rw [hr_recv]; exact receiveBounds.edge_lt_limit,
                     by rw [show row0'.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact rttBounds.config_valid,
                     by rw [show row0'.rtt = row.rtt from by rw [hrow'_eq]]; exact rttBounds.estimate_bounded,
                     by rw [hr_rto]; exact rttBounds.rto_min,

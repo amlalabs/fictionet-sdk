@@ -1227,13 +1227,14 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
         · intro hft0
           have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
           have clocks := hRows.connected_clock_bounds hs hft0
+          have receiveBounds := hRows.connected_receive_bounds hs hft0
           have rttBounds := hRows.connected_rtt_bounds hs hft0
           obtain ⟨inc0, hgl, hm0, hg⟩ := hRows.four_tuple_incarnation hs hft0
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            hft_wf.2.2.2.2.2.2.2.2.2.1, receiveBounds.irs_min, receiveBounds.irs_le_next,
+            receiveBounds.next_le_edge, receiveBounds.window_limit,
+            receiveBounds.window_fits_shift, receiveBounds.edge_lt_limit,
             rttBounds.config_valid, rttBounds.estimate_bounded,
             rttBounds.rto_min, rttBounds.rto_max,
             clocks.keep_alive_from, clocks.una_since,
