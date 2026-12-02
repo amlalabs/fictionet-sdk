@@ -414,6 +414,57 @@ theorem tos_and3_mod4 (x : U8) (h : (x &&& 3#u8) = 0#u8) : x.val % 4 = 0 := by
   rw [h3, Nat.and_two_pow_sub_one_eq_mod] at hv
   exact hv
 
+private theorem emit_cwnd_floor
+    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (old : RowReads row inc) : TcpLayerTopRowReads.CwndFloor row' := by
+  have cong : row'.congestion = row.congestion := C.hpost.congestion_eq
+  have una : row'.send.una = row.send.una := C.hcore.send_una_eq
+  have iss : row'.send.iss = row.send.iss := C.hcore.send_iss_eq
+  rcases C.hpost.probe_at_sent with kept | ⟨_, _, idle, _, text, _, probe⟩
+  · exact TcpLayerTopRowReads.cwndFloor_of_kept old.cwnd_floor C.hcore.hasFourTuple_iff.mp
+      (by rw [cong]) (by rw [cong]) (by rw [cong]) (by rw [cong]) una iss kept
+  · have idle : row.send.max = row.send.una := idle
+    have issLe := C.ready.iss_una
+    have acked : row.send.iss.val < row.send.una.val := by
+      by_contra notAcked
+      have same : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by omega)
+      have textVal : s'.built.plan.text.val = 1 := by rw [text]; rfl
+      have noText (empty : row.send_buffer.len = 0#usize) : False := by
+        obtain ⟨_, span, _⟩ := C.hspan (show 0 < s'.built.plan.text.val by omega)
+        have len : row.send_buffer.len.val = 0 := by rw [empty]; rfl
+        omega
+      have states := (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot C.hfour).2 same
+      rcases states with st | st | st | st
+      · have empty := (C.hplan.1.synSent_only st).1
+        rw [text] at empty
+        cases empty
+      · have empty := C.hplan.1.synRecv_no_text st
+        rw [text] at empty
+        cases empty
+      · exact noText (C.hrm0.syn_unacked_no_text C.hfour same st)
+      · exact noText (old.closing_no_text st same)
+    have notFast : row.congestion.recovery ≠ .Fast := by
+      intro fast
+      have maxGt : row.send.iss.val < row.send.max.val := by rwa [idle]
+      have recovery : RowRecovery row inc := C.hRowsP.recovery C.hslot (by rw [C.hcs_nm]; simp)
+      obtain ⟨someEnd, noEnd⟩ := recovery.newreno_sync C.hfour maxGt
+      have lower := old.fast_una_le C.hfour fast
+      cases endRead : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+      | none =>
+        have above := noEnd endRead
+        omega
+      | some e =>
+        obtain ⟨_, _, bound | ⟨_, _, excluded⟩⟩ := someEnd e endRead
+        · rw [idle] at bound
+          omega
+        · exact excluded fast
+    obtain ⟨threshold, window, _⟩ := old.cwnd_floor C.hfour
+    refine TcpLayerTopRowReads.cwndFloor_of_bounds (by rw [cong]; exact threshold)
+      (fun _ => by rw [cong]; exact window (Or.inl notFast)) ?_
+    refine Or.inr ⟨by rwa [iss, una], ?_⟩
+    change row'.incarnation.retrans.probe_at.val ≤ row'.send.una.val
+    rw [probe, una, idle]
+
 theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowReads row inc) :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
@@ -560,6 +611,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hfin_past_iss := ?hfin_past_iss)
     (hfast_una_le := ?hfast_una_le)
     (hcwnd_le := ?hcwnd_le)
+    (hcwnd_floor := emit_cwnd_floor C h)
     (hfast_recover_lt_ru := ?hfast_recover_lt_ru)
     (hiss_guard := ?hiss_guard)
     (hsst := ?hsst)

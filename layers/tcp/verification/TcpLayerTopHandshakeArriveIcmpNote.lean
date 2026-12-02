@@ -97,7 +97,7 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
         · exact absurd st h1
         · exact absurd st h2) h rfl rfl rfl rfl
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
-    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl
+    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl
       (by rw [hag, hproto]; exact id) rfl rfl (Nat.le_refl _) rfl rfl rfl (by rw [hproto]; exact id)
       rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_same o rfl rfl (by rw [hproto])) rfl rfl
       id id id (fun _ => id) st)

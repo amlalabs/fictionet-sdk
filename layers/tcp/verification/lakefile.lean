@@ -22,7 +22,7 @@ package layerTcp where
 lean_lib LayerTcp where
   roots := #[
     `FictionetLayerTcp,
-    `TcpLayerTopStreamCwndBndPlan, `TcpLayerTopStreamCwndBnd,
+    `TcpLayerTopCongFloorEce, `TcpLayerTopCongFloor, `TcpLayerTopStreamCwndBndPlan, `TcpLayerTopStreamCwndBnd, `TcpLayerTopStreamCwndBndRow,
     `TcpLayerAcceptable,
     `TcpLayerAckStay,
     `TcpLayerArrive,
@@ -986,6 +986,10 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitResidualTouchedDefs,
     `TcpLayerTopRowRecoveryFastGate,
     `TcpLayerTopRowIwCount,
+    `TcpLayerTopRowIwFrames,
+    `TcpLayerTopRowIwRto,
+    `TcpLayerTopRowIwAck,
+    `TcpLayerTopRowIwEmit,
     `TcpLayerTopRowRecoveryRetx,
     `TcpLayerTopRowRecoveryRto,
     `TcpLayerTopRowRecoveryFastGateFrames,
@@ -1004,6 +1008,7 @@ lean_lib LayerTcp where
     `TcpLayerTopAckStageFastGate, `TcpLayerTopAckStageRetx, `TcpLayerTopAckStageFirst,
     `TcpLayerTopRowRecoveryAckGate,
     `TcpLayerTopArriveTextGate,
+    `TcpLayerTopArriveTextIw,
     `TcpLayerTopTimersRowEmitResidualCongGateEmit,
     `TcpLayerTopTimersRowEmitResidualUrgent,
     `TcpLayerTopTimersRowTwLive,

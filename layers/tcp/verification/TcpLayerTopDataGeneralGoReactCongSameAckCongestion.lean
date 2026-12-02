@@ -5,6 +5,7 @@ import TcpLayerCubic
 import TcpLayerTopDataGeneralGoReactCongDupWindow
 import TcpLayerTopDataGeneralGoReactCongSackEntry
 import TcpLayerTopDataGeneralGoReactCongAckCong
+import TcpLayerTopCongFloorEce
 
 /-! # TcpLayerTopDataGeneralGoReactCong: same_ack_congestion: the congestion state after the ACK check on the same-ACK slice -/
 
@@ -94,7 +95,13 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una → c3.recovery = .Fast) ∧
       (a.val < c.send.una.val → SackRoundRead c c2) ∧
       (a = c.send.una → c2.congestion.recovery = c.congestion.recovery →
-        (c.congestion.repair = .Sack → c.agreed.sack = .On) → SackRoundRead c c2) := by
+        (c.congestion.repair = .Sack → c.agreed.sack = .On) → SackRoundRead c c2) ∧
+      (c.congestion.recovery = .Fast → c2.congestion.recovery = .Fast) ∧
+      ((c.congestion.recovery = .Fast → c.agreed.ecn = .On → c.send.una.val < c.ecn.reduced_until.val) →
+        c.congestion.mss.val ≤ c.congestion.ssthresh.val →
+        (c.congestion.recovery ≠ .Fast → c.congestion.mss.val ≤ c.congestion.cwnd.val) →
+        c2.congestion.mss.val ≤ c2.congestion.ssthresh.val ∧
+        (c.congestion.mss.val ≤ c.congestion.cwnd.val → c2.congestion.mss.val ≤ c2.congestion.cwnd.val)) := by
   have openState : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
       c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck := hopen
@@ -152,7 +159,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       self1.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧
       TcpLayerTopInv.ColdMaskSound self1 ∧
       TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val ∧
-      ColdFrame c self1 ∧ SackRoundRead c self1 ∧ self1.send.iss = c.send.iss ∧
+      ColdFrame c self1 ∧ SackRoundRead c self1 ∧ self1.send.iss = c.send.iss ∧ self1.ecn = c.ecn ∧
       (((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ self1.sacked = c.sacked) ∨
         (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
           arrive.Conn.ingest_sack_blocks iR iM eR eM
@@ -174,7 +181,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hboard,
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, rfl, ?_⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, rfl, rfl, ?_⟩
       · rcases round with kept | reset
         · exact Or.inl kept
         · simp only [Bool.and_eq_true] at taking
@@ -202,7 +209,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
           incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E) =
           { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } := rfl
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked,
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl, rfl, Or.inl ⟨why, rfl⟩⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl, rfl, rfl, Or.inl ⟨why, rfl⟩⟩
       rw [hrow0]; exact hcms
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hee : e = self1.agreed.ecn := by
@@ -215,8 +222,42 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
   rw [hs1eta] at h2
   have hwf1 : TcpLayerTopInv.CongestionWf self1.congestion self1.cc.cubic := by
     rw [hself1.1, hself1.2.2.2.2.2.1]; exact hwf
-  obtain ⟨-, -, -, -, -, -, -, -, s1set, s1pls, s1ple, s1cms, s1runs, s1cold, s1round, s1iss,
-    s1sack⟩ := id hself1
+  obtain ⟨-, -, -, -, -, -, s1Ecn, -, s1set, s1pls, s1ple, s1cms, s1runs, s1cold, s1round, s1iss,
+    s1EcnState, s1sack⟩ := id hself1
+  have eceFloor
+      (guard : c.congestion.recovery = .Fast → c.agreed.ecn = .On → c.send.una.val < c.ecn.reduced_until.val)
+      (threshold : c.congestion.mss.val ≤ c.congestion.ssthresh.val)
+      (normalWindow : c.congestion.recovery ≠ .Fast → c.congestion.mss.val ≤ c.congestion.cwnd.val) :
+      self2.congestion.mss.val ≤ self2.congestion.ssthresh.val ∧
+      (c.congestion.mss.val ≤ c.congestion.cwnd.val → self2.congestion.mss.val ≤ self2.congestion.cwnd.val) := by
+    split at h2
+    · rename_i echo
+      by_cases fast : c.congestion.recovery = .Fast
+      · have on : c.agreed.ecn = .On := by
+          cases enabled : c.agreed.ecn
+          · rw [s1Ecn, enabled] at he
+            have disabled : b2 = false := (Prod.mk.inj (ok_inj he)).2.symm
+            simp [disabled] at echo
+          · rfl
+        have before : self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val := by
+          change self1.send.una.val < self1.ecn.reduced_until.val
+          rw [hself1.2.2.2.1, s1EcnState]
+          exact guard fast on
+        have kept := (TcpLayerSackEcn.handle_ece_rfc iR iM eR eM _ _ h2).1 (Or.inl before)
+        rw [kept, hself1.1]
+        exact ⟨threshold, id⟩
+      · have oldThreshold : self1.incarnation.congestion.mss.val ≤ self1.incarnation.congestion.ssthresh.val := by
+          change self1.congestion.mss.val ≤ self1.congestion.ssthresh.val
+          rw [hself1.1]; exact threshold
+        have oldWindow : self1.incarnation.congestion.mss.val ≤ self1.incarnation.congestion.cwnd.val := by
+          change self1.congestion.mss.val ≤ self1.congestion.cwnd.val
+          rw [hself1.1]; exact normalWindow fast
+        obtain ⟨mss, _, window, lower⟩ := TcpLayerTopCongFloor.handle_ece_floor iR iM eR eM h2 hwf1 oldWindow oldThreshold
+        change self2.congestion.mss = self1.congestion.mss at mss
+        rw [mss]
+        exact ⟨lower, fun _ => window⟩
+    · rw [← ok_inj h2, hself1.1]
+      exact ⟨threshold, id⟩
   have eceEpoch : self2.cc.cubic.epoch_active = false ∨
       (self2.cc.cubic = c.cc.cubic ∧
         (c.settings.algorithm = .Cubic → self2.congestion.cwnd = c.congestion.cwnd)) := by
@@ -582,6 +623,38 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     obtain rfl := ok_inj h3'
     exact (hfirst ⟨hhas.trans hh, hlast.trans hl,
       by rw [huna]; exact hg⟩).2.2.2.2.1
+  have fastKept (fast : c.congestion.recovery = .Fast) : c2.congestion.recovery = .Fast := by
+    rw [hrest.1]
+    rcases hentry.2.2 with same | ⟨_, entered, _⟩
+    · rw [same]; exact (hstageFast fast).1
+    · exact entered.2.2.2.2.1
+  have floors
+      (guard : c.congestion.recovery = .Fast → c.agreed.ecn = .On → c.send.una.val < c.ecn.reduced_until.val)
+      (threshold : c.congestion.mss.val ≤ c.congestion.ssthresh.val)
+      (window : c.congestion.recovery ≠ .Fast → c.congestion.mss.val ≤ c.congestion.cwnd.val) :
+      c2.congestion.mss.val ≤ c2.congestion.ssthresh.val ∧
+      (c.congestion.mss.val ≤ c.congestion.cwnd.val → c2.congestion.mss.val ≤ c2.congestion.cwnd.val) := by
+    obtain ⟨eceThreshold, eceWindow⟩ := eceFloor guard threshold window
+    have dupFloors : self3.congestion.mss.val ≤ self3.congestion.ssthresh.val ∧
+        (c.congestion.mss.val ≤ c.congestion.cwnd.val → self3.congestion.mss.val ≤ self3.congestion.cwnd.val) := by
+      split at h3
+      · rename_i duplicate
+        have flight : self2.send.una.val < self2.send.max.val := by
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at duplicate
+          exact duplicate.1.2
+        obtain ⟨_, _, _, _, _, _, _, run, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, floor⟩ :=
+          TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window
+            _ newSack s2cms s2runs (by rw [huna]; exact hfloor) flight (by rw [hmax]; exact hceil) s2wf
+        rw [run] at h3
+        obtain rfl := ok_inj h3
+        exact ⟨(floor eceThreshold).1, fun old => (floor eceThreshold).2 (eceWindow old)⟩
+      · rw [← ok_inj h3]
+        exact ⟨eceThreshold, eceWindow⟩
+    rw [hrest.1]
+    rcases hentry.2.2 with same | ⟨_, _, _, _, entered⟩
+    · rw [same]; exact dupFloors
+    · obtain ⟨afterThreshold, afterWindow⟩ := enter_sack_recovery_floor hstage.2.1 entered dupFloors.1
+      exact ⟨afterThreshold, fun old => afterWindow (dupFloors.2 old)⟩
   refine ⟨self2.congestion, self3.congestion, hframe, s2round, ?_⟩
   by_cases hd : (((((a = self2.send.una) && (seg.text = 0#usize)) &&
       (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
@@ -589,7 +662,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
   · simp only [hd, ↓reduceIte] at h3
     obtain ⟨hmis, hq⟩ := duplicate_quiet hmss2 h3
     refine ⟨fun _ _ hA hg => ?_, fun hA => ?_, hC, hSack, finRound, quietRound, oldEpoch,
-      hfirst3, oldRound, fun _ => sameRound⟩
+      hfirst3, oldRound, (fun _ => sameRound), fastKept, floors⟩
     · rw [← huna] at hg
       exact (hq (by rw [hhas]; exact hA.2.2.2.1) (by rw [hlast]; exact hA.2.2.2.2) hg).1
     · have hdv := hd
@@ -613,7 +686,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     have e3 := ok_inj h3
     subst e3
     refine ⟨fun ha issued hA => ?_, fun _ => ⟨rfl, le_rfl⟩, hC, hSack, finRound, quietRound, oldEpoch,
-      hfirst3, oldRound, fun _ => sameRound⟩
+      hfirst3, oldRound, (fun _ => sameRound), fastKept, floors⟩
     exfalso; apply hd
     obtain ⟨ht, hf, hfl, -, -⟩ := hA
     simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, hiss, ht, hf, ha]

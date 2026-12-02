@@ -75,7 +75,8 @@ theorem seenAck_agreed_same {a a' : Agreed} {tr : List (Entry Msg)} (h : Same a 
 record makes is the same under `a'`. -/
 theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     (old : RowRecovery row inc) (hS : Same inc.agreed a' inc.proto)
-    (notFast : row.congestion.recovery ≠ .Fast) :
+    (notFast : row.congestion.recovery ≠ .Fast)
+    (hnest : established inc.agreed inc.proto = false) :
     RowRecovery row { inc with agreed := a' } := by
   have hS' : Same inc.agreed a' (proj (entries inc.log)) := hS
   have e_nr : newRenoRecoveryEnd a' (entries inc.log) = newRenoRecoveryEnd inc.agreed (entries inc.log) :=
@@ -126,6 +127,8 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
   have hp : ({ inc with agreed := a' } : Inc Msg).proto = inc.proto := rfl
   refine
     { r1 := old.r1.agreed_same hS
+      iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (e_est.trans hnest)
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_not_est (e_est.trans hnest)
       newreno_sync := by simpa only [hl, hp, e_nr] using old.newreno_sync
       limited_sync := by simpa only [hl, hp, e_est, e_le, e_dup, e_lim] using old.limited_sync
       retrans_origin_sync := by simpa only [hl, hp, e_pos, e_stall, e_to] using old.retrans_origin_sync
@@ -204,12 +207,24 @@ theorem rowRecovery_crossing
     {eff : U64} {k : Took}
     (old : RowRecovery row inc) (hS : Same inc.agreed a' inc.proto)
     (hne : x.d.action ≠ .process) (RF : RowFacts lwB row x eff k)
-    (notFast : row.congestion.recovery ≠ .Fast) :
+    (notFast : row.congestion.recovery ≠ .Fast)
+    (hnest : established inc.agreed inc.proto = false) :
     RowRecovery (finalRow row eff k) (crossingInc inc a' x m) := by
   have r2 := TcpLayerTopRowsInvPlusArriveSynRecv.rowRecovery_synRecv_nonProc (inc' := crossingInc inc a' x m)
-    eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS notFast) hne rfl
+    eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS notFast hnest) hne rfl
     (crossingInc_entries inc a' x m) RF.limited
-  refine RowRecovery.append_quiet (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    ((TcpLayerTopAgreedSameUserCommon.established_same _ _ hS).symm.trans hnest)
+  refine RowRecovery.append_quiet
+    (iwRow := fun _ => TcpLayerTopRowIwCount.IwCount.of_not_est (by
+      change established a' (proj (entries (crossingInc inc a' x m).log)) = false
+      rw [crossingInc_entries, TcpLayerTopRowRecovery.proj_snoc_received,
+        TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne]
+      exact (TcpLayerTopAgreedSameUserCommon.established_same _ _ hS).symm.trans hnest))
+    (ltRow := fun _ => TcpLayerTopRowIwCount.LtCredit.of_not_est (by
+      change established a' (proj (entries (crossingInc inc a' x m).log)) = false
+      rw [crossingInc_entries, TcpLayerTopRowRecovery.proj_snoc_received,
+        TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne]
+      exact (TcpLayerTopAgreedSameUserCommon.established_same _ _ hS).symm.trans hnest)) (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by simp) (by simp) id rfl ?_ id id
     (fun d => ⟨d.1, d.2, d.3, d.4, d.5, d.6⟩) id id rfl
     (fun g => g.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

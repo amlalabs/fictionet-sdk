@@ -131,26 +131,6 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
     (fun ⟨htw, hge⟩ => absurd hge (Nat.not_le.mpr (hntw htw)))
     hsend
 
-/-- Stream-specific `SentEndpointObl` clauses isolated when `streamSend = true`
-(every non-stream send discharges 19 of 22 `SentEndpointObl` fields automatically via
-`emit_sentObl_nonStream`, and even on stream sends `open_local_addr`, `open_source_sel`,
-`ipFields_new`, `locAddr_new`, and `finAfter_new` are auto-discharged!). -/
-structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
-    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore)
-    (reopened : Bool) : Prop where
-  cwndBnd_new :
-    let p := proj tr
-    x.seg.data ≠ [] → established a p = true →
-    ∃ c, congestionNow tr = some c ∧ x.seg.data.length ≤ c.smss ∧
-      (firstDataAcked a p = false → recoveryEntered a tr = false → 0 < newOctets a p x.seg →
-        limitedTransmitSend a tr x.seg = false →
-        let iwSegs := if synLost p then 1 else initialWindowSegments c.smss
-        (((prefixes tr).filter fun q => match q.2 with
-          | .sent t _ => established a (proj q.1) && streamSend a (proj q.1) t.seg &&
-              0 < newOctets a (proj q.1) t.seg && !limitedTransmitSend a q.1 t.seg
-          | _ => false).length) < iwSegs) ∧
-      ∀ i < x.seg.data.length, CwndOctetOk a tr x.seg c i
-
 /-- **Per-arm `SentEndpointObl` producer**:
 * on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls
   `emit_sentObl_nonStream` directly (discharging 19/22 fields automatically);
@@ -272,9 +252,18 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
       ∀ t, e ≠ .rttCleared t)
     (round : RecoveryRoundOk inc.agreed
       (entries inc.log ++ [.sent tx (rowSendMore row inc.pair)]) tcpEndpointConfig.rto)
-    (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
-      EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-        tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened)
+    (hcwnd :
+      let p := proj (entries inc.log)
+      streamSend inc.agreed p tx.seg = true → tx.seg.data ≠ [] → established inc.agreed p = true →
+      ∃ c, congestionNow (entries inc.log) = some c ∧ tx.seg.data.length ≤ c.smss ∧
+        (firstDataAcked inc.agreed p = false → recoveryEntered inc.agreed (entries inc.log) = false → 0 < newOctets inc.agreed p tx.seg →
+          limitedTransmitSend inc.agreed (entries inc.log) tx.seg = false →
+          let iwSegs := if synLost p then 1 else initialWindowSegments c.smss
+          (((prefixes (entries inc.log)).filter fun q => match q.2 with
+            | .sent t _ => established inc.agreed (proj q.1) && streamSend inc.agreed (proj q.1) t.seg &&
+                0 < newOctets inc.agreed (proj q.1) t.seg && !limitedTransmitSend inc.agreed q.1 t.seg
+            | _ => false).length) < iwSegs) ∧
+        ∀ i < tx.seg.data.length, CwndOctetOk inc.agreed (entries inc.log) tx.seg c i)
     (htw_data : row.state = .TimeWait → tx.seg.data = []) :
     SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened := by
@@ -311,8 +300,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     · exact emit_sendUrg_of_inactive hft hrm0 hua hloc
     · exact hurg_active hua
   by_cases hs : streamSend inc.agreed inc.proto tx.seg = true
-  · have hso := hstream_obl hs
-    exact
+  · exact
       { retxTim_new := hretx_tim
         timResend_new := htim_resend
         r1_ok := hr1_ok hs
@@ -325,7 +313,18 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         congRec_new_pmtu := fun i t lim hi hp pc hpc hlt _ _ =>
           TcpLayerTopStreamClosed.StreamClosed.congRec_new_pmtu hsc config.receive_bytes key
             i t lim hi hp pc hpc hlt
-        cwndBnd_new := fun _ hd he => hso.cwndBnd_new hd he
+        cwndBnd_new := fun stream data live => by
+          obtain ⟨c, seen, len, count, bound⟩ := hcwnd stream data live
+          refine ⟨c, seen, len, ?_, bound⟩
+          intro first entered fresh ordinary
+          have old := count first entered fresh ordinary
+          convert old using 2
+          apply iff_of_eq
+          dsimp only
+          congr 3
+          funext pair
+          rcases pair with ⟨history, event⟩
+          cases event <;> rfl
         eceTim_new := hece_tim
         ecnResp_new := fun i r m' pc hi hr hp hece he hm hpc hnr _ hd =>
           TcpLayerTopStreamClosed.StreamClosed.ecnResp_new hsc (htw_of (fun h => hd (htw_data h)))
@@ -459,17 +458,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx
-  -- 6. Irreducible `SentEndpointObl` core (stream-specific only):
-  hstream_obl :
-    let tx : Tx :=
-      { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
-        ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true
-        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
-        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
-    streamSend inc.agreed inc.proto seg = true →
-    EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened
   -- 7. Irreducible `RowMatchesInc` touched fields (17 of 62; other 45 discharged via `rowMatchesInc_frame`!):
   touched_res :
     let nm := slotRecordId at_ row

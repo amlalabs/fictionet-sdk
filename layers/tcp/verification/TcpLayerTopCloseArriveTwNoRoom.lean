@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwFrames
 import TcpLayerTopCloseArriveTimeWait
 import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopHandshakeSynRecvRstMatch
@@ -865,6 +866,7 @@ structure RestoreRow {Bf Rn : Type} (row c : conn.Conn Bf Rn) : Prop where
   r2 : c.retrans.r2_syn_ms = row.retrans.r2_syn_ms
   una_since : c.retrans.una_since = row.retrans.una_since
   probe_since : c.retrans.probe_since = row.retrans.probe_since
+  probe_at : c.retrans.probe_at = row.retrans.probe_at
   outstanding_since : c.outstanding_since = row.outstanding_since
   challenge : c.challenge.count.val ≤ c.settings.challenge_limit.val
   cc : c.cc = row.cc
@@ -944,6 +946,7 @@ theorem restoreRow_of {B E : Type}
       r2 := congrArg (fun r => r.r2_syn_ms) pres.retrans
       una_since := congrArg (fun r => r.una_since) pres.retrans
       probe_since := congrArg (fun r => r.probe_since) pres.retrans
+      probe_at := congrArg (fun r => r.probe_at) pres.retrans
       outstanding_since := pres.outstanding_since
       challenge := ?_
       cc := pres.cc
@@ -1777,6 +1780,8 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
         (es := [.received x m, .sent tx more]) hag (rstInc_entries inc x m tx more)
         (by simp) flight0 ((old.handoff_sync h4t huna_max).2 (oldHandoff htw))
         (Nat.le_of_eq (by rw [R.send, huna_max])) (by rw [hhandoff]; exact oldHandoff htw)
+      iw_count := TcpLayerTopRowIwCount.IwCount.of_tw R.state
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_tw R.state
       newreno_sync := fun _ hsyn => by
         rw [R.send] at hsyn
         have hnre1 : newRenoRecoveryEnd inc.agreed (entries inc.log ++ [.received x m]) =
@@ -1943,6 +1948,9 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
     exact fastUnaLe_of_same old.fast_una_le hst_eq R.congestion (by rw [R.send])
   case cwnd_le_largest =>
     exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq R.congestion
+  case cwnd_floor =>
+    exact TcpLayerTopRowReads.cwndFloor_of_same old.cwnd_floor hst_eq R.congestion
+      (congrArg (·.una) R.send) (congrArg (·.iss) R.send) R.probe_at
   case mss_pos =>
     exact mssPos_of_same old.mss_pos hst_eq R.congestion
   case fast_recover_lt_ru =>

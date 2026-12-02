@@ -386,7 +386,7 @@ theorem duplicate_kept (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         (resend = .First → c.recovery = .Fast) := by
       split at hcc
       · obtain ⟨⟨cg, res⟩, hd, hcc⟩ := bind_ok_inv hcc
-        obtain ⟨cg', res', hd', -, -, -, -, -, hiff, hfirst, hkeep⟩ :=
+        obtain ⟨cg', res', hd', -, -, -, -, -, hiff, hfirst, hkeep, _⟩ :=
           TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec _ lf s1.incarnation.send.una
             s1.incarnation.send.max hmss1
         rw [hd'] at hd
@@ -396,7 +396,7 @@ theorem duplicate_kept (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         obtain ⟨rfl, -, rfl⟩ := t
         exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hkeep e).2, fun e => (hfirst e).1⟩
       · obtain ⟨⟨cg, cb, res⟩, hd, hcc⟩ := bind_ok_inv hcc
-        obtain ⟨cg', cb', res', hd', -, -, -, -, -, hiff, hfirst, hkeep⟩ :=
+        obtain ⟨cg', cb', res', hd', -, -, -, -, -, hiff, hfirst, hkeep, _⟩ :=
           TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec _ s1.incarnation.cc.cubic lf
             s1.incarnation.send.una s1.incarnation.send.max hmss1
         rw [hd'] at hd
@@ -608,7 +608,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, pUna, pMax, advSpec, nadvSpec, sackRun, outcome, aUna,
     aMax, rowCong, dupIff, -, -, dupRun, -, -, -, rRes, rCold, rNext, rBit, pRes, pNext, pCold,
-    pSent, pLim, rRepair⟩ := stage
+    pSent, pLim, rRepair, pIss, rIw, _, _⟩ := stage
   have kp : RK before prepared :=
     ⟨by rw [pCold], pRes, frame.2.2.1⟩
   have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
@@ -644,7 +644,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
         have kept : (acked.incarnation.resend = .First → prepared.incarnation.resend = .First) ∧
             acked.send_cold.rxt = prepared.send_cold.rxt := by
           by_cases test : duplicateAckTest prepared seg ack = true
-          · obtain ⟨ns, drun⟩ := (dupRun adv).1 test
+          · obtain ⟨ns, drun, _⟩ := (dupRun adv).1 test
             obtain ⟨p1, p2⟩ := duplicate_kept iR iM eR eM prepared acked _ _ _ pMss drun
             obtain ⟨d1, -⟩ := duplicate_retx iR iM eR eM prepared acked _ _ _ pMss drun
             refine ⟨fun af => (p1 af).elim id

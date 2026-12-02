@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwFrames
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopCloseArriveDeferredControl
@@ -124,6 +125,14 @@ theorem rowRecords_open_ecn_release
     rw [hrow1, hr2eq]
     refine h.trans ?_
     rw [hrI]
+  have hiwRow : (row1.cold_mask.val &&& conn.COLD_IW.val) =
+      (row.cold_mask.val &&& conn.COLD_IW.val) := by
+    have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hmaskRun
+    obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    rw [hrow1, hr2eq]
+    refine h.trans ?_
+    rw [hrI]
+  obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
   have hentries : entries inc'.log = entries inc.log ++ [.timerExpired clk.val] :=
     TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired clk.val)
@@ -184,6 +193,15 @@ theorem rowRecords_open_ecn_release
           (by change earliestOutstanding inc'.agreed inc'.proto = none
               rw [hagreed, hproto]; exact heo)
           (by rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]; exact hdro)
+        iw_count := by
+          iw_same old.1.iw_count [hiwRow, hrow1, hr2eq, hrI]
+            (TcpLayerTopRowRecovery.iwLogKept_append_silent hagreed hentries
+              (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))
+        lt_credit := TcpLayerTopRowIwFrames.ltCredit_of_idle old.1.lt_credit old.1.dup_idle (fun _ => hft)
+          huna (by rw [hsc1])
+          (TcpLayerTopRowIwFrames.est_of_append_silent hagreed hentries
+            (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))
+          (fun t e => t (hst1.trans e))
         newreno_sync := fun _ hsyn => by
           rw [hagreed, hentries, newRenoRecoveryEnd_snoc_timer]
           have heo' : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := heo

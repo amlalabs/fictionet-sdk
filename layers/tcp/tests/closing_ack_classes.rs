@@ -319,3 +319,25 @@ fn class_a_cubic_avoidance_ack_stays_within_the_log_bounds() {
     }
     assert!(grown > 0, "no avoidance growth");
 }
+
+/// A new incarnation starts with no persist probe position (`probe_at`,
+/// the octet at SND.UNA a persist probe carried): a position left on the row
+/// would make a timeout of the new connection's data at that sequence
+/// number count as a persist probe timeout, which RFC 9293 section 3.8.6.1
+/// does not treat as loss.
+#[test]
+fn accept_clears_the_persist_probe_position() {
+    let mut a = made(65536, 1000);
+    let mut b = made(65536, 900_000);
+    b.listen(0, 80, Bound::Any).unwrap();
+    b.rows[0].incarnation.retrans.probe_at = 5000;
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    settle(&mut a, &mut b, 1);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.retrans.probe_at, u64::MAX);
+}

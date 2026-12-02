@@ -71,6 +71,7 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     {more : SendMore}
     (old : row.state = .SynSent → SynSentFresh row inc)
     (hcore : SentCorePreserved row row')
+    (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
     (noRst : tx.seg.header.flags.rst = false) (noText : tx.seg.data = [])
     (ack : row'.timers.ack = row.timers.ack)
     (unack : row'.recv.unacknowledged = row.recv.unacknowledged)
@@ -102,7 +103,7 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     · exact absurd (h.symm.trans st') (by intro e; cases e)
     · exact absurd (h.symm.trans st') (by intro e; cases e)
   have proto := appendOwn_sent_proto inc tx more
-  refine TcpLayerTopRowReads.synSent_of_same old rewound (st.trans st0.symm) ack unack
+  refine TcpLayerTopRowReads.synSent_of_same old (credit.trans ·) rewound (st.trans st0.symm) ack unack
     (by show row'.incarnation.recv_cold.urgent_signaled = row.incarnation.recv_cold.urgent_signaled
         rw [hcore.recv_cold_eq])
     (by show row'.incarnation.recv.next = row.incarnation.recv.next; exact hcore.recv_next_eq)
@@ -162,11 +163,11 @@ theorem synSentFresh_after_sent_syn
     · exact absurd (h.symm.trans st') (by intro e; cases e)
     · exact absurd (h.symm.trans st') (by intro e; cases e)
     · exact absurd (h.symm.trans st') (by intro e; cases e)
-  obtain ⟨ack, unack, edge, tsBytes, tsAt, prevLoss, ece, hold, probeSince⟩ :=
+  obtain ⟨ack, unack, edge, tsBytes, tsAt, prevLoss, ece, hold, probeSince, credit⟩ :=
     TcpLayerTopTimersBurstSent.sent_synOnly_fields bR bM eR eM now row row' built syn planNoAck
       planNoText (old st0).prev_loss_zero hsent
   obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor bR bM eR eM now row row' built hsent
-  exact synSentFresh_after_sent old hcore noRst noText ack unack edge tsBytes tsAt prevLoss ece
+  exact synSentFresh_after_sent old hcore credit noRst noText ack unack edge tsBytes tsAt prevLoss ece
     hold probeSince ourSyn recover handoff cursor.recovery issLeMax (by
       change row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
       rw [cursor.max_val]

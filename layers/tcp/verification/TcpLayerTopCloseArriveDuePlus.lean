@@ -1,5 +1,8 @@
+import TcpLayerTopRowIwRto
+import TcpLayerTopRowIwFrames
 import TcpLayerTopRowRecoveryR1Tick
 import TcpLayerTopRowRecoveryRto
+import TcpLayerTopCongFloor
 import TcpLayerTopCloseArriveClosingDue
 import TcpLayerTopCloseArriveClosingDueClose
 import TcpLayerTopCloseArriveClosingDueSurvive
@@ -413,7 +416,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     (hrow1 : row1 = { r2 with
       incarnation.ack_owed := a',
       incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } })
-    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val)) :
+    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
+    (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
     RowRecords lwE row1 (extendLast inc (.entry (.timerExpired now.val))) := by
   let afterInc := extendLast inc (.entry (.timerExpired now.val))
   have hentries : entries afterInc.log = entries inc.log ++ [.timerExpired now.val] :=
@@ -480,6 +484,21 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
             hsynSent (congrArg UScalar.val huna)),
       TcpLayerTopRowRecovery.specRound_of_rto (t := now.val) (es := []) hagreed hentries
         (fun _ impossible => nomatch impossible),
+      (by
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        have hiwRow : (row1.cold_mask.val &&& conn.COLD_IW.val) =
+            (row.cold_mask.val &&& conn.COLD_IW.val) := by
+          rw [hrow1, hr2]
+          refine hmaskIw.trans ?_
+          rw [hrI]
+        iw_same old.1.iw_count [hiwRow, hrow1, hr2, hrI]
+          (TcpLayerTopRowRecovery.iwLogKept_append_silent hagreed hentries
+            (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))),
+      TcpLayerTopRowIwFrames.ltCredit_of_idle old.1.lt_credit old.1.dup_idle (fun _ => hco.four) huna
+        (by rw [hsc])
+        (TcpLayerTopRowIwFrames.est_of_append_silent hagreed hentries
+          (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))
+        (fun t e => t (hstate.trans e)),
       fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq (by rw [hsend, huna]))
         (by rw [hretrans]; exact hnoHandoff)
         (by change earliestOutstanding afterInc.agreed afterInc.proto = none
@@ -559,6 +578,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         · exact hnf fast
     case cwnd_le_largest =>
       exact TcpLayerTopRowReads.cwndLeLargest_of_same old.2.1.cwnd_le_largest hstate hcong
+    case cwnd_floor =>
+      exact TcpLayerTopRowReads.cwndFloor_of_same old.2.1.cwnd_floor hstate hcong
+        (congrArg (·.una) hsend) (congrArg (·.iss) hsend) (by rw [hretrans])
     case mss_pos =>
       exact TcpLayerTopRowReads.mssPos_of_same old.2.1.mss_pos hstate hcong
     case iss_guard =>
@@ -665,11 +687,12 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
     (hrow1 : row1 = { r2 with
       incarnation.ack_owed := a',
       incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } })
-    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val)) :
+    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
+    (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
     LastRecords lwE row1 (pre ++ [extendLast inc (.entry (.timerExpired now.val))]) :=
   LastRecords.snoc
     (rowRecords_close_open_ecn_release matched old hco hiss huna hsynSent hnoHandoff hsackInv
-      hle_now hk hr2 hack_s hrow1 hmaskLim)
+      hle_now hk hr2 hack_s hrow1 hmaskLim hmaskIw)
     (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
 
 /-- **`RowRecovery` across an RTO backoff on any non-`SYN-SENT` row** (covers both
@@ -707,11 +730,13 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row0 row row' : conn.Con
     (resent : TcpLayerTopRowRecovery.ResentSync row inc →
       TcpLayerTopRowRecovery.ResentSync row' inc')
     (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc')
-    (r1 : TcpLayerTopRowRecovery.R1Row row' inc') :
+    (r1 : TcpLayerTopRowRecovery.R1Row row' inc')
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
     RowRecovery row' inc' :=
   h.of_rto fields four' hout hnxt iss una smax flightLe recover since count
     agreed log quiet flight rewind (fun hss => absurd hss hne_ss)
-    rtoEst lastSend origin sinceFar flightCover resent fastGate r1
+    rtoEst lastSend origin sinceFar flightCover resent fastGate r1 iwCount ltCredit
 
 private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -736,7 +761,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       r2.timers.ack = row.timers.ack ∧
       r2.ack_owed = row.ack_owed ∧
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
-      row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment := by
+      row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment ∧
+      row1.retrans.probe_at = row.retrans.probe_at := by
   have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := hinv.slot_wf
   have hft : HasFourTuple row.state := by
@@ -770,7 +796,7 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
   have rtoEq : r2 = rtoRow := ok_inj (hstep.symm.trans rtoRun)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto, _⟩ :=
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   dsimp only at afterRto
   rw [hrow1, rtoEq]
@@ -781,7 +807,7 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     rw [afterRto] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7, hI_eqs.2, f16, f13,
       congrArg (·.first_handoff) f7,
-      congrArg (·.largest_flight_segment) hI_eqs.1⟩
+      congrArg (·.largest_flight_segment) hI_eqs.1, congrArg (·.probe_at) f7⟩
 
 /-- **`RowRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.**
 Covers both open-window timeout and zero-window-probe timeout with no `recovery ≠ .Fast` guard. -/
@@ -806,7 +832,8 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
-        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) :
+        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate)
+    (shape : ShapeOk (entries inc.log)) :
     let es := rtoEntries inc row row1.congestion clk
     RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at containsAfter ⊢
@@ -822,7 +849,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
   have hlossWin := hloss
-  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hr2_ack, hr2_owed, hfirst_handoff, hlfs⟩ :=
+  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hr2_ack, hr2_owed, hfirst_handoff, hlfs, hprobe_at⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hiss : row1.send.iss = row.send.iss := keptParts .sendIss (by decide)
@@ -866,7 +893,14 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
     have hlastText : TcpLayerTopRowRecovery.lastTextSendAt (entries afterInc.log) =
         TcpLayerTopRowRecovery.lastTextSendAt (entries inc.log) :=
       lastTextSendAt_of_txs_eq (by change txs afterInc.proto = txs inc.proto; rw [hlogEq, txs_cw])
-    exact rowRecovery_backoff_not_synSent old.1 fields (by rw [hstate]; exact hco.ne_synSent)
+    exact rowRecovery_backoff_not_synSent
+      (iwCount := fun o => TcpLayerTopRowIwRto.iwCount_of_rto o matched shape hinv.send_max_le_buf
+        houtstanding hpre.diff hcong (fun _ => hft) hstate hiss huna hsmax
+        (keptParts .sendFin (by decide)) (congrArg (·.len) (keptParts .sendBuffer (by decide)))
+        fields.iw_eq (Nat.le_of_eq (congrArg UScalar.val fields.iw_sent_eq).symm) hagreed hlog_cons
+        hquiet)
+      (ltCredit := fun _ => TcpLayerTopRowIwCount.LtCredit.of_zero (fields.limited_zero (old.1.fast_gate hft).2.2.1))
+      old.1 fields (by rw [hstate]; exact hco.ne_synSent)
       (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
       (by rw [hnext_rto, huna]; split_ifs with hui <;> simp [hui])
@@ -932,6 +966,15 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
         hfr0 hft
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
         (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 (span_of_room fl0)
+    case cwnd_floor =>
+      -- the RTO keeps ssthresh and cwnd at least SMSS (`backoff_floor`), SND.UNA and the probe
+      intro _
+      obtain ⟨ss0, cw0, ord0⟩ := old.2.1.cwnd_floor hft
+      obtain ⟨_, issUna0, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor hcong ss0 cw0
+        (TcpLayerTopCongFloor.fast_una_lt_max old.1 old.2.1 hft
+          (Nat.lt_of_le_of_lt issUna0 houtstanding))
+      exact ⟨s1, fun _ => c1, by rw [hprobe_at, huna, hiss]; exact ord0⟩
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
@@ -1027,11 +1070,12 @@ theorem lastRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
-        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) :
+        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate)
+    (shape : ShapeOk (entries inc.log)) :
     let es := rtoEntries inc row row1.congestion clk
     LastRecords (runsLaw laws) row1 (init ++ [Inc.appendOwn inc (es.map Ev.entry)]) :=
   LastRecords.snoc
-    (rowRecords_close_open_rto_backoff hinv matched old hco hbr hrun retry containsAfter)
+    (rowRecords_close_open_rto_backoff hinv matched old hco hbr hrun retry containsAfter shape)
     (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
 
 /-! ## Section 2: Unified 7-branch due-tick `TcpTopInvPlus` producers -/
@@ -1354,7 +1398,8 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
             rfl
           obtain ⟨_, _, _, pending, _⟩ := hRel.host_queue.pending_reports_match
-          obtain ⟨pendingAfter, reportsAfter⟩ := backoff_reports fields (pending slot row hslot)
+          obtain ⟨pendingAfter, reportsAfter⟩ :=
+            backoff_reports (inc := inc) (l := l) (nm := nm) fields (pending slot row hslot)
           have facts : ∀ e ∈ es,
               let x := closeEv nm inc.pair e
               let tag := TcpLayerTopTimersTickReads.tickTag inc.pair e
@@ -1385,7 +1430,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               (TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry) (slotRecordId slot row))
             rw [step.cs'_nm]
             exact lastRecords_close_open_rto_backoff hinv matched holdRec hco hstate hbranch hrun0
-              hretry containsAfter
+              hretry containsAfter (by obtain ⟨_, -, -, het0⟩ := hvalid; exact het0.1)
           have framed : TcpTopRel mem laws config key installed (l ++ evs) h ∧
               ∃ cs',
                 HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -1496,6 +1541,9 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             have hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) =
                 (rowI.cold_mask.val &&& conn.COLD_LIMITED.val) := by
               have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hmask; exact h
+            have hmaskIw : (mask.val &&& conn.COLD_IW.val) =
+                (rowI.cold_mask.val &&& conn.COLD_IW.val) := by
+              have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hmask; exact h
             have hstate1 : row1.state = row.state := by
               rw [hrow1_eq, hr2_eq]
               exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).1
@@ -1518,7 +1566,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
                     cases hs : row.state <;> rw [hs] at h <;> simp_all
                   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
                   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))) hlast matched0)
-                marker hsackInv hle_now hk hr2_eq hack_s hrow1_eq hmaskLim
+                marker hsackInv hle_now hk hr2_eq hack_s hrow1_eq hmaskLim hmaskIw
             have hrec' : RecordsInv laws after cs' := by
               intro j r' hslot'
               by_cases hji : j = slot

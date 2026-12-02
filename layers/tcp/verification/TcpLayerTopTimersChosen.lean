@@ -266,6 +266,16 @@ theorem deferRow_lim (c : conn.Conn Bf Rn) :
     c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
   rw [UScalar.val_or, Nat.and_or_distrib_right, h, Nat.or_zero]
 
+/-- Marking a row deferred preserves the initial-window flag. -/
+theorem deferRow_iw (c : conn.Conn Bf Rn) :
+    ((deferRow c).cold_mask.val &&& conn.COLD_IW.val) =
+      (c.cold_mask.val &&& conn.COLD_IW.val) := by
+  have separate : conn.COLD_DEFERRED.val &&& conn.COLD_IW.val = 0 := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+  change ((c.incarnation.cold_mask ||| conn.COLD_DEFERRED).val &&& conn.COLD_IW.val) =
+    c.incarnation.cold_mask.val &&& conn.COLD_IW.val
+  rw [UScalar.val_or, Nat.and_or_distrib_right, separate, Nat.or_zero]
+
 /-- The host after `step_clock` at `now`. -/
 def stepped (s : Tcp M Bf Rn Rw Ow) (now : U64) : Tcp M Bf Rn Rw Ow :=
   if now > s.clock then { s with clock := now } else s

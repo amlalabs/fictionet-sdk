@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwFrames
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
@@ -108,6 +109,11 @@ theorem rowRecords_open_calm_tick
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have bufEq0 : row1.send_buffer = row.send_buffer := by
+    subst hrow1
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have setEq0 : row1.settings = row.settings := by
     subst hrow1
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
@@ -148,7 +154,12 @@ theorem rowRecords_open_calm_tick
     have hunaEq : row1.send.una = row.send.una := congrArg (·.una) sendEq
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
     refine ⟨?_, ?_, ?_, ?_⟩
-    · refine old.1.append_quiet (es := []) (fin := congrArg (·.fin) sendEq)
+    · refine old.1.append_quiet
+        (iwRow := fun h => by
+          iw_same h [stEq, sendEq, cgEq, scEq, maskEq0, bufEq0] (TcpLayerTopRowIwCount.IwLogKept.rfl _))
+        (ltRow := fun h => by
+          lt_same h [stEq, scEq] (TcpLayerTopRowIwCount.LtLogKept.rfl _))
+        (es := []) (fin := congrArg (·.fin) sendEq)
         (roundCold := by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [scEq]; simp)
         (repair := congrArg (·.repair) cgEq)
         (advisedKept := fun _ a s => ⟨by rw [retEq] at a; exact a, by rw [setEq0] at s; exact s⟩)

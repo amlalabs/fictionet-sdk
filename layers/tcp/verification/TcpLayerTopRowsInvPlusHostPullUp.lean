@@ -173,7 +173,7 @@ private theorem rowsWitnessAt_of_pull_up
     intro j r' hsl
     rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨_, hsl0⟩
     · subst hji; subst hr'
-      exact lastRecords_with_owes_cold_reports r.owes r.cold_mask rs (hRec j r hslotI) id
+      exact lastRecords_with_owes_cold_reports r.owes r.cold_mask rs (hRec j r hslotI) id rfl
     · exact hRec j r' hsl0
   have frame : PullRowsFrame mem s s' := by
     intro j row' slot

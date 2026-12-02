@@ -2301,7 +2301,7 @@ theorem backoff_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   have same : r2 = rtoRow := TcpLayerScoreboard.ok_inj (timeout.symm.trans rtoRun)
   have noR2I : ¬ RtoR2Hit rowI clk := fun hit => noR2 ((rtoR2Hit_idleKept idle).mp hit)
   rcases backoff noR2I with ⟨waiting, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, rowEq, _⟩
+      _, _, _, _, _, _, rowEq, _⟩
   · rw [waiting] at flight
     exact (Nat.lt_irrefl _ flight).elim
   · rw [shape, same, rowEq, ← keptI.1, ← keptI.2]

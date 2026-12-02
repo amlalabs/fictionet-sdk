@@ -127,7 +127,8 @@ theorem crossing_congestion_opened {B E : Type}
       (after.congestion.repair = .Sack → after.agreed.sack = .On) ∧
       after.congestion.ssthresh.val = 65535 * 2 ^ 14 ∧ after.congestion.mss.val ≤ 1460 ∧
       (c.incarnation.congestion.recovery ≠ .Timeout →
-        after.congestion.cwnd.val = initialWindow after.congestion.mss.val) := by
+        after.congestion.cwnd.val = initialWindow after.congestion.mss.val) ∧
+      after.congestion.mss.val ≤ after.congestion.cwnd.val := by
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       c mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift
@@ -138,7 +139,7 @@ theorem crossing_congestion_opened {B E : Type}
   have hc1 : c1' = c1 := ok_inj (hheard'.symm.trans hheard)
   rw [hc1] at hst1 hcg1
   obtain ⟨c2', ⟨ha, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hsm1460, -, -, -,
-      hmss, -, hrec, -, -, -, -⟩, -, hcw, -, hss, -⟩ :=
+      hmss, -, hrec, -, -, -, -⟩, -, hcw, -, hss, -, hge⟩ :=
     TcpLayerTopHandshakeConnOps.agree_full_spec bR bM eR eM
       { c1 with
         incarnation :=
@@ -152,7 +153,7 @@ theorem crossing_congestion_opened {B E : Type}
   have repair := TcpLayerTopHandshakeConnOps.agree_repair_sack_sync bR bM eR eM hshift hagree
   refine ⟨?_, ?_, hcw.1, fun hst hto => hcw.2.1 (hst1.trans hst)
     ((congrArg (·.recovery) hcg1).trans hto), ?_, ?_, ?_,
-    fun hto => hcw.2.2 (fun h => hto ((congrArg (·.recovery) hcg1).symm.trans h.2))⟩
+    fun hto => hcw.2.2 (fun h => hto ((congrArg (·.recovery) hcg1).symm.trans h.2)), hge⟩
   · show c2.incarnation.congestion.mss =
       (if TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true then
         ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else
@@ -567,7 +568,7 @@ theorem crossing_issGuard {B E : Type}
   have st : row.state = .SynSent := hst
   exact issGuard_of_crossing old.iss_guard (old.syn_sent st).hold_clear ece.2.2.2 ece.2.2.1 st
     una iss (TcpLayerTier1.eceDataEnd_congr finRead maxRead)
-    (fun hu => crossing_win old.syn_sent_timeout st hu mssPos opened.2.2.2.2.2.2.2) maxRead
+    (fun hu => crossing_win old.syn_sent_timeout st hu mssPos opened.2.2.2.2.2.2.2.1) maxRead
 
 #print axioms crossing_issGuard
 
@@ -1658,6 +1659,17 @@ theorem selected_crossing_row_reads {B E : Type}
     exact TcpLayerTopRowReads.cwndLeLargest_of_iw opened.2.2.1
       (Nat.le_trans opened.2.2.2.2.2.2.1 (by decide))
       (by rw [opened.2.2.2.2.2.1]; decide)
+  case cwnd_floor =>
+    -- the crossing opens ssthresh at the largest window and cwnd at least SMSS; SND.UNA and the
+    -- probe position are kept
+    intro _
+    obtain ⟨-, -, ord0⟩ := old.cwnd_floor four
+    refine ⟨?_, fun _ => opened.2.2.2.2.2.2.2.2, ?_⟩
+    · rw [opened.2.2.2.2.2.1]; have := opened.2.2.2.2.2.2.1; omega
+    · rw [TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_probe_at bR bM eR eM row clock
+        oldClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+        sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run, una, iss]
+      exact ord0
   case ka_off_probes =>
     intro _ off
     cases hid : row.idle
@@ -2321,6 +2333,12 @@ theorem selected_crossing_recovery {B E : Type}
     · exact absurd (by rw [una, unaIss, issEq]) acked
   refine
     { r1 := r1New
+      iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (by
+        change established a (crossingInc inc a x more).proto = false
+        rw [crossingInc_proto]; exact notEstablished)
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_not_est (by
+        change established a (crossingInc inc a x more).proto = false
+        rw [crossingInc_proto]; exact notEstablished)
       newreno_sync := ?_
       limited_sync := ?_
       retrans_origin_sync := fun _ _ => origin

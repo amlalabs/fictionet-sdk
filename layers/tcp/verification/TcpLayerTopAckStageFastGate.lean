@@ -113,7 +113,10 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
     (row.congestion.recovery = .Fast → row.send_cold.ep_partial = .Seen →
       before.congestion.recovery = .Fast ∧
       ((before.send_cold.ep_partial = .Seen ∧ ¬ before.send.una.val < ack.val) ∨
-        (before.send.una.val < ack.val ∧ ack.val ≤ before.congestion.recover.val))) := by
+        (before.send.una.val < ack.val ∧ ack.val ≤ before.congestion.recover.val))) ∧
+    (before.send.una.val < ack.val → row.send_cold.limited_credit = 0#u8) ∧
+    (before.send.una.val < ack.val → ack.val = before.send.iss.val + 1 →
+      row.congestion.recovery ≠ .Fast → iwBit row = conn.COLD_IW.val) := by
   have advR := fun adv => TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.advancing_recovery
     iR iM eR eM stage adv
   have nadvR := fun nadv => TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.nonadvancing_recovery
@@ -122,7 +125,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, pUna, pMax, advSpec, nadvSpec, sackRun, outcome, aUna,
     aMax, rowCong, dupIff, -, -, dupRun, -, -, -, rRes, rCold, rNext, rBit, pRes, pNext, pCold,
-    pSent, pLim, rRepair⟩ := stage
+    pSent, pLim, rRepair, pIss, rIw, _, _⟩ := stage
   obtain ⟨oldN, oldL, oldF⟩ := old
   have pBudget : prepared.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget := by rw [pCold]
   have pCredit : prepared.send_cold.limited_credit = before.send_cold.limited_credit := by
@@ -148,7 +151,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   · -- an ACK of new data
     have run := (advSpec adv).1
     have aRecover : acked.congestion.recover = before.congestion.recover := (advSpec adv).2.1
-    obtain ⟨aNext, cbA, faA⟩ := TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM
+    obtain ⟨aNext, cbA, faA, aZero, aIw⟩ := TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM
       prepared acked ack _ _ run
     have aL : LimitedMask acked := cbA.limited pL
     have aNextMax : before.send.next = before.send.max → acked.send.next = before.send.max := by
@@ -176,7 +179,13 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       rcases selFacts with same | ⟨_, _, _, _, _, l⟩
       · rw [same]; exact aL
       · exact l
-    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_⟩
+    have selCredit : selected.send_cold.limited_credit = 0#u8 := by
+      rcases selFacts with same | ⟨_, _, _, _, entered, _⟩
+      · rw [same]
+        exact aZero pL
+      · exact entered.2.2.2.2
+    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_,
+      fun _ => by rw [rCold]; exact selCredit, fun _ initial notFast => ?_⟩
     · rcases advR adv with keep | ⟨_, _, _, bound⟩
       · rw [keep, rowMax]
         rcases nextOrRecover with e | r
@@ -190,11 +199,8 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         obtain ⟨bFast, notOver⟩ := advFast adv rf (rowRecover.trans aRecover)
         have fa := faA (pRec.trans bFast) (by rw [pRecover]; exact Nat.not_lt.mpr notOver) aFast
         obtain ⟨fa1, fa2, fa3, fa4⟩ := fa.1
-        obtain ⟨bNext, bCredit, bBudget, bLost, bFirst⟩ := oldF bFast
-        refine fast_of_selected rRes rCold rNext rowCong rowMax ⟨aNextMax bNext, ?_, ?_, ?_, ?_⟩
-        · rcases cbA with ⟨e, -⟩ | e
-          · rw [e, pCredit, bCredit]
-          · exact e
+        obtain ⟨bNext, _, bBudget, bLost, bFirst⟩ := oldF bFast
+        refine fast_of_selected rRes rCold rNext rowCong rowMax ⟨aNextMax bNext, selCredit, ?_, ?_, ?_⟩
         · rw [fa1, pBudget]; exact bBudget
         · intro l
           cases hr : selected.congestion.repair
@@ -233,6 +239,11 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         exact ⟨bFast, Or.inr ⟨adv, notOver⟩⟩
       · have np : selected.send_cold.ep_partial = .NotYet := ent.2.2.2.1
         rw [rCold, np] at seen; cases seen
+    · rw [rIw]
+      rcases outcome with same | ⟨_, _, _, _, _, _, fast, _⟩
+      · rw [same]
+        exact aIw (by rw [pUna]; exact adv) (by rw [pIss]; exact initial)
+      · exact (notFast (rowRec.trans fast)).elim
   · -- an ACK of nothing new
     have nadvS := nadvSpec adv
     have dupFacts : acked.send.next = prepared.send.next ∧ LimitedMask acked ∧
@@ -240,8 +251,8 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         (prepared.congestion.recovery ≠ .Fast → acked.congestion.recovery = .Fast →
           Entered acked) := by
       by_cases test : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared seg ack = true
-      · obtain ⟨ns, drun⟩ := (dupRun adv).1 test
-        obtain ⟨d1, d2, d3, d4⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
+      · obtain ⟨ns, drun, _⟩ := (dupRun adv).1 test
+        obtain ⟨d1, d2, d3, d4, _⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
           acked _ _ _ pMss drun
         exact ⟨d1, d2 pL, d3, d4⟩
       · have e := (dupRun adv).2 test
@@ -281,7 +292,8 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           omega
         · exact bnf (keep.2.symm.trans rf)
         · omega
-    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_⟩
+    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_,
+      fun advancing => (adv advancing).elim, fun advancing => (adv advancing).elim⟩
     · rcases nadvR adv with ⟨_, _, bound⟩ | ⟨_, keep | ⟨_, _, _, _, _, bound⟩⟩
       · rw [rowMax]; exact bound
       · rw [keep.1, rowMax]
