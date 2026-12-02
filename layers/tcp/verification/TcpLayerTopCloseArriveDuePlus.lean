@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwRto
 import TcpLayerTopRowIwFrames
 import TcpLayerTopRowRecoveryRto
 import TcpLayerTopCongFloor
@@ -17,7 +18,6 @@ import TcpLayerTopTimersTickEcnRel
 import TcpLayerTopTimersTickRtoOk
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopRowRecoveryFrame
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Due Phase-3 close and peer-`<FIN>` arrivals over `TcpTopInvPlus` (`TcpLayerTopCloseArriveDuePlus`)
 
@@ -787,7 +787,7 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
   have rtoEq : r2 = rtoRow := ok_inj (hstep.symm.trans rtoRun)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto, _⟩ :=
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   dsimp only at afterRto
   rw [hrow1, rtoEq]
@@ -823,7 +823,8 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
-        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) :
+        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate)
+    (shape : ShapeOk (entries inc.log)) :
     let es := rtoEntries inc row row1.congestion clk
     RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at containsAfter ⊢
@@ -883,7 +884,12 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
     have hlastText : TcpLayerTopRowRecovery.lastTextSendAt (entries afterInc.log) =
         TcpLayerTopRowRecovery.lastTextSendAt (entries inc.log) :=
       lastTextSendAt_of_txs_eq (by change txs afterInc.proto = txs inc.proto; rw [hlogEq, txs_cw])
-    exact rowRecovery_backoff_not_synSent (iwCount := sorry)
+    exact rowRecovery_backoff_not_synSent
+      (iwCount := fun o => TcpLayerTopRowIwRto.iwCount_of_rto o matched shape hinv.send_max_le_buf
+        houtstanding hpre.diff hcong (fun _ => hft) hstate hiss huna hsmax
+        (keptParts .sendFin (by decide)) (congrArg (·.len) (keptParts .sendBuffer (by decide)))
+        fields.iw_eq (Nat.le_of_eq (congrArg UScalar.val fields.iw_sent_eq).symm) hagreed hlog_cons
+        hquiet)
       (ltCredit := fun _ => TcpLayerTopRowIwCount.LtCredit.of_zero (fields.limited_zero (old.1.fast_gate hft).2.2.1))
       old.1 fields (by rw [hstate]; exact hco.ne_synSent)
       (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
@@ -1054,11 +1060,12 @@ theorem lastRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
-        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) :
+        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate)
+    (shape : ShapeOk (entries inc.log)) :
     let es := rtoEntries inc row row1.congestion clk
     LastRecords (runsLaw laws) row1 (init ++ [Inc.appendOwn inc (es.map Ev.entry)]) :=
   LastRecords.snoc
-    (rowRecords_close_open_rto_backoff hinv matched old hco hbr hrun retry containsAfter)
+    (rowRecords_close_open_rto_backoff hinv matched old hco hbr hrun retry containsAfter shape)
     (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
 
 /-! ## Section 2: Unified 7-branch due-tick `TcpTopInvPlus` producers -/
@@ -1412,7 +1419,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               (TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry) (slotRecordId slot row))
             rw [step.cs'_nm]
             exact lastRecords_close_open_rto_backoff hinv matched holdRec hco hstate hbranch hrun0
-              hretry containsAfter
+              hretry containsAfter (by obtain ⟨_, -, -, het0⟩ := hvalid; exact het0.1)
           have framed : TcpTopRel mem laws config key installed (l ++ evs) h ∧
               ∃ cs',
                 HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

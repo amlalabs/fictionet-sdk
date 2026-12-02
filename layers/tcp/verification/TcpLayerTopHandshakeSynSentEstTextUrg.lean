@@ -1017,6 +1017,10 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken (resend := hresK)
         (limBit := fun h h0 => h ((TcpLayerTopArriveTextGate.arrive_text_bit _ _ _ _ _ _ _ _
           (by rw [hf.state]; intro e; cases e) textRun).symm.trans h0))
+        (iwBit := (TcpLayerTopArriveTextIw.arrive_text_iw_buf _ _ _ _ _ _ _ _
+          (by rw [hf.state]; intro e; cases e) textRun (by rw [stateA]; trivial)).1)
+        (sendBuf := (TcpLayerTopArriveTextIw.arrive_text_iw_buf _ _ _ _ _ _ _ _
+          (by rw [hf.state]; intro e; cases e) textRun (by rw [stateA]; trivial)).2)
         (notTimeout := by rw [TcpLayerTopHandshakeSynSentEstRecords.synAck_recovery_none hf hsmss]; intro e; cases e)
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
@@ -1689,6 +1693,10 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken (resend := hresK)
         (limBit := fun h h0 => h ((TcpLayerTopArriveTextGate.arrive_text_bit _ _ _ _ _ _ _ _
           (by rw [hf.state]; intro e; cases e) textRun).symm.trans h0))
+        (iwBit := (TcpLayerTopArriveTextIw.arrive_text_iw_buf _ _ _ _ _ _ _ _
+          (by rw [hf.state]; intro e; cases e) textRun (by rw [closeWait]; trivial)).1)
+        (sendBuf := (TcpLayerTopArriveTextIw.arrive_text_iw_buf _ _ _ _ _ _ _ _
+          (by rw [hf.state]; intro e; cases e) textRun (by rw [closeWait]; trivial)).2)
         (notTimeout := by rw [TcpLayerTopHandshakeSynSentEstRecords.synAck_recovery_none hf hsmss]; intro e; cases e)
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs

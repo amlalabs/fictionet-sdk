@@ -356,7 +356,7 @@ theorem rto_settles (X row2 : conn.Conn B E) (now : U64) (prem : TickPremises X)
   · have p10' : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X :=
       fun h => (p10.2.2 h).2
     rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
-        retrans', -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
+        retrans', -, -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
         exact waiting_settles bR bM eR eM _ X row2 now hw rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -1250,7 +1250,7 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
   rcases hBackoff notR2 with ⟨_, _, _, _, _, _, _, _, _, waitingShape⟩ | ⟨_, sent⟩
   · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, _, _, afterEq⟩ <;>
       rw [afterEq] <;> exact ite_incarnation_state rfl rfl
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterEq, _⟩ := sent
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterEq, _⟩ := sent
     rw [afterEq]
     exact ite_incarnation_state rfl rfl
 

@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwRto
 import TcpLayerTopRowRecoveryRto
 import TcpLayerTopCongFloor
 import TcpLayerTopTimersProgressWrap
@@ -25,7 +26,6 @@ import TcpLayerTopRowPath
 import TcpLayerTopRowReads
 import TcpLayerTopRowRecovery
 import TcpLayerTopDataArriveDuePlusHelpers
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopDataArriveDuePlus: open-data RowRecords across an RTO backoff -/
 
@@ -126,7 +126,7 @@ private theorem open_rto_backoff_extra_fields
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
   have rtoEq : r2 = rtoRow := ok_inj (hstep.symm.trans rtoRun)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto, _⟩ :=
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   dsimp only at afterRto
   rw [hrow1, rtoEq]
@@ -160,7 +160,8 @@ theorem rowRecords_open_rto_backoff
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
-        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) :
+        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate)
+    (shape : ShapeOk (entries inc.log)) :
     let es := rtoEntries inc row row1.congestion clk
     RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at containsAfter ⊢
@@ -224,7 +225,12 @@ theorem rowRecords_open_rto_backoff
         change txs afterInc.proto = txs inc.proto
         rw [hproto_cw, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw]
       rw [htx]; rfl
-    exact old.1.of_rto (iwCount := sorry)
+    exact old.1.of_rto
+      (iwCount := fun o => TcpLayerTopRowIwRto.iwCount_of_rto o matched shape hinv.send_max_le_buf
+        houtstanding (span_of_room flightLe) hcong (fun _ => hft) hstate hiss huna hsmax
+        (keptParts .sendFin (by decide)) (congrArg (·.len) (keptParts .sendBuffer (by decide)))
+        fields.iw_eq (Nat.le_of_eq (congrArg UScalar.val fields.iw_sent_eq).symm) hagreed hlog_cons
+        hquiet)
       (ltCredit := fun _ => TcpLayerTopRowIwCount.LtCredit.of_zero (fields.limited_zero (old.1.fast_gate hft).2.2.1))
       fields (fun _ => hft) heo hnxt hiss huna hsmax (span_of_room flightLe) hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding hrewind (fun hss => absurd hss hnotSs1)

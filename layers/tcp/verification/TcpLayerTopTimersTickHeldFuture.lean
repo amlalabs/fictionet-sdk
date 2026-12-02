@@ -5,7 +5,6 @@ import TcpLayerTopTimersTickDeferredReceiptWaiting
 import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopTimersRowEmitInputs
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Release an ECN pacing hold while the first handoff is still deferred
 
@@ -408,7 +407,8 @@ theorem rowRecords_of_held_future
     (hdef : row.retrans.first_handoff = .Deferred)
     (hret : row.timers.retransmit ≠ seq.FAR)
     (hheld : row.ecn.timer_hold = true)
-    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val)) :
+    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
+    (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
     RowRecords lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) ∧
       ReopenKept row row1 := by
   let release : Entry Msg := .ecnHoldReleased now.val
@@ -584,7 +584,17 @@ theorem rowRecords_of_held_future
     · rfl
     · rcases hrr with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
-    rowRecords_of_append_finAckOwed (iwRow := sorry) (es := [release]) (rxtEq := by rw [hsendCold])
+    rowRecords_of_append_finAckOwed
+      (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun f => hstate ▸ f)
+        (by rw [hsend]) (by rw [hsend]) (by rw [hsend]) (by rw [hsend]) (by rw [hbuf])
+        (by
+          obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+          have e : (row1.cold_mask.val &&& conn.COLD_IW.val) = (mask.val &&& conn.COLD_IW.val) := by
+            rw [hrow1, hready]
+          rw [e, hmaskIw, hrI])
+        (by rw [hsendCold]) (by rw [hcong]) (by rw [hcong]) (by rw [hcong])
+        (TcpLayerTopRowIwCount.IwLogKept.rfl _) (fun t => by rw [hstate] at t; exact t))
+      (es := [release]) (rxtEq := by rw [hsendCold])
       (resendEq := hres1) (creditEq := by rw [hsendCold]) (budgetEq := by rw [hsendCold])
       (limitedEq := fun h h0 => h (by
         have e := hmaskLim.symm.trans (show mask.val &&& conn.COLD_LIMITED.val = 0 by
@@ -791,6 +801,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       incarnation.cold_mask := mask } := ok_inj (hr2.symm.trans hm)
   have hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val) :=
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bR bM eR eM _ mask hm; h
+  have hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val) :=
+    have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of bR bM eR eM _ mask hm; h
   have k1 : r2.state = row.state := by rw [hr2eq]; exact f1
   have k2 : r2.generation = row.generation := by rw [hr2eq]; exact f2
   have k3 : r2.ends = row.ends := by rw [hr2eq]; exact f3
@@ -1053,7 +1065,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         held.2 (fun hfar => by
           have hlt := held.1.2.2.2.1.2
           rw [hfar] at hlt
-          exact Nat.lt_irrefl _ hlt) hmaskLim).1)
+          exact Nat.lt_irrefl _ hlt) hmaskLim hmaskIw).1)
   exact ⟨rel', by simpa only [hnow] using atClock, own, timed rel' reads' rows',
     ⟨cs', reads', rows', nb', due', other, hrec_step⟩, g2, g3, g1⟩
 

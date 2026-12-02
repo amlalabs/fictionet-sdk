@@ -13,7 +13,6 @@ import TcpLayerTopDataGeneralEnv
 import TcpLayerTopRowReadsFrame
 
 import TcpLayerTopRowSackFirst
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 /-! # Phase 4 (`TcpLayerTopTimersIdleRestart`): idle-restart (`PLAN_AGAIN`) receipt & audit
 
 Discharges `TcpLayerTopTimersOfferRow.IdleRestartReceipt` (and the `RowsInvPlus` counterpart
@@ -3301,7 +3300,20 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
         obtain rfl := List.mem_singleton.mp hm
         exact ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
       refine ⟨
-        TcpLayerTopRowRecovery.RowRecovery.append_quiet (iwRow := sorry) (ltRow := sorry) hOldRec.1
+        TcpLayerTopRowRecovery.RowRecovery.append_quiet
+          (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hframe.state]; exact id)
+            (by rw [hframe.send]) (by rw [hframe.send]) (fun q => by rw [hframe.eq] at q; exact q)
+            (fun b => by rw [hframe.eq]; exact b) (by rw [hframe.send_cold]; exact Nat.le_refl _)
+            (fun a b => ⟨by
+                show restarted.incarnation.congestion.cwnd.val ≤ restarted.incarnation.congestion.mss.val
+                rw [hframe.mss]; exact Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt) a,
+              by
+                show restarted.incarnation.congestion.recovery ≠ _
+                rw [hframe.recovery]; exact b⟩)
+            (TcpLayerTopRowIwCount.IwLogKept.rfl _) (by rw [hframe.state]; exact id))
+          (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (by rw [hframe.state]; exact id)
+            (by rw [hframe.send_cold]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) (by rw [hframe.state]; exact id))
+          hOldRec.1
           (by rw [hframe.state]; exact id) (by rw [hframe.send]) (by rw [hframe.send])
           (by rw [hframe.send]) (by rw [hframe.send]) hframe.recover (by rw [hframe.send_cold])
           (by rw [hframe.retrans]) (by rw [hframe.retrans]) (by rw [hframe.retrans])

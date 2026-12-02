@@ -26,7 +26,6 @@ import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopTimersFinished
 import TcpLayerTopPhases
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopRowsInvPlusPrepare: RowRecords after seating the SYN's ISS -/
 
@@ -208,8 +207,14 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hSeatNowEq]))
-      { iw_count := sorry
-        lt_credit := sorry
+      { iw_count := fun _ _ e d r _ => by
+          have ntw0 : row.state ≠ .TimeWait := by rcases hState with h | h <;> rw [h] <;> nofun
+          have u := (hrec0.iw_count four0 ntw0 e d r
+            (Or.inr (by unfold textStart; rw [hMaxIss, hUnaIss]; omega))).2.1
+          rw [hUnaIss] at u; omega
+        lt_credit := TcpLayerTopRowIwCount.LtCredit.of_same hrec0.lt_credit (fun _ => four0)
+          (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (TcpLayerTopRowIwCount.LtLogKept.rfl inc)
+          (by rw [hSeatNowEq]; exact id)
         newreno_sync := fun _ hlt => by
           rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
         limited_sync := fun _ he hl hd => by

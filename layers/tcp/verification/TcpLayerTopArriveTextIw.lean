@@ -41,24 +41,27 @@ theorem refresh_gate_iw (x d : conn.Conn B E)
   change m.val &&& conn.COLD_IW.val = x.incarnation.cold_mask.val &&& conn.COLD_IW.val
   rw [← eight, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
-/-- The `COLD_IW` bit kept and no step into SYN-RECEIVED. -/
-def IwKeep (x d : conn.Conn B E) : Prop :=
-  iwBit d = iwBit x ∧ (d.incarnation.state = .SynReceived → x.incarnation.state = .SynReceived)
+/-- The `COLD_IW` bit and the send buffer kept, and no step into SYN-RECEIVED. -/
+structure IwKeep (x d : conn.Conn B E) : Prop where
+  bit : iwBit d = iwBit x
+  syn : d.incarnation.state = .SynReceived → x.incarnation.state = .SynReceived
+  buf : d.send_buffer = x.send_buffer
 
-theorem IwKeep.refl (x : conn.Conn B E) : IwKeep x x := ⟨rfl, id⟩
+theorem IwKeep.refl (x : conn.Conn B E) : IwKeep x x := ⟨rfl, id, rfl⟩
 
 theorem IwKeep.trans {x y z : conn.Conn B E} (h1 : IwKeep x y) (h2 : IwKeep y z) :
-    IwKeep x z := ⟨h2.1.trans h1.1, fun s => h1.2 (h2.2 s)⟩
+    IwKeep x z := ⟨h2.1.trans h1.1, fun s => h1.2 (h2.2 s), h2.3.trans h1.3⟩
 
-/-- A step from a row with the bit and the state of `x`. -/
+/-- A step from a row with the bit, the send buffer and the state of `x`. -/
 theorem IwKeep.mid {x y z : conn.Conn B E} (h2 : IwKeep y z) (hb : iwBit y = iwBit x)
-    (hs : y.incarnation.state = .SynReceived → x.incarnation.state = .SynReceived) :
-    IwKeep x z := ⟨h2.1.trans hb, fun s => hs (h2.2 s)⟩
+    (hs : y.incarnation.state = .SynReceived → x.incarnation.state = .SynReceived)
+    (hbuf : y.send_buffer = x.send_buffer := by rfl) :
+    IwKeep x z := ⟨h2.1.trans hb, fun s => hs (h2.2 s), h2.3.trans hbuf⟩
 
 theorem IwKeep.of_refresh {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : IwKeep x d := by
   obtain ⟨m, rfl, bit⟩ := refresh_gate_iw iR iM eR eM x d h
-  exact ⟨bit, id⟩
+  exact ⟨bit, id, rfl⟩
 
 theorem arm_idle_iw (c c' : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM c = ok c') :
     IwKeep c c' := by
@@ -71,8 +74,7 @@ theorem arm_idle_iw (c c' : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM 
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
-  refine ⟨?_, fun s => by rw [← st]; exact s⟩
-  rw [← ok_inj h]
+  refine ⟨?_, fun s => by rw [← st]; exact s, ?_⟩ <;> rw [← ok_inj h]
 
 theorem note_urgent_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') : IwKeep c c' := by
@@ -86,8 +88,8 @@ theorem note_urgent_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (base : U64)
   · split at h
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       exact IwKeep.mid (IwKeep.of_refresh iR iM eR eM h) rfl id
-    · rw [← ok_inj h]; exact ⟨rfl, id⟩
-  · rw [← ok_inj h]; exact ⟨rfl, id⟩
+    · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
 
 theorem write_uncovered_iw (c c' : conn.Conn B E) (pos : U64) (data : Slice U8)
     (h : arrive.Conn.write_uncovered iR iM eR eM c pos data = ok c') : IwKeep c c' := by
@@ -101,8 +103,8 @@ theorem write_uncovered_iw (c c' : conn.Conn B E) (pos : U64) (data : Slice U8)
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨rfl, id⟩
-  · rw [← ok_inj h]; exact ⟨rfl, id⟩
+    rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
 
 theorem record_sack_recent_iw (c c' : conn.Conn B E) (s e : U64)
     (h : arrive.Conn.record_sack_recent iR iM eR eM c s e = ok c') : IwKeep c c' := by
@@ -110,7 +112,7 @@ theorem record_sack_recent_iw (c c' : conn.Conn B E) (s e : U64)
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  rw [← ok_inj h]; exact ⟨rfl, id⟩
+  rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
 
 theorem evict_highest_run_iw (c c' : conn.Conn B E)
     (h : arrive.Conn.evict_highest_run iR iM eR eM c = ok c') : IwKeep c c' := by
@@ -118,7 +120,7 @@ theorem evict_highest_run_iw (c c' : conn.Conn B E)
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h <;> rw [← ok_inj h] <;> exact ⟨rfl, id⟩
+  split at h <;> rw [← ok_inj h] <;> exact ⟨rfl, id, rfl⟩
 
 theorem hold_early_iw (c c' : conn.Conn B E) (at_ text : Usize) (bytes : Slice U8) (pos : U64)
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') : IwKeep c c' := by
@@ -130,7 +132,7 @@ theorem hold_early_iw (c c' : conn.Conn B E) (at_ text : Usize) (bytes : Slice U
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   split at h
-  · rw [← ok_inj h]; exact ⟨rfl, id⟩
+  · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
   · simp only [lift, bind_ok] at h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -139,7 +141,7 @@ theorem hold_early_iw (c c' : conn.Conn B E) (at_ text : Usize) (bytes : Slice U
       obtain ⟨⟨o, _⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       cases o with
-      | none => rw [← ok_inj h]; exact ⟨rfl, id⟩
+      | none => rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
       | some idx =>
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -168,7 +170,7 @@ theorem hold_early_iw (c c' : conn.Conn B E) (at_ text : Usize) (bytes : Slice U
         rw [← ok_inj snapshotRun] at h
         have h12 : IwKeep c c2 := IwKeep.trans (IwKeep.mid h1 rfl id) (IwKeep.mid h2 rfl id)
         cases added with
-        | none => rw [← ok_inj h]; exact IwKeep.trans h12 ⟨rfl, id⟩
+        | none => rw [← ok_inj h]; exact IwKeep.trans h12 ⟨rfl, id, rfl⟩
         | some idx =>
           obtain ⟨_, -, h⟩ := bind_ok_inv h
           obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -192,7 +194,7 @@ theorem enter_time_wait_iw (x y : conn.Conn B E) (t : U64)
   simp only [lift, bind_ok] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]; exact ⟨rfl, fun e => by cases e⟩
+  rw [← ok_inj h]; exact ⟨rfl, (fun e => by cases e), rfl⟩
 
 theorem arrive_fin_iw (c c' : conn.Conn B E)
     (h : arrive.Conn.arrive_fin iR iM eR eM c = ok c') : IwKeep c c' := by
@@ -208,8 +210,8 @@ theorem arrive_fin_iw (c c' : conn.Conn B E)
     · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
       have h1 := enter_time_wait_iw iR iM eR eM _ c1 _ hc1
       rw [← ok_inj h]
-      exact IwKeep.mid (IwKeep.trans h1 ⟨rfl, fun e => e⟩) rfl id
-    · rw [← ok_inj h]; exact ⟨rfl, id⟩
+      exact IwKeep.mid (IwKeep.trans h1 ⟨rfl, fun e => e, rfl⟩) rfl id
+    · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
@@ -218,14 +220,14 @@ theorem arrive_fin_iw (c c' : conn.Conn B E)
     subst hm
     cases hst : c.incarnation.state <;> simp only [hst] at h
     all_goals first
-      | (rw [← ok_inj h]; exact IwKeep.trans h1 ⟨rfl, fun e => by cases e⟩)
+      | (rw [← ok_inj h]; exact IwKeep.trans h1 ⟨rfl, (fun e => by cases e), rfl⟩)
       | (have h2 := enter_time_wait_iw iR iM eR eM _ c' _ h
          exact IwKeep.trans h1 (IwKeep.mid h2 rfl (fun e => by cases e)))
       | (obtain ⟨_, -, h⟩ := bind_ok_inv h
          split at h
          · have h2 := arm_idle_iw iR iM eR eM _ c' h
            exact IwKeep.trans h1 (IwKeep.mid h2 rfl (fun e => by cases e))
-         · rw [← ok_inj h]; exact IwKeep.trans h1 ⟨rfl, fun e => by cases e⟩)
+         · rw [← ok_inj h]; exact IwKeep.trans h1 ⟨rfl, (fun e => by cases e), rfl⟩)
       | (obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
          simp only [uncurry_apply_pair] at h
          split at h
@@ -235,7 +237,7 @@ theorem arrive_fin_iw (c c' : conn.Conn B E)
            split at h
            · have h2 := arm_idle_iw iR iM eR eM _ c' h
              exact IwKeep.trans h1 (IwKeep.mid h2 rfl (fun e => by cases e))
-           · rw [← ok_inj h]; exact IwKeep.trans h1 ⟨rfl, fun e => by cases e⟩)
+           · rw [← ok_inj h]; exact IwKeep.trans h1 ⟨rfl, (fun e => by cases e), rfl⟩)
 
 theorem join_early_held_iw (c c' : conn.Conn B E)
     (h : arrive.Conn.join_early_held iR iM eR eM c = ok c') : IwKeep c c' := by
@@ -249,7 +251,7 @@ theorem join_early_held_iw (c c' : conn.Conn B E)
       simp only [lift, bind_ok] at hc1
       obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
       exact IwKeep.mid (IwKeep.of_refresh iR iM eR eM hc1) rfl id
-    · rw [← ok_inj hc1]; exact ⟨rfl, id⟩
+    · rw [← ok_inj hc1]; exact ⟨rfl, id, rfl⟩
   split at h
   · exact e1.trans (arrive_fin_iw iR iM eR eM c1 c' h)
   · rw [← ok_inj h]; exact e1
@@ -259,17 +261,17 @@ theorem text_taken_iw (c c' : conn.Conn B E)
   unfold arrive.Conn.text_taken at h
   simp only [lift, bind_ok] at h
   split at h
-  · rw [← ok_inj h]; exact ⟨rfl, id⟩
+  · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
   · unfold arrive.Conn.text_taken_delayed at h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     split at h
-    · rw [← ok_inj h]; exact ⟨rfl, id⟩
+    · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
     · split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         unfold conn.Conn.set_ack at h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]; exact ⟨rfl, id⟩
-      · rw [← ok_inj h]; exact ⟨rfl, id⟩
+        rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
+      · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
 
 theorem take_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64)
     (w : Bool) (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
@@ -282,7 +284,7 @@ theorem take_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨rfl, id⟩
+    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨rfl, id, rfl⟩
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -298,7 +300,7 @@ theorem take_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8
           obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
           simp only [uncurry_apply_pair, lift, bind_ok] at hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨rfl, id⟩
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨rfl, id, rfl⟩
         · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
@@ -311,10 +313,10 @@ theorem take_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8
           obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
           have h3 : IwKeep c2 c3 := by
             split at hc3
-            · rw [← ok_inj hc3]; exact ⟨rfl, id⟩
+            · rw [← ok_inj hc3]; exact ⟨rfl, id, rfl⟩
             · exact IwKeep.mid (join_early_held_iw iR iM eR eM _ c3 hc3) rfl id
           rw [← (Prod.mk.inj (ok_inj hc1)).1]
-          exact IwKeep.trans h2 (IwKeep.mid (IwKeep.trans h3 ⟨rfl, id⟩) rfl id)
+          exact IwKeep.trans h2 (IwKeep.mid (IwKeep.trans h3 ⟨rfl, id, rfl⟩) rfl id)
       obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
       have h2 := text_taken_iw iR iM eR eM _ c2 hc2
       rw [← (Prod.mk.inj (ok_inj h)).2]
@@ -337,11 +339,11 @@ theorem close_row_iw (x d : conn.Conn B E)
   rw [← ok_inj h]
 
 /-- `arrive_text` keeps the `COLD_IW` bit of a row that is not SYN-RECEIVED and keeps its
-four-tuple. -/
-theorem arrive_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+four-tuple, and its send buffer. -/
+theorem arrive_text_iw_buf (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (hns : c.incarnation.state ≠ .SynReceived)
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
-    HasFourTuple c'.incarnation.state → iwBit c' = iwBit c := by
+    HasFourTuple c'.incarnation.state → iwBit c' = iwBit c ∧ c'.send_buffer = c.send_buffer := by
   unfold arrive.Conn.arrive_text at h
   obtain ⟨⟨st0, tt⟩, hst0, h⟩ := bind_ok_inv h
   have hs0 : st0 = c.incarnation.state := by
@@ -358,7 +360,7 @@ theorem arrive_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice 
   have h1 : IwKeep c c1 := by
     split at hc1
     · exact IwKeep.mid (note_urgent_iw iR iM eR eM _ c1 _ _ hc1) rfl id
-    · rw [← ok_inj hc1]; exact ⟨rfl, id⟩
+    · rw [← ok_inj hc1]; exact ⟨rfl, id, rfl⟩
   obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   have h2 : IwKeep c1 c2 := by
@@ -369,27 +371,27 @@ theorem arrive_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice 
         simp only [uncurry_apply_pair] at hc2
         have h3 := take_text_iw iR iM eR eM c1 c3 _ _ _ _ hc3
         rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact h3
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id⟩
+      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id, rfl⟩
     · split at hc2
       · obtain ⟨⟨_, _⟩, -, hc2⟩ := bind_ok_inv hc2
         simp only [uncurry_apply_pair] at hc2
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id⟩
-      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id⟩
+        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id, rfl⟩
+      · rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨rfl, id, rfl⟩
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
   have h3 : IwKeep c2 c3 := by
     split at hc3
     · split at hc3
       · exact arrive_fin_iw iR iM eR eM c2 c3 hc3
-      · rw [← ok_inj hc3]; exact ⟨rfl, id⟩
+      · rw [← ok_inj hc3]; exact ⟨rfl, id, rfl⟩
     · split at hc3
       · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
         rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc3 with e | ⟨tbl, n, e, -⟩ |
           ⟨n, mask, run, -, -⟩
-        · rw [e]; exact ⟨rfl, id⟩
-        · rw [e]; exact ⟨rfl, id⟩
+        · rw [e]; exact ⟨rfl, id, rfl⟩
+        · rw [e]; exact ⟨rfl, id, rfl⟩
         · exact IwKeep.mid (IwKeep.of_refresh iR iM eR eM run) rfl id
-      · rw [← ok_inj hc3]; exact ⟨rfl, id⟩
+      · rw [← ok_inj hc3]; exact ⟨rfl, id, rfl⟩
   have h13 : IwKeep c c3 := h1.trans (h2.trans h3)
   have ns3 : c3.incarnation.state ≠ .SynReceived := fun e => hns (h13.2 e)
   split at h
@@ -428,7 +430,13 @@ theorem arrive_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice 
     obtain ⟨m, rfl, bit⟩ := refresh_gate_iw iR iM eR eM self1 self2 hs2
     rw [← ok_inj h]
     exact fun f => absurd f k1
-  · rw [← ok_inj h]; exact fun _ => h13.1
+  · rw [← ok_inj h]; exact fun _ => ⟨h13.1, h13.3⟩
+
+theorem arrive_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+    (hns : c.incarnation.state ≠ .SynReceived)
+    (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
+    HasFourTuple c'.incarnation.state → iwBit c' = iwBit c := fun f =>
+  (arrive_text_iw_buf iR iM eR eM c c' seg bytes hns h f).1
 
 theorem heard_iw (c c' : conn.Conn B E) (now : U64)
     (h : alive.Conn.heard iR iM eR eM c now = ok c') : IwKeep c c' := by
@@ -436,24 +444,24 @@ theorem heard_iw (c c' : conn.Conn B E) (now : U64)
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   split at h
   · exact IwKeep.mid (arm_idle_iw iR iM eR eM _ c' h) rfl id
-  · rw [← ok_inj h]; exact ⟨rfl, id⟩
+  · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
 
 theorem note_timestamp_iw (c c' : conn.Conn B E) (seg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM c seg = ok c') : IwKeep c c' := by
   unfold arrive.Conn.note_timestamp at h
   cases hst : seg.stamps with
-  | none => rw [hst] at h; rw [← ok_inj h]; exact ⟨rfl, id⟩
+  | none => rw [hst] at h; rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
   | some p =>
     rw [hst] at h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       split at h
-      · rw [← ok_inj h]; exact ⟨rfl, id⟩
+      · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h <;> (rw [← ok_inj h]; exact ⟨rfl, id⟩)
-    · rw [← ok_inj h]; exact ⟨rfl, id⟩
+        split at h <;> (rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩)
+    · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
 
 /-- The receive side before the text (`heard`, the timestamp, the ECN echo): the bit kept. -/
 theorem pre_text_iw {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAcc : Bool}
@@ -472,9 +480,9 @@ theorem pre_text_iw {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAcc : 
   have h4 : IwKeep c3 c4 := by
     by_cases hi : isAcc = true
     · cases hs : c3.agreed.stamps
-      · rw [hc4b (fun _ => hs)]; exact ⟨rfl, id⟩
+      · rw [hc4b (fun _ => hs)]; exact ⟨rfl, id, rfl⟩
       · exact note_timestamp_iw iR iM eR eM c3 c4 sg (hc4a hi hs)
-    · rw [hc4b (fun e => absurd e hi)]; exact ⟨rfl, id⟩
+    · rw [hc4b (fun e => absurd e hi)]; exact ⟨rfl, id, rfl⟩
   have h5 : IwKeep c4 c5 := by
     by_cases hi : isAcc = true ∧ ce = true ∧ c4.agreed.ecn = .On
     · exact IwKeep.mid (IwKeep.of_refresh iR iM eR eM (hc5a hi.1 hi.2.1 hi.2.2)) rfl id
@@ -482,7 +490,7 @@ theorem pre_text_iw {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAcc : 
         cases he : c4.agreed.ecn
         · rfl
         · exact absurd ⟨a, b, he⟩ hi)]
-      exact ⟨rfl, id⟩
+      exact ⟨rfl, id, rfl⟩
   exact h3.trans (h4.trans h5)
 
 /-- The whole tail after the ACK stage: the `COLD_IW` bit kept on a row with a four-tuple. -/

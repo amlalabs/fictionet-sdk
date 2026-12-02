@@ -536,6 +536,33 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     exact TcpLayerTopRowReads.cwndFloor_of_kept old.cwnd_floor (fun _ => four0) (by rw [congestion])
       (by rw [congestion]) (by rw [congestion]) (by rw [congestion]) una iss (by rw [retrans])
 
+/-- A Limited Transmit send the log allows is still allowed after a CLOSE call: the call is no
+arrival, no send and no timeout, and our and the peer's SYNs are kept. -/
+private theorem ltLogKept_snoc_close {inc inc' : Inc Msg} {t : Nat}
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [.user t .close]) :
+    TcpLayerTopRowIwCount.LtLogKept inc inc' := by
+  intro e
+  change established inc'.agreed (proj (entries inc'.log)) = true at e
+  rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at e
+  refine ⟨e, fun hl => ?_⟩
+  rw [agreed, log]
+  have hr : inRecovery inc.agreed (entries inc.log ++ [.user t .close]) =
+      inRecovery inc.agreed (entries inc.log) := by
+    unfold inRecovery
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have hd : dupAcks inc.agreed (entries inc.log ++ [.user t .close]) = dupAcks inc.agreed (entries inc.log) := by
+    unfold dupAcks
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have hn : newSackInfo inc.agreed (entries inc.log ++ [.user t .close]) =
+      newSackInfo inc.agreed (entries inc.log) :=
+    TcpLayerTopRowRecovery.newSackInfo_snoc_not_received _ _ _ (fun _ _ h => by cases h)
+  have hs : sackAgreed (proj (entries inc.log ++ [.user t .close])) = sackAgreed (proj (entries inc.log)) := by
+    rw [proj_snoc_close_user]; unfold sackAgreed
+    rw [ourSyns_snoc_closeRequested, peerSyn_snoc_closeRequested]
+  unfold limitedTransmitAllowed at hl ⊢
+  simp only at hl ⊢
+  rw [hr, hd, hs, hn]; exact hl
+
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
 gains the call. -/
@@ -600,7 +627,10 @@ theorem rowRecords_snoc_close
         (fun he => by
           change established inc'.agreed (proj (entries inc'.log)) = true at he
           rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at he
-          exact he) limitedBit) sendNext (by rw [sendCold]) resend sorry sorry
+          exact he) limitedBit) sendNext (by rw [sendCold]) resend sorry
+      (fun lt => TcpLayerTopRowIwCount.LtCredit.of_same lt (fun _ => four0) (by rw [sendCold])
+        (ltLogKept_snoc_close agreed log)
+        (fun _ => by rcases sync with st | st | st <;> rw [st] <;> nofun))
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
