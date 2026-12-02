@@ -1,6 +1,7 @@
 import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopDataArriveOtherGoKeptFin
 import TcpLayerTopDataArriveOtherGoKeptEntry
+import TcpLayerTopDataArriveOtherGoKeptFinWaitSync
 import TcpLayerTopCloseArrivePeerFinResidualNonAdv
 import TcpLayerTopDataGeneralGoHostKeptJoin
 
@@ -909,7 +910,12 @@ theorem otherGoKeptJoinQuiet_kept : OtherGoKeptStepOf @KeptJoinQuietSlice (fun _
   simp only [hu0] at hok hestR
   subst hbts
   exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _, none,
-    other_go_procOut_of_procRowOk [] none none false
+    other_go_procOut_of_procRowOk (hloss := fun t y h => by
+        have tailUna := (TcpLayerTopDataArriveOtherGoKeptFinWaitSync.ack_go_fin_una
+          (laws := laws) env (by rw [hest]; exact Or.inl rfl) hgo hlift).2.1
+        have sameUna : c'.send.una = c.send.una := by rw [htk.send, tailUna, ite_eq_right hnadv]
+        exact TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction_loss_una
+          c c2 c' ack sg c.now.val t y sameUna h) [] none none false
       (TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val)
       hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg rfl hrep hdisc hce hce_back
       hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hingress hact hgo hrun hlift htv
@@ -1573,7 +1579,9 @@ theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf @KeptJoinUrgSlice (fun _ _ =
     obtain ⟨hurg_ok, hurg_new⟩ := hlog [] (sampOf c sg.stamps ack tv)
     exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _,
       TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg,
-      other_go_procOut_of_procRowOk [] (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
+      other_go_procOut_of_procRowOk (hloss :=
+        TcpLayerTopCloseArrivePeerFinResidual.pinReaction_loss_una c c2 c' ack sg c.now.val)
+        [] (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
         (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (pinReaction c c2 c' ack sg c.now.val)
         hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hce hce_back
         hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hingress hact hgo hrun hlift htv
@@ -1615,7 +1623,12 @@ theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf @KeptJoinUrgSlice (fun _ _ =
     subst hbts
     exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _,
       TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg,
-      other_go_procOut_of_procRowOk [] (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none
+      other_go_procOut_of_procRowOk (hloss := fun t y h => by
+        have tailUna := (TcpLayerTopDataArriveOtherGoKeptFinWaitSync.ack_go_fin_una
+          (laws := laws) env (by rw [hest]; exact Or.inl rfl) hgo hlift).2.1
+        have sameUna : c'.send.una = c.send.una := by rw [htk.send, tailUna, ite_eq_right hnadv]
+        exact TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction_loss_una
+          c c2 c' ack sg c.now.val t y sameUna h) [] (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none
         false (TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val)
         hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg rfl hrep hdisc hce hce_back
         hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hingress hact hgo hrun hlift htv

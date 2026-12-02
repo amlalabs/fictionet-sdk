@@ -572,7 +572,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           change marked.incarnation.resend = .First at hf
           change row.incarnation.resend = .First
           rw [← m_res]; exact hf)
-        (by rw [m_cong]) (by rw [m_send]) (by rw [m_send])
+        (by rw [m_cong]) (by rw [m_send])
         (fun hm => by rw [m_send] at hm; exact hm) (fun _ => by rw [m_send]) m_rxt m_sack
         (by rw [m_cong]) rfl htr_entry hcalm hsndU
     have hSack_after : RowSackCong (runsLaw laws) marked inc2 :=

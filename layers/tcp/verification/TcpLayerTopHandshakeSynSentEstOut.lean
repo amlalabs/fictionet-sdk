@@ -144,6 +144,14 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
     subst h3
     refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
     simp [TcpLayerTopHandshakeEstRxTrace.estTail, hr]
+  loss_una := by
+    intro es hes t y hy
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+      TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
+    have h2 := List.append_cancel_left hes
+    injection h2 with _ h3
+    subst h3
+    cases rtt <;> cases (none : Option Nat) <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at hy
 
 end TcpLayerTopHandshakeSynSentEstOut
 

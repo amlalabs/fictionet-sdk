@@ -100,47 +100,65 @@ private theorem no_closed_abort_of_not_ended {M : Type} {tr : List (Entry M)}
     unfold ended; exact List.any_eq_true.mpr ⟨(pre, Event.closed t .abort), hp, rfl⟩
   rw [hnot] at hend; cases hend
 
+theorem entryTimesOk_snoc_sent {M : Type} {tr : List (Entry M)} {x : Tx} {m : SendMore}
+    (ordered : EntryTimesOk tr) (before : ∀ e ∈ tr, e.time ≤ x.t) :
+    EntryTimesOk (tr ++ [.sent x m]) := by
+  intro i j hij u v hu hv
+  have hjlt : j < tr.length + 1 := by simpa using (List.getElem?_eq_some_iff.mp hv).1
+  by_cases hjeq : j = tr.length
+  · subst j
+    have hv' : v = Entry.sent x m := Option.some.inj (by simpa using hv.symm)
+    subst v
+    rw [List.getElem?_append_left (by omega)] at hu
+    exact before u (List.mem_of_getElem? hu)
+  · rw [List.getElem?_append_left (by omega)] at hu hv
+    exact ordered i j hij u v hu hv
+
 /-! ## 2. Per-segment obligations for `Entry.sent x m` -/
+
+/-- Timing of a retransmission at the next send. -/
+def RetxTimingAtSend {M : Type} (rto : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (x : Tx) : Prop :=
+  let q := proj tr
+  fastRetransmit a tr x = false →
+  ∀ y, retransmits a q x.seg y = true →
+    ((lossEpisode a tr).1.isSome = true ∧
+      ((episodeRetransmitted a tr y = false ∧
+        (sackIsLost a tr y = true ∨
+         (x.seg.firstDataSeq = (sndState a q).una ∧
+           (3 ≤ dupAcks a tr ∨
+            ∃ k t z, k < tr.length ∧ tr[k]? = some (.lossDetected t z) ∧
+              (lossEpisode a (tr.take k)).1.isNone = true ∧
+              (∀ j, k < j → j ≤ tr.length → (lossEpisode a (tr.take j)).1.isSome = true) ∧
+              sackIsLost a (tr.take k) (sndState a q).una = true ∧
+              (sndState a (proj (tr.take k))).una = (sndState a q).una)))) ∨
+       (x.seg.firstDataSeq = (sndState a q).una ∧
+         ∃ j r m', j < tr.length ∧ tr[j]? = some (.received r m') ∧
+           (lossEpisode a (tr.take j)).1.isSome = true ∧
+           acksNew a (proj (tr.take j)) r = true ∧
+           (sndState a (proj (tr.take (j + 1)))).una = (sndState a q).una ∧
+           ∀ i s n, j < i → i < tr.length → tr[i]? = some (.sent s n) →
+             retransmits a (proj (tr.take i)) s.seg y = false))) ∨
+    (∃ t0 r0, lastSend rto a tr y = some (t0, r0) ∧ (t0 : Rat) + r0 ≤ x.t ∧
+      (isProbe a q x.seg = false →
+        ∃ k e, k < tr.length ∧ tr[k]? = some e ∧ t0 ≤ e.time ∧
+          (match e with | .timerExpired _ => True | _ => False) ∧
+          ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
+            occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)) ∨
+    (∃ j t n, tr[j]? = some (.wire (.pathMtuReduced t n)) ∧
+      inResponse tr j tr.length = true ∧
+      ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
+    (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
+    (∃ k t, k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
+      earliestOutstanding a (proj (tr.take k)) ≠ none ∧
+      outstanding (sndState a (proj (tr.take k))) y = true ∧
+      ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
+        occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)
 
 /-- Exact `.sent`-specific obligations at the new last entry `(tr, Entry.sent x m)`. -/
 structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (x : Tx) (m : SendMore) (reopened : Bool) : Prop where
-  retxTim_new :
-    let q := proj tr
-    fastRetransmit a tr x = false →
-    ∀ y, retransmits a q x.seg y = true →
-      ((lossEpisode a tr).1.isSome = true ∧
-        ((episodeRetransmitted a tr y = false ∧
-          (sackIsLost a tr y = true ∨
-           (x.seg.firstDataSeq = (sndState a q).una ∧
-             (3 ≤ dupAcks a tr ∨
-              ∃ k t z, k < tr.length ∧ tr[k]? = some (.lossDetected t z) ∧
-                (lossEpisode a (tr.take k)).1.isNone = true ∧
-                (∀ j, k < j → j ≤ tr.length → (lossEpisode a (tr.take j)).1.isSome = true) ∧
-                sackIsLost a (tr.take k) (sndState a q).una = true ∧
-                (sndState a (proj (tr.take k))).una = (sndState a q).una)))) ∨
-         (x.seg.firstDataSeq = (sndState a q).una ∧
-           ∃ j r m', j < tr.length ∧ tr[j]? = some (.received r m') ∧
-             (lossEpisode a (tr.take j)).1.isSome = true ∧
-             acksNew a (proj (tr.take j)) r = true ∧
-             (sndState a (proj (tr.take (j + 1)))).una = (sndState a q).una ∧
-             ∀ i s n, j < i → i < tr.length → tr[i]? = some (.sent s n) →
-               retransmits a (proj (tr.take i)) s.seg y = false))) ∨
-      (∃ t0 r0, lastSend cfg.rto a tr y = some (t0, r0) ∧ (t0 : Rat) + r0 ≤ x.t ∧
-        (isProbe a q x.seg = false →
-          ∃ k e, k < tr.length ∧ tr[k]? = some e ∧ t0 ≤ e.time ∧
-            (match e with | .timerExpired _ => True | _ => False) ∧
-            ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
-              occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)) ∨
-      (∃ j t n, tr[j]? = some (.wire (.pathMtuReduced t n)) ∧
-        inResponse tr j tr.length = true ∧
-        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
-      (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
-      (∃ k t, k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
-        earliestOutstanding a (proj (tr.take k)) ≠ none ∧
-        outstanding (sndState a (proj (tr.take k))) y = true ∧
-        ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
-          occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)
+  retxTim_new : RetxTimingAtSend cfg.rto a tr x
   timResend_new :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
@@ -387,18 +405,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
       rcases hy with h | rfl
       · exact hShape y h
       · trivial
-    -- EntryTimesOk
-    · intro i j hij u v hu hv
-      have hjlt : j < tr.length + 1 := by
-        have := (List.getElem?_eq_some_iff.mp hv).1; simpa [tr'] using this
-      by_cases hjeq : j = tr.length
-      · subst hjeq
-        have hv' : v = e := Option.some.inj (by simpa [tr'] using hv.symm)
-        subst hv'
-        rw [List.getElem?_append_left (by omega)] at hu
-        exact ht u (List.mem_of_getElem? hu)
-      · rw [List.getElem?_append_left (by omega)] at hu hv
-        exact hTimes i j hij u v hu hv
+    · exact entryTimesOk_snoc_sent hTimes ht
     -- RttClearOk
     · exact forall_prefixes_snoc hRttClear trivial
     -- RetransmitTimingOk

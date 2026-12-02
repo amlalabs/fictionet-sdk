@@ -665,7 +665,8 @@ theorem timer_row_unsent_plus_of_minimal
         ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCNB_e
-    have h := changedNotBefore_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
+    have h := changedNotBefore_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
+      (s'' := s'') (refusal := tcpIpRefusalOf f)
       (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCNB_e'
     simpa only [hrec_id_after] using h
@@ -678,7 +679,8 @@ theorem timer_row_unsent_plus_of_minimal
         ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCDue_e
-    have h := changedDue_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
+    have h := changedDue_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
+      (s'' := s'') (refusal := tcpIpRefusalOf f)
       (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCR_e' hCDue_e'
     simpa only [hrec_id_after] using h

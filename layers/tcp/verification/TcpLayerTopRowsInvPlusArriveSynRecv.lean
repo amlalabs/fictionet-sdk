@@ -422,7 +422,7 @@ theorem rowRecords_synRecv_nonProc
    old.2.2.2.of_same_hist id rfl (fun _ => by
      rw [hag, hlog, sackedBlocksSinceRto_snoc]
      simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl
-     (fun four hf hiss hmax => (old.2.2.2.first_owed four hf hiss hmax).elim
+     (fun four hf hmax => (old.2.2.2.first_owed four hf hmax).elim
        (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)⟩
 
 private theorem newRenoRecoveryEnd_snoc_sent (a : Agreed) (tr : List (Entry Msg))
@@ -757,7 +757,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
     hrec1.2.2.2.of_same_hist id rfl (fun _ => by
       rw [hag2, hent2, sackedBlocksSinceRto_snoc]; rfl) rfl (Nat.le_refl _) rfl
-      (fun four hf hiss hmax => (hrec1.2.2.2.first_owed four hf hiss hmax).elim
+      (fun four hf hmax => (hrec1.2.2.2.first_owed four hf hmax).elim
         (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)⟩
 
 end NonProcAndRstRecords

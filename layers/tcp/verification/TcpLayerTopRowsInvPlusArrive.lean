@@ -3383,14 +3383,14 @@ theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
     (hproto' : inc'.proto = [.received rx]) :
     RowSackCong (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
-  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss0, huna0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, _⟩ :=
+  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, _, huna0, _, hmax0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, _⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  exact RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_una_iss (Nat.le_of_eq (by change row'.send.una.val = row'.send.iss.val; rw [huna0, hiss0]))) (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
+  exact RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hmax0, huna0]))) (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
     (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
       change sackAgreed inc'.proto = false
       rw [hproto']
@@ -4228,7 +4228,7 @@ theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
          (fun e he x' m' heq => by
            rw [List.mem_singleton] at he; subst he; cases heq; rw [hact]; exact nofun))
      rfl le_rfl rfl
-     (TcpLayerTopRowSack.FirstOwed.frame_drop h.2.2.2.first_owed id id rfl rfl rfl id
+     (TcpLayerTopRowSack.FirstOwed.frame_drop h.2.2.2.first_owed id id rfl rfl id
        (fun _ => le_rfl) rfl rfl rfl hag hlog (by rw [hact]; exact nofun))⟩
 
 /-- `LastRecords` preserved across a `SYN-SENT` `dropSilent` arrival. -/

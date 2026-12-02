@@ -340,7 +340,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.sacked])
       (TcpLayerTopRowSack.FirstOwed.frame sack0.first_owed (fun hf => hpres.state ▸ hf)
         (fun hf => hpres.resend.symm.trans hf) (by rw [hpres.congestion])
-        (by rw [hpres.send]) (by rw [hpres.send]) (fun h => by rw [hpres.send] at h; exact h)
+        (by rw [hpres.send]) (fun h => by rw [hpres.send] at h; exact h)
         (fun _ => by rw [hpres.send]) (by rw [hsc]) hpres.sacked (by rw [hpres.congestion])
         hagreed hlog
         (fun e he => TcpLayerTopRowSackFirst.Calm.of_quiet (by

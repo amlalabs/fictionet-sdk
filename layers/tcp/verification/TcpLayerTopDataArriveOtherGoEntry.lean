@@ -192,6 +192,8 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
     exact h0
   subst hbts
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_gen (s' := s')
+    (hloss := fun _ _ h =>
+      TcpLayerTopDataGeneralGoAdvCongCc.entryReaction_loss_una c' _ _ h)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
     hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack (hfin.untaken) hk hrfin
     geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun0 hlift hadv htv hs_le hc_le

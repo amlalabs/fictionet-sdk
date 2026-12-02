@@ -196,6 +196,16 @@ theorem keptReaction_quiet {c c2 c' : conn.Conn B E} {ack : U64} {sg : arrive.Se
       (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) := by
   unfold keptReaction; exact ite_eq_right h
 
+theorem keptReaction_loss_una (c c2 c' : conn.Conn B E) (ack : U64) (sg : arrive.Seg)
+    (time t : Nat) (y : UInt32) (una : c'.send.una = c.send.una)
+    (member : Entry.lossDetected t y ∈ keptReaction c c2 c' ack sg time) :
+    y = UInt32.ofNat c'.send.una.val := by
+  unfold keptReaction at member
+  split at member
+  · rw [una]
+    exact TcpLayerTopDataGeneralGoReact.lossSuffix_loss_una c c' _ _ member
+  · exact False.elim (TcpLayerTopDataGeneralGoSameAckCong.quietReaction_no_loss c c' _ _ t y member)
+
 /-- Every entry of `keptReaction` is a quiet reaction entry. -/
 theorem keptReaction_quietReact (c c2 c' : conn.Conn B E) (ack : U64) (sg : arrive.Seg) (t : Nat) :
     ∀ e ∈ keptReaction c c2 c' ack sg t, TcpLayerTopDataGeneralGoSameAckReact.QuietReact e := by

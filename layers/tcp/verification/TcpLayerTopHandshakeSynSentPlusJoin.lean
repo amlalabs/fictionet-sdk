@@ -4178,14 +4178,17 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       RowRecords (runsLaw laws) after
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
     intro oldRec
-    refine ⟨?_, ?_, TcpLayerTopRowsInvPlusArriveSynSent.crossing_path_sack sb.state_eq stampsEq
-      noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc unaSeat⟩
-    · exact crossing_recovery_unsent sb.state_eq sb.max_iss unaSeat oldRec.1 stampsOffSeat noProc
-        noSyns specAckOff hestFalse oldClockSeat noAck noRst synSet roomSeat positive shiftBound
-        arrival
-    · exact crossing_row_reads_unsent sb.state_eq sb.max_iss unaSeat oldRec.2.1 sb.isn_seated noProc noSyns
-        phaseStart hfin0 oldClockSeat rfl settledAfter noAck noRst synSet roomSeat positive
-        shiftBound arrival
+    have readsRow : TcpLayerTopRowReads.RowReads after
+        (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) :=
+      crossing_row_reads_unsent sb.state_eq sb.max_iss unaSeat oldRec.2.1
+      sb.isn_seated noProc noSyns phaseStart hfin0 oldClockSeat rfl settledAfter noAck noRst synSet
+      roomSeat positive shiftBound arrival
+    refine ⟨?_, readsRow, TcpLayerTopRowsInvPlusArriveSynSent.crossing_path_sack sb.state_eq stampsEq
+      noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc unaSeat
+      readsRow⟩
+    exact crossing_recovery_unsent sb.state_eq sb.max_iss unaSeat oldRec.1 stampsOffSeat noProc
+      noSyns specAckOff hestFalse oldClockSeat noAck noRst synSet roomSeat positive shiftBound
+      arrival
   have hkept : ReopenKept rowSeat after := fun _ hftw => by
     have h0 : after.reopen.from_tw = false := htw.trans fromTwSeat
     rw [h0] at hftw; cases hftw
