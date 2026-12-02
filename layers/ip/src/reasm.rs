@@ -362,11 +362,12 @@ impl<M: Memory> Reassembly<M> {
         while at < self.count {
             let slot = &slots[at];
             let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
-            if used
-                & (at != except)
-                & (at != self.holding)
-                & ((oldest == self.count) || (slot.first < slots[oldest].first))
-            {
+            let older = if oldest == self.count {
+                true
+            } else {
+                slot.first < slots[oldest].first
+            };
+            if used & (at != except) & (at != self.holding) & older {
                 oldest = at;
             }
             at += 1;

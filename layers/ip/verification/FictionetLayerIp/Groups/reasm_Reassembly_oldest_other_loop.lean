@@ -42,7 +42,7 @@ def reasm.Reassembly.oldest_other_loop
       | reasm.Phase.Gathering => ok true
       | reasm.Phase.Abandoned => ok true
       | reasm.Phase.Held => ok false
-    let b ←
+    let older ←
       if oldest1 = oldest
       then ok true
       else
@@ -50,7 +50,7 @@ def reasm.Reassembly.oldest_other_loop
         let s ← Slice.index_usize slots oldest1
         ok (slot.first < s.first)
     let oldest2 ←
-      if ((used && («at» != except)) && («at» != i)) && b
+      if ((used && («at» != except)) && («at» != i)) && older
       then ok «at»
       else ok oldest1
     let at1 ← «at» + 1#usize
