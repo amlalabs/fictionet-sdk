@@ -180,16 +180,14 @@ theorem twRowFacts_of_tcpTopInvPlus
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
     have four : HasFourTuple row.state := by rw [htw]; trivial
     obtain ⟨_, last, _, _⟩ :=
-      ((rowsPlus.1.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-        four).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+      rowsPlus.rows.four_tuple_incarnation hslot four
     exact (rowsPlus.reads hslot last).tw_probes_zero htw
   ecn_off_quiet i row hasFin sel htw := by
     obtain ⟨_, _, rowsPlus, _, _⟩ := hRel.witness
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
     have four : HasFourTuple row.state := by rw [htw]; trivial
     obtain ⟨_, last, _, _⟩ :=
-      ((rowsPlus.1.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-        four).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+      rowsPlus.rows.four_tuple_incarnation hslot four
     exact (rowsPlus.reads hslot last).ecn_off_quiet four
 
 /-- Direct export of `TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs`. -/

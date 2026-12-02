@@ -99,7 +99,8 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hwf_i := hrows.slot_wf at_ row hslot
   have hf_i := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ := hf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ :=
+    hrows.four_tuple_incarnation hslot hft
   have hne_cl : row.state ≠ .Closed := by intro hcl; rw [hcl] at hft; exact hft
   have hest_inc : established inc.agreed inc.proto = true := by
     have hiss_lt_una : row.send.iss.val < row.send.una.val := by
