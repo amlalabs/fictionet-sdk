@@ -106,7 +106,7 @@ theorem call_close_sync
   have hwfI := hrows.slot_wf nm.row r hslI
   have hft_r0 : HasFourTuple r.state := by
     rcases hsync_st with hst | hst | hst <;> simp [HasFourTuple, hst]
-  obtain ⟨_, b2_iss_le, _, _, _, b6_span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
+  obtain ⟨_, b2_iss_le, _, nextLeMax, _, b6_span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
     hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_r0
   obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
@@ -1576,6 +1576,13 @@ theorem call_close_sync
       (fun rr => by
         rw [hr1_eq']
         exact rowRecords_snoc_close (openedEq := rfl) (persistTimer := htm_per)
+          (sendLen := rfl) (keepIwBit := fun una queued bit => by
+            show ((TcpLayerTopCloseSpec.closeIwMask r).val &&& conn.COLD_IW.val) ≠ 0
+            unfold textStart at queued
+            rw [Nat.max_eq_left (by omega)] at queued
+            unfold TcpLayerTopCloseSpec.closeIwMask TcpLayerTopCloseSpec.unsentNat
+            rw [ite_eq_right (by omega)]
+            exact bit)
           (limitedBit := fun hb => by
             show ((TcpLayerTopCloseSpec.closeIwMask r).val &&& conn.COLD_LIMITED.val) ≠ 0
             unfold TcpLayerTopCloseSpec.closeIwMask

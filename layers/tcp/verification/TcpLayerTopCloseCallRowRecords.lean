@@ -3,7 +3,6 @@ import TcpLayerTopRowsInvPlusKit
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseCallObservers
 import TcpLayerTopRowSackFirst
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopCloseCall: the row records over a live CLOSE -/
 
@@ -608,12 +607,47 @@ theorem rowRecords_snoc_close
     (finQ : row'.send.fin = conn.Fin.Queued)
     (openedEq : row'.opened = row.opened)
     (persistTimer : row'.timers.persist = row.timers.persist)
+    (sendLen : row'.send_buffer.len = row.send_buffer.len)
+    (keepIwBit : row.send.una.val = row.send.iss.val + 1 →
+      row.send.max.val < textStart row + row.send_buffer.len.val →
+      (row.cold_mask.val &&& conn.COLD_IW.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_IW.val) ≠ 0)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rfl)
     (limitedBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
+  have iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc' := by
+    intro prior _ _ est dataAcked entered queued
+    have beforeEst : established inc.agreed inc.proto = true := by
+      change established inc'.agreed (proj (entries inc'.log)) = true at est
+      rwa [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at est
+    have beforeData : firstDataAcked inc.agreed inc.proto = false := by
+      change firstDataAcked inc'.agreed (proj (entries inc'.log)) = false at dataAcked
+      rw [agreed, log] at dataAcked
+      exact TcpLayerTopRowRecovery.firstDataAcked_snoc_false _ _ _ dataAcked
+    have beforeEntered : recoveryEntered inc.agreed (entries inc.log) = false := by
+      rw [agreed, log] at entered
+      exact TcpLayerTopRowRecovery.recoveryEntered_false_of_append _ _ _ entered
+    have countEq : TcpLayerTopRowIwCount.iwSends inc'.agreed (entries inc'.log) =
+        TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log) := by
+      rw [agreed, log, TcpLayerTopRowIwCount.iwSends_snoc_not_sent]
+      intro _ _ impossible
+      cases impossible
+    have sameLost : synLost inc'.proto = synLost inc.proto := by
+      change synLost (proj (entries inc'.log)) = synLost inc.proto
+      rw [log, proj_snoc_close_user]
+      exact TcpLayerTopRowReads.synLost_congr (ourSyns_snoc_closeRequested _ _) (rxs_snoc_closeRequested _ _)
+    have pending := queued.resolve_left (by rw [finQ]; nofun)
+    unfold textStart at pending
+    rw [una, iss, smax, sendLen] at pending
+    obtain ⟨bit, oldUna, count, lost⟩ := prior four0 tw0 beforeEst beforeData beforeEntered (Or.inl finNone)
+    refine ⟨keepIwBit oldUna pending bit, by rw [una, iss]; exact oldUna, ?_, fun hs => ?_⟩
+    · rw [countEq, sendCold]
+      exact count
+    · rw [congestion]
+      exact lost (by rwa [sameLost] at hs)
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rowRecovery_snoc_close recovery sync state iss una smax congestion retrans
       (by rw [sendCold]) agreedRow karn rtt lastSend window retransmit (by rw [ecn]) agreed log finNone (by rw [sendCold])
@@ -627,7 +661,7 @@ theorem rowRecords_snoc_close
         (fun he => by
           change established inc'.agreed (proj (entries inc'.log)) = true at he
           rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at he
-          exact he) limitedBit) sendNext (by rw [sendCold]) resend sorry
+          exact he) limitedBit) sendNext (by rw [sendCold]) resend iwCount
       (fun lt => TcpLayerTopRowIwCount.LtCredit.of_same lt (fun _ => four0) (by rw [sendCold])
         (ltLogKept_snoc_close agreed log)
         (fun _ => by rcases sync with st | st | st <;> rw [st] <;> nofun))
