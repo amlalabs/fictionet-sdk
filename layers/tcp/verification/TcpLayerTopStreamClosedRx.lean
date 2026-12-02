@@ -493,7 +493,7 @@ it (`adv_ece_no_eceCut_congestion`); otherwise `open_ack` or `cubic_new_ack` gro
 theorem adv_noCut_cwnd_ge (lwE : PoolProofs.Lawful eR' eM')
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
     (recvLimit : c.recv.next.val < seq.LIMIT.val) (shift : c.agreed.send_shift.val ≤ 14)

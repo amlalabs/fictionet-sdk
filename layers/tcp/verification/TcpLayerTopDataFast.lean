@@ -400,9 +400,9 @@ theorem arrive_sack_recovery_spec {B E : Type}
       (0 < c.incarnation.congestion.cwnd.val → 0 < c.incarnation.congestion.ssthresh.val → 0 < c'.incarnation.congestion.cwnd.val) := by
   unfold arrive.Conn.sack_recovery
   obtain ⟨edge, hedge, -⟩ := assemble_lost_edge_spec lwE c.sacked c.incarnation.congestion.mss
-    c.incarnation.send.una.val c.incarnation.send.max.val hinv hmss hspan
+    c.incarnation.send.una.val c.incarnation.send.max.val (TcpLayerSackInv.runsInv_mono hinv (Nat.le_succ _) (Nat.le_refl _)) hmss hspan
   obtain ⟨pipe, hpipe, hpipe_le⟩ := assemble_pipe_spec lwE c.sacked c.incarnation.send.una c.incarnation.send.max
-    edge c.incarnation.send_cold.rxt hinv hle hspan
+    edge c.incarnation.send_cold.rxt (TcpLayerSackInv.runsInv_mono hinv (Nat.le_succ _) (Nat.le_refl _)) hle hspan
   obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec c.incarnation.send.una c.incarnation.send.max
   obtain ⟨cg, hcg, hcgeq, hcg_pos⟩ := congestion_sack_window_spec c.incarnation.congestion fl pipe
   rw [hedge, bind_ok, hpipe, bind_ok, hfl, bind_ok, hcg, bind_ok]

@@ -1580,6 +1580,7 @@ impl<M: Memory> Tcp<M> {
                 let _ = self.take_owed();
             }
             Prepared::Row(row) => {
+                let plan = self.built.plan;
                 if let Some(conn) = self.rows.row_mut(row) {
                     if now > conn.now {
                         conn.now = now;
@@ -1588,7 +1589,7 @@ impl<M: Memory> Tcp<M> {
                     // endpoint record logs it, so a timer retransmission keeps its
                     // resend mark (RFC 5681 section 3.1, equation 4).
                     conn.sent(&self.built, now);
-                    conn.refused_after_sent();
+                    conn.refused_after_sent(&plan);
                 }
                 let next = row + 1;
                 self.turn = if next < self.rows.count() { next } else { 0 };

@@ -6,6 +6,9 @@ public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_settle
+public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.icmp_plateau_below
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
@@ -38,15 +41,17 @@ def output.Conn.refused_after_sent
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
+  assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) :
   Result (conn.Conn B E)
   := do
+  let i ← lift (arrive.SYN ||| arrive.FIN)
+  let i1 ← lift (plan.flags &&& i)
   let (r, b) ←
     match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
     | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
     | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
-  if b
+  if ((plan.text > 0#u64) || (i1 != 0#u8)) && b
   then
     if self.incarnation.send.next = self.incarnation.send.una
     then
@@ -189,6 +194,7 @@ def Tcp.unsent_chosen
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn1
+            self1.built.plan
         ok (row_mut_back (some conn2))
     let next ← row + 1#usize
     let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t

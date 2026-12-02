@@ -835,7 +835,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
         have hmem : x ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len := by
           rw [hbd]; exact List.mem_cons_self ..
         have ⟨hlo, hhi⟩ := hWithin x hmem
-        change row.send.una.val ≤ x.1 at hlo
+        change row.send.una.val + 1 ≤ x.1 at hlo
         change x.2 ≤ row.send.max.val at hhi
         omega
     refine ⟨by rw [hEq]; exact hLenLe, by rw [hEq]; exact hApart, ?_⟩
@@ -2544,7 +2544,7 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
   rw [harr] at harr'
   obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj harr')).2
   obtain ⟨n_sound, n_sacked, n_sbuf, n_settings, n_ch, n_rtt, n_cfg, n_retrans, n_os, n_tso,
-    n_txb, n_txm, n_reopen, n_twf, n_idle, n_isn, n_rsh, n_scal, n_mss, n_rec, n_off, n_on⟩ :=
+    n_txb, n_txm, n_reopen, n_twf, n_idle, n_isn, n_rsh, n_scal, n_mss, n_rec, n_off, n_on, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native _ _ _ _ row clock mss ws sack seg
       bytes row.agreed.receive_shift v noAck noRst synSet room positive o_rs14 hst huna0 after harr
   have hA_st : after.state = .SynReceived := f_st
@@ -3107,13 +3107,13 @@ private theorem crossing_recovery_unsent {B E : Type}
     rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a _ hnp']
     exact oldDef.syn_prefix_sync pre hpre o ho
   refine
+    TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
     { newreno_sync := fun _ sent => absurd sent notSent
       limited_sync := fun _ est => by
         change established a
           (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).proto = true at est
         rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, notEst] at est
         cases est
-      retrans_origin_sync := fun _ out => absurd out notOut
       rto_sync := fun _ sent => absurd sent notSent
       handoff_sync := fun _ _ => ⟨fun held => ?_, fun none0 => ?_⟩
       syn_resent_timeout := by
@@ -3146,16 +3146,10 @@ private theorem crossing_recovery_unsent {B E : Type}
       deferred_origin := fun _ => defOrig
       una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [unaEq])
         (by rw [maxEq]) (by rw [retrans]) (by rw [retrans]) retransmitKept
-      flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-        (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
       fast_gate := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_fastGate bR bM eR eM row clock
         mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound state unaIss
         (Nat.le_of_eq (congrArg UScalar.val maxIss).symm)
         (by have := congrArg UScalar.val maxIss; omega) old.fast_gate after run
-      go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle
-        (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
-      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle
-        (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         change dupAcks a (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = 0
         rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,
@@ -4174,14 +4168,17 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       RowRecords (runsLaw laws) after
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
     intro oldRec
-    refine ⟨?_, ?_, TcpLayerTopRowsInvPlusArriveSynSent.crossing_path_sack sb.state_eq stampsEq
-      noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc⟩
-    · exact crossing_recovery_unsent sb.state_eq sb.max_iss unaSeat oldRec.1 stampsOffSeat noProc
-        noSyns specAckOff hestFalse oldClockSeat noAck noRst synSet roomSeat positive shiftBound
-        arrival
-    · exact crossing_row_reads_unsent sb.state_eq sb.max_iss unaSeat oldRec.2.1 sb.isn_seated noProc noSyns
-        phaseStart hfin0 oldClockSeat rfl settledAfter noAck noRst synSet roomSeat positive
-        shiftBound arrival
+    have readsRow : TcpLayerTopRowReads.RowReads after
+        (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) :=
+      crossing_row_reads_unsent sb.state_eq sb.max_iss unaSeat oldRec.2.1
+      sb.isn_seated noProc noSyns phaseStart hfin0 oldClockSeat rfl settledAfter noAck noRst synSet
+      roomSeat positive shiftBound arrival
+    refine ⟨?_, readsRow, TcpLayerTopRowsInvPlusArriveSynSent.crossing_path_sack sb.state_eq stampsEq
+      noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc unaSeat
+      readsRow⟩
+    exact crossing_recovery_unsent sb.state_eq sb.max_iss unaSeat oldRec.1 stampsOffSeat noProc
+      noSyns specAckOff hestFalse oldClockSeat noAck noRst synSet roomSeat positive shiftBound
+      arrival
   have hkept : ReopenKept rowSeat after := fun _ hftw => by
     have h0 : after.reopen.from_tw = false := htw.trans fromTwSeat
     rw [h0] at hftw; cases hftw

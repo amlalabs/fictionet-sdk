@@ -657,7 +657,8 @@ the receive is the quiet reaction (`classB_nonadv_step`), with `nonadv_reaction`
 theorem classB_nonadv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hle : ack.val ≤ c.send.una.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
-  ⟨_, _, _, out_of_parts H hiu (close_go_retransmit_armed H) none false (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)
+  ⟨_, _, _, out_of_parts (hloss := fun t y h =>
+    False.elim (TcpLayerTopDataGeneralGoSameAckCong.quietReaction_no_loss c c' _ false t y h)) H hiu (close_go_retransmit_armed H) none false (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)
     (fun e he => ⟨TcpLayerTopDataGeneralGoSameAckReact.quietReact_reaction
         (TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet c c' c.now.val false e he),
       TcpLayerTopDataGeneralGoSameAckFields.quietReaction_time c c' c.now.val false e he⟩)

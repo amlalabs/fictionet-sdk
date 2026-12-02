@@ -19,6 +19,8 @@ import TcpLayerTopTimersRowEmitResidualPostSlot
 import TcpLayerTopTimersRowEmitResidualRowEcn
 import TcpLayerTopTimersRowEmitResidualTouched
 import TcpLayerTopStreamR2
+import TcpLayerTopStreamRetx
+import TcpLayerTopNoRttCleared
 import TcpLayerTopTimersRowEmitResidualSynAckTs
 import TcpLayerTopTimersRowEmitResidualReopens
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
@@ -989,6 +991,16 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     omega
   have hrecS := hR.1 nm hrm0.in_names
   rw [hcs_nm] at hrecS
+  have hno_rtt_clear : ∀ e ∈ entries inc.log ++ [.sent tx more], ∀ t, e ≠ .rttCleared t := by
+    have old := TcpLayerTopNoRttCleared.noRttCleared_of_hostReads hR hrel.no_rtt_cleared
+      hrm0.in_names (inc := inc) (by rw [hcs_nm]; simp)
+    intro e he t
+    rcases List.mem_append.mp he with before | appended
+    · exact old e before t
+    · rw [List.mem_singleton] at appended
+      subst e
+      intro impossible
+      cases impossible
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
@@ -1013,6 +1025,10 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         exact TcpLayerTopStreamR2.row_r2_new (x := tx) hRows hslot hft hrecRow ready hplanF.2 hcur
           hend_span (TcpLayerTopStreamResendGate.prepare_resend_gate laws now0 hd at_ row hp0 hsel hslot)
           hrm0 hseq hdlen hsyn hfin rfl)
+      (TcpLayerTopStreamRetx.row_retxTim_new (x := tx) hRows hslot hft hsackRow hrecRow hreads
+        ready hff hplanF.2 hspan hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked)
+      (TcpLayerTopTimersSendEndpoint.entryTimesOk_snoc_sent htr0.2.1 hht_le)
+      hno_rtt_clear
       hmin.hstream_obl
       (fun htwS => List.eq_nil_of_length_eq_zero (by
         rw [hdlen, (hff.tw_ack_only (by exact htwS)).1]; rfl))
@@ -1424,12 +1440,18 @@ theorem recordsInv_after_emit_of_sent {M Bf Rn Rw Ow : Type}
     (hrec_new : RowRecovery row inc →
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hrd_new : RowReads row inc →
-      RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
+      RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (hfirst : row'.resend = .First →
+      row.resend = .First ∧ row'.send_cold.rxt = row.send_cold.rxt ∧
+      row'.congestion.recovery = row.congestion.recovery ∧
+      row'.congestion.mss = row.congestion.mss ∧
+      row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
+      tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false) :
     RecordsInv laws s'' cs' :=
   recordsInv_after_emit H hold hcore hmax hpost.path_mss_eq
     (congrArg congestion.Congestion.mss hpost.congestion_eq)
     hrec_new hrd_new
-    (reopenKept_after_emit hcore hpost)
+    (reopenKept_after_emit hcore hpost) hfirst
 
 end ValidSentAndMinimalResidual
 

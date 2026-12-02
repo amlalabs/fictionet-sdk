@@ -1,6 +1,7 @@
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
+import TcpLayerTopRowSackFirst
 import TcpLayerTopDataArriveDueClose
 import TcpLayerTopDataCloseDueCompose
 import TcpLayerTopCloseArriveOpenDueClose
@@ -131,17 +132,19 @@ theorem rowRecords_open_calm_tick
       (r2ackEq : rowI.timers.ack = row.timers.ack) (r2owedEq : rowI.ack_owed = row.ack_owed)
       (hnow1 : row.now.val ≤ row1.now.val)
       (rtEq : row1.timers.retransmit = row.timers.retransmit)
-      (cgEq : row1.congestion = row.congestion) (scEq : row1.send_cold = row.send_cold),
+      (cgEq : row1.congestion = row.congestion) (scEq : row1.send_cold = row.send_cold)
+      (resEq : row1.incarnation.resend = row.incarnation.resend),
       RowRecords (runsLaw laws) row1 inc := by
     intro stEq sendEq recEq limEq retEq karnEq rttEq lastEq kaEq prEq paEq agEq ecnEq chEq
-      pmEq lfsEq cmEq enEq skEq rcEq rfinEq r2stEq r2finEq r2ackEq r2owedEq hnow1 rtEq cgEq scEq
+      pmEq lfsEq cmEq enEq skEq rcEq rfinEq r2stEq r2finEq r2ackEq r2owedEq hnow1 rtEq cgEq scEq resEq
     have trEq : row1.send_cold.timer_resent_end = row.send_cold.timer_resent_end :=
       congrArg (·.timer_resent_end) scEq
     have hissEq : row1.send.iss = row.send.iss := congrArg (·.iss) sendEq
     have hunaEq : row1.send.una = row.send.una := congrArg (·.una) sendEq
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
     refine ⟨?_, ?_, ?_, ?_⟩
-    · refine old.1.append_quiet (es := []) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq
+    · refine old.1.append_quiet (es := []) (fin := congrArg (·.fin) sendEq)
+        (rxt := congrArg (·.rxt) scEq) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq
         (congrArg (·.next) sendEq) recEq
         limEq (congrArg (·.retry_since) retEq) (congrArg (·.retransmissions) retEq)
         (congrArg (·.first_handoff) retEq) rfl (by simp) (fun _ h => by cases h)
@@ -207,13 +210,21 @@ theorem rowRecords_open_calm_tick
         (congrArg (·.stamps) agEq) (fun _ => rfl)
     · exact old.2.2.2.of_same_hist (fun four => stEq ▸ four) (by rw [skEq]) (fun _ => rfl)
         hunaEq (Nat.le_of_eq (by rw [hmaxEq])) (by rw [skEq])
+        (old.2.2.2.first_owed.frame (es := []) (fun four => stEq ▸ four)
+          (fun hf => by
+            change row1.incarnation.resend = .First at hf
+            change row.incarnation.resend = .First
+            rw [← resEq]; exact hf)
+          rcEq (by rw [sendEq]) (fun hm => by rw [sendEq] at hm; exact hm)
+          (fun _ => by rw [sendEq]) (by rw [scEq]) skEq cmEq rfl (List.append_nil _).symm
+          (fun _ hm => nomatch hm) (by rw [List.append_nil]))
   subst hrow1
   rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
   · exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl hle_now rfl rfl rfl
+      rfl rfl rfl rfl rfl hle_now rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        rfl rfl rfl rfl rfl hle_now rfl rfl rfl
+        rfl rfl rfl rfl rfl hle_now rfl rfl rfl rfl
 
 end OpenDueTickPlus
 

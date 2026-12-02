@@ -353,7 +353,8 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
   have hproj1 : proj (entries inc.log ++ [Entry.received X m]) = inc.proto ++ [.received X] :=
     TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received _ X m
   obtain ⟨f1, f2, f3, f4, f5⟩ := open_flags H (nonadv_ofa H hiu hle)
-  refine ⟨_, _, _, out_of_parts H hiu (close_go_retransmit_armed H) none false
+  refine ⟨_, _, _, out_of_parts (hloss := fun t y h =>
+    False.elim (TcpLayerTopDataGeneralGoSameAckCong.quietReaction_no_loss c c' _ true t y h)) H hiu (close_go_retransmit_armed H) none false
     (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val true) ?_ ?_ ?_ ?_
     (fun _ hl0 _ h3 => absurd (close_go_third_fast H hiu hl0 h3) hnf2)
     (nonadv_reaction H hiu hle) ?_ ?_ ?_ (quietCut_es_closed _ _ _)⟩

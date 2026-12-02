@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryRto
 import TcpLayerTopHandshakeSynSentDue
 import TcpLayerTopHandshakeSynSentProcess
 import TcpLayerTopHandshakeSynSentCompose
@@ -479,7 +480,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       unfold TcpLayerTopRowRecovery.lastTextSendAt
       have hproj : proj (entries afterInc.log) = proj (entries inc.log) := hproto_eq
       rw [hproj]
-    exact old.1.backoff (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
+    exact old.1.of_rto fields (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
       (by rw [hnext_rto, huna]; simp_all) (fun _ => htimeout)
       (fun oldEst _ => containsAfter (oldEst hft))
@@ -636,6 +637,12 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun _ => by
         rw [hagreed, hentries]
         exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
+      (by
+        rcases fields.resend_none with hno | ⟨-, hnone⟩
+        · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; intro h; cases h)
+        · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
+          rw [hnext_rto, huna]
+          by_cases hui : row.send.una = row.send.iss <;> simp [hui])
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-! ## Section 4: Four-branch Phase 4 due-tick dispatch carrying `RowsInvPlus` and `TcpTopInvPlus` -/

@@ -2,6 +2,7 @@ import TcpLayerTopCloseHelpers
 import TcpLayerTopRowsInvPlusKit
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseCallObservers
+import TcpLayerTopRowSackFirst
 
 /-! # TcpLayerTopCloseCall: the row records over a live CLOSE -/
 
@@ -177,7 +178,9 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     (largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment)
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc')
-    (next : row'.send.next = row.send.next) :
+    (next : row'.send.next = row.send.next)
+    (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
+    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep) :
     TcpLayerTopRowRecovery.RowRecovery row' inc' := by
   obtain ⟨four0, _, _, ss', _, _⟩ := finQueued_facts sync state
   have four : HasFourTuple row'.state → HasFourTuple row.state := fun _ => four0
@@ -201,7 +204,10 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
         Nat.le_of_eq (by rw [smax]), iss, Nat.le_of_eq (by rw [una])⟩) agreed _ log (by simp)
       (fun hs => by
         rw [hproto]
-        simpa [ourSyns, txs, List.filterMap_append, Event.tx?] using hs)⟩
+        simpa [ourSyns, txs, List.filterMap_append, Event.tx?] using hs),
+    (h.rxt_high.of_step four una (Nat.le_of_eq (by rw [smax]))
+      (fun p hp => by rw [finNone] at hp; cases hp) rxt).append_nosent agreed _ log (by simp),
+    h.lost_owed.of_same four una smax resend (by rw [congestion])⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
@@ -588,7 +594,7 @@ theorem rowRecords_snoc_close
         (fun he => by
           change established inc'.agreed (proj (entries inc'.log)) = true at he
           rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at he
-          exact he) limitedBit) sendNext
+          exact he) limitedBit) sendNext (by rw [sendCold]) resend
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
@@ -603,6 +609,15 @@ theorem rowRecords_snoc_close
       (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       una (by rw [smax]) (by rw [sacked])
+      (TcpLayerTopRowSack.FirstOwed.frame (es := [.user t .close]) sack.first_owed (fun _ => four0)
+        (fun h => resend.symm.trans h)
+        (by rw [congestion]) una (fun h => by rw [smax] at h; exact h)
+        (fun _ => by rw [sendNext]) (by rw [sendCold]) sacked (by rw [congestion]) agreed log
+        (fun e he => by rw [List.mem_singleton] at he; subst he; exact
+          ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ h => by cases h),
+            (fun _ _ h => by cases h)⟩)
+        (by rw [TcpLayerTopCloseUserRfc.proj_snoc_close_user,
+          TcpLayerTopCloseUserRfc.sndState_snoc_closeRequested]))
 
 end
 

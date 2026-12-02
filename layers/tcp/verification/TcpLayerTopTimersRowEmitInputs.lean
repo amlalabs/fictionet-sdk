@@ -1,5 +1,6 @@
 import TcpLayerTopStreamClosed
 import TcpLayerTopTimersRowEmit
+import TcpLayerTopRowSackFirst
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRouteFree
 import TcpLayerTopHandshakeSynRecvRstEndpoint
@@ -1468,9 +1469,19 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hs : RowSackCong lwE row inc)
     (hcore : SentCorePreserved row row')
-    (hmax : row.send.max.val ≤ row'.send.max.val) :
+    (hmax : row.send.max.val ≤ row'.send.max.val)
+    (hkept : row'.resend = .First →
+      row.resend = .First ∧ row'.send_cold.rxt = row.send_cold.rxt ∧
+      row'.congestion.recovery = row.congestion.recovery ∧
+      row'.congestion.mss = row.congestion.mss ∧
+      row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
+      tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false) :
     RowSackCong lwE row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
-  hs.of_append (fun four => hcore.hasFourTuple_iff.mp four)
+  hs.of_append
+    (first := TcpLayerTopRowSack.FirstOwed.after_sent hs.first_owed
+      (fun four => hcore.hasFourTuple_iff.mp four) hcore.send_una_eq
+      hcore.sacked_eq hkept rfl (by rw [appendOwn_entries]; rfl))
+    (fun four => hcore.hasFourTuple_iff.mp four)
     (by rw [hcore.sacked_eq])
     rfl
     (by rw [appendOwn_entries])
@@ -1768,7 +1779,13 @@ theorem recordsInv_after_emit {M Bf Rn Rw Ow : Type}
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hrd_new : RowReads row inc →
       RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hkept : ReopenKept row row') :
+    (hkept : ReopenKept row row')
+    (hfirst : row'.resend = .First →
+      row.resend = .First ∧ row'.send_cold.rxt = row.send_cold.rxt ∧
+      row'.congestion.recovery = row.congestion.recovery ∧
+      row'.congestion.mss = row.congestion.mss ∧
+      row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
+      tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false) :
     RecordsInv laws s'' cs' := by
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
     rw [H.cs_nm]; simp
@@ -1776,7 +1793,7 @@ theorem recordsInv_after_emit {M Bf Rn Rw Ow : Type}
   exact recordsInv_after H hold
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
-      rowSackCong_after_emit hs0 hcore hmax⟩
+      rowSackCong_after_emit hs0 hcore hmax hfirst⟩
     hkept
 
 end ResidualAndAssembly

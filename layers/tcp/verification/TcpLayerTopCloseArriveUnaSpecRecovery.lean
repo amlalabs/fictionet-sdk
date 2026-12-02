@@ -33,7 +33,7 @@ private theorem sack_window_total_spec (c : congestion.Congestion) (flight pipe 
   exact ⟨i2, by simp only [hi, bind_ok, lift, hi2], by rw [hi2v]; omega⟩
 
 theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (huna_max : c.incarnation.send.una.val ≤ c.incarnation.send.max.val) (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic) :
     ∃ (rs : conn.Resend) (cw' rm' : U64),
@@ -46,9 +46,9 @@ theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
       (c.incarnation.resend = conn.Resend.First → rs = conn.Resend.First) := by
   unfold arrive.Conn.sack_recovery
   obtain ⟨edge, hedge, _⟩ := runs_lost_edge_total eR eM lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val
-    hsacked hmax_lim c.incarnation.congestion.mss hwf.1
+    (TcpLayerSackInv.runsInv_mono hsacked (Nat.le_succ _) (Nat.le_refl _)) hmax_lim c.incarnation.congestion.mss hwf.1
   obtain ⟨pipe, hpipe, hpipe_le⟩ := runs_pipe_total eR eM lwE c.sacked c.incarnation.send.una c.incarnation.send.max edge
-    c.incarnation.send_cold.rxt hsacked huna_max hmax_lim
+    c.incarnation.send_cold.rxt (TcpLayerSackInv.runsInv_mono hsacked (Nat.le_succ _) (Nat.le_refl _)) huna_max hmax_lim
   obtain ⟨fl, hfl, _⟩ := seq_sub0_spec c.incarnation.send.max c.incarnation.send.una
   have hflight : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl := by
     unfold congestion.flight; exact hfl
@@ -81,7 +81,7 @@ theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
             fun h => by cases h⟩
 
 theorem recovery_acked_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (huna_max : c.incarnation.send.una.val ≤ c.incarnation.send.max.val) (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic) :
     ∃ (rs : conn.Resend) (cw' : U64) (ka : Bool) (sc : conn.SendCold),
@@ -130,7 +130,7 @@ theorem recovery_acked_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem recovery_acked_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (huna_max : c.incarnation.send.una.val ≤ c.incarnation.send.max.val) (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic) :
     ∃ (rs : conn.Resend) (cw' : U64) (ka : Bool) (sc : conn.SendCold),
@@ -168,7 +168,7 @@ theorem finish_fast_recovery_total (c : conn.Conn B E) (ack : U64) :
   · exact ⟨0#u64, rfl⟩
 
 theorem recovery_ack_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (acked ack : U64)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (huna_max : c.incarnation.send.una.val ≤ c.incarnation.send.max.val) (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic) :
     ∃ (cm : U8) (rs : conn.Resend) (cg : congestion.Congestion) (ka : Bool) (sc : conn.SendCold),

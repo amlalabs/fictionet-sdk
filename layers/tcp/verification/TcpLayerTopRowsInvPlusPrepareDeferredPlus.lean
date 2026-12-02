@@ -31,6 +31,7 @@ import TcpLayerTopRowsInvPlusPrepareSameFields
 import TcpLayerTopRowsInvPlusPrepareDeferredRow
 import TcpLayerTopRowsInvPlusPrepareLowerDeferred
 
+import TcpLayerTopRowSackFirst
 /-! # TcpLayerTopRowsInvPlusPrepare: the unconditional Layer.deferred on Prepared.Row -/
 
 open Aeneas Aeneas.Std Result
@@ -553,12 +554,32 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             exact hp0.path_floor (hmarked_state ▸ hf) (fun htw => hntw (hmarked_state.trans htw)) }
     have m_send : marked.send = row.send := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
+    have m_rxt : marked.send_cold.rxt = row.send_cold.rxt := by
+      rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
+    have hcalm : ∀ e ∈ [entry], TcpLayerTopRowSackFirst.Calm e := by
+      intro e he
+      simp only [List.mem_singleton] at he
+      subst he
+      dsimp only [entry]
+      refine ⟨fun _ _ h => ?_, fun _ _ h => ?_, fun _ h => ?_, fun _ _ h => ?_⟩ <;> cases h
+    have hsndU : (sndState inc.agreed (proj (entries inc.log ++ [entry]))).una =
+        (sndState inc.agreed (proj (entries inc.log))).una := by
+      dsimp only [entry]; rw [proj_snoc_lowerDeferred]
+    have hfo : TcpLayerTopRowSack.FirstOwed (runsLaw laws) marked inc2 :=
+      hRec0.2.2.2.first_owed.frame (fun hf => hmarked_state ▸ hf)
+        (fun hf => by
+          change marked.incarnation.resend = .First at hf
+          change row.incarnation.resend = .First
+          rw [← m_res]; exact hf)
+        (by rw [m_cong]) (by rw [m_send])
+        (fun hm => by rw [m_send] at hm; exact hm) (fun _ => by rw [m_send]) m_rxt m_sack
+        (by rw [m_cong]) rfl htr_entry hcalm hsndU
     have hSack_after : RowSackCong (runsLaw laws) marked inc2 :=
       TcpLayerTopRowSack.RowSackCong.of_append hRec0.2.2.2
         (fun hf => hmarked_state ▸ hf) (by rw [m_sack]) rfl htr_entry
         (fun e he _ => by simp only [List.mem_singleton] at he; subst he; dsimp only [entry]; exact nofun)
         (fun e he _ _ => by simp only [List.mem_singleton] at he; subst he; dsimp only [entry]; exact nofun)
-        (congrArg (·.una) m_send) (Nat.le_of_eq (by rw [m_send])) (by rw [m_sack])
+        (congrArg (·.una) m_send) (Nat.le_of_eq (by rw [m_send])) (by rw [m_sack]) hfo
     have ⟨_, _, _, hat_s''⟩ := written
     have hRec_after : RecordsInv laws s'' cs' := by
       refine recordsInv_step hRec hcnt'' hother''

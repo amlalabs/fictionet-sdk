@@ -2064,7 +2064,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           rw [hbd]; exact List.mem_cons_self ..
         have ⟨hlo, hhi⟩ := hWithin x hmem
         have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
-        change row.send.una.val ≤ x.1 at hlo
+        change row.send.una.val + 1 ≤ x.1 at hlo
         change x.2 ≤ row.send.max.val at hhi
         omega
     refine ⟨by rw [hEq]; exact hLenLe, ?_, ?_⟩

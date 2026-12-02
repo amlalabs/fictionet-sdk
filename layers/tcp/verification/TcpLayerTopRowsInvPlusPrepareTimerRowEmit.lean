@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerTopRowSackFirstEmit
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
@@ -359,7 +360,9 @@ theorem timer_row_emit_plus
           obtain ⟨_, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
           show row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
           rw [cur.max_val]
-          exact Nat.le_max_right _ _)⟩
+          exact Nat.le_max_right _ _)
+          (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row row' s'.built seg
+            inc.agreed _ hsent ready0.rto_ge ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)⟩
       hReopKept
   -- Prove `HostQueueInv`.
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match

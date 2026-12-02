@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveDuePlusTop
+import TcpLayerTopRowSackFirstEmit
 import TcpLayerTopPhases
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusHostPullUp
@@ -517,7 +518,7 @@ theorem timer_row_unsent_plus_of_minimal
   rw [ht_row at_, hr_at] at hread_mut
   obtain rfl := (ok_inj hread_mut).symm
   let row' : conn.Conn Bf Rn :=
-    TcpLayerTopTimersBurst.unsentAfterSent after
+    TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after
   obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 t_ref at_ row back hmut row'
   have hat_add : at_.val + (1#usize).val ≤ UScalar.max .Usize := by
     have hc := cnt.hBounds
@@ -547,7 +548,7 @@ theorem timer_row_unsent_plus_of_minimal
       TcpLayerTopTimersBurst.rowAtClock_result_same hrow_now0, hsent]
     simp only [TcpLayerTopTimersBurst.refused_after_sent_eq, hnext_turn, bind_ok]
     have countBack : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
-        (back (some (TcpLayerTopTimersBurst.unsentAfterSent after))) = ok cnt := hcnt_t_back
+        (back (some (TcpLayerTopTimersBurst.unsentAfterSent (TcpLayerTopTimersBurst.planOccupies s'.built.plan) after))) = ok cnt := hcnt_t_back
     rw [countBack, bind_ok]
     dsimp only [s_ref, s'', turn']
     split <;> rfl
@@ -664,7 +665,8 @@ theorem timer_row_unsent_plus_of_minimal
         ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCNB_e
-    have h := changedNotBefore_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
+    have h := changedNotBefore_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
+      (s'' := s'') (refusal := tcpIpRefusalOf f)
       (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCNB_e'
     simpa only [hrec_id_after] using h
@@ -677,7 +679,8 @@ theorem timer_row_unsent_plus_of_minimal
         ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCDue_e
-    have h := changedDue_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
+    have h := changedDue_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
+      (s'' := s'') (refusal := tcpIpRefusalOf f)
       (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCR_e' hCDue_e'
     simpa only [hrec_id_after] using h
@@ -944,6 +947,18 @@ theorem timer_row_unsent_plus_of_minimal
         show row.incarnation.send.max.val ≤ after.incarnation.send.max.val
         rw [cursor.max_val]
         exact Nat.le_max_right _ _) nextBounds
+      (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row after s'.built seg
+        inc.agreed _ hsent ready0.rto_ge ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)
+      (fun hocc _ hf => by
+        obtain ⟨_, _, hflags, htext⟩ := TcpLayerTopTimersBurstSent.sent_first_kept _ _ _ _
+          s'.clock row after s'.built hsent ready0.rto_ge hf
+        have h0 : TcpLayerTopTimersBurst.planOccupies s'.built.plan = false := by
+          unfold TcpLayerTopTimersBurst.planOccupies
+          rw [hflags, htext]
+          unfold arrive.ACK arrive.SYN arrive.FIN
+          decide
+        rw [h0] at hocc
+        cases hocc)
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState ((l ++ es) ++ [ev]) = some ost := by
     unfold owedState at host0 ⊢

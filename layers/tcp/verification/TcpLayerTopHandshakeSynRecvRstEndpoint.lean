@@ -226,6 +226,7 @@ theorem sentEndpointObl_replyRst {M : Type} {reopened : Bool} (net : Network) (l
       isn_new := fun _ syn => by simp [hsyn] at syn
       finAfter_new := ?_ }
   all_goals clear hR1 hLR hipf hlocAddr hloc
+  all_goals try unfold TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
   all_goals intros
   all_goals simp_all only [hss, hno, hnd, hka, hba, hret, hrst, hsyn, hfin, hinit, hdata,
     Bool.false_eq_true, Bool.true_eq_false, ne_eq, not_true_eq_false, Nat.lt_irrefl,
@@ -293,6 +294,7 @@ theorem sentEndpointObl_rstTx {M : Type} {reopened : Bool} (net : Network) (lcfg
       isn_new := fun _ syn => by simp [hsyn] at syn
       finAfter_new := ?_ }
   all_goals clear hR1 hLR hipf hlocAddr hloc
+  all_goals try unfold TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
   all_goals intros
   all_goals simp_all only [hss, hno, hnd, hka, hba, hret, hrst, hsyn, hfin, hinit, hdata,
     Bool.false_eq_true, Bool.true_eq_false, ne_eq, not_true_eq_false, Nat.lt_irrefl,

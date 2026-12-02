@@ -311,7 +311,14 @@ def SendResendFrame {B E : Type} (before after : conn.Conn B E) (plan : output.P
       (after.incarnation.resend = .Lost ∧ plan.text ≠ 0#u64 ∧
         (before.incarnation.send_cold.rxt.val < plan.seq.val + plan.text.val →
           after.incarnation.send_cold.rxt.val = plan.seq.val + plan.text.val) ∧
-        before.incarnation.send_cold.ep_seg_sent.val + 1 < before.incarnation.send_cold.ep_seg_budget.val)))
+        before.incarnation.send_cold.ep_seg_sent.val + 1 < before.incarnation.send_cold.ep_seg_budget.val ∧
+        plan.seq.val < before.incarnation.send.max.val)) ∧
+    ((after.incarnation.send_cold.rxt = before.incarnation.send_cold.rxt ∧
+        (plan.text = 0#u64 ∨ before.incarnation.send.max.val ≤ plan.seq.val ∨
+          before.incarnation.resend = .No)) ∨
+      (after.incarnation.send_cold.rxt.val = plan.seq.val + plan.text.val ∧
+        plan.seq.val < before.incarnation.send.max.val ∧ plan.text ≠ 0#u64 ∧
+        before.incarnation.resend ≠ .No)))
 
 theorem sent_final_progress {B E : Type}
     (now : U64) (c self6 c1 : conn.Conn B E) (built : output.Built)
@@ -419,7 +426,7 @@ theorem sent_final_progress {B E : Type}
     split
     · exact le_rfl
     · exact Nat.le_max_right _ _
-  rcases resendFrame with ⟨kept, cursor, owed, ack, -⟩ | ⟨hres_no, hres_first, hres_lost⟩
+  rcases resendFrame with ⟨kept, cursor, owed, ack, -⟩ | ⟨hres_no, hres_first, hres_lost, -⟩
   · have keptRank : resendRank self6 = resendRank c := by
       unfold resendRank
       rw [kept, cursor]
@@ -856,12 +863,23 @@ private theorem resent_frame {B E : Type}
     SendResendFrame row after plan := by
   unfold output.Conn.resent at run
   split at run
-  · obtain rfl := ok_inj run
-    exact ⟨rfl, Or.inr ⟨fun _ => rfl, fun _ => rfl, fun _ => Or.inl rfl⟩⟩
+  · rename_i empty
+    obtain rfl := ok_inj run
+    refine ⟨rfl, Or.inr ⟨fun _ => rfl, fun _ => rfl, fun _ => Or.inl rfl, Or.inl ⟨rfl, ?_⟩⟩⟩
+    by_cases t0 : plan.text = 0#u64
+    · exact Or.inl t0
+    · simp only [Bool.or_eq_true, decide_eq_true_eq, ge_iff_le, UScalar.le_equiv] at empty
+      rcases empty with h | h
+      · exact Or.inr (Or.inl h)
+      · exact absurd (by simpa using h) t0
   · rename_i notEmpty
     have text : plan.text ≠ 0#u64 := fun zero => notEmpty (by simp [zero])
     obtain ⟨endPos, advance, run⟩ := bind_ok_inv run
     have endValue := add_ok_val64 plan.seq plan.text endPos advance
+    have seqLt0 : plan.seq.val < row.incarnation.send.max.val := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv,
+        not_le] at notEmpty
+      exact notEmpty.1
     obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨_, _, run⟩ := bind_ok_inv run
@@ -870,17 +888,25 @@ private theorem resent_frame {B E : Type}
     | First =>
       simp only [resend, bind_ok, ↓reduceIte] at run
       obtain rfl := ok_inj run
-      refine ⟨rfl, Or.inr ?_⟩
-      simp [resend]
+      refine ⟨rfl, Or.inr ⟨?_, fun _ => rfl, ?_, Or.inr ⟨endValue, seqLt0, text, ?_⟩⟩⟩
+      · intro impossible; simp [resend] at impossible
+      · intro impossible; simp [resend] at impossible
+      · rw [resend]; intro impossible; cases impossible
     | Lost =>
       simp only [resend, bind_ok, Bool.false_eq_true, ↓reduceIte] at run
       obtain ⟨_, _, run⟩ := bind_ok_inv run
       simp only [lift, bind_ok] at run
       split at run
       · obtain rfl := ok_inj run
-        refine ⟨rfl, Or.inr ?_⟩
-        simp [resend]
+        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inl rfl, Or.inr ⟨endValue, seqLt0, text, ?_⟩⟩⟩
+        · intro impossible; simp [resend] at impossible
+        · intro impossible; simp [resend] at impossible
+        · rw [resend]; intro impossible; cases impossible
       · rename_i keepCond
+        have seqLt : plan.seq.val < row.incarnation.send.max.val := by
+          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv,
+            not_le] at notEmpty
+          exact notEmpty.1
         have budget : row.incarnation.send_cold.ep_seg_sent.val + 1 <
             row.incarnation.send_cold.ep_seg_budget.val := by
           have hlt : (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64).val <
@@ -900,13 +926,15 @@ private theorem resent_frame {B E : Type}
           rw [h1] at hlt
           omega
         obtain rfl := ok_inj run
-        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inr ⟨rfl, text, fun _ => endValue, budget⟩⟩⟩
+        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inr ⟨rfl, text, fun _ => endValue, budget, seqLt⟩,
+          Or.inr ⟨endValue, seqLt, text, ?_⟩⟩⟩
         · intro impossible
           rw [resend] at impossible
           cases impossible
         · intro impossible
           rw [resend] at impossible
           cases impossible
+        · rw [resend]; intro impossible; cases impossible
 
 /-- `Conn::resent` keeps the largest flight segment and the Limited Transmit count and credit. -/
 private theorem resent_cold_counts {B E : Type}
@@ -1049,7 +1077,8 @@ theorem sent_resent_cong {B E : Type}
       · obtain rfl := ok_inj result
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The first send step either holds a resend for an owed ACK or updates the resend cursor. -/
+/-- The first send step either holds a resend for an owed ACK or updates the resend cursor:
+HighRxt moves, to the end of the text, exactly when a resend with text went below SND.MAX. -/
 theorem sent_resent_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1084,8 +1113,8 @@ theorem sent_resent_facts {B E : Type}
     have no := hb0_iff.1 rfl
     simp only [↓reduceIte] at hs1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    refine ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans no, Or.inr ⟨?_, ?_, ?_⟩, rfl, rfl, rfl, rfl,
-      rfl, rfl⟩
+    refine ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans no,
+      Or.inr ⟨?_, ?_, ?_, Or.inl ⟨rfl, Or.inr (Or.inr no)⟩⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact fun _ => hr0_eq.trans no
     · intro first
       rw [no] at first

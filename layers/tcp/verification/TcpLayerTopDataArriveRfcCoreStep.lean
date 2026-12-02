@@ -758,7 +758,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           by rw [hrecvBuf]; exact hwf0.2.2.1, by rw [hsendBuf]; exact hwf0.2.2.2.1,
           by rw [hearly]; exact hwf0.2.2.2.2.1, by rw [hsacked]; exact hwf0.2.2.2.2.2.1,
           by
-            change TcpLayerSackInv.RunsInv (runsLaw laws) row'.sacked row'.send.una.val row'.send.max.val
+            change TcpLayerSackInv.RunsInv (runsLaw laws) row'.sacked (row'.send.una.val + 1) row'.send.max.val
             rw [hsacked, hsend]
             exact hwf0.2.2.2.2.2.2.1,
           by rw [hrecv_f, hearly, hrecvBuf]; exact hwf0.2.2.2.2.2.2.2.1,

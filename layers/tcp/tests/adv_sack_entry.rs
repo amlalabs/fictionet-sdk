@@ -586,3 +586,41 @@ fn growth_before_an_entry_inside_a_previous_loss_window_is_recorded() {
     );
     assert!(c.cwnd <= (entry.cwnd / 2).max(entry.mss));
 }
+
+/// Reno, ESTABLISHED. One duplicate ACK carrying three small
+/// discontiguous SACK blocks above SND.UNA enters SACK recovery (RFC 6675
+/// section 5: IsLost(HighACK + 1) by the count of discontiguous SACKed
+/// sequences) and owes the first resend. A second duplicate ACK, before
+/// anything is sent, SACKs the gaps between them: one run of 500 octets,
+/// so IsLost(SND.UNA) is now false and only two duplicate ACKs have
+/// arrived. The segment at SND.UNA still goes next: step (4.3) retransmits
+/// "the first data segment presumed dropped" upon entering recovery, on
+/// the evidence the entry had.
+#[test]
+fn sack_entry_first_resend_goes_after_the_runs_merge() {
+    let mut link = Link::open(Algorithm::Reno, false);
+    let mss = link.mss();
+    link.grow(12);
+    let una = link.una();
+    link.write(10);
+    link.drain();
+    let b = una + mss;
+    link.ack(
+        una,
+        &[(b, b + 100), (b + 200, b + 300), (b + 400, b + 500)],
+        false,
+        false,
+    );
+    assert_eq!(
+        link.a.rows[0].incarnation.congestion.recovery,
+        Recovery::Fast
+    );
+    link.ack(una, &[(b, b + 500)], false, false);
+    let row = link.a.rows[0].incarnation;
+    assert_eq!(row.congestion.duplicate_acks, 2);
+    assert_eq!(format!("{:?}", row.resend), "First");
+    let (size, _) = link.a.pull(&mut link.out, link.now).expect("a segment");
+    let sequence = u32::from_be_bytes(link.out[4..8].try_into().unwrap());
+    assert_eq!(sequence, wire(una));
+    assert_eq!(text_of(&link.out[..size]) as u64, mss);
+}

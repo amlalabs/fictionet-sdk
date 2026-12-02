@@ -29,6 +29,7 @@ import TcpLayerTopTimersRowEmitResidualMinimalDefs
 import TcpLayerTopRowsInvPlusPrepareReceipts
 import TcpLayerTopRowsInvPlusPrepareOfferInputs
 
+import TcpLayerTopRowSackFirst
 /-! # TcpLayerTopRowsInvPlusPrepare: RowRecords and the receipt after an idle restart -/
 
 open Aeneas Aeneas.Std Result
@@ -383,16 +384,10 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         path_floor := fun hf hntw => by
           rw [hrest_eq] at hf hntw ⊢
           exact hpath0.path_floor hf hntw }
-  · exact TcpLayerTopRowSack.RowSackCong.of_append hsack0
-      (by rw [hrest_eq]; exact id)
-      (by rw [hrest_eq])
-      hag hent
-      (fun e he t => (hquiet e he).1.2.1 t)
-      (fun e he x m heq => by
-        have hnone := (hquiet e he).2.2.1
-        subst heq
-        simp [Entry.event?] at hnone)
-      (by rw [hrest_eq]) (Nat.le_of_eq (by rw [hrest_eq])) (by rw [hrest_eq])
+  · exact TcpLayerTopRowSack.RowSackCong.of_quiet hsack0
+      (by rw [hrest_eq]; exact id) hag hent (fun e he => (hquiet e he).1)
+      (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]; exact hrec_eq)
+      (by rw [hrest_eq]) (by rw [hrest_eq]; exact hmss_eq)
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.IdleRestartReceipt`. -/
 def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)

@@ -157,36 +157,22 @@ theorem deferred_backoff_rowRecords
   have g_pmss : row1.send_cold.path_mss = row.send_cold.path_mss := by rw [hwf.send_cold]
   have hnow1 : row.now.val ≤ row1.now.val := by rw [hwf.now]; exact hle
   refine ⟨?_, ?_, ?_, ?_⟩
-  · -- `RowRecovery row1 inc'`: the held expiry sets `recover` to SND.UNA and changes the retry
-    -- count, the RTT, the retransmission timer, the ECN hold and Limited Transmit; every field
-    -- is read against the log with the timer entries appended.
-    refine TcpLayerTopRowRecovery.rowRecovery_frame hrec0
-      [.recover, .retryClock, .rtt, .timerRetransmit, .timerHold, .limitedSent, .limitedCredit,
-        .limitedBit] ?_ [] (fun _ h => nomatch h) ?_
-    · intro p hp
-      cases p <;> simp at hp <;>
-        simp [TcpLayerTopRowRecovery.RPart.Same, hwf.state, hwf.send, hwf.congestion, hwf.agreed,
-          hwf.karn, hwf.resend, hwf.send_cold, handoff, lastSend, probeSince]
-    · intro f _
-      cases f
-      case newreno_sync =>
-        exact fun _ hsyn => by
+  · -- `RowRecovery row1 inc'`
+    refine
+      TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
+      { newreno_sync := fun _ hsyn => by
           rw [hwf.send] at hsyn
           exact TcpLayerTopRowRecovery.newreno_sync_heldExpiry (t := now.val) hrec0 hrd0.fast_una_le hft hsyn huna
             hdef heo' (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send)
             (by rw [hwf.congestion]) (by rw [hwf.congestion]) hag (by rw [hent]; simp) hq
-      case limited_sync =>
-        exact fun _ _ _ _ => by
+        limited_sync := fun _ _ _ _ => by
           rw [hag, hent,
             TcpLayerTopRowRecovery.append_quiet_of_snoc _
               (TcpLayerTopRowRecovery.limitedSent_snoc_quiet inc.agreed) _ _ hq,
             TcpLayerTopRowRecovery.limitedSent_snoc_timer]
           exact Nat.zero_le _
-      case retrans_origin_sync =>
-        exact fun _ hfl => by
-          rw [hwf.send] at hfl; exact (hnot_lt hfl).elim
-      case rto_sync =>
-        exact fun _ hsyn rp hrp => by
+        rto_sync := fun _ hsyn rp hrp => by
+          rw [hwf.send, hwf.congestion]
           rw [hwf.send] at hsyn
           rw [hag, hent,
             TcpLayerTopRowRecovery.append_quiet_of_snoc _
@@ -198,8 +184,7 @@ theorem deferred_backoff_rowRecords
           have hu := congrArg UScalar.val huna
           exfalso
           omega
-      case handoff_sync =>
-        exact fun _ _ => by
+        handoff_sync := fun _ _ => by
           rw [handoff, hdef]
           refine ⟨fun _ => ?_, fun h0 => by cases h0⟩
           obtain ⟨o, ho, hseq, htime, _, _⟩ := (hrec0.handoff_sync hft huna).1 hdef
@@ -216,29 +201,24 @@ theorem deferred_backoff_rowRecords
           · rw [since]; exact htime
           · rw [hag, hent, hwf.send]; exact p1
           · rw [count, hag, hent, hwf.send, p3]; exact hcount
-      case syn_resent_timeout =>
-        exact fun hss hsyns => by
+        syn_resent_timeout := fun hss hsyns => by
           rw [hproto] at hsyns
           rw [hwf.congestion]
           exact hrec0.syn_resent_timeout (hwf.state ▸ hss) hsyns
-      case karn_unsampled =>
-        exact TcpLayerTopRowRecovery.karnUnsampled_of_timeout hent hq
-      case rto_est_sync =>
-        exact fun _ => by
+        karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_of_timeout hent hq
+        rto_est_sync := fun _ => by
           have hepos : (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true := by
             rw [hpos0]; rfl
           rw [estimate, hag, hent0, rtoAfter_backoff,
             TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_timerExpired _ _ _ _ hepos]
           exact hrec0.rto_est_sync hft
-      case last_send_sync =>
-        exact fun _ t0 ht0 => by
+        last_send_sync := fun _ t0 ht0 => by
           unfold TcpLayerTopRowRecovery.lastTextSendAt at ht0
           change ((txs inc'.proto).filter _).getLast?.map _ = some t0 at ht0
           rw [hproto] at ht0
           rw [lastSend]
           exact hrec0.last_send_sync hft t0 ht0
-      case deferred_origin =>
-        exact fun _ =>
+        deferred_origin := fun _ =>
           { unheld_deferred := fun _ _ _ _ _ _ => by rw [handoff, hdef]
             flight_no_handoff := fun hfl => by
               rw [hwf.send] at hfl; exact absurd hfl hnot_lt
@@ -261,21 +241,15 @@ theorem deferred_backoff_rowRecords
               refine Or.inl ?_
               rw [hwf.send, probeSince]
               exact (hrec0.deferred_origin hft).probe hft huna hdef armed o ho }
-      case una_since_far =>
-        exact hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
-      case flight_cover =>
-        exact TcpLayerTopRowRecovery.flightCover_of_idle
-          (Nat.le_of_eq (by rw [hwf.send, huna]))
-      case fast_gate =>
-        exact TcpLayerTopRowRecovery.FastGate.of_not_fast
+        una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
           (fun _ hn => absurd (by rw [hwf.send]; exact hnext) hn)
           (fun _ hs ho => by
             rw [hwf.congestion]
             exact (hrec0.fast_gate hft).2.1 (by rw [hwf.state] at hs; exact hs)
               (by rw [hwf.agreed] at ho; exact ho))
-          (fun _ hc => absurd (by
-            rw [hwf.send_cold]
-            exact hwf.marked_credit_zero (hrec0.fast_gate hft).2.2.1) hc)
+          (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
+            rw [hwf.send_cold]; exact hwf.marked_credit_zero (hrec0.fast_gate hft).2.2.1))
           (by
             rw [hwf.congestion]
             intro fast
@@ -285,17 +259,10 @@ theorem deferred_backoff_rowRecords
             · exact (hrd0.syn_recv_fresh h2).not_fast fast
             exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft
               (hsynSent h1 h2) (congrArg UScalar.val huna) fast)
-      case go_back =>
-        exact TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-      case go_back_pending =>
-        exact TcpLayerTopRowRecovery.GoBackPending.of_send_timer (t := now.val) hrec0.go_back_pending (fun _ => hft) hwf.send hag
-          (by rw [hent]) hq
-      case dup_idle =>
-        exact TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hq, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
-      case resent_sync =>
-        exact hrec0.resent_sync.timer_idle (t := now.val) (fun _ => hft) (congrArg (·.iss) hwf.send)
+        dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hq, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
+        resent_sync := hrec0.resent_sync.timer_idle (t := now.val) (fun _ => hft) (congrArg (·.iss) hwf.send)
           (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (by rw [hwf.send_cold])
-          (by rw [hwf.congestion]) (Nat.le_of_eq (by rw [huna])) heo' hag (by rw [hent]; simp) hq
+          (by rw [hwf.congestion]) (Nat.le_of_eq (by rw [huna])) heo' hag (by rw [hent]; simp) hq }
   · -- `RowReads row1 inc'`: the receipt changes the timers, the RTT, what the row owes and the
     -- ECN hold and reduction, and appends timer entries.
     refine TcpLayerTopRowReads.RowReads.frame hrd0 waitingChangedParts (waiting_parts_same hwf hle)
@@ -481,15 +448,16 @@ theorem deferred_backoff_rowRecords
     refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
              sack_right := fun _ blk hb => ?_
              sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
-             sack_hist := fun _ blk hb => ?_ }
+             sack_hist := fun _ blk hb => ?_
+             first_owed := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hwf.send]; exact Nat.le_of_not_lt hnot_lt) }
     · rw [hwf.sacked] at hrn
       obtain ⟨hlo, hhi⟩ := hsack.within rn hrn
-      exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+      exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
     · rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff] at hb
       cases hb
     · rw [hwf.sacked] at hrn
       obtain ⟨hlo, hhi⟩ := hsack.within rn hrn
-      exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+      exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
     · rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff] at hb
       cases hb
 
