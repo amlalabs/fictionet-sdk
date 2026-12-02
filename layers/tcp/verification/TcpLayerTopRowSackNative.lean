@@ -208,6 +208,7 @@ structure HistOk (U M D : Nat) (b : List (Nat × Nat)) (H : List SackBlock) : Pr
   hist : ∀ blk ∈ H, 0 < seqOff U blk.left → seqOff U blk.left < seqOff U blk.right →
     (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
       ∃ q ∈ b, q.1 ≤ p ∧ p < q.2) ∨ U + seqOff U blk.right ≤ D
+  crossed : CrossedSackCovered U D H
 
 /-- The native block test on the lifted edges is the spec's test, for a send
 state with less than half a cycle in flight. -/
@@ -257,7 +258,7 @@ theorem histOk_add {U M D D' l e : Nat} {b b' : List (Nat × Nat)} {H : List Sac
     rcases List.mem_append.mp hx with hx | hx
     · exact Or.inl hx
     · exact Or.inr (List.mem_singleton.mp hx)
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · refine right_after_add (U := U) (M := M) (l := l) (e := e) (H := H) ?_ hok.right
     intro x hx
     rcases hmem x hx with hx | rfl
@@ -279,6 +280,10 @@ theorem histOk_add {U M D D' l e : Nat} {b b' : List (Nat × Nat)} {H : List Sac
     · rcases hplaced with ⟨-, hd⟩ | hon
       · exact Or.inr hd
       · exact Or.inl hon
+  · intro prior member crossed
+    rcases hmem prior member with old | rfl
+    · exact (hok.crossed prior old crossed).trans hD
+    · exact (crossed ⟨by omega, by omega⟩).elim
 
 /-- What `Runs::add_at` does to the dropped marker: it only rises, and a
 non-empty block that finds no place moves it to the block's end. -/
@@ -648,7 +653,6 @@ theorem sack_hole_is_new {una maxSeq dropped : Nat} {board : List (Nat × Nat)}
     {a : Agreed} {tr : List (Entry Msg)} {block : SackBlock} {p : Nat}
     (span : maxSeq - una < 2147483648)
     (history : HistOk una maxSeq dropped board (sackedBlocksSinceRto a tr))
-    (crossed : CrossedSackCovered una dropped (sackedBlocksSinceRto a tr))
     (valid : specValid una maxSeq block = true)
     (start : una + seqOff una block.left ≤ p) (stop : p < una + seqOff una block.right)
     (aboveMarker : dropped ≤ p) (absent : ¬ inBoard board p) :
@@ -668,7 +672,7 @@ theorem sack_hole_is_new {una maxSeq dropped : Nat} {board : List (Nat × Nat)}
     · rcases history.hist prior member normal.1 normal.2 with present | trimmed
       · exact (absent (present p (by have := left normal.2; omega) (by omega))).elim
       · omega
-    · have := crossed prior member normal
+    · have := history.crossed prior member normal
       omega
 
 /-- **The spec's history across a processed ACK at SND.UNA.** With SND.UNA

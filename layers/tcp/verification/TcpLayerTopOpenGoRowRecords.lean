@@ -18,7 +18,6 @@ import TcpLayerTopOpenGoReads
 import TcpLayerTopHandshakeSynRecvGoCong
 import TcpLayerTopHandshakeSynRecvGoReact
 import TcpLayerTopCongFloor
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # `OpenGoRowRecords`: the row records of a processed open row (`TcpLayerTopOpenGoRowRecords`)
 
@@ -2196,7 +2195,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
   have hok : TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val c.sacked.dropped.val
       (TcpLayerSackInv.boardOf ((runsLaw laws).view c.sacked.rows) c.sacked.len)
       (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
-    ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft⟩
+    ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft, hsc.sack_crossed hft⟩
   -- the ingest: the scoreboard `sk1` against the old history and the added blocks
   have stage1 : TcpLayerSackInv.RunsInv (runsLaw laws) sk1 (c.send.una.val + 1) c.send.max.val ∧
       TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val sk1.dropped.val
@@ -2260,13 +2259,13 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
         c2.send.una.val < q.1 →
           q ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view sk1.rows) sk1.len) ∧
       (∀ q ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view c2.sacked.rows) c2.sacked.len,
-        c2.send.una.val ≤ q.1) := by
+        c2.send.una.val < q.1) := by
     by_cases adv : c.send.una.val < ack.val
     · have u2 : c2.send.una = ack := by rw [una]; simp [adv]
       rcases advEq adv with hpr | ⟨hsame, hlen0⟩
       · obtain ⟨hD, hsub, hkeep, hge⟩ :=
           TcpLayerTopRowSackNative.runs_prune_below_board (runsLaw laws) hinv1 hpr
-        have hinv2 := (TcpLayerSackInv.runs_prune_below_inv (runsLaw laws) sk1 c2.sacked ack _ _
+        have hinv2 := (TcpLayerSackInv.runs_prune_below_inv_above (runsLaw laws) sk1 c2.sacked ack _ _
           hinv1 hpr).1
         rw [u2]
         exact ⟨hD, hsub, hge, hkeep,
@@ -2279,7 +2278,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     · have u2 : c2.send.una = c.send.una := by rw [una]; simp [adv]
       rw [nadvEq adv, u2]
       exact ⟨Nat.le_refl _, fun p hp => hp, fun q hq => Or.inl hq, fun q hq _ => hq,
-        fun q hq => Nat.le_of_succ_le (hinv1.within q hq).1⟩
+        fun q hq => (hinv1.within q hq).1⟩
   obtain ⟨hD2, hsub2, hfate2, hkeep2, hwithin2⟩ := stage2
   -- the history after the step: the old history and the added blocks ending past `U'`
   have hmem : ∀ blk, blk ∈ sackedBlocksSinceRto inc'.agreed (entries inc'.log) ↔
@@ -2295,7 +2294,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     · rintro ⟨hb, hl⟩
       exact ⟨hb, (TcpLayerTopRowSackNative.lt32_right_iff hUU hU'M hspan blk.right
         (hok1.right blk hb)).mpr hl⟩
-  refine ⟨fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, first⟩
+  refine ⟨fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, first⟩
   · -- every octet of the board: on `sk1`, so on the old board or in an added block
     intro q hq p l1 l2
     have hw := hwithin2 q hq
@@ -2322,6 +2321,8 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
   · intro blk hb h0 h1
     exact TcpLayerTopRowSack.hist_after_prune hUU hU'M hspan hinv1.apart hD2 hfate2
       (fun b hb' => (hmem b).mp hb') hok1.right hok1.hist blk hb h0 h1
+  · exact TcpLayerTopRowSack.crossedSackCovered_after_prune hUU hinv1.apart hD2 hwithin2
+      hfate2 (fun block h => (hmem block).mp h) hok1.crossed hok1.hist
 
 /-! ### Whole-step reads and path -/
 
@@ -4341,6 +4342,25 @@ theorem ack_firstOwed (k : TailKeep c2 c')
           · omega
           · exact h
 
+omit hrel hNB hDue hrec hack hrun in
+/-- The processed ACK can establish the connection by advancing SND.UNA. -/
+theorem ack_established (notSyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    established inc'.agreed inc'.proto =
+      (established inc.agreed inc.proto || acksNew inc.agreed inc.proto x) := by
+  have reactions : ∀ e ∈ es, Reaction e := fun e he => reaction_of_react (hes e he)
+  have agreed := go_agreed henv hout
+  have logAfter : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
+    rw [hlog]; simp
+  have noSyn : x.seg.header.flags.syn = false := by rw [hx]; exact notSyn
+  have isAck : x.seg.header.flags.ack = true := by rw [hx]; exact ackFlag
+  have processed : x.d.action = .process := by rw [hx]; rfl
+  have sent := (ack_snd_before hR hRows hslot hst hcs hm henv).2.2.2.2.2
+  change established inc'.agreed (proj (entries inc'.log)) = _
+  rw [agreed, logAfter, established_append_reaction _ _ _ reactions, TcpLayerTopDataRfc.proj_append]
+  exact TcpLayerTopDataGeneralGoAckSndRow.established_after_processed_ack henv hm hst.four
+    sent noSyn isAck processed
+
 omit hrel hNB hDue hrec hrun in
 /-- The arrival adds no initial-window sends. With no new data acknowledged since
 establishment, its ACK advances only when it first establishes the connection. -/
@@ -4374,12 +4394,7 @@ theorem ack_initial_history (segment : SegRel sg arv.segment)
   refine ⟨?_, sends, lost⟩
   intro live data
   have sent := (ack_snd_before hR hRows hslot hst hcs hm henv).2.2.2.2.2
-  have estEq : established inc'.agreed inc'.proto =
-      (established inc.agreed inc.proto || acksNew inc.agreed inc.proto x) := by
-    change established inc'.agreed (proj (entries inc'.log)) = _
-    rw [agreed, logAfter, established_append_reaction _ _ _ reactions, TcpLayerTopDataRfc.proj_append]
-    exact TcpLayerTopDataGeneralGoAckSndRow.established_after_processed_ack henv hm hst.four
-      sent noSyn isAck processed
+  have estEq := ack_established hR hRows hslot hst hcs hm henv hout x hx es hlog hes notSyn ackFlag
   obtain ⟨ack, lifted, _, _, _, _, _, una, _, _⟩ := ack_stage henv hack
   obtain ⟨_, _, _, _, _, _, ack', lifted', _, _, _, acksEq, _⟩ :=
     TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (x := x) (bufLaw laws) (runsLaw laws)
@@ -4546,6 +4561,204 @@ theorem ack_iw_count (k : TailKeep c2 c')
     have empty : c2.send_buffer.len.val = 0 := Nat.le_zero.mp lengthAfter
     omega
 
+omit hrel hNB hDue hrun in
+theorem ack_lt_credit (k : TailKeep c2 c')
+    (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true)
+    {decoded : fictionet_proto_tcp.segment.Summary}
+    (options : TcpSegmentRfc.Rep decoded arv.segment.options)
+    (sackArg : (sack = decoded.sack ∧ sack_len = decoded.sack_len) ∨
+      (sack_len = 0#u8 ∧ (c.agreed.sack = .Off ∨ decoded.sack_len = 0#u8))) :
+    TcpLayerTopRowIwCount.LtCredit c2 inc' := by
+  intro four _ live active
+  have gate := ack_fastGate hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag
+  have notFast : c2.congestion.recovery ≠ .Fast :=
+    fun fast => active (((gate.1 four).2.2.2 fast).2.1)
+  obtain ⟨_, _, _, _, _, _, ack, lifted, una, _, _, nativeNew, wire, _⟩ :=
+    TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (x := x) (bufLaw laws) (runsLaw laws)
+      henv hm (ack_snd_before hR hRows hslot hst hcs hm henv).2.2.2.2.2
+      (by rw [hx]; exact segment) (by rw [hx]; rfl) (by rw [hx]; exact ackFlag) hack
+  have quiet : ¬ c.send.una.val < ack.val := by
+    intro moves
+    apply active
+    apply gate.2.1
+    rw [una, ite_eq_left moves]
+    exact moves
+  have same : c2.send.una = c.send.una := by rw [una, ite_eq_right quiet]
+  have noNew : acksNew inc.agreed inc.proto x = false := nativeNew.trans (decide_eq_false quiet)
+  have liveBefore := ack_established hR hRows hslot hst hcs hm henv hout x hx es hlog hes notSyn ackFlag
+  rw [noNew, Bool.or_false, live] at liveBefore
+  have beforeLive := liveBefore.symm
+  have synAcked : (sndState inc.agreed inc.proto).synAcked = true :=
+    (Bool.and_eq_true_iff.mp beforeLive).2
+  have sent := (ack_snd_before hR hRows hslot hst hcs hm henv).2.2.2.2.2
+  rw [(hm.snd_sync hst.four sent).2.2.2.1, decide_eq_true_eq] at synAcked
+  have processed : x.d.action = .process := by rw [hx]; rfl
+  have isAck : x.seg.header.flags.ack = true := by rw [hx]; exact ackFlag
+  have noSyn : x.seg.header.flags.syn = false := by rw [hx]; exact notSyn
+  have seg : SegRel sg x.seg := by rw [hx]; exact segment
+  have counted : TcpLayerTopCloseArriveAckSyncSpec.CountedDuplicate c sg ack ↔
+      isDuplicateAck inc.agreed inc.proto x = true := by
+    by_cases eq : ack = c.send.una
+    · have cases := TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff
+        (bufLaw laws) (runsLaw laws) henv hm hst.four seg synAcked processed isAck noSyn (wire.mpr eq)
+      constructor
+      · rintro ⟨test, seen, window⟩
+        simp only [TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest, Bool.and_eq_true,
+          decide_eq_true_eq] at test
+        obtain ⟨⟨⟨⟨_, empty⟩, fin⟩, flight⟩, _⟩ := test
+        exact cases.mpr ⟨empty, Bool.eq_false_iff.mpr fin, flight, seen, window⟩
+      · intro duplicate
+        obtain ⟨empty, fin, flight, seen, window⟩ := cases.mp duplicate
+        refine ⟨?_, seen, window⟩
+        simp only [TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest, Bool.and_eq_true,
+          decide_eq_true_eq]
+        exact ⟨⟨⟨⟨eq, empty⟩, Bool.eq_false_iff.mp fin⟩, flight⟩, synAcked⟩
+    · constructor
+      · intro test
+        have source := test.1
+        simp only [TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest, Bool.and_eq_true,
+          decide_eq_true_eq] at source
+        exact (eq source.1.1.1.1).elim
+      · intro test
+        unfold isDuplicateAck at test
+        simp only [Bool.and_eq_true, beq_iff_eq] at test
+        have equal := test.1.2
+        rw [henv.snd_una] at equal
+        exact (eq (wire.mp equal)).elim
+  have agreed := go_agreed henv hout
+  have logAfter : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
+    rw [hlog]; simp
+  have reacts : ∀ e ∈ es, Reaction e := fun e he => reaction_of_react (hes e he)
+  have sackAgreedSame : sackAgreed inc'.proto = sackAgreed inc.proto := by
+    change sackAgreed (proj (entries inc'.log)) = _
+    rw [logAfter, append_reaction_of_snoc (fun tr => sackAgreed (proj tr)) (fun tr e reaction => ?_) _ _ reacts,
+      proj_snoc_received]
+    · unfold sackAgreed
+      rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received,
+        TcpLayerTopDataGeneralGoSameAckFields.peerSyn_snoc_nonsyn _ _ noSyn]
+      rfl
+    · rcases reaction with silent | ⟨_, _, rfl⟩
+      · unfold sackAgreed peerSyn
+        rw [ourSyns_snoc_silent tr e silent.silent, rxs_snoc_silent tr e silent.silent]
+      · rw [TcpLayerTopDataRfc.proj_snoc_none _ _ rfl]
+  have newSack : newSackInfo inc'.agreed (entries inc'.log) =
+      (if isDuplicateAck inc.agreed inc.proto x then
+        x.seg.sackValues.flatten.any (fun b => !(sackedBlocksSinceRto inc.agreed (entries inc.log)).any
+          (fun prior => SackBlock.within b prior))
+      else newSackInfo inc.agreed (entries inc.log)) := by
+    rw [agreed, logAfter, append_reaction_of_snoc (newSackInfo inc.agreed) (fun tr e reaction => ?_) _ _ reacts,
+      TcpLayerTopRowIwCount.newSackInfo_snoc_received]
+    · rfl
+    · apply newSackInfo_snoc_not_received
+      intro y more eq
+      rcases reaction with silent | ⟨_, _, rfl⟩
+      · exact silent.silent.not_received y more eq
+      · cases eq
+  have dupCount : dupAcks inc'.agreed (entries inc'.log) =
+      (if isDuplicateAck inc.agreed inc.proto x then dupAcks inc.agreed (entries inc.log) + 1
+        else dupAcks inc.agreed (entries inc.log)) := by
+    have stagnant : acksNew inc.agreed (proj (entries inc.log)) x = false := noNew
+    rw [agreed, logAfter, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ reacts,
+      TcpLayerTopDataProcSnd.dupAcks_snoc_rx, stagnant]
+    rfl
+  obtain ⟨_, _, matched⟩ := go_matched hout
+  obtain ⟨_, _, _, _, boundSync, fastSync, _, _⟩ := matched.cong_sync (go_four hout) live
+  have outFast : inRecovery inc'.agreed (entries inc'.log) = false := by
+    cases rec : inRecovery inc'.agreed (entries inc'.log)
+    · rfl
+    · exact (notFast (by rw [← k.cong]; exact fastSync.mpr (Or.inl rec))).elim
+  obtain ⟨checked, checkedLift, credit⟩ := ack_nonadvancing_credit henv hack same notFast active
+  rw [TcpLayerArrive.ok_inj (checkedLift.symm.trans lifted)] at credit
+  have notTimeWait : c.state ≠ .TimeWait := by
+    rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro eq <;> cases eq
+  rcases credit with ⟨notCounted, kept⟩ | ⟨yes, small, learns⟩
+  · have noDup := Bool.eq_false_iff.mpr (fun dup => notCounted (counted.mpr dup))
+    have old := hrec.1.lt_credit hst.four notTimeWait beforeLive (by rw [← kept]; exact active)
+    unfold limitedTransmitAllowed at old ⊢
+    change (_ && !inRecovery inc'.agreed (entries inc'.log) &&
+      (!sackAgreed inc'.proto || newSackInfo inc'.agreed (entries inc'.log))) = true
+    rw [dupCount, newSack, noDup, outFast, sackAgreedSame]
+    simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.and_true]
+    simp only [Bool.and_eq_true] at old ⊢
+    exact ⟨old.1.1, old.2⟩
+  · have duplicate := counted.mp yes
+    have sync := boundSync (by rw [k.cong]; exact small)
+    simp only [k.cong, dupCount, duplicate, ↓reduceIte] at sync
+    have countRange : 1 ≤ dupAcks inc'.agreed (entries inc'.log) ∧
+        dupAcks inc'.agreed (entries inc'.log) ≤ 2 := by
+      simp only [dupCount, duplicate, ↓reduceIte]
+      omega
+    have notSynSent : c.state ≠ .SynSent := by
+      rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro eq <;> cases eq
+    have negotiation := (hm.agreed_sack_sync hst.four notSynSent notTimeWait).1
+    unfold limitedTransmitAllowed
+    change (_ && !inRecovery inc'.agreed (entries inc'.log) &&
+      (!sackAgreed inc'.proto || newSackInfo inc'.agreed (entries inc'.log))) = true
+    rw [decide_eq_true countRange, outFast, sackAgreedSame]
+    simp only [Bool.not_false, Bool.true_and, Bool.or_eq_true]
+    by_cases off : c.agreed.sack = .Off
+    · left
+      have unagreed : sackAgreed inc.proto = false := by
+        cases enabled : sackAgreed inc.proto
+        · rfl
+        · have peer := (Bool.and_eq_true_iff.mp enabled).2
+          have impossible := negotiation.mpr peer
+          rw [off] at impossible
+          cases impossible
+      rw [unagreed]
+      rfl
+    · right
+      have on : c.agreed.sack = .On := by
+        cases setting : c.agreed.sack
+        · exact (off setting).elim
+        · rfl
+      obtain ⟨inspect, seed, ingested, seedSack, seedUna, seedMax, ingest⟩ := learns.resolve_left off
+      have span : c.send.max.val - c.send.una.val < 2147483648 := by have := henv.flight_le; omega
+      have cycle : 4294967296 ≤ c.send.una.val := by
+        have value : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+        rw [← value]
+        exact Nat.le_trans henv.iss_lo henv.iss_le_una
+      have optX : TcpSegmentRfc.Rep decoded x.seg.options := by rw [hx]; exact options
+      have fromWire : (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten := by
+        have values : x.seg.sackValues = x.seg.options.filterMap TcpSegmentRfc.sackOf := by
+          unfold TcpProtoSpec.Segment.sackValues
+          refine congrArg (List.filterMap · x.seg.options) (funext fun o => ?_)
+          cases o <;> rfl
+        rw [values, ← optX.sack]
+        rcases sackArg with ⟨rfl, rfl⟩ | ⟨zero, disabled | empty⟩
+        · rfl
+        · rw [disabled] at on
+          cases on
+        · rw [zero, empty]
+          rfl
+      have length : sack_len.val ≤ 4 := by
+        rcases sackArg with ⟨_, rfl⟩ | ⟨rfl, _⟩
+        · exact options.len
+        · decide
+      have hsc := hrec.2.2.2
+      let history := sackedBlocksSinceRto inc.agreed (entries inc.log)
+      have boardHistory : TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val
+          c.sacked.dropped.val (TcpLayerSackInv.boardOf ((runsLaw laws).view c.sacked.rows) c.sacked.len)
+          history := ⟨hsc.sack_right hst.four, hsc.sack_above hst.four, hsc.sack_hist hst.four,
+            hsc.sack_crossed hst.four⟩
+      have seedHistory : TcpLayerTopRowSackNative.HistOk seed.send.una.val seed.send.max.val
+          seed.sacked.dropped.val (TcpLayerSackInv.boardOf ((runsLaw laws).view seed.sacked.rows) seed.sacked.len)
+          history := by rw [seedSack, seedUna, seedMax]; exact boardHistory
+      obtain ⟨_, _, _, _, witness⟩ := TcpLayerTopRowSackNative.ingest_sack_blocks_hist _ _ (runsLaw laws)
+        seed ingested sack sack_len inspect ingest length (by rw [seedSack, seedUna, seedMax]; exact henv.sacked)
+        (by rw [seedUna]; exact cycle)
+        (by rw [seedUna]; exact Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim)
+        (by rw [seedUna, seedMax]; exact henv.una_le_max)
+        (by rw [seedUna, seedMax]; exact span) seedHistory
+      have hole := witness rfl
+      rw [seedSack, seedUna, seedMax, fromWire] at hole
+      obtain ⟨block, inOption, p, marker, start, stop, absent⟩ := hole
+      obtain ⟨member, valid⟩ := List.mem_filter.mp inOption
+      have newBlock := TcpLayerTopRowSackNative.sack_hole_is_new span boardHistory valid start stop marker absent
+      simp only [newSack, duplicate, ↓reduceIte, List.any_eq_true]
+      exact ⟨block, member, by rw [newBlock]; rfl⟩
+
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
 theorem ack_recovery (k : TailKeep c2 c')
@@ -4553,7 +4766,11 @@ theorem ack_recovery (k : TailKeep c2 c')
     (ackFlag : arv.segment.header.flags.ack = true)
     (hfar : c.now = seq.FAR →
       (c.send.una.val < c.send.max.val ∨ c.retrans.first_handoff = .Deferred) →
-      c.timers.retransmit = seq.FAR) :
+      c.timers.retransmit = seq.FAR)
+    {decoded : fictionet_proto_tcp.segment.Summary}
+    (options : TcpSegmentRfc.Rep decoded arv.segment.options)
+    (sackArg : (sack = decoded.sack ∧ sack_len = decoded.sack_len) ∨
+      (sack_len = 0#u8 ∧ (c.agreed.sack = .Off ∨ decoded.sack_len = 0#u8))) :
     RowRecovery c2 inc' := by
   obtain ⟨n, lim, orig, rto⟩ :=
     ack_syncs hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
@@ -4570,7 +4787,8 @@ theorem ack_recovery (k : TailKeep c2 c')
       ackFlag,
     ack_lostFast hR hRows hslot hst hcs hm hrec henv hack x hx segment ackFlag,
     ack_iw_count hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
-    sorry⟩
+    ack_lt_credit hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag
+      options sackArg⟩
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/
@@ -4593,7 +4811,7 @@ theorem go_records
   obtain ⟨k, hsacked, four2, rec, f', ss', sr', htmr⟩ := tail hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := ⟨f', ss', sr'⟩
   have hrc : RowRecovery c' inc' := rec inc' (ack_recovery hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
-      k hseg hflags.2.1 hflags.2.2 hfar)
+      k hseg hflags.2.1 hflags.2.2 hfar hrepD hsackD)
   have gk := go_keeps hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes k
   have hrfs := go_recvFinState hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have hfa := go_finAckOwed hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes

@@ -514,6 +514,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                  sack_right := fun _ blk hb => ?_
                  sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
                  sack_hist := fun _ blk hb => ?_
+                 sack_crossed := fun _ blk hb => ?_
                  first_owed := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [g_send]; exact Nat.le_of_not_lt hnot_lt) }
         · rw [g_sack] at hrn
           obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
@@ -523,6 +524,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
         · rw [g_sack] at hrn
           obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
           exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+        · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
+          cases hb
         · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
           cases hb
   exact ⟨out, es, keptRel, atNow, own, timed, frame, cs', reads', ⟨rows', hRecords'⟩,
