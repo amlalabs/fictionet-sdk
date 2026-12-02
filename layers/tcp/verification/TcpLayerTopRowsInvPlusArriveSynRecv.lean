@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryR1Sent
 import TcpLayerTopHandshakeSynSentConnRstRow
 import TcpLayerTopRowsInvPlusFolds
 import TcpLayerTopRowsInvPlusProc
@@ -185,6 +186,19 @@ theorem rowRecovery_synRecv_nonProc
     [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit] (by rr_parts_by [])
     [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag _ hlog (by simp)) ?_
   rr_fields
+  case r1 =>
+    exact old.r1.append_calm id rfl rfl rfl rfl rfl rfl rfl rfl rfl id hag hlog
+      (TcpLayerTopRowRecovery.Calm.single
+        (by rw [TcpLayerTopRowRecovery.proj_snoc_received]; exact hsnd)
+        (fun x' m' h hp => by cases h; exact hne hp.2) hdef_eq
+        (fun y hy => ⟨by rw [hpos_eq]; exact hy, hord_eq y hy⟩))
+      (by simp) (by simp)
+      (fun pa => by
+        rw [hproto, hag, TcpLayerTopDataArriveRfcCore.probesAnswered_snoc_nonProcess _ _ _ hne] at pa
+        exact pa)
+      (fun s => by
+        rw [hproto, TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]; exact s)
+      (by rw [hproto]; simp [ourSyns, txs, List.filterMap_append, Event.tx?])
   case newreno_sync =>
     exact fun hf hsyn => by
         rw [hag, hlog, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_received, hno_ack, hno_dup]
@@ -574,6 +588,22 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit] (by rr_parts_by [])
       [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_rst hag2 _ hent2 (fun e he s n hs => by simp only [List.mem_cons, List.mem_nil_iff, or_false] at he; subst he; cases hs; exact hq.rst)) ?_
     rr_fields
+    case r1 =>
+      exact hrec1.1.r1.snoc_sent_keep id rfl rfl rfl rfl rfl rfl rfl rfl rfl id hag2 hent2
+        (fun hs => by
+          rw [TcpLayerTopHandshakeSynRecvRstObs.streamSend_quiet inc1.agreed tx hq] at hs
+          cases hs)
+        (TcpLayerTopRowRecovery.Calm.single
+          (by rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
+            TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc1.agreed _ tx hq])
+          (fun x' m' h => by cases h) hdef2
+          (fun y hy => ⟨by rw [hpos2]; exact hy, hord2 y hy⟩))
+        (fun pa => by
+          rw [hag2, hproto2, TcpLayerTopHandshakeSynRecvRstObs.probesAnswered_snoc_quiet _ _ tx hq]
+            at pa
+          exact pa)
+        (fun s => by rw [hproto2, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]; exact s)
+        hours2
     case newreno_sync =>
       exact fun hf hsyn => by
         rw [hag2, hent2, newRenoRecoveryEnd_snoc_sent _ _ _ _ hq]

@@ -853,7 +853,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
   obtain ⟨-, stateA, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO, hedge,
       hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK, hkaK,
       hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, hfinA, hisnK, hrtxK,
-      hresK, matchedOf⟩ :=
+      hresK, hsetK, matchedOf⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_urg_run_rowMatchesInc (hnoCong := hnoCong) (lwB := bufLaw laws)
       (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := urg) matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid
@@ -1015,6 +1015,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
       (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken (resend := hresK)
+        (settings := hsetK)
         (limBit := fun h h0 => h ((TcpLayerTopArriveTextGate.arrive_text_bit _ _ _ _ _ _ _ _
           (by rw [hf.state]; intro e; cases e) textRun).symm.trans h0))
         (notTimeout := by rw [TcpLayerTopHandshakeSynSentEstRecords.synAck_recovery_none hf hsmss]; intro e; cases e)
@@ -1537,7 +1538,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       hnextO,
       hedgeO, hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK,
       hkaK, hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, haoK, hisnK, hrtxK,
-      hresK, matchOf⟩ :=
+      hresK, hsetK, matchOf⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_urgFin_run_rowMatchesInc (hnoCong := hnoCong) (lwB := bufLaw laws)
       (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := urg) (x := x) (a' := a')
@@ -1687,6 +1688,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken (resend := hresK)
+        (settings := hsetK)
         (limBit := fun h h0 => h ((TcpLayerTopArriveTextGate.arrive_text_bit _ _ _ _ _ _ _ _
           (by rw [hf.state]; intro e; cases e) textRun).symm.trans h0))
         (notTimeout := by rw [TcpLayerTopHandshakeSynSentEstRecords.synAck_recovery_none hf hsmss]; intro e; cases e)
