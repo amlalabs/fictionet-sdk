@@ -800,8 +800,8 @@ fn ipv6_walks_its_extension_headers() {
 
 /// The layer takes its arenas once and refuses any smaller than the
 /// layout of its limits; the reassembly arena is `arena_bytes` of the
-/// data a datagram holds, a whole number of eight-octet blocks, and the
-/// pages.
+/// data a datagram holds (not rounded to eight octets: only the fragments
+/// but the last are, RFC 791 section 3.2) and the pages.
 #[test]
 fn arenas_smaller_than_the_layout_are_refused() {
     let limits = Limits {
@@ -818,10 +818,10 @@ fn arenas_smaller_than_the_layout_are_refused() {
         message_bytes: 1280,
     };
     let need = layout(&limits);
-    assert_eq!(need.data_max, 1000);
+    assert_eq!(need.data_max, 1001);
     assert_eq!(
         need.reassembly_bytes,
-        fictionet_layer_ip::arena_bytes(1000, 5)
+        fictionet_layer_ip::arena_bytes(1001, 5)
     );
     assert_eq!(need.messages_bytes, 2 * 1280);
     let make = |a: Arenas<Heap>| Ip::new(Config::new(1500), &limits, a).is_some();

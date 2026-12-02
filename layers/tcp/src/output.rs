@@ -1480,7 +1480,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             data_end + syn + fin
         };
         let occupies = end != plan.seq;
-        if occupies & matches!(self.incarnation.agreed.stamps, Stamps::Off) {
+        // Karn's marker runs with or without Timestamps (the own-clock RTT
+        // sample comes first, N3), so a resend clears it either way: a
+        // SYN,ACK resent after a crossing SYN agreed Timestamps included.
+        if occupies {
             self.sent_karn(plan.seq, end, prev_max, now);
         }
         // An empty ACK carries SND.MAX even when the retransmission cursor

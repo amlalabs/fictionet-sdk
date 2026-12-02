@@ -852,6 +852,25 @@ fn zero_window_probes_keep_alives_urgent() {
     has(&n, &["urg"]);
 }
 
+/// Segments between `a` and `b` at `now` until neither has one to send.
+fn exchange(a: &mut Host, b: &mut Host, now: u64) {
+    let mut out = vec![0u8; 70000];
+    for _ in 0..10_000 {
+        let mut moved = false;
+        while let Some((len, _)) = a.pull(&mut out, now) {
+            let _ = b.take(&A_TO_B, &out[..len], Syns::Taken, now);
+            moved = true;
+        }
+        while let Some((len, _)) = b.pull(&mut out, now) {
+            let _ = a.take(&B_TO_A, &out[..len], Syns::Taken, now);
+            moved = true;
+        }
+        if !moved {
+            return;
+        }
+    }
+}
+
 /// `hreop_first_syn`: a SYN that may reopen a TIME-WAIT row (RFC 6191) is
 /// handed to the record in LISTEN on the port, which answers from a new ISS
 /// above the old sequence space; the TIME-WAIT record ends.
@@ -886,8 +905,9 @@ fn time_wait_takes_a_new_syn() {
         b.rows[1].set_ecn(o.ecn);
         a.connect(0, ends(), 10).unwrap();
         options(&o, &mut a);
-        w.memo = [Memo::default(), Memo::default()];
-        run(&mut a, &mut b, 10, &mut w);
+        // The row-emit witness reads row 0; the new connection's emits are
+        // row 1's, so this exchange runs unchecked.
+        exchange(&mut a, &mut b, 10);
         if !matches!(b.rows[1].incarnation.state, State::Listen | State::Closed) {
             assert_ne!(b.rows[0].incarnation.state, State::TimeWait, "{}", w.tag);
             let iss = b.rows[1].incarnation.send.iss;

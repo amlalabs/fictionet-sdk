@@ -637,7 +637,10 @@ fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8
             index += 1;
         }
         host.lower_pmtu4(destination, ipv4::MIN_FORWARD_MTU);
-    } else if announced < total {
+    } else if (announced < total) | (announced < host.config.ipv4_path_mtu_floor) {
+        // A next-hop MTU below the floor holds the path there with Don't
+        // Fragment off, whatever the quoted datagram's length (Linux
+        // `__ip_rt_update_pmtu` locks the route at `min_pmtu`).
         host.lower_pmtu4(destination, announced);
     }
 }
