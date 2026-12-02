@@ -577,9 +577,11 @@ impl<M: Memory> Tcp<M> {
         })
     }
 
-    /// Advances the host's monotonic clock to at least `now` and returns it.
+    /// Advances the host's monotonic clock to at least `now`, read by
+    /// [`seq::clock_at`], and returns it.
     #[inline]
     pub(crate) const fn step_clock(&mut self, now: u64) -> u64 {
+        let now = seq::clock_at(now);
         let clock = self.clock;
         if now > clock {
             self.clock = now;
@@ -1265,6 +1267,7 @@ impl<M: Memory> Tcp<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn choose_len(&mut self, now: u64) -> Option<usize> {
+        let now = seq::clock_at(now);
         if (self.owed_len > 0) | (self.deferred_mask != 0) {
             let eff = self.step_clock(now);
             if self.deferred_mask != 0 {
