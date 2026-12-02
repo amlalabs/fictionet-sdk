@@ -4345,6 +4345,20 @@ theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
   have facts := connected four
   repeat (first | exact facts | replace facts := facts.2)
 
+/-- A sent FIN bounds the remaining text in the connected row's send buffer. -/
+theorem RowsInv.fin_send_buffer {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
+    ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+      (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
+      (at'.val < row.send.una.val → row.send_buffer.len.val = 0) := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
+  have facts := connected four
+  repeat (first | exact facts.1 | replace facts := facts.2)
+
 /-- The remaining receive window of a connected row fits in its available receive storage. -/
 theorem RowsInv.receive_window_storage {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -5045,8 +5059,7 @@ theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       row.send.una.val ≤ at'.val →
       row.send.una.val + row.send_buffer.len.val ≤ at'.val := by
   intro at' hfin hle
-  have hwf := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
+  have heq := (hrows.fin_send_buffer hslot hft at' hfin).1 hle
   unfold textStart at heq
   omega
 

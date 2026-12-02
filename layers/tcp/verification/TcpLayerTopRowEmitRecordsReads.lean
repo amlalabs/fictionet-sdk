@@ -345,7 +345,7 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
         rw [← finMask_testBit]; exact fin
       obtain ⟨finNone, _, unaSeq, lenSeq, _⟩ := C.hfinOk bit0
       have maxBuf := hRows.send_max_le_buf at_ row C.hslot C.hfour
-      have finEq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+      have finEq := hRows.fin_send_buffer C.hslot C.hfour
       -- with SND.UNA = ISS no text is queued
       have emptyAtIss : row.incarnation.send.una = row.incarnation.send.iss →
           row.send_buffer.len.val = 0 := by
