@@ -61,22 +61,30 @@ def SackEntryCong (row : conn.Conn B E) (sacked : assemble.Runs E) (next : conge
 /-- `enter_sack_recovery` keeps the row, or enters fast recovery with the
 values `SackEntryCong` names. It keeps the scoreboard, the send sequence
 variables and the settings either way. Read from the translated code. -/
-theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bool}
+private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E} {ece : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
     {ended : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next) :
-    next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
+    (next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
     next.state = row.state ∧
     (next = row ∨ (SackEntryCong (eR := eR) (eM := eM) row row.sacked next.congestion ∧
       (next.cc.cubic.epoch_active = false ∨
-        (row.settings.algorithm = .Reno ∧ next.cc.cubic = row.cc.cubic)))) := by
+        (row.settings.algorithm = .Reno ∧ next.cc.cubic = row.cc.cubic))))) ∧
+    (row.congestion.mss.val ≤ row.congestion.ssthresh.val →
+      next.congestion.mss.val ≤ next.congestion.ssthresh.val ∧
+      (row.congestion.mss.val ≤ row.congestion.cwnd.val →
+        next.congestion.mss.val ≤ next.congestion.cwnd.val)) := by
   unfold arrive.Conn.enter_sack_recovery at run
   have kept (h : next = row) :
-      next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
+      (next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
       next.state = row.state ∧
       (next = row ∨ (SackEntryCong (eR := eR) (eM := eM) row row.sacked next.congestion ∧
       (next.cc.cubic.epoch_active = false ∨
-        (row.settings.algorithm = .Reno ∧ next.cc.cubic = row.cc.cubic)))) := by
-    subst h; exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
+        (row.settings.algorithm = .Reno ∧ next.cc.cubic = row.cc.cubic))))) ∧
+      (row.congestion.mss.val ≤ row.congestion.ssthresh.val →
+        next.congestion.mss.val ≤ next.congestion.ssthresh.val ∧
+        (row.congestion.mss.val ≤ row.congestion.cwnd.val →
+          next.congestion.mss.val ≤ next.congestion.cwnd.val)) := by
+    subst h; exact ⟨⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩, fun ss => ⟨ss, id⟩⟩
   cases hr : row.incarnation.congestion.recovery with
   | Fast =>
     simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
@@ -172,6 +180,21 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
       change threshold.val ≤ cg.ssthresh.val
       rw [TcpLayerCongestion.min64_val minRun]
       exact Nat.min_le_left _ _
+  have cappedFloor (ss : row.congestion.mss.val ≤ row.congestion.ssthresh.val) :
+      row.congestion.mss.val ≤ capped.ssthresh.val := by
+    have startFloor : row.congestion.mss.val ≤ cg.ssthresh.val := by
+      rw [start.2]
+      cases isCubic row.settings.algorithm <;> simp [lossThresholdFor, lossThreshold] <;> omega
+    cases ece
+    · simp only [Bool.false_eq_true, ↓reduceIte] at thresholdRun
+      rw [← ok_inj thresholdRun]
+      exact startFloor
+    · simp only [↓reduceIte] at thresholdRun
+      obtain ⟨threshold, minRun, thresholdRun⟩ := bind_ok_inv thresholdRun
+      rw [← ok_inj thresholdRun]
+      change row.congestion.mss.val ≤ threshold.val
+      rw [TcpLayerCongestion.min64_val minRun]
+      exact le_min startFloor ss
   -- the successive-loss cap
   let entered : conn.Conn B E := { row with
     incarnation.congestion := { capped with cwnd := capped.ssthresh }, incarnation.cc := cc,
@@ -189,7 +212,11 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
           | .Reno => max (row.congestion.cwnd.val / 2) row.congestion.mss.val
           | .Cubic => if row.congestion.cwnd.val > row.congestion.mss.val
             then row.congestion.cwnd.val - 1 else row.congestion.cwnd.val)) ∧
-      self1.cc = cc := by
+      self1.cc = cc ∧
+      (row.congestion.mss.val ≤ row.congestion.ssthresh.val →
+        row.congestion.mss.val ≤ self1.congestion.ssthresh.val ∧
+        (row.congestion.mss.val ≤ row.congestion.cwnd.val →
+          row.congestion.mss.val ≤ self1.congestion.cwnd.val)) := by
     change arrive.Conn.cap_successive_loss iR iM eR eM entered row.incarnation.send.una
       row.incarnation.congestion.cwnd row.incarnation.congestion.ssthresh = ok self1 at capRun
     unfold arrive.Conn.cap_successive_loss at capRun
@@ -205,7 +232,8 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
         · simp [z]
         · simp [not_le.mpr lo]
         · simp [not_lt.mpr hi]
-      refine ⟨rfl, rfl, rfl, rfl, rfl, le_rfl, le_rfl, (fun h => by rw [off] at h; cases h), rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, le_rfl, le_rfl, (fun h => by rw [off] at h; cases h),
+        rfl, fun ss => ⟨cappedFloor ss, fun _ => cappedFloor ss⟩⟩
     · simp only [outside, Bool.false_eq_true, ↓reduceIte] at capRun
       have on : PrevLossCap row = true := by
         simp only [entered, Bool.or_eq_true, decide_eq_true_eq, not_or, not_lt, not_le] at outside
@@ -273,7 +301,7 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
       obtain rfl := (ok_inj capRun).symm
       have algEq : ({ row.settings with algorithm := alg } : conn.Settings) = row.settings := by
         rw [wFacts.1]
-      refine ⟨rfl, rfl, algEq, rfl, rfl, ?_, ?_, (fun _ => ⟨?_, ?_⟩), rfl⟩
+      refine ⟨rfl, rfl, algEq, rfl, rfl, ?_, ?_, (fun _ => ⟨?_, ?_⟩), rfl, ?_⟩
       · change s2.val ≤ capped.ssthresh.val
         rw [s2Val]; exact Nat.min_le_left _ _
       · change s3.val ≤ s2.val
@@ -283,7 +311,20 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
         exact (Nat.min_le_right _ _).trans (le_of_eq rfl)
       · change s3.val ≤ _
         rw [s3Val, ← wFacts.2]; exact Nat.min_le_right _ _
-  obtain ⟨c1sacked, c1send, c1settings, c1state, c1shape, c1ss, c1cw, c1cap, c1cc⟩ := capFacts
+      · intro ss
+        change row.congestion.mss.val ≤ s2.val ∧ (_ → row.congestion.mss.val ≤ s3.val)
+        have ssFloor : row.congestion.mss.val ≤ s2.val := by
+          rw [s2Val, thVal, i1Val]
+          refine le_min (cappedFloor ss) ?_
+          exact (by omega : row.congestion.mss.val ≤ 2 * row.congestion.mss.val).trans (Nat.le_max_right _ _)
+        refine ⟨ssFloor, fun cw => ?_⟩
+        rw [s3Val, wFacts.2]
+        refine le_min ssFloor ?_
+        cases row.settings.algorithm
+        · exact Nat.le_max_right _ _
+        · dsimp only
+          split_ifs <;> omega
+  obtain ⟨c1sacked, c1send, c1settings, c1state, c1shape, c1ss, c1cw, c1cap, c1cc, c1floor⟩ := capFacts
   -- the ECN-Echo clamp
   have eceFacts : self2.sacked = row.sacked ∧ self2.send = row.send ∧
       self2.settings = row.settings ∧ self2.state = row.state ∧
@@ -291,17 +332,21 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
         { capped with cwnd := self2.congestion.cwnd, ssthresh := self2.congestion.ssthresh } ∧
       self2.congestion.ssthresh.val ≤ self1.congestion.ssthresh.val ∧
       self2.congestion.cwnd.val ≤ self1.congestion.cwnd.val ∧
-      self2.congestion.cwnd.val ≤ self2.congestion.ssthresh.val ∧ self2.cc = cc := by
+      self2.congestion.cwnd.val ≤ self2.congestion.ssthresh.val ∧ self2.cc = cc ∧
+      (row.congestion.mss.val ≤ row.congestion.ssthresh.val →
+        row.congestion.mss.val ≤ self2.congestion.ssthresh.val ∧
+        (row.congestion.mss.val ≤ row.congestion.cwnd.val →
+          row.congestion.mss.val ≤ self2.congestion.cwnd.val)) := by
     cases ece
     · simp only [Bool.false_eq_true, ↓reduceIte] at eceRun
       obtain rfl := (ok_inj eceRun).symm
-      exact ⟨c1sacked, c1send, c1settings, c1state, c1shape, le_rfl, le_rfl, c1cw, c1cc⟩
+      exact ⟨c1sacked, c1send, c1settings, c1state, c1shape, le_rfl, le_rfl, c1cw, c1cc, c1floor⟩
     · simp only [↓reduceIte] at eceRun
       obtain ⟨cwnd, minRun, eceRun⟩ := bind_ok_inv eceRun
       obtain rfl := (ok_inj eceRun).symm
       have cwndVal := TcpLayerCongestion.min64_val minRun
       -- the clamp lowers cwnd only: cwnd <= self1's cwnd <= self1's ssthresh, kept
-      refine ⟨c1sacked, c1send, c1settings, c1state, ?_, le_rfl, ?_, ?_, c1cc⟩
+      refine ⟨c1sacked, c1send, c1settings, c1state, ?_, le_rfl, ?_, ?_, c1cc, ?_⟩
       · have c1shape' : self1.incarnation.congestion = _ := c1shape
         change { self1.incarnation.congestion with cwnd := cwnd } = _
         rw [c1shape']
@@ -311,7 +356,12 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
       · change cwnd.val ≤ self1.incarnation.congestion.ssthresh.val
         rw [cwndVal]
         exact (Nat.min_le_left _ _).trans c1cw
-  obtain ⟨c2sacked, c2send, c2settings, c2state, c2shape, c2ss, c2cw, c2win, c2cc⟩ := eceFacts
+      · intro ss
+        refine ⟨(c1floor ss).1, fun cw => ?_⟩
+        change row.congestion.mss.val ≤ cwnd.val
+        rw [cwndVal]
+        exact le_min ((c1floor ss).2 cw) cw
+  obtain ⟨c2sacked, c2send, c2settings, c2state, c2shape, c2ss, c2cw, c2win, c2cc, c2floor⟩ := eceFacts
   -- clearing Limited Transmit keeps the congestion state
   have clearFacts : self3.sacked = self2.sacked ∧ self3.send = self2.send ∧
       self3.settings = self2.settings ∧ self3.state = self2.state ∧
@@ -339,6 +389,14 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
   rw [maskRun] at run
   obtain rfl := (ok_inj run).symm
   subst e4
+  have cong3 := clearFacts.2.2.2.2.1
+  refine ⟨?_, fun ss => ?_⟩
+  swap
+  · change self3.congestion.mss.val ≤ self3.congestion.ssthresh.val ∧
+      (_ → self3.congestion.mss.val ≤ self3.congestion.cwnd.val)
+    have mss : self2.congestion.mss = row.congestion.mss := by rw [c2shape]; exact thresholdFacts.1
+    rw [cong3, mss]
+    exact c2floor ss
   refine ⟨clearFacts.1.trans c2sacked, clearFacts.2.1.trans c2send,
     clearFacts.2.2.1.trans c2settings, clearFacts.2.2.2.1.trans c2state, Or.inr ⟨?_, ?_⟩⟩
   swap
@@ -355,7 +413,6 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
   have lost : row.send.una.val < edge.val := by
     have : ¬ edge.val ≤ row.send.una.val := atEdge
     omega
-  have cong3 := clearFacts.2.2.2.2.1
   refine ⟨hr, notReached, flying, ⟨edge, edgeRun, lost⟩, rfl, ?_, ?_, ?_, ?_, fun cap => ?_⟩
   · change self3.congestion.mss = _
     rw [cong3, c2shape]; exact thresholdFacts.1
@@ -370,6 +427,26 @@ theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bo
     change self3.congestion.ssthresh.val ≤ _ ∧ self3.congestion.cwnd.val ≤ _
     rw [cong3]
     exact ⟨c2ss.trans capSs, c2cw.trans capCw⟩
+
+theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece : Bool}
+    (hmss : row.congestion.mss.val ≤ 65535)
+    {ended : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next) :
+    next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
+    next.state = row.state ∧
+    (next = row ∨ (SackEntryCong (eR := eR) (eM := eM) row row.sacked next.congestion ∧
+      (next.cc.cubic.epoch_active = false ∨
+        (row.settings.algorithm = .Reno ∧ next.cc.cubic = row.cc.cubic)))) :=
+  (enter_sack_recovery_cong_and_floor hmss run).1
+
+/-- SACK recovery entry keeps the slow-start threshold and congestion-window floors. -/
+theorem enter_sack_recovery_floor {row next : conn.Conn B E} {ece ended : Bool}
+    (hmss : row.congestion.mss.val ≤ 65535)
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next)
+    (ss : row.congestion.mss.val ≤ row.congestion.ssthresh.val) :
+    next.congestion.mss.val ≤ next.congestion.ssthresh.val ∧
+    (row.congestion.mss.val ≤ row.congestion.cwnd.val →
+      next.congestion.mss.val ≤ next.congestion.cwnd.val) :=
+  (enter_sack_recovery_cong_and_floor hmss run).2 ss
 
 theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
