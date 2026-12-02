@@ -356,7 +356,7 @@ theorem peerFinKept_of_inputs
   have h4tA : HasFourTuple row.state := open_four openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4tA
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1
   have hwakeA := hNbA.timers_wake_eq i row hslot
@@ -1236,7 +1236,7 @@ theorem lastAck_fin_acked_due_closed
     hwakeA due htickA hstate0
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4t
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := by show row.state ≠ _; rw [hlaR]; exact conn.State.noConfusion
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
@@ -2565,7 +2565,7 @@ theorem dataStillDue_of_open_go
     omega
   have hwf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwf) h4t
   have hns : ({ row with now := if effective > row.now then effective else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1
   have htc : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -3066,7 +3066,7 @@ theorem dataKeptArm_of_quiet_and_open_go
   have h4t : HasFourTuple row.state := open_four openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4t
   have hnsA : ({ row with now := if effNow base now > row.now then effNow base now else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=

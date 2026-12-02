@@ -922,7 +922,8 @@ theorem est_tail_alive_fields {B E : Type}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  have h2recv : c2.recv = c.recv := (hin2 hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have h2recv : c2.recv = c.recv :=
+    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.recv_eq _ _ _ _ (hin2 hrange)
   obtain ⟨c3', hc3', hc3eq, -, -, -, -, -⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'

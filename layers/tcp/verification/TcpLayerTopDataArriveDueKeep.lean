@@ -1328,7 +1328,7 @@ theorem data_kept_arm
   have h4t : HasFourTuple row.state := open_four openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4t
   have hnsA : ({ row with now := if TcpLayerTopTimersChosen.effNow base now > row.now
       then TcpLayerTopTimersChosen.effNow base now else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1

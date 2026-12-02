@@ -3853,7 +3853,7 @@ theorem openData_due_arrive_plus
     rw [hrC] at hreadC; obtain rfl := ok_inj hreadC
     have hwfA := slotWf_of_rowsInv startRowsPlus.1 startSlot
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-      _, a26, _⟩ := hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4tA
+      _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA
     have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
         ≠ .SynReceived := (open_data_state_ne hopen).2.2.2.1
     have hwakeA := startNb.timers_wake_eq at_ row startSlot
