@@ -1979,7 +1979,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           exact ⟨hwk, inc, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc hne hm, hg⟩
         · intro hft
           have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-          obtain ⟨inc, hgl, hm, hg⟩ := hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          obtain ⟨inc, hgl, hm, hg⟩ := hrows.four_tuple_incarnation hs hft
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.1,
@@ -1992,7 +1992,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            hrows.probe_since_bound hs hft,
             inc, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc hne hm, hg⟩
     · intro nm' hnm' inc hinc hno
       have hnm_l := (hnames_eq nm').mp hnm'

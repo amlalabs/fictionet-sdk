@@ -4345,6 +4345,18 @@ theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
   have facts := connected four
   repeat (first | exact facts | replace facts := facts.2)
 
+/-- An armed probe clock on a connected row is at or before the row clock. -/
+theorem RowsInv.probe_since_bound {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
+    row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
+  have facts := connected four
+  repeat (first | exact facts.1 | replace facts := facts.2)
+
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
 /-- Exact keep-alive deadline computed by `layers/tcp/src/alive.rs::arm_idle`. -/
