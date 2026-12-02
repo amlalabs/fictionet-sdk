@@ -1337,7 +1337,7 @@ theorem v6_timed_out_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         HostSameCore s.host h'_ ∧ h'_.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧
         (∀ f, owe = some f → f.bytes.length ≤ 1280) := by
     intro h' hrun hcore' hlast howes' hcnt' hsz' hlim'
-    have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
+    have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
     have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
       (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
     have hlen' : h'.icmp.len.val = s.host.icmp.len.val := by
@@ -1408,7 +1408,7 @@ theorem v6_timed_out_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (q.errors6.map (· / ipChoices.tickMs)) (some (f.bytes, x)) :=
         ⟨by decide, by decide, hpast_le, hinv.limit.2.2.1,
           by simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using hrl', hresp⟩
-      have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
+      have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
       let q' : Whole.State := { q.owe q.paths (some f) with errors6 := q.errors6 ++ (Option.map (fun _ => now.val) (some f)).toList }
       have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl
         (by simpa [q', Whole.State.owe] using howes') hcnt' hsz'

@@ -41,6 +41,13 @@ def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   h2.want_wake = h1.want_wake ∧ h2.pmtu6 = h1.pmtu6 ∧
   (h2.link_mtu6 = h1.link_mtu6 ∧ h2.acquiring4 = h1.acquiring4) ∧ h2.icmp.count = h1.icmp.count
 
+theorem HostSameCore.now_eq {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {before after : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+    (preserved : HostSameCore before after) : after.now = before.now := by
+  unfold HostSameCore at preserved
+  iterate 20 (replace preserved := preserved.2)
+  exact preserved.1
+
 theorem hostSameCore_refl {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : HostSameCore h h :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
@@ -1738,7 +1745,7 @@ theorem v6_parameter_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         · right; refine ⟨rfl, haddr, Or.inl ?_⟩
           rintro ⟨addr, hown⟩; simp only [nodeAddresses] at hown; rw [hostOf_own6, he6nil] at hown; cases hown
         · right; exact ⟨rfl, haddr, Or.inr hnoroute⟩
-      have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
+      have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
       have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
         (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
       exact ⟨h', hpar, hcore', Or.inl ⟨none, q, hstep, hinv'⟩⟩
@@ -1878,7 +1885,7 @@ theorem v6_parameter_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         let q' : Whole.State := { q.owe q.paths (some f) with errors6 := q.errors6 ++ [now.val] }
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.reject6 now.val (wire p.val) (cast != .Unicast) err (some f)) q' := ⟨Or.inl hrej, rfl⟩
-        have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
+        have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
         have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl
           (by simpa [q', Whole.State.owe] using howes') hcnt' hsz'
           (fun g hg => by
