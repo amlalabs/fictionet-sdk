@@ -1498,11 +1498,12 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
       row.agreed.receive_shift = ok (.None, after))
     (path : RowPathCong row inc) (sack : RowSackCong (runsLaw laws) row inc)
-    (noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto) :
+    (noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto)
+    (unaIss : row.send.una = row.send.iss) :
     RowPathCong after (crossingInc inc a' x m) ∧
       RowSackCong (runsLaw laws) after (crossingInc inc a' x m) := by
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨after', arrival', _, _, endsAfter, -⟩ :=
+  obtain ⟨after', arrival', _, _, endsAfter, _, _, _, _, _, _, issAfter, unaAfter, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1653,8 +1654,19 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       split
       · simp
       · rfl
+    -- the crossing keeps SND.UNA = ISS: no first resend is owed past the ISS
+    have firstAfter : TcpLayerTopRowSack.FirstOwed (runsLaw laws) after (crossingInc inc a' x m) := by
+      apply TcpLayerTopRowSack.FirstOwed.of_una_iss
+      have h1 : after.incarnation.send.una.val = row.incarnation.send.una.val :=
+        congrArg UScalar.val unaAfter
+      have h2 : after.incarnation.send.iss.val = row.incarnation.send.iss.val :=
+        congrArg UScalar.val issAfter
+      have h3 : row.incarnation.send.una.val = row.incarnation.send.iss.val :=
+        congrArg UScalar.val unaIss
+      show after.incarnation.send.una.val ≤ after.incarnation.send.iss.val
+      omega
     exact sack.of_hist_nil (fun _ => fourTuple) (by rw [hsacked_after]) (fun _ => hnil inc.agreed)
-      (fun _ => hnil')
+      (fun _ => hnil') firstAfter
 
 /-- `SYN-SENT` crossing `<SYN>` step (`synSent_crossing_step_rel`) upgraded with `RecordsStep`
 via `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`. -/

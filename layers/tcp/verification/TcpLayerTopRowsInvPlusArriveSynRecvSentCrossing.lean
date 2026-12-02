@@ -230,7 +230,8 @@ theorem pathSack_crossing
     TcpLayerTopRowPath.RowPathCong (finalRow row eff k) (crossingInc inc a' x m) ∧
       TcpLayerTopRowSack.RowSackCong lwE (finalRow row eff k) (crossingInc inc a' x m) := by
   refine ⟨path.of_mss (fun f t => ⟨f, t⟩) rfl rfl ?_ ?_, sack.of_same_hist id rfl ?_ rfl
-    (Nat.le_refl _) rfl⟩
+    (Nat.le_refl _) rfl
+    (TcpLayerTopRowSack.FirstOwed.of_una_iss (Nat.le_of_eq (congrArg UScalar.val RF.una)))⟩
   · intro four live far
     have old := path.mss_path four live far
     change k.cmss.val + TcpLayerTopRowPath.rowOptions (finalRow row eff k) ≤ row.send_cold.path_mss.val

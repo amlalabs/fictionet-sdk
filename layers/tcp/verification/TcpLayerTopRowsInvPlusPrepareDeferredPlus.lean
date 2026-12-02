@@ -560,8 +560,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       intro e he
       simp only [List.mem_singleton] at he
       subst he
-      exact ⟨fun _ _ h => Entry.noConfusion h, fun _ _ h => Entry.noConfusion h,
-        fun _ h => Entry.noConfusion h, fun _ _ h => Entry.noConfusion h⟩
+      dsimp only [entry]
+      refine ⟨fun _ _ h => ?_, fun _ _ h => ?_, fun _ h => ?_, fun _ _ h => ?_⟩ <;> cases h
     have hsndU : (sndState inc.agreed (proj (entries inc.log ++ [entry]))).una =
         (sndState inc.agreed (proj (entries inc.log))).una := by
       dsimp only [entry]; rw [proj_snoc_lowerDeferred]
