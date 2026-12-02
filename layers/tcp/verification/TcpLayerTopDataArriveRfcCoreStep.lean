@@ -771,7 +771,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           fun hlis => absurd (hstate ▸ hlis) hnot_lis,
           fun _ => ?_⟩
         have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-        obtain ⟨_, _, _, hgen_pos⟩ := hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+        obtain ⟨_, _, _, hgen_pos⟩ := hRows.four_tuple_incarnation hslot hft
         refine ⟨by rw [hsend]; exact hfw.1, by rw [hsend]; exact hfw.2.1,
           by rw [hsend]; exact hfw.2.2.1, by rw [hsend]; exact hfw.2.2.2.1,
           by rw [hsend]; exact hfw.2.2.2.2.1, by rw [hsend, sendEnd_congr hsend hsendBuf, isnRoom_congr hisn]; exact hfw.2.2.2.2.2.1,
@@ -793,7 +793,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           by rw [hcong, hcc]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by unfold textStart; rw [hsend, hsendBuf]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hrecv_f, hrecvBuf]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hretrans]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.imp id (fun h => Nat.le_trans h hnow_ge),
+          by rw [hretrans]; exact (hRows.probe_since_bound hslot hft).imp id (fun h => Nat.le_trans h hnow_ge),
           inc', hgl_at, by rw [hrec_id']; exact hmatch', by rw [hgen]; exact hgen_pos⟩
       · have hwf := hRows.slot_wf i r0 hs
         have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
@@ -807,7 +807,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
         · intro hft0
           have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
-          obtain ⟨inc0, hgl, hm0, hg⟩ := hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          obtain ⟨inc0, hgl, hm0, hg⟩ := hRows.four_tuple_incarnation hs hft0
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.1,
@@ -820,7 +820,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            hRows.probe_since_bound hs hft0,
             inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
     · intro nm0 hnm0 inc0 hinc0 hno
       have hnm_l := (hnames_eq nm0).mp hnm0
