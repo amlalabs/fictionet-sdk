@@ -9,7 +9,7 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.FRAGMENT6_LEN
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerLink.Groups.Kept
@@ -136,7 +136,7 @@ def tx.Stack.udp_fragment
                          fragment :=
                            (some
                              {
-                               identification := self.udp_fragment_id,
+                               identification := self.ip.host.identification,
                                offset := 0#usize,
                                source := unit.requested.source
                              }),
@@ -170,7 +170,7 @@ def tx.Stack.udp_fragment
                        fragment :=
                          (some
                            {
-                             identification := self.udp_fragment_id,
+                             identification := self.ip.host.identification,
                              offset := 0#usize,
                              source := unit.requested.source
                            }),
@@ -328,7 +328,7 @@ def tx.Stack.udp_fragment
                        fragment :=
                          (some
                            {
-                             identification := self.udp_fragment_id,
+                             identification := self.ip.host.identification,
                              offset := 0#usize,
                              source := unit.requested.source
                            }),
@@ -362,7 +362,7 @@ def tx.Stack.udp_fragment
                      fragment :=
                        (some
                          {
-                           identification := self.udp_fragment_id,
+                           identification := self.ip.host.identification,
                            offset := 0#usize,
                            source := unit.requested.source
                          }),

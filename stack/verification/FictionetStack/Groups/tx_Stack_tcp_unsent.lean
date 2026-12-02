@@ -6,7 +6,7 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.Prepared

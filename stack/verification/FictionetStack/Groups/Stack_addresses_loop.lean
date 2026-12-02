@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.memory_ADDRESSES
 public import FictionetLayerUdp.Groups.memory_Addresses

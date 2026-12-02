@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_wrapping6_loop

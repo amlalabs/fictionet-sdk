@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetProtoIp.Groups.ipv6_fragment_offset
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN

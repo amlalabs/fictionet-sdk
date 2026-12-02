@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.MILLIS_PER_SECOND
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.header_to
 public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section

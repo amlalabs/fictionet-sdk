@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv4_MIN_FORWARD_MTU
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
@@ -95,24 +95,45 @@ def Host.lower_pmtu4
       fictionet_proto_ip.ipv4.MIN_FORWARD_MTU)
   let mtu1 ← lift (core.cmp.impls.OrdU16.max mtu floor)
   let (count, _) := self.path_mtu_entries
-  if count != 0#usize
-  then
-    let i ← lift (core.convert.num.FromU32U16.from mtu1)
-    let i1 ← Host.payload_max4 memoryMemoryInst self destination
-    let i2 ← lift (UScalar.cast .U32 v4.HEADER)
-    let i3 ← i1 + i2
-    if i < i3
+  if count = 0#usize
+  then ok self
+  else
+    let i ← lift (UScalar.cast .Usize destination)
+    let place ← i % count
+    let i1 ← lift (core.convert.num.FromU32U16.from mtu1)
+    let i2 ← Host.payload_max4 memoryMemoryInst self destination
+    let i3 ← lift (UScalar.cast .U32 v4.HEADER)
+    let i4 ← i2 + i3
+    if i1 < i4
     then
+      let pf ← if mtu < floor
+                 then ok PathFloor.Held
+                 else ok PathFloor.Above
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
           self.pmtu4
-      let i4 ← lift (UScalar.cast .Usize destination)
-      let i5 ← i4 % count
-      let s1 ← Slice.update s i5 ({ destination, mtu := mtu1 } : PathMtu4)
+      let s1 ←
+        Slice.update s place ({ destination, mtu := mtu1, floor := pf } :
+          PathMtu4)
       let (_, b) := self.learned_pmtu
       let t := as_mut_back s1
       ok { self with learned_pmtu := (true, b), pmtu4 := t }
-    else ok self
-  else ok self
+    else
+      if mtu < floor
+      then
+        let (s, as_mut_back) ←
+          memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
+            self.pmtu4
+        let (entry, index_mut_back) ← Slice.index_mut_usize s place
+        if (entry.mtu = mtu1) && (entry.destination = destination)
+        then
+          let s1 := index_mut_back { entry with floor := PathFloor.Held }
+          let t := as_mut_back s1
+          ok { self with pmtu4 := t }
+        else
+          let s1 := index_mut_back entry
+          let t := as_mut_back s1
+          ok { self with pmtu4 := t }
+      else ok self
 
 end fictionet_layer_ip

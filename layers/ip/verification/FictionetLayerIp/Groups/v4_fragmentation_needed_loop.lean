@@ -7,7 +7,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ipv4_MIN_FORWARD_MTU
 public import FictionetProtoIp.Groups.ipv4_Quoted
 public import FictionetLayerIp.Groups.reasm_Version
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
@@ -166,7 +166,8 @@ def v4.fragmentation_needed
                   1006#u16, 508#u16, 296#u16
                   ]) 0#usize
             else
-              if announced < total
+              if (announced < total) || (announced <
+                host.config.ipv4_path_mtu_floor)
               then Host.lower_pmtu4 memoryMemoryInst host destination announced
               else ok host
       else ok host

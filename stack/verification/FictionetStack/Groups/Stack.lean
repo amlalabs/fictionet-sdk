@@ -53,6 +53,5 @@ structure Stack (A : Type _) (L : Type _) (Clause0_Addresses4 : Type _)
     Clause0_Groups4 Clause0_Groups6
   negative_advice_count : Std.U64
   link_failed : Bool
-  udp_fragment_id : Std.U32
 
 end fictionet_stack

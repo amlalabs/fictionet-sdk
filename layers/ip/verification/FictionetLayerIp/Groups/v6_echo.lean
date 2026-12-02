@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Echo
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv6_Tail
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_pmtu6_entries
 public import FictionetLayerIp.Groups.v6_ICMP6

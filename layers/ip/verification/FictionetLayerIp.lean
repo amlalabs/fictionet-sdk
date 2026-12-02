@@ -15,7 +15,7 @@ public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Pmtu6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.icmp_Icmp_first
@@ -54,6 +54,9 @@ public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.PMTU4_SLOTS
 public import FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.PathFloor_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.PathFloor_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerIp.Groups.PathFloor_Insts_CoreCmpPartialEqPathFloor_eq
 public import FictionetLayerIp.Groups.NO_PMTU4
 public import FictionetLayerIp.Groups.PMTU6_SLOTS
 public import FictionetLayerIp.Groups.Pmtu6_Insts_CoreCloneClone_clone
@@ -87,6 +90,7 @@ public import FictionetLayerIp.Groups.Host_set_icmp_error_rate
 public import FictionetLayerIp.Groups.Host_mtu6
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host_payload_max4
+public import FictionetLayerIp.Groups.Host_dont_fragment4
 public import FictionetLayerIp.Groups.Host_pmtu6_entries
 public import FictionetLayerIp.Groups.Host_too_big6
 public import FictionetLayerIp.Groups.Host_tick
@@ -203,6 +207,7 @@ public import FictionetLayerIp.Groups.reasm_ecn_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_hold_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit_mut
 public import FictionetLayerIp.Groups.v6_REASSEMBLY_MS
+public import FictionetLayerIp.Groups.reasm_Reassembly_oldest_other_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_first_free_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
 public import FictionetLayerIp.Groups.reasm_Reassembly_ends

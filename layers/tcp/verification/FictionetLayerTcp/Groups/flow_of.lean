@@ -215,39 +215,32 @@ def cookie.Tcp.cookie_open
         if b
         then
           let ends ← ends_of network source_port destination_port
-          let (o2, s1, options) ←
+          let b1 := core.option.Option.is_some seg.stamps
+          let s1 ←
+            if b1
+            then ok { row.settings with offer_timestamps := true }
+            else ok row.settings
+          let (o2, options) ←
             match seg.stamps with
             | none =>
-              ok (none, row.settings,
-                ({ window_scale := none, sack := false, ecn := false } :
-                cookie.TsOptions))
+              ok (none, ({ window_scale := none, sack := false, ecn := false }
+                : cookie.TsOptions))
             | some p =>
               do
               let (_, echo) := p
-              let «to» ←
-                if row.settings.offer_timestamps
-                then cookie.ts_options echo
-                else
-                  ok ({ window_scale := none, sack := false, ecn := false } :
-                    cookie.TsOptions)
-              ok (seg.stamps, row.settings, «to»)
+              let options1 ← cookie.ts_options echo
+              ok (seg.stamps, options1)
           let i ← lift (core.num.U32.wrapping_sub seg.seq 1#u32)
           let i1 ←
             if options.ecn
             then ok (arrive.ECE ||| arrive.CWR)
             else ok 0#u8
           let i2 ← lift (arrive.SYN ||| i1)
-          let (s2, o3) ←
+          let o3 ←
             match o2 with
-            | none => ok (s1, none)
-            | some p =>
-              do
-              let (value, _) := p
-              let o4 ←
-                if s1.offer_timestamps
-                then ok (some (value, 0#u32))
-                else ok none
-              ok (s1, o4)
+            | none => ok none
+            | some p => let (value, _) := p
+                        ok (some (value, 0#u32))
           let sack ←
             if options.sack
             then ok fictionet_proto_tcp.segment.Permitted.Yes
@@ -262,7 +255,7 @@ def cookie.Tcp.cookie_open
                 row
                   with
                   incarnation := { row.incarnation with state := s },
-                  settings := s2
+                  settings := s1
               } (some found.mss) options.window_scale sack
               {
                 seg
@@ -275,9 +268,9 @@ def cookie.Tcp.cookie_open
                   text := 0#usize,
                   stamps := o3
               } ends now mtu
-          let b1 := core.option.Option.is_some options.window_scale
+          let b2 := core.option.Option.is_some options.window_scale
           let row2 ←
-            if b1
+            if b2
             then
               ok
                 {

@@ -48,6 +48,7 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   address_limits : (Std.Usize × Std.Usize)
   last4 : (Std.U32 × (Option Std.U32))
   last4_source : Std.U32
+  identification : Std.U32
   last6 : (Std.U128 × Std.U128 × (Option Std.U128))
   limit : icmp.Limit
   limit4 : icmp.Limit

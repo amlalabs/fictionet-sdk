@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_add6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
