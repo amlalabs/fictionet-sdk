@@ -145,8 +145,9 @@ def latest : List E → Nat
   | e :: es => max ((r.time e).getD 0) (latest es)
 
 /-- The time a step at `now` stamps its events with: `now`, or the latest
-time already logged if `now` is earlier. -/
-def clock (log : List E) (now : U64) : Nat := max now.val (r.latest log)
+time already logged if `now` is earlier. A `now` of `U64.max`, the deadline
+that never comes, is read as `U64.max - 1`: no step runs at it. -/
+def clock (log : List E) (now : U64) : Nat := max (min now.val (U64.max - 1)) (r.latest log)
 
 /-- Every timed event of `es` happened at `t`. -/
 def At (t : Nat) (es : List E) : Prop := ∀ e ∈ es, ∀ t', r.time e = some t' → t' = t
