@@ -279,6 +279,15 @@ section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- A four-tuple slot carries well-formed congestion control state. -/
+theorem SlotInv.congestion_wf {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotInv laws config key cs l clk ro ao i row) (four : HasFourTuple row.state) :
+    CongestionWf row.congestion row.cc.cubic := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := slot.slot_wf
+  have facts := connected four
+  repeat (first | exact facts.1 | replace facts := facts.2)
+
 /-- The slot facts of every present slot, read off the invariant groups. -/
 theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
