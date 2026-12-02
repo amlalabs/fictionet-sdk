@@ -803,30 +803,33 @@ theorem waiting_idle_rearm_owed {B E : Type}
       rw [ite_eq_left hB]
     · exact Nat.zero_le _
 
+structure ArmIdleFields {B E : Type} (row row' : conn.Conn B E) : Prop where
+  state : row'.incarnation.state = row.incarnation.state
+  cold_mask : row'.incarnation.cold_mask = row.incarnation.cold_mask
+  reopen : row'.reopen = row.reopen
+  probe_answered : row'.incarnation.probe_answered = row.incarnation.probe_answered
+  reset : row'.reset = row.reset
+  isn : row'.incarnation.isn = row.incarnation.isn
+  send : row'.incarnation.send = row.incarnation.send
+  resend : row'.incarnation.resend = row.incarnation.resend
+  send_cold : row'.incarnation.send_cold = row.incarnation.send_cold
+  keep_alive_owed : row'.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed
+  ack_owed : row'.incarnation.ack_owed = row.incarnation.ack_owed
+  timers_time_wait : row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait
+  timers_retransmit : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit
+  timers_ack : row'.incarnation.timers.ack = row.incarnation.timers.ack
+  keep_alive_deadline : row'.incarnation.keep_alive_at.val = kaDeadline row
+  user_timeout_deadline : row'.incarnation.user_timeout_at.val = utDeadline row
+  idle_deadline : row'.incarnation.timers.idle.val = min (kaDeadline row) (utDeadline row)
+  rtt : row'.incarnation.rtt = row.incarnation.rtt
+  rtt_config : row'.incarnation.rtt_config = row.incarnation.rtt_config
+
 theorem arm_idle_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E)
     (h : alive.Conn.arm_idle iR iM eR eM row = ok row') :
-    row'.incarnation.state = row.incarnation.state ∧
-    row'.incarnation.cold_mask = row.incarnation.cold_mask ∧
-    row'.reopen = row.reopen ∧
-    row'.incarnation.probe_answered = row.incarnation.probe_answered ∧
-    row'.reset = row.reset ∧
-    row'.incarnation.isn = row.incarnation.isn ∧
-    row'.incarnation.send = row.incarnation.send ∧
-    row'.incarnation.resend = row.incarnation.resend ∧
-    row'.incarnation.send_cold = row.incarnation.send_cold ∧
-    row'.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed ∧
-    row'.incarnation.ack_owed = row.incarnation.ack_owed ∧
-    row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
-    row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
-    row'.incarnation.timers.ack = row.incarnation.timers.ack ∧
-    row'.incarnation.keep_alive_at.val = kaDeadline row ∧
-    row'.incarnation.user_timeout_at.val = utDeadline row ∧
-    row'.incarnation.timers.idle.val = min (kaDeadline row) (utDeadline row) ∧
-    row'.incarnation.rtt = row.incarnation.rtt ∧
-    row'.incarnation.rtt_config = row.incarnation.rtt_config := by
+    ArmIdleFields row row' := by
   obtain ⟨state, cold, reopen, probe, reset, isn, send, resend, sendCold, keepAlive, ack,
     tw, retry, ackDeadline, keepAliveDeadline, userDeadline, idleDeadline, rtt, config⟩ :=
     arm_idle_spec_with_far iR iM eR eM row row' h

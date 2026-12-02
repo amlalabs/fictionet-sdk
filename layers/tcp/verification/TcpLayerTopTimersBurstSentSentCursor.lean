@@ -133,8 +133,8 @@ theorem sent_arm_idle_keep {B E : Type}
   | true =>
     simp only [↓reduceIte] at h
     have ha := arm_idle_spec iR iM eR eM pre self6 h
-    exact ⟨arm_idle_congestion iR iM eR eM pre self6 h, ha.2.2.2.2.2.2.1, ha.2.2.2.2.2.2.2.1,
-      ha.2.2.2.2.2.2.2.2.1⟩
+    exact ⟨arm_idle_congestion iR iM eR eM pre self6 h, ha.send, ha.resend,
+      ha.send_cold⟩
 
 /-- The sequence-space arithmetic of `output.Conn.sent`, once: the cursor from the facts of
 each step (`resent`, the `next`/`max` update, the text block, the SYN/FIN `sent_cold`,
@@ -280,7 +280,7 @@ theorem sent_established_finish {B E : Type}
     · simp only [Bool.false_eq_true, ↓reduceIte] at arm
       rw [← ok_inj arm]
     · simp only [↓reduceIte] at arm
-      exact (arm_idle_spec iR iM eR eM pre self6 arm).1
+      exact (arm_idle_spec iR iM eR eM pre self6 arm).state
   have beforeState : after.incarnation.state = afterFlags.state := by
     rw [tailShape, settled]
     exact armState.trans (preState.trans cursorState)
@@ -307,7 +307,7 @@ theorem sent_finish_state {B E : Type}
     · simp only [Bool.false_eq_true, ↓reduceIte] at arm
       rw [← ok_inj arm]
     · simp only [↓reduceIte] at arm
-      exact (arm_idle_spec iR iM eR eM pre self6 arm).1
+      exact (arm_idle_spec iR iM eR eM pre self6 arm).state
   rw [tailShape, settled]
   exact armState.trans (preState.trans cursorState)
 
