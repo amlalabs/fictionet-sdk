@@ -111,6 +111,19 @@ pub mod ours {
         config.dns = fictionet_core::DnsSource::new(draw());
     }
 
+    /// The server idle timeout the harness gives the DNS engine, in
+    /// milliseconds: the harness's own choice, as no RFC fixes one (RFC
+    /// 7766 section 6.2.3); the host only opens connections to servers.
+    const DNS_SERVER_IDLE_MS: u64 = 1_000;
+
+    /// The host's socket set, with the DNS timers its DNS sockets need.
+    fn new_sockets() -> SocketSet<'static> {
+        let mut sockets = SocketSet::new(Vec::new());
+        let timed = sockets.set_dns_timers(dns::DnsTimers::new(DNS_SERVER_IDLE_MS));
+        debug_assert!(timed, "the DNS timers are in the engine's ranges");
+        sockets
+    }
+
     const NAME: &str = "fictionet";
     include!("host.rs");
 }
@@ -130,6 +143,11 @@ pub mod smol {
     /// smoltcp takes one seed.
     const fn seed_sources(config: &mut Config, seed: u64) {
         config.random_seed = seed;
+    }
+
+    /// The host's socket set.
+    fn new_sockets() -> SocketSet<'static> {
+        SocketSet::new(Vec::new())
     }
 
     const NAME: &str = "smoltcp";
