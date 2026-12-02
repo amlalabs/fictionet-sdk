@@ -854,6 +854,9 @@ theorem arrive_icmp_too_big_records
           congestionWindow.val ≤ row.congestion.cwnd.val ∧
           (row.congestion.mss.val ≤ row.congestion.cwnd.val →
             congestionMss.val ≤ congestionWindow.val) ∧
+          (row.send.una.val = row.send.iss.val + 1 →
+            row.congestion.cwnd.val ≤ row.congestion.mss.val →
+            congestionWindow.val ≤ congestionMss.val) ∧
           row1 = { row with
             owes := owes,
             incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -902,7 +905,7 @@ theorem arrive_icmp_too_big_records
           have := congrArg UScalar.val hsat
           omega
         refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq,
-          fun hsr => (notCond hsr).elim, cmssLe, scaledLe, ?_, ?_⟩
+          fun hsr => (notCond hsr).elim, cmssLe, scaledLe, ?_, ?_, ?_⟩
         · -- the window is the old one (outside SYN-RECEIVED and SND.UNA = ISS), rescaled by
           -- the new SMSS over the old: at least one new SMSS when it was one old SMSS
           intro hcw
@@ -916,9 +919,16 @@ theorem arrive_icmp_too_big_records
           · apply (Nat.le_div_iff_mul_le hpos).mpr
             rw [Nat.mul_comm (row.congestion.cwnd.val)]
             exact Nat.mul_le_mul_left _ hcw
+        · intro _ small
+          have mssEq : reduced.congestion.mss = congestionMss := by rw [shape]
+          rw [scaledEq, mssEq]
+          apply Nat.div_le_of_le_mul
+          simpa only [Nat.mul_comm] using Nat.mul_le_mul_left congestionMss.val
+            (window.cwnd_le.trans small)
         · rw [changed, shape]
-      · refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq,
-          fun _ => window, cmssLe, window.cwnd_le, ?_, ?_⟩
+      · rename_i notAdjusted
+        refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq,
+          fun _ => window, cmssLe, window.cwnd_le, ?_, ?_, ?_⟩
         · -- the window is the old one or capped at one new SMSS or the new initial window
           intro hcw
           by_cases low : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
@@ -930,9 +940,26 @@ theorem arrive_icmp_too_big_records
               have := cmssLe
               omega
           · rw [window.2 low]; have := cmssLe; omega
+        · intro una small
+          have unaEq : reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 := by
+            rw [shape]
+            apply UScalar.eq_of_val_eq
+            change row.send.una.val = (core.num.U64.saturating_add row.send.iss 1#u64).val
+            rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
+              show (1#u64 : U64).val = 1 from rfl, ← una]
+            have maxLimit := hf_i.2.2.2.2.1
+            have limit : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+            rw [TcpLayerTopRowPath.far_val]
+            exact (Nat.min_eq_left (by omega)).symm
+          have noCut : ¬ congestionMss < row.congestion.mss := fun lt =>
+            notAdjusted ⟨by rw [shape]; exact lt, unaEq⟩
+          have mssEq : congestionMss.val = row.congestion.mss.val := by
+            exact Nat.le_antisymm cmssLe (Nat.le_of_not_gt noCut)
+          rw [mssEq]
+          exact window.cwnd_le.trans small
         · rw [capped, shape]
     obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, cutWindow,
-      cutMssLe, cutCwndLe, cutFloor, rowShape⟩ := finalRowShape
+      cutMssLe, cutCwndLe, cutFloor, cutOneSegment, rowShape⟩ := finalRowShape
     have unchangedParts (part : TcpLayerTopFrame.Part)
         (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
         part.Same row row1 := by
@@ -1978,7 +2005,7 @@ theorem arrive_icmp_too_big_records
           cutWindow cutMssLe cutCwndLe
           (cut_cmss_pos _ _ _ _ pathCong hft livePath mtu qtl qihl path capped
             (by rw [rowShape]))
-          cutFloor
+          cutFloor cutOneSegment
           (fun he => by rw [he] at sent; exact Nat.lt_irrefl _ sent)
       cases vars with
       | none =>
