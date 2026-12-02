@@ -11,7 +11,6 @@ import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopTimersTickDeferredReceiptKeep
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # `SYN-SENT` due-tick arrival over the carried relation (`TcpLayerTopHandshakeSynSentDuePlus`)
 
@@ -432,7 +431,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       hinv rfl hbr hrun
   obtain ⟨hpath_mss, hprobe_seen, hlast_send, hfirst_handoff, hprobe_at⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
-  obtain ⟨_, _, hproto_eq⟩ :=
+  obtain ⟨hnest, _, hproto_eq⟩ :=
     synSent_backoff_proto_eq matched old.2.1 hss hsent row1.congestion clk
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hstSs : row1.state = .SynSent := hstate.trans hss
@@ -483,7 +482,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       unfold TcpLayerTopRowRecovery.lastTextSendAt
       have hproj : proj (entries afterInc.log) = proj (entries inc.log) := hproto_eq
       rw [hproj]
-    exact old.1.of_rto (iwCount := sorry) (ltCredit := sorry) fields (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
+    exact old.1.of_rto
+      (iwCount := fun _ => TcpLayerTopRowIwCount.IwCount.of_not_est (hproto_eq.symm ▸ hagreed.symm ▸ hnest))
+      (ltCredit := fun _ => TcpLayerTopRowIwCount.LtCredit.of_not_est (hproto_eq.symm ▸ hagreed.symm ▸ hnest)) fields (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
       (by rw [hnext_rto, huna]; simp_all) (fun _ => htimeout)
       (fun oldEst _ => containsAfter (oldEst hft))

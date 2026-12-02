@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwFrames
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowSackFirst
 import TcpLayerTopRowDeferredOriginRx
@@ -13,7 +14,6 @@ import TcpLayerTopHandshakeArriveListenSynDecoded
 import TcpLayerTopHandshakeListenBackpressure
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopRowReadsFrame
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Carried arrivals
 
@@ -3521,7 +3521,10 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       unfold lastTextSendAt
       change ((txs inc'.proto).filter _).getLast?.map _ = none
       rw [hproto']; rfl)
-  exact TcpLayerTopRowRecovery.RowRecovery.of_presyn (notEst := sorry)
+  exact TcpLayerTopRowRecovery.RowRecovery.of_presyn
+    (notEst := by
+      have hf := sndState_synAcked_false_of_ourSyns_nil inc'.agreed inc'.proto (by rw [hproto']; rfl)
+      unfold established; rw [hf]; simp)
     (by change row'.send.max.val ≤ row'.send.iss.val; rw [hmax, hiss])
     hlim
     (by change row'.send.max.val ≤ row'.send.una.val; rw [hmax, huna])
@@ -4147,8 +4150,11 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case go_back_pending =>
     exact TcpLayerTopRowRecovery.GoBackPending.of_same old.go_back_pending id rfl hag _
         hlog (by simp) (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
-  case iw_count => sorry
-  case lt_credit => sorry
+  case iw_count =>
+    exact old.iw_count.of_same id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (TcpLayerTopRowIwFrames.iwLogKept_snoc_np hne hag hlog)
+  case lt_credit =>
+    exact old.lt_credit.of_same id rfl (TcpLayerTopRowIwFrames.ltLogKept_snoc_np hne hag hlog)
 
 /-- `RowReads` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

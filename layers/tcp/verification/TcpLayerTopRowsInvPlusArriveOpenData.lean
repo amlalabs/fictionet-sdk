@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwFrames
 import TcpLayerTopRowsInvPlusArrive
 import TcpLayerTopRowsInvPlusProc
 import TcpLayerTopRowsInvPlusClose
@@ -17,7 +18,6 @@ import TcpLayerTopChallengeWire
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopRowReadsFrame
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Carried open-data arrival leaf over `TcpTopInvPlus` (`TcpLayerTopRowsInvPlusArriveOpenData`)
 
@@ -596,7 +596,8 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
     (hne : x.d.action ≠ .process)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
-    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)) :
+    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
+    (hiw : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
     RowRecovery (owing row ak ow ch ece cm) inc' := by
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
@@ -759,8 +760,10 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
           change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
           rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
-  case iw_count => sorry
-  case lt_credit => sorry
+  case iw_count =>
+    iw_same old.iw_count [hiw] (TcpLayerTopRowIwFrames.iwLogKept_snoc_np hne hag hlog)
+  case lt_credit =>
+    exact old.lt_credit.of_same id rfl (TcpLayerTopRowIwFrames.ltLogKept_snoc_np hne hag hlog)
 
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
@@ -866,9 +869,10 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
             challengeAnswered (tcpLocalConfigOf rb' k') inc.agreed inc.proto x = true))
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
-    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)) :
+    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
+    (hiw : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
     RowRecords (runsLaw laws) (owing row ak ow ch ece cm) inc' :=
-  ⟨rowRecovery_nonProcess_open old.1 hne hag hlog hlim,
+  ⟨rowRecovery_nonProcess_open old.1 hne hag hlog hlim hiw,
    rowReads_nonProcess_open (mem := mem)
      old.2.1 hopen hpeer hne hnc hxt hece hack_mono hchal hag hlog,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
@@ -953,7 +957,8 @@ theorem arrive_nonProcess_step_records
         row.last_ack_sent.val ≤ row.recv.next.val ∧
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ ece = true)
-    (hlim' : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)) :
+    (hlim' : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
+    (hiw' : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -1318,7 +1323,7 @@ theorem arrive_nonProcess_step_records
     hs'_cnt hs'_other hs'_at rfl rfl hne_st.1 hne_st.2.2.1 hnow' hdef'
     (fun _ => ⟨rfl, rfl⟩) (fun _ h0 => by cases h0) rfl hok
     (fun oldRec => rowRecords_nonProcess_open (mem := mem)
-      oldRec hopen hpeer hne hnc hrow_now hece_eq hack_mono hchal_sync rfl hent_inc' hlim')
+      oldRec hopen hpeer hne hnc hrow_now hece_eq hack_mono hchal_sync rfl hent_inc' hlim' hiw')
     (ReopenKept.of_not_synReceived hne_st.2.2.2.1)
 
 /-- **Carried accepted-`<RST>` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
@@ -1774,7 +1779,7 @@ theorem openData_classified_step_records
       hece_eq hrowN.challenge_le hchal_sync
       (by change row0.now.val ≤ s.clock.val; rw [hnow_row, hclk_s])
       hrowN.deferred hrowN.cold hrowN.owes_mono hrowN.ack_mono
-      (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece' hrowN.limited
+      (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece' hrowN.limited hrowN.iw
     rw [hL] at hAt' hOT'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inr ⟨hne0.1, hne0.2.2.1⟩, hRel', hAt', hOT', hStep'⟩
   | ackStage hverd hflags hact hstep hchecks =>
