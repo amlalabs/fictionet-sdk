@@ -631,30 +631,15 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
     mutant: {f}\n\
     pin: {pin}"
 
-/-- The constants a statement reaches through RFC spec definitions, and
-through the definitions and inductive types of `core/verification` that the
-acceptance check unfolds (the forms, and `rfc-form`'s readings of the RFC
-specs), so coverage reads the same statement the acceptance check reads. -/
+/-- The constants a statement reaches through RFC spec definitions. -/
 partial def rfcReach (ctx : Context) (e : Expr) : StateT NameSet CoreM Unit := do
   for c in e.getUsedConstants do
     if (← get).contains c then continue
     modify (·.insert c)
-    let env ← getEnv
-    match ← constSource ctx c, env.find? c with
-    | .rfc _, some (.defnInfo d) => rfcReach ctx d.value
-    | .framework, some (.defnInfo d) =>
-      rfcReach ctx d.type
-      rfcReach ctx d.value
-    | .framework, some (.inductInfo i) =>
-      rfcReach ctx i.type
-      for k in i.ctors do
-        if let some ki := env.find? k then rfcReach ctx ki.type
-    | .framework, some (.ctorInfo k) => rfcReach ctx k.type
-    | _, some (.defnInfo d) =>
-      if auxiliary env c then
-        rfcReach ctx d.type
-        rfcReach ctx d.value
-    | _, _ => pure ()
+    match ← constSource ctx c with
+    | .rfc _ =>
+      if let some (.defnInfo d) := (← getEnv).find? c then rfcReach ctx d.value
+    | _ => pure ()
 
 /-- The rules of a module: its proposition-valued definitions. -/
 def rulesOf (module : Name) : MetaM (Array Name) := do

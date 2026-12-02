@@ -171,9 +171,9 @@ theorem HeldThen.on {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     obtain ⟨s', es, e, r', -⟩ := k.drop
     exact ⟨s', e, _, r'⟩
   held := by
-    obtain ⟨x, e, ⟨s', es, e', r', -⟩, kr⟩ := k.held
-    refine ⟨some x, e, fun x' hx => ?_⟩
-    cases hx
+    obtain ⟨o, e, ko⟩ := k.held
+    refine ⟨o, e, fun x hx => ?_⟩
+    obtain ⟨⟨s', es, e', r', -⟩, kr⟩ := ko x hx
     refine ⟨⟨s', e', _, r'⟩, fun why hw => ?_⟩
     obtain ⟨k', ek, s'', es', er, r'', -⟩ := kr why hw
     exact ⟨k', ek, s'', er, _, r''⟩
