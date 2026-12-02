@@ -276,7 +276,7 @@ theorem closing_due_kept_plus
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t1
+    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).connected h4t1
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hrec1 : RowRecords (runsLaw laws) cT0 inc := (rowsPlus1.2 i cT0 curSlot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads

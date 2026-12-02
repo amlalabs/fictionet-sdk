@@ -496,7 +496,7 @@ theorem fw1_iss_kept_adv_procRowOk
     rw [hnet] at hnet0_eq; obtain rfl := Option.some.inj hnet0_eq
     have hsmb := hRows.send_max_le_buf at_ c hslot hft
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinpos,
-      -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
     have hold_off : ackedStreamOffset inc.agreed inc.proto =
         c.send.una.val - (c.send.iss.val + 1) := by
       have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by
@@ -657,9 +657,9 @@ theorem fw1_iss_kept_adv_procRowOk
       hmatch0.alive_sync hft
       (cwndOnly_proj hes) rfl hack rfl
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_lh, -⟩ :=
-            (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_lh)
+            (hRows.slot_wf at_ c hslot).connected hft; exact o_lh)
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -⟩ :=
-            (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_kaf)
+            (hRows.slot_wf at_ c hslot).connected hft; exact o_kaf)
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) hzwp
   -- `owed_sync`: an owed <SYN,ACK> heads the log before our FIN (`RowReads.synack_head`), and the
   -- old log is synchronized but not established, so none is owed

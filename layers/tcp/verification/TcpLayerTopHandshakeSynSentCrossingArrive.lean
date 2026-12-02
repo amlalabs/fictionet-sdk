@@ -658,7 +658,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _⟩ := bound
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega

@@ -352,7 +352,7 @@ theorem procOut_deferredTwLive {M Bf Rn Rw Ow : Type}
     have h1 := hrel.clock_inv.deferred_clock hdm
     omega
   have hft' : HasFourTuple row'.state := by rw [htw']; trivial
-  have hY := hout.ok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft'
+  have hY := (TcpLayerTopInv.RowSlotWf.connected hout.ok.slot_wf) hft'
   have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) (slotRecordId at_ row') row' inc' := by
     repeat (first

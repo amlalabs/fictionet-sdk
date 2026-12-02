@@ -184,7 +184,7 @@ theorem offer_tail_single_pass_plus
       (inv.syn_una_iss_sync four0).1 hSeats.2.1
     have hFinUnsent : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        inc0, hlast0, hm0, _⟩ := (nextRows.1.slot_wf i row nextSlot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four0
+        inc0, hlast0, hm0, _⟩ := (nextRows.1.slot_wf i row nextSlot).connected four0
       obtain ⟨_, _, _, trace0⟩ :=
         (nextReads.1 _ hm0.in_names).2.2.2.2.2.2.2.2 inc0 (List.mem_of_getLast? hlast0)
       exact fin_unsent_of_seat hm0 hSeats.2.1 hSeats.2.2 trace0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2

@@ -326,7 +326,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
   have hflt_at : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
     have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
     have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := span_of_room hwf0.2.2.2.2.2.1
@@ -582,10 +582,10 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
   -- 5. `RowMatchesInc` for `row'` and unchanged other rows:
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     exact ⟨hwf0.2.1, Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1, span_of_room hwf0.2.2.2.2.2.1⟩
   have hrwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824 :=
-    ((hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    ((hRows.slot_wf at_ row hslot).connected hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hrn : row.state ≠ .SynSent → ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro hne_ss rs hrs
     obtain ⟨net0, hnet0, _, _⟩ := (hR.1 nm hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)

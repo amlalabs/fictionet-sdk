@@ -1062,7 +1062,7 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       have occ' : 0 < s'.built.plan.text.val ∨
           (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := C.hcur.end_ne.mp occ
       obtain ⟨_, _, una_next, next_max, _⟩ :=
-        (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+        (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
       have seqGe : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=
         C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ'
       have ntw : row.incarnation.state ≠ .TimeWait := C.ready.occupied_not_time_wait occ'

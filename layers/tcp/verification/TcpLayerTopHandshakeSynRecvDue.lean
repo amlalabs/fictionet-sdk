@@ -209,7 +209,7 @@ theorem synRecv_controlOnly_of_sent_or_ack {M Bf Rn Rw Ow : Type}
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
-  have wf := (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+  have wf := (rows.slot_wf slot row selected).connected four
   obtain ⟨_, _, _, _, _, hdiff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, inc, last, matched, _⟩ := wf
   apply synRecv_controlOnly_of_rto_or_ack reads selected state last matched addr network data decode
@@ -2018,7 +2018,7 @@ theorem synRecv_arrival_due_tick_cs {M Bf Rn Rw Ow : Type}
               have hcurEq : cur = row1 := hkeep hcl
               have hlis : cur.state = .Listen := by rw [hcurEq]; exact hstCases
               have hwakeFar : cur.timers.wake = seq.FAR :=
-                ((rows'.slot_wf slot cur currentSlot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis).1
+                ((rows'.slot_wf slot cur currentSlot).listener hlis).1
               have hnotTwRow : row.reopen.from_tw = false := by
                 cases hf : row.reopen.from_tw with
                 | false => rfl
@@ -2703,7 +2703,7 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
     rw [← hafter_clk]; exact hRel_after.clock_inv.row_now_le slot current hslot_after
   obtain ⟨cs0, reads0, rows0, _, _⟩ := hRel_after.witness
   have wakeFar : current.incarnation.timers.wake = seq.FAR :=
-    ((rows0.slot_wf slot current hslot_after).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlistens).1
+    ((rows0.slot_wf slot current hslot_after).listener hlistens).1
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
     arrive_transport_setup mem proto dg h
@@ -3058,7 +3058,7 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
             hign_seg stampMarks (by rw [hs0_self]; exact hfind_s0) (by rw [hs0_self]; exact htick)
             mutate hlistens readEnds (fun full => (roomNe full).elim) (fun full => (roomNe full).elim)
           obtain ⟨_, inc, latest, matched, _⟩ :=
-            (rows0.slot_wf slot current hslot_after).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlistens
+            (rows0.slot_wf slot current hslot_after).listener hlistens
           have rowOpen : current.opened = .Passive := by
             have logListens := (matched.listen_sync hlistens).2.1
             unfold listening at logListens
@@ -4133,7 +4133,7 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
     obtain ⟨inc', hgl', hm', -⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows_after hslot_after hfour_sr1
     obtain ⟨init', hcs_nm'⟩ := List.getLast?_eq_some_iff.mp hgl'
-    have hwf' := (hRows_after.slot_wf slot current hslot_after).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hfour_sr1
+    have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_sr1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
       have hmax_lt := hwf'.2.2.2.2.1

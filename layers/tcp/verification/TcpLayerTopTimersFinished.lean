@@ -898,7 +898,7 @@ theorem prepare_none_finished_of_rel
           left; rw [(hmatch.fin_sent_iff hft).1 at' hf]; rfl
         | Queued =>
           exfalso
-          have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have hwf := (hRows'.slot_wf i row hslot).connected hft
           rcases hDue'.fin_queued_progress i row inc hact hf with hrd | huna_lt | hne_pers | hsat
           · exact hnr hrd
           · have hiss_lt : row.send.iss.val < row.send.max.val := by have := hwf.2.1; omega
@@ -985,7 +985,7 @@ theorem prepare_none_finished_of_rel
           rw [hst] at hrp
           have hnot_lt : ¬ (row.send.iss.val < row.send.max.val) := by
             intro hlt; simp [hlt] at hrp
-          have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have hwf := (hRows'.slot_wf i row hslot).connected hft
           have hnx_eq : row.send.next = row.send.iss :=
             UScalar.eq_of_val_eq (by have := hwf.2.1; have := hwf.2.2.1; have := hwf.2.2.2.1; omega)
           rcases hDue'.active_open_syn_due i row inc hact hst hnx_eq with hrd | ⟨hlt, hne_ret | _⟩

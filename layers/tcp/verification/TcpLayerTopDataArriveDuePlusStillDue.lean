@@ -181,7 +181,7 @@ theorem dataStillDue_plus
     exact (Nat.max_eq_left hclk_le).symm
   have hnow0 : row.now.val = r.clock L1 effective := by rw [clockP, hnow_eq, heff_t]
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row hslot).connected h4t
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.1 hlast
   have hst6 := TcpLayerTopCloseArrivePeerFin.open_data_state6 (st := row.state) openRow
   have hco : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto :=

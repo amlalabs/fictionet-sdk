@@ -90,7 +90,7 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
   obtain ⟨bc, hbc, hbc_iff⟩ := listen_conflicts_spec laws.rows s n_cnt hcnt_s row lp cb
   rw [hconf] at hbc; obtain rfl := ok_inj hbc
   obtain ⟨j, rj, _, hsj, hjl, hjp, _⟩ := hbc_iff.mp rfl
-  obtain ⟨-, inc_j, hlast_j, hrm_j, -⟩ := (hrows.slot_wf j rj hsj).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hjl
+  obtain ⟨-, inc_j, hlast_j, hrm_j, -⟩ := (hrows.slot_wf j rj hsj).listener hjl
   let nm_j := slotRecordId j rj
   have hcur_j : current (cs nm_j) (subLog nm_j (toHostLog l)).length = some (inc_j, inc_j.log) := by
     have hrec_j := hreads.1 nm_j hrm_j.in_names

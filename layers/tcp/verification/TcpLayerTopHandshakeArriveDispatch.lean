@@ -2240,7 +2240,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
             simp [hrb1, hrb2, hnn, bounds_overlap] at hbd1 hbd2 hnov
           all_goals (subst hbd1; simp [hbd2] at hnov)
   -- `row.timers.wake = FAR` (from `slot_wf` for `Listen`) → `tick_row_for_take` only bumps `row.now := eff`
-  have hwk_far : row.timers.wake = seq.FAR := (hrows_w.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis |>.1
+  have hwk_far : row.timers.wake = seq.FAR := (hrows_w.slot_wf at_ row hslot).listener hlis |>.1
   have htw_at_far : row.incarnation.tw_at_far = false :=
     (hnb_w.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
   have hrow_now_le : row.now.val ≤ eff.val :=
@@ -2693,7 +2693,7 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type} {mem : memory.
   have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   rcases hmatch with hconn | ⟨hlis_m, hnoc⟩
-  · have hf := (hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hconn.1
+  · have hf := (hrows.slot_wf at_ row hslot).connected hconn.1
     obtain ⟨inc, hlast, hrm, -⟩ := slot_tcb_inc hrows hslot hconn.1
     have huna_ok : ∀ r', mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r') →
         r'.send.una.val < 2 ^ 62 := fun r' hr' => by

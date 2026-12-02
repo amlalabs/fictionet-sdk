@@ -105,7 +105,7 @@ private theorem open_rto_backoff_extra_fields
   have ⟨_, _, _, _, hlt, noR2⟩ := hbr
   have hft : HasFourTuple row.state := open_four openRow
   obtain ⟨_, _, _, _, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
-    _, a26, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft
   obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, _, _, _, _, _, _, _, f19, f20, f21⟩ :=
     idleKept_fields hk
   have hI_eqs : rowI.send_cold = row.send_cold ∧
@@ -170,7 +170,7 @@ theorem rowRecords_open_rto_backoff
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)
   have hft : HasFourTuple row.state := open_four openRow
   obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, congWf, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    _, _, _, _, _, congWf, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
     hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, hnext_rto, _,
     hecn, hcong, hloss, fields, _, _, keptParts⟩ :=

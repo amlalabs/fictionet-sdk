@@ -1697,7 +1697,7 @@ theorem synRecv_connRst_step_plus
   have hss := hmatch0.state_sync hft
   have hntw : timeWait inc.agreed inc.proto = false := by rw [hss.1, hsr]
   have hnla : lastAck inc.agreed inc.proto = false := by rw [hss.2.2.1, hsr]
-  have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
     ⟨hwf0.2.1, Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1, (span_of_room hwf0.2.2.2.2.2.1)⟩
@@ -1923,7 +1923,7 @@ theorem synRecv_nonProcess_step_plus
   have hflt_at : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     by_cases hlt : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]; simp only [TcpLayerArrive.ofNat32, Nat.reducePow]; omega

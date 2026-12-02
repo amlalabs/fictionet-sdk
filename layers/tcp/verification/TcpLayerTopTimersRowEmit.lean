@@ -780,7 +780,7 @@ theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         have heff_eq : effNow s' now = s'.clock := by
           apply UScalar.eq_of_val_eq
           rw [effNow_val]; omega
-        have hwf_slot := (hRows'.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready.live
+        have hwf_slot := (hRows'.slot_wf at_ row hslot).connected ready.live
         obtain ⟨_, _, huna_nxt, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, hfin_slot, _, _, _⟩ := hwf_slot
         have hfinAt : ∀ at' : U64, row.incarnation.send.fin = conn.Fin.Sent at' →
@@ -3512,7 +3512,7 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := rel'.witness
   set nm := slotRecordId at_ row
   -- Extract active incarnation `inc` for `(at_, row)` from `RowsInv.slot_wf`.
-  have hwf_ft := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+  have hwf_ft := (hRows.slot_wf at_ row hslot).connected ready0.live
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, inc, hlast_inc, hrm0, _⟩ := hwf_ft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hlast_inc
@@ -3736,7 +3736,7 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
           · exact hci.row_ecn_hold_clock at_ row hslot ready0.live liveBefore heldBefore
               (retained.symm.trans far)
           · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ :=
-              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+              (hRows.slot_wf at_ row hslot).connected ready0.live
             change row'.timers.retransmit.val =
               min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
             rw [far] at allocated
@@ -3751,7 +3751,7 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
             s'.built hsent
           have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
             obtain ⟨_, a, b, c, _⟩ :=
-              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+              (hRows.slot_wf at_ row hslot).connected ready0.live
             change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
             change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
             change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c

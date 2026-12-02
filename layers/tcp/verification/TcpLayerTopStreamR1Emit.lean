@@ -127,7 +127,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (r1 : R1Row row inc) :
     R1Ok tcpEndpointConfig inc.agreed (entries inc.log ++ [.sent x m]) := by
   obtain ⟨_, issUna, unaNext, nextMax, _⟩ :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (rows.slot_wf at_ row slot).connected four
   have unaMax := unaNext.trans nextMax
   have issNext := issUna.trans unaNext
   have segLen : x.seg.segLen + built.plan.seq.val = end1.val := by

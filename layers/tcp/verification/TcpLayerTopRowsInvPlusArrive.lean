@@ -2345,7 +2345,7 @@ theorem arrive_transport_listener_zero_mss_records
   have endsEq := ok_inj (endsRun.symm.trans endsRead)
   subst checkedEnds
   obtain ⟨wake, inc, latest, matched, _⟩ :=
-    (hrows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listen
+    (hrows.slot_wf slot row selected).listener listen
   have rowOpen : row.opened = .Passive := by
     have logListens := (matched.listen_sync listen).2.1
     unfold listening at logListens
@@ -2653,7 +2653,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) :=
     TcpLayerTopDataTake.find_for_congr mem s s0 net _ _ hcnt0 hrow0_eq _ hfind
   have hwk_far : row.timers.wake = seq.FAR :=
-    ((hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis).1
+    ((hrows.slot_wf at_ row hslot).listener hlis).1
   have htw_at_far : row.incarnation.tw_at_far = false :=
     (hnb.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
   have hrow_now_le : row.now.val ≤ eff.val :=
@@ -3902,7 +3902,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
   refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun _ => ?_)
   rw [hid, hcs'_nm]
   have hopened : ({ row with now := eff } : conn.Conn Bf Rn).opened = conn.Opened.Passive := by
-    obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+    obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
     show row.opened = conn.Opened.Passive
     exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
   exact lastRecords_accept_syn hlis hftw hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto'

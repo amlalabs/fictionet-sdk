@@ -4231,6 +4231,16 @@ theorem RowSlotWf.connected {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := wf
   exact connected four
 
+theorem RowSlotWf.listener {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    (wf : RowSlotWf laws config last l nm row) (listen : row.state = .Listen) :
+    row.timers.wake = seq.FAR ∧
+      ∃ inc, last = some inc ∧ RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧
+        row.generation.val > 0 := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, listener, _⟩ := wf
+  exact listener listen
+
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
 (`CYCLE..LIMIT`), cached `tx_base_sum`/`tx_max_len`, `TcpLayerSegmentFin` FIN
@@ -4360,8 +4370,7 @@ theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
     ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
       row.generation.val > 0 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
-  have facts := connected four
+  have facts := (rows.slot_wf i row slot).connected four
   repeat (first | exact facts | replace facts := facts.2)
 
 structure ConnectedReceiveBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
@@ -4379,8 +4388,7 @@ theorem RowsInv.connected_receive_bounds {M Bf Rn Rw Ow : Type}
     (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
     ConnectedReceiveBounds row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
-  have facts := connected four
+  have facts := (rows.slot_wf i row slot).connected four
   iterate 10 (replace facts := facts.2)
   obtain ⟨irs, next, edge, window, shift, limit, _⟩ := facts
   exact ⟨irs, next, edge, window, shift, limit⟩
@@ -4398,8 +4406,7 @@ theorem RowsInv.connected_rtt_bounds {M Bf Rn Rw Ow : Type}
     (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
     ConnectedRttBounds row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
-  have facts := connected four
+  have facts := (rows.slot_wf i row slot).connected four
   iterate 16 (replace facts := facts.2)
   exact ⟨facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1⟩
 
@@ -4417,8 +4424,7 @@ theorem RowsInv.connected_clock_bounds {M Bf Rn Rw Ow : Type}
     (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
     ConnectedClockBounds row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
-  have facts := connected four
+  have facts := (rows.slot_wf i row slot).connected four
   iterate 20 (replace facts := facts.2)
   exact ⟨facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1⟩
 
@@ -4430,8 +4436,7 @@ theorem RowsInv.tx_checksum_mtu {M Bf Rn Rw Ow : Type}
     (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
     TxChecksumAndMtuOk row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
-  have facts := connected four
+  have facts := (rows.slot_wf i row slot).connected four
   repeat (first | exact facts.1 | replace facts := facts.2)
 
 /-- A connected row has well-formed congestion control state. -/
@@ -4442,8 +4447,7 @@ theorem RowsInv.congestion_wf {M Bf Rn Rw Ow : Type}
     (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
     CongestionWf row.congestion row.cc.cubic := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
-  have facts := connected four
+  have facts := (rows.slot_wf i row slot).connected four
   repeat (first | exact facts.1 | replace facts := facts.2)
 
 /-- A sent FIN bounds the remaining text in the connected row's send buffer. -/
@@ -4456,8 +4460,7 @@ theorem RowsInv.fin_send_buffer {M Bf Rn Rw Ow : Type}
     ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
       (at'.val < row.send.una.val → row.send_buffer.len.val = 0) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
-  have facts := connected four
+  have facts := (rows.slot_wf i row slot).connected four
   repeat (first | exact facts.1 | replace facts := facts.2)
 
 /-- The remaining receive window of a connected row fits in its available receive storage. -/
@@ -4469,8 +4472,7 @@ theorem RowsInv.receive_window_storage {M Bf Rn Rw Ow : Type}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
     row.recv.edge.val - row.recv.next.val ≤
       ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
-  have facts := connected four
+  have facts := (rows.slot_wf i row slot).connected four
   repeat (first | exact facts.1 | replace facts := facts.2)
 
 /-- An armed probe clock on a connected row is at or before the row clock. -/
@@ -4481,8 +4483,7 @@ theorem RowsInv.probe_since_bound {M Bf Rn Rw Ow : Type}
     (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
     row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
-  have facts := connected four
+  have facts := (rows.slot_wf i row slot).connected four
   repeat (first | exact facts.1 | replace facts := facts.2)
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/

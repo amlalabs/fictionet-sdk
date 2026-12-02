@@ -47,7 +47,7 @@ theorem listener_timestamp_of_row_readback
       row.settings.offer_timestamps = (Settings.read {} (entries inc.log)).timestamps) :
     row.settings.offer_timestamps = tsForNewAt cs (toHostLog l) (slotRecordId i row) := by
   obtain ⟨_, inc, latest, matched, _⟩ :=
-    (rows.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listen
+    (rows.slot_wf i row selected).listener listen
   have current := current_of_active_row reads latest matched
   unfold tsForNewAt
   rw [current]

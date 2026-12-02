@@ -175,7 +175,7 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
   · intro i r0 hs'
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · have hft : HasFourTuple row.state := by rw [H.syn_recv]; trivial
-      have hfw := (hRows.slot_wf i row H.slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      have hfw := (hRows.slot_wf i row H.slot).connected hft
       exact ⟨fun _ => by rw [H.recv_edge, H.recv_next]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
         (fun h => by rw [H.closed] at h; cases h), (fun h => by rw [H.closed] at h; cases h)⟩
     · exact hRows.pre_sync_clean i r0 hs

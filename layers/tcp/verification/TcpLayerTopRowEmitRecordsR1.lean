@@ -45,7 +45,7 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' ini
   have hproto2 : proj (entries inc.log ++ [Entry.sent tx more]) = inc.proto ++ [.sent tx] :=
     TcpLayerTopRowRecovery.proj_snoc_sent (entries inc.log) tx more
   obtain ⟨_, issUna, unaNext, nextMax, _⟩ :=
-    (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+    (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
   have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcur.una
   have hiss : row'.incarnation.send.iss = row.incarnation.send.iss := C.hcore.send_iss_eq
   have hwin : row'.incarnation.send.window = row.incarnation.send.window := C.hcur.window

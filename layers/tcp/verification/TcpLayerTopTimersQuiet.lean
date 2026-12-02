@@ -1002,7 +1002,7 @@ private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type}
     row.send_buffer.len = 0#usize := by
   obtain ⟨cs, reads, rows, notBefore, _⟩ := hRel.witness
   have fourTuple : HasFourTuple row.incarnation.state := by rw [htw]; trivial
-  have facts := (rows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have facts := (rows.slot_wf i row hslot).connected fourTuple
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     inc, last, matched, _⟩ := facts
   have active : ActiveRowInc mem laws s cs l i row inc := by

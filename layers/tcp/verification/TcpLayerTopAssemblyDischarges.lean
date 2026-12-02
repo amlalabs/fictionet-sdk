@@ -575,7 +575,7 @@ theorem timer_row_unsent_plus_of_minimal
   obtain ⟨cs, hR, hRowsP, hNB, hDue⟩ := H'.witness
   have hRows := hRowsP.1
   set nm := slotRecordId at_ row
-  have hwf_ft := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+  have hwf_ft := (hRows.slot_wf at_ row hslot).connected ready0.live
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, inc, hlast_inc, hrm0, _⟩ := hwf_ft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hlast_inc
@@ -630,7 +630,7 @@ theorem timer_row_unsent_plus_of_minimal
     simpa only [hrec_id_after] using hrm_emit
   have sendBounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val := by
     obtain ⟨_, _, unaNext, nextMax, _, _⟩ :=
-      hCR_e.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_after
+      (TcpLayerTopInv.RowSlotWf.connected hCR_e.slot_wf) hft_after
     exact ⟨unaNext, nextMax⟩
   have noSynAck : after.state ≠ .TimeWait → Reply.synAck ∉ owedReplies inc2.agreed inc2.proto := by
     intro notTimeWait
@@ -884,7 +884,7 @@ theorem timer_row_unsent_plus_of_minimal
           · exact hci.row_ecn_hold_clock at_ row hslot ready0.live liveBefore heldBefore
               (retained.symm.trans far)
           · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ :=
-              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+              (hRows.slot_wf at_ row hslot).connected ready0.live
             change after.timers.retransmit.val =
               min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
             change after.timers.retransmit = seq.FAR at far
@@ -902,7 +902,7 @@ theorem timer_row_unsent_plus_of_minimal
             s'.built hsent
           have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
             obtain ⟨_, a, b, c, _⟩ :=
-              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+              (hRows.slot_wf at_ row hslot).connected ready0.live
             change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
             change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
             change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c
