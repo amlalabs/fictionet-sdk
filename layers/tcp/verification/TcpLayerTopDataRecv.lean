@@ -657,7 +657,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   · rw [(hrows.pre_sync_clean nm.row row hslot).2.2 hss |>.2.1]; rfl
                 have hd0 : d.length = 0 := by omega
                 have hle_rd : (receivedStream (entries last.log)).length ≤ rcvdData last.agreed last.proto :=
-                  receivedStream_le_rcvdData_of_trace htr0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  receivedStream_le_rcvdData_of_trace htr0.receive_data
                 exact ⟨by show (receivedStream (entries last.log)).length + d.length ≤ rcvdData last.agreed last.proto; omega, fun i hi => by omega⟩
               · have hft : HasFourTuple row.state := by
                   cases hst : row.state <;>
