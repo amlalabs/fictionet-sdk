@@ -7,7 +7,6 @@ public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_UNKNOWN
 public import FictionetLayerIp.Groups.reasm_same_key
-public import FictionetLayerIp.Groups.reasm_Reassembly_oldest_other_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,83 +73,6 @@ def reasm.Reassembly.first_free
     memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots
   reasm.Reassembly.first_free_loop self.count slots 0#usize
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::open]: loop 0:
-    Source: 'layers/ip/src/reasm.rs'
-    Visibility: public -/
-@[rust_loop]
-def reasm.Reassembly.open_loop
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
-  (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (key : reasm.Key) (now : Std.U64)
-  (timeout_ms : Std.U64) (deadline : Std.U64) :
-  Result (Std.Usize × Clause0_Reassembly × Clause0_Slots × Std.Usize ×
-    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.U64)
-  := do
-  let i ← reasm.Reassembly.first_free memoryMemoryInst self
-  if (self.free_pages = 0#usize) || (i = self.count)
-  then
-    let (b, self1) ←
-      reasm.Reassembly.evict_oldest memoryMemoryInst self self.count
-    if b
-    then
-      reasm.Reassembly.open_loop memoryMemoryInst self1 key now timeout_ms
-        deadline
-    else
-      ok (self1.count, self1.memory, self1.slots, self1.count, self1.data_max,
-        self1.pages, self1.free_pages, self1.holding, self1.assembled,
-        self1.earliest)
-  else
-    let (s, as_mut_back) ←
-      memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-        self.slots
-    let (_, index_mut_back) ← Slice.index_mut_usize s i
-    let wake ←
-      if deadline = core.num.U64.MAX
-      then core.num.U64.MAX - 1#u64
-      else ok deadline
-    if wake < self.earliest
-    then
-      let s1 :=
-        index_mut_back
-          {
-            reasm.FREE
-              with
-              phase := reasm.Phase.Gathering,
-              key,
-              deadline,
-              first := now,
-              timeout_ms
-          }
-      let t := as_mut_back s1
-      ok (i, self.memory, t, self.count, self.data_max, self.pages,
-        self.free_pages, self.holding, self.assembled, wake)
-    else
-      let s1 :=
-        index_mut_back
-          {
-            reasm.FREE
-              with
-              phase := reasm.Phase.Gathering,
-              key,
-              deadline,
-              first := now,
-              timeout_ms
-          }
-      let t := as_mut_back s1
-      ok (i, self.memory, t, self.count, self.data_max, self.pages,
-        self.free_pages, self.holding, self.assembled, self.earliest)
-partial_fixpoint
-
 /-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::open]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
@@ -175,24 +97,50 @@ def reasm.Reassembly.open
     Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6))
   := do
   let deadline ← lift (core.num.U64.saturating_add now timeout_ms)
-  if (self.data_max = 0#usize) || (self.pages = 0#usize)
+  if (self.data_max = 0#usize) || (self.free_pages = 0#usize)
   then ok (self.count, self)
   else
-    let (i, t, t1, i1, i2, i3, i4, i5, i6, i7) ←
-      reasm.Reassembly.open_loop memoryMemoryInst self key now timeout_ms
-        deadline
-    ok (i,
-      {
-        memory := t,
-        slots := t1,
-        count := i1,
-        data_max := i2,
-        pages := i3,
-        free_pages := i4,
-        holding := i5,
-        assembled := i6,
-        earliest := i7
-      })
+    let «at» ← reasm.Reassembly.first_free memoryMemoryInst self
+    if «at» = self.count
+    then ok (self.count, self)
+    else
+      let (s, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
+          self.slots
+      let (_, index_mut_back) ← Slice.index_mut_usize s «at»
+      let wake ←
+        if deadline = core.num.U64.MAX
+        then core.num.U64.MAX - 1#u64
+        else ok deadline
+      if wake < self.earliest
+      then
+        let s1 :=
+          index_mut_back
+            {
+              reasm.FREE
+                with
+                phase := reasm.Phase.Gathering,
+                key,
+                deadline,
+                first := now,
+                timeout_ms
+            }
+        let t := as_mut_back s1
+        ok («at», { self with slots := t, earliest := wake })
+      else
+        let s1 :=
+          index_mut_back
+            {
+              reasm.FREE
+                with
+                phase := reasm.Phase.Gathering,
+                key,
+                deadline,
+                first := now,
+                timeout_ms
+            }
+        let t := as_mut_back s1
+        ok («at», { self with slots := t })
 
 /-- [fictionet_layer_ip::v4::slot_for]:
     Source: 'layers/ip/src/v4.rs'
