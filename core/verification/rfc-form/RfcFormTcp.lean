@@ -581,6 +581,30 @@ theorem EndpointTraceUntimed.user_calls_state {Secret : Type}
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
 
+theorem EndpointTraceUntimed.send_data {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    SendDataOk a tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.send_after_close {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    SendAfterCloseOk tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.fin_after_close {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    FinAfterCloseOk a tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
 theorem EndpointTraceUntimed.receive_data {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
