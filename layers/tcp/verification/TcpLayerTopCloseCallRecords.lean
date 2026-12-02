@@ -210,7 +210,7 @@ theorem call_close_records
               have hlen_lt : i + 1 < (entries inc.log).length :=
                 (hm.no_pending_obl.2.2.2.2.1 i t0 hi_at hlive_i (Or.inl hph_i)).1
               have hcco : CloseCallOk inc.agreed (entries inc.log) inc.start.isReopened :=
-                htr_inc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                htr_inc.close_call
               obtain ⟨k, t', _, hk_at⟩ := (hcco.2 i t0 hi_at hlive_i (Or.inl hph_i)).1 hlen_lt
               have hmem_cl : Event.closed t' .userClose ∈ inc.proto :=
                 List.mem_filterMap.mpr ⟨.wire (.closed t' .userClose), List.mem_of_getElem? hk_at, rfl⟩

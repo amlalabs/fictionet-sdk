@@ -573,6 +573,30 @@ theorem EndpointTraceUntimed.congestion_records {Message Secret : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, records, _⟩ := trace
   exact records
 
+theorem EndpointTraceUntimed.user_calls_state {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    UserCallsStateOk a tr reopened := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.refused {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    RefusedOk net a tr reopened := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.close_call {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    CloseCallOk a tr reopened := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
 theorem EndpointTraceUntimed.loss_detected {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
