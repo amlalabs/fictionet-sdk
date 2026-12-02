@@ -23,6 +23,7 @@ import TcpLayerTopTimersRowEmitResidualTouched
 import TcpLayerTopStreamR2
 import TcpLayerTopStreamCwndBnd
 import TcpLayerTopStreamRetx
+import TcpLayerTopStreamR1Emit
 import TcpLayerTopNoRttCleared
 import TcpLayerTopTimersRowEmitResidualSynAckTs
 import TcpLayerTopTimersRowEmitResidualReopens
@@ -1057,6 +1058,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
           hrm0 hseq hdlen hsyn hfin rfl)
       (TcpLayerTopStreamRetx.row_retxTim_new (x := tx) hRows hslot hft hsackRow hrecRow hreads
         ready hff hplanF.2 hspan hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked)
+      (fun _ => TcpLayerTopStreamR1.row_r1_ok hRows hslot hft hrecRow hreads hsackRow ready hff
+        hplanF.2 hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked hR1 hrecRow.r1)
       (TcpLayerTopTimersSendEndpoint.entryTimesOk_snoc_sent htr0.2.1 hht_le)
       hno_rtt_clear
       round
@@ -1070,7 +1073,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         convert old using 2
         apply iff_of_eq
         congr 3)
-      hmin.hstream_obl noTextInTimeWait
+      noTextInTimeWait
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →

@@ -1129,4 +1129,44 @@ theorem sackedBlocks_rtoBackoff {M : Type} (a : Agreed) (tr : List (Entry M)) (t
 
 #print axioms sackedBlocks_rtoBackoff
 
+
+/-- A stall-quiet entry (no send or arrival, no R2 setting, no close, no first-send deferral)
+keeps the deferred origin. -/
+theorem deferredRtoOrigin_snoc_stallQuiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : StallQuiet e) : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
+  obtain ⟨⟨_, noRx, _, _⟩, _, noClose, noDefer⟩ := q
+  unfold deferredRtoOrigin
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases e with
+  | lowerDeferred t pos syn => exact absurd rfl (noDefer t pos syn)
+  | received r m => exact absurd rfl (noRx r m)
+  | wire w =>
+    cases w with
+    | closed t c => exact absurd rfl (noClose t c)
+    | _ => rfl
+  | _ => rfl
+
+/-- Stall-quiet entries keep a running R1 stall of an outstanding octet. -/
+theorem sameR1Stall_append_stallQuiet (a : Agreed) :
+    ∀ (tr ys : List (Entry Msg)) (y : UInt32) (k : Nat), (∀ e ∈ ys, StallQuiet e) →
+      outstanding (sndState a (proj tr)) y = true →
+      sameR1Stall a tr y k tr.length → sameR1Stall a (tr ++ ys) y k (tr ++ ys).length
+  | tr, [], _, _, _, _, h => by simpa using h
+  | tr, e :: ys, y, k, q, hout, h => by
+    have qe := q e (by simp)
+    have hsnd := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a tr e qe.1
+    have one : sameR1Stall a (tr ++ [e]) y k (tr ++ [e]).length :=
+      TcpLayerTopFrame.sameR1Stall_snoc_of_stall
+        (sameStall_append a tr [e] y k (fun e' he' => by
+          rw [List.mem_singleton] at he'; subst he'; exact qe.1))
+        (fun r m he _ => qe.1.2.1 r m he)
+        (by unfold earliestOutstanding; rw [hsnd])
+        (deferredRtoOrigin_snoc_stallQuiet a tr e qe)
+        (fun _ => (stall_append tcpEndpointConfig a y 0 [e] tr
+          (fun e' he' => by rw [List.mem_singleton] at he'; subst he'; exact qe) hout).2.1)
+        h
+    have rest := sameR1Stall_append_stallQuiet a (tr ++ [e]) ys y k
+      (fun e' he' => q e' (List.mem_cons_of_mem e he')) (by rw [hsnd]; exact hout) one
+    simpa using rest
+
 end TcpLayerTopTimersTickRtoRmiLog

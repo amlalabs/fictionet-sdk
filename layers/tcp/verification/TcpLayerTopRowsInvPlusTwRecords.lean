@@ -370,7 +370,12 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     isDuplicateAck_false_of_idle inc.agreed _ x hidle_p
   refine
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
-    { iw_count := TcpLayerTopRowIwCount.IwCount.of_tw stay.state
+    { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle_append hag hent (by simp)
+        (earliestOutstanding_none_of_idle inc.agreed _ hidle_p)
+        ((old.handoff_sync h4t huna_max).2 (oldHandoff htw))
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+        (by rw [stay.retrans]; exact oldHandoff htw)
+      iw_count := TcpLayerTopRowIwCount.IwCount.of_tw stay.state
       lt_credit := TcpLayerTopRowIwCount.LtCredit.of_tw stay.state
       newreno_sync := fun _ hsyn => by
         rw [stay.send_iss, stay.send_max] at hsyn
@@ -707,7 +712,12 @@ theorem rowRecords_tw_preserved
     exact Nat.eq_zero_of_le_zero bound
   exact rowRecords_of_append_finAckOwed (iwRow := fun _ => TcpLayerTopRowIwCount.IwCount.of_tw keeps.state)
     (ltRow := fun _ => TcpLayerTopRowIwCount.LtCredit.of_tw keeps.state)
-    (inc' := inc) (es := []) (rxtEq := by rw [keeps.send_cold])
+    (inc' := inc) (es := [])
+    (advisedKept := fun run => by
+      rcases run with lt | held
+      · rw [keeps.send, huna_max] at lt; exact absurd lt (Nat.lt_irrefl _)
+      · rw [keeps.retrans, hfh] at held; cases held)
+    (rxtEq := by rw [keeps.send_cold])
     (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
     (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
@@ -971,6 +981,12 @@ theorem savedEst_tw_reopen
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.resent
         sack_nil := saved.sack_nil
+        r1_advice := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send]
+          exact saved.r1_advice
+        r1_report := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send]
+          exact saved.r1_report
         fin_past_iss := by
           rw [show live.incarnation.send = row.incarnation.send from pres.send]
           exact saved.fin_past_iss
@@ -1201,6 +1217,11 @@ theorem rowRecovery_tw_reopen
       intro _ _ _ fast
       rw [facts.cong_recovery] at fast
       cases fast)
+    (by
+      have noIss := TcpLayerTopDataArriveRfcCore.sndState_iss_none_of_ourSyns_nil cNew.agreed cNew.proto
+        (by rw [hproto]; rfl)
+      unfold earliestOutstanding
+      simp [noIss])
     (by rw [hproto]; simp [established, sndState, withPrefix, withPrefixAux, SndState.init]; intro _; simp [sndStep])
 
 /-- The setting calls a reopen carries record no reduction. -/

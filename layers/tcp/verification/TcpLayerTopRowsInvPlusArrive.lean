@@ -3588,6 +3588,11 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       change row'.congestion.recovery = .Fast at fast
       rw [hrecov0] at fast
       cases fast)
+    (by
+      have noIss := TcpLayerTopDataArriveRfcCore.sndState_iss_none_of_ourSyns_nil inc'.agreed inc'.proto
+        (by rw [hproto']; rfl)
+      unfold earliestOutstanding
+      simp [noIss])
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -4076,6 +4081,19 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     [] (by rr_parts_by [])
     [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag [.received x m] hlog (by simp)) ?_
   rr_fields
+  case r1 =>
+    exact old.r1.append_calm id rfl rfl rfl rfl rfl rfl rfl rfl rfl id hag hlog
+      (TcpLayerTopRowRecovery.Calm.single
+        (by rw [TcpLayerTopRowRecovery.proj_snoc_received]; exact hsnd)
+        (fun x' m' h hp => by cases h; exact hne hp.2) hdef_eq
+        (fun y hy => ⟨by rw [hpos_eq]; exact hy, hord_eq y hy⟩))
+      (by simp) (by simp)
+      (fun pa => by
+        rw [hproto, hag, TcpLayerTopDataArriveRfcCore.probesAnswered_snoc_nonProcess _ _ _ hne] at pa
+        exact pa)
+      (fun s => by
+        rw [hproto, TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]; exact s)
+      (by rw [hproto]; simp [ourSyns, txs, List.filterMap_append, Event.tx?])
   case newreno_sync =>
     exact fun hf hsyn => by
         rw [hag, hlog, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_received, hno_ack, hno_dup]

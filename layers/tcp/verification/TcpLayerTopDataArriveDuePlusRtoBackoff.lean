@@ -1,4 +1,5 @@
 import TcpLayerTopRowIwRto
+import TcpLayerTopRowRecoveryR1Tick
 import TcpLayerTopRowRecoveryRto
 import TcpLayerTopCongFloor
 import TcpLayerTopTimersProgressWrap
@@ -260,6 +261,7 @@ theorem rowRecords_open_rto_backoff
         (by rw [hsmax]; exact hrec_max)
         (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong))
+        (TcpLayerTopRowRecovery.R1Row.tick_rto hinv matched old.1 hbr hrun retry)
   have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
   have hstamps_eq : row1.agreed.stamps = row.agreed.stamps := congrArg (·.stamps) hag
   have hfinAck : FinAckOwed row1 := by

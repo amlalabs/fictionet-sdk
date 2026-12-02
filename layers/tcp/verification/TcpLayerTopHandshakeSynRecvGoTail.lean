@@ -615,6 +615,8 @@ theorem rowRecovery_of_open_tail (lwB : PoolProofs.Lawful iR iM)
       (c6.state = .TimeWait ∧ c6.timers.retransmit = seq.FAR))
     (fastGate : TcpLayerTopRowRecovery.FastGate c5 inc → TcpLayerTopRowRecovery.FastGate c6 inc)
     (resend : c6.incarnation.resend = c5.incarnation.resend)
+    (settings : c6.settings.reports = c5.settings.reports := by rr_keep)
+    (answered : c6.probe_answered = c5.probe_answered := by rr_keep)
     (iwRow : TcpLayerTopRowIwCount.IwCount c5 inc → TcpLayerTopRowIwCount.IwCount c6 inc := by iw_row)
     (ltRow : TcpLayerTopRowIwCount.LtCredit c5 inc → TcpLayerTopRowIwCount.LtCredit c6 inc := by lt_row) :
     TcpLayerTopRowRecovery.RowRecovery c6 inc := by
@@ -622,7 +624,7 @@ theorem rowRecovery_of_open_tail (lwB : PoolProofs.Lawful iR iM)
   have tw := openTail_timeWait_of open_ (finWait1_fin_unacked_of_go lwB lwE env hgo hst5 hsend5)
   have ns := openTail_new_state open_
   refine h.of_tail (fun _ => four) (fun hs => ?_) (fun c l t => ?_) (fun nl => ?_) (fun fw => ?_)
-    k timer fastGate resend iwRow ltRow
+    k timer fastGate resend settings answered iwRow ltRow
   · rcases ns with e | e | e | e
     · exact e.symm.trans hs
     all_goals (rw [e] at hs; cases hs)

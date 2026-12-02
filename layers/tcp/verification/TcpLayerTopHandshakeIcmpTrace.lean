@@ -438,18 +438,18 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       exact ⟨k, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hjlt], tk, r,
         by rwa [getElem?_append2_lt hklt]⟩
     -- R1Ok
-    · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
+    · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
       have hjlt := lt_of_getElem?_append2_ne hj (hne_sent z n).1.symm (hne_sent z n).2.symm
       have hilt : i < tr.length := by omega
       rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hjlt] at hj
       rw [take_append2_le tr e1 e2 (by omega)] at hss1
-      rw [take_append2_le tr e1 e2 (by omega)] at hss2 hreach hpa
+      rw [take_append2_le tr e1 e2 (by omega)] at hss2 hnsa hreach hpa
       have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
           streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
         fun k hik hkj w o hk hsw =>
           hmid k hik hkj w o (by rwa [getElem?_append2_lt (by omega)])
             (by rwa [take_append2_le tr e1 e2 (by omega)])
-      obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
+      obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append2_lt (by omega)]⟩, r1Report_of_take_eq (take_append2_le tr e1 e2 (Nat.le_of_lt hjlt)).symm hrep⟩
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩

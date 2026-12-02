@@ -637,9 +637,12 @@ theorem f_retrans_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lw
   refine ⟨r1, r2, r3, fun hrad hrep => ?_⟩
   rw [(settings_observers_snoc_rx tcpEndpointConfig (entries inc.log) x m L.nonProc).2.2.2.2.2.1] at hrep
   obtain ⟨kk, tk, hsame, hreach, hk⟩ := r4 hrad hrep
-  have hkl : kk < (entries inc.log).length := hsame.1
-  refine ⟨kk, tk, hrr.2.2.1 _ kk hout
-      ((TcpLayerTopAgreedSameRttRules.sameStall_same _ _ hS _ _ _).mp hsame), ?_,
+  have hkl : kk < (entries inc.log).length := hsame.elim (·.1) (·.1)
+  refine ⟨kk, tk, TcpLayerTopFrame.sameR1Stall_snoc_of_stall (hrr.2.2.1 _ kk hout)
+      (fun r mm e hp => hne ((Entry.received.inj e).1 ▸ hp.2))
+      (by unfold earliestOutstanding; rw [hsndA])
+      (TcpLayerTopFrame.deferredRtoOrigin_snoc_rx_np a' _ x m hne hsndA) (fun _ => hrr.1 _ hout)
+      ((TcpLayerTopAgreedSameRttRules.sameR1Stall_same _ _ hS _ _ _).mp hsame), ?_,
     by rw [getElem?_snoc_lt hkl]; exact hk⟩
   rw [take_snoc_of_le (Nat.le_of_lt hkl),
     ← TcpLayerTopAgreedSameUserTimers.thresholds_same _ _ _

@@ -157,6 +157,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (resend : row'.incarnation.resend = row.incarnation.resend)
     (limBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0)
+    (settings : row'.settings.reports = row.settings.reports := by rr_keep)
     (iwBit : (row'.cold_mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val))
     (sendBuf : row'.send_buffer = row.send_buffer) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
@@ -175,6 +176,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         (TcpLayerTopRowIwCount.IwLogKept.rfl _) ntw)
       (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun _ => four)
         (by rw [sendCold]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) ntw)
+      (advisedKept := fun _ a s => ⟨by rw [retrans] at a; exact a, by rw [settings] at s; exact s⟩)
+      (window := by rw [send]) (probeSince := by rw [retrans])
       (es := []) (inc' := inc) (fun _ => four) (by rw [send]) (by rw [send])
       (by rw [send]) (by rw [send]) (by rw [congestion]) (by rw [sendCold]) (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)

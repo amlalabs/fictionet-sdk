@@ -898,7 +898,13 @@ theorem call_close_sync
         rw [hr1_eq'] at hrad ⊢
         obtain ⟨k, tk, hss, hreach, hgetk⟩ := r4s hrad hrep
         have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hgetk).1
-        exact ⟨k, tk, by rw [hinc1_ent]; exact sameStall_snoc_close inc.agreed (entries inc.log) t _ k hss,
+        exact ⟨k, tk, by
+            rw [hinc1_ent]
+            exact TcpLayerTopFrame.sameR1Stall_snoc_of_stall
+              (sameStall_snoc_close inc.agreed (entries inc.log) t _ k) (fun _ _ e => nomatch e)
+              (by rw [proj_snoc_close_user, earliestOutstanding_snoc_closeRequested])
+              (deferredRtoOrigin_snoc_close _ _ _)
+              (fun _ => stalledSince_snoc_close _ _ _ _ hout0) hss,
           by rw [hinc1_ent, List.take_append_of_le_length (Nat.le_of_lt hklt)]; exact hreach,
           by rw [hinc1_ent, List.getElem?_append_left hklt]; exact hgetk⟩
       rto_sync := fun _ => by

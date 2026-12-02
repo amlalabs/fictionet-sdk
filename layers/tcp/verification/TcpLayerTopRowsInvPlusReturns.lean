@@ -599,7 +599,33 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       · exact h3 hf
   have hRec1 : RowRecovery row1 d :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
-    { iw_count := TcpLayerTopRowIwCount.IwCount.of_tw htw1
+    { r1 := fun _ => by
+        have notRun : ¬ (row1.send.una.val < row1.send.max.val ∨
+            row1.retrans.first_handoff = .Deferred) := by
+          rintro (lt | held)
+          · rw [hsend1, hunaMax] at lt; exact Nat.lt_irrefl _ lt
+          · rw [hhf1, savedRec.no_handoff] at held; cases held
+        have hpos1 : TcpLayerTopRowRecovery.r1Pos row1 = UInt32.ofNat sv.send.una.val := by
+          show UInt32.ofNat row1.send.una.val = _; rw [hsend1]
+        refine ⟨fun _ run => absurd run notRun, fun _ nx cnt pa _ => ?_, fun _ => ?_,
+          fun _ run => absurd run notRun, fun _ run => absurd run notRun⟩
+        · rw [hpos1, hag, hent] at cnt ⊢
+          have pa' : probesAnswered prev.agreed (proj (entries prev.log.dropLast)) = false := by
+            have e : probesAnswered prev.agreed (proj (entries prev.log.dropLast ++ sfx)) =
+                probesAnswered prev.agreed (proj (entries prev.log.dropLast)) :=
+              TcpLayerTopRowRecovery.append_quiet_of_snoc
+                (fun tr => probesAnswered prev.agreed (proj tr))
+                (TcpLayerTopRowRecovery.probesAnswered_snoc_quiet' prev.agreed) _ _ hquiet
+            change probesAnswered d.agreed (proj (entries d.log)) = false at pa
+            rw [hag, hent] at pa
+            exact e.symm.trans pa
+          exact (savedRec.r1_advice (by rw [← hsend1]; exact nx)
+            (Nat.le_trans cnt (TcpLayerTopRowRecovery.retransmissionTimeouts_append_le _ _ _ _
+              (fun e he => (hquiet e he).2.1))) pa').append_nosend
+            (fun e he => (hquiet e he).not_sent)
+        · rw [hpos1, hag, hent]
+          exact savedRec.r1_report.append_quiet hquiet
+      iw_count := TcpLayerTopRowIwCount.IwCount.of_tw htw1
       lt_credit := TcpLayerTopRowIwCount.LtCredit.of_tw htw1
       newreno_sync := fun _ hlt => by
         rw [hsend1] at hlt ⊢

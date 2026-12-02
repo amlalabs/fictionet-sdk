@@ -337,7 +337,7 @@ third retransmission is preceded by negative advice and by the report of the
 delivery problem (RFC 9293 §3.8.3 (b), (e)). -/
 theorem r2_500ms_advice_before_close :
     R1Ok ecfgR agreed r2PosTr := by
-  intro i j x m z n y hij hx hz hsx hox hsz hoz hreach _ hmid
+  intro i j x m z n y hij hx hz hsx hox hsz hoz _ hreach _ hmid
   have hltj : j < 15 := (List.getElem?_eq_some_iff.1 hz).1
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
       j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 by omega) with
@@ -515,7 +515,7 @@ theorem deferred_syn_r1_report_survives_first_wire_send :
         Option.some.injEq, reduceCtorEq] at seen
     · exact Or.inl rfl
     · exact Or.inr rfl
-  intro i j x m z n y order first retry _ occupiesSyn _ _ _ _ _
+  intro i j x m z n y order first retry _ occupiesSyn _ _ _ _ _ _
   obtain rfl | rfl := sendIndex i x m first <;> obtain rfl | rfl := sendIndex j z n retry <;>
     try omega
   cases first
@@ -523,7 +523,7 @@ theorem deferred_syn_r1_report_survives_first_wire_send :
   obtain rfl : y = 1000 := (occupies_one (by decide +kernel) occupiesSyn).trans rfl
   refine ⟨⟨8, 18000, by decide, by decide, rfl⟩, fun _ _ _ _ _ _ => ?_⟩
   refine ⟨5, 8000, Or.inr ⟨by decide, ⟨⟨1000, 1000, true, none⟩, rfl,
-    rfl, rfl, ?_⟩, ?_⟩, by decide +kernel, rfl⟩
+    rfl, ?_⟩, ?_⟩, by decide +kernel, rfl⟩
   · intro i first last
     rcases (show i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> decide +kernel
@@ -545,7 +545,8 @@ theorem deferred_syn_r1_report_does_not_cover_new_data_stall :
   intro good
   obtain ⟨_, explained⟩ := good 9 14 (rData 12000) sMore (rData 19000) sMore 1001
     (by decide) rfl rfl (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by
       intro i early late x m sent
       rcases (show i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 by omega) with
         rfl | rfl | rfl | rfl <;> cases sent)

@@ -1531,8 +1531,8 @@ theorem arrive_icmp_too_big_records
           TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet
             incPath.agreed y suffix (entries incPath.log) quietStall
             outstandingOld, fun k =>
-          TcpLayerTopTimersTickRtoRmiLog.sameStall_append
-            _ _ _ _ k noIo⟩
+          TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet
+            _ _ suffix _ k quietStall outstandingOld⟩
       · intro latched
         show probeLatched next.agreed next.proto = true
         rw [protocolRead, probeLatched_snoc_of _ _ _ (fun _ h => by simp only [pathEvent] at h; cases h)
@@ -1626,10 +1626,10 @@ theorem arrive_icmp_too_big_records
         unfold reportsOn settingsNow
         rw [Settings.read_append, Settings.read_of_noSettings _ _ sameSettings]
       obtain ⟨k, time, same, reached, read⟩ := report advised (reportsKept ▸ enabled)
-      have before : k < (entries incPath.log).length := same.1
+      have before : k < (entries incPath.log).length := same.elim (·.1) (·.1)
       exact ⟨k, time,
-        TcpLayerTopTimersTickRtoRmiLog.sameStall_append _ _ _ _ _
-          (fun entry member => (quietStall entry member).1) same,
+        TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet _ _ _ _ _ quietStall onFlight
+          same,
         by rw [List.take_append_of_le_length (Nat.le_of_lt before)]; exact reached,
         by rwa [List.getElem?_append_left before]⟩
     have cubicKept : TcpLayerTopFrame.Fld.cubic_sync.holds

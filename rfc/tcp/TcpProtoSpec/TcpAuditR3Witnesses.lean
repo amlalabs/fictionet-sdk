@@ -1405,7 +1405,7 @@ theorem r3_m7_pos_zwp :
     probesAnswered agreed (proj (r3m7PosZwpTr.take 10)) = true ∧
     R1Ok ecfg agreed r3m7PosZwpTr := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
-  intro i j x m z n y hij hx hz _ _ _ hoz hreach hnoAns _
+  intro i j x m z n y hij hx hz _ _ _ hoz _ hreach hnoAns _
   have hltj : j < 11 := (List.getElem?_eq_some_iff.1 hz).1
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
                j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 by omega) with
@@ -1490,7 +1490,7 @@ theorem stalled_since_partial_ack_pos :
     reached agreed stalledPartialAckPre 1002 7000 (.elapsed 3000) = true ∧
     R1Ok ecfgElapsedR1R2 agreed stalledPartialAckPosTr := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
-  intro i j x m z n y hij hx hz _ _ _ hoz hreach _ _
+  intro i j x m z n y hij hx hz _ _ _ hoz _ hreach _ _
   have hltj : j < 6 := (List.getElem?_eq_some_iff.1 hz).1
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl <;>
@@ -1518,7 +1518,7 @@ theorem stalled_since_partial_ack_neg :
   obtain ⟨k, t, hki, hkj, hneg⟩ :=
     (h 3 5 stalledSend2 sMore stalledRetxLate sMore 1002 (by omega) rfl rfl
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-      (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (fun k hk1 hk2 w o hk => by
         rcases (show k = 4 by omega) with rfl
         cases hk)).1
@@ -1612,7 +1612,7 @@ def m3NegReportBeforeR1Tr : List (Entry Unit) :=
 each preceded by fresh `.negativeAdvice` and sharing a single `.report _ .excessiveRetransmission`
 from the start of the stall (once R1 is reached), satisfy the split `R1Ok`. -/
 theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
-  intro i j x m z n y hij hx hz hsx hox hsz hoz hreach _ hmid
+  intro i j x m z n y hij hx hz hsx hox hsz hoz _ hreach _ hmid
   have hltj : j < 9 := (List.getElem?_eq_some_iff.1 hz).1
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
@@ -1666,7 +1666,7 @@ theorem m3_r1_split_neg_no_second_advice : ¬ R1Ok ecfgM3 agreed m3NegNoAdviceTr
   obtain ⟨k, t, hki, hkj, hneg⟩ :=
     (h 6 7 m3Retx1 sMore m3Retx2 sMore 1001 (by omega) rfl rfl
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-      (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (fun k hk1 hk2 => by omega)).1
   omega
 
@@ -1677,7 +1677,7 @@ theorem m3_r1_split_neg_no_report : ¬ R1Ok ecfgM3 agreed m3NegNoReportTr := by
   obtain ⟨k, t, hstall, _, hrep⟩ :=
     (h 3 6 m3Data sMore m3Retx1 sMore 1001 (by omega) rfl rfl
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-      (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (fun k hk1 hk2 w o hk => by
         rcases (show k = 4 ∨ k = 5 by omega) with rfl | rfl <;> cases hk)).2 4 3100
       (Or.inl ⟨by omega, fun l hl1 hl2 => by
@@ -1697,7 +1697,7 @@ theorem m3_r1_split_neg_report_before_r1 : ¬ R1Ok ecfgM3 agreed m3NegReportBefo
   obtain ⟨k, t, hstall, hreachk, hrep⟩ :=
     (h 3 7 m3Data sMore m3Retx1 sMore 1001 (by omega) rfl rfl
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-      (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (fun k hk1 hk2 w o hk => by
         rcases (show k = 4 ∨ k = 5 ∨ k = 6 by omega) with rfl | rfl | rfl <;> cases hk)).2 5 3100
       (Or.inl ⟨by omega, fun l hl1 hl2 => by

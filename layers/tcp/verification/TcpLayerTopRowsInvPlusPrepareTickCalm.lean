@@ -179,6 +179,9 @@ theorem rowRecords_tick_calm
     refine rowRecords_of_same_fields
       (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask)
       (hhold := fun h => by rw [i_ecn]; exact h)
+      (hreports := by
+        obtain ⟨_, _, _, _, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        subst hI; rfl)
       (hlim := fun h h0 => h ((congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) i_mask).symm.trans h0))
       (hsynTimers := fun o st => by
         -- the calm tick stops or keeps the delayed ACK and the persist deadline

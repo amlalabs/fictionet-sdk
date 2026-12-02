@@ -108,6 +108,12 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       sack_nil := by
         rw [hag, hdrop]
         exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax])
+      r1_advice := fun nx cnt pa => by
+        rw [hag, hdrop] at cnt pa ⊢
+        exact old.1.r1.advice four nx cnt pa (fun s => by
+          have h1 := s.1; have h2 := s.2.1
+          rw [← h1, hunaMax] at h2; exact Nat.lt_irrefl _ h2)
+      r1_report := by rw [hag, hdrop]; exact old.1.r1.report four
       fin_past_iss := old.2.1.fin_past_iss four
       fast_una_le := old.2.1.fast_una_le four
       cwnd_le_largest := old.2.1.cwnd_le_largest four
@@ -292,6 +298,9 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (limitedEq : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
     (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
+    (advisedKept : (row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred) →
+      row'.retrans.r1_advised = true → row'.settings.reports = .On →
+      row.retrans.r1_advised = true ∧ row.settings.reports = .On := by rr_adv)
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
     (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
     RowRecords lwE row' inc' := by
@@ -310,7 +319,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     unfold passiveOpen peerSyn
     rw [hrx]
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact recovery.append_quiet (fun four => state ▸ four) (by rw [send]) (by rw [send])
+  · exact recovery.append_quiet (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (fun four => state ▸ four) (by rw [send]) (by rw [send])
       (by rw [send]) (by rw [send]) (by rw [congestion]) sendCold.limited
       (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) agreed log quiet (fun st => state ▸ st) (by rw [congestion])
@@ -326,7 +335,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
         (by rw [congestion]) (by rw [agreedRow]) resendEq creditEq
         budgetEq sentEq partialEq agreed log quiet limitedEq)
       (by rw [send]) rxtEq resendEq
-      ⟨sentEq, sendCold.round_until, sendCold.round_last, partialEq, budgetEq⟩ (by rw [congestion]) iwRow ltRow
+      ⟨sentEq, sendCold.round_until, sendCold.round_last, partialEq, budgetEq⟩ (by rw [congestion])
   · refine TcpLayerTopRowReads.RowReads.frame reads ([.timersAck, .recvUnack, .recvColdUrgent, .opened, .ackOwed, .sendBuffer, .timersRetransmit, .rtt, .sendColdLoss] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [state, send, congestion, retrans, sendCold.crossing, agreedRow, ka, probes, answered, recvNext, recvEdge, recvIrs, fromTw, lastAck, offer, tsBytes, tsBytesAt, earlyFin, recvFin])
       ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd])
@@ -480,10 +489,15 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (limitedEq : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
     (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
+    (advisedKept : (row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred) →
+      row'.retrans.r1_advised = true → row'.settings.reports = .On →
+      row.retrans.r1_advised = true ∧ row.settings.reports = .On := by rr_adv)
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
     (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
     RowRecords lwE row' inc' :=
-  rowRecords_of_append_finAckOwed (iwRow := iwRow) (ltRow := ltRow) (rxtEq := rxtEq) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq)
+  rowRecords_of_append_finAckOwed (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (rxtEq := rxtEq) (resendEq := resendEq)
+    (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq)
+    (limitedEq := limitedEq)
     (unheld := fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o state hold)
     (synTimers := fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o state ackTimer persist probes) h state send congestion retrans sendCold agreedRow ends ka
     probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnUnsampled
@@ -575,6 +589,9 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (limitedEq : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
     (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
+    (advisedKept : (row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred) →
+      row'.retrans.r1_advised = true → row'.settings.reports = .On →
+      row.retrans.r1_advised = true ∧ row.settings.reports = .On := by rr_adv)
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
     (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
     RowRecords lwE row' inc' := by
@@ -587,7 +604,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     rw [List.mem_singleton] at hx
     subst hx
     exact quiet_of_dataUser he
-  refine rowRecords_of_append (iwRow := iwRow) (ltRow := ltRow) (cursor := cursor) (rxtEq := rxtEq) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq) h state send congestion retrans sendCold agreedRow ends ka probes
+  refine rowRecords_of_append (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (cursor := cursor) (rxtEq := rxtEq) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq) h state send congestion retrans sendCold agreedRow ends ka probes
     (by rw [ecn]) clock challenge (synSent h.2.1.syn_sent) (by rw [retrans]) answered
     (by unfold TcpLayerTopRowReads.effProbeAny; rw [hproto, agreed])
     (fun old => TcpLayerTopRowReads.crossingTaken_of_same old state

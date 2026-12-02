@@ -749,7 +749,9 @@ private theorem sent_cold_tail_spec {B E : Type}
          else row.incarnation.probe_answered) ∧
       row'.incarnation.retrans.probe_at =
         (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8
-          then probeAtAfter row.incarnation plan prev_max else row.incarnation.retrans.probe_at) := by
+          then probeAtAfter row.incarnation plan prev_max else row.incarnation.retrans.probe_at) ∧
+      (row'.incarnation.retrans.probe_since = seq.FAR →
+        row.incarnation.retrans.probe_since = seq.FAR) := by
   unfold sentColdTail
   set row1 : conn.Conn B E :=
     if row.incarnation.send.window = 0#u64 then
@@ -973,6 +975,25 @@ private theorem sent_cold_tail_spec {B E : Type}
         · simp [hw, hs, ht]
       · simp [hw, hs]
     · simp [hw]
+  have hps : ∀ (scFinal : conn.SendCold),
+      ({ row2 with incarnation.send_cold := scFinal } : conn.Conn B E).incarnation.retrans.probe_since =
+        seq.FAR → row.incarnation.retrans.probe_since = seq.FAR := by
+    intro scFinal
+    rw [hrow2_def]
+    dsimp only [row1]
+    by_cases hw : row.incarnation.send.window = 0#u64
+    · by_cases hs : (plan.flags &&& arrive.SYN) = 0#u8
+      · by_cases ht : 0 < plan.text.val
+        · simp only [hw, hs, ht, ↓reduceIte, ne_eq, not_true_eq_false]
+          split_ifs with hc
+          · exact fun _ => hc.2.2.2
+          · exact id
+        · simp only [hw, hs, ht, ↓reduceIte, ne_eq, not_true_eq_false]
+          split_ifs with hc
+          · exact fun _ => hc.2.2.2
+          · exact id
+      · simp [hw, hs]
+    · simp [hw]
   -- `sent_zwp` is the one write of `probe_answered` (RFC 9293 section 3.8.6.1).
   have hpa2 : row2.incarnation.probe_answered =
       (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val then conn.Answered.No
@@ -1014,7 +1035,7 @@ private theorem sent_cold_tail_spec {B E : Type}
           rcases h with h | h
           · rw [hts.1] at h; cases h
           · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2),
-        hsc_end, hseen _, hpa2, hpat _⟩
+        hsc_end, hseen _, hpa2, hpat _, hps _⟩
     · have hnow_b : ¬ (now > sc.ts_bytes_at) := by simpa [uscalar_gt_iff, hsc_ts.2] using hnow
       simp only [hnow_b, ↓reduceIte]
       have hb := hbase
@@ -1044,7 +1065,7 @@ private theorem sent_cold_tail_spec {B E : Type}
           rcases h with h | h
           · rw [hts.1] at h; cases h
           · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2),
-        hsc_end, hseen _, hpa2, hpat _⟩
+        hsc_end, hseen _, hpa2, hpat _, hps _⟩
   · have hts_b : ¬ ((st2On && decide (plan.text > 0#u64)) = true) := by
       simp only [Bool.and_eq_true, hst2_iff, decide_eq_true_eq, hr2_st, uscalar_gt_iff]; exact hts
     simp only [hts_b, ↓reduceIte, hr2_cong, hr2_ag]
@@ -1068,7 +1089,7 @@ private theorem sent_cold_tail_spec {B E : Type}
       hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
       fun h1 h2 => absurd ⟨h1, h2⟩ hts,
-      fun _ => hsc_ts, hsc_end, hseen _, hpa2, hpat _⟩
+      fun _ => hsc_ts, hsc_end, hseen _, hpa2, hpat _, hps _⟩
 
 open Classical in
 theorem sent_cold_spec {B E : Type}
@@ -1308,6 +1329,66 @@ theorem sent_cold_history_fields {B E : Type}
   · have kept := tailKeeps _ run
     exact kept
 
+/-- The cold send keeps the R1 reported mark. -/
+theorem sent_cold_r1_advised {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
+    sent.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised := by
+  have tailKeeps (before : conn.Conn B E)
+      (tail : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent) :
+      sent.incarnation.retrans.r1_advised = before.incarnation.retrans.r1_advised := by
+    obtain ⟨actual, executed, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, adv, _⟩ :=
+      sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
+    rw [tail] at executed
+    obtain rfl := Result.ok_injective executed
+    exact adv
+  rw [sent_cold_eq] at run
+  split at run
+  · split at run
+    · obtain rfl := Result.ok_injective run
+      rfl
+    · have kept := tailKeeps _ run
+      exact kept
+  · have kept := tailKeeps _ run
+    exact kept
+
+/-- The cold send starts the probe clock only from `FAR` and only answers a probe with `No`. -/
+theorem sent_cold_probe {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
+    (sent.incarnation.retrans.probe_since = seq.FAR →
+      row.incarnation.retrans.probe_since = seq.FAR) ∧
+    (sent.incarnation.probe_answered = .Yes → row.incarnation.probe_answered = .Yes) := by
+  have tailKeeps (before : conn.Conn B E)
+      (tail : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent) :
+      (sent.incarnation.retrans.probe_since = seq.FAR →
+        before.incarnation.retrans.probe_since = seq.FAR) ∧
+      (sent.incarnation.probe_answered = .Yes → before.incarnation.probe_answered = .Yes) := by
+    obtain ⟨actual, executed, hrest⟩ :=
+      sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
+    rw [tail] at executed
+    obtain rfl := Result.ok_injective executed
+    have hps := hrest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have hpa := hrest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    refine ⟨hps, fun yes => ?_⟩
+    rw [hpa] at yes
+    split_ifs at yes with hc
+    · exact yes
+  rw [sent_cold_eq] at run
+  split at run
+  · split at run
+    · obtain rfl := Result.ok_injective run
+      exact ⟨id, id⟩
+    · have kept := tailKeeps _ run
+      exact kept
+  · have kept := tailKeeps _ run
+    exact kept
+
 /-- The cold send keeps the retry clock and count. -/
 theorem sent_cold_retry_fields {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1348,7 +1429,7 @@ theorem sent_cold_probe_at {B E : Type}
           sent.incarnation.retrans.probe_at = probeAtAfter row.incarnation plan prevMax) := by
     obtain ⟨r', h', hrest⟩ := sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
     obtain rfl := ok_inj (h.symm.trans h')
-    have hat := hrest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have hat := hrest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     rw [hat, hw, hp, hpa]
     by_cases hc : row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8
     · rw [ite_eq_left hc]; exact Or.inr ⟨hc.1, hc.2, rfl⟩

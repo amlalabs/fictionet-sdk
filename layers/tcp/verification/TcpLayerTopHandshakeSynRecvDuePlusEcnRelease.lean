@@ -237,7 +237,17 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (fun ho => by rw [hrow1, hack_s.1, hr2_owed]; exact ho)
   have hRec1 : RowRecovery row1 inc' :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend, hunaMax]))
-    { iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (by
+    { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq (by rw [hsend, hunaMax]))
+        ((congrArg (·.first_handoff) hretrans).trans hnoHf)
+        (by
+          change earliestOutstanding inc'.agreed inc'.proto = none
+          rw [hag, hproto]
+          obtain ⟨hnil, _⟩ := matched.unsent_syn_no_syns hft (congrArg UScalar.val hmaxIss)
+          simp [earliestOutstanding,
+            TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil _ _ hnil])
+        (by rw [hag, hent, deferredRtoOrigin_snoc_timer]
+            exact (old.1.handoff_sync hft hunaMax).2 hnoHf)
+      iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (by
         rw [hag, hproto]; exact hest_false)
       lt_credit := TcpLayerTopRowIwCount.LtCredit.of_not_est (by
         rw [hag, hproto]; exact hest_false)

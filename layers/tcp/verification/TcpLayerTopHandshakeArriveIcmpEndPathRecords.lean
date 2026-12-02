@@ -141,6 +141,48 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .cwnd, .mss] (by rr_parts_by [ha_shape])
       [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag' [e] hent' (by simp [e])) ?_
     rr_fields
+    case r1 =>
+      have hq_after : sndState inc.agreed (proj (entries inc.log ++ [e])) =
+          sndState inc.agreed inc.proto := by
+        rw [← hent']; exact hsnd_eq
+      have hdef_snoc : deferredRtoOrigin inc.agreed (entries inc.log ++ [e]) =
+          deferredRtoOrigin inc.agreed (entries inc.log) := by rw [← hent']; exact hdef_eq
+      have hord : ∀ y, earliestRtoPosition inc.agreed (entries inc.log) = some y →
+          ordinaryRtoStallSince inc.agreed (entries inc.log ++ [e]) y =
+            ordinaryRtoStallSince inc.agreed (entries inc.log) y := by
+        intro y hpos
+        rcases TcpLayerTopRowRecovery.rto_position_cases _ _ y hpos with hout | ⟨o, ho, hseq⟩
+        · have hst : stalledSince inc.agreed (entries inc.log ++ [e]) y =
+              stalledSince inc.agreed (entries inc.log) y := by
+            unfold stalledSince
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+            dsimp only [e]
+            change (if outstanding (sndState inc.agreed (proj (entries inc.log ++ [e]))) y
+              then stalledSince inc.agreed (entries inc.log) y else none) = _
+            rw [hq_after]
+            change outstanding (sndState inc.agreed (proj (entries inc.log))) y = true at hout
+            rw [show inc.proto = proj (entries inc.log) from rfl, hout]; rfl
+          unfold ordinaryRtoStallSince
+          rw [hdef_snoc, hst]
+        · exact TcpLayerTopRowRecovery.ordinary_of_origin _ _ _ y o ho hseq hdef_snoc
+      have hpos_snoc : earliestRtoPosition inc.agreed (entries inc.log ++ [e]) =
+          earliestRtoPosition inc.agreed (entries inc.log) := by rw [← hent']; exact herp_eq
+      exact hrec0.r1.append_calm (by rw [ha_shape]; exact id) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (fun c => c.of_same (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]))
+        hag' hent'
+        (TcpLayerTopRowRecovery.Calm.single (by rw [hq_after]; rfl)
+          (fun x m h => by simp [e] at h) hdef_snoc
+          (fun y hy => ⟨by rw [hpos_snoc]; exact hy, hord y hy⟩))
+        (by simp [e]) (by simp [e])
+        (fun pa => by
+          rw [hproto', hag', TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx _ _ _
+            (fun _ h => by simp [ev] at h) (fun _ h => by simp [ev] at h)] at pa
+          exact pa)
+        (fun s => by rw [hps_eq]; exact s) hos_eq
     case newreno_sync =>
       exact fun hf hsyn => by
           rw [ha_shape] at hf hsyn ⊢

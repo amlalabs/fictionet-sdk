@@ -7,6 +7,7 @@ import TcpLayerTopRowsInvPlusTimers
 import TcpLayerTopRowsInvPlusReturns
 import TcpLayerTopTimersTickDeferredReceiptWaiting
 import TcpLayerTopRowRecoveryFrame
+import TcpLayerTopRowRecoveryR1Tick
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: RowRecords after a deferred backoff -/
 
@@ -125,7 +126,12 @@ theorem deferred_backoff_rowRecords
     (probeAt : row1.retrans.probe_at = row.retrans.probe_at)
     (estimate : (RttProofs.tcp row1.rtt).estimate = (RttProofs.tcp row.rtt).estimate)
     (lastSend : row1.incarnation.last_send = row.incarnation.last_send)
-    (_isn : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR) :
+    (_isn : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR)
+    (advised : row1.retrans.r1_advised = true ↔
+      row.retrans.r1_advised = true ∨ TcpLayerTopTimersTickRtoShape.RtoR1Due row now)
+    (hna : na = TcpLayerTopTimersTickRtoCond.rtoR1Hit row now)
+    (hrep : TcpLayerTopTimersTickRtoCond.rtoR1Hit row now = true → row.retrans.r1_advised = false →
+      row.settings.reports = .On → rep = true) :
     RowRecords (runsLaw laws) row1
       (Inc.appendOwn inc ((rtoBackoffEntries now.val none false na rep).map Ev.entry)) := by
   set inc' := Inc.appendOwn inc ((rtoBackoffEntries now.val none false na rep : List (Entry Msg)).map Ev.entry)
@@ -161,7 +167,28 @@ theorem deferred_backoff_rowRecords
   · -- `RowRecovery row1 inc'`
     refine
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-      { iw_count := TcpLayerTopRowIwCount.IwCount.of_same hrec0.iw_count (fun f => hwf.state ▸ f)
+      { r1 := fun _ => by
+          have notFast : row.congestion.recovery ≠ .Fast := by
+            by_cases hsent : row.send.iss.val < row.send.max.val
+            · exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft hsent
+                (congrArg UScalar.val huna)
+            · by_cases hss : row.state = .SynSent
+              · exact (hrd0.syn_sent hss).not_fast
+              · by_cases hsr : row.state = .SynReceived
+                · exact (hrd0.syn_recv_fresh hsr).not_fast
+                · exact absurd (hsynSent hss hsr) hsent
+          have finite : row.retrans.retry_since.val < seq.FAR.val := by
+            apply (TcpLayerTopTimersTickDeferredReceipt.u64_lt_far_iff _).mpr
+            intro far
+            exact armed (hrec0.una_since_far hft (Or.inr hdef) far)
+          refine hrec0.r1.rto_with (now := now) (cong := none) (cr := false) hm hft hntw
+            (fun _ => hft) (Or.inr hdef) hpos0 finite (by rw [hwf.send]) (by rw [hwf.send])
+            (by rw [hwf.send]) hwf.probe_answered probeSince (by rw [hwf.settings]) count hcount
+            advised (fun _ => ?_) hag
+            (by rw [hent0, TcpLayerTopRowRecovery.backoff_shape]) hna hrep
+          rw [hwf.congestion, hwf.send]
+          exact ⟨Nat.le_refl _, notFast⟩
+        iw_count := TcpLayerTopRowIwCount.IwCount.of_same hrec0.iw_count (fun f => hwf.state ▸ f)
           (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.send])
           (by rw [hwf.send_buffer]) hwf.cold_iw (by rw [hwf.send_cold]) (by rw [hwf.congestion])
           (by rw [hwf.congestion]) (by rw [hwf.congestion])
