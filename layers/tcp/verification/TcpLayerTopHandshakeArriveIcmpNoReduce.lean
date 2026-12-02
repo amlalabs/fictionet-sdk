@@ -2411,7 +2411,8 @@ theorem arrive_icmp_path_mtu_no_reduce_records
     · rw [heq]; exact ht
   have hwf_i := hrows.slot_wf at_ row hslot
   have hf_i := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ := hf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ :=
+    hrows.four_tuple_incarnation hslot hft
   have hne_cl : row.state ≠ .Closed := by intro hcl; rw [hcl] at hft; exact hft
   have huna_lt_max : row.send.una.val < row.send.max.val := by
     have h1 : row.send.una.val ≤ pos.val := huna_le

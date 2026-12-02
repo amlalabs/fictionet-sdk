@@ -4331,6 +4331,20 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
       ReopenSeatIss row
 
+/-- A connected row matches the last incarnation recorded at its slot. -/
+theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
+    ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
+      row.generation.val > 0 := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
+  have facts := connected four
+  repeat (first | exact facts | replace facts := facts.2)
+
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
 /-- Exact keep-alive deadline computed by `layers/tcp/src/alive.rs::arm_idle`. -/

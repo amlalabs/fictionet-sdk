@@ -129,7 +129,7 @@ theorem step_fresh_open_active_plus
       ⟨n_cnt, hcnt'.trans hcnt_s, hat_lt0, by rw [hrow' at_]; simp⟩
     have hft_row'' : HasFourTuple row''.state := by change HasFourTuple row'.state; rw [hrow''_facts.1]; trivial
     obtain ⟨inc0, hlast0, hrm0, -⟩ :=
-      ((hRows_rel'.slot_wf at_ row'' hslot_at').2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_row'').2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+      hRows_rel'.four_tuple_incarnation hslot_at' hft_row''
     have hinc0_eq : inc0 = inc' := by
       have : (cs_rel' nm').getLast? = some inc0 := hlast0
       rw [hcs_eq, List.getLast?_singleton, Option.some.injEq] at this

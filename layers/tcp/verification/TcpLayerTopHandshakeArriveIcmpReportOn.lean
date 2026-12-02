@@ -99,7 +99,8 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have hle_lat : r.latest l ≤ t := Nat.le_max_right now.val (r.latest l)
   have hwf_i := hrows.slot_wf at_ row hslot
   have hf_i := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ := hf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ :=
+    hrows.four_tuple_incarnation hslot hft
   have hne_cl : row.state ≠ .Closed := by intro hcl; rw [hcl] at hft; exact hft
   have hcs_split : ∃ init, cs nm = init ++ [inc] := by
     cases hcs : cs nm with

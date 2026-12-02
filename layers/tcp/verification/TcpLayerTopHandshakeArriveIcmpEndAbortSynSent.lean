@@ -109,7 +109,8 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   have hne_cl : row.state ≠ .Closed := by rw [hst]; intro hc; cases hc
   have hwf_i := hrows.slot_wf at_ row hslot
   have hf_i := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ := hf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ :=
+    hrows.four_tuple_incarnation hslot hft
   have hrst_none : row.reset = conn.Reset.None := hrows.live_no_reset at_ row hslot hne_cl
   have hcs_split : ∃ init, cs nm = init ++ [inc] := by
     cases hcs : cs nm with

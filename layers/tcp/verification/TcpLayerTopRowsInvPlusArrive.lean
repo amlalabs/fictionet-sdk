@@ -322,7 +322,7 @@ theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     have hs : SlotSome mem s j r := ⟨n, by rw [← count]; exact hn, hlt, hr⟩
     by_cases hft : HasFourTuple r.state
     · obtain ⟨inc0, -, hm0, -⟩ :=
-        ((hrows.slot_wf j r hs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+        hrows.four_tuple_incarnation hs hft
       rw [cs_other _ (TcpLayerTopFrameHost.other_id_ne j r hj) hm0.in_names]
       exact hold j r hs
     · exact LastRecords.of_not_four hft
