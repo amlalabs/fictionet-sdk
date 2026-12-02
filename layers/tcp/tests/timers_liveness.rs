@@ -1774,12 +1774,11 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
     assert_eq!(row.incarnation.send.max, position);
 }
 
-/// A deferred first send whose zero window opens at the clock's last value:
-/// the arrival first ticks the row (every armed timer is due at u64::MAX),
-/// and the rearm saturates to FAR, so when `zwp_acked` restarts the stall at
-/// u64::MAX (`retry_since` = FAR) no retransmission timer is left armed. No
-/// later tick reads a stall clock of FAR (the invariant `retry_since = FAR ->
-/// retransmit = FAR` the Lean records carry).
+/// A deferred first send whose zero window opens at `now = FAR`, which runs
+/// at the clock's last value (`FAR - 1`, `seq::clock_at`): the arrival first
+/// ticks the row (every armed timer is due at `FAR - 1`), and the rearm
+/// saturates to FAR, so when `zwp_acked` restarts the stall at `FAR - 1` no
+/// retransmission timer is left armed. No stall clock reads FAR.
 #[test]
 fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
     use fictionet_core::layer::Layer;
@@ -1825,9 +1824,11 @@ fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
     w.a.take(&BA, &open, Syns::Taken, FAR);
     let row = &w.a.rows[0];
     assert_ne!(row.incarnation.send.window, 0);
+    assert_eq!(row.now, FAR - 1, "the call at FAR ran at FAR - 1");
     assert_eq!(
-        row.incarnation.retrans.retry_since, FAR,
-        "stall restarted at u64::MAX"
+        row.incarnation.retrans.retry_since,
+        FAR - 1,
+        "stall restarted at FAR - 1"
     );
     assert_eq!(
         row.incarnation.timers.retransmit, FAR,
@@ -2176,8 +2177,11 @@ fn syn_received_with_silent_peer_gives_up_after_r2() {
     );
 }
 
+/// TIME-WAIT entered at `FAR - 2 * MSL`: its deadline is `FAR`, which never
+/// comes. A pull at `now = FAR` runs at `FAR - 1` (`seq::clock_at`), so the
+/// row stays in TIME-WAIT and sends the ACK it owes.
 #[test]
-fn time_wait_closes_before_an_owed_ack_at_far() {
+fn time_wait_at_far_sends_its_owed_ack() {
     let mut w = World::new(4096, 4096, 10);
     let t = FAR - 2 * 120_000;
     w.now = t - 10_000;
@@ -2202,8 +2206,9 @@ fn time_wait_closes_before_an_owed_ack_at_far() {
     assert_eq!(r.incarnation.timers.time_wait, FAR);
     assert_eq!(r.incarnation.timers.wake, FAR);
     assert!(r.owes);
-    assert!(w.a.pull(&mut out, FAR).is_none());
-    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    assert!(w.a.pull(&mut out, FAR).is_some(), "the owed ACK goes");
+    assert_eq!(w.a.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(w.a.rows[0].now, FAR - 1);
 }
 
 /// Witness for the proposed `deferred_tw_live` clause (row-emit night pass):

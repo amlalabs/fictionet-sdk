@@ -1704,10 +1704,11 @@ fn reg_host_abort_expired_time_wait_closes_normally_and_refuses_abort() {
 }
 
 /// Exact `twAnchor == FAR - 2 * MSL_MS` boundary: `timers.time_wait` saturates
-/// to `FAR`, yet `now == FAR` must expire `TIME-WAIT` (both via `tick` and via
-/// `host_abort`).
+/// to `FAR`, and the row itself reads `now == FAR` as due. The host never
+/// runs at `FAR`: a tick at `now == FAR` runs at `FAR - 1` (`seq::clock_at`),
+/// before the deadline, so `TIME-WAIT` holds.
 #[test]
-fn reg_time_wait_exact_far_boundary_expires_at_u64_max() {
+fn reg_time_wait_exact_far_boundary_holds_at_u64_max() {
     let mut a = make_host(1, RESETS, 32);
     let mut b = make_host(1, RESETS, 33);
     establish_pair(&mut a, &mut b, 0, 19001, 80, 100);
@@ -1722,9 +1723,10 @@ fn reg_time_wait_exact_far_boundary_expires_at_u64_max() {
     a.tick(FAR);
     assert_eq!(
         a.rows[0].incarnation.state,
-        State::Closed,
-        "TIME-WAIT entered at FAR - 2*MSL_MS must expire at now == FAR"
+        State::TimeWait,
+        "a tick at FAR runs at FAR - 1, before the deadline"
     );
+    assert_eq!(a.rows[0].now, FAR - 1);
 }
 
 /// When `CLOSE` queued our FIN (`State::FinWait1`, `send.fin = Fin::Queued`,
