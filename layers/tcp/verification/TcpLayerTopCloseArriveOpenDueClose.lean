@@ -172,7 +172,7 @@ theorem open_due_controlOnly {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hflight, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, inc, last, matched, _⟩ :=
-    (rows.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (rows.slot_wf i row selected).connected four
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by
     have nonempty : cs (slotRecordId i row) ≠ [] := by
       intro empty

@@ -1697,7 +1697,7 @@ theorem synRecv_connRst_step_plus
   have hss := hmatch0.state_sync hft
   have hntw : timeWait inc.agreed inc.proto = false := by rw [hss.1, hsr]
   have hnla : lastAck inc.agreed inc.proto = false := by rw [hss.2.2.1, hsr]
-  have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
     ⟨hwf0.2.1, Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1, (span_of_room hwf0.2.2.2.2.2.1)⟩
@@ -1923,7 +1923,7 @@ theorem synRecv_nonProcess_step_plus
   have hflt_at : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     by_cases hlt : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]; simp only [TcpLayerArrive.ofNat32, Nat.reducePow]; omega
@@ -1991,7 +1991,7 @@ theorem synRecv_nonProcess_step_plus
       hinc'_ok hfits ⟨by rcases hact with h0 | h0 <;> simp [h0], by rcases hact with h0 | h0 <;> simp [h0]⟩
       hreop_nm' hdispatch
   have hwf0 := hRows.slot_wf at_ row hslot
-  have hfw0 := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hfw0 := hwf0.connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
     ⟨hfw0.2.1, Nat.le_trans hfw0.2.2.1 hfw0.2.2.2.1, (span_of_room hfw0.2.2.2.2.2.1)⟩
@@ -2006,7 +2006,7 @@ theorem synRecv_nonProcess_step_plus
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     TcpLayerTopDataArriveRfcCore.rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws)
       hft hmatch0 hact hnc hq hflt_at hflt_row
-      hfw0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrn hack_mono
+      hfw0.receive_bounds.window_limit hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

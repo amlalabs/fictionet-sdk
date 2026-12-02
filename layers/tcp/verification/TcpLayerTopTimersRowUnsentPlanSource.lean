@@ -656,7 +656,7 @@ theorem prepare_row_buf_bound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
                  have hq := (TcpLayerTopTimersBurstSent.plan_ack_quiet _ _ _ _ source p0 ho0).1
                  rw [hp_eq] at hq
                  rw [hq] at hpos; exact Nat.lt_irrefl 0 hpos)
-          have hwf := (hRows'.slot_wf at1 row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have hwf := (hRows'.slot_wf at1 row hslot).connected hft
           have huna_next : source.incarnation.state ≠ .SynSent ∧ source.incarnation.state ≠ .SynReceived →
               source.incarnation.send.una.val ≤ source.incarnation.send.next.val := by
             rw [hs_st, hs_snd]; exact fun _ => hwf.2.2.1

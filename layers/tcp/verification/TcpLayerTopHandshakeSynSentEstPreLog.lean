@@ -79,7 +79,7 @@ theorem receivedStream_nil_of_noProc
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoProc (proj tr)) : receivedStream tr = [] := by
   have hrd : ReceiveDataOk a tr :=
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    htr.receive_data
   have hle := TcpLayerTopDataUserHelpers.receivedStream_le_rcvdData_of_trace hrd
   rw [rcvdData_zero_of_noProc a hnp] at hle
   exact List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hle)
@@ -89,7 +89,7 @@ theorem congestionNow_none_of_noProc
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoProc (proj tr)) : congestionNow tr = none := by
   have h := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    htr.congestion_records
     (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false a hnp) tr.length
   rwa [List.take_length] at h
 
@@ -98,7 +98,7 @@ theorem congestionNow_take_none_of_noProc
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoProc (proj tr)) : ∀ j, congestionNow (tr.take j) = none :=
   TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    htr.congestion_records
     (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false a hnp)
 
 /-- No loss notification before a processed arrival (RFC 5681 section 3.2,
@@ -109,7 +109,7 @@ theorem no_lossDetected_of_noProc
     (hnp : NoProc (proj tr)) : ∀ e ∈ tr, ∀ ti y, e ≠ Entry.lossDetected ti y := by
   classical
   have hld : LossDetectedOk a tr :=
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    htr.loss_detected
   intro e he ti y hey
   subst hey
   have hex : ∃ i : Nat, ∃ (ti : Nat) (y : UInt32), tr[i]? = some (Entry.lossDetected ti y) := by
@@ -183,7 +183,7 @@ theorem synSent_ourFinSeq_none {Bf Rn : Type}
   have h4t : HasFourTuple c.state := by rw [hst]; trivial
   obtain ⟨hst_iss, hst_una, hst_nxt, hst_syn, -⟩ := hm.snd_sync h4t hsent
   have hev : ∀ pe ∈ withPrefix (proj (entries inc.log)), EventOk net (cfgOf secret) inc.agreed pe :=
-    htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    htr.events_ok
   rcases TcpProtoSpec.SendStream.seqState (fun _ _ => True) (entries inc.log) htr.1 hev
       (fun pe _ => by split <;> intros <;> trivial) with
     ⟨_, noSyn, _⟩ | ⟨s, U, hs, hI⟩
@@ -415,7 +415,7 @@ theorem synSent_recover_iss {Bf Rn : Type}
     omega
   | none =>
     obtain ⟨iss, _, _, _, _⟩ := matched.snd_sync four sent
-    have events := trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    have events := trace.events_ok
     have bound := newRenoRecoveryEnd_noProc_noRto inc.agreed (entries inc.log) trace.1 events quiet
       (no_lossDetected_of_noProc trace quiet) point (by
         change (sndState inc.agreed inc.proto).iss.isSome = true

@@ -984,7 +984,7 @@ private theorem recReads_openActiveNone_pair {Secret : Type} {cfgOf : Secret →
   have hopens : c.pair.localSocket.port = p1.localSocket.port ∧ c.pair.remoteSocket = p1.remoteSocket :=
     htok.2.2.2
   obtain ⟨net, hnet, -, htr⟩ := hoks c List.mem_cons_self
-  have hopenOk : OpenOk net (entries c.log) := htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hopenOk : OpenOk net (entries c.log) := htr.open_ok
   have hclog : entries c.log = [.user t (.openActive (some addr1) false none)] := by
     simp [Conn.log, hcar, ← hlog, evOpenActiveNone, p1, entries]
   rw [hclog] at hopenOk
@@ -1947,7 +1947,7 @@ theorem m3_neg_fresh_syn_without_open_not_allowed {Secret : Type}
       | cons _ _ => simp at htail
   have htr := htrs c List.mem_cons_self
   have hsynReq : SynRequiresOpenOk c.agreed (entries c.log) c.start.isReopened :=
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    htr.syn_requires_open
   have hlogc : entries c.log = [.received peerSynRx recvMore1] := by
     simp [Conn.log, hcar, hown, peerSynEv, entries]
   rw [hlogc, hfresh] at hsynReq

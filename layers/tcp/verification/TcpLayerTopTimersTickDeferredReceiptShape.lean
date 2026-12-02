@@ -370,7 +370,9 @@ theorem tick_deferred_unheld_shape_exact
       ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now p1
       (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10) hidl').1
   obtain ⟨rowRto, hrtoRun, ack, ackAt, persist, wake, hack, hpers, hw, hafter⟩ := hcf hcf0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, fecn, _, _, fret, _⟩ := idleKept_fields hk
+  have idleFields := idleKept_fields hk
+  have fecn := idleFields.ecn
+  have fret := idleFields.timers_retransmit
   have hretI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
     rw [fret]; exact hret
   have hnoHoldI : rowI.ecn.timer_hold = false := by rw [fecn]; exact hnoHold
@@ -465,15 +467,15 @@ theorem tick_deferred_heldExpiry_shape_exact
   obtain ⟨_, rowI, rowRto, ack, ackAt, persist, wake, hk, hrelRun, hack, hpers, hw, hafter⟩ :=
     TcpLayerTopTimersTickEcnShape.tick_ecn_shape_native_exact _ _ _ _ inv hnow hrel run
   have hdefI : rowI.retrans.first_handoff = .Deferred := by
-    rw [(idleKept_fields hk).2.2.2.2.2.2.1]; exact hdef
+    rw [(idleKept_fields hk).retrans]; exact hdef
   obtain ⟨mask, deadline, hdeadVal, hrefRun, hrelStep⟩ :=
     TcpLayerTopTimersTickRto.tickEcnRelease_deferred_step
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       rowI now hdefI
   have hdead : deadline.val = row.retrans.retry_since.val + row.rtt.rto.val := by
-    rw [hdeadVal, (idleKept_fields hk).2.2.2.2.2.2.1,
-      (idleKept_fields hk).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    rw [hdeadVal, (idleKept_fields hk).retrans,
+      (idleKept_fields hk).rtt,
       Nat.min_eq_left (Nat.le_of_lt hdue.2)]
   have hreached : deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val := by
     rw [hdead]; exact hdue

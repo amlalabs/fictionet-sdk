@@ -214,7 +214,7 @@ theorem ourFinSeq_none_of_listen {Secret : Type}
         have hpre_i : ((entries inc.log).take i, Entry.user t0 .close) ∈ prefixes (entries inc.log) :=
           mem_prefixes_of_getElem? hi_at
         have hucs : UserCallsStateOk inc.agreed (entries inc.log) inc.start.isReopened :=
-          htr_inc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          htr_inc.user_calls_state
         have hlive_i : connectionLive inc.agreed ((entries inc.log).take i) inc.start.isReopened = true :=
           (hucs _ hpre_i).1
         have hph_i : phase inc.agreed (proj ((entries inc.log).take i)) = .start := by
@@ -264,7 +264,7 @@ theorem ourFinSeq_none_of_listen {Secret : Type}
         have hlen_lt : i + 1 < (entries inc.log).length :=
           (hm.no_pending_obl.2.2.2.2.1 i t0 hi_at hlive_i (Or.inl hph_i)).1
         have hcco : CloseCallOk inc.agreed (entries inc.log) inc.start.isReopened :=
-          htr_inc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          htr_inc.close_call
         obtain ⟨k, t', _, hk_at⟩ := (hcco.2 i t0 hi_at hlive_i (Or.inl hph_i)).1 hlen_lt
         have hmem_cl : Event.closed t' .userClose ∈ inc.proto :=
           List.mem_filterMap.mpr ⟨.wire (.closed t' .userClose), List.mem_of_getElem? hk_at, rfl⟩
@@ -294,7 +294,7 @@ theorem ourFinSeq_none_of_listen {Secret : Type}
       simp [Entry.event?] at hen_ev; subst hen_ev
       obtain ⟨i, hi_at⟩ := List.mem_iff_getElem?.mp hen_mem
       have hfac : FinAfterCloseOk inc.agreed (entries inc.log) :=
-        htr_inc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        htr_inc.fin_after_close
       have hcl_pre := (hfac _ (mem_prefixes_of_getElem? hi_at) hpr.1 hpr.2).1
       have hcl_all : (entries inc.log).any Entry.closeCall = true := by
         have hsp : entries inc.log = (entries inc.log).take i ++ (entries inc.log).drop i :=

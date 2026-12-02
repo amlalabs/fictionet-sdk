@@ -388,23 +388,23 @@ theorem receive_obs_cwnd (a : Agreed) (p ws : List Event) (hws : CwndOnly ws) :
     closing a (p ++ ws) = closing a p ∧
     lastAck a (p ++ ws) = lastAck a p ∧
     ourFinAcked a (p ++ ws) = ourFinAcked a p :=
-  ⟨cwnd_list (receiveState a) (fun p t => (cwndReduced_proto_obs a p t).1) p ws hws,
-   cwnd_list (peerFinSeq a) (fun p t => (cwndReduced_proto_obs a p t).2.1) p ws hws,
-   cwnd_list (rcvdData a) (fun p t => (cwndReduced_proto_obs a p t).2.2.1) p ws hws,
-   cwnd_list (recvOctets a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.1) p ws hws,
-   cwnd_list (peerOctets a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.1) p ws hws,
-   cwnd_list (acceptedBytes a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.1) p ws hws,
-   cwnd_list (rcvUpOffset a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.1) p ws hws,
-   cwnd_list (sentAcks a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.1) p ws hws,
-   cwnd_list peerSyns (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws,
+  ⟨cwnd_list (receiveState a) (fun p t => (cwndReduced_proto_obs a p t).receive_state) p ws hws,
+   cwnd_list (peerFinSeq a) (fun p t => (cwndReduced_proto_obs a p t).peer_fin_seq) p ws hws,
+   cwnd_list (rcvdData a) (fun p t => (cwndReduced_proto_obs a p t).received_data) p ws hws,
+   cwnd_list (recvOctets a) (fun p t => (cwndReduced_proto_obs a p t).recv_octets) p ws hws,
+   cwnd_list (peerOctets a) (fun p t => (cwndReduced_proto_obs a p t).peer_octets) p ws hws,
+   cwnd_list (acceptedBytes a) (fun p t => (cwndReduced_proto_obs a p t).accepted_bytes) p ws hws,
+   cwnd_list (rcvUpOffset a) (fun p t => (cwndReduced_proto_obs a p t).rcv_up_offset) p ws hws,
+   cwnd_list (sentAcks a) (fun p t => (cwndReduced_proto_obs a p t).sent_acks) p ws hws,
+   cwnd_list peerSyns (fun p t => (cwndReduced_proto_obs a p t).peer_syns) p ws hws,
    cwnd_list (timeWait a)
-     (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws,
+     (fun p t => (cwndReduced_proto_obs a p t).time_wait) p ws hws,
    cwnd_list (closing a)
-     (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws,
+     (fun p t => (cwndReduced_proto_obs a p t).closing) p ws hws,
    cwnd_list (lastAck a)
-     (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws,
+     (fun p t => (cwndReduced_proto_obs a p t).last_ack) p ws hws,
    cwnd_list (ourFinAcked a)
-     (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws⟩
+     (fun p t => (cwndReduced_proto_obs a p t).our_fin_acked) p ws hws⟩
 
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry burstEntry_of_react cwndOnly_proj) in
 /-- `connectionLive` of an endpoint log does not change with reaction entries appended. -/
@@ -504,7 +504,7 @@ theorem ts_sync_react {Bf Rn : Type}
   have hts : tsState inc.agreed (inc.proto ++ [.received x] ++ proj es) =
       tsState inc.agreed (inc.proto ++ [.received x]) :=
     cwnd_list (tsState inc.agreed)
-      (fun p t => (cwndReduced_proto_obs inc.agreed p t).2.2.2.2.2.2.2.1) _ _ hws
+      (fun p t => (cwndReduced_proto_obs inc.agreed p t).timestamp_state) _ _ hws
   have hbs : ∀ t, bytesSent (inc.proto ++ [.received x] ++ proj es) t =
       bytesSent (inc.proto ++ [.received x]) t := by
     intro t; unfold bytesSent; rw [txs_cwnd _ _ hws]
@@ -936,7 +936,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, o_kaf, o_us,
-    o_os, o_lh, -, -, o_fin, hroom, o_ps, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    o_os, o_lh, -, -, o_fin, hroom, o_ps, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
   have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
@@ -1122,8 +1122,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     have hcw : sentBefore inc.agreed (inc.proto ++ [.received x] ++ proj es) (UInt32.ofNat y) =
         sentBefore inc.agreed (inc.proto ++ [.received x]) (UInt32.ofNat y) :=
       cwnd_list (fun p => sentBefore inc.agreed p (UInt32.ofNat y))
-        (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-          ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (UInt32.ofNat y)) _ _ hws0
+        (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).sent_before (UInt32.ofNat y)) _ _ hws0
     have hp1 : (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] := by
       rw [proto_procInc inc x m []]; exact List.append_nil _
     have hp2 : inc'.proto = inc.proto ++ [.received x] ++ proj es := by
@@ -1398,7 +1397,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by
         rw [hss0.2.2.2.1, hui]; exact decide_eq_false (Nat.lt_irrefl _)
       have h0 := TcpLayerTopDataSend.ackedStreamOffset_zero_of_synAcked_false (entries inc.log)
-        htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hsa0
+        htr.1 htr.events_ok hsa0
       have hold_off : ackedStreamOffset inc.agreed inc.proto =
           c.send.una.val - (c.send.iss.val + 1) := by
         change ackedStreamOffset inc.agreed inc.proto = 0 at h0
@@ -1426,7 +1425,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       obtain ⟨hua, hmx⟩ := TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm
         hmatch0 (Or.inr (Or.inr hfw1)) at' hf
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-        hfinpos, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        hfinpos, -⟩ := hwf.connected hft
       have hold_off := TcpLayerTopDataSend.ackedStreamOffset_eq_of_finSent (bufLaw laws)
         (runsLaw laws) htr hmatch0 hft hf hsa hua ((hfinpos at' hf).1 hua) hmx env.flight_le
       exact advancing_ack_urgent_sync_of_offset hmatch0 hft hold_off env.una_le_max env.flight_le

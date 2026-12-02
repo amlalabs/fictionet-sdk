@@ -1023,7 +1023,7 @@ theorem listening_resumed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {
     obtain ⟨init, hsplit⟩ := List.getLast?_eq_some_iff.mp hx'
     have hev := hrop.1.2.2.2.2.2.2.2.2.2.2 (init, .received x')
       (by rw [hsplit, withPrefix_snoc_local]; simp)
-    have hax := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have hax := hev.received_action
     have hno_d : (discardsSyn x'.arrival || (x'.seg.header.flags.syn && net.localGroup)) = false := by
       cases hd : (discardsSyn x'.arrival || (x'.seg.header.flags.syn && net.localGroup)) with
       | false => rfl

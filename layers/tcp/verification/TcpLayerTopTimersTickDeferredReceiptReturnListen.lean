@@ -532,7 +532,7 @@ theorem deferred_return_listen_branch
         some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
       rw [toHostLog_append, hhost, awaitsAt_append_conns nm nm _ _ hxopen]; exact haw_l
     have hmRowI := TcpLayerTopTimersTickReturnListenLog.listenRow_r1_match hmI
-      (by rw [(idleKept_fields hready.idle).1]; exact hst)
+      (by rw [(idleKept_fields hready.idle).state]; exact hst)
       (by obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hready.idle; exact hop)
       (by obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hready.idle; exact htwFalse)
       rs cm hnames' (by

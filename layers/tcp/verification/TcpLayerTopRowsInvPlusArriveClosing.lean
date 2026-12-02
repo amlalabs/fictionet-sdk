@@ -155,7 +155,7 @@ theorem closing_due_kept_plus
   have h4tA : HasFourTuple row.state := (IsCloseOrOpenState.of_closing state).four
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4tA
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (IsCloseOrOpenState.of_closing state).ne_synReceived
   have hwakeA := hNbA.timers_wake_eq i row hslot
@@ -276,7 +276,7 @@ theorem closing_due_kept_plus
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t1
+    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).connected h4t1
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hrec1 : RowRecords (runsLaw laws) cT0 inc := (rowsPlus1.2 i cT0 curSlot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
@@ -729,7 +729,7 @@ theorem closing_due_kept_plus
             rw [hcs_eq]; exact List.mem_append_right _ (List.mem_singleton_self _)
           obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, -, -,
             -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-            hwf1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t1
+            (TcpLayerTopInv.RowSlotWf.connected hwf1) h4t1
           have hmax_buf := rows1.send_max_le_buf i cT0 curSlot h4t1
           have huna_iss := (rows1.syn_una_iss_sync i cT0 curSlot h4t1).2
           have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl

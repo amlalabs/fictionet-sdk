@@ -154,7 +154,7 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
   have hearly := hmatch0.recv_early_bytes hft hnss
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hruns := hwf.2.2.2.2.2.2.2.1
   have hmin : min c.recv.edge.val
@@ -382,7 +382,7 @@ theorem peerFin_finWait2_in_order_state_sync {M Bf Rn Rw Ow : Type}
       have h0 := (hmatch0.fin_sent_iff hft).1 at' hsent
       rw [hof_eq] at h0; exact Option.some.inj h0
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf,
-        -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
     have hmax_buf := hRows.send_max_le_buf at_ c hslot hft
     have hne_iss := peerFin_una_ne_iss_of_not_finWait1 hRows hslot hopen (by rw [hfw2]; intro h; cases h)
     have hiu : c.send.iss.val < c.send.una.val := by

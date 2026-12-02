@@ -439,7 +439,7 @@ theorem lost_plan_lost {nm : Nat} {src : conn.Conn Bf Rn} {pl : output.Plan}
   have runKw := ((TcpLayerScoreboard.apart_iff _).1 hap).1 _ (List.getElem_mem hk)
   have runKin := hin _ (List.getElem_mem hk)
   -- the send sequence of the row
-  have hwf := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+  have hwf := (rows.slot_wf at_ row slot).connected four
   obtain ⟨_, issUna, _, _, _, maxSpan, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, finSlot, _⟩ := hwf
   have issUna' : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := issUna

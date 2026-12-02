@@ -282,7 +282,7 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
     (hrecv : RecvOk net (cfgOf secret) a' (proj tr) x) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ [.received x m]) reopened ∧
     NoPendingEndpointObligations cfg a' (tr ++ [.received x m]) reopened := by
-  have hnp : NoProc (proj tr) := noProc_of_peerSyn_none htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+  have hnp : NoProc (proj tr) := noProc_of_peerSyn_none htr.events_ok hps
   obtain ⟨htr', hno'⟩ :=
     endpointTraceUntimed_agreed_of_peerSyn_none cfgOf secret net tolPpm cfg a a' reopened htr hno hps hclk
   have hsnd : sndState a' (proj tr) = sndState a (proj tr) := sndState_agreed_noProc a' a _ hnp
@@ -310,7 +310,7 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
   exact endpointTraceUntimed_preEst_rx_stayLive cfgOf secret net tolPpm cfg a' tr reopened x m
     htr' hno' hchallenge ht (established_false a' hnp) (timeWait_false a' hnp)
     (established_snoc_initialSyn a' hnp x hinit)
-    (TcpProtoSpec.SendStream.ourFinSeq_none_of_peerSyn_none htr'.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    (TcpProtoSpec.SendStream.ourFinSeq_none_of_peerSyn_none htr'.events_ok
       (by rw [hps]; rfl))
     hsyn_req (fun _ _ hr => by rw [hact] at hr; cases hr) hnab hsi.1
     (fun y hy => by

@@ -168,7 +168,7 @@ theorem emit_karn_unsampled (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
     rw [C.hdlen, C.hsyn, C.hfin, hev]
     split_ifs <;> omega
   have hLe : seg.segLen ≤ 65537 := TcpLayerTopRowRecoveryKarnOnce.segLen_le_of_encodes C.hencs
-  have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+  have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
   have hissUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := hwf.2.1
   have hunaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := hwf.2.2.1
   have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=

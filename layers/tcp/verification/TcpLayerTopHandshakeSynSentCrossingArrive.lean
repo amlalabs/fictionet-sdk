@@ -294,7 +294,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
   obtain rfl := Option.some.inj hnet0
   have hnp : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-      htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+      htr0.events_ok hps
   have hrecs := hR.1 nm hnm
   rw [hcs] at hrecs
   have hstart := start_fresh_or_listen_of_noProc hrecs hnp
@@ -658,7 +658,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _⟩ := bound
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
@@ -764,7 +764,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
   have phaseEq := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
   have incMember : inc ∈ cs (slotRecordId at_ row) := by rw [list]; simp
   obtain ⟨_, _, _, traceOld⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc incMember
-  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have eventsOld := traceOld.events_ok
   have noProc : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
   have oursNe : ourSyns inc.proto ≠ [] := by

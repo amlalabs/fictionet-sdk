@@ -280,7 +280,7 @@ theorem listener_reset_ack_after_timeout
     exact prior.clock_inv.row_now_le index row slot
   obtain ⟨cs0, _, rows0, _, _⟩ := prior.witness
   have wakeFar : row.incarnation.timers.wake = seq.FAR :=
-    ((rows0.slot_wf index row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listens).1
+    ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, _, _, _⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index = ok (some row) := by
@@ -572,7 +572,7 @@ theorem listener_zero_mss_after_timeout
     exact prior.clock_inv.row_now_le index row slot
   obtain ⟨cs0, _, rows0, notBefore0, _⟩ := prior.witness
   obtain ⟨wakeFar, inc, latest, matched, _⟩ :=
-    (rows0.slot_wf index row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listens
+    (rows0.slot_wf index row slot).listener listens
   have rowOpen : row.opened = .Passive := by
     have logListens := (matched.listen_sync listens).2.1
     unfold listening at logListens
@@ -897,7 +897,7 @@ theorem listener_accept_after_timeout
     exact prior.clock_inv.row_now_le index row slot
   obtain ⟨cs0, _, rows0, _, _⟩ := prior.witness
   have wakeFar : row.incarnation.timers.wake = seq.FAR :=
-    ((rows0.slot_wf index row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listens).1
+    ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, endsLocal, endsRemote, endsNet⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows index = ok (some row) := by

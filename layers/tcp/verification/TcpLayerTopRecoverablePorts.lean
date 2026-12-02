@@ -377,7 +377,7 @@ theorem hostReads_entries_ports_localAddr
           obtain ⟨net_a, -, -, htr_a⟩ := hOkAll a ha_mem
           have hv_a : ValidTraceUntimed cfgOf secret net_a tolPpm a.agreed a.proto := htr_a.2.2.2.2.1
           have hUserState_a : UserCallsStateOk a.agreed (entries a.log) a.start.isReopened :=
-            htr_a.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+            htr_a.user_calls_state
           have hended_pre : ∀ m, m ≤ k → ended (proj (entries (a.log.take m))) = false := by
             intro m hm
             have hsp_m : a.log.take k = a.log.take m ++ (a.log.take k).drop m := by
@@ -515,7 +515,7 @@ theorem hostReads_entries_ports_localAddr
                 rw [htl_s, hsp_x, List.append_assoc, List.append_assoc, List.take_left]] at h2
               exact h2
             have hev_x := hv_a.2.2.2.2.2.2.2.2.2.2 _ hwp_x
-            have hact_x := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+            have hact_x := hev_x.received_action
             have hsyn_x : x.seg.isSyn = true := by
               split at hact_x
               · rw [hproc] at hact_x; cases hact_x
@@ -656,7 +656,7 @@ theorem hostReads_entries_ports_localAddr
               rw [hx_eq] at hx' hx'_reop
               have hev_x := hrop.1.2.2.2.2.2.2.2.2.2.2 (proj (entries a.log.dropLast), .received x0)
                 (by rw [hap, Uniq.withPrefix_snoc]; simp)
-              have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+              have hax := hev_x.received_action
               have hno_d : (discardsSyn x0.arrival || (x0.seg.header.flags.syn && net_a.localGroup)) = false := by
                 cases hd : (discardsSyn x0.arrival || (x0.seg.header.flags.syn && net_a.localGroup)) with
                 | false => rfl
@@ -692,7 +692,7 @@ theorem hostReads_entries_ports_localAddr
             obtain ⟨net_a, -, -, htr_a⟩ := hOkAll a ha_mem
             have hv_a : ValidTraceUntimed cfgOf secret net_a tolPpm a.agreed a.proto := htr_a.2.2.2.2.1
             have hSynReq_a : SynRequiresOpenOk a.agreed (entries a.log) a.start.isReopened :=
-              htr_a.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+              htr_a.syn_requires_open
             have hns : d.toConn.start = nextStart a.toConn (b?.map Inc.toConn) := by
               rcases hLy.1.2.1 with h | ⟨_, hf⟩
               · exact h
@@ -710,7 +710,7 @@ theorem hostReads_entries_ports_localAddr
                 obtain ⟨j, atHard, passive⟩ := passiveHardAt pre_xs a (d :: rest') hsp ha_car_ended
                   t (List.mem_of_getLast? last)
                 have calls : UserCallsStateOk a.agreed (entries a.log) a.start.isReopened :=
-                  htr_a.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  htr_a.user_calls_state
                 exact hardPassive_startPrefix hv_a calls atHard passive
               ·
                 have hlast_tl :
@@ -743,7 +743,7 @@ theorem hostReads_entries_ports_localAddr
                       | _ => cases hns
                     | _ => cases hns
                 have calls : UserCallsStateOk a.agreed (entries a.log) a.start.isReopened :=
-                  htr_a.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  htr_a.user_calls_state
                 exact startPrefix_passive_of_toListen htr_a.1 hv_a hSynReq_a calls hlast_tl
             obtain ⟨hn0_phase, hn0_nao, hn0_ne⟩ := startFacts
             set n0 := ((List.range (a.log.length + 1)).filter fun n =>
@@ -860,7 +860,7 @@ theorem hostReads_entries_ports_localAddr
               rw [hx'] at this; cases this
               have hev_x := hrop.1.2.2.2.2.2.2.2.2.2.2 (init, .received x0)
                 (by rw [hsp', Uniq.withPrefix_snoc]; simp)
-              have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+              have hax := hev_x.received_action
               have hno_disc_x : (discardsSyn x0.arrival || (x0.seg.header.flags.syn && net_a.localGroup)) = false := by
                 cases hd : (discardsSyn x0.arrival || (x0.seg.header.flags.syn && net_a.localGroup)) with
                 | false => rfl

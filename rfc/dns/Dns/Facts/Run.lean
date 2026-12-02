@@ -6,6 +6,21 @@ section
 namespace Dns.Run
 open TimersSpec
 open Dns.Resolver
+
+theorem LookupOk.result_of_used_answer {p : Requestor} {l : Lookup} (lookup : LookupOk p l)
+    (i j : Nat) (q r : Message) (used : l.used = some i) (answer : l.Answers p.opq i j q r) :
+    ∃ res, l.result = some res ∧ GeneralLookupResultRecommended l.question r res := by
+  unfold LookupOk at lookup
+  iterate 14 (replace lookup := lookup.2)
+  exact lookup.1 i j q r used answer
+
+theorem LookupOk.negative_cache_update {p : Requestor} {l : Lookup} (lookup : LookupOk p l)
+    {i j : Nat} {q r : Message} (used : l.used = some i) (answer : l.Answers p.opq i j q r) :
+    NegativeCacheUpdate p.caching l.now l.negative.1 q r l.negative.2 := by
+  unfold LookupOk at lookup
+  iterate 16 (replace lookup := lookup.2)
+  exact (lookup.1 i used j q r answer).2
+
 /-- A query that asks for no AXFR meets `AxfrAnswerOk`, whatever the
 response. -/
 theorem axfrAnswerOk_of_not {q full : Message}

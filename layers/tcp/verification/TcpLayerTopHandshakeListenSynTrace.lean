@@ -1328,8 +1328,8 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
     intro i t l b r why present
     have bad := allowedAt i _ present
     simp [ListenEntryOk, UserCall.isSetting] at bad
-  have oldCalls := checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have oldRefusals := checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have oldCalls := checked.user_calls_state
+  have oldRefusals := checked.refused
   constructor
   · refine ⟨checked.1, checked.2.1, checked.2.2.1, timestamps,
       by rw [emptyProto]; exact valid,
@@ -1617,8 +1617,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       exact Or.inl ⟨h1, hent_ok pe.2 (List.mem_of_getElem? hgk)⟩
     · exact Or.inr h2
   -- Extract `UserCallsStateOk` and `RefusedOk` from `htr_old` (unchanged when `proj pe.1 = []` and `reopened = false`!)
-  have huc_old := htr_old.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have href_old := htr_old.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have huc_old := htr_old.user_calls_state
+  have href_old := htr_old.refused
   constructor
   -- Part 1: `EndpointTraceUntimed`
   · refine ⟨?_, ?_, tcpEndpointConfig_valid, rfl, by rw [hproj']; exact hvt',

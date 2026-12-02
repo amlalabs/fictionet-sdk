@@ -87,69 +87,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     row.send.max.val ≤ textStart row + row.send_buffer.len.val +
       (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
   slot_wf :
-    RingWf (bufLaw laws) row.recv_buffer ∧
-    RingWf (bufLaw laws) row.send_buffer ∧
-    config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length ∧
-    config.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length ∧
-    config.runs.val ≤ ((runsLaw laws).view row.early.rows).length ∧
-    config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length ∧
-    TcpLayerSackInv.SackBoardInv (runsLaw laws) row ∧
-    TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
-      (min row.recv.edge.val
-        (row.recv.next.val +
-          (((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val))) ∧
-    row.ack_delay_ms.val ≤ 200 ∧
-    row.challenge.count.val ≤ row.settings.challenge_limit.val ∧
-    (row.keep_alive_ms = seq.FAR ∨
-      (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
-    (row.user_timeout_ms = seq.FAR ∨
-      (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
-    (row.idle = conn.Idle.Off ↔
-      (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)) ∧
-    (row.state = .Closed →
-      row.owes = (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
-      row.timers.wake = seq.FAR ∧
-      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-    (row.state = .Listen →
-      row.timers.wake = seq.FAR ∧
-      ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
-        row.generation.val > 0) ∧
-    (HasFourTuple row.state →
-      seq.CYCLE.val ≤ row.send.iss.val ∧
-      row.send.iss.val ≤ row.send.una.val ∧
-      row.send.una.val ≤ row.send.next.val ∧
-      row.send.next.val ≤ row.send.max.val ∧
-      row.send.max.val < seq.LIMIT.val ∧
-      (row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧ sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val) ∧
-      row.send.window.val ≤ 1073741824 ∧
-      row.send.max_window.val ≤ 1073725440 ∧
-      row.agreed.send_shift.val ≤ 14 ∧
-      row.agreed.receive_shift.val ≤ 14 ∧
-      seq.CYCLE.val ≤ row.recv.irs.val ∧
-      row.recv.irs.val ≤ row.recv.next.val ∧
-      row.recv.next.val ≤ row.recv.edge.val ∧
-      row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
-      row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val ∧
-      row.recv.edge.val < seq.LIMIT.val - 1 ∧
-      (RttProofs.config row.rtt_config).Valid ∧
-      (RttProofs.tcp row.rtt).Bounded ∧
-      1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 ∧
-      row.keep_alive_from.val ≤ row.now.val ∧
-      row.retrans.una_since.val ≤ row.now.val ∧
-      row.outstanding_since.val ≤ row.now.val ∧
-      row.last_heard.val ≤ row.now.val ∧
-      TxChecksumAndMtuOk row ∧
-      CongestionWf row.congestion row.cc.cubic ∧
-      (∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
-        (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
-        (at'.val < row.send.una.val → row.send_buffer.len.val = 0)) ∧
-      row.recv.edge.val - row.recv.next.val ≤
-        ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val ∧
-      (row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val) ∧
-      ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
-        row.generation.val > 0)
+    RowSlotWf laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
   reopen_saved_sync : ∀ inc, ActiveAt laws cs l i row inc →
     row.reopen.from_tw = true →
     row.state = .SynReceived ∧
@@ -278,6 +216,22 @@ section
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- A four-tuple slot carries well-formed congestion control state. -/
+theorem SlotInv.congestion_wf {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotInv laws config key cs l clk ro ao i row) (four : HasFourTuple row.state) :
+    CongestionWf row.congestion row.cc.cubic := by
+  have facts := (slot.slot_wf).connected four
+  repeat (first | exact facts.1 | replace facts := facts.2)
+
+theorem SlotInv.connected_rtt_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotInv laws config key cs l clk ro ao i row) (four : HasFourTuple row.state) :
+    ConnectedRttBounds row := by
+  have facts := (slot.slot_wf).connected four
+  iterate 16 (replace facts := facts.2)
+  exact ⟨facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1⟩
 
 /-- The slot facts of every present slot, read off the invariant groups. -/
 theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

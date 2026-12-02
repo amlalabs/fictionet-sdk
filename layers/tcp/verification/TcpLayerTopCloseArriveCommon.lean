@@ -806,8 +806,8 @@ theorem written_le_sentNew_of_endpoint {Secret M : Type}
     {fs : UInt32} (hof : ourFinSeq (proj tr) = some fs) :
     written tr ≤ sentNew a tr := by
   have hShape := het.1
-  have hSendAfter := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hFinAfter := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hSendAfter := het.send_after_close
+  have hFinAfter := het.fin_after_close
   unfold ourFinSeq at hof
   obtain ⟨tx, hfind, _⟩ := Option.map_eq_some_iff.mp hof
   have hmem_tx := List.mem_of_find?_eq_some hfind
@@ -1541,7 +1541,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
     (sndState a (proj tr)).una ≠ iss0 := by
   have hShape := het.1
   have hValid := het.2.2.2.2.1
-  have hSendData := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hSendData := het.send_data
   have hEvs := hValid.2.2.2.2.2.2.2.2.2.2
   have hstream_nil : sendStream tr = [] := List.eq_nil_of_length_eq_zero hwr0
   -- Every `streamSend` in `tr` has `newOctets = 0` (so `data = []` on every new send).
@@ -1692,7 +1692,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
               have hlen0 : tx.seg.segLen = 0 := by
                 unfold Segment.segLen; simp [hdn, hff, hsynf]
               have hseq_eq : tx.seg.header.seq = i0 + 1 := by
-                have := (hevOk.2.2.2.2.2.2.2.1.2.2.2.2.2.2.1 hsynf hrf).2.2.2.1 hlen0 hkf
+                have := (hevOk.sent_rules.synchronized_form hsynf hrf).empty_seq hlen0 hkf
                 rwa [hnxt0] at this
               rw [hseq_eq, hlen0]
               have hltf : lt32 (i0 + 1) (i0 + 1 + UInt32.ofNat 0) = false :=
@@ -1863,7 +1863,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
     have hfin_seq : fs = tx1.seg.header.seq := by
       rw [← hfs_eq]; unfold finSeqOf Segment.segLen; simp [hdata_nil, hf1, hsyn_f]
     have hle_seq : le32 tx1.seg.header.seq (sndState a (proj (tr.take k))).nxt = true :=
-      (hevOk.2.2.2.2.2.2.2.1.2.2.2.2.2.2.1 hsyn_f hr1).2.2.1
+      (hevOk.sent_rules.synchronized_form hsyn_f hr1).seq_le_next
     -- Once `iss` is `some i`, `iss` stays `some i` forever (`sndStep` never changes `some _`).
     have hiss_mono : ∀ (xs ys : List Event) (i : UInt32),
         (sndState a xs).iss = some i → (sndState a (xs ++ ys)).iss = some i := by
@@ -1876,7 +1876,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
     cases hiss_k : (sndState a (proj (tr.take k))).iss with
     | none =>
       exfalso
-      have hsyned := (hevOk.2.2.2.2.2.2.2.1.2.2.2.2.2.2.1 hsyn_f hr1).1
+      have hsyned := (hevOk.sent_rules.synchronized_form hsyn_f hr1).synchronized
       have hps_some : (peerSyn (proj (tr.take k))).isSome = true := by
         unfold synced phase established at hsyned
         cases h0 : peerSyn (proj (tr.take k)) <;> simp only [h0, Option.isSome] at hsyned ⊢
@@ -1974,7 +1974,7 @@ theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf := hRows.slot_wf i row hslot
   obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hmax_diff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin_wf, _⟩ :=
-    hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    hwf.connected h4t
   have hstate := hrmi.state_sync h4t
   rw [htw] at hstate
   have hofa : ourFinAcked inc.agreed inc.proto = true := hstate.2.2.2

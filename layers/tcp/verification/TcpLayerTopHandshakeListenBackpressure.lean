@@ -148,7 +148,7 @@ theorem arrive_listen_reset_full_of_guard_with {M Bf Rn Rw Ow : Type}
       rw [nextRows slot, ite_eq_left rfl]
   have rows := hrows
   have notBefore := hnb
-  have wake := ((rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 state).1
+  have wake := ((rows.slot_wf slot row selected).listener state).1
   have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only slot row selected (by simp [state])).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
   have rowNow : (if eff > row.now then eff else row.now) = eff := by

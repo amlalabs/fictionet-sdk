@@ -301,7 +301,7 @@ theorem peerFin_go_host_fields_of_procRowOk {s' : Tcp M Bf Rn Rw Ow} {l' : List 
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hne', -, -, hedge', -⟩ :=
-    hok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hfour'
+    (TcpLayerTopInv.RowSlotWf.connected hok.slot_wf) hfour'
   exact peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hst hr hm hpass hsyn hya hgo hrun
     (by omega)
 
@@ -897,7 +897,7 @@ theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow : Type}
       | true =>
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
           -, -, ⟨inc0, hlast0, hm0, -⟩⟩ :=
-          (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          (hRows.slot_wf at_ c hslot).connected hft
         have hsr := (hRows.reopen_saved_sync at_ c inc0 ⟨hslot, hncl, hlast0, hm0⟩ hf).1
         rw [hcw] at hsr; cases hsr
   have hne_iss : c.send.una ≠ c.send.iss :=
@@ -2192,7 +2192,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
     ⟨n1, ecount.trans hcount1, hi1, hup.at_row⟩
   have h4t0 : HasFourTuple row0.state := h4t
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf i row0 hslot1b).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t0
+    inc, hlast, hmatch, _⟩ := (hRows.slot_wf i row0 hslot1b).connected h4t0
   have hrec0 : RowRecords (runsLaw laws) row0 inc := (hRec1b i row0 hslot1b).last inc hlast
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId i row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId i row0) with

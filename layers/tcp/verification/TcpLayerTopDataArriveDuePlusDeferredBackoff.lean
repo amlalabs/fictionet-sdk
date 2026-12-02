@@ -119,7 +119,7 @@ private theorem rowRecords_open_deferred_backoff
   let inc' := Inc.appendOwn inc (entriesB.map Ev.entry)
   have hft : HasFourTuple row.state := open_four hopen
   have hiss : row.send.iss.val ≤ row.send.una.val :=
-    (hS.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
+    ((TcpLayerTopInv.RowSlotWf.connected hS.slot_wf) hft).2.1
   have heo : earliestOutstanding inc.agreed inc.proto = none :=
     TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
   have hentries : entries inc'.log = entries inc.log ++ entriesB := by
@@ -247,7 +247,7 @@ private theorem rowRecords_open_deferred_backoff
       fast_gate := by
         -- SND.NXT = SND.MAX at the held expiry (SND.UNA <= SND.NXT <= SND.MAX = SND.UNA)
         have hnext : row.send.next = row.send.max := by
-          have hw := hS.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have hw := (TcpLayerTopInv.RowSlotWf.connected hS.slot_wf) hft
           have h1 := hw.2.2.1; have h2 := hw.2.2.2.1
           have hu := congrArg UScalar.val huna
           exact UScalar.eq_of_val_eq (by omega)

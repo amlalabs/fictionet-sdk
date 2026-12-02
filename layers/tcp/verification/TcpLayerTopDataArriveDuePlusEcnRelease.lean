@@ -94,12 +94,12 @@ theorem rowRecords_open_ecn_release
     RowRecords (runsLaw laws) row1 (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))) := by
   have hft : HasFourTuple row.state := open_four openRow
   have huna : row.send.una = row.send.max := by
-    have := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have := (TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft
     have h1 := this.2.2.1; have h2 := this.2.2.2.1
     have hno := hbr.2.2.2.2.1
     exact UScalar.eq_of_val_eq (by omega)
   have hiss : row.send.iss.val ≤ row.send.una.val :=
-    (hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
+    ((TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft).2.1
   have heo : earliestOutstanding inc.agreed inc.proto = none :=
     TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none matched hft hiss huna
   obtain ⟨_, rowI, r2, a', at', _, _, hk, hrel, hack_s, _, _, hrow1⟩ :=

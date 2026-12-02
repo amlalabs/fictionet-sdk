@@ -891,7 +891,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
                 lt32 seg.header.seq up = true ∧ 65536 ≤ (up - seg.header.seq).toNat
           else loc.sndUp = none := by
     have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
-      span_of_room (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1
+      span_of_room (hwf0.connected hft).2.2.2.2.2.1
     refine emitStep_hurg_active (bufLaw laws) (runsLaw laws) htr0 hrm0 hft f_iss_una ready.una_max hsp
       (hRows.send_max_le_buf at_ row hslot hft) (fun at' hs => f_fin_slot at' hs)
       (hreads.fin_past_iss hft) hseq ready.plan_facts.seq_le_max hseq_ge ?_
@@ -978,7 +978,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   have htext_acked : 0 < s'.built.plan.text.val →
       row.incarnation.send.iss.val < row.incarnation.send.una.val := by
     intro hpos
-    obtain ⟨_, f_iss_una, _⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    obtain ⟨_, f_iss_una, _⟩ := hwf0.connected hft
     dsimp only [conn.Conn.send] at f_iss_una
     by_contra hle
     have hu : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by
@@ -1386,7 +1386,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
             intro _ idx rx q hlt hidx hneeds hra hno
             obtain ⟨n, h1, h2, h3⟩ := (hrm0.unacked_rx_le hft).2 idx rx q hlt hidx hneeds hra hno
             obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -⟩ :=
-              hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+              hwf0.connected hft
             have h2' : n ≤ row.incarnation.recv.next.val := h2
             have h3' : row.incarnation.recv.edge.val < n + 2 ^ 31 := h3
             have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe

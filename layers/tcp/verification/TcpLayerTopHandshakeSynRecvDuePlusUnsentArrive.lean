@@ -292,7 +292,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
   have four : HasFourTuple row.state := by rw [state]; trivial
   have maxIss : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
-    have wf := (rows.1.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    have wf := (rows.1.slot_wf slot row selected).connected four
     have iss := wf.2.1
     have next := wf.2.2.1
     have max := wf.2.2.2.1

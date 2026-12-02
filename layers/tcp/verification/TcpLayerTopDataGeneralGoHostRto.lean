@@ -505,7 +505,7 @@ theorem advancing_ack_sent_before {B E : Type}
   have send : row.send = after.send := congrArg (fun fields => fields.2.1) frame
   have oldIss := (matched.snd_sync four synSent).1
   rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries inc.log)
-      trace.1 trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+      trace.1 trace.events_ok with
     ⟨missing, _, _⟩ | ⟨oldSyn, U, _, stream, _⟩
   · change (sndState inc.agreed inc.proto).iss = none at missing
     rw [missing] at oldIss

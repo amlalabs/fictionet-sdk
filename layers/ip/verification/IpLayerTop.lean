@@ -871,7 +871,7 @@ private theorem ip_refused_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev', Whole.whole, Machines.Rfc.ofSteps])
           (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
         have hnow' : h'.now.val = eff.val := by
-          have := hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; rw [this]
+          have := hcore'.now_eq; rw [this]
         have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega
         have hat_ev : r.At (r.clock l now) [ev'] := by
           intro x hx t' ht'
@@ -906,7 +906,7 @@ private theorem ip_refused_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev', Whole.whole, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
     have hnow' : h'.now.val = eff.val := by
-      have := hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; rw [this]
+      have := hcore'.now_eq; rw [this]
     have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega
     have hat_ev : r.At (r.clock l now) [ev'] := by
       intro x hx t' ht'
@@ -1505,7 +1505,7 @@ theorem heldThen_v6_entries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
                 ev_rf, Whole.whole, Machines.Rfc.ofSteps])
         have hnow_rf : h'.now.val = s.host.now.val := by
-          have := hcore_rf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; rw [this]
+          have := hcore_rf.now_eq; rw [this]
         have hat_ev : r.At (r.clock l now) [ev_comp, ev_rf] := by
           intro y hy t' ht'
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hy

@@ -153,7 +153,7 @@ theorem emit_go_back_pending
     have occ' : 0 < s'.built.plan.text.val ∨
         (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := C.hcur.end_ne.mp hocc
     obtain ⟨_, _, una_next, next_max, _⟩ :=
-      (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+      (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
     have seqGe : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=
       C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ'
     have hev : end1.val ≠ s'.built.plan.seq.val := fun e => hocc (UScalar.eq_of_val_eq e)

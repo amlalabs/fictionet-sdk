@@ -107,7 +107,7 @@ theorem call_close_sync
   have hft_r0 : HasFourTuple r.state := by
     rcases hsync_st with hst | hst | hst <;> simp [HasFourTuple, hst]
   obtain ⟨_, b2_iss_le, _, nextLeMax, _, b6_span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
-    hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_r0
+    hwfI.connected hft_r0
   obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
   obtain ⟨now1, hsc, hnow1⟩ := step_clock_ex mem s now
@@ -234,11 +234,11 @@ theorem call_close_sync
           seq.FAR, TcpLayerTopCloseSpec.finWait1UserTimeout r,
           by rw [show TcpLayerTopCloseSpec.finQueuedState r.state = conn.State.FinWait1 by rw [hst]; rfl]; exact hr1_eq,
           rfl, rfl, rfl, rfl, hwv, fun hne0 => ?_⟩
-        have hft_wf := hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_r
+        have clocks := hrows.connected_clock_bounds hslI hft_r
         have hout_le : r.outstanding_since.val ≤ X.val :=
-          Nat.le_trans hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1
+          Nat.le_trans clocks.outstanding_since hX.1
         have hlh_le : r.last_heard.val ≤ X.val :=
-          Nat.le_trans hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1
+          Nat.le_trans clocks.last_heard hX.1
         have hnb_fw := arm_idle_finWait1_notBefore (c := r) (now1 := X) hi
           hwfI.2.2.2.2.2.2.2.2.2.2.2.1 hout_le hlh_le b2_iss_le hne0
         refine ⟨?_, hnb_fw.2⟩
@@ -1368,10 +1368,10 @@ theorem call_close_sync
                 have hut_eq : r'.user_timeout_at = TcpLayerTopCloseSpec.finWait1UserTimeout r := by
                   rw [hr1_on]; rfl
                 have hne_fut : TcpLayerTopCloseSpec.finWait1UserTimeout r ≠ seq.FAR := by rwa [← hut_eq]
-                have hwf4 := hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_r
+                have clocks := hrows.connected_clock_bounds hslI hft_r
                 have hnb_fw := arm_idle_finWait1_notBefore hi hwfI.2.2.2.2.2.2.2.2.2.2.2.1
-                  (Nat.le_trans hwf4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1)
-                  (Nat.le_trans hwf4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1) b2_iss_le hne_fut
+                  (Nat.le_trans clocks.outstanding_since hX.1)
+                  (Nat.le_trans clocks.last_heard hX.1) b2_iss_le hne_fut
                 rcases hnb_fw.1.2 with ⟨hka_ne, _⟩ | ⟨_, hms_ne, _, _, hdisj⟩
                 · exact absurd rfl hka_ne
                 · exact ⟨by rw [hr1_eq']; exact hms_ne, hft1, by rw [hr1_eq']; exact hdisj⟩

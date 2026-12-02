@@ -408,7 +408,7 @@ theorem goRowRecovery : GoRowRecovery := by
   have fastGateC : TcpLayerTopRowRecovery.FastGate c' inc' := by
     have four' := TcpLayerTopOpenGoFacts.go_four hout
     obtain ⟨-, -, unaNxt', nxtMax', -⟩ :=
-      hout.ok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four'
+      (TcpLayerTopInv.RowSlotWf.connected hout.ok.slot_wf) four'
     intro _
     refine ⟨fun ne => ?_, fun _ on => ?_, limN, fun f => absurd f cg.not_fast⟩
     · exact absurd (UScalar.eq_of_val_eq (by omega) : c'.send.next = c'.send.max) ne

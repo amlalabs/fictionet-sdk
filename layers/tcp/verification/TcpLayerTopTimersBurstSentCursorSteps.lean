@@ -797,7 +797,7 @@ theorem sent_pa_drop_idle {B E : Type}
   | true =>
     simp only [↓reduceIte] at hs6_op
     have ha := arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op
-    exact ⟨ha.2.2.2.1.trans hpa_no, ha.2.2.1.trans hreo⟩
+    exact ⟨ha.probe_answered.trans hpa_no, ha.reopen.trans hreo⟩
 
 theorem sent_selected_fields {B E : Type}
     (c self1 self2 self3 self4 self5 : conn.Conn B E) (next1 max1 : U64)

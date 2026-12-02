@@ -296,7 +296,7 @@ theorem expire_key6_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         end_slot6_static_spec mem c e4 e6 g4 g6 s q hinv hinv6 idx eff heff_ge hlt ss bs hss hbs hvl' hsl_act hv6'
           r_e2 hmem2 hmatch2 (hunf _ hmem2) hexp2
       rw [hkey_eq] at hstep hinv1
-      have hnow1 : h1.now = eff := hcore1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      have hnow1 : h1.now = eff := hcore1.now_eq
       have hcfg1 : h1.config = s.host.config := hcore1.1
       refine ⟨{ host := h1, reasm := r1 }, _, [.expireReasm6 eff.val (keyOf key) owe], ?_,
         Or.inr ⟨_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, hinv1, reasmV6Stored_filter hinv6 _, hnow1, rfl, hcore1⟩,

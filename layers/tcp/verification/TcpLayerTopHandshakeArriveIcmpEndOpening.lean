@@ -286,7 +286,7 @@ theorem opening_hard_icmp_model_inputs {M B E W O : Type}
   have present : inc ∈ cs (slotRecordId slot row) := List.mem_of_getLast? active.2.2.1
   obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc present
   obtain ⟨hard, notTooBig, feedback⟩ := hard_icmp_quote_facts ie msg v6 hardRead version kind code
-  have wf := (rows.slot_wf slot row active.1).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+  have wf := (rows.slot_wf slot row active.1).connected tuple
   have sent : row.send.iss.val < row.send.max.val := by
     have lower := wf.2.1
     have before : row.send.una.val ≤ pos.val := inFlight.1

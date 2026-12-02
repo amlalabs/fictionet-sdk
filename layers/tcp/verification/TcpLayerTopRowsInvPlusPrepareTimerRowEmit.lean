@@ -307,7 +307,7 @@ theorem timer_row_emit_plus
           · exact hci.row_ecn_hold_clock at_ row hslot ready0.live liveBefore heldBefore
               (retained.symm.trans far)
           · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ :=
-              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+              (hRows.slot_wf at_ row hslot).connected ready0.live
             change row'.timers.retransmit.val =
               min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
             rw [far] at allocated
@@ -322,7 +322,7 @@ theorem timer_row_emit_plus
             s'.built hsent
           have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
             obtain ⟨_, a, b, c, _⟩ :=
-              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+              (hRows.slot_wf at_ row hslot).connected ready0.live
             change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
             change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
             change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c

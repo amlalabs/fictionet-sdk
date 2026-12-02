@@ -349,7 +349,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have expiry := synRecv_deferred_expiry_of_reached reached' notPacingOnly
   have maxIss : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
-    have wf := (s0Rows.slot_wf slot row hslot_s0).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hfour_s
+    have wf := (s0Rows.slot_wf slot row hslot_s0).connected hfour_s
     have iss := wf.2.1
     have next := wf.2.2.1
     have max := wf.2.2.2.1

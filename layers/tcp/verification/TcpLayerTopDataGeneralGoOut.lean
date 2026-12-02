@@ -286,7 +286,7 @@ theorem twAnchor_arrival_react (a : Agreed) (p : List Event) (x : Rx) (ws : List
     twAnchor a (p ++ [.received x] ++ ws) = x.t ∨
       (timeWait a p = true ∧ twAnchor a (p ++ [.received x] ++ ws) = twAnchor a p) := by
   have hT : ∀ q t, timeWait a (q ++ [.cwndReduced t]) = timeWait a q := fun q t =>
-    (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a q t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a q t).time_wait
   have key : ∀ ws : List Event, TcpLayerTopDataGeneralGoAckObs.CwndOnly ws →
       timeWait a (p ++ [.received x] ++ ws) = timeWait a (p ++ [.received x]) ∧
       twAnchor a (p ++ [.received x] ++ ws) = twAnchor a (p ++ [.received x]) := by
@@ -352,7 +352,7 @@ theorem procOut_deferredTwLive {M Bf Rn Rw Ow : Type}
     have h1 := hrel.clock_inv.deferred_clock hdm
     omega
   have hft' : HasFourTuple row'.state := by rw [htw']; trivial
-  have hY := hout.ok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft'
+  have hY := (TcpLayerTopInv.RowSlotWf.connected hout.ok.slot_wf) hft'
   have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) (slotRecordId at_ row') row' inc' := by
     repeat (first

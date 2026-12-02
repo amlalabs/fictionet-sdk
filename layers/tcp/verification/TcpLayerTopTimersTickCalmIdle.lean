@@ -113,16 +113,32 @@ theorem idle_due_kept_of {B E : Type}
     · exact hno.2 hfar
 
 /-- The fields a row kept by `idle_due` shares with its input. -/
+structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
+  state : row'.state = row.state
+  generation : row'.generation = row.generation
+  ends : row'.ends = row.ends
+  bound : row'.bound = row.bound
+  reset : row'.reset = row.reset
+  reports : row'.reports = row.reports
+  retrans : row'.retrans = row.retrans
+  cold_mask : row'.cold_mask = row.cold_mask
+  owes : row'.owes = row.owes
+  send : row'.send = row.send
+  recv : row'.recv = row.recv
+  ecn : row'.ecn = row.ecn
+  ack_owed : row'.ack_owed = row.ack_owed
+  now : row'.now = row.now
+  timers_retransmit : row'.timers.retransmit = row.timers.retransmit
+  timers_ack : row'.timers.ack = row.timers.ack
+  timers_persist : row'.timers.persist = row.timers.persist
+  timers_time_wait : row'.timers.time_wait = row.timers.time_wait
+  congestion : row'.congestion = row.congestion
+  rtt : row'.rtt = row.rtt
+  rtt_config : row'.rtt_config = row.rtt_config
+
 theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) :
-    row'.state = row.state ∧ row'.generation = row.generation ∧ row'.ends = row.ends ∧
-    row'.bound = row.bound ∧ row'.reset = row.reset ∧ row'.reports = row.reports ∧
-    row'.retrans = row.retrans ∧ row'.cold_mask = row.cold_mask ∧ row'.owes = row.owes ∧
-    row'.send = row.send ∧ row'.recv = row.recv ∧ row'.ecn = row.ecn ∧
-    row'.ack_owed = row.ack_owed ∧ row'.now = row.now ∧
-    row'.timers.retransmit = row.timers.retransmit ∧ row'.timers.ack = row.timers.ack ∧
-    row'.timers.persist = row.timers.persist ∧ row'.timers.time_wait = row.timers.time_wait ∧
-    row'.congestion = row.congestion ∧ row'.rtt = row.rtt ∧ row'.rtt_config = row.rtt_config := by
+    IdleKeptFields row row' := by
   rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl⟩
@@ -241,12 +257,15 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   rcases hk with rfl | ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut, hit, hwt⟩
   · exact h
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
+  have keepAliveFrom (four : HasFourTuple row.state) : row.keep_alive_from.val ≤ row.now.val := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bound, _⟩ := hfr four
+    exact bound
   have hkf : HasFourTuple row.state → r1.keep_alive_from.val ≤ row.now.val := by
     intro hf
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a21, _⟩ := hfr hf
+    have bound := keepAliveFrom hf
     rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
-    · exact a21
-    · exact a21
+    · exact bound
+    · exact bound
     · exact Nat.le_of_eq (congrArg UScalar.val hnow.symm)
   have hown : r1.keep_alive_ms = seq.FAR → r1.keep_alive_owed = conn.KeepAlive.No := by
     intro hms
@@ -265,7 +284,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
           incarnation.timers := { r1.timers with idle := it, wake := wt },
           incarnation.keep_alive_at := ka,
           incarnation.user_timeout_at := ut } inc := fun inc hm =>
-    rmi_idle_kept hm (Nat.le_of_eq (congrArg UScalar.val hnow)) (fun hf => (hfr hf).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+    rmi_idle_kept hm (Nat.le_of_eq (congrArg UScalar.val hnow)) keepAliveFrom
       (Or.inr ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut, hit, hwt⟩)
   have hft_bounds : HasFourTuple r1.state →
       r1.send.iss.val ≤ r1.send.una.val ∧

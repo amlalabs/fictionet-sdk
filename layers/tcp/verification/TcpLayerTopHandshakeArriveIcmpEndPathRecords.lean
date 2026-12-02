@@ -728,7 +728,7 @@ theorem arrive_icmp_no_reduce_branch
     (pathCong : TcpLayerTopRowPath.RowPathCong row incPath)
     (livePath : row.state ≠ .TimeWait) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
-  have hf_i := (hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hf_i := (hrows.slot_wf at_ row hslot).connected hft
   have noScale :=
     (TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_no_reduce_row_facts
       mem.coreconvertAsRefSelf_BufferSliceU8Inst

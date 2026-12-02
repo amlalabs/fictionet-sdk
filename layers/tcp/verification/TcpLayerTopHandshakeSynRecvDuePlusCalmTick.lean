@@ -99,7 +99,7 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
       rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
       · rfl
       · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
-  have hstI : rowI.state = row.state := (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).1
+  have hstI : rowI.state = row.state := (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
   have hst1 : row1.state = .SynReceived := by
     have : row1.state = rowI.state := by rw [hrow1]
     exact this.trans (hstI.trans hsr)
@@ -201,7 +201,7 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
     (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
     LastRecords lwE row1 L := by
   have hst : row1.state = row.state := by
-    rw [hrow1]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).1
+    rw [hrow1]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
   have hreop : row1.reopen = row.reopen := by
     rw [hrow1]
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩

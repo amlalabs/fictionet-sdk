@@ -1417,7 +1417,7 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
         (effNow s now).val := by
       unfold Rfc.clock
       rw [← hRel_after.clock_inv.clock_eq, hafter_clk, Nat.max_self]
-    have hwf' := (hRows_after.slot_wf slot current hslot_after).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hfour_ss1
+    have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_ss1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
       have hmax_lt := hwf'.2.2.2.2.1

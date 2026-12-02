@@ -154,7 +154,7 @@ private theorem open_loc_of_synced {Secret : Type}
       p.localSocket.address = l := by
   intro i t0 c l hi hl
   obtain ⟨x, m, hmem⟩ := mem_received_of_synced_shape htr.1 hsync
-  have h1 := ((htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1 i t0 c hi).1 l hl).2.2 x m hmem
+  have h1 := ((htr.open_ok.1 i t0 c hi).1 l hl).2.2 x m hmem
   have h2 := (hloc_fits _ hmem).2 x m rfl
   rw [← h2, h1]
 

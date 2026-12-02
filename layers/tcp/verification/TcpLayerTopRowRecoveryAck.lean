@@ -740,7 +740,7 @@ theorem congestionRecords_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize
     ∃ net, CongestionRecordsOk (tcpLocalConfigOf rb key) tcpEndpointConfig.rto net inc.agreed
       (entries inc.log) := by
   obtain ⟨net, -, -, htr⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc
-  exact ⟨net, htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+  exact ⟨net, htr.congestion_records⟩
 
 /-- **No loss episode is open on a row outside fast recovery.** Once the
 connection is established, `cong_sync` reads fast recovery as an open episode

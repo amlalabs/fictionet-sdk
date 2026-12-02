@@ -1336,7 +1336,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤
         2147483648 := by
     intro hiss_some
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
     have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
     have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)
@@ -2179,7 +2179,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨hiss_lo, _, _, _, hmax_lim, -, -, maxWin, hsh_snd, -,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, _, hedge_lim, -, -, -, -, fromTime, _, outTime,
     heardTime, -, -, -, -, -, inc, hinc_last, hrmi, _⟩ :=
-    hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    hwf0.connected h4t
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
   obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, -⟩ :=
@@ -2192,7 +2192,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
     (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
   have hpeer : (peerSyn inc.proto).isSome = true := by
     have trace := receiveState_isSome_iff_peerSyn_of_valid
-      het_inc.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+      het_inc.events_ok
     change (receiveState inc.agreed inc.proto).isSome = (peerSyn inc.proto).isSome at trace
     rw [hrs] at trace
     exact trace.symm

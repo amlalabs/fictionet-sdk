@@ -648,7 +648,7 @@ private theorem start_not_reopened_not_resumed_of_synSent
   obtain ⟨_, _, _, htr0⟩ := hrec.2.2.2.2.2.2.2.2 inc hmem
   have hnp : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-      htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+      htr0.events_ok hps
   rw [hcs_nm] at hrec
   rcases start_fresh_or_listen_of_noProc hrec hnp with hf | hl
   · simp [hf, Start.isResumed]
@@ -751,7 +751,7 @@ theorem synSent_drop_step_records
   have hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)
     by_cases hsent : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hsent
@@ -838,7 +838,7 @@ theorem synSent_drop_step_records
   have hout : row.send.una.val < row.send.max.val →
       outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true := by
     intro hlt
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     have hsent : row.send.iss.val < row.send.max.val := by have := hwf0.2.1; omega
     have hs := hmatch0.snd_sync hft hsent
     have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)
@@ -1035,7 +1035,7 @@ theorem synSent_reset_step_records
   have hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro _
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)
     have hs := hmatch0.snd_sync hft hsent
     rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]
@@ -1263,8 +1263,8 @@ theorem synSent_reset_step_records
         receive_shift_sync := fun hf => hf.elim
         pre_sync_clean := by
           refine ⟨fun _ => ?_, fun h0 => conn.State.noConfusion h0, fun h0 => conn.State.noConfusion h0⟩
-          have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-          exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          have hfw := hwf0.connected hft
+          exact hfw.receive_bounds.window_limit
         send_max_le_buf := fun hf => hf.elim
         reopen_no_syn_data := fun y m0 hcar => hRows.reopen_no_syn_data _ hmatch0.in_names inc hinc_mem y m0 hcar
         listen_start_clean := fun hnl => False.elim (hnoListen2 hnl)
@@ -1445,7 +1445,7 @@ theorem connRst_step_records_rstTx
   have hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
     have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
     have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)
@@ -1824,7 +1824,7 @@ theorem synSent_crossing_step_records
   obtain ⟨_, _, _, htr0⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
   have hnp : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-      htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+      htr0.events_ok hps
   have hproto := crossingInc_proto inc a' x m
   have hpending : row'.reports.pending = row.reports.pending := by rw [hrep_row]
   have hrows_rep : rowPendingReports row' = rowPendingReports row := by
@@ -2053,7 +2053,7 @@ theorem arrive_synSent_quiet_taken_plus
       refine Bool.or_eq_false_iff.mpr ⟨?_, noIgnore⟩
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, issUna, unaNext, nextMax, maxLimit, flight, _⟩ := bound
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   rw [cycleValue] at cycle

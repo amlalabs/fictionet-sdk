@@ -2691,9 +2691,7 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     SlotInv laws config key cs'
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       clk ro ao i restarted := by
-  have hm_bound : row.congestion.mss.val ≤ 65535 := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
-    exact (hft four).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
+  have hm_bound := (hold.congestion_wf four).1
   have hframe := restart_after_idle_full_frame
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -2729,8 +2727,7 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     simp [proj, List.filterMap_append, Entry.event?]
   have hagr' : inc'.agreed = inc.agreed := by rw [hinc']; rfl
   have hcong_wf : CongestionWf restarted.congestion restarted.cc.cubic := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
-    have hwf := (hft four).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have hwf := hold.congestion_wf four
     exact ⟨by rw [hframe.mss]; exact hwf.1,
       by rw [hframe.recover]; exact hwf.2.1,
       by rw [hframe.recover]; exact hwf.2.2⟩

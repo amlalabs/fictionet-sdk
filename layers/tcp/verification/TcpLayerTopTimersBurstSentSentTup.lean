@@ -308,6 +308,44 @@ def sentTupStep {B E : Type}
         self5.generation, self5.reports, self5.reopen, self5.sacked,
         self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
 
+private structure SentTupleKept {B E : Type} (self5 c2 : conn.Conn B E)
+    (plan : output.Plan) (prev_max end1 : U64) : Prop where
+  state : c2.incarnation.state = self5.incarnation.state
+  ack_owed : c2.incarnation.ack_owed = self5.incarnation.ack_owed
+  resend : c2.incarnation.resend = self5.incarnation.resend
+  keep_alive_owed : c2.incarnation.keep_alive_owed = self5.incarnation.keep_alive_owed
+  send : c2.incarnation.send = self5.incarnation.send
+  rtt : c2.incarnation.rtt = self5.incarnation.rtt
+  isn : c2.incarnation.isn = self5.incarnation.isn
+  probes_unanswered : c2.incarnation.probes_unanswered = self5.incarnation.probes_unanswered
+  probe_answered : (c2.incarnation.probe_answered = self5.incarnation.probe_answered ∨
+    (self5.incarnation.probe_answered = conn.Answered.Yes ∧ c2.incarnation.probe_answered = conn.Answered.No))
+  reset : c2.reset = self5.reset
+  keep_alive_ms : c2.settings.keep_alive_ms = self5.settings.keep_alive_ms
+  user_timeout_ms : c2.settings.user_timeout_ms = self5.settings.user_timeout_ms
+  last_heard : c2.incarnation.last_heard = self5.incarnation.last_heard
+  keep_alive_from : c2.incarnation.keep_alive_from = self5.incarnation.keep_alive_from
+  outstanding_since : c2.incarnation.outstanding_since = self5.incarnation.outstanding_since
+  reopen : c2.reopen = self5.reopen
+  rxt : c2.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt
+  retransmit : c2.incarnation.timers.retransmit = self5.incarnation.timers.retransmit
+  time_wait : (c2.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧
+    c2.incarnation.tw_at_far = self5.incarnation.tw_at_far)
+  ack : c2.incarnation.timers.ack = self5.incarnation.timers.ack
+  idle : c2.incarnation.timers.idle = self5.incarnation.timers.idle
+  deferred_bit : (c2.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  initial_window_count : c2.incarnation.send_cold.iw_sent =
+    if plan.text > 0#u64 then
+      if (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8 then
+        if (self5.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
+        then (TcpLayerTopTimersEmitSent.scIW self5 plan prev_max end1).iw_sent
+        else self5.incarnation.send_cold.iw_sent
+      else self5.incarnation.send_cold.iw_sent
+    else self5.incarnation.send_cold.iw_sent
+  first_handoff : c2.retrans.first_handoff = self5.retrans.first_handoff
+  ecn_timer_hold : c2.ecn.timer_hold = self5.ecn.timer_hold
+  last_keep_alive : c2.incarnation.last_keep_alive = self5.incarnation.last_keep_alive
+
 theorem sent_tup_facts_with_timer {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -364,32 +402,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
       have hfar : 1000 ≤ seq.FAR.val := by rw [far_val]; decide
       omega
     obtain ⟨tup2, htup2, htup⟩ := bind_ok_inv htup
-    have htup2_f :
-        let c2 := tupToConn tup2
-        c2.incarnation.state = self5.incarnation.state ∧ c2.incarnation.ack_owed = self5.incarnation.ack_owed ∧ c2.incarnation.resend = self5.incarnation.resend ∧
-        c2.incarnation.keep_alive_owed = self5.incarnation.keep_alive_owed ∧ c2.incarnation.send = self5.incarnation.send ∧ c2.incarnation.rtt = self5.incarnation.rtt ∧
-        c2.incarnation.isn = self5.incarnation.isn ∧ c2.incarnation.probes_unanswered = self5.incarnation.probes_unanswered ∧
-        (c2.incarnation.probe_answered = self5.incarnation.probe_answered ∨
-          (self5.incarnation.probe_answered = conn.Answered.Yes ∧ c2.incarnation.probe_answered = conn.Answered.No)) ∧
-        c2.reset = self5.reset ∧
-        c2.settings.keep_alive_ms = self5.settings.keep_alive_ms ∧ c2.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧
-        c2.incarnation.last_heard = self5.incarnation.last_heard ∧ c2.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧
-        c2.incarnation.outstanding_since = self5.incarnation.outstanding_since ∧ c2.reopen = self5.reopen ∧
-        c2.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt ∧ c2.incarnation.timers.retransmit = self5.incarnation.timers.retransmit ∧
-        (c2.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧
-          c2.incarnation.tw_at_far = self5.incarnation.tw_at_far) ∧ c2.incarnation.timers.ack = self5.incarnation.timers.ack ∧
-        c2.incarnation.timers.idle = self5.incarnation.timers.idle ∧
-        (c2.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        (c2.incarnation.send_cold.iw_sent = if plan.text > 0#u64 then
-       if (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8 then
-         if (self5.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
-         then (TcpLayerTopTimersEmitSent.scIW self5 plan prev_max end1).iw_sent
-         else self5.incarnation.send_cold.iw_sent
-       else self5.incarnation.send_cold.iw_sent
-     else self5.incarnation.send_cold.iw_sent) ∧
-        c2.retrans.first_handoff = self5.retrans.first_handoff ∧
-        c2.ecn.timer_hold = self5.ecn.timer_hold ∧
-        c2.incarnation.last_keep_alive = self5.incarnation.last_keep_alive := by
+    have htup2_f : SentTupleKept self5 (tupToConn tup2) plan prev_max end1 := by
       split at htup2
       · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
         simp only [lift, bind_ok] at htup2
@@ -454,12 +467,12 @@ theorem sent_tup_facts_with_timer {B E : Type}
     obtain rfl := ok_inj htup
     dsimp only [tupToConn] at htup2_f ⊢
     have inner_timer : i39_t = self5.incarnation.timers.retransmit :=
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      htup2_f.retransmit
     have allocated : (core.num.U64.saturating_add now rto).val =
         min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max := by
       rw [sat_add_val, rto_ms_val' iR iM eR eM self5 rto hrto_eq]
     have innerHold : es1_t.timer_hold = self5.ecn.timer_hold :=
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      htup2_f.ecn_timer_hold
     have timerPick :
         (i56 = self5.timers.retransmit ∨ i56 = core.num.U64.saturating_add now rto) ∧
         (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
@@ -474,7 +487,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
             plan.seq.val < prev_max.val) →
           i56 ≠ seq.FAR → (core.num.U64.saturating_add now rto).val ≤ i56.val) := by
       have innerMarker : rl1_t.first_handoff = self5.retrans.first_handoff :=
-        htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        htup2_f.first_handoff
       split at hi56
       · rename_i armedCond
         obtain ⟨⟨fh, deferred⟩, handoff, hi56⟩ := bind_ok_inv hi56
@@ -656,16 +669,16 @@ theorem sent_tup_facts_with_timer {B E : Type}
       · rw [kept]
       · rw [updated, timerReached_sat_add_pos now rto hrto_pos]
         exact Nat.zero_le _
-    exact ⟨⟨htup2_f.1, htup2_f.2.1, htup2_f.2.2.1, htup2_f.2.2.2.1,
-      by cases s4_t; exact htup2_f.2.2.2.2.1,
-      htup2_f.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.1,
-      htup2_f.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.1,
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      hi56_le, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩, timer_info, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+    exact ⟨⟨htup2_f.state, htup2_f.ack_owed, htup2_f.resend, htup2_f.keep_alive_owed,
+      by cases s4_t; exact htup2_f.send,
+      htup2_f.rtt, htup2_f.isn, htup2_f.probes_unanswered,
+      htup2_f.probe_answered, htup2_f.reset, htup2_f.keep_alive_ms,
+      htup2_f.user_timeout_ms, htup2_f.last_heard,
+      htup2_f.keep_alive_from, htup2_f.outstanding_since,
+      htup2_f.reopen, htup2_f.rxt,
+      htup2_f.time_wait, htup2_f.ack,
+      htup2_f.idle, htup2_f.deferred_bit,
+      hi56_le, htup2_f.last_keep_alive⟩, timer_info, htup2_f.initial_window_count⟩
   · obtain rfl := ok_inj htup
     refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       ⟨rfl, rfl⟩, rfl, rfl, rfl, le_refl _, rfl⟩, ⟨Or.inl rfl, ?_, fun _ => le_rfl, fun _ => le_rfl, ?_⟩, ?_⟩

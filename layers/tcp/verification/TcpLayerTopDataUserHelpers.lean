@@ -1284,7 +1284,7 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
         refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          hwf.closed,
           (fun hst => by change row0.state = .Listen at hst; rw [hcl0] at hst; cases hst),
           (fun hft => by change HasFourTuple row0.state at hft; rw [hcl0] at hft; cases hft)⟩
     · intro nm' hnm inc hinc hno
@@ -1973,26 +1973,29 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+          hwf.closed, ?_, ?_⟩
         · intro hst
-          obtain ⟨hwk, inc, hgl, hm, hg⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+          obtain ⟨hwk, inc, hgl, hm, hg⟩ := hwf.listener hst
           exact ⟨hwk, inc, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc hne hm, hg⟩
         · intro hft
-          have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-          obtain ⟨inc, hgl, hm, hg⟩ := hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          have hft_wf := hwf.connected hft
+          have clocks := hrows.connected_clock_bounds hs hft
+          have receiveBounds := hrows.connected_receive_bounds hs hft
+          have rttBounds := hrows.connected_rtt_bounds hs hft
+          obtain ⟨inc, hgl, hm, hg⟩ := hrows.four_tuple_incarnation hs hft
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            hft_wf.2.2.2.2.2.2.2.2.2.1, receiveBounds.irs_min, receiveBounds.irs_le_next,
+            receiveBounds.next_le_edge, receiveBounds.window_limit,
+            receiveBounds.window_fits_shift, receiveBounds.edge_lt_limit,
+            rttBounds.config_valid, rttBounds.estimate_bounded,
+            rttBounds.rto_min, rttBounds.rto_max,
+            clocks.keep_alive_from, clocks.una_since,
+            clocks.outstanding_since, clocks.last_heard,
+            hrows.tx_checksum_mtu hs hft, hrows.congestion_wf hs hft,
+            hrows.fin_send_buffer hs hft,
+            hrows.receive_window_storage hs hft,
+            hrows.probe_since_bound hs hft,
             inc, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc hne hm, hg⟩
     · intro nm' hnm' inc hinc hno
       have hnm_l := (hnames_eq nm').mp hnm'
@@ -2095,11 +2098,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           cases hst : r0.state with
           | Closed => exact absurd hst hact.2.1
           | Listen =>
-            obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+            obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.listener hst
             rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc0, hgl0, hm0, _⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc0, hgl0, hm0, _⟩ := hrows.four_tuple_incarnation hs hft
             rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
         rw [hcs_eq]
         exact hrows.reopen_saved_sync i r0 inc' ⟨hs, hact.2.1, hgl, hm⟩ hftw
@@ -2123,11 +2126,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         cases hst : r0.state with
         | Closed => exact absurd hst hne0
         | Listen =>
-          obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+          obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.listener hst
           rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
         | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
           have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]
-          obtain ⟨inc0, hgl0, hm0, _⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          obtain ⟨inc0, hgl0, hm0, _⟩ := hrows.four_tuple_incarnation hs hft
           rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
       exact ⟨hne, hs, hne0, hgl, hm⟩
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ [ev]) := by

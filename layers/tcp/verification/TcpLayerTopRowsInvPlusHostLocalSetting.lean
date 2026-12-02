@@ -139,11 +139,11 @@ theorem step_local_setting_bump_plus
       cases hst0 : r0.state with
       | Closed => exact absurd hst0 hst
       | Listen =>
-        obtain ⟨_, inc0, hlast0, hm0, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst0
+        obtain ⟨_, inc0, hlast0, hm0, _⟩ := hwf.listener hst0
         rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0; exact hm0
       | _ =>
         have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst0]
-        obtain ⟨inc0, hlast0, hm0, _⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+        obtain ⟨inc0, hlast0, hm0, _⟩ := hRows.four_tuple_incarnation hs0 hft
         rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0; exact hm0
     exact ⟨r0, x, rfl, hx, hs0, hst, hlast, hrm0⟩
   have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ (l ++ [ev]) :=

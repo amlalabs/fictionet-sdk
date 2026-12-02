@@ -97,7 +97,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
     hrec.2.1.shift_off
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, hun_nx, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   -- the ACK check's row `c2` and the receive tail's `c'`
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -187,7 +187,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
   rw [hnet] at hnet'
   obtain rfl := Option.some.inj hnet'
-  have records := htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have records := htr.congestion_records
   have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
     TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established records hnest
   have hnoCong : congestionNow (entries inc.log) = none := by

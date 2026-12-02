@@ -323,12 +323,12 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
           refine ⟨hw.1, hw.2.1, hw.2.2.1, hw.2.2.2.1, hw.2.2.2.2.1, hw.2.2.2.2.2.1,
             hw.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.1,
             hw.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hw.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+            hw.closed, ?_, ?_⟩
           · intro hli
-            obtain ⟨hwk, inc, hgl, hm, hg⟩ := hw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hli
+            obtain ⟨hwk, inc, hgl, hm, hg⟩ := hw.listener hli
             exact ⟨hwk, inc, hgl, rowMatchesInc_set_ts_offset ts_off hm, hg⟩
           · intro hft
-            have hwf := hw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+            have hwf := hw.connected hft
             obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
               h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29,
               inc, hgl, hm, hg⟩ := hwf

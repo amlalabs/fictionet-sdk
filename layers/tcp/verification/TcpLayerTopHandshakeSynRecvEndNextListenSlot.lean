@@ -918,7 +918,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       (listenRow { row with now := n' } rs).timers.idle = seq.FAR := by
     simp only [listenRow]; unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have hwf := hRows.slot_wf at_ row hslot
-  have hwfF := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwfF := hwf.connected hft
   refine
     { slot := hslot, syn_recv := hst, cs_nm := hcs_nm, match0 := hm, act := hact, xt := hxt,
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,
@@ -945,7 +945,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       syn_una_iss := fun h => absurd h hnft, ts_offset := fun h => absurd h hnft,
       receive_shift := fun h => absurd h hnft,
       pre_sync := ⟨(fun h => by cases h),
-        fun _ => ⟨rfl, rfl, rfl, hwfF.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩, fun h => by cases h⟩,
+        fun _ => ⟨rfl, rfl, rfl, hwfF.receive_bounds.window_limit⟩, fun h => by cases h⟩,
       send_max_le_buf := fun h => absurd h hnft,
       slot_wf := slotWf_listen_cold cm ch rfl (listenRow_slotWf rs hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm0),
       unique_listen := fun _ j r2 hj hs2 hl2 hport => hlisten j r2 hj hs2 hl2 hport,

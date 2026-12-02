@@ -87,12 +87,12 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
       | Listen => exact (hrows.pre_sync_clean nm.row row hslot).2.1 hst |>.2.2.2
       | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
         have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-        exact ((hrows.slot_wf nm.row row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        exact ((hrows.slot_wf nm.row row hslot).connected hft).receive_bounds.window_limit
     · intro synchronized
       have hft : HasFourTuple row.state := by
         rcases synchronized with state | state | state <;> simp [HasFourTuple, state]
       obtain ⟨_, _, _, _, _, _, _, _, _, shift, _, _, next, _, _, edge, _⟩ :=
-        (hrows.slot_wf nm.row row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        (hrows.slot_wf nm.row row hslot).connected hft
       exact ⟨shift, by omega⟩
   obtain ⟨ans, s2, out', hrecv, h2_clk, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
     h2_adv, h2_dm, h2_da, h2_cnt, hout'_len, h2_other, h2_none, h2_some⟩ :=
@@ -170,11 +170,11 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
           cases hst : row.state with
           | Closed => exact absurd hst hcl
           | Listen =>
-            obtain ⟨_, inc, hgl, hm, hgpos⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+            obtain ⟨_, inc, hgl, hm, hgpos⟩ := hwf0.listener hst
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc, hgl, hm, hgpos⟩ := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc, hgl, hm, hgpos⟩ := hrows.four_tuple_incarnation hslot hft
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
         obtain ⟨last, hgl_last, hmatch0, hgen_pos⟩ := hinc_ex
         have hne_cs : cs (tcpNameId nm) ≠ [] := fun h0 => by rw [h0] at hgl_last; cases hgl_last
@@ -386,7 +386,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               probe_at_sync := fun hft hntw => by rw [hproto_eq]; exact hmatch0.probe_at_sync hft hntw
               retrans_sync := fun hft hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := hlt
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+                have hfw := hwf0.connected hft
                 have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)
                 have hout : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
                   outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
@@ -445,10 +445,10 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 refine ⟨hwf0.1, hwf0.2.1, hwf0.2.2.1, hwf0.2.2.2.1, hwf0.2.2.2.2.1, hwf0.2.2.2.2.2.1,
                   hwf0.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.1,
                   hwf0.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  hwf0.closed,
                   fun hst => absurd hst hnot_lis,
                   fun hft' => ?_⟩
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft'
+                have hfw := hwf0.connected hft'
                 obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10,
                   w11, w12, w13, w14, w15, w16, w17, w18, w19, w20,
                   w21, w22, w23, w24, w25, w26, w27, w28, w29, _⟩ := hfw
@@ -615,7 +615,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                       have : (peerSyn last.proto).isSome = true := by rw [hps0]; rfl
                       cases h1 : established last.agreed last.proto <;> cases h2 : (ourFinSeq last.proto).isSome <;>
                         simp [h1, h2, this] at hph
-                  exact ⟨hlive, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps]; rfl)⟩
+                  exact ⟨hlive, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
                 · have hft : HasFourTuple row.state := by simp [HasFourTuple, hss]
                   have hps : peerSyn last.proto = none := by
                     have hph := hmatch0.phase_eq; unfold rowPhase at hph; rw [hss] at hph
@@ -628,7 +628,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                         (simp only [hlt, ↓reduceIte] at hph;
                          cases h1 : established last.agreed last.proto <;> cases h2 : (ourFinSeq last.proto).isSome <;>
                            simp [h1, h2, this] at hph)
-                  exact ⟨(hmatch0.live_sync hft).1, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps]; rfl)⟩
+                  exact ⟨(hmatch0.live_sync hft).1, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
               · have hft : HasFourTuple row.state := by
                   cases hst : row.state <;>
                     first | exact absurd hst hcl | exact absurd (Or.inl hst) hpre | exact absurd (Or.inr hst) hpre | exact trivial
@@ -657,7 +657,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   · rw [(hrows.pre_sync_clean nm.row row hslot).2.2 hss |>.2.1]; rfl
                 have hd0 : d.length = 0 := by omega
                 have hle_rd : (receivedStream (entries last.log)).length ≤ rcvdData last.agreed last.proto :=
-                  receivedStream_le_rcvdData_of_trace htr0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  receivedStream_le_rcvdData_of_trace htr0.receive_data
                 exact ⟨by show (receivedStream (entries last.log)).length + d.length ≤ rcvdData last.agreed last.proto; omega, fun i hi => by omega⟩
               · have hft : HasFourTuple row.state := by
                   cases hst : row.state <;>
@@ -997,7 +997,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               retrans_sync := fun hft hlt => by
                 have hft0 : HasFourTuple row.state := hr_state ▸ hft
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_send] at hlt; exact hlt
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
+                have hfw := hwf0.connected hft0
                 have sender := hmatch0.snd_sync hft0 (by have := hfw.2.1; omega)
                 have outstandingNow : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
                   outstanding_una_true _ _ _ (by rw [sender.1]; rfl) sender.2.1 sender.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
@@ -1213,10 +1213,10 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                          show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq]]
                      exact hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   fun hst => by rw [hr_state] at hst; exact absurd hst hcl,
-                  fun hst => ⟨by rw [hr_timers]; exact (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (hr_state ▸ hst)).1,
+                  fun hst => ⟨by rw [hr_timers]; exact (hwf0.listener (hr_state ▸ hst)).1,
                               by rw [hr_gen]; exact hgen_pos⟩,
                   fun hft => ?_⟩
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (hr_state ▸ hft)
+                have hfw := hwf0.connected (hr_state ▸ hft)
                 obtain ⟨issCycle, issUna, unaNext, nextMax, maxLimit, flight, window, maxWindow, sendShift, receiveShift, irsCycle, irsNext, nextEdge, edgeGap, scaledGap, edgeLimit, rttConfig, rttBound, rtoLow, rtoHigh, keepAliveTime, unaTime, outstandingTime, heardTime, checksum, congestion, finBounds, receiveRoom, probeTime, incarnation⟩ := hfw
                 exact ⟨by rw [hr_send]; exact issCycle,
                   by rw [hr_send]; exact issUna,

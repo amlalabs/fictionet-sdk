@@ -970,7 +970,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       -- the RTO keeps ssthresh and cwnd at least SMSS (`backoff_floor`), SND.UNA and the probe
       intro _
       obtain ⟨ss0, cw0, ord0⟩ := old.2.1.cwnd_floor hft
-      obtain ⟨_, issUna0, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      obtain ⟨_, issUna0, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft
       obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor hcong ss0 cw0
         (TcpLayerTopCongFloor.fast_una_lt_max old.1 old.2.1 hft
           (Nat.lt_of_le_of_lt issUna0 houtstanding))
@@ -1546,7 +1546,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hmask; exact h
             have hstate1 : row1.state = row.state := by
               rw [hrow1_eq, hr2_eq]
-              exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).1
+              exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
             have hunaEq : row.send.una = row.send.max :=
               UScalar.eq_of_val_eq (by have := hpre.una; omega)
             obtain ⟨inc0, hlast0, matched0, _⟩ :=
@@ -2073,7 +2073,7 @@ theorem peerFinKeptPlus_of_goPlus
   have h4tA : HasFourTuple row.state := open_data_has_four_tuple openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4tA
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_data_state_ne openRow).2.2.2.1
   have hwakeA := hNbA.timers_wake_eq i row hslot
@@ -2196,7 +2196,7 @@ theorem peerFinKeptPlus_of_goPlus
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t1
+    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).connected h4t1
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hrec1 : RowRecords (runsLaw laws) cT0 inc := (rowsPlus1.2 i cT0 curSlot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads

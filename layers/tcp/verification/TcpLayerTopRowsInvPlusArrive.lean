@@ -322,7 +322,7 @@ theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     have hs : SlotSome mem s j r := ⟨n, by rw [← count]; exact hn, hlt, hr⟩
     by_cases hft : HasFourTuple r.state
     · obtain ⟨inc0, -, hm0, -⟩ :=
-        ((hrows.slot_wf j r hs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+        hrows.four_tuple_incarnation hs hft
       rw [cs_other _ (TcpLayerTopFrameHost.other_id_ne j r hj) hm0.in_names]
       exact hold j r hs
     · exact LastRecords.of_not_four hft
@@ -638,13 +638,13 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
-          · intro hlis; obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+            hwf.closed, ?_, ?_⟩
+          · intro hlis; obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
             exact ⟨hwk, inc, hlast, hrm_mp _ _ _ hrm, hpos⟩
           · intro hft
             obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
               f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-              inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+              inc, hlast, hrm, hpos⟩ := hwf.connected hft
             exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
               f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
               inc, hlast, hrm_mp _ _ _ hrm, hpos⟩
@@ -944,14 +944,14 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
           by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact hwf.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          hwf.closed,
           fun hl => by
-            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hl
+            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hl
             exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩,
           fun hf => by
             obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
               c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29,
-              inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hf
+              inc, hlast, hrm, hpos⟩ := hwf.connected hf
             exact ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
               c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27,
               by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact c28, c29,
@@ -1945,7 +1945,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
           (fun hc => False.elim (conn.State.noConfusion (hlis.symm.trans hc))),
           (fun _ => by
-            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
             exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩),
           fun hf => False.elim (noPair hf)⟩
       reopen_saved_sync := fun inc ha hftw => by
@@ -2345,7 +2345,7 @@ theorem arrive_transport_listener_zero_mss_records
   have endsEq := ok_inj (endsRun.symm.trans endsRead)
   subst checkedEnds
   obtain ⟨wake, inc, latest, matched, _⟩ :=
-    (hrows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listen
+    (hrows.slot_wf slot row selected).listener listen
   have rowOpen : row.opened = .Passive := by
     have logListens := (matched.listen_sync listen).2.1
     unfold listening at logListens
@@ -2653,7 +2653,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) :=
     TcpLayerTopDataTake.find_for_congr mem s s0 net _ _ hcnt0 hrow0_eq _ hfind
   have hwk_far : row.timers.wake = seq.FAR :=
-    ((hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis).1
+    ((hrows.slot_wf at_ row hslot).listener hlis).1
   have htw_at_far : row.incarnation.tw_at_far = false :=
     (hnb.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
   have hrow_now_le : row.now.val ≤ eff.val :=
@@ -3891,7 +3891,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     cases read : row.reopen.from_tw
     · rfl
     · have hwf := hrows.slot_wf at_ row hslot
-      obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+      obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf.listener hlis
       have h0 := hrows.reopen_saved_sync at_ row inc0
         ⟨hslot, (by rw [hlis]; exact conn.State.noConfusion), hlast0, hrm0⟩ read
       rw [hlis] at h0; cases h0.1
@@ -3902,7 +3902,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
   refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun _ => ?_)
   rw [hid, hcs'_nm]
   have hopened : ({ row with now := eff } : conn.Conn Bf Rn).opened = conn.Opened.Passive := by
-    obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+    obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
     show row.opened = conn.Opened.Passive
     exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
   exact lastRecords_accept_syn hlis hftw hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto'

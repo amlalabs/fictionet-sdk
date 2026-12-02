@@ -173,7 +173,7 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ⟨hslot, hncl, by rw [hcs_nm]; simp, hmatch0⟩
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_rlo, o_rhi, o_kaf, o_us,
-    o_os, o_lh, -, -, -, -, o_ps, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    o_os, o_lh, -, -, -, -, o_ps, -⟩ := hwf.connected hft
   have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
   have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
   have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -532,7 +532,7 @@ theorem twAnchor_cwnd (a : Agreed) (p ws : List Event)
     twAnchor a (p ++ ws) = twAnchor a p := by
   refine TcpLayerTopDataGeneralGoAdvRow.cwnd_list (twAnchor a) (fun q t => ?_) p ws hws
   have wait : timeWait a (q ++ [.cwndReduced t]) = timeWait a q :=
-    (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a q t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a q t).time_wait
   unfold twAnchor
   rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append, List.foldl_cons, List.foldl_nil]
   cases seen : timeWait a q <;> simp [wait, seen]
@@ -555,8 +555,7 @@ theorem closing_time_wait_exact {B E : Type} (a : Agreed) (p ws : List Event) (x
       decide (twAnchor a (p ++ [.received x] ++ ws) + 2 * mslMs = seq.FAR.val) := by
   have wait : timeWait a (p ++ [.received x] ++ ws) = timeWait a (p ++ [.received x]) :=
     TcpLayerTopDataGeneralGoAdvRow.cwnd_list (timeWait a)
-      (fun q t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a q t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) _ ws hws
+      (fun q t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a q t).time_wait) _ ws hws
   have anchor : twAnchor a (p ++ [.received x] ++ ws) = x.t := by
     rw [twAnchor_cwnd a _ ws hws]
     exact TcpLayerTopCloseArriveRfc.twAnchor_snoc_received_enter a p x hpre (wait.symm.trans hpost)

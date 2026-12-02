@@ -1917,7 +1917,7 @@ theorem v6_gather_carried_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     let b4 ← reasm.Reassembly.complete mem r_fin atIdx
                     if b4 then v6.reassembled mem { host := host_eff, reasm := r_fin } eff atIdx
                     else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) hfin_op
-                have hnow' : s'.host.now.val = t := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact heff_val
+                have hnow' : s'.host.now.val = t := by rw [hcore'.now_eq]; exact heff_val
                 rcases hres' with ⟨rfl, hrest⟩ | ⟨rfl, ⟨hhd, hlive⟩, hs4'⟩
                 · rcases hrest with ⟨hinv', hinv6', hunf', hs4'⟩ | ⟨hfin, ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hinv6_2, hs4_2⟩
                   · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl ⟨rfl, hnow', hcore', q1, hstep1 (by rw [hrnext_eq]; exact hunf'), Or.inl ⟨hinv', hinv6', hs4'⟩⟩)⟩
@@ -1995,7 +1995,7 @@ theorem v6_gather_carried_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     refine v6_step_bind hss3 (v6_step_bind hsl3_idx ?_)
                     simp only [hsl3_hdne, ↓reduceIte]; exact hfin_op
                   · simp only [hs0, ↓reduceIte]; exact hfin_op
-                have hnow' : s'.host.now.val = t := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact heff_val
+                have hnow' : s'.host.now.val = t := by rw [hcore'.now_eq]; exact heff_val
                 rcases hres' with ⟨rfl, hrest⟩ | ⟨rfl, ⟨hhd, hlive⟩, hs4'⟩
                 · rcases hrest with ⟨hinv', hinv6', hunf', hs4'⟩ | ⟨hfin, ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hinv6_2, hs4_2⟩
                   · exact fin ⟨.Done, s', hrun_full, Or.inr (Or.inl ⟨rfl, hnow', hcore', q1, hstep1 (by rw [hrnext_eq]; exact hunf'), Or.inl ⟨hinv', hinv6', hs4'⟩⟩)⟩
@@ -2252,7 +2252,7 @@ theorem v6_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               hinv_eff hroomx hdec htl haddr hacc h40 hv6 h40_at hle_at hend_le hend32 hlim_eq hsrc hdst
           have hq_fields : q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
             obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact ⟨rfl, rfl⟩
-          have hnow' : h'.now.val = t := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact heff_val
+          have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
           refine ⟨a, h', v6_step_bind htick hicmp_ok, by cases a <;> simp at ha_out ⊢,
             _, q', hstep, rfl, rfl, rfl, by show some eff.val = some t; rw [heff_val], hnow', ?_, hinv',
             hq_fields.1, hq_fields.2, hlim'.trans hlimx⟩
@@ -2838,7 +2838,7 @@ theorem v6_arrive_carried_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 v6_parameter_spec mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qx eff link p prob
                   (Ipv6Walk.spec6 refusal) hinv_eff rfl h40p hv6 haddr herr_host hcle hrep_eq hgrp_iff
               rcases hpar_res with ⟨owe, q', hstep_p, hinv'⟩ | ⟨_, hlen_eq⟩
-              · have hnow' : h'.now.val = t := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact heff_val
+              · have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
                 have hq_fields : q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
                   obtain ⟨_, hq'⟩ := hstep_p; rw [hq']; exact ⟨rfl, rfl⟩
                 refine ⟨h', _, q', v6_step_bind htick (v6_step_bind hpar_ok rfl), hstep_p,

@@ -1062,7 +1062,7 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       have occ' : 0 < s'.built.plan.text.val ∨
           (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := C.hcur.end_ne.mp occ
       obtain ⟨_, _, una_next, next_max, _⟩ :=
-        (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+        (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
       have seqGe : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=
         C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ'
       have ntw : row.incarnation.state ≠ .TimeWait := C.ready.occupied_not_time_wait occ'
@@ -1144,7 +1144,7 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         C.hrm0 C.hfour hiu (by (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega) span'
         (fun p s f => range0 p s f
           (TcpLayerTopTimersTickRtoOk.outstanding_pos_of_row C.hrm0 C.hfour hiu hspan s f))
-        bound0 het0.1 het0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+        bound0 het0.1 het0.events_ok
         tx more s'.built.plan.seq endSeq (s'.built.plan.flags &&& arrive.SYN) inT hu hent hag
         emitted active
         (fun p s f => TcpLayerTopTimersTickRtoOk.retransmits_of_plan C.hrm0 C.hfour hiu hspan tx

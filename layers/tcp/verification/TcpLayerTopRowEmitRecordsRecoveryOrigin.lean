@@ -145,7 +145,7 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key s' s'' cs l
       rw [C.hcur.end_val] at endGrows
       have hst := (C.hrm'.retrans_sync hf' hfl').1
       rw [hent, r.2.2 endGrows, ← r.1] at hst
-      have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+      have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
       have eo0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row C.hrm0 C.hfour issUna unaMax
         (span_of_room hwf.2.2.2.2.2.1)
       rw [ite_eq_right hfl] at eo0

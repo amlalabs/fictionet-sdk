@@ -787,7 +787,7 @@ private theorem snd_prefix_invariants {Secret : Type}
         simp only [hka_f', Bool.false_eq_true, ↓reduceIte] at hsso
         have hsso' := hsso hrst_f
         have hdwo : DataWindowOk a xs t.seg :=
-          hsr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          TcpProtoSpec.SendStream.send_rules_data_window hsr
         simp only [DataWindowOk, hka_f', Bool.false_eq_true, ↓reduceIte] at hdwo
         have hdwo' := hdwo hrst_f
         -- General `sentOctets` fold preservation (handles retransmits whose `e0 ≤ una` cleanly!).
@@ -1372,9 +1372,9 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
     dupAcks a tr = 0 ∧ inRecovery a tr = false ∧ (lossEpisode a tr).1 = none := by
   have hshape0 : ShapeOk tr := htr.1
   have hevs : ∀ pe ∈ withPrefix (proj tr), EventOk net (cfgOf secret) a pe :=
-    htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    htr.events_ok
   have hloss_ok : LossDetectedOk a tr :=
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    htr.loss_detected
   have hmain : ∀ xs : List (Entry M),
       ShapeOk xs →
       (∀ pe ∈ withPrefix (proj xs), EventOk net (cfgOf secret) a pe) →
