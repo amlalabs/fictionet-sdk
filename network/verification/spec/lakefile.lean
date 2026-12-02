@@ -3,12 +3,15 @@ open Lake DSL
 
 package networkSpec
 
-@[default_target] lean_lib NetworkSpec
-@[default_target] lean_lib NetworkRuns
-@[default_target] lean_lib NetworkProgress
-@[default_target] lean_lib NetworkRefinement
-@[default_target] lean_lib NetworkMemory
-@[default_target] lean_lib NetworkWork
-@[default_target] lean_lib NetworkDelivery
-@[default_target] lean_lib NetworkPath
-@[default_target] lean_lib NetworkLoss
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib networkSpecModules where
+  roots := #[
+    `NetworkSpec,
+    `NetworkRuns,
+    `NetworkProgress,
+    `NetworkRefinement,
+    `NetworkMemory,
+    `NetworkWork,
+    `NetworkDelivery,
+    `NetworkPath,
+    `NetworkLoss]

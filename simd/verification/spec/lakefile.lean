@@ -1,11 +1,11 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require fictionetSimd from ".."
 
-package simdSpec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
-@[default_target] lean_lib SimdSpec
-@[default_target] lean_lib SimdExamples
+package simdSpec
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib simdSpecModules where
+  roots := #[
+    `SimdSpec,
+    `SimdExamples]

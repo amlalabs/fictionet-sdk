@@ -196,7 +196,12 @@ def context : CommandElabM Context := do
   if let some aeneasRoot ← (← searchPathRef.get).findRootWithExt "olean" `Aeneas then
     -- `<aeneas>/.lake/build/lib/lean`
     let aeneas := aeneasRoot.toString.dropSuffix "/.lake/build/lib/lean" |>.toString
-    for dir in [aeneas, aeneas ++ "/.lake/packages"] do
+    -- Aeneas's own dependencies (Mathlib, Batteries, ...): in the SDK's root
+    -- workspace Lake clones them beside Aeneas, in the folder that holds it.
+    let beside := (aeneas.dropSuffix "/aeneas/backends/lean").toString
+    let dirs := if beside == aeneas then [aeneas, aeneas ++ "/.lake/packages"]
+      else [aeneas, aeneas ++ "/.lake/packages", beside]
+    for dir in dirs do
       libraries := libraries.push dir
       libraries := libraries.push (← real dir)
   let ctx := { here, root, rfcFolders := ← rfcFolders root, leanLib, libraries }

@@ -1,9 +1,0 @@
-{
-  "name": "xtask-remote",
-  "private": true,
-  "type": "module",
-  "description": "The E2B image and client behind cargo xtask verify --remote.",
-  "dependencies": {
-    "e2b": "2.64.0"
-  }
-}

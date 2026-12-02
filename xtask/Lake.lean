@@ -17,7 +17,7 @@ private def namedFolders : List String → IO (List (String × String))
 -- Lake tells packages apart by the name they are required under. Each folder
 -- is required here under the name its dependents use, so Lake loads it once.
 private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List (String × String)) : IO Workspace := do
-  let mut config := s!"# Package configurations: {inputs}\nname = \"verification\"\n"
+  let mut config := s!"# Package configurations: {inputs}\nname = \"verification\"\nenableArtifactCache = true\nrestoreAllArtifacts = true\n"
   for (name, folder) in folders do
     if some folder == folders.head?.map (·.2) then
       let some ws ← (loadWorkspaceRoot {lakeEnv := env, wsDir := folder}).toBaseIO
@@ -111,7 +111,8 @@ private def reindexPackage (ws : Workspace) (packages : Array Package) (i : Fin 
       depPkgs := deps.map (reindexPackage ws packages · fuel)}
 
 private def packageWorkspace (ws : Workspace) (pkg : Package) : Workspace := Id.run do
-  let mut pending := #[pkg]
+  -- Every package imports the Aeneas library the root pins, without naming it.
+  let mut pending := #[pkg] ++ ws.packages.filter (·.baseName == `aeneas)
   for i in [:ws.packages.size] do
     if h : i < pending.size then
       for j in pending[i].depIdxs do

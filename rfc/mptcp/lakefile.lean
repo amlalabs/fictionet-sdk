@@ -1,13 +1,10 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require wirePrelude from "../../codec/verification/prelude"
 require protoTcpSpec from "../tcp"
 
-package protoMptcpSpec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package protoMptcpSpec
 -- The RFC texts the rules are read against, as comments.
 
 -- Properties of the rules by themselves: agreement with TCP, a host that
