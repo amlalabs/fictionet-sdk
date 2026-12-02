@@ -1893,6 +1893,21 @@ fn ensure_translators(root: &Path) -> io::Result<()> {
             .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
     };
     let run = |command: &mut Command, what: &str| -> io::Result<()> {
+        // Charon and Aeneas build with the toolchains their own checkouts pin,
+        // not the one rustup and cargo passed down to xtask.
+        for variable in [
+            "RUSTUP_TOOLCHAIN",
+            "RUSTC",
+            "RUSTDOC",
+            "RUSTC_WRAPPER",
+            "RUSTFLAGS",
+            "CARGO",
+            "CARGO_TARGET_DIR",
+            "CARGO_MANIFEST_DIR",
+            "CARGO_ENCODED_RUSTFLAGS",
+        ] {
+            command.env_remove(variable);
+        }
         let status = command.current_dir(&checkout).status()?;
         if status.success() {
             Ok(())
