@@ -316,7 +316,13 @@ impl Stack {
         initial_now_ms: u64,
         limits: &IpLimits,
     ) -> Option<Self> {
-        Self::with_ip(medium, address, sources, initial_now_ms, ip_layer(mtu, limits)?)
+        Self::with_ip(
+            medium,
+            address,
+            sources,
+            initial_now_ms,
+            ip_layer(mtu, limits)?,
+        )
     }
 }
 

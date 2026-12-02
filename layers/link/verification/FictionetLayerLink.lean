@@ -103,11 +103,11 @@ public import FictionetLayerLink.Groups.nd_router_of
 public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
 public import FictionetLayerLink.Groups.nd_dad_on_ns
 public import FictionetLayerLink.Groups.nd_Reply
+public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
 public import FictionetLayerLink.Groups.ndwire_nonce_octets
 public import FictionetLayerLink.Groups.ndwire_six_octet_option
 public import FictionetLayerLink.Groups.Link_owe
-public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.when_elapsed

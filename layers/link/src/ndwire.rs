@@ -247,6 +247,10 @@ fn parse_step(
 }
 
 /// One event's fields into `got`.
+#[allow(
+    clippy::collapsible_match,
+    reason = "a guarded arm is a guarded join, after which Charon copies the rest of the function"
+)]
 const fn gather(got: &mut Gathered, event: ndp::Event) {
     match event {
         ndp::Event::Header(header) => got.header = Some(header),

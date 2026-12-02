@@ -114,9 +114,10 @@ impl<M: Memory> Link<M> {
         if !matches!(own.state, OwnState::Assigned) {
             return;
         }
-        let Some(after) = self.admit_solicited(now, source, slla) else {
+        if !self.admit_solicited(now) {
             return;
-        };
+        }
+        let after = nd::ns_learn(source, slla, self.nd.entry(source));
         self.apply6(now, source, after, nd::NO_ACTIONS, Confirmed::No);
         let reply = nd::na_reply(
             false,
@@ -169,25 +170,15 @@ impl<M: Memory> Link<M> {
         self.nd.resolved(destination)
     }
 
-    /// The entry a solicitation from `source` with the Source Link-Layer
-    /// Address `slla` leaves (RFC 4861 section 7.2.3), when its answer has
-    /// room in the queue of frames owed; `None` when the queue is full:
-    /// every frame in it is ready, so the link owes one to the layer below,
-    /// and the solicitation is lost as one lost on the wire.
-    fn admit_solicited(
-        &mut self,
-        now: u64,
-        source: u128,
-        slla: Option<[u8; 6]>,
-    ) -> Option<Option<Entry>> {
+    /// Whether a solicitation's answer has room in the queue of frames
+    /// owed. When it is full every frame in it is ready, so the link owes
+    /// one to the layer below, and the solicitation is lost as one lost on
+    /// the wire.
+    fn admit_solicited(&mut self, now: u64) -> bool {
         if self.owed_len == self.owed.as_ref().len() {
             self.prune_owed(now);
         }
-        if self.owed_len == self.owed.as_ref().len() {
-            return None;
-        }
-        let before = self.nd.entry(source);
-        Some(nd::ns_learn(source, slla, before))
+        self.owed_len < self.owed.as_ref().len()
     }
 
     /// A valid Neighbor Advertisement for `target` with flags (R, S, O)
@@ -520,7 +511,10 @@ impl<M: Memory> Link<M> {
         if !resolving {
             return true;
         }
-        self.queue_up(crate::OwedUp::Unreachable(evicted.address), self.up_capacity())
+        self.queue_up(
+            crate::OwedUp::Unreachable(evicted.address),
+            self.up_capacity(),
+        )
     }
 
     fn fail_resolution6(&mut self, now: u64, address: u128) {
@@ -1040,11 +1034,11 @@ impl<M: Memory> Link<M> {
             let item = self.owed.as_ref()[idx];
             if let Owed::Nd(mut out) = item {
                 let destination = out.destination;
-                if destination != ALL_NODES {
-                    if let Some(link) = self.nd.resolved(destination) {
-                        out.to = link;
-                        self.owed.as_mut()[idx] = Owed::Nd(out);
-                    }
+                if destination != ALL_NODES
+                    && let Some(link) = self.nd.resolved(destination)
+                {
+                    out.to = link;
+                    self.owed.as_mut()[idx] = Owed::Nd(out);
                 }
             }
             j += 1;

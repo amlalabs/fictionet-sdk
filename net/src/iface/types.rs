@@ -5,8 +5,8 @@
 use fictionet_core::{
     CookieKey, DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream,
 };
-use fictionet_layer_link::Sources;
 use fictionet_layer_ip::{Cidr4, Cidr6};
+use fictionet_layer_link::Sources;
 use fictionet_stack::facade::micros_to_ms;
 
 use crate::socket::Socket;

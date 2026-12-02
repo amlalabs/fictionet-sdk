@@ -603,10 +603,11 @@ pub enum Enabled {
     Yes,
 }
 
-/// A valid Neighbor Solicitation for the tentative address from `source`
-/// carrying the nonce `nonce` (zero for none), while its test sent `d`'s
-/// solicitations, each with the nonce `ours` (RFC 4862 section 5.4.3, RFC
-/// 7527 section 4.2).
+/// A valid Neighbor Solicitation for the tentative address (RFC 4862
+/// section 5.4.3, RFC 7527 section 4.2).
+///
+/// It comes from `source` with the nonce `nonce` (zero for none), while
+/// the address's test sent `d`'s solicitations, each with the nonce `ours`.
 ///
 /// From a unicast source, address resolution, ignored. From the
 /// unspecified source, our own probe looped back when it carries the nonce

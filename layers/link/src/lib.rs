@@ -944,13 +944,13 @@ impl<M: Memory> Link<M> {
         if matches!(insert, Insert::No) {
             return false;
         }
-        let mut asked = When::Never;
-        let mut origin = Origin::Peer;
-        if at < count {
-            let before = self.neighbours.as_ref()[at];
-            asked = before.asked;
-            origin = before.origin;
-        }
+        let before = if at < count {
+            self.neighbours.as_ref()[at]
+        } else {
+            NO_NEIGHBOUR
+        };
+        let asked = before.asked;
+        let origin = before.origin;
         if at == count {
             at = self.place_for(now, Origin::Peer);
         }

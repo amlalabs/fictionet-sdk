@@ -95,9 +95,9 @@ fn ethernet_link(last: u8) -> Link<LinkArrays> {
         Medium::Ethernet,
         [2, 0, 0, 0, 0, last],
         fictionet_layer_link::Sources {
-                nd: fictionet_core::NdSource::new([last; 32]),
-                dad: fictionet_core::DadSource::new([last ^ 0x80; 32]),
-            },
+            nd: fictionet_core::NdSource::new([last; 32]),
+            dad: fictionet_core::DadSource::new([last ^ 0x80; 32]),
+        },
     )
     .expect("link arenas");
     link.addresses[0] = v4_bits(last);

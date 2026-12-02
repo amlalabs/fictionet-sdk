@@ -130,10 +130,12 @@ const fn upward_places(ordinary: usize, neighbours: usize, neighbours6: usize) -
         .saturating_add(neighbours6)
 }
 
-/// What `config` needs. A cache and the owed ring have at least one place:
-/// the neighbour being resolved, the frame that resolves it. The Default
-/// Router List has at least two ("A host MUST retain at least two router
-/// addresses", RFC 4861 section 6.3.4).
+/// What `config` needs.
+///
+/// A cache and the owed ring have at least one place: the neighbour being
+/// resolved, the frame that resolves it. The Default Router List has at
+/// least two ("A host MUST retain at least two router addresses", RFC 4861
+/// section 6.3.4).
 #[must_use]
 pub const fn layout(config: &Config) -> Layout {
     Layout {

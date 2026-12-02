@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.arp_Error
 public import FictionetPz.Groups.byteorder_U16
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Origin
@@ -13,6 +12,7 @@ public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.be32
 public import FictionetLayerLink.Groups.six
+public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.LOCK_MS
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_place_of_loop0
@@ -105,16 +105,15 @@ def Link.learn
       if b2
       then ok (false, self)
       else
-        let (asked, origin) ←
+        let before ←
           if «at» < count
           then
             do
             let s ←
               memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
                 self.neighbours
-            let before ← Slice.index_usize s «at»
-            ok (before.asked, before.origin)
-          else ok (When.Never, Origin.Peer)
+            Slice.index_usize s «at»
+          else ok NO_NEIGHBOUR
         let at1 ←
           if «at» = count
           then Link.place_for memoryMemoryInst self now Origin.Peer
@@ -129,16 +128,16 @@ def Link.learn
               self.neighbours
           let s1 ←
             Slice.update s at1
-              ({
-                 kept := Kept.Resolved,
-                 address,
-                 link,
-                 «until»,
-                 sent := 0#u8,
-                 want := Want.No,
-                 asked,
-                 origin
-               } : Neighbour)
+              {
+                before
+                  with
+                  kept := Kept.Resolved,
+                  address,
+                  link,
+                  «until»,
+                  sent := 0#u8,
+                  want := Want.No
+              }
           let t := as_mut_back s1
           let self1 ←
             Link.remember_neighbour memoryMemoryInst

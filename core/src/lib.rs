@@ -48,8 +48,7 @@ pub use addresses::{Address, Prefix};
 pub use deque::Deque;
 pub use entropy::{
     ChaCha20, CookieKey, DadSource, DhcpSource, DnsSource, Generator, IsnKey, NdSource, PortSource,
-    Stream,
-    UdpPortSource,
+    Stream, UdpPortSource,
 };
 pub use layer::Routed;
 pub use piece::Piece;

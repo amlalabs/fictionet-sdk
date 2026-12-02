@@ -856,7 +856,11 @@ fn our_own_lookup_takes_our_least_recently_updated_place() {
         sent.iter().any(|f| asks_for(f, gateway)),
         "the gateway's request goes at once"
     );
-    assert_eq!(l.lookup(YOU, now), None, "the least recently updated gave way");
+    assert_eq!(
+        l.lookup(YOU, now),
+        None,
+        "the least recently updated gave way"
+    );
     for i in 1..NEIGHBOURS as u32 {
         assert!(l.lookup(YOU + i, now).is_some());
     }

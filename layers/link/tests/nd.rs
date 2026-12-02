@@ -396,10 +396,7 @@ fn a_probe_with_our_nonce_is_our_own_and_another_is_a_duplicate() {
     other[5] ^= 1;
     let f = icmp6(group_mac(g), PEER, 0, g, 255, &probe(ME, other));
     l.arrive(10, Wire { bytes: &f });
-    assert!(
-        l.nd.own_in(ME, OwnState::Duplicate),
-        "another node's probe"
-    );
+    assert!(l.nd.own_in(ME, OwnState::Duplicate), "another node's probe");
 }
 
 #[test]
@@ -615,7 +612,12 @@ fn a_solicitation_without_a_link_address_starts_no_resolution() {
     assert_eq!(l.owed_len, 0, "no answer owed");
     assert!(not_rs(drain(&mut l, 3000)).is_empty(), "nothing sent");
     let solicitation = icmp6(OURS, OTHER, YOU, ME, 255, &ns(ME, Some(OTHER)));
-    l.arrive(3100, Wire { bytes: &solicitation });
+    l.arrive(
+        3100,
+        Wire {
+            bytes: &solicitation,
+        },
+    );
     let sent = not_rs(drain(&mut l, 3100));
     assert_eq!(sent.len(), 1);
     assert_eq!(
@@ -2024,10 +2026,7 @@ fn unanswered_solicitations_leave_room_for_an_assigned_ns() {
     l.arrive(3100, Wire { bytes: &f });
     assert!(l.nd.entry(ninth).is_some(), "learned");
     let replies = drain(&mut l, 3100);
-    assert!(
-        not_rs(replies).iter().any(|s| s.kind == 136),
-        "answered"
-    );
+    assert!(not_rs(replies).iter().any(|s| s.kind == 136), "answered");
 }
 
 /// L3 (resource bounds): a Router Advertisement's Retrans Timer and

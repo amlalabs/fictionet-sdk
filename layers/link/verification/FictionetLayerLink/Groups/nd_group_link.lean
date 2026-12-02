@@ -21,12 +21,14 @@ public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.Link_owe_up
+public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_same_link
 public import FictionetLayerLink.Groups.discovery_dad_deadline
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
 public import FictionetLayerLink.Groups.nd_dad_on_ns
 public import FictionetLayerLink.Groups.nd_Reply
+public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.nd_Nd_resolved
 @[expose] public section
@@ -131,12 +133,12 @@ def discovery.Link.solicited
         | nd.OwnState.Duplicate => ok false
       if b1
       then
-        let (o, self1) ←
+        let (b2, self1) ←
           discovery.Link.admit_solicited memoryMemoryInst self now
-            envelope.source read.slla
-        match o with
-        | none => ok self1
-        | some after1 =>
+        if b2
+        then
+          let o ← nd.Nd.entry memoryMemoryInst self1.nd envelope.source
+          let after1 ← nd.ns_learn envelope.source read.slla o
           let self2 ←
             discovery.Link.apply6 memoryMemoryInst self1 now envelope.source
               after1 nd.NO_ACTIONS discovery.Confirmed.No
@@ -149,9 +151,9 @@ def discovery.Link.solicited
           match o1 with
           | none => ok self2
           | some «to» =>
-            let b2 := core.option.Option.is_some reply.tlla
+            let b3 := core.option.Option.is_some reply.tlla
             let option ←
-              if b2
+              if b3
               then ok ndwire.LinkOption.Target
               else ok ndwire.LinkOption.Nothing
             if own.anycast
@@ -189,6 +191,7 @@ def discovery.Link.solicited
                     anycast_at := When.Never
                   }
               ok self3
+        else ok self1
       else ok self
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::discovery]:

@@ -11,7 +11,6 @@ public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.nd_Nd_entry
-public import FictionetLayerLink.Groups.nd_ns_learn
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -150,11 +149,10 @@ def discovery.Link.admit_solicited
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (now : Std.U64) (source : Std.U128)
-  (slla : Option (Array Std.U8 6#usize)) :
-  Result ((Option (Option nd.Entry)) × (Link M Clause0_Addresses
-    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
+  Clause0_OwedUp) (now : Std.U64) :
+  Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp))
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
@@ -166,11 +164,6 @@ def discovery.Link.admit_solicited
   let s1 ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed
   let i1 := Slice.len s1
-  if self1.owed_len = i1
-  then ok (none, self1)
-  else
-    let before ← nd.Nd.entry memoryMemoryInst self1.nd source
-    let o ← nd.ns_learn source slla before
-    ok (some o, self1)
+  ok (self1.owed_len < i1, self1)
 
 end fictionet_layer_link
