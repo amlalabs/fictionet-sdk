@@ -684,8 +684,7 @@ each call timed at `now`, the arrival's time:
 * `release` with no refusal, the unit not handed up (no record is held, or
   the layer above would hold it in turn and the join lets it go): its events
   take nothing;
-* `held` answers the record of the unit (a layer answers `Held` only when
-  it holds one, so the record cannot be lost between the two calls): handed up, then
+* `held` answers the record of the unit, if one is held: handed up, then
   `release` with no refusal, its events hand that record up; or, refused
   from above by a refusal that holds that record (`backUp`), `held_refused`
   keeps what the layer needs of the refusal and `release` with it takes the
@@ -695,7 +694,7 @@ structure HeldThen {E B U W D : Type} (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) 
     (s : S) (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (now : U64) : Prop where
   drop : ∃ s' es, m.HoldsInst.release s now none = ok s' ∧ Rel s' (l ++ es) (h ++ [.released]) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
-  held : ∃ x, m.held s = ok (some x) ∧
+  held : ∃ o, m.held s = ok o ∧ ∀ x, o = some x →
     (∃ s' es, m.HoldsInst.release s now none = ok s' ∧
       Rel s' (l ++ es) (h ++ [.up (.record x)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧

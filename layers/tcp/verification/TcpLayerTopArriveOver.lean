@@ -32,8 +32,10 @@ theorem heldThen_mono {S E B U W D Bl' Ab Rq Rd Rf Ur Q A N K : Type}
     {h : List (Machines.Calls.Ev Bl' Ab Rq Ur Rd Rf Q A N)} {now : U64}
     (H : HeldThen m r backUp Rel s l h now) :
     HeldThen m r backUp Rel' s l h now := by
-  obtain ⟨⟨s1, es1, rel1, rest1⟩, ⟨x, ho, ⟨s2, es2, rel2, rest2⟩, refused⟩⟩ := H
-  refine ⟨⟨s1, es1, rel1, mono _ _ _ rest1.1, rest1.2⟩, ⟨x, ho, ⟨s2, es2, rel2, mono _ _ _ rest2.1, rest2.2⟩, fun why hwhy => ?_⟩⟩
+  obtain ⟨⟨s1, es1, rel1, rest1⟩, ⟨o, ho, hx⟩⟩ := H
+  refine ⟨⟨s1, es1, rel1, mono _ _ _ rest1.1, rest1.2⟩, ⟨o, ho, fun x hox => ?_⟩⟩
+  obtain ⟨⟨s2, es2, rel2, rest2⟩, refused⟩ := hx x hox
+  refine ⟨⟨s2, es2, rel2, mono _ _ _ rest2.1, rest2.2⟩, fun why hwhy => ?_⟩
   obtain ⟨k, hk, s3, es3, rel3, rest3⟩ := refused why hwhy
   exact ⟨k, hk, s3, es3, rel3, mono _ _ _ rest3.1, rest3.2⟩
 
