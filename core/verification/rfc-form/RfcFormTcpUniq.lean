@@ -812,13 +812,13 @@ theorem receiveState_rel {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
             | sent t =>
               -- `SendRules` on `p₁` at `k` forces `t.loc.held y = false` for all `y`
               have hmem := mem_withPrefix_of_getElem? p₁ he1
-              have hev := hv1.2.2.2.2.2.2.2.2.2.2 (p₁.take k, .sent t) hmem
+              have hev := hv1.event_ok hmem
               have hheld : ∀ y, t.loc.held y = false := by
                 intro y
                 cases hb : t.loc.held y with
                 | false => rfl
                 | true =>
-                  have hsr := hev.2.2.2.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 y hb
+                  have hsr := hev.sent_held_queued hb
                   obtain ⟨q, hq, hy, -⟩ := hsr
                   rw [hq1] at hq; cases hq
                   rw [hqq1] at hy; cases hy
