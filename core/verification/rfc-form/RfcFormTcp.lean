@@ -565,6 +565,14 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   TimestampOfferOk a tr reopened ∧
   ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened
 
+theorem EndpointTraceUntimed.congestion_records {Message Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    CongestionRecordsOk (cfgOf secret) cfg.rto net a tr := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, records, _⟩ := trace
+  exact records
+
 /-- Exact bridge lemma: `EndpointTrace` is `EndpointTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/
 theorem endpointTrace_iff_untimed_and_ackDeadlines {Secret : Type}

@@ -1553,7 +1553,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hsa0 := (hmatch0.snd_sync hft hiss_max).2.2.2.1
       unfold established; rw [hsa0, hui]; simp
     have h0 := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-      htr0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest (entries inc.log).length
+      htr0.congestion_records hnest (entries inc.log).length
     rwa [List.take_length] at h0
   -- `ecn_sync` (S3): read from the run on an advancing ACK, in and outside a SACK entry into recovery.
   have hecn' : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
@@ -1736,9 +1736,9 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       unfold established; rw [hss0.2.2.2.1, hui]; simp
     have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
       TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-        htr0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest
+        htr0.congestion_records hnest
     have noLoss := TcpLayerTopDataGeneralGoReactInputs.noLoss_before_establishment
-      htr0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest hmatch0.no_pending_obl
+      htr0.congestion_records hnest hmatch0.no_pending_obl
     have hft' : HasFourTuple c'.state := by rcases hcl_tw with h0 | h0 <;> rw [h0] <;> trivial
     have huna_rx : (sndState inc.agreed (inc.proto ++ [.received x])).una =
         UInt32.ofNat c'.send.una.val := by
@@ -1876,14 +1876,14 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           rw [hcg, hcr, hpr, decide_eq_false hnc]
           exact TcpLayerTopStreamClosedRxCut.sc_burst_noCong
             (TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-              htrK.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnestK)
+              htrK.congestion_records hnestK)
             (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntwK) hnestK
         · obtain ⟨hoc, hoe⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
             (t := c.now.val)).2.2.2 hadv
           rw [hoc, hoe, show optRtt = none by unfold optRtt rttOf; simp [hadv]]
           refine TcpLayerTopStreamClosedPeerFin.sc_noCong_kept (c := c) (c' := c')
             (TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-              htrK.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnestK)
+              htrK.congestion_records hnestK)
             (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntwK) hnestK ?_
           unfold pinReaction
           split
