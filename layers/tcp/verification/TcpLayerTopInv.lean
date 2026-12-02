@@ -4345,6 +4345,24 @@ theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
   have facts := connected four
   repeat (first | exact facts | replace facts := facts.2)
 
+structure ConnectedRttBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
+  config_valid : (RttProofs.config row.rtt_config).Valid
+  estimate_bounded : (RttProofs.tcp row.rtt).Bounded
+  rto_min : 1000 ≤ row.rtt.rto.val
+  rto_max : row.rtt.rto.val ≤ 60000
+
+theorem RowsInv.connected_rtt_bounds {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
+    ConnectedRttBounds row := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
+  have facts := connected four
+  iterate 16 (replace facts := facts.2)
+  exact ⟨facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1⟩
+
 /-- Clocks recorded by a connected row do not exceed its current time. -/
 structure ConnectedClockBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
   keep_alive_from : row.keep_alive_from.val ≤ row.now.val

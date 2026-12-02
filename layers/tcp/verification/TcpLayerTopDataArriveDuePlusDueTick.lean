@@ -735,10 +735,10 @@ theorem open_data_due_tick_plus
         (span_of_room (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1)
         (inv.congestion_wf hft).1
         inv.rtt_min_floor.2
-        (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-        (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-        (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-        (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        (inv.connected_rtt_bounds hft).config_valid
+        (inv.connected_rtt_bounds hft).estimate_bounded
+        (inv.connected_rtt_bounds hft).rto_min
+        (inv.connected_rtt_bounds hft).rto_max
         ⟨inv.idle_deadlines_exact.1, fun hoff => ⟨(inv.idle_deadlines_exact.2.2.1 hoff).1,
           (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2.1⟩
       have hbumped_now' : (if row.now.val < clocked.clock.val then clocked.clock else row.now) =

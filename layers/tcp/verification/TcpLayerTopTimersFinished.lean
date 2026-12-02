@@ -810,8 +810,7 @@ theorem prepare_none_finished_of_rel
               have hsnd := sndState_init_of_ourSyns_empty inc.agreed inc.proto hlist.2
               unfold earliestOutstanding at heo; rw [hsnd] at heo; simp [SndState.init] at heo
             | _ => trivial
-          have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-          have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          have hrto_le : row.rtt.rto.val ≤ 60000 := (hRows'.connected_rtt_bounds hslot hft).rto_max
           have hhalf := hsat.near_max hrto_le
           have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft, Or.inr (Or.inl huna_lt)⟩
           exact hno_near hhalf hnw
@@ -933,7 +932,7 @@ theorem prepare_none_finished_of_rel
               have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
                 Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
               exact hno_near hhalf hnw
-          · have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          · have hrto_le : row.rtt.rto.val ≤ 60000 := (hRows'.connected_rtt_bounds hslot hft).rto_max
             have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
             have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
               Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩

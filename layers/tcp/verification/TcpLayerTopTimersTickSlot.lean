@@ -288,6 +288,15 @@ theorem SlotInv.congestion_wf {cs : Nat → List (Inc Msg)} {l : List (CallsEv M
   have facts := connected four
   repeat (first | exact facts.1 | replace facts := facts.2)
 
+theorem SlotInv.connected_rtt_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotInv laws config key cs l clk ro ao i row) (four : HasFourTuple row.state) :
+    ConnectedRttBounds row := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := slot.slot_wf
+  have facts := connected four
+  iterate 16 (replace facts := facts.2)
+  exact ⟨facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1⟩
+
 /-- The slot facts of every present slot, read off the invariant groups. -/
 theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
