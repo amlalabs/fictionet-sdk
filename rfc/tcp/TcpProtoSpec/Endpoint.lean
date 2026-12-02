@@ -3892,14 +3892,16 @@ def sameStall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) 
     ((sndState a (proj (tr.take (l + 1)))).synAcked = true →
       match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
 
-/-- A report on a first SYN held by the lower layer belongs to the same
-retry stall across its first wire send. Every intervening prefix must still
-have that oldest position and handoff clock. -/
+/-- A report on a first segment held by the lower layer (a SYN or data)
+belongs to the same retry stall across its first wire send: the timeouts
+counted while it was held carry across that send
+(`retransmissionTimeouts_snoc_first_deferred_send`), so the stall is one.
+Every intervening prefix must still have that oldest position and handoff
+clock. -/
 def sameDeferredSynStall (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (k j : Nat) : Prop :=
   k < j ∧
   (∃ origin, deferredRtoOrigin a (tr.take k) = some origin ∧ origin.seq = y ∧
-    origin.syn = true ∧
     ∀ l, k ≤ l → l ≤ j →
       earliestRtoPosition a (tr.take l) = some y ∧
       ordinaryRtoStallSince a (tr.take l) y = some origin.time) ∧
@@ -3908,7 +3910,7 @@ def sameDeferredSynStall (a : Agreed) (tr : List (Entry Message))
     (match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
     (match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
 
-/-- R1 can retain the report for an uninterrupted physical or deferred first-SYN stall. -/
+/-- R1 can retain the report for an uninterrupted physical or deferred first-segment stall. -/
 def sameR1Stall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) : Prop :=
   sameStall a tr y k j ∨ sameDeferredSynStall a tr y k j
 
@@ -3921,7 +3923,7 @@ theorem sameR1Stall_of_take_eq (a : Agreed) (before after : List (Entry Message)
   have entry (i : Nat) (within : i < j) : after[i]? = before[i]? := by
     have selected := congrArg (fun history : List (Entry Message) => history[i]?) same.symm
     simpa only [List.getElem?_take_of_lt within] using selected
-  rcases stall with ⟨order, sent, window⟩ | ⟨order, ⟨origin, selected, position, syn, active⟩, window⟩
+  rcases stall with ⟨order, sent, window⟩ | ⟨order, ⟨origin, selected, position, active⟩, window⟩
   · refine Or.inl ⟨order, ?_, ?_⟩
     · intro i later earlier
       rw [takeEq i earlier, ← same]
@@ -3929,7 +3931,7 @@ theorem sameR1Stall_of_take_eq (a : Agreed) (before after : List (Entry Message)
     · intro i rx m later earlier received ack accepted
       rw [takeEq i (Nat.le_of_lt earlier), takeEq (i + 1) (by omega)]
       exact window i rx m later earlier ((entry i earlier).symm.trans received) ack accepted
-  · refine Or.inr ⟨order, ⟨origin, ?_, position, syn, ?_⟩, ?_⟩
+  · refine Or.inr ⟨order, ⟨origin, ?_, position, ?_⟩, ?_⟩
     · rw [takeEq k (Nat.le_of_lt order)]
       exact selected
     · intro i later earlier
@@ -3958,11 +3960,18 @@ Once R1 is reached for a segment (not answered zero-window probes), before each
 subsequent transmission negative advice has gone to IP, and the application has
 been informed at least once during the current stall when an expiry of the stall
 reached R1 while reports were on (the application can disable reports,
-§3.9.1.8; a report owed when they are switched on goes at the next expiry). -/
+§3.9.1.8; a report owed when they are switched on goes at the next expiry).
+
+The first <SYN,ACK> is not a transmission of the SYN: §3.8.3 (b) counts
+"transmissions of the same segment", and the <SYN,ACK> that answers a crossing
+SYN (§3.5, simultaneous open) is another segment at the SYN's sequence number
+(as in `RetransmitTimingOk`). -/
 def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i j x m z n y, i < j → tr[i]? = some (.sent x m) → tr[j]? = some (.sent z n) →
     streamSend a (proj (tr.take i)) x.seg = true → occupies x.seg y = true →
     streamSend a (proj (tr.take j)) z.seg = true → occupies z.seg y = true →
+    ¬ (z.seg.isSynAck = true ∧ (sndState a (proj (tr.take j))).iss = some y ∧
+      (ourSyns (proj (tr.take j))).any (·.isSynAck) = false) →
     reached a (tr.take j) y z.t (thresholds cfg a (tr.take j) y).1 = true →
     probesAnswered a (proj (tr.take j)) = false →
     (∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
@@ -4012,7 +4021,7 @@ theorem r1Ok_snoc_nonSend (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry 
     (e : Entry Message) (notSend : ∀ tx m, e ≠ .sent tx m)
     (ok : R1Ok cfg a tr) : R1Ok cfg a (tr ++ [e]) := by
   intro i j x m z n y order first retry firstSend firstOccupies secondSend secondOccupies
-    reachedR1 unanswered previous
+    notFirstSynAck reachedR1 unanswered previous
   have retryBound : j < tr.length := by
     by_contra outside
     have available := (List.getElem?_eq_some_iff.mp retry).1
@@ -4028,7 +4037,7 @@ theorem r1Ok_snoc_nonSend (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry 
   have retryPrefix : (tr ++ [e]).take j = tr.take j :=
     List.take_append_of_le_length (Nat.le_of_lt retryBound)
   rw [firstPrefix] at firstSend
-  rw [retryPrefix] at secondSend reachedR1 unanswered
+  rw [retryPrefix] at secondSend notFirstSynAck reachedR1 unanswered
   rw [List.getElem?_append_left firstBound] at first
   rw [List.getElem?_append_left retryBound] at retry
   have clean : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
@@ -4040,7 +4049,7 @@ theorem r1Ok_snoc_nonSend (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry 
     apply previous k later earlier w o selected'
     rwa [List.take_append_of_le_length (Nat.le_of_lt inside)]
   obtain ⟨advice, reports⟩ := ok i j x m z n y order first retry firstSend firstOccupies
-    secondSend secondOccupies reachedR1 unanswered clean
+    secondSend secondOccupies notFirstSynAck reachedR1 unanswered clean
   refine ⟨?_, ?_⟩
   · obtain ⟨k, t, later, earlier, advised⟩ := advice
     exact ⟨k, t, later, earlier, by rwa [List.getElem?_append_left (Nat.lt_trans earlier retryBound)]⟩

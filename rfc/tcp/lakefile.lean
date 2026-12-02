@@ -62,6 +62,7 @@ package protoTcpSpec
     `TcpProtoSpec.TcpAuditClaudeWitnesses, `TcpProtoSpec.OfferedEdgeWitnesses,
     `TcpProtoSpec.R1R2TimeWaitWitnesses, `TcpProtoSpec.RetransmitEntryWitnesses,
     `TcpProtoSpec.RetransmitPartialWitnesses,
+    `TcpProtoSpec.R1SameSegmentWitnesses,
     `TcpProtoSpec.TcpSweepWitnesses]
 
 @[default_target] lean_lib TcpSynProbeWitnesses where
