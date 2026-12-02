@@ -14,7 +14,6 @@ import TcpLayerTier1
 import Endpoints
 import TcpProtoSpec.Replies
 import TcpProtoSpec.Progress
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Active-Emit Discharges for `Layer.emit` on `Prepared.Row`
 
@@ -4903,6 +4902,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hfin_past_iss : TcpLayerTopRowReads.FinPastIss row')
     (hfast_una_le : TcpLayerTopRowReads.FastUnaLe row')
     (hcwnd_le : TcpLayerTopRowReads.CwndLeLargest row')
+    (hcwnd_floor : TcpLayerTopRowReads.CwndFloor row')
     (hfast_recover_lt_ru : TcpLayerTopRowReads.FastRecoverLtRu row')
     (hiss_guard : TcpLayerTopRowReads.IssGuard row')
     (hsst : TcpLayerTopRowReads.SynSentTimeoutCwnd row')
@@ -5117,7 +5117,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       fin_past_iss := hfin_past_iss
       fast_una_le := hfast_una_le
       cwnd_le_largest := hcwnd_le
-      cwnd_floor := sorry -- CWNDFLOOR-HAND
+      cwnd_floor := hcwnd_floor
       fast_recover_lt_ru := hfast_recover_lt_ru
       iss_guard := hiss_guard
       syn_sent_timeout := hsst
