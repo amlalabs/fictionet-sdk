@@ -290,8 +290,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (limitedEq : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
     (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
-    (iwRow : ∀ i, TcpLayerTopRowIwCount.IwCount row i → TcpLayerTopRowIwCount.IwCount row' i := by iw_row)
-    (ltRow : ∀ i, TcpLayerTopRowIwCount.LtCredit row i → TcpLayerTopRowIwCount.LtCredit row' i := by lt_row) :
+    (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
+    (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -477,8 +477,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (limitedEq : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
     (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
-    (iwRow : ∀ i, TcpLayerTopRowIwCount.IwCount row i → TcpLayerTopRowIwCount.IwCount row' i := by iw_row)
-    (ltRow : ∀ i, TcpLayerTopRowIwCount.LtCredit row i → TcpLayerTopRowIwCount.LtCredit row' i := by lt_row) :
+    (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
+    (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
     RowRecords lwE row' inc' :=
   rowRecords_of_append_finAckOwed (iwRow := iwRow) (ltRow := ltRow) (rxtEq := rxtEq) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq)
     (unheld := fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o state hold)
@@ -572,8 +572,8 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (limitedEq : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
     (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
-    (iwRow : ∀ i, TcpLayerTopRowIwCount.IwCount row i → TcpLayerTopRowIwCount.IwCount row' i := by iw_row)
-    (ltRow : ∀ i, TcpLayerTopRowIwCount.LtCredit row i → TcpLayerTopRowIwCount.LtCredit row' i := by lt_row) :
+    (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
+    (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
     RowRecords lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)

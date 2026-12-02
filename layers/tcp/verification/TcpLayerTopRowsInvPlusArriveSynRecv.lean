@@ -129,7 +129,8 @@ theorem rowRecovery_synRecv_nonProc
     (hne : x.d.action ≠ .process)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
-    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)) :
+    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
+    (hnest : established inc.agreed inc.proto = false) :
     RowRecovery (owing { row with now := eff } ak ow ch ece cm) inc' := by
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
@@ -293,8 +294,18 @@ theorem rowRecovery_synRecv_nonProc
           change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
           rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
-  case iw_count => sorry
-  case lt_credit => sorry
+  case iw_count =>
+    exact TcpLayerTopRowIwCount.IwCount.of_not_est (by
+      change established inc'.agreed (proj (entries inc'.log)) = false
+      rw [hag, hlog, TcpLayerTopRowRecovery.proj_snoc_received,
+        TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne]
+      exact hnest)
+  case lt_credit =>
+    exact TcpLayerTopRowIwCount.LtCredit.of_not_est (by
+      change established inc'.agreed (proj (entries inc'.log)) = false
+      rw [hag, hlog, TcpLayerTopRowRecovery.proj_snoc_received,
+        TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne]
+      exact hnest)
 
 /-- `RowReads` preserved across any non-processing arrival (`x.d.action ≠ .process`,
 `crossingSynAck inc.proto x = false`) on a `SYN-RECEIVED` row. -/
@@ -416,9 +427,10 @@ theorem rowRecords_synRecv_nonProc
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), ch.count.val ≤
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
             (entries inc.log ++ [.received x m]) ch.window_ms.val))
-    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)) :
+    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
+    (hnest : established inc.agreed inc.proto = false) :
     RowRecords (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm) inc' :=
-  ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm old.1 hne hag hlog hlim,
+  ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm old.1 hne hag hlog hlim hnest,
    rowReads_synRecv_nonProc eff ak ow ch ece cm old.2.1 hsr hle hne hnc hag hlog hece hpeer hak_mono hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
@@ -507,6 +519,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     rw [heq_row]
     exact rowRecords_synRecv_nonProc eff row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask
       old hsr hle hne hnc rfl hent1 rfl hpeer id (Or.inl rfl) rfl
+      (established_false_of_synReceived inc.agreed inc.proto hph0)
   let inc2 := rstInc inc x m tx more
   have htx_eq : tx = rstTx netR x.seg t stamp hold (tsval := tsval) :=
     (TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack netR x.seg t stamp hold hack tsval).symm
@@ -663,8 +676,8 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           simp only [List.mem_cons, List.mem_nil_iff, or_false] at he
           subst he; cases hs; exact hq.rst)
         (fun hs => by rw [hours2]; exact hs)
-    case iw_count => sorry
-    case lt_credit => sorry
+    case iw_count => exact TcpLayerTopRowIwCount.IwCount.of_not_est hest2
+    case lt_credit => exact TcpLayerTopRowIwCount.LtCredit.of_not_est hest2
   have hreads2 : RowReads { row with now := eff, owes := ow } inc2 := by
     refine TcpLayerTopRowReads.RowReads.frame hrec1.2.1 ([])
       (by parts_same)
@@ -2124,7 +2137,9 @@ theorem synRecv_nonProcess_step_plus
         rw [hcs_nm] at old
         exact old.of_snoc (ReopenKept.of_same rfl rfl hle) (fun hold =>
           rowRecords_synRecv_nonProc eff ak ow ch ece cm hold hsr hle hne hnc
-            rfl hent_inc' hextra.1 hpeer hack_mono hextra.2 hlim'))
+            rfl hent_inc' hextra.1 hpeer hack_mono hextra.2 hlim'
+            (established_false_of_synReceived inc.agreed inc.proto (by
+              rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr]))))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
     ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 

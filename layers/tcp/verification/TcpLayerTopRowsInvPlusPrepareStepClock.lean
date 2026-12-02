@@ -449,9 +449,9 @@ theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
       (c.val &&& conn.COLD_LIMITED.val) ≠ 0)
     (hiw : (c.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
     RowRecords lwE { row with owes := o, incarnation.cold_mask := c } inc :=
-  TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (iwRow := fun inc h =>
+  TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (iwRow := fun h =>
     h.of_same id rfl rfl rfl rfl rfl hiw rfl rfl rfl rfl
-      (TcpLayerTopRowIwCount.IwLogKept.rfl inc)) (es := []) (limitedEq := hlim) h rfl rfl rfl rfl
+      (TcpLayerTopRowIwCount.IwLogKept.rfl _)) (es := []) (limitedEq := hlim) h rfl rfl rfl rfl
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
