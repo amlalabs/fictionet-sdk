@@ -5,12 +5,23 @@ section
 
 namespace FictionetSpec.Ip.Host
 open FictionetSpec.Ip (Ipv4Datagram Ipv4Encodes Ipv4Fragmentation Ipv4HostMaySend Ipv4Option Ipv4OriginatedOptions frameIpv4Options interpretAll)
-theorem Ipv4Built.destination_not_loopback {cfg : HostConfig} {clockMs : Nat}
+theorem Ipv4Built.may_send {cfg : HostConfig} {clockMs : Nat}
     {req : Send} {d : Ipv4Datagram} {broadcast : Bool}
-    (built : Ipv4Built cfg clockMs req d broadcast) : ¬ FictionetSpec.Ip.v4IsLoopback d.header.dst := by
+    (built : Ipv4Built cfg clockMs req d broadcast) :
+    Ipv4HostMaySend (hostAddresses cfg) req.initializing true broadcast d := by
   unfold Ipv4Built at built
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, maySend⟩ := built
-  exact (maySend.2.2.2.1 rfl).2
+  exact maySend
+
+theorem Ipv4Built.destination_not_loopback {cfg : HostConfig} {clockMs : Nat}
+    {req : Send} {d : Ipv4Datagram} {broadcast : Bool}
+    (built : Ipv4Built cfg clockMs req d broadcast) : ¬ FictionetSpec.Ip.v4IsLoopback d.header.dst :=
+  (built.may_send.2.2.2.1 rfl).2
+
+theorem Ipv4Built.destination_not_this_network {cfg : HostConfig} {clockMs : Nat}
+    {req : Send} {d : Ipv4Datagram} {broadcast : Bool}
+    (built : Ipv4Built cfg clockMs req d broadcast) : ¬ FictionetSpec.Ip.v4IsThisNetwork d.header.dst :=
+  built.may_send.2.2.1
 
 /-- An IPv4 path keeps its PMTU record under itself. -/
 theorem pmtuKey_v4 {cfg : HostConfig} {k : PathKey} (v4 : k.ipv6 = false) : pmtuKey cfg k = k := by
