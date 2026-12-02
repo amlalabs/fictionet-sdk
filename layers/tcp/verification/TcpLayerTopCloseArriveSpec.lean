@@ -1500,7 +1500,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
           incarnation.idle := reopenIdle c.settings,
           incarnation.retrans := { c.incarnation.retrans with
             una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
-            r1_advised := false, negative_advice_owed := false },
+            r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false },
           incarnation.karn := { c.incarnation.karn with active := false },
           incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
           incarnation.send_cold := conn.SendCold.EMPTY,
@@ -1571,7 +1571,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
     incarnation.idle := reopenIdle c.settings,
     incarnation.retrans := { c.incarnation.retrans with
       una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
-      r1_advised := false, negative_advice_owed := false },
+      r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false },
     incarnation.karn := { c.incarnation.karn with active := false },
     incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
     incarnation.send_cold := conn.SendCold.EMPTY,
@@ -1886,7 +1886,7 @@ private def acceptedReopenRow (c : conn.Conn B E) (windowScale : Option U8)
     incarnation.user_timeout_at := seq.FAR,
     incarnation.retrans := { c.incarnation.retrans with
       una_since := now, retry_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
-      r1_advised := false, negative_advice_owed := false, first_handoff := .None },
+      r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false, first_handoff := .None },
     incarnation.challenge := conn.ChallengeLimit.DEFAULT,
     incarnation.karn := { c.incarnation.karn with active := false },
     incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
@@ -1994,7 +1994,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
     incarnation.retrans := { c.incarnation.retrans with
       una_since := now, retry_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
-      r1_advised := false, negative_advice_owed := false, first_handoff := .None },
+      r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false, first_handoff := .None },
     incarnation.challenge := conn.ChallengeLimit.DEFAULT,
     incarnation.karn := { c.incarnation.karn with active := false }, incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
     incarnation.send_cold := conn.SendCold.EMPTY, incarnation.has_rx_ack_window := false, incarnation.last_rx_ack_window := 0#u16,
@@ -2288,7 +2288,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
     ∃ c', arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c' ∧
       ReopenNativeFacts lwB c c' decoded seg ends now := by
-  obtain ⟨fresh, hEmpty, hClosed, hTs, hKarn, _, hR2, hFar, hProbeAt⟩ := empty_reopen_incarnation
+  obtain ⟨fresh, hEmpty, hClosed, hTs, hKarn, _, hR2, hFar, _⟩ := empty_reopen_incarnation
   let base := { c with incarnation := fresh, recovery_exit := none }
   obtain ⟨txSum, txMaxLen, shift, mss, cg, mask, irs, next, edge, hAccept, hPc, hLen,
     hShift, hShiftLe, hMss, hCwnd, hCgMss, hRec, hRepair, hRecovery, hDups, hThresh, hWindow,
@@ -2392,7 +2392,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     neg_adv := rfl
     una_since := rfl
     probe_since := rfl
-    probe_at := hProbeAt
+    probe_at := rfl
     probe_seen := rfl
     reports := rfl
     challenge := rfl

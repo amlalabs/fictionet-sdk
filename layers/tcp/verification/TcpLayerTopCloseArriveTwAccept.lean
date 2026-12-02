@@ -728,7 +728,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     decoded.options.sack_permitted sg ends eff hlis hacc).1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     challenge, _, ece, _⟩ := runFields
-  obtain ⟨probe, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair
+  obtain ⟨probe, probeAt, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
@@ -745,7 +745,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   exact TcpLayerTopRowsInvPlusArrive.recordsInv_accept_syn (init := init) old hrows finalCount
     finalOther hslot hlis
     finalSelected (by simp [cs', nm]) (fun n ne named => by simp [cs', nm, ne, named])
-    hacc hmss0 marker probe hent_ok hclean.1 receivedLog hproto' (fun _ => ece) window challengeZero
+    hacc hmss0 marker probe probeAt hent_ok hclean.1 receivedLog hproto' (fun _ => ece) window challengeZero
 
 #print axioms listen_syn_accept_rel
 

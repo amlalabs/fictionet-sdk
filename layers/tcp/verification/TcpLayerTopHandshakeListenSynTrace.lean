@@ -2211,7 +2211,7 @@ private theorem start_sending_listen_readback {B E : Type}
     s1.incarnation.tw_at_far = c.incarnation.tw_at_far ∧ s1.send_cold.active_ts_offer = .Current ∧
     s1.recv_cold.early_fin = seq.FAR ∧ s1.retrans.probe_seen = false ∧
     s1.retrans.first_handoff = c.retrans.first_handoff ∧
-    s1.cc.cubic.epoch_active = false := by
+    s1.cc.cubic.epoch_active = false ∧ s1.retrans.probe_at = seq.FAR := by
   unfold user.Conn.start_sending at hs1
   obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -2271,7 +2271,7 @@ private theorem start_sending_listen_readback {B E : Type}
     (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl⟩, rfl, rfl, by simp [conn.SendCold.EMPTY],
     by simp [conn.RecvCold.EMPTY], rfl, rfl, by
       change congestion.Cubic.INITIAL.epoch_active = false
-      rw [congestion.Cubic.INITIAL]⟩
+      rw [congestion.Cubic.INITIAL], rfl⟩
 
 theorem accept_syn_with_estimator_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -2381,7 +2381,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     have same := ok_inj run
     subst actual
     exact empty
-  obtain ⟨hs1_facts, s1_settings, s1_far, _, initialMarker, _, _, initialEpoch⟩ :=
+  obtain ⟨hs1_facts, s1_settings, s1_far, _, initialMarker, _, _, initialEpoch, _⟩ :=
     start_sending_listen_readback bR bM eR eM lw prepared s1 hlis hs1
   obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
@@ -2722,12 +2722,12 @@ theorem accept_syn_retrans_and_repair {B E : Type}
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
     (now : U64) (listen : c.state = .Listen)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
-    c'.retrans.probe_seen = false ∧ c'.retrans.first_handoff = .None ∧
+    c'.retrans.probe_seen = false ∧ c'.retrans.probe_at = seq.FAR ∧ c'.retrans.first_handoff = .None ∧
     (c'.congestion.repair = .Sack → c'.agreed.sack = .On) := by
   unfold user.Conn.accept_syn at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
-  obtain ⟨facts, _, _, _, _, cleared, handoff, _⟩ :=
+  obtain ⟨facts, _, _, _, _, cleared, handoff, _, probeAt⟩ :=
     start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
   obtain ⟨_, _, _, _, _, iss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, karn, urgent, _⟩ := facts
@@ -2764,12 +2764,13 @@ theorem accept_syn_retrans_and_repair {B E : Type}
   obtain rfl := ok_inj run
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ masked maskRun
   obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ offered offerRun
-  change agreed.retrans.probe_seen = false ∧ agreed.retrans.first_handoff = .None ∧
+  change agreed.retrans.probe_seen = false ∧ agreed.retrans.probe_at = seq.FAR ∧
+    agreed.retrans.first_handoff = .None ∧
     (agreed.congestion.repair = .Sack → negotiated.sack = .On)
   have sackKept : negotiated.sack = agreed.agreed.sack := by
     dsimp only [negotiated]; split <;> rfl
   rw [sackKept]
-  exact ⟨by rw [retrans]; exact cleared, by rw [retrans], repair⟩
+  exact ⟨by rw [retrans]; exact cleared, by rw [retrans]; exact probeAt, by rw [retrans], repair⟩
 
 /-- An accepted SYN turns scaling on only with the peer's Window Scale option, and then the
 send shift is that option clamped to 14 (RFC 7323 sections 2.2, 2.3). -/
