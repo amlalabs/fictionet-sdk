@@ -8051,7 +8051,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             hqcol_f.routers, hqcol_f.dest, hqcol_f.vars, hqcol_f.owed_na,
             hqcol_f.owed_up, hqcol_f.ns_times, hqcol_f.rs, hqcol_f.ras,
             hqcol_f.enabled, hqcol_f.ipv6_enabled, hqcol_f.retrans_changed_at, hqcol_f.dad_finished,
-            hqcol_f.dad_finished, hm_ns_mono⟩, rfl⟩, ?_, hns_perm1, fun h => absurd hasrc0 h, Or.inr rfl⟩
+            hm_ns_mono⟩, rfl⟩, ?_, hns_perm1, fun h => absurd hasrc0 h, Or.inr rfl⟩
         · intro α K
           have hd_asrc : decide (asrc = 0#u128) = true := decide_eq_true hasrc0
           have hd_nf : decide (¬ false = true) = true := by decide
@@ -8088,7 +8088,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             hqcol_f.routers, hqcol_f.dest, hqcol_f.vars, hqcol_f.owed_na,
             hqcol_f.owed_up, hqcol_f.ns_times, hqcol_f.rs, hqcol_f.ras,
             hqcol_f.enabled, hqcol_f.ipv6_enabled, hqcol_f.retrans_changed_at, hqcol_f.dad_finished,
-            hqcol_f.dad_finished, id⟩, rfl⟩, hfields', hns_perm', fun _ => rfl, Or.inl rfl⟩
+            id⟩, rfl⟩, hfields', hns_perm', fun _ => rfl, Or.inl rfl⟩
         intro α K
         have hd_nt : decide (¬ true = true) = false := by decide
         have hd_nf : decide (¬ false = true) = true := by decide
