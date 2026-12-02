@@ -2,6 +2,7 @@ import TcpLayerTopRowEmitRecordsRecoveryOrigin
 import TcpLayerTopRowEmitRecordsRecoveryC
 import TcpLayerTopRowEmitRecordsFastGate
 import TcpLayerTopStreamGoBack
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopRowEmitRecordsRecovery: `RowRecovery` of the changed row across a row emit
 

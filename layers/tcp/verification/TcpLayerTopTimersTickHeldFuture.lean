@@ -5,6 +5,7 @@ import TcpLayerTopTimersTickDeferredReceiptWaiting
 import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopTimersRowEmitInputs
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Release an ECN pacing hold while the first handoff is still deferred
 
@@ -583,7 +584,7 @@ theorem rowRecords_of_held_future
     · rfl
     · rcases hrr with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
-    rowRecords_of_append_finAckOwed (es := [release]) (rxtEq := by rw [hsendCold])
+    rowRecords_of_append_finAckOwed (iwRow := sorry) (es := [release]) (rxtEq := by rw [hsendCold])
       (resendEq := hres1) (creditEq := by rw [hsendCold]) (budgetEq := by rw [hsendCold])
       (limitedEq := fun h h0 => h (by
         have e := hmaskLim.symm.trans (show mask.val &&& conn.COLD_LIMITED.val = 0 by

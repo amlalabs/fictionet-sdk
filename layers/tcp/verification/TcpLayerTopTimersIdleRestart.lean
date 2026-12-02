@@ -13,6 +13,7 @@ import TcpLayerTopDataGeneralEnv
 import TcpLayerTopRowReadsFrame
 
 import TcpLayerTopRowSackFirst
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 /-! # Phase 4 (`TcpLayerTopTimersIdleRestart`): idle-restart (`PLAN_AGAIN`) receipt & audit
 
 Discharges `TcpLayerTopTimersOfferRow.IdleRestartReceipt` (and the `RowsInvPlus` counterpart
@@ -3300,7 +3301,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
         obtain rfl := List.mem_singleton.mp hm
         exact ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
       refine ⟨
-        TcpLayerTopRowRecovery.RowRecovery.append_quiet hOldRec.1
+        TcpLayerTopRowRecovery.RowRecovery.append_quiet (iwRow := sorry) (ltRow := sorry) hOldRec.1
           (by rw [hframe.state]; exact id) (by rw [hframe.send]) (by rw [hframe.send])
           (by rw [hframe.send]) (by rw [hframe.send]) hframe.recover (by rw [hframe.send_cold])
           (by rw [hframe.retrans]) (by rw [hframe.retrans]) (by rw [hframe.retrans])

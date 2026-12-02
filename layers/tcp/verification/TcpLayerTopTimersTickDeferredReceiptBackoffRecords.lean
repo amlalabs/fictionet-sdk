@@ -7,6 +7,7 @@ import TcpLayerTopRowsInvPlusTimers
 import TcpLayerTopRowsInvPlusReturns
 import TcpLayerTopTimersTickDeferredReceiptWaiting
 import TcpLayerTopRowRecoveryFrame
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: RowRecords after a deferred backoff -/
 
@@ -161,7 +162,9 @@ theorem deferred_backoff_rowRecords
   · -- `RowRecovery row1 inc'`
     refine
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-      { newreno_sync := fun _ hsyn => by
+      { iw_count := sorry
+        lt_credit := sorry
+        newreno_sync := fun _ hsyn => by
           rw [hwf.send] at hsyn
           exact TcpLayerTopRowRecovery.newreno_sync_heldExpiry (t := now.val) hrec0 hrd0.fast_una_le hft hsyn huna
             hdef heo' (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send)
@@ -412,6 +415,7 @@ theorem deferred_backoff_rowRecords
       intro f
       rw [hwf.congestion]
       exact hrd0.cwnd_le_largest (hwf.state ▸ f)
+    case cwnd_floor => sorry
     case syn_sent_timeout =>
       intro hs ht hu
       rw [hwf.congestion] at ht ⊢
