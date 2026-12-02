@@ -209,7 +209,7 @@ fn node(last: u8, seed: u64) -> Node {
         source6: stack.sources().1,
         size4_max,
         size6_max,
-        ephemeral_seed: seed as u32,
+        ephemeral_key: key_of(seed, 2),
     };
     let udp = Udp::new(
         &ucfg,
