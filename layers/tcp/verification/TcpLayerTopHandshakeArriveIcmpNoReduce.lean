@@ -1704,7 +1704,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case syn_sent =>
       have old := reads.syn_sent
       intro st
-      exact TcpLayerTopRowReads.synSent_of_same old (fun h0 => by rw [hshape]; exact h0) (by rw [hshape]) (by rw [hshape])
+      exact TcpLayerTopRowReads.synSent_of_same old (fun h0 => by rw [hshape]; exact h0)
+          (fun h0 => by rw [hshape]; exact h0) (by rw [hshape]) (by rw [hshape])
           (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
           (by rw [hag, hproto]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
           (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)

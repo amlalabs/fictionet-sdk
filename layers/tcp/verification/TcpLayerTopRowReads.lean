@@ -157,6 +157,8 @@ structure SynSentFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   so the SYN goes again in timeout recovery (RFC 6298 section 5.7, RFC 5681 section 3.1). -/
   rewound_timeout : row.send.iss.val < row.send.max.val → row.send.next = row.send.iss →
     row.congestion.recovery = .Timeout
+  /-- Duplicate ACK processing has not granted Limited Transmit credit before establishment. -/
+  limited_credit_zero : row.send_cold.limited_credit = 0#u8
 
 /-- A SYN-RECEIVED row that sent an initial SYN and whose crossing marker is no
 longer `Awaited` has counted the peer's crossing SYN,ACK (RFC 9293 section 3.5).
@@ -2533,6 +2535,7 @@ theorem noKeptFin_of_far {row : conn.Conn Bf Rn} (h : row.recv_cold.early_fin = 
 move the clock back (SYN retransmit: the log only gains our SYN). -/
 theorem synSent_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : row.state = .SynSent → SynSentFresh row inc)
+    (credit : row.send_cold.limited_credit = 0#u8 → row'.send_cold.limited_credit = 0#u8)
     (rewound : (row.send.iss.val < row.send.max.val → row.send.next = row.send.iss →
         row.congestion.recovery = .Timeout) →
       row'.send.iss.val < row'.send.max.val → row'.send.next = row'.send.iss →
@@ -2562,14 +2565,14 @@ theorem synSent_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       row'.send.max = row'.send.iss → row'.send_cold.active_ts_offer = .Current) :
     row'.state = .SynSent → SynSentFresh row' inc' := by
   intro st
-  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut, rt⟩ :=
+  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut, rt, lc⟩ :=
     old (state ▸ st)
   exact ⟨by rw [ack]; exact a, by rw [unack]; exact u, by rw [urgent]; exact g,
     by rw [next, edge, fin]; exact f, owed o, by rw [tsBytes]; exact tb,
     by rw [tsAt]; omega, by rw [prevLoss]; exact pl, by rw [ece]; exact ec,
     by rw [hold]; exact ho, by rw [fin]; exact ef, bytes bz, by rw [stamps]; exact so,
     by rw [probeSince]; exact pf, ourSyn os, by rw [agreedEcn]; exact ae, by rw [opened]; exact op,
-    recover ri, handoff hs, notFast nf, unsentTs (state ▸ st) ut, rewound rt⟩
+    recover ri, handoff hs, notFast nf, unsentTs (state ▸ st) ut, rewound rt, credit lc⟩
 
 /-- A step that keeps the ISS, SND.MAX, SND.NXT and the recovery state keeps
 `rewound_timeout`. -/

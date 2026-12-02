@@ -158,14 +158,14 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
   · refine TcpLayerTopRowRecovery.RowRecovery.append_quiet
       (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hrest_eq]; exact id)
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]; exact id) (by rw [hrest_eq]; exact id)
-        (by rw [hrest_eq]; exact Nat.le_refl _)
+        (by rw [hrest_eq])
         (fun a b => by
           rw [hrest_eq]
           refine ⟨?_, ?_⟩
           · show c2.cwnd.val ≤ c2.mss.val
             rw [hmss_eq]; exact Nat.le_trans hcw_le a
           · show c2.recovery ≠ _
-            rw [hrv_eq]; exact b)
+            rw [hrec_eq]; exact b)
         (TcpLayerTopRowIwCount.IwLogKept.rfl _) (by rw [hrest_eq]; exact id))
       hrec0
       (by rw [hrest_eq]; exact id) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
@@ -265,6 +265,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
             rw [hrest_eq]
             exact (show c2.recovery ≠ .Fast by rw [hrec_eq]; exact sf0.not_fast)
           unsent_ts_offer := by rw [hrest_eq]; exact sf0.unsent_ts_offer
+          limited_credit_zero := by rw [hrest_eq]; exact sf0.limited_credit_zero
           rewound_timeout := by
             rw [hrest_eq]
             intro a b

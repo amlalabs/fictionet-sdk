@@ -95,6 +95,7 @@ theorem synSentFresh_after_rto
     rw [proto, txs_cw, iss, max]
     exact ours
   refine TcpLayerTopRowReads.synSent_of_same old
+    (fun credit => host.limited_zero (fun nonzero => (nonzero credit).elim))
     (fun _ _ _ => by
       -- in SYN-SENT SND.UNA = ISS, so the backoff is no zero-window probe: timeout recovery
       have h0 := cong.2.2.2.1

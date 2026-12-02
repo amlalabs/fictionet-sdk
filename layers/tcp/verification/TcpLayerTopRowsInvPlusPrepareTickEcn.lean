@@ -464,7 +464,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               handoff_sent := by rw [g_send, g_ret]; exact sf0.handoff_sent
               not_fast := by rw [g_cong]; exact sf0.not_fast
               unsent_ts_offer := by rw [g_send, g_sc]; exact sf0.unsent_ts_offer
-              rewound_timeout := by rw [g_send, g_cong]; exact sf0.rewound_timeout }
+              rewound_timeout := by rw [g_send, g_cong]; exact sf0.rewound_timeout
+              limited_credit_zero := by rw [g_sc]; exact sf0.limited_credit_zero }
         case fin_ack_owed =>
           exact g_fao hrd0.fin_ack_owed
         case synack_ack =>

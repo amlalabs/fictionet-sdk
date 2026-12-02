@@ -235,7 +235,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
   rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
   · exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
       rfl rfl rfl rfl rfl hle_now rfl
-      (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
+      (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
         rfl rfl id id id (fun _ => id) st)
       rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
@@ -243,7 +243,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
-        (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
+        (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
           rfl rfl id id id (fun _ => id) st)
         rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
@@ -528,6 +528,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     have hsynFresh : (row.state = .SynSent → SynSentFresh row inc) →
         row1.state = .SynSent → SynSentFresh row1 afterInc :=
       fun oldSyn => TcpLayerTopRowReads.synSent_of_same oldSyn
+        (fun credit => fields.limited_zero (fun nonzero => (nonzero credit).elim))
         (fun _ _ _ => by
           have h0 := hcong.2.2.2.1
           simp only [hunaEqIss, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,

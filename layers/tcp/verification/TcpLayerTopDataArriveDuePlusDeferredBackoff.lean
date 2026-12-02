@@ -258,7 +258,7 @@ private theorem rowRecords_open_deferred_backoff
           hwf.now, hle, hwf.congestion, hwf.agreed, hwf.send_cold, hwf.recv, hwf.recv_cold,
           hwf.send_buffer, hwf.probes_unanswered, hwf.last_ack_sent, hwf.settings, hwf.probe_at,
           TcpLayerUser.connSynTimestampOffer])
-      [.ecnHold, .reducedUntil, .persist]
+      [.ecnHold, .reducedUntil, .persist, .limitedCredit]
       (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1, hres1, hwf.probe_at])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
@@ -674,8 +674,17 @@ theorem deferred_backoff_step_plus
       have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_iw ready
       have hr : (ready.cold_mask.val &&& conn.COLD_IW.val) =
           (row.cold_mask.val &&& conn.COLD_IW.val) := by rw [hready.iw_bit, hrI]
-      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
-        simp only [marked, h1, ↓reduceIte] <;> exact hz.trans hr
+      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
+      · simp only [marked, h1, ↓reduceIte]
+        split
+        · exact hz.trans hr
+        · have separate : conn.COLD_RX.val &&& conn.COLD_IW.val = 0 := by
+            unfold conn.COLD_RX conn.COLD_IW
+            decide
+          rw [UScalar.val_or, Nat.and_or_distrib_right, separate, Nat.or_zero]
+          exact hz.trans hr
+      · simp only [marked, h1, ↓reduceIte]
+        exact hz.trans hr
     rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hrow1Eq] <;>
       exact {
         marked_credit_zero := hmz,

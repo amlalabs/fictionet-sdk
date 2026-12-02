@@ -448,7 +448,7 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case syn_sent =>
     have oldF := old.syn_sent
     intro st
-    exact TcpLayerTopRowReads.synSent_of_same (row' := { row with now := eff, owes := ow }) oldF id rfl rfl rfl rfl rfl rfl rfl
+    exact TcpLayerTopRowReads.synSent_of_same (row' := { row with now := eff, owes := ow }) oldF id id rfl rfl rfl rfl rfl rfl rfl
         (fun ho => by rw [hag, hproto, howed]; exact ho) rfl rfl hle rfl rfl rfl
         (fun hb t => by
           rw [hproto, TcpLayerTopHandshakeSynRecvRstObs.bytesSent_snoc_quiet _ tx hq t,

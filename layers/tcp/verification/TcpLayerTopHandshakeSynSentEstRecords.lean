@@ -3,7 +3,6 @@ import TcpLayerTopHandshakeSynSentAgreedCongFns
 import TcpLayerTopHandshakeSynSentAgreedUserTimers
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowReadsFrame
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the new row's records
 
@@ -494,7 +493,10 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         rw [hto]
         exact ⟨by dsimp only; rw [hc0m], by dsimp only; rw [hc0rec]; exact fun h0 => nomatch h0⟩
     refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq heqA.symm)
-      { iw_count := iwC, lt_credit := sorry, newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
+      { iw_count := iwC, lt_credit := TcpLayerTopRowIwCount.LtCredit.of_zero
+          ((congrArg conn.SendCold.limited_credit h.send_cold).trans
+            fresh.limited_credit_zero),
+        newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,

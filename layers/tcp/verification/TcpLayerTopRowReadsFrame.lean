@@ -171,7 +171,7 @@ end
 field of `RowMatchesInc`, or (the ECN flags) grouped there in `Part.ecnState`. -/
 inductive XPart where
   | firstHandoff | challenge | probeSeen | isn | activeTsOffer | eceOwed | ecnHold | reducedUntil
-  | persist | resend | timerResentEnd | probeAt
+  | persist | resend | timerResentEnd | probeAt | limitedCredit
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -188,6 +188,7 @@ def XPart.Same {Bf Rn : Type} : XPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
   | .timerResentEnd, r, r' => r'.send_cold.timer_resent_end = r.send_cold.timer_resent_end
   | .probeAt, r, r' => r'.retrans.probe_at = r.retrans.probe_at
+  | .limitedCredit, r, r' => r'.send_cold.limited_credit = r.send_cold.limited_credit
 
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def XAgree {Bf Rn : Type} (ps : List XPart) (row row' : conn.Conn Bf Rn) : Prop :=
@@ -250,7 +251,7 @@ def Clause.xReads : Clause → List XPart
   | .ecn_off_quiet | .awaited_quiet => [.eceOwed]
   | .tw_no_handoff => [.firstHandoff]
   | .challenge_sync => [.challenge]
-  | .syn_sent => [.firstHandoff, .activeTsOffer, .eceOwed, .ecnHold]
+  | .syn_sent => [.firstHandoff, .activeTsOffer, .eceOwed, .ecnHold, .limitedCredit]
   | .probe_sync | .syn_unseen => [.probeSeen]
   | .seat_reads => [.isn, .firstHandoff, .reducedUntil, .ecnHold]
   | .isn_due_passive | .syn_recv_fresh => [.isn]
@@ -566,7 +567,8 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have kour : ∀ (B E : Type) (r : conn.Conn B E), OurSynIss r inc.proto → OurSynIss r inc'.proto :=
       hk .ourSyn (by decide)
     have enext : row'.send.next = row.send.next := hs .sendNext (by decide)
-    exact synSent_of_same h (fun h0 => by rw [eiss, emax, enext, econg]; exact h0)
+    exact synSent_of_same h (fun h0 => by rw [hx .limitedCredit (by decide)]; exact h0)
+      (fun h0 => by rw [eiss, emax, enext, econg]; exact h0)
       (hs .state (by decide)) (hs .timersAck (by decide))
       (hs .recvUnack (by decide)) (hs .recvColdUrgent (by decide)).1 (hs .recvNext (by decide))
       (hs .recvEdge (by decide)) (hs .recvColdFin (by decide))

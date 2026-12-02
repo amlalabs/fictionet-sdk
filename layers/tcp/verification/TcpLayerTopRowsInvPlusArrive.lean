@@ -825,7 +825,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
     RowRecords (runsLaw laws) { row with recv_buffer := r_buf } inc :=
   TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (es := []) h rfl rfl rfl rfl
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
-    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
+    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
@@ -4189,7 +4189,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case syn_sent =>
     have oldF := old.syn_sent
     intro st
-    exact TcpLayerTopRowReads.synSent_of_same oldF id rfl rfl rfl rfl rfl rfl rfl
+    exact TcpLayerTopRowReads.synSent_of_same oldF id id rfl rfl rfl rfl rfl rfl rfl
         (fun ho => by rw [howed]; exact ho) rfl rfl hle rfl rfl rfl
         (fun hb t => by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]; exact hb t)
         rfl rfl

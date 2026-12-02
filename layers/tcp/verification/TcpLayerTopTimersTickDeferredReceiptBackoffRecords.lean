@@ -165,7 +165,9 @@ theorem deferred_backoff_rowRecords
           (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.send])
           (by rw [hwf.send_buffer]) hwf.cold_iw (by rw [hwf.send_cold]) (by rw [hwf.congestion])
           (by rw [hwf.congestion]) (by rw [hwf.congestion])
-          (TcpLayerTopRowRecovery.iwLogKept_append_silent hag (by rw [hent]; simp) (fun e he => by
+          (TcpLayerTopRowRecovery.iwLogKept_append_silent
+            (es := Entry.timerExpired now.val :: backoffRest now.val none false na rep)
+            hag (by rw [hent]; simp) (fun e he => by
             rcases List.mem_cons.mp he with rfl | h
             · exact Or.inl rfl
             · exact (hq e h).silent))
@@ -279,7 +281,7 @@ theorem deferred_backoff_rowRecords
   · -- `RowReads row1 inc'`: the receipt changes the timers, the RTT, what the row owes and the
     -- ECN hold and reduction, and appends timer entries.
     refine TcpLayerTopRowReads.RowReads.frame hrd0 waitingChangedParts (waiting_parts_same hwf hle)
-      [.ecnHold, .reducedUntil, .persist]
+      [.ecnHold, .reducedUntil, .persist, .limitedCredit]
       (by
         intro p hp
         cases p
@@ -344,7 +346,10 @@ theorem deferred_backoff_rowRecords
             handoff_sent := by rw [hwf.send, handoff]; exact sf0.handoff_sent
             not_fast := by rw [hwf.congestion]; exact sf0.not_fast
             unsent_ts_offer := by rw [hwf.send, hwf.send_cold]; exact sf0.unsent_ts_offer
-            rewound_timeout := by rw [hwf.send, hwf.congestion]; exact sf0.rewound_timeout }
+            rewound_timeout := by rw [hwf.send, hwf.congestion]; exact sf0.rewound_timeout
+            limited_credit_zero := by
+              rw [hwf.send_cold]
+              exact hwf.marked_credit_zero (fun nonzero => (nonzero sf0.limited_credit_zero).elim) }
     case fin_ack_owed =>
       rcases hwf.timers_ack_cases with hfar | hsame
       · intro _ _ _ hne; exact absurd hfar hne

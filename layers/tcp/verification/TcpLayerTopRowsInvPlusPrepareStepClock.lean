@@ -453,7 +453,7 @@ theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
     h.of_same id rfl rfl rfl rfl rfl hiw rfl rfl rfl rfl
       (TcpLayerTopRowIwCount.IwLogKept.rfl _)) (es := []) (limitedEq := hlim) h rfl rfl rfl rfl
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
-    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
+    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun os => TcpLayerTopRowReads.ourSynIss_of_send os rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
