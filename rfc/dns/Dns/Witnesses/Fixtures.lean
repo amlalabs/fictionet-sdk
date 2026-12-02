@@ -1776,7 +1776,7 @@ theorem crit08_neg_inverted_and_empty :
   · intro h
     have ha : ({ l1 with result := some .nameError } : Lookup).Answers true 1 0 q1 r1 :=
       answers_of (by decide +kernel)
-    obtain ⟨res, hres, hgen⟩ := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 1 0 q1 r1 rfl ha
+    obtain ⟨res, hres, hgen⟩ := h.result_of_used_answer 1 0 q1 r1 rfl ha
     cases hres
     obtain ⟨rs, hne, -⟩ := (hgen.2.2 rfl).1 ⟨wwwA, by simp, ⟨.question _ rfl, Or.inr rfl, Or.inl rfl⟩⟩
     cases hne
@@ -2518,7 +2518,7 @@ theorem n8_neg_referral_not_dataNotFound :
     cases htf
   refine ⟨hnot, fun h => ?_⟩
   have ha : lRef.Answers true 1 0 q7 rRef := answers_of (by decide +kernel)
-  obtain ⟨res, hres, hgen⟩ := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 1 0 q7 rRef rfl ha
+  obtain ⟨res, hres, hgen⟩ := h.result_of_used_answer 1 0 q7 rRef rfl ha
   cases hres
   exact hnot hgen
 
