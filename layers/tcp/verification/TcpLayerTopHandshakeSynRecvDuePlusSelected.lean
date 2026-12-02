@@ -358,8 +358,8 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
     have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_sr1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-      have hmax_lt := hwf'.2.2.2.2.1
-      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.2.2.1 hwf'.2.2.2.1
+      have hmax_lt := hwf'.max_lt_limit
+      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega
     obtain ⟨wr, hwr_ok⟩ : ∃ wr, Tcp.row_would_owe_reset mem after2 slot sg' = ok wr := by
       obtain ⟨b, hb, _⟩ :=

@@ -168,7 +168,8 @@ theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
   have hRows := hRowsP.1
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot
-  obtain ⟨w_rb, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft0⟩ := hwf0
+  have w_rb := hwf0.recv_ring
+  have w_ft0 := hwf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, f_rsh, _, _, f_nxt_ed, f_ed_1g, f_ed_sh, f_ed_lim,
     _, _, _, _, _, _, _, _, _, _, _, f_ed_rm, _, _, _, _, _⟩ := w_ft0 hft
   have hka_off : row.settings.keep_alive_ms = seq.FAR → row.incarnation.keep_alive_owed = conn.KeepAlive.No :=

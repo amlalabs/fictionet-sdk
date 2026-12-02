@@ -128,8 +128,11 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, hncl, by rw [hcs_nm]; simp, hmatch0⟩
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_rlo, o_rhi, -, o_us,
-    o_os, -, -, -, -, -, o_ps, -⟩ := hwf.connected hft
+  have o_rlo := (hwf.connected hft).rto_min
+  have o_rhi := (hwf.connected hft).rto_max
+  have o_us := (hwf.connected hft).una_since
+  have o_os := (hwf.connected hft).outstanding_since
+  have o_ps := (hwf.connected hft).probe_since
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -491,7 +494,10 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hfl]; exact hfin)
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, o_kam, o_utm, o_iff, -, -, w_four⟩ := hwf
+  have o_kam := hwf.keep_alive_ms_ok
+  have o_utm := hwf.user_timeout_ms_ok
+  have o_iff := hwf.idle_off_iff
+  have w_four := hwf.connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -, -, o_lh,
     -, -, -, -, -, -⟩ := w_four hft
   obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=

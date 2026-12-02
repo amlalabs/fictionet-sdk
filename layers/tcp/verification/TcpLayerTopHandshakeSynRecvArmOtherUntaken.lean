@@ -138,7 +138,7 @@ theorem synRecv_arm_untaken_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       F.pair_eq.trans (rowMatches.pair_eq fourTuple)
     have bound : row.incarnation.send.una.val < 2 ^ 62 := by
       have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf at_ row hslot
+      have connected := (rows.slot_wf at_ row hslot).connected
       obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ := connected fourTuple
       rw [← limit]
       exact unaNext.trans_lt (nextMax.trans_lt maxLimit)

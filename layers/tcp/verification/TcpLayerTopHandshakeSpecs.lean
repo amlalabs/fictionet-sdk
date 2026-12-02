@@ -1417,20 +1417,16 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [htohl_eq] at hnm)
           slot_wf := fun i row hslot => by
             have hwf := hrows.slot_wf i row hslot
-            refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.closed, ?_, ?_⟩
+            refine { hwf with
+                listener := ?_
+                connected := ?_ }
             · intro hlis
               obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
               exact ⟨hwk, inc, hlast, rowMatchesInc_of_toHostLog_eq htohl_eq hrm, hpos⟩
             · intro hft
-              obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
-                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-                inc, hlast, hrm, hpos⟩ := hwf.connected hft
-              exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
-                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-                inc, hlast, rowMatchesInc_of_toHostLog_eq htohl_eq hrm, hpos⟩
+              obtain ⟨inc, hlast, hrm, hpos⟩ := (hwf.connected hft).matched
+              exact { (hwf.connected hft) with
+                  matched := ⟨inc, hlast, rowMatchesInc_of_toHostLog_eq htohl_eq hrm, hpos⟩ }
           closed_inc_ended := fun nm hnm inc hinc hna => by
             obtain ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
               hrows.closed_inc_ended nm (by rwa [htohl_eq] at hnm) inc hinc (fun h => hna (hown_mpr nm inc h))

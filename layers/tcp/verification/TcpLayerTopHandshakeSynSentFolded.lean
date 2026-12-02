@@ -319,7 +319,12 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, issUna, unaNext, nextMax, maxLimit, flight, _⟩ := bound
+  have cycle := bound.iss_min
+  have issUna := bound.iss_le_una
+  have unaNext := bound.una_le_next
+  have nextMax := bound.next_le_max
+  have maxLimit := bound.max_lt_limit
+  have flight := bound.send_room
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   rw [cycleValue] at cycle
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -862,8 +867,9 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeRowSpecs.seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected).connected tuple
+  have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
+  have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
+  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have wouldReset : ∀ (host : Tcp M Bf Rn Rw Ow) (r : conn.Conn Bf Rn),
@@ -1072,8 +1078,9 @@ theorem connected_synSent_of_remainder_stamps {M Bf Rn Rw Ow : Type}
   · exact continueWith (Or.inr (Or.inl due))
   obtain ⟨_, _, rows, _, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, unaNext, nextMax, limitBound, _⟩ :=
-    (rows.slot_wf slot row selected).connected tuple
+  have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
+  have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
+  have limitBound := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaBound : row.send.una.val < 2 ^ 62 := by rw [limit] at limitBound; omega
   rcases quiet_synSent_partition sent due unaBound rel.clock_inv.owed_len_le

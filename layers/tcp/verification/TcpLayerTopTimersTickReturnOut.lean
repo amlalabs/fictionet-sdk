@@ -87,7 +87,7 @@ theorem syn_received_tick_exists {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   have hi := TcpLayerTopTimersTickSlot.slotInv_of_invs
     hRel.clock_inv hRel.host_queue hrows hnb hdue hslot
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hi.slot_wf
+  have hfr := hi.slot_wf.connected
   obtain ⟨hiss, _, huna_next, hnext_max, hmax, _, _, _, _, _, _, _, _, _, _, _, hvalid, hbnd, _, _, _, _, _, _,
     _, hcg, _⟩ := hfr hft
   have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hi.row_now_le
@@ -108,7 +108,7 @@ theorem syn_probe_not_answered {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨cs, _, hrows, hnb, hdue⟩ := hRel.witness
   have hi := TcpLayerTopTimersTickSlot.slotInv_of_invs
     hRel.clock_inv hRel.host_queue hrows hnb hdue hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hi.slot_wf
+  have hft4 := hi.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, hrm, _⟩ := hft4 hft
   intro hp

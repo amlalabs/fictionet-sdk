@@ -153,7 +153,6 @@ theorem tick_row_idle_rel_with_timing
     (by rw [hrow]) hcr (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
     (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]; simp) hcause (fun _ impossible => by cases impossible)
     (fun cs hold cs' l' => by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := hold.slot_wf
       have hcm := hold.cold_mask_sound
       exact slotInv_closed (row0 := row) (row1 := row1) hold hft (by rw [hrow]) hclk
         (fun h0 => (Bool.or_eq_false_iff.1 h0).1) (fun h0 => (Bool.or_eq_false_iff.1 h0).1)
@@ -165,8 +164,8 @@ theorem tick_row_idle_rel_with_timing
             (by rw [hrow]) (by simp [hrow]) (by rw [hrow]; exact hftw0) (by rw [hrow])
             (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]))))
         (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-        (by rw [hrow]; exact ringWf_cleared hold.slot_wf.1)
-        (by rw [hrow]; exact ringWf_cleared hold.slot_wf.2.1)
+        (by rw [hrow]; exact ringWf_cleared hold.slot_wf.recv_ring)
+        (by rw [hrow]; exact ringWf_cleared hold.slot_wf.send_ring)
         (by rw [hrow]; exact runsInv_cleared _ _ _ _)
         (by rw [hrow]; exact runsInv_cleared _ _ _ _)
         (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
@@ -200,8 +199,8 @@ theorem tick_row_idle_rel_with_timing
           exact TcpLayerTopTimersTickRow.idle_due_true_rfc now hrmi hidle_on hle hlt hut_eq
             (hS.user_timeout_valid hne).1 hft (p1 hft) p2 p3 hnot_tw
             (fun hon hmax => (hrmi.retrans_sync hft hmax).2.1 hon) (hsyn_no_pa hnot_tw)
-        · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hidle_iff, _⟩ := hold.slot_wf
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hold.slot_wf
+        · have hidle_iff := hold.slot_wf.idle_off_iff
+          have hft4 := hold.slot_wf.connected
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hos, _⟩ :=
             hft4 hft
           have hrnow := hold.row_now_le

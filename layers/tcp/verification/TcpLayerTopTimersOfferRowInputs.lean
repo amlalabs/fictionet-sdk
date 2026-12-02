@@ -59,7 +59,7 @@ theorem offerRow_rto_of_not_owes
       seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val := by
   intro off unaLtMax
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+  have bounds := inv.slot_wf.connected
   obtain ⟨_, hIssUna, _, _, _, hDiff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, inc, latest, matched, _⟩ := bounds four
   have notClosed : row.state ≠ .Closed := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four

@@ -77,7 +77,7 @@ theorem peerFin_hpr_off {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
   intro hid
   have wf0 := slotWf_of_rowsInv hRows hslot
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, o_iff, -⟩ := wf0
+  have o_iff := wf0.idle_off_iff
   exact hrec.2.1.ka_off_probes four (o_iff.mp hid).1
 
 end LeafResidual

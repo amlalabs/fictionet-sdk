@@ -85,7 +85,7 @@ theorem rowRecords_tick_calm
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := now } now = ok row1 := by
     simpa only [hnow_bump] using hrun0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hsi.slot_wf
+  have hfr := hsi.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
   have hidle : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧

@@ -70,7 +70,7 @@ theorem syn_received_slot_ack_partition {M Bf Rn Rw Ow : Type}
             ok (beforeSendAck { row with now := now } segment ack) := by
   have fourTuple : HasFourTuple row.incarnation.state := by rw [state]; trivial
   have una := (rows.syn_una_iss_sync slot row selected fourTuple).1 (Or.inr state)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rows.slot_wf slot row selected
+  have bounds := (rows.slot_wf slot row selected).connected
   obtain ⟨_, issUna, unaNext, nextMax, maxLimit, _, _, _, shift, _, _, _, nextEdge,
     _, _, edgeLimit, _⟩ := bounds fourTuple
   change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at issUna

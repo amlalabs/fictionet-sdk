@@ -114,7 +114,7 @@ theorem slotInv_ecn_release
     rintro inc0 ⟨_, hl0, _⟩
     rw [hid, hcs', hlast'] at hl0
     exact (Option.some.inj hl0).symm
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
+  have hfr := h.slot_wf.connected
   have hnlt : ¬ row.send.una.val < row.send.max.val := by rw [hmax]; exact Nat.lt_irrefl _
   have hgen : row.generation.val > 0 := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -138,14 +138,15 @@ theorem slotInv_ecn_release
       receive_shift_sync := h.receive_shift_sync
       pre_sync_clean := h.pre_sync_clean
       send_max_le_buf := h.send_max_le_buf
-      slot_wf := ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-        fun hc => absurd hc (ne_closed_of_ft hft), fun hl => absurd hl (ne_listen_of_ft hft),
-        fun hf => by
-          obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-            a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, _, _, _, _⟩ := hfr hf
-          exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-            a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc',
-            by rw [hid, hcs', hlast'], hrm2, hgen⟩⟩
+      slot_wf := { h.slot_wf with
+          closed := fun hc => absurd hc (ne_closed_of_ft hft)
+          listener := fun hl => absurd hl (ne_listen_of_ft hft)
+          connected := fun hf => by
+              obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+                a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, _, _, _, _⟩ := hfr hf
+              exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+                a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc',
+                by rw [hid, hcs', hlast'], hrm2, hgen⟩ }
       reopen_saved_sync := fun inc0 ha htw => by
         have equal := hinc inc0 ha
         subst inc0

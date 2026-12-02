@@ -322,7 +322,7 @@ theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     have hs : SlotSome mem s j r := ⟨n, by rw [← count]; exact hn, hlt, hr⟩
     by_cases hft : HasFourTuple r.state
     · obtain ⟨inc0, -, hm0, -⟩ :=
-        hrows.four_tuple_incarnation hs hft
+        (hrows.connected hs hft).matched
       rw [cs_other _ (TcpLayerTopFrameHost.other_id_ne j r hj) hm0.in_names]
       exact hold j r hs
     · exact LastRecords.of_not_four hft
@@ -635,10 +635,9 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [← hnames])
         slot_wf := fun i row hslot => by
           have hwf := hrows.slot_wf i row hslot
-          refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hwf.closed, ?_, ?_⟩
+          refine { hwf with
+              listener := ?_
+              connected := ?_ }
           · intro hlis; obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
             exact ⟨hwk, inc, hlast, hrm_mp _ _ _ hrm, hpos⟩
           · intro hft
@@ -937,25 +936,19 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
       pre_sync_clean := by dsimp only [row2]; rw [hbuf_rl]; exact hinv.pre_sync_clean
       slot_wf := by
         have hwf := hinv.slot_wf
-        refine ⟨by dsimp only [row2]; unfold RingWf; rw [hbuf_len, hbuf_st, hbuf_rl]; exact hwf.1,
-          hwf.2.1,
-          by dsimp only [row2]; rw [hbuf_len]; exact hwf.2.2.1,
-          hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1, hwf.2.2.2.2.2.2.1,
-          by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact hwf.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.closed,
-          fun hl => by
-            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hl
-            exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩,
-          fun hf => by
-            obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
-              c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29,
-              inc, hlast, hrm, hpos⟩ := hwf.connected hf
-            exact ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
-              c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27,
-              by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact c28, c29,
-              inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩⟩
+        refine { hwf with
+            recv_ring := by dsimp only [row2]; unfold RingWf; rw [hbuf_len, hbuf_st, hbuf_rl]; exact hwf.recv_ring
+            recv_storage := by dsimp only [row2]; rw [hbuf_len]; exact hwf.recv_storage
+            early_runs := by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact hwf.early_runs
+            listener := fun hl => by
+                obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hl
+                exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩
+            connected := fun hf => by
+                have c28 := (hwf.connected hf).window_storage
+                obtain ⟨inc, hlast, hrm, hpos⟩ := (hwf.connected hf).matched
+                exact { (hwf.connected hf) with
+                    window_storage := by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact c28
+                    matched := ⟨inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩ } }
       reopen_saved_sync := fun inc ha => by
         dsimp only [row2]; rw [hbuf_len]
         exact hinv.reopen_saved_sync inc ((hact_iff inc).mp ha)
@@ -1940,14 +1933,12 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
       row_fresh_isn := hinv.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (by rw [h_cb])
       slot_wf := by
         have hwf := hinv.slot_wf
-        refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          (fun hc => False.elim (conn.State.noConfusion (hlis.symm.trans hc))),
-          (fun _ => by
-            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
-            exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩),
-          fun hf => False.elim (noPair hf)⟩
+        refine { hwf with
+            closed := (fun hc => False.elim (conn.State.noConfusion (hlis.symm.trans hc)))
+            listener := (fun _ => by
+                obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
+                exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩)
+            connected := fun hf => False.elim (noPair hf) }
       reopen_saved_sync := fun inc ha hftw => by
         have h0 := hinv.reopen_saved_sync inc ((hact_iff inc).mp ha) hftw
         rw [hlis] at h0; cases h0.1

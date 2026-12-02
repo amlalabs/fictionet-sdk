@@ -45,7 +45,8 @@ theorem slotWf_match {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
     (h : SlotWf laws' config last l0 nm r) (hlast : last = some c) (hne : r.state ≠ .Closed) :
     RowMatchesInc (bufLaw laws') (runsLaw laws') l0 nm r c := by
   unfold SlotWf at h
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hL, hF⟩ := h
+  have hL := h.listener
+  have hF := h.connected
   cases hst : r.state with
   | Closed => exact absurd hst hne
   | Listen =>
@@ -66,8 +67,11 @@ theorem slotWf_mono {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
       RowMatchesInc (bufLaw laws') (runsLaw laws') l1 nm r c)
     (h : SlotWf laws' config last l0 nm r) : SlotWf laws' config last l1 nm r := by
   unfold SlotWf at h ⊢
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, hL, hF⟩ := h
-  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, fun hl => ?_, fun hf => ?_⟩
+  have hL := h.listener
+  have hF := h.connected
+  refine { h with
+      listener := fun hl => ?_
+      connected := fun hf => ?_ }
   · obtain ⟨w, c, hg, hm, hgen⟩ := hL hl
     exact ⟨w, c, hg, hmono c hm, hgen⟩
   · obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19,

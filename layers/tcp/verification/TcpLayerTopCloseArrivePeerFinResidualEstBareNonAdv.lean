@@ -282,7 +282,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_bare_owed_sync hmatch0 env hft
       (fun h => by
-        obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+        have o_un := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
         have := congrArg UScalar.val h; omega)
       rfl hverd hes hack_owed'
       hnext_ge_in hnext_le_in

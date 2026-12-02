@@ -446,19 +446,19 @@ theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
           slot_wf := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
             · have hwf := hrows.slot_wf at_ row hslot
-              refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.2.2.1), (by rw [hr'_sbs]; exact hwf.2.2.2.1),
-                (by rw [hr'_er]; exact hwf.2.2.2.2.1), (by rw [hr'_sck]; exact hwf.2.2.2.2.2.1),
+              refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
+                (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sck]; exact hwf.sacked_rows),
                 ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT]),
                 Or.inl hr'_ka, Or.inl hr'_ut, (by simp [hr'_idl, hr'_ka, hr'_ut]),
                 (fun h => by rw [hr'_st] at h; cases h),
                 (fun _ => ⟨by simp [hr'_tm, conn.Timers.NONE], inc,
                   by simp [cs', show slotRecordId at_ row' = nm from rfl], hrm_new, by omega⟩),
                 (fun hft => by rw [hr'_st] at hft; exact False.elim hft)⟩
-              · refine ⟨by rw [hr'_rbs]; exact hwf.1.1, by rw [hr'_rbl]; exact Nat.zero_le _,
+              · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
-              · refine ⟨by rw [hr'_sbs]; exact hwf.2.1.1, by rw [hr'_sbl]; exact Nat.zero_le _,
+              · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_sbst]; exact hpos, fun _ => ⟨by simp [hr'_sbst], by simp [hr'_sbl]⟩⟩
-              · have hsb := hwf.2.2.2.2.2.2.1
+              · have hsb := hwf.sack_board
                 unfold TcpLayerSackInv.SackBoardInv at hsb ⊢
                 rw [hr'_sck, hr'_suna, hr'_smax]; exact hsb
               · exact
@@ -467,10 +467,9 @@ theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                     within := fun x hx => by rw [hr'_el] at hx; simp [TcpLayerSackInv.boardOf] at hx }
             · have hwf := hrows.slot_wf j rj hsj
               have hne_id := hslot_ne_nm j rj hja hsj
-              refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-                hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-                hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hwf.closed, ?_, ?_⟩
+              refine { hwf with
+                  listener := ?_
+                  connected := ?_ }
               · intro hl; obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf.listener hl
                 exact ⟨hw, c0, by simp [cs', hne_id, hlast], hrm_other _ _ _ hne_id hm, hgp⟩
               · intro hft

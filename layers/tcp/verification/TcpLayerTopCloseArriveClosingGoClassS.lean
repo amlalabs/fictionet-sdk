@@ -473,8 +473,8 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
   have hrfin := ctx_recv_fin H
   have hverd := ctx_verd H
   -- the old row's facts
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle_rcv, -, -, -, -, -, -, o_rhi, -⟩ :=
-    (hRows.slot_wf at_ c H.slot).connected hft
+  have hle_rcv := ((hRows.slot_wf at_ c H.slot).connected hft).next_le_edge
+  have o_rhi := ((hRows.slot_wf at_ c H.slot).connected hft).rto_max
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows H.reads H.slot hst6
     hlast H.match0
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc

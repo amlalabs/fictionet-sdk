@@ -313,8 +313,8 @@ theorem deferred_r2_abort_branch
       (by rw [hrowF]; exact congrArg (·.storage) rr.send_buffer)
       (by rw [hrowF]; exact congrArg (·.rows) rr.early)
       (by rw [hrowF]; exact congrArg (·.rows) rr.sacked)
-      (by rw [hrowF, rr.recv_buffer]; exact ringWf_cleared hS.slot_wf.1)
-      (by rw [hrowF, rr.send_buffer]; exact ringWf_cleared hS.slot_wf.2.1)
+      (by rw [hrowF, rr.recv_buffer]; exact ringWf_cleared hS.slot_wf.recv_ring)
+      (by rw [hrowF, rr.send_buffer]; exact ringWf_cleared hS.slot_wf.send_ring)
       (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
       (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
       (by rw [hrowF]; exact congrArg (·.edge) rr.recv)
@@ -346,7 +346,7 @@ theorem deferred_r2_abort_branch
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend'
     hR hRows oldNotBefore oldDue (by
       intro hold
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hold.slot_wf
+      have hft4 := hold.slot_wf.connected
       obtain ⟨_, hiss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hus, _, _, _, _,
         _, _, hps, inc, hlast, hrmi, _⟩ := hft4 hft
       obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast

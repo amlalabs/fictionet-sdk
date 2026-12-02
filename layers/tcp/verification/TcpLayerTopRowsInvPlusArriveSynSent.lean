@@ -213,7 +213,8 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, _, _, _, maxLimit, _, _⟩ := bound
+  have cycle := bound.iss_min
+  have maxLimit := bound.max_lt_limit
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   rw [cycleValue] at cycle
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -526,7 +527,8 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, _, _, _, maxLimit, _, _⟩ := bound
+  have cycle := bound.iss_min
+  have maxLimit := bound.max_lt_limit
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   rw [cycleValue] at cycle
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -994,7 +996,11 @@ theorem arrive_synSent_crossing_taken_plus
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _⟩ := bound
+  have cycle := bound.iss_min
+  have unaNext := bound.una_le_next
+  have nextMax := bound.next_le_max
+  have maxLimit := bound.max_lt_limit
+  have shiftBound := bound.receive_shift_le
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have maxBound := ((rows.pre_sync_clean at_ row slot).2.2 state).2.2.1
@@ -1354,8 +1360,13 @@ theorem arrive_synSent_synAck_bare_taken_plus
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _, _, _, _, _, _,
-    rttValid, rttBounded, _⟩ := bound
+  have cycle := bound.iss_min
+  have unaNext := bound.una_le_next
+  have nextMax := bound.next_le_max
+  have maxLimit := bound.max_lt_limit
+  have shiftBound := bound.receive_shift_le
+  have rttValid := bound.config_valid
+  have rttBounded := bound.estimate_bounded
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   obtain ⟨rfin0, rbuf0, maxBound, shiftWanted, early0⟩ := (rows.pre_sync_clean at_ row slot).2.2 state
@@ -1401,8 +1412,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
     TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare mem laws (bufLaw laws) base
       net bytes sy ce effective decode segment notIgnored nativeFind slot state sent clockAtMax
       oldClock quietAtClock far unaLimit ackSet lifted good accepts noRst synSet room positive
-      shiftBound rttValid rttBounded (rows.slot_wf at_ row slot).1.2.1 bare
-  have hwf := (rows.slot_wf at_ row slot).1
+      shiftBound rttValid rttBounded (rows.slot_wf at_ row slot).recv_ring.2.1 bare
+  have hwf := (rows.slot_wf at_ row slot).recv_ring
   obtain ⟨fx, sackCong⟩ := synSentFactsOk_of_records baseRel reads rows baseRecords slot state sent list matched
   have fxc : SynSentFacts c inc :=
     { ack_far := fx.ack_far, unacked_zero := fx.unacked_zero, urgent_clear := fx.urgent_clear,
@@ -2089,8 +2100,8 @@ theorem arrive_synSent_due_sent_plus_obl
     have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_ss1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
-      have hmax_lt := hwf'.2.2.2.2.1
-      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.2.2.1 hwf'.2.2.2.1
+      have hmax_lt := hwf'.max_lt_limit
+      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega
     rcases quiet_synSent_partition hsent1 hnotWake huna' hRel_after.clock_inv.owed_len_le
         (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment) with
@@ -2188,8 +2199,9 @@ theorem arrive_synSent_plus
         syns admitted find selected state sent due
     · obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records
       have tuple : HasFourTuple row.state := by rw [state]; trivial
-      obtain ⟨_, _, unaNext, nextMax, limitBound, _⟩ :=
-        (rows.slot_wf slot row selected).connected tuple
+      have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
+      have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
+      have limitBound := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
       have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
       have unaBound : row.send.una.val < 2 ^ 62 := by rw [limit] at limitBound; omega
       rcases quiet_synSent_partition sent due unaBound H.clock_inv.owed_len_le

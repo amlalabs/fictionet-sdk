@@ -96,8 +96,12 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   have hshift := TcpLayerTopSndShift.snd_shift_sync hR hlast hmatch0 hft hnss hph
     hrec.2.1.shift_off
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, hun_nx, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+  have hun_nx := (hwf.connected hft).una_le_next
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have o_rlo := (hwf.connected hft).rto_min
+  have o_rhi := (hwf.connected hft).rto_max
+  have hroom := (hwf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   -- the ACK check's row `c2` and the receive tail's `c'`
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -121,8 +125,8 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   have max2 : c2.send.max = c.send.max := (hi0 ⟨hlo, hhi⟩).2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨t_rt, -, -, -, t_send, t_now, t_st, t_rtt, -, t_retrans, -, -, -, -, -, t_agr, t_cold,
     t_view, t_karn, -, -, -, -, t_has, t_last⟩ :=
-    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun0 hk.takesText hk.kept
+    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+      hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun0 hk.takesText hk.kept
       hrfin geom (hfin.untaken) hverd hbytes
   obtain ⟨tailCong, -, -⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
     hseg hrst hsyn hack hgo hrun0 hk hrfin geom (hfin.untaken) hverd hbytes
@@ -374,7 +378,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
           (fun _ => by rw [tailCong]; exact n_rec) (t_has.trans has2) hlastw
       · -- `ecn_sync` (`peerFin_adv_ecn_sync`): the old log holds no congestion record
         obtain ⟨-, tecn, -, -, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail
-          (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
+          (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
           hseg hrst hsyn hack hgo hrun0 hk.takesText hk.kept hrfin geom (hfin.untaken) hverd hbytes
         have hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val :=
           fun at' hs => by have := (hfin_flight at' hs).2; omega

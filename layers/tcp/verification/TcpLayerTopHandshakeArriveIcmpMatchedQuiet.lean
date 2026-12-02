@@ -109,7 +109,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have hwf_i := hrows.slot_wf at_ row hslot
   have hf_i := hwf_i.connected hft
   obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ :=
-    hrows.four_tuple_incarnation hslot hft
+    (hrows.connected hslot hft).matched
   have hne_cl : row.state ≠ .Closed := by intro hcl; rw [hcl] at hft; exact hft
   have hcs_split : ∃ init, cs nm = init ++ [inc] := by
     cases hcs : cs nm with
@@ -153,10 +153,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     by_cases hsent : row.send.iss.val < row.send.max.val
     · obtain ⟨_, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft hsent
       exact seqInFlight_eq_false_of_outside_lift huna_eq hnxt_eq hq
-        (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
-        (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; omega)
-        (span_of_room hf_i.2.2.2.2.2.1) hlift hout
-    · have hnil := hrm.unsent_syn_no_syns hft (by have := hf_i.2.1; have := hf_i.2.2.1; have := hf_i.2.2.2.1; omega)
+        (by have := hf_i.una_le_next; have := hf_i.next_le_max; have := hf_i.max_lt_limit; omega)
+        (by have := hf_i.una_le_next; have := hf_i.next_le_max; omega)
+        (span_of_room hf_i.send_room) hlift hout
+    · have hnil := hrm.unsent_syn_no_syns hft (by have := hf_i.iss_le_una; have := hf_i.una_le_next; have := hf_i.next_le_max; omega)
       have hnone := TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil (a := inc.agreed) inc.proto hnil.1
       unfold IcmpError.seqInFlight
       simp [hnone]
@@ -471,8 +471,8 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       ack_allowance_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.ack_allowance_sync hft0 hns
       probe_at_sync := by rw [hinc'_proto]; exact hrm.probe_at_sync
       retrans_sync := fun hft0 hlt => by
-        obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft (by have := hf_i.2.1; have h0 : row.send.una.val < row.send.max.val := hlt; omega)
-        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.2.2.2.2.2.1)
+        obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft (by have := hf_i.iss_le_una; have h0 : row.send.una.val < row.send.max.val := hlt; omega)
+        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.send_room)
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
         refine ⟨by rw [hinc'_ent, stalledSince_snoc_icmp _ _ _ _ _ hout]; exact r1,
           r2,
@@ -750,32 +750,52 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           exact hrows.all_syns_ws n hn c0 hc0 hnc
       slot_wf := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
-        · refine ⟨hwf_i.1, hwf_i.2.1, hwf_i.2.2.1, hwf_i.2.2.2.1, hwf_i.2.2.2.2.1, hwf_i.2.2.2.2.2.1,
-            hwf_i.2.2.2.2.2.2.1, hwf_i.2.2.2.2.2.2.2.1, hwf_i.2.2.2.2.2.2.2.2.1, hwf_i.2.2.2.2.2.2.2.2.2.1,
-            hwf_i.2.2.2.2.2.2.2.2.2.2.1, hwf_i.2.2.2.2.2.2.2.2.2.2.2.1, hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            fun hcl => absurd hcl hne_cl,
-            fun hl => by rw [hl] at hft; exact False.elim hft,
-            fun _ => by
-              obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17,
-                f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, _⟩ := hf_i
-              exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17,
-                f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-                inc', by simp [cs', show slotRecordId at_ row' = nm from rfl], hrm', hgen_pos⟩⟩
+        · refine { hwf_i with
+            closed := fun hcl => absurd hcl hne_cl
+            listener := fun hl => by rw [hl] at hft; exact False.elim hft
+            connected := fun _ => by
+                have f1 := hf_i.iss_min
+                have f2 := hf_i.iss_le_una
+                have f3 := hf_i.una_le_next
+                have f4 := hf_i.next_le_max
+                have f5 := hf_i.max_lt_limit
+                have f6 := hf_i.send_room
+                have f7 := hf_i.send_window_limit
+                have f8 := hf_i.max_window_limit
+                have f9 := hf_i.send_shift_le
+                have f10 := hf_i.receive_shift_le
+                have f11 := hf_i.irs_min
+                have f12 := hf_i.irs_le_next
+                have f13 := hf_i.next_le_edge
+                have f14 := hf_i.window_limit
+                have f15 := hf_i.window_fits_shift
+                have f16 := hf_i.edge_lt_limit
+                have f17 := hf_i.config_valid
+                have f18 := hf_i.estimate_bounded
+                have f19 := hf_i.rto_min
+                have f20 := hf_i.rto_max
+                have f21 := hf_i.keep_alive_from
+                have f22 := hf_i.una_since
+                have f23 := hf_i.outstanding_since
+                have f24 := hf_i.last_heard
+                have f25 := hf_i.tx_checksum_mtu
+                have f26 := hf_i.congestion_wf
+                have f27 := hf_i.fin_sent
+                have f28 := hf_i.window_storage
+                have f29 := hf_i.probe_since
+                exact { hf_i with
+                    matched := ⟨inc', by simp [cs', show slotRecordId at_ row' = nm from rfl], hrm', hgen_pos⟩ } }
         · have hwf := hrows.slot_wf j rj hsj
           have hne_id := hslot_ne_nm j rj hja hsj
-          refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hwf.closed, ?_, ?_⟩
+          refine { hwf with
+              listener := ?_
+              connected := ?_ }
           · intro hl; obtain ⟨hw, c0, hgl, hm, hgp⟩ := hwf.listener hl
             exact ⟨hw, c0, by simp [cs', hne_id, hgl], hrm_other _ _ _ hne_id hm, hgp⟩
           · intro hft0
-            obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17,
-              f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, c0, hgl, hm, hgp⟩ :=
-              hwf.connected hft0
-            exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17,
-              f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-              c0, by simp [cs', hne_id, hgl], hrm_other _ _ _ hne_id hm, hgp⟩
+            obtain ⟨c0, hgl, hm, hgp⟩ := (hwf.connected hft0).matched
+            exact { hwf.connected hft0 with
+                matched := ⟨c0, by simp [cs', hne_id, hgl], hrm_other _ _ _ hne_id hm, hgp⟩ }
       closed_inc_ended := fun n hn c0 hc0 hnot_own => by
         rw [hnames_iff] at hn
         have hc0_old : c0 ∈ cs n := by

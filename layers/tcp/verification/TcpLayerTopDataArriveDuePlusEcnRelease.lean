@@ -94,12 +94,12 @@ theorem rowRecords_open_ecn_release
     RowRecords (runsLaw laws) row1 (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))) := by
   have hft : HasFourTuple row.state := open_four openRow
   have huna : row.send.una = row.send.max := by
-    have := (TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft
-    have h1 := this.2.2.1; have h2 := this.2.2.2.1
+    have := (hinv.slot_wf.connected hft)
+    have h1 := this.una_le_next; have h2 := this.next_le_max
     have hno := hbr.2.2.2.2.1
     exact UScalar.eq_of_val_eq (by omega)
   have hiss : row.send.iss.val ≤ row.send.una.val :=
-    ((TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft).2.1
+    ((hinv.slot_wf.connected hft)).iss_le_una
   have heo : earliestOutstanding inc.agreed inc.proto = none :=
     TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none matched hft hiss huna
   obtain ⟨_, rowI, r2, a', at', _, _, hk, hrel, hack_s, _, _, hrow1⟩ :=
@@ -337,7 +337,7 @@ theorem rowRecords_open_ecn_release
           simp only [List.mem_singleton] at he; subst he
           exact ⟨(by intro h; cases h), (by intro h; cases h)⟩)
     have hsack1 : RowSackCong (runsLaw laws) row1 inc' :=
-      rowSackCong_of_una_eq_max (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hsend1]; have := congrArg UScalar.val huna; omega)) hinv.slot_wf.2.2.2.2.2.2.1 huna
+      rowSackCong_of_una_eq_max (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hsend1]; have := congrArg UScalar.val huna; omega)) hinv.slot_wf.sack_board huna
         (by rw [hrow1, hr2eq, skEq])
         (fun _ => by
           rw [hagreed, hentries]

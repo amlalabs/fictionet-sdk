@@ -208,13 +208,10 @@ theorem match_of_last {config : memory.Config} {key : Std.Array U8 32#usize}
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck
   | TimeWait =>
     have full : HasFourTuple r0.state := by rw [state]; trivial
-    have fields := wf.connected full
-    repeat (first
-      | (obtain ⟨actual, last, matched, _⟩ := fields
-         rw [last] at hgl
-         cases Option.some.inj hgl
-         exact matched)
-      | replace fields := fields.2)
+    obtain ⟨actual, last, matched, _⟩ := (wf.connected full).matched
+    rw [last] at hgl
+    cases Option.some.inj hgl
+    exact matched
 
 theorem active_after {config : memory.Config} {key : Std.Array U8 32#usize}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
@@ -349,70 +346,8 @@ structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
     (∀ s1 ∈ TcpProtoSpec.peerSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc2.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty)
-  slot_wf :
-    RingWf (bufLaw laws) row'.recv_buffer ∧
-    RingWf (bufLaw laws) row'.send_buffer ∧
-    config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length ∧
-    config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length ∧
-    config.runs.val ≤ ((runsLaw laws).view row'.early.rows).length ∧
-    config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length ∧
-    TcpLayerSackInv.SackBoardInv (runsLaw laws) row' ∧
-    TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
-      (min row'.recv.edge.val
-        (row'.recv.next.val +
-          (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val))) ∧
-    row'.ack_delay_ms.val ≤ 200 ∧
-    row'.challenge.count.val ≤ row'.settings.challenge_limit.val ∧
-    (row'.keep_alive_ms = seq.FAR ∨
-      (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
-    (row'.user_timeout_ms = seq.FAR ∨
-      (1 ≤ row'.user_timeout_ms.val ∧ row'.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
-    (row'.idle = conn.Idle.Off ↔
-      (row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR)) ∧
-    (row'.state = .Closed →
-      row'.owes = (match row'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
-      row'.timers.wake = seq.FAR ∧
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-    (row'.state = .Listen →
-      row'.timers.wake = seq.FAR ∧
-      ∃ inc, (cs' (slotRecordId at_ row')).getLast? = some inc ∧
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc ∧
-        row'.generation.val > 0) ∧
-    (HasFourTuple row'.state →
-      seq.CYCLE.val ≤ row'.send.iss.val ∧
-      row'.send.iss.val ≤ row'.send.una.val ∧
-      row'.send.una.val ≤ row'.send.next.val ∧
-      row'.send.next.val ≤ row'.send.max.val ∧
-      row'.send.max.val < seq.LIMIT.val ∧
-      (row'.send.max.val - row'.send.una.val + finRoom row'.send.fin ≤ 1073741826 ∧ sendEnd row' + 3 + isnRoom row' ≤ seq.LIMIT.val) ∧
-      row'.send.window.val ≤ 1073741824 ∧
-      row'.send.max_window.val ≤ 1073725440 ∧
-      row'.agreed.send_shift.val ≤ 14 ∧
-      row'.agreed.receive_shift.val ≤ 14 ∧
-      seq.CYCLE.val ≤ row'.recv.irs.val ∧
-      row'.recv.irs.val ≤ row'.recv.next.val ∧
-      row'.recv.next.val ≤ row'.recv.edge.val ∧
-      row'.recv.edge.val - row'.recv.next.val ≤ 1073741824 ∧
-      row'.recv.edge.val - row'.recv.next.val ≤ 65535 * 2 ^ row'.agreed.receive_shift.val ∧
-      row'.recv.edge.val < seq.LIMIT.val - 1 ∧
-      (RttProofs.config row'.rtt_config).Valid ∧
-      (RttProofs.tcp row'.rtt).Bounded ∧
-      1000 ≤ row'.rtt.rto.val ∧ row'.rtt.rto.val ≤ 60000 ∧
-      row'.keep_alive_from.val ≤ row'.now.val ∧
-      row'.retrans.una_since.val ≤ row'.now.val ∧
-      row'.outstanding_since.val ≤ row'.now.val ∧
-      row'.last_heard.val ≤ row'.now.val ∧
-      TxChecksumAndMtuOk row' ∧
-      CongestionWf row'.congestion row'.cc.cubic ∧
-      (∀ at' : U64, row'.send.fin = conn.Fin.Sent at' →
-        (row'.send.una.val ≤ at'.val → at'.val = textStart row' + row'.send_buffer.len.val) ∧
-        (at'.val < row'.send.una.val → row'.send_buffer.len.val = 0)) ∧
-      row'.recv.edge.val - row'.recv.next.val ≤
-        ((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val ∧
-      (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val) ∧
-      ∃ inc, (cs' (slotRecordId at_ row')).getLast? = some inc ∧
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc ∧
-        row'.generation.val > 0)
+  slot_wf : RowSlotWf laws config (cs' (slotRecordId at_ row')).getLast? l'
+    (slotRecordId at_ row') row'
   closed_inc_ended : ¬ ActiveRowOwns mem laws s' l' (slotRecordId at_ row') inc2 →
     ended inc2.proto = true ∧
     (∃ net, network inc2.pair = some net ∧
@@ -577,10 +512,24 @@ theorem rowsInv_after
     · exact C.slot_wf
     · have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) :=
         H.cs'_other _ (other_id_ne i r0 hne_i)
-      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, hcl, hli, hft0⟩ :=
-        hRows.slot_wf i r0 hs
-      refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, hcl, fun hl => ?_,
-        fun hf => ?_⟩
+      have a1 := (hRows.slot_wf i r0 hs).recv_ring
+      have a2 := (hRows.slot_wf i r0 hs).send_ring
+      have a3 := (hRows.slot_wf i r0 hs).recv_storage
+      have a4 := (hRows.slot_wf i r0 hs).send_storage
+      have a5 := (hRows.slot_wf i r0 hs).early_rows
+      have a6 := (hRows.slot_wf i r0 hs).sacked_rows
+      have a7 := (hRows.slot_wf i r0 hs).sack_board
+      have a8 := (hRows.slot_wf i r0 hs).early_runs
+      have a9 := (hRows.slot_wf i r0 hs).ack_delay_le
+      have a10 := (hRows.slot_wf i r0 hs).challenge_le
+      have a11 := (hRows.slot_wf i r0 hs).keep_alive_ms_ok
+      have a12 := (hRows.slot_wf i r0 hs).user_timeout_ms_ok
+      have a13 := (hRows.slot_wf i r0 hs).idle_off_iff
+      have hli := (hRows.slot_wf i r0 hs).listener
+      have hft0 := (hRows.slot_wf i r0 hs).connected
+      refine { (hRows.slot_wf i r0 hs) with
+          listener := fun hl => ?_
+          connected := fun hf => ?_ }
       · obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hli hl
         exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, match_other H i r0 inc0 hne_i hm0, hg⟩
       · obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
@@ -671,17 +620,21 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
       slot_wf := ?_
       closed_inc_ended := fun hno => (hno ⟨at_, _, slot_at H, hlive, rfl, hmatch'⟩).elim
       reopen_saved_sync := ?_ }
-  · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, hli, hft0⟩ := hwf
-    refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
-      fun hc => (hlive hc).elim, fun hl => ?_, fun hf => ?_⟩
-    · obtain ⟨hwk, -, -, -, hg⟩ := hli hl
+  · refine { hwf with
+        closed := fun hc => (hlive hc).elim
+        listener := fun hl => ?_
+        connected := fun hf => ?_ }
+    · obtain ⟨hwk, -, -, -, hg⟩ := hwf.listener hl
       exact ⟨hwk, inc2, getLast_at H, hmatch', hg⟩
-    · obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
-        f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, -, -, -, hg⟩ := hft0 hf
-      exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
-        f19, f20, le_trans f21 hnow, le_trans f22 hnow, le_trans f23 hnow,
-        le_trans f24 hnow, f25, f26, f27, f28, f29.imp_right (fun hp => le_trans hp hnow),
-        inc2, getLast_at H, hmatch', hg⟩
+    · have w := hwf.connected hf
+      obtain ⟨-, -, -, hg⟩ := w.matched
+      exact { w with
+        keep_alive_from := le_trans w.keep_alive_from hnow
+        una_since := le_trans w.una_since hnow
+        outstanding_since := le_trans w.outstanding_since hnow
+        last_heard := le_trans w.last_heard hnow
+        probe_since := w.probe_since.imp_right (fun hp => le_trans hp hnow)
+        matched := ⟨inc2, getLast_at H, hmatch', hg⟩ }
   · intro _ hftw
     obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody, oldBodySeat⟩ :=
       hRows.reopen_saved_sync at_ row inc (active_before H hlive) hftw

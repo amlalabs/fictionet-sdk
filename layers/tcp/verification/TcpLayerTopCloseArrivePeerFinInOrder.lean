@@ -139,8 +139,9 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨ack, hlift, hlo, hhi⟩ :=
@@ -170,7 +171,7 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
     hrun6, hrun0, hpost0, hyfin, hynext, hylt, hyedge, hyfresh, hyst, -, -, hyT, hyB, hyK, hyU, -,
     hfinal⟩ :=
     TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
-      env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
+      env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
       hrst hsyn hack hfin hverdG hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2 htaken
   have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
   obtain ⟨u, -, hc'eq⟩ : ∃ u : U64, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -304,7 +305,7 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
   -- close report is kept either way.
   have hrep' : c'.reports.close = c.reports.close := by
     have hcap : c.recv_buffer.len.val ≤ Usize.max / 2 := by
-      have hrw := hwf.1
+      have hrw := hwf.recv_ring
       have := hrw.1
       have := hrw.2.1
       omega
@@ -398,8 +399,7 @@ theorem peerFin_in_order_urgent {M Bf Rn Rw Ow : Type}
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -⟩ :=
-    hwf.connected hft
+  have hedge := (hwf.connected hft).edge_lt_limit
   obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, hynext, hylt, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -,
@@ -409,7 +409,7 @@ theorem peerFin_in_order_urgent {M Bf Rn Rw Ow : Type}
   have hbound : c'.recv.next.val < seq.LIMIT.val := by
     rw [hnext']; omega
   have hcap : c.recv_buffer.len.val ≤ Usize.max / 2 := by
-    have hrw := hwf.1
+    have hrw := hwf.recv_ring
     have := hrw.1
     have := hrw.2.1
     omega

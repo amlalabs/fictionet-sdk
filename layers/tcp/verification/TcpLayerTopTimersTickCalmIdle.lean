@@ -237,10 +237,13 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unsent_progress := fun _ _ _ _ _ _ => Or.inl hrd
       pending_reset_tracked := fun _ => rfl
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-    fun hc => absurd hc (ne_closed_of_ft hft), fun hl => absurd hl (ne_listen_of_ft hft),
-    fun hf => ?_⟩
+  have h11 := h.slot_wf.keep_alive_ms_ok
+  have h12 := h.slot_wf.user_timeout_ms_ok
+  have hfr := h.slot_wf.connected
+  refine { h.slot_wf with
+      closed := fun hc => absurd hc (ne_closed_of_ft hft)
+      listener := fun hl => absurd hl (ne_listen_of_ft hft)
+      connected := fun hf => ?_ }
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
     a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hfr hf
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
@@ -256,7 +259,9 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     SlotInv laws config key cs l clk ro ao i row' := by
   rcases hk with rfl | ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut, hit, hwt⟩
   · exact h
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
+  have h11 := h.slot_wf.keep_alive_ms_ok
+  have h12 := h.slot_wf.user_timeout_ms_ok
+  have hfr := h.slot_wf.connected
   have keepAliveFrom (four : HasFourTuple row.state) : row.keep_alive_from.val ≤ row.now.val := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bound, _⟩ := hfr four
     exact bound
@@ -349,14 +354,15 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         receive_shift_sync := h.receive_shift_sync
         pre_sync_clean := h.pre_sync_clean
         send_max_le_buf := h.send_max_le_buf
-        slot_wf := ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-          fun hc => absurd hc (ne_closed_of_ft hft), fun hl => absurd hl (ne_listen_of_ft hft),
-          fun hf => by
-            obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-              a18, a19, a20, _, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hfr hf
-            exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-              a18, a19, a20, hkf hf, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
-              hrmi inc hm, c⟩⟩
+        slot_wf := { h.slot_wf with
+            closed := fun hc => absurd hc (ne_closed_of_ft hft)
+            listener := fun hl => absurd hl (ne_listen_of_ft hft)
+            connected := fun hf => by
+                obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+                  a18, a19, a20, _, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hfr hf
+                exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+                  a18, a19, a20, hkf hf, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
+                  hrmi inc hm, c⟩ }
         reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (activeAt_back' h ha rfl rfl)
         rto_floor := fun inc ha => h.rto_floor inc (activeAt_back' h ha rfl rfl)
         persist_floor := fun inc ha => h.persist_floor inc (activeAt_back' h ha rfl rfl)

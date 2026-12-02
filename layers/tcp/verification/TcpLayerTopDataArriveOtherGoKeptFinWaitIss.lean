@@ -579,7 +579,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     (fun _ hep => absurd ((hmatch0.cubic_sync hft hntw0
       (hepI (by rw [← htk.cc]; exact hep))).2.2.2.1) (by omega))
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
-    have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
+    have w_rc := (hRows.slot_wf at_ c hslot).early_rows
     rw [hrows']; exact w_rc
   have hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val

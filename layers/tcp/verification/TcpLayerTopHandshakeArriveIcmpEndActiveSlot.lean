@@ -73,7 +73,9 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
     (advice : ao' = false → after.retrans.negative_advice_owed = false)
     (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
     TcpLayerTopTimersTickSlot.SlotInv laws config key cs' l' clk ro' ao' slot after := by
-  obtain ⟨recv, send, _, _, _, _, sack, _⟩ := old.slot_wf
+  have recv := old.slot_wf.recv_ring
+  have send := old.slot_wf.send_ring
+  have sack := old.slot_wf.sack_board
   apply TcpLayerTopTimersTickCloseSlot.slotInv_closed old tuple
     (by rw [shape]; rfl) (by rw [shape]; exact old.row_now_le) report advice sound
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)

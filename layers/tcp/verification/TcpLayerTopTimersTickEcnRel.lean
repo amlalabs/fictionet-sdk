@@ -156,7 +156,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     intro cs hold
     have h1 := slotInv_now_bump (slotInv_now_bump hold hle hclk) hle0 hnc
     have hB := slotInv_idle_kept (slotInv_owes_true h1 hft) hft rfl hk
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hold.slot_wf
+    have hfr := hold.slot_wf.connected
     obtain ⟨_, a2, a3, a4, _, _, _, a8, _, _, _, _, _, _, _, _, _, _, _, _, a21, _, _, _, _, _, _,
       _, _, inc, hlast, hm, _⟩ := hfr hft
     obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.mp hlast

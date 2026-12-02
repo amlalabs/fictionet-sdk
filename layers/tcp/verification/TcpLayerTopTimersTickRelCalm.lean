@@ -45,7 +45,8 @@ theorem hasFourTuple_of_due {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (h : SlotInv laws config key cs l clk ro ao i row) (hdue : TickDue row now) :
     HasFourTuple row.state := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, _⟩ := h.slot_wf
+  have hcl := h.slot_wf.closed
+  have hli := h.slot_wf.listener
   have hFar : row.timers.wake = seq.FAR →
       ¬ (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) := by
     intro hw ⟨_, h2⟩; rw [hw] at h2; exact Nat.lt_irrefl _ h2

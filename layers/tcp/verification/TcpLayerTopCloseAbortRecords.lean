@@ -129,8 +129,7 @@ theorem call_abort_records
         exact ⟨inc, hlast, hrmi⟩
       | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
         have hft : HasFourTuple r.state := by simp [HasFourTuple, hst]
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hrmi, _⟩ :=
-          hwfI.connected hft
+        obtain ⟨inc, hlast, hrmi, _⟩ := (hwfI.connected hft).matched
         exact ⟨inc, hlast, hrmi⟩
     obtain ⟨inc, hlast, hm⟩ := hinc_ex
     obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
@@ -258,20 +257,20 @@ theorem call_abort_records
     have hwf_r1 : ∀ cs' l', SlotWf laws config cs' l' nm.row r1 := by
       intro cs' l'
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [hr1_eq]; exact ringWf_clear hwfI.1
-      · rw [hr1_eq]; exact ringWf_clear hwfI.2.1
-      · rw [hr1_eq]; exact hwfI.2.2.1
-      · rw [hr1_eq]; exact hwfI.2.2.2.1
-      · rw [hr1_eq]; exact hwfI.2.2.2.2.1
-      · rw [hr1_eq]; exact hwfI.2.2.2.2.2.1
-      · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.1
+      · rw [hr1_eq]; exact ringWf_clear hwfI.recv_ring
+      · rw [hr1_eq]; exact ringWf_clear hwfI.send_ring
+      · rw [hr1_eq]; exact hwfI.recv_storage
+      · rw [hr1_eq]; exact hwfI.send_storage
+      · rw [hr1_eq]; exact hwfI.early_rows
+      · rw [hr1_eq]; exact hwfI.sacked_rows
+      · rw [hr1_eq]; exact hwfI.sack_board
       · rw [hr1_eq]
         exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) r.early _ _ _ rfl
-      · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.1
-      · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.1
-      · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.1
-      · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.1
-      · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.2.1
+      · rw [hr1_eq]; exact hwfI.ack_delay_le
+      · rw [hr1_eq]; exact hwfI.challenge_le
+      · rw [hr1_eq]; exact hwfI.keep_alive_ms_ok
+      · rw [hr1_eq]; exact hwfI.user_timeout_ms_ok
+      · rw [hr1_eq]; exact hwfI.idle_off_iff
       · intro _
         refine ⟨?_, ?_, ?_⟩
         · have : r1.owes = TcpLayerTopCloseSpec.resetOwes r1.reset := by rw [hr1_eq]
@@ -308,7 +307,7 @@ theorem call_abort_records
         · simp only [hgt, ↓reduceIte] at hwv
           have hwf4 := hwfI.connected hft
           have his_le : r.send.iss.val ≤ r.send.max.val := by
-            have h1 := hwf4.2.1; have h2 := hwf4.2.2.1; have h3 := hwf4.2.2.2.1; omega
+            have h1 := hwf4.iss_le_una; have h2 := hwf4.una_le_next; have h3 := hwf4.next_le_max; omega
           have heq_im : r.send.max.val = r.send.iss.val := by omega
           have hnosyn := (hm.unsent_syn_no_syns hft heq_im).1
           rw [hwv, sndState_init_of_ourSyns_nil inc.agreed inc.proto hnosyn]
@@ -989,7 +988,7 @@ theorem call_abort_records
             | Closed => exact absurd hst_r hne_cl
             | Listen => exact ((hrows.pre_sync_clean nm.row r hslI).2.1 hst_r).2.2.2
             | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-              exact (hwfI.connected (by simp [HasFourTuple, hst_r])).receive_bounds.window_limit
+              exact (hwfI.connected (by simp [HasFourTuple, hst_r])).window_limit
           · exact hrows.pre_sync_clean j r' hsl0
         send_max_le_buf := fun j r' hsl hft => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

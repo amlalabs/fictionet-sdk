@@ -72,7 +72,12 @@ theorem synRecvEnv_of_slot
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hsr]; intro h; cases h
   have hwf := hRows.slot_wf i row hslot
-  obtain ⟨hrx_wf, htx_wf, -, -, -, -, hsack, hearly, -, hchal, -, -, -, -, -, hY⟩ := hwf
+  have hrx_wf := hwf.recv_ring
+  have htx_wf := hwf.send_ring
+  have hsack := hwf.sack_board
+  have hearly := hwf.early_runs
+  have hchal := hwf.challenge_le
+  have hY := hwf.connected
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, hwin, hmaxw, hsh, hrsh,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, hW_sh, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, htxc,
     hcong, -⟩ := hY hft

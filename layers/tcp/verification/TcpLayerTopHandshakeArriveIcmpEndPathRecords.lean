@@ -738,7 +738,7 @@ theorem arrive_icmp_no_reduce_branch
       config.receive_bytes key matchedPath pathCong hft livePath mtu total ihl
       hpmtu_run noCut).2.2.1
   have uncapped := noScale (hrows.syn_una_iss_sync at_ row hslot hft).1
-    hf_i.2.1 (Nat.lt_of_le_of_lt huna_le hpos_lt) hf_i.2.2.2.2.1
+    hf_i.iss_le_una (Nat.lt_of_le_of_lt huna_le hpos_lt) hf_i.max_lt_limit
   have row1Read : row1 = reduced := by
     simpa only [ite_eq_right uncapped] using capped
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records

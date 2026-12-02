@@ -4300,67 +4300,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     (t_os : c'.outstanding_since.val ≤ c'.now.val) (t_lh : c'.last_heard.val ≤ c'.now.val)
     (t_ps : c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc') :
-    RingWf (bufLaw laws) c'.recv_buffer ∧
-    RingWf (bufLaw laws) c'.send_buffer ∧
-    config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
-    config.send_bytes.val ≤ ((bufLaw laws).view c'.send_buffer.storage).length ∧
-    config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
-    config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
-    TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
-    TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
-      (min c'.recv.edge.val
-        (c'.recv.next.val +
-          (((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val))) ∧
-    c'.ack_delay_ms.val ≤ 200 ∧
-    c'.challenge.count.val ≤ c'.settings.challenge_limit.val ∧
-    (c'.keep_alive_ms = seq.FAR ∨
-      (1 ≤ c'.keep_alive_ms.val ∧ c'.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
-    (c'.user_timeout_ms = seq.FAR ∨
-      (1 ≤ c'.user_timeout_ms.val ∧ c'.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
-    (c'.idle = conn.Idle.Off ↔
-      (c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR)) ∧
-    (c'.state = .Closed →
-      c'.owes = (match c'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
-      c'.timers.wake = seq.FAR ∧
-      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-    (c'.state = .Listen →
-      c'.timers.wake = seq.FAR ∧
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-      c'.generation.val > 0) ∧
-    (HasFourTuple c'.state →
-      seq.CYCLE.val ≤ c'.send.iss.val ∧
-      c'.send.iss.val ≤ c'.send.una.val ∧
-      c'.send.una.val ≤ c'.send.next.val ∧
-      c'.send.next.val ≤ c'.send.max.val ∧
-      c'.send.max.val < seq.LIMIT.val ∧
-      (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val) ∧
-      c'.send.window.val ≤ 1073741824 ∧
-      c'.send.max_window.val ≤ 1073725440 ∧
-      c'.agreed.send_shift.val ≤ 14 ∧
-      c'.agreed.receive_shift.val ≤ 14 ∧
-      seq.CYCLE.val ≤ c'.recv.irs.val ∧
-      c'.recv.irs.val ≤ c'.recv.next.val ∧
-      c'.recv.next.val ≤ c'.recv.edge.val ∧
-      c'.recv.edge.val - c'.recv.next.val ≤ 1073741824 ∧
-      c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
-      c'.recv.edge.val < seq.LIMIT.val - 1 ∧
-      (RttProofs.config c'.rtt_config).Valid ∧
-      (RttProofs.tcp c'.rtt).Bounded ∧
-      1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
-      c'.keep_alive_from.val ≤ c'.now.val ∧
-      c'.retrans.una_since.val ≤ c'.now.val ∧
-      c'.outstanding_since.val ≤ c'.now.val ∧
-      c'.last_heard.val ≤ c'.now.val ∧
-      TxChecksumAndMtuOk c' ∧
-      CongestionWf c'.congestion c'.cc.cubic ∧
-      (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
-        (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
-        (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) ∧
-      c'.recv.edge.val - c'.recv.next.val ≤
-        ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
-      (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) ∧
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-        c'.generation.val > 0) := by
+    RowSlotWfWith laws config (RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧ c'.generation.val > 0) c' := by
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun
   obtain ⟨-, r_rring, r_sring, r_rlen, r_slen, r_elen, r_klen, r_board, r_runs, r_ad, r_ch,

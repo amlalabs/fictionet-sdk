@@ -1327,8 +1327,9 @@ theorem data_kept_arm
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := relS.witness
   have h4t : HasFourTuple row.state := open_four openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4t
+  have a17 := (hwfA.connected h4t).config_valid
+  have a18 := (hwfA.connected h4t).estimate_bounded
+  have a26 := (hwfA.connected h4t).congestion_wf
   have hnsA : ({ row with now := if TcpLayerTopTimersChosen.effNow base now > row.now
       then TcpLayerTopTimersChosen.effNow base now else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1
@@ -1336,7 +1337,7 @@ theorem data_kept_arm
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if TcpLayerTopTimersChosen.effNow base now > row.now
         then TcpLayerTopTimersChosen.effNow base now else row.now } : conn.Conn Bf Rn)
-      (TcpLayerTopTimersChosen.effNow base now) hnsA hwfA.2.1 hwfA.1 a26.1 a17 a18
+      (TcpLayerTopTimersChosen.effNow base now) hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
   have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow base now) cT := by

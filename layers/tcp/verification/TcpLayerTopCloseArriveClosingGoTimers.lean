@@ -172,11 +172,16 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, hncl, by rw [hcs_nm]; simp, hmatch0⟩
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_rlo, o_rhi, o_kaf, o_us,
-    o_os, o_lh, -, -, -, -, o_ps, -⟩ := hwf.connected hft
-  have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
-  have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
-  have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have o_rlo := (hwf.connected hft).rto_min
+  have o_rhi := (hwf.connected hft).rto_max
+  have o_kaf := (hwf.connected hft).keep_alive_from
+  have o_us := (hwf.connected hft).una_since
+  have o_os := (hwf.connected hft).outstanding_since
+  have o_lh := (hwf.connected hft).last_heard
+  have o_ps := (hwf.connected hft).probe_since
+  have o_kam := hwf.keep_alive_ms_ok
+  have o_utm := hwf.user_timeout_ms_ok
+  have o_iff := hwf.idle_off_iff
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]

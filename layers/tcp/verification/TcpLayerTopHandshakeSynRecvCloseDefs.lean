@@ -261,8 +261,7 @@ theorem slot_match_of_rowsInv (hRows : RowsInv mem laws config key s cs l)
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck
   | TimeWait =>
     have hft : HasFourTuple r0.state := by rw [hst]; trivial
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      c', hg, hm, _⟩ := hwf.connected hft
+    obtain ⟨_, hg, hm, _⟩ := (hwf.connected hft).matched
     rw [hlast] at hg; obtain rfl := Option.some.inj hg; exact hm
 
 /-- An active slot after the step is an untouched slot as it was: the slot

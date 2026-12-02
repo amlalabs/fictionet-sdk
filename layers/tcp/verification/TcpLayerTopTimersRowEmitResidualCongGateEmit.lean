@@ -48,7 +48,8 @@ theorem hgate_at_emit {M Bf Rn Rw Ow : Type}
         partialAckResend inc.agreed (entries inc.log ++ [.sent tx more]) (entries inc.log).length = false →
         row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val := by
   have hft : HasFourTuple row.state := ready.live
-  obtain ⟨_, _, _, _, _, _, w_sack, _, _, _, _, _, _, _, _, w_ft0⟩ := hRows.slot_wf at_ row hslot
+  have w_sack := (hRows.slot_wf at_ row hslot).sack_board
+  have w_ft0 := (hRows.slot_wf at_ row hslot).connected
   obtain ⟨_, f_iss_una, f_una_nxt, f_nxt_max, _, f_max_span, _⟩ := w_ft0 hft
   obtain ⟨_, hsack, _, hfa⟩ := hgateRow hft
   exact hgate_of_fast_plan hft hrm0 (hRows.cold_mask_sound at_ row hslot) w_sack.apart

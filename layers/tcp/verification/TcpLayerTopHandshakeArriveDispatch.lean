@@ -710,20 +710,16 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [← hnames])
           slot_wf := fun i row hslot => by
             have hwf := hrows.slot_wf i row ((hslot_iff i row).mp hslot)
-            refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.closed, ?_, ?_⟩
+            refine { hwf with
+                listener := ?_
+                connected := ?_ }
             · intro hlis
               obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
               exact ⟨hwk, inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
             · intro hft
-              obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
-                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-                inc, hlast, hrm, hpos⟩ := hwf.connected hft
-              exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
-                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-                inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
+              obtain ⟨inc, hlast, hrm, hpos⟩ := (hwf.connected hft).matched
+              exact { (hwf.connected hft) with
+                  matched := ⟨inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩ }
           closed_inc_ended := fun nm hnm inc hinc hna => by
             obtain ⟨hend, hrest, -⟩ :=
               hrows.closed_inc_ended nm (by rwa [← hnames]) inc hinc (fun h => hna (hown_mpr nm inc h))
@@ -1090,10 +1086,9 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [← hnames])
           slot_wf := fun i row hslot => by
             have hwf := hrows.slot_wf i row hslot
-            refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.closed, ?_, ?_⟩
+            refine { hwf with
+                listener := ?_
+                connected := ?_ }
             · intro hlis; obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
               exact ⟨hwk, inc, hlast, hrm_mp _ _ _ hrm, hpos⟩
             · intro hft
@@ -1862,14 +1857,12 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         slot_wf := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; have hwf := hrows.slot_wf at_ row hsb
-            refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              (fun hc => by change row.state = .Closed at hc; rw [hlis] at hc; cases hc),
-              (fun _ => by
-                obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
-                exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩),
-              (fun hf => by exact False.elim (noPair hf))⟩
+            refine { hwf with
+                closed := (fun hc => by change row.state = .Closed at hc; rw [hlis] at hc; cases hc)
+                listener := (fun _ => by
+                    obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
+                    exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩)
+                connected := (fun hf => by exact False.elim (noPair hf)) }
           · exact hrows.slot_wf j r hsb
         closed_inc_ended := fun nm hnm inc hinc hna =>
           hrows.closed_inc_ended nm hnm inc hinc (fun ⟨j, r, hsb, hne, hid, hrm⟩ => by
@@ -2699,8 +2692,8 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type} {mem : memory.
         r'.send.una.val < 2 ^ 62 := fun r' hr' => by
       rw [hrow_at] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
       have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-      have hmax_lt := hf.2.2.2.2.1
-      have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hf.2.2.1 hf.2.2.2.1
+      have hmax_lt := hf.max_lt_limit
+      have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hf.una_le_next hf.next_le_max
       omega
     obtain ⟨b, hb, hb_t, -⟩ := row_would_owe_reset_spec mem s at_ sg huna_ok ⟨some row, hrow_at⟩
     rw [hrwor] at hb; obtain rfl := ok_inj hb

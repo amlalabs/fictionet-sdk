@@ -69,7 +69,8 @@ theorem hasFourTuple_of_wake_lt_far {M Bf Rn Rw Ow : Type}
     (slot : SlotSome mem s i r)
     (wake : r.timers.wake.val < seq.FAR.val) :
     HasFourTuple r.state := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, _⟩ := rows.slot_wf i r slot
+  have hcl := (rows.slot_wf i r slot).closed
+  have hli := (rows.slot_wf i r slot).listener
   have hnc : r.state ≠ .Closed := fun hc => by
     rw [(hcl hc).2.1] at wake
     exact Nat.lt_irrefl _ wake
@@ -92,7 +93,7 @@ theorem rowMatchesInc_of_last {M Bf Rn Rw Ow : Type}
     r.send.una.val ≤ r.send.max.val ∧
     r.send.max.val - r.send.una.val ≤ 1073741826 ∧
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r) r inc := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := rows.slot_wf i r slot
+  have hft4 := (rows.slot_wf i r slot).connected
   obtain ⟨_, issUna, unaNext, nextMax, _, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft4 four
   rw [last] at last0
@@ -158,7 +159,7 @@ theorem ecnRelease_reads_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r := by
   intro rel _
   have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot rel.2.1.2
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := rowsPlus.rows.slot_wf i r slot
+  have hft4 := (rowsPlus.rows.slot_wf i r slot).connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     inc0, last0, _, _⟩ := hft4 four
   have rd := rowsPlus.reads slot last0

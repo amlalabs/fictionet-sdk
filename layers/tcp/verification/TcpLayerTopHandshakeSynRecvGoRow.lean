@@ -260,7 +260,8 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
   have wf0 := wf
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
   obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected connected
+  have nxtEdge := (hConnected connected).next_le_edge
+  have edgeLimit := (hConnected connected).edge_lt_limit
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
   obtain ⟨h2st, -, h2fw2, h2fin, -, -, -, -, -, -, -, -, -, h2recv, h2cms⟩ :=
@@ -466,7 +467,8 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
   have wf0 := wf
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
   obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected connected
+  have nxtEdge := (hConnected connected).next_le_edge
+  have edgeLimit := (hConnected connected).edge_lt_limit
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
   obtain ⟨h2st, h2est, h2fw2, h2fin, h2rep, h2reset, h2r2, h2ts, h2ends, h2agr, h2cfg, h2iss,

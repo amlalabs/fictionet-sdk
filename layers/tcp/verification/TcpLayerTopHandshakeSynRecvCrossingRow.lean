@@ -61,8 +61,7 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hsent := F.sent
   have huna := F.una
   have hunaV : row.send.una.val = row.send.iss.val := by rw [huna]
-  obtain ⟨o_rwf, o_swf, o_rcap, o_scap, o_ecap, o_kcap, o_sack, o_runs, o_ad, -, o_kam, o_utm,
-    o_iff, -, -, o_four⟩ := hRows.slot_wf at_ row hslot
+  have o_four := (hRows.slot_wf at_ row hslot).connected
   obtain ⟨o_cyc, o_iu, o_un, o_nm, o_lim, o_mu, o_wnd, o_mw, o_ss, o_rs, o_irs, o_in, o_ne, o_rw,
     o_rw2, o_el, o_valid, o_bnd, o_rlo, o_rhi, o_kaf, o_us, o_os, o_lh, o_tx, o_cwf, o_fin, o_room,
     o_ps, o_inc⟩ := o_four hft
@@ -141,9 +140,11 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         exact absurd (show row.state = _ from h) (by rw [hst]; intro h; cases h)
     send_max_le_buf := fun _ => hRows.send_max_le_buf at_ row hslot hft
     slot_wf := by
-      refine ⟨o_rwf, o_swf, o_rcap, o_scap, o_ecap, o_kcap, o_sack, o_runs, o_ad, hch, o_kam, o_utm,
-        o_iff, fun h => absurd (show row.state = .Closed from h) hcl,
-        fun h => absurd (show row.state = .Listen from h) (by rw [hst]; intro h; cases h), fun _ => ?_⟩
+      refine { (hRows.slot_wf at_ row hslot) with
+          challenge_le := hch
+          closed := fun h => absurd (show row.state = .Closed from h) hcl
+          listener := fun h => absurd (show row.state = .Listen from h) (by rw [hst]; intro h; cases h)
+          connected := fun _ => ?_ }
       exact ⟨o_cyc, o_iu, o_un, o_nm, o_lim, o_mu, o_wnd, o_mw, hss14, hrs14, o_irs, o_in, o_ne, o_rw,
         hrw2, o_el, o_valid, o_bnd, o_rlo, o_rhi,
         (show row.keep_alive_from.val ≤ eff.val by omega),

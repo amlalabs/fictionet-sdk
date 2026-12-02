@@ -380,8 +380,7 @@ theorem emit_new_count
     newOctets inc.agreed inc.proto tx.seg =
       built.plan.seq.val + built.plan.text.val - max row.send.max.val built.plan.seq.val := by
   have four : HasFourTuple row.state := ready.live
-  obtain ⟨_, _, _, _, _, flight, _⟩ :=
-    (rows.slot_wf at_ row slot).connected four
+  have flight := ((rows.slot_wf at_ row slot).connected four).send_room
   have events := trace.events_ok
   apply TcpLayerTopTimersRowEmitActive.newOctets_of_sentBefore four matched noRst seqEq textEq
   · intro syn

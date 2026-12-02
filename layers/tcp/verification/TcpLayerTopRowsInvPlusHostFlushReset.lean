@@ -174,10 +174,10 @@ theorem step_flush_row_reset_owed_plus
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
           · have hwf := hRows.slot_wf at_ row hslot
             obtain ⟨_, hw, hcd⟩ := hwf.closed hcl
-            exact ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              fun _ => ⟨rfl, hw, hcd⟩, fun h0 => by simp [row_fl] at h0, fun h0 => False.elim h0⟩
+            exact { hwf with
+                closed := fun _ => ⟨rfl, hw, hcd⟩
+                listener := fun h0 => by simp [row_fl] at h0
+                connected := fun h0 => False.elim h0 }
           · exact TcpLayerTopCloseFrame.slotWf_now laws config (hRows.slot_wf j rj hsj0) hsame (Nat.le_refl _)
         closed_inc_ended := fun nm0 hnm0 c0 hc0 hno => by
           rw [hsame] at hnm0

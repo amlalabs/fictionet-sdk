@@ -81,14 +81,12 @@ theorem close_due_tick {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, -, hRows, -, -⟩ := rel.witness
   have hwf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot
   have h4t : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
-  have hfr := (TcpLayerTopInv.RowSlotWf.connected hwf) h4t
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hfr
+  have hfr := hwf.connected h4t
   have hns : row0.incarnation.state ≠ .SynReceived := by
     show row.state ≠ _; rcases state with h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
   obtain ⟨row1, htick, -, -, -, -, -, -, -, -, -, -, hnow1, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws) row0 now1 hns
-      hwf.2.1 hwf.1 a26.1 a17 a18
+      hwf.send_ring hwf.recv_ring hfr.congestion_wf.1 hfr.config_valid hfr.estimate_bounded
   have hrow1 : row1.now = now1 := by
     apply UScalar.eq_of_val_eq
     rw [hnow1, hrow0]; exact Nat.max_self _

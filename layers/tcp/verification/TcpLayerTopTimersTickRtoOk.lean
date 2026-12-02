@@ -1614,7 +1614,9 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, karn, deadline, rto, shortSyn,
     unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, hostFields, _, _, unchanged⟩ := shape
   obtain ⟨_, _, noIdleClose, due, outstanding, noR2⟩ := branch
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, timeoutRange, idleOff, _, _, live⟩ := slot.slot_wf
+  have timeoutRange := slot.slot_wf.user_timeout_ms_ok
+  have idleOff := slot.slot_wf.idle_off_iff
+  have live := slot.slot_wf.connected
   obtain ⟨_, issUna, unaNext, nextMax, maxBelow, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, unaTime, _, _, _, _, _, _, probeTime, _⟩ := live four
   have bounds : HasFourTuple r.state → RowBounds r := fun _ =>
@@ -2283,7 +2285,7 @@ theorem backoff_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   obtain ⟨four, rowI, r2, _, _, _, _, ⟨idle, _⟩, timeout, _, _, _, shape, _⟩ :=
     tick_rto_shape _ _ _ _ slot rfl branch run
   obtain ⟨_, _, _, _, outstanding, noR2⟩ := branch
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, live⟩ := slot.slot_wf
+  have live := slot.slot_wf.connected
   obtain ⟨_, _, _, _, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _, _, a26, _⟩ :=
     live four
   obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, _, _, _, _, _, _, _, f19, f20, f21⟩ :=
@@ -2343,8 +2345,19 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
   have outstanding : row.outstanding_since = r.outstanding_since := kept .outstandingSince (by decide)
   have nextUna : row.send.next = r.send.una := by rw [next]; split <;> simp_all
   have timeForward : r.now.val ≤ row.now.val := by rw [fields.clock_eq]; exact slot.row_now_le
-  obtain ⟨recvRing, sendRing, recvCap, sendCap, runCap, sackCap, _, recvRuns, ackDelay,
-    challenge, keepAlive, userTimeout, idle, _, _, bounds⟩ := slot.slot_wf
+  have recvRing := slot.slot_wf.recv_ring
+  have sendRing := slot.slot_wf.send_ring
+  have recvCap := slot.slot_wf.recv_storage
+  have sendCap := slot.slot_wf.send_storage
+  have runCap := slot.slot_wf.early_rows
+  have sackCap := slot.slot_wf.sacked_rows
+  have recvRuns := slot.slot_wf.early_runs
+  have ackDelay := slot.slot_wf.ack_delay_le
+  have challenge := slot.slot_wf.challenge_le
+  have keepAlive := slot.slot_wf.keep_alive_ms_ok
+  have userTimeout := slot.slot_wf.user_timeout_ms_ok
+  have idle := slot.slot_wf.idle_off_iff
+  have bounds := slot.slot_wf.connected
   have sack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row := by
     unfold TcpLayerSackInv.SackBoardInv
     rw [fields.sacked_eq]
@@ -2364,27 +2377,59 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
       (kept .userTimeoutMs (by decide) : row.user_timeout_ms = r.user_timeout_ms)]
     exact idle
   · intro _
-    obtain ⟨a1, a2, _, _, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, _, _, _,
-      _, a22, a23, a24, checksum, _, a27, a28, a29, _, _, _, generation⟩ := bounds four
+    have w := bounds four
     have ends : row.ends = r.ends := kept .ends (by decide)
     have checksumAfter : TxChecksumAndMtuOk row := by
-      simpa only [TxChecksumAndMtuOk, ends, fields.tx_base_sum_eq, fields.tx_max_len_eq] using checksum
-    simp only [ConnectedRowWf, iss, una, nextUna, maxSent, window, maxWindow, agreed, recvNext, recvEdge, irs,
+      simpa only [TxChecksumAndMtuOk, ends, fields.tx_base_sum_eq, fields.tx_max_len_eq] using w.tx_checksum_mtu
+    refine
+      { iss_min := ?_,
+        iss_le_una := ?_,
+        una_le_next := ?_,
+        next_le_max := ?_,
+        max_lt_limit := ?_,
+        send_room := ?_,
+        send_window_limit := ?_,
+        max_window_limit := ?_,
+        send_shift_le := ?_,
+        receive_shift_le := ?_,
+        irs_min := ?_,
+        irs_le_next := ?_,
+        next_le_edge := ?_,
+        window_limit := ?_,
+        window_fits_shift := ?_,
+        edge_lt_limit := ?_,
+        config_valid := ?_,
+        estimate_bounded := ?_,
+        rto_min := ?_,
+        rto_max := ?_,
+        keep_alive_from := ?_,
+        una_since := ?_,
+        outstanding_since := ?_,
+        last_heard := ?_,
+        tx_checksum_mtu := ?_,
+        congestion_wf := ?_,
+        fin_sent := ?_,
+        window_storage := ?_,
+        probe_since := ?_,
+        matched := ⟨inc, last, matched, ?_⟩ }
+    all_goals try simp only [iss, una, nextUna, maxSent, window, maxWindow, agreed, recvNext, recvEdge, irs,
       fields.rtt_config_eq, fields.clock_eq, unaSince.1, outstanding, lastHeard, fin, recvBuf,
       sendBuf, probeSince, Nat.le_refl, true_and]
-    refine ⟨a1, a2, Nat.le_of_lt branch.2.2.2.2.1, a5,
-      ⟨a6.1, by
-        have h6 := a6.2
+    exacts [w.iss_min, w.iss_le_una, Nat.le_of_lt branch.2.2.2.2.1, w.max_lt_limit,
+      ⟨w.send_room.1, by
+        have h6 := w.send_room.2
         rw [isnRoom_congr fields.isn_eq]
         unfold sendEnd textStart at h6 ⊢
         rw [iss, una, fin, sendBuf]
-        exact h6⟩, a7, a8, a9, a10, a11, a12, a13,
-      a14, a15, a16, a17, fields.rtt_bounded, fields.rto_lower, fields.rto_upper, fields.keep_alive_from_le,
-      a22.trans slot.row_now_le, a23.trans slot.row_now_le, a24.trans slot.row_now_le, checksumAfter,
-      fields.congestion_wf, ?_, a28, a29.imp id (fun le => le.trans slot.row_now_le),
-      inc, last, matched, ?_⟩
-    · simpa only [textStart, iss, una] using a27
-    · rwa [fields.generation_eq]
+        exact h6⟩, w.send_window_limit, w.max_window_limit, w.send_shift_le, w.receive_shift_le,
+      w.irs_min, w.irs_le_next, w.next_le_edge,
+      w.window_limit, w.window_fits_shift, w.edge_lt_limit, w.config_valid, fields.rtt_bounded,
+      fields.rto_lower, fields.rto_upper, fields.keep_alive_from_le,
+      w.una_since.trans slot.row_now_le, w.outstanding_since.trans slot.row_now_le,
+      w.last_heard.trans slot.row_now_le, checksumAfter,
+      fields.congestion_wf, by simpa only [textStart, iss, una] using w.fin_sent, w.window_storage,
+      w.probe_since.imp id (fun le => le.trans slot.row_now_le),
+      by obtain ⟨_, _, _, g⟩ := w.matched; rw [fields.generation_eq]; exact g]
 
 /-- Both timers on the live backoff have a valid arming time. A persist
 deadline installed at the current clock is positive because a previously
@@ -2766,7 +2811,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have live := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
   have latest : (cs nm).getLast? = some inc := by rw [last]; simp
   have matched := TcpLayerTopTimersTickNow.rmi_last_of_slot (inc := inc) slot live latest
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wf⟩ := slot.slot_wf
+  have wf := slot.slot_wf.connected
   obtain ⟨_, issUna, _, _, _, flight, _⟩ := wf four
   have resent := resent_by_timer_of_range matched four issUna branch.2.2.2.2.1 (span_of_room flight) range
   have afterRange : TimerResentRange row after :=
@@ -3165,7 +3210,7 @@ theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
   refine ⟨inputs.1, ?_, inputs.2.2.1, inputs.2.2.2⟩
   intro four _ hit
   refine ⟨(inputs.2.1 hit).1, fun inc last => ?_⟩
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := rows.slot_wf i r present
+  have hft4 := (rows.slot_wf i r present).connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     inc0, last0, rmi0, _⟩ := hft4 four
   rw [last] at last0
@@ -3261,7 +3306,7 @@ private theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
                 (by rintro ⟨same, _⟩; exact synReceived same) tick
           · have branch : TickRtoBackoff r s.clock :=
               ⟨tw, wake, noIdle, retransmit, outstanding, hit⟩
-            obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wf⟩ := inv.slot_wf
+            have wf := inv.slot_wf.connected
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
               inc, latest, _, _⟩ := wf four
             obtain ⟨init, last⟩ := List.getLast?_eq_some_iff.mp latest

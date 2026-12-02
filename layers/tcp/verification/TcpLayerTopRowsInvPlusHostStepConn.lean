@@ -402,21 +402,47 @@ theorem step_status_or_setting_conn_plus
       all_syns_ws := hws'
       slot_wf := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hji, hsj0⟩
-        · refine ⟨hpres.recv_buffer ▸ hwf_i.1, hpres.send_buffer ▸ hwf_i.2.1,
-            hpres.recv_buffer ▸ hwf_i.2.2.1, hpres.send_buffer ▸ hwf_i.2.2.2.1,
-            hpres.early ▸ hwf_i.2.2.2.2.1, hpres.sacked ▸ hwf_i.2.2.2.2.2.1,
+        · refine ⟨hpres.recv_buffer ▸ hwf_i.recv_ring, hpres.send_buffer ▸ hwf_i.send_ring,
+            hpres.recv_buffer ▸ hwf_i.recv_storage, hpres.send_buffer ▸ hwf_i.send_storage,
+            hpres.early ▸ hwf_i.early_rows, hpres.sacked ▸ hwf_i.sacked_rows,
             by unfold TcpLayerSackInv.SackBoardInv
                change TcpLayerSackInv.RunsInv (runsLaw laws) row'.sacked (row'.send.una.val + 1) row'.send.max.val
-               rw [hpres.sacked, hpres.send]; exact hwf_i.2.2.2.2.2.2.1,
-            by rw [hpres.early, hpres.recv, hpres.recv_buffer]; exact hwf_i.2.2.2.2.2.2.2.1,
+               rw [hpres.sacked, hpres.send]; exact hwf_i.sack_board,
+            by rw [hpres.early, hpres.recv, hpres.recv_buffer]; exact hwf_i.early_runs,
             hstep.ack_delay_le, hstep.challenge_le, hstep.keep_alive_ms, hstep.user_timeout_ms,
             hstep.idle_off_iff, fun hcl => absurd (hpres.state ▸ hcl) hne_cl,
             fun hli => ⟨hstep.listen_wake hli, inc', by rw [hid_eq]; simp [cs'], by rw [hid_eq]; exact hrm',
               by rw [hpres.generation]; exact hgen_pos⟩,
             fun hft => ?_⟩
-          obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-            a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, _, _, _, _⟩ :=
-            hwf_i.connected (hpres.state ▸ hft)
+          have a1 := (hwf_i.connected (hpres.state ▸ hft)).iss_min
+          have a2 := (hwf_i.connected (hpres.state ▸ hft)).iss_le_una
+          have a3 := (hwf_i.connected (hpres.state ▸ hft)).una_le_next
+          have a4 := (hwf_i.connected (hpres.state ▸ hft)).next_le_max
+          have a5 := (hwf_i.connected (hpres.state ▸ hft)).max_lt_limit
+          have a6 := (hwf_i.connected (hpres.state ▸ hft)).send_room
+          have a7 := (hwf_i.connected (hpres.state ▸ hft)).send_window_limit
+          have a8 := (hwf_i.connected (hpres.state ▸ hft)).max_window_limit
+          have a9 := (hwf_i.connected (hpres.state ▸ hft)).send_shift_le
+          have a10 := (hwf_i.connected (hpres.state ▸ hft)).receive_shift_le
+          have a11 := (hwf_i.connected (hpres.state ▸ hft)).irs_min
+          have a12 := (hwf_i.connected (hpres.state ▸ hft)).irs_le_next
+          have a13 := (hwf_i.connected (hpres.state ▸ hft)).next_le_edge
+          have a14 := (hwf_i.connected (hpres.state ▸ hft)).window_limit
+          have a15 := (hwf_i.connected (hpres.state ▸ hft)).window_fits_shift
+          have a16 := (hwf_i.connected (hpres.state ▸ hft)).edge_lt_limit
+          have a17 := (hwf_i.connected (hpres.state ▸ hft)).config_valid
+          have a18 := (hwf_i.connected (hpres.state ▸ hft)).estimate_bounded
+          have a19 := (hwf_i.connected (hpres.state ▸ hft)).rto_min
+          have a20 := (hwf_i.connected (hpres.state ▸ hft)).rto_max
+          have a21 := (hwf_i.connected (hpres.state ▸ hft)).keep_alive_from
+          have a22 := (hwf_i.connected (hpres.state ▸ hft)).una_since
+          have a23 := (hwf_i.connected (hpres.state ▸ hft)).outstanding_since
+          have a24 := (hwf_i.connected (hpres.state ▸ hft)).last_heard
+          have a25 := (hwf_i.connected (hpres.state ▸ hft)).tx_checksum_mtu
+          have a26 := (hwf_i.connected (hpres.state ▸ hft)).congestion_wf
+          have a27 := (hwf_i.connected (hpres.state ▸ hft)).fin_sent
+          have a28 := (hwf_i.connected (hpres.state ▸ hft)).window_storage
+          have a29 := (hwf_i.connected (hpres.state ▸ hft)).probe_since
           have ht := hstep.idle_times_le hft
           refine ⟨by rw [hpres.send]; exact a1, by rw [hpres.send]; exact a2, by rw [hpres.send]; exact a3,
             by rw [hpres.send]; exact a4, by rw [hpres.send]; exact a5, by rw [hpres.send, sendEnd_congr hpres.send hpres.send_buffer, isnRoom_congr hpres.isn]; exact a6,
@@ -434,18 +460,16 @@ theorem step_status_or_setting_conn_plus
             inc', by rw [hid_eq]; simp [cs'], by rw [hid_eq]; exact hrm', by rw [hpres.generation]; exact hgen_pos⟩
         · have hne_n := hslot_ne_nm j rj hji
           have hwf := hRows.slot_wf j rj hsj0
-          refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hwf.closed, fun hl => ?_, fun hf => ?_⟩
+          refine { hwf with
+              listener := fun hl => ?_
+              connected := fun hf => ?_ }
           · obtain ⟨w, c0, hlast, hm, hg⟩ := hwf.listener hl
             exact ⟨w, c0, by simp [cs', hne_n, hlast], hrm_other _ _ _ hne_n hm, hg⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hg⟩ :=
               hwf.connected hf
-            exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, by simp [cs', hne_n, hlast],
-              hrm_other _ _ _ hne_n hm, hg⟩
+            exact { (hwf.connected hf) with
+                matched := ⟨c0, by simp [cs', hne_n, hlast], hrm_other _ _ _ hne_n hm, hg⟩ }
       closed_inc_ended := fun n hn c0 hc0 hnot_own => by
         have hn0 := (hnames_iff n).mp hn
         have hc0_old : c0 ∈ cs n := by

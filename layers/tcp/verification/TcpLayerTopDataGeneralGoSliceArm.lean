@@ -521,11 +521,12 @@ theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   intro x inc' l'
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
-  have hdelay : c.ack_delay_ms.val ≤ 200 := hwf.2.2.2.2.2.2.2.2.1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-    -, hroom, -⟩ := hwf.connected hft
+  have hdelay : c.ack_delay_ms.val ≤ 200 := hwf.ack_delay_le
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   obtain ⟨a0, a1, a2, a3, a4, a5⟩ :=
-    go_slice_arm (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
+    go_slice_arm (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle
       (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd
       hbytes
   -- RCV.NXT after the text stage, against the log with the arrival.

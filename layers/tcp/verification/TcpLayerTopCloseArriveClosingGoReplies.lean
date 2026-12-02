@@ -753,9 +753,9 @@ theorem close_go_alive_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [hcs_nm]; simp
   -- the old row's clocks and its idle settings
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -,
-    -, o_lh, -⟩ := hwf.connected hft
-  have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have o_kaf := (hwf.connected hft).keep_alive_from
+  have o_lh := (hwf.connected hft).last_heard
+  have o_iff := hwf.idle_off_iff
   -- the ACK stage and the tail
   obtain ⟨-, a_pu, a_idle, a_now, hans, hzero, hsend⟩ := close_go_stage (bufLaw laws) (runsLaw laws)
     env hst hrfin hseg hrst hsyn hack hverd hgo hrun

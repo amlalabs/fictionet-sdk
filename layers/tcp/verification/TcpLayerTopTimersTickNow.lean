@@ -35,7 +35,8 @@ theorem rmi_last_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hne : row.state ≠ .Closed)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hli, hft⟩ := h.slot_wf
+  have hli := h.slot_wf.listener
+  have hft := h.slot_wf.connected
   by_cases hl : row.state = .Listen
   · obtain ⟨_, inc0, hlast0, hm, _⟩ := hli hl
     rw [hlast] at hlast0
@@ -124,8 +125,11 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unsent_progress := fun inc ha => h.unsent_progress inc (hback inc ha)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := h.slot_wf
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
+  have hli := h.slot_wf.listener
+  have hft := h.slot_wf.connected
+  refine { h.slot_wf with
+      listener := fun hl => ?_
+      connected := fun hf => ?_ }
   · obtain ⟨a, inc, b, hm, c⟩ := hli hl
     exact ⟨a, inc, b, TcpLayerTopTimersTickRfc.rmi_now_bump hm hle, c⟩
   · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,

@@ -1164,13 +1164,14 @@ theorem tail_out
       · exact Or.inr (Or.inr e2)
       · exfalso; rcases hop with e | e | e <;> rw [e] at e1 <;> cases e1
     have hwf := hRows.slot_wf at_ c hslot
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, edgeLimit, -, -, -, -, -, -, -, -, -, -,
-      -, hroom, -⟩ := hwf.connected hst.four
+    have hle := (hwf.connected hst.four).next_le_edge
+    have edgeLimit := (hwf.connected hst.four).edge_lt_limit
+    have hroom := (hwf.connected hst.four).window_storage
     have hedge : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le edgeLimit (Nat.sub_le _ _)
     have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hst.four)
     refine Or.inr ⟨h2st', hrfin, ?_⟩
-    exact TcpLayerTopOpenGoTail.openTailOut (bufLaw laws) (runsLaw laws) henv hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle hedge hnot hseg hflags.1 hflags.2.1 hflags.2.2 gv hrfin
+    exact TcpLayerTopOpenGoTail.openTailOut (bufLaw laws) (runsLaw laws) henv hwf.recv_ring
+      hwf.early_runs hroom hle hedge hnot hseg hflags.1 hflags.2.1 hflags.2.2 gv hrfin
       hbytes hack hrun h2st'
 
 omit hrel hR hNB hDue hcs hout x hx es hlog hes in
@@ -2352,7 +2353,7 @@ omit hrel hR hNB hDue hcs hm henv hack hrun hout x hx es hlog hes in
 the idle machinery off, keep-alives are off: the slot's idle clause). -/
 theorem go_probesZero (gk : TcpLayerTopOpenGoReads.GoKeeps c c') : c'.probes_unanswered = 0#u8 :=
   TcpLayerTopOpenGoReads.reads_probes_zero gk hst.four hrec.2.1
-    (fun hid => ((hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.1.mp hid).1)
+    (fun hid => ((hRows.slot_wf at_ c hslot).idle_off_iff.mp hid).1)
 
 omit hrel hR hNB hDue hcs hm henv hack hrun hout x hx es hlog hes in
 /-- Keep-alive off: no probe unanswered (`go_probesZero`). -/
@@ -3807,8 +3808,7 @@ theorem ack_spec_round {ds : fictionet_proto_tcp.segment.Summary}
       rw [wireValue] at converted
       rw [value, decoded.ack]
       exact converted.symm
-    obtain ⟨_, _, _, _, _, _, _, windowBound, _⟩ :=
-      (hRows.slot_wf at_ c hslot).connected hst.four
+    have windowBound := ((hRows.slot_wf at_ c hslot).connected hst.four).max_window_limit
     rw [wire]
     exact TcpLayerTopDataProcPos.le32_ofNat_true highAck (by omega)
   have logFacts : TcpLayerTopRoundArrive.AckLog c c2 inc x sack sack_len :=

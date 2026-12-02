@@ -153,14 +153,14 @@ theorem arrive_icmp_too_big_records
   have record := pathReads.1 (slotRecordId at_ row) matchedPath.in_names
   obtain ⟨net, networkRead, eventOk, trace⟩ := record.2.2.2.2.2.2.2.2 incPath recorded
   have sent : row.send.iss.val < row.send.max.val :=
-    Nat.lt_of_le_of_lt hf_i.2.1 (Nat.lt_of_le_of_lt huna_le hpos_lt)
+    Nat.lt_of_le_of_lt hf_i.iss_le_una (Nat.lt_of_le_of_lt huna_le hpos_lt)
   obtain ⟨issRead, unaRead, nextRead, _, _⟩ := matchedPath.snd_sync hft sent
   have cycle : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
   have flight : (tcpErroredOf e).seqInFlight incPath.agreed incPath.proto = true :=
     seqInFlight_of_lift_seq (by rw [issRead]; rfl) unaRead nextRead hqseq_spec
-      (by have := hf_i.1; have := hf_i.2.1; omega)
-      (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
-      (span_of_room hf_i.2.2.2.2.2.1) hlift huna_le hpos_lt
+      (by have := hf_i.iss_min; have := hf_i.iss_le_una; omega)
+      (by have := hf_i.una_le_next; have := hf_i.next_le_max; have := hf_i.max_lt_limit; omega)
+      (span_of_room hf_i.send_room) hlift huna_le hpos_lt
   let t := (tcpHostForm config.receive_bytes key).clock l now
   have timeRead : t = eff.val := by
     rw [heff, hRel.clock_inv.clock_eq]
@@ -891,7 +891,7 @@ theorem arrive_icmp_too_big_records
           have hsat := adjusted.2
           rw [hsend, hui] at hsat
           have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-          have hmaxlim := hf_i.2.2.2.2.1
+          have hmaxlim := hf_i.max_lt_limit
           have hunamax : row.send.una.val < row.send.max.val :=
             Nat.lt_of_le_of_lt huna_le hpos_lt
           rw [hui] at hunamax
@@ -947,7 +947,7 @@ theorem arrive_icmp_too_big_records
             change row.send.una.val = (core.num.U64.saturating_add row.send.iss 1#u64).val
             rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
               show (1#u64 : U64).val = 1 from rfl, ← una]
-            have maxLimit := hf_i.2.2.2.2.1
+            have maxLimit := hf_i.max_lt_limit
             have limit : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
             rw [TcpLayerTopRowPath.far_val]
             exact (Nat.min_eq_left (by omega)).symm
@@ -971,8 +971,7 @@ theorem arrive_icmp_too_big_records
       case offerTs => rfl
       all_goals simp only [TcpLayerTopFrame.Part.Same, eq_self, and_self]
     have congestionWellFormed : CongestionWf row1.congestion row1.cc.cubic := by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, oldCongestion, _⟩ := hf_i
+      have oldCongestion := hf_i.congestion_wf
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, mssBound⟩ := nativeEffect
       have recoverRead : row1.congestion.recover = row.congestion.recover := by
         rw [rowShape]

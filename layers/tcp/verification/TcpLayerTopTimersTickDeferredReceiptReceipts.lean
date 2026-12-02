@@ -185,7 +185,7 @@ theorem tick_deferred_unheld_receipt_with_r2
   obtain ⟨hft, hntw, huna, rowI, ready, rowRto, ack, ackAt, persist, wake,
     hready, hrto, hack, hpers, hw, hafter⟩ :=
     tick_deferred_unheld_shape inv rfl guard run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hF⟩ := inv.slot_wf
+  have hF := inv.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     inc, hlast, _, _⟩ := hF hft
   obtain ⟨_, horig⟩ := inputs i r present inc hlast

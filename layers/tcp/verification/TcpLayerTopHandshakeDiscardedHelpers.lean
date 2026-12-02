@@ -673,24 +673,19 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
         slot_wf := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; have hwf := hrows.slot_wf at_ row hsb
-            refine ⟨by dsimp only [row2]; unfold RingWf; rw [hbuf_len, hbuf_st, hbuf_rl]; exact hwf.1,
-              hwf.2.1,
-              by dsimp only [row2]; rw [hbuf_len]; exact hwf.2.2.1,
-              hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1, hwf.2.2.2.2.2.2.1,
-              by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact hwf.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1, hwf.closed,
-              (fun hl => by
-                obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hl
-                exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩),
-              (fun hf => by
-                obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
-                  c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29,
-                  inc, hlast, hrm, hpos⟩ := hwf.connected hf
-                exact ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
-                  c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27,
-                  by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact c28, c29,
-                  inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩)⟩
+            refine { hwf with
+                recv_ring := by dsimp only [row2]; unfold RingWf; rw [hbuf_len, hbuf_st, hbuf_rl]; exact hwf.recv_ring
+                recv_storage := by dsimp only [row2]; rw [hbuf_len]; exact hwf.recv_storage
+                early_runs := by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact hwf.early_runs
+                listener := (fun hl => by
+                    obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hl
+                    exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩)
+                connected := (fun hf => by
+                    have c28 := (hwf.connected hf).window_storage
+                    obtain ⟨inc, hlast, hrm, hpos⟩ := (hwf.connected hf).matched
+                    exact { (hwf.connected hf) with
+                        window_storage := by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact c28
+                        matched := ⟨inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩ }) }
           · exact hrows.slot_wf j r hsb
         closed_inc_ended := fun nm hnm inc hinc hna =>
           hrows.closed_inc_ended nm hnm inc hinc (fun ⟨j, r, hsb, hne, hid, hrm⟩ => by

@@ -495,8 +495,7 @@ theorem fw1_iss_kept_adv_procRowOk
       (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
     rw [hnet] at hnet0_eq; obtain rfl := Option.some.inj hnet0_eq
     have hsmb := hRows.send_max_le_buf at_ c hslot hft
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinpos,
-      -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+    have hfinpos := ((hRows.slot_wf at_ c hslot).connected hft).fin_sent
     have hold_off : ackedStreamOffset inc.agreed inc.proto =
         c.send.una.val - (c.send.iss.val + 1) := by
       have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by
@@ -784,7 +783,7 @@ theorem fw1_iss_kept_adv_procRowOk
       rw [hnest] at h0
       cases h0)
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
-    have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
+    have w_rc := (hRows.slot_wf at_ c hslot).early_rows
     rw [hrows']; exact w_rc
   have hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val

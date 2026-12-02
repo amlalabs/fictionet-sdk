@@ -57,6 +57,6 @@ theorem synAck_of_ctx
           RcvNxtOk inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg.header.ack := by
   have hwf := (C.hRows.slot_wf at_ row C.hslot).connected C.hft
   exact TcpLayerTopEmitSendSynAck.syn_ack_clause C.hrm0 C.hft C.hff C.hsyn (ack_iff_of_ctx C)
-    C.hack C.ready.iss_una hwf.2.2.1 C.ready.next_max
+    C.hack C.ready.iss_una hwf.una_le_next C.ready.next_max
 
 end TcpLayerTopEmitSendHSynAckFill

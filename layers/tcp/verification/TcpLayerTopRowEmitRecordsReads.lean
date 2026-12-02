@@ -318,9 +318,9 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
   have endV := cursor.end_val
   have endBound : s'.built.plan.seq.val ≤ endSeq.val := by rw [endV]; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
   have hwf := (hRows.slot_wf at_ row C.hslot).connected C.hfour
-  have issUna := hwf.2.1
-  have unaNext := hwf.2.2.1
-  have nextMax := hwf.2.2.2.1
+  have issUna := hwf.iss_le_una
+  have unaNext := hwf.una_le_next
+  have nextMax := hwf.next_le_max
   have permitted : endSeq ≠ s'.built.plan.seq → endSeq.val < row.send.max.val →
       0 < row.send.window.val ∨ (s'.built.plan.flags &&& arrive.SYN) ≠ 0#u8 := by
     intro hne hlt
@@ -345,7 +345,7 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
         rw [← finMask_testBit]; exact fin
       obtain ⟨finNone, _, unaSeq, lenSeq, _⟩ := C.hfinOk bit0
       have maxBuf := hRows.send_max_le_buf at_ row C.hslot C.hfour
-      have finEq := hRows.fin_send_buffer C.hslot C.hfour
+      have finEq := (hRows.connected C.hslot C.hfour).fin_sent
       -- with SND.UNA = ISS no text is queued
       have emptyAtIss : row.incarnation.send.una = row.incarnation.send.iss →
           row.send_buffer.len.val = 0 := by
@@ -474,7 +474,9 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
   have hft : HasFourTuple row.state := C.hfour
   have hflags : PlanFlagFacts row s'.built.plan := C.hplan.1
   have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).connected hft
-  obtain ⟨_, hiss_una, huna_next, hnext_max, _⟩ := hwf
+  have hiss_una := hwf.iss_le_una
+  have huna_next := hwf.una_le_next
+  have hnext_max := hwf.next_le_max
   have hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := hiss_una
   have hunx : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := huna_next
   have hnxm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := hnext_max
@@ -1031,7 +1033,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
           have hsrc : source.incarnation.send = row.incarnation.send := hsend
           have hlen : source.sacked.len.val ≤ ((runsLaw laws).view source.sacked.rows).length := by
             rw [hsack]
-            exact (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.1.len_le
+            exact (C.hRowsP.1.slot_wf at_ row C.hslot).sack_board.len_le
           obtain ⟨hone, hseqU⟩ := TcpLayerTopTimersPlanZeroWindow.plan_zero_window_probe
             (runsLaw laws) hplan hlen (by rw [hsrc, hw]; rfl) (by rw [hsrc]; exact hunx)
             (by rw [hsrc]; exact hnxm) s'.built.plan rfl ht

@@ -251,9 +251,9 @@ theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
         2147483648 := by
     intro hiss_some
     have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
-    have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
-    have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
-    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)
+    have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.iss_le_una
+    have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.una_le_next hwf0.next_le_max
+    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.send_room)
     by_cases hlt : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]

@@ -46,7 +46,7 @@ theorem emit_flight_bound (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
   have hmore := C.hmore
   subst htx hmore
   have cr := (hb.post_slot hrm').1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft⟩ := cr.slot_wf
+  have w_ft := cr.slot_wf.connected
   exact (span_of_room (w_ft hf').2.2.2.2.2.1)
 
 /-- **`RowRecovery.retrans_origin_sync` across the emit.** -/
@@ -147,7 +147,7 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key s' s'' cs l
       rw [hent, r.2.2 endGrows, ← r.1] at hst
       have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
       have eo0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row C.hrm0 C.hfour issUna unaMax
-        (span_of_room hwf.2.2.2.2.2.1)
+        (span_of_room hwf.send_room)
       rw [ite_eq_right hfl] at eo0
       have noPos : earliestRtoPosition inc.agreed (entries inc.log) ≠
           some (UInt32.ofNat row'.send.una.val) := by

@@ -4149,106 +4149,100 @@ macro "reopen_seat " h:term : tactic => `(tactic| first
       (by first | rfl | simp_all)
       (fun hd => ⟨by first | exact hd | simp_all, by first | rfl | simp_all⟩))
 
+/-- The facts every slot with a four-tuple carries, with `matched` the clause
+that ties the row to its incarnation (`ConnectedRowWf` states it as "the slot's
+last record is some `inc` the row matches"; `ProcRowOk` names `inc'`). -/
+structure ConnectedRowWfWith {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (matched : Prop) (row : conn.Conn Bf Rn) : Prop where
+  iss_min : seq.CYCLE.val ≤ row.send.iss.val
+  iss_le_una : row.send.iss.val ≤ row.send.una.val
+  una_le_next : row.send.una.val ≤ row.send.next.val
+  next_le_max : row.send.next.val ≤ row.send.max.val
+  max_lt_limit : row.send.max.val < seq.LIMIT.val
+  /-- Room for the outstanding octets, FIN and ISN within the sequence space. -/
+  send_room : row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
+    sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val
+  send_window_limit : row.send.window.val ≤ 1073741824
+  max_window_limit : row.send.max_window.val ≤ 1073725440
+  send_shift_le : row.agreed.send_shift.val ≤ 14
+  receive_shift_le : row.agreed.receive_shift.val ≤ 14
+  irs_min : seq.CYCLE.val ≤ row.recv.irs.val
+  irs_le_next : row.recv.irs.val ≤ row.recv.next.val
+  next_le_edge : row.recv.next.val ≤ row.recv.edge.val
+  window_limit : row.recv.edge.val - row.recv.next.val ≤ 1073741824
+  window_fits_shift : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val
+  edge_lt_limit : row.recv.edge.val < seq.LIMIT.val - 1
+  config_valid : (RttProofs.config row.rtt_config).Valid
+  estimate_bounded : (RttProofs.tcp row.rtt).Bounded
+  rto_min : 1000 ≤ row.rtt.rto.val
+  rto_max : row.rtt.rto.val ≤ 60000
+  keep_alive_from : row.keep_alive_from.val ≤ row.now.val
+  una_since : row.retrans.una_since.val ≤ row.now.val
+  outstanding_since : row.outstanding_since.val ≤ row.now.val
+  last_heard : row.last_heard.val ≤ row.now.val
+  tx_checksum_mtu : TxChecksumAndMtuOk row
+  congestion_wf : CongestionWf row.congestion row.cc.cubic
+  /-- A sent FIN sits right after the send buffer's text, or the buffer is empty once it is acknowledged. -/
+  fin_sent : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+    (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
+    (at'.val < row.send.una.val → row.send_buffer.len.val = 0)
+  window_storage : row.recv.edge.val - row.recv.next.val ≤
+    ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val
+  probe_since : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val
+  matched : matched
+
+/-- The well-formedness of one slot's row, with `matched` as in `ConnectedRowWfWith`. -/
+structure RowSlotWfWith {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
+    (matched : Prop) (row : conn.Conn Bf Rn) : Prop where
+  recv_ring : RingWf (bufLaw laws) row.recv_buffer
+  send_ring : RingWf (bufLaw laws) row.send_buffer
+  recv_storage : config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length
+  send_storage : config.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length
+  early_rows : config.runs.val ≤ ((runsLaw laws).view row.early.rows).length
+  sacked_rows : config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length
+  sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row
+  early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
+    (min row.recv.edge.val
+      (row.recv.next.val +
+        (((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val)))
+  ack_delay_le : row.ack_delay_ms.val ≤ 200
+  challenge_le : row.challenge.count.val ≤ row.settings.challenge_limit.val
+  keep_alive_ms_ok : row.keep_alive_ms = seq.FAR ∨
+    (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)
+  user_timeout_ms_ok : row.user_timeout_ms = seq.FAR ∨
+    (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)
+  idle_off_iff : row.idle = conn.Idle.Off ↔
+    (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)
+  closed : row.state = .Closed →
+    row.owes = (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
+    row.timers.wake = seq.FAR ∧
+    (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  listener : row.state = .Listen → row.timers.wake = seq.FAR ∧ matched
+  connected : HasFourTuple row.state → ConnectedRowWfWith laws matched row
+
+/-- `matched` for a slot whose last record is `last`: it is some `inc` the row
+matches, and the row's generation is positive. -/
+abbrev LastIncMatched {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
+    (row : conn.Conn Bf Rn) : Prop :=
+  ∃ inc, last = some inc ∧
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧
+    row.generation.val > 0
+
 abbrev ConnectedRowWf {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) : Prop :=
-  seq.CYCLE.val ≤ row.send.iss.val ∧
-  row.send.iss.val ≤ row.send.una.val ∧
-  row.send.una.val ≤ row.send.next.val ∧
-  row.send.next.val ≤ row.send.max.val ∧
-  row.send.max.val < seq.LIMIT.val ∧
-  (row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
-    sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val) ∧
-  row.send.window.val ≤ 1073741824 ∧
-  row.send.max_window.val ≤ 1073725440 ∧
-  row.agreed.send_shift.val ≤ 14 ∧
-  row.agreed.receive_shift.val ≤ 14 ∧
-  seq.CYCLE.val ≤ row.recv.irs.val ∧
-  row.recv.irs.val ≤ row.recv.next.val ∧
-  row.recv.next.val ≤ row.recv.edge.val ∧
-  row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
-  row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val ∧
-  row.recv.edge.val < seq.LIMIT.val - 1 ∧
-  (RttProofs.config row.rtt_config).Valid ∧
-  (RttProofs.tcp row.rtt).Bounded ∧
-  1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 ∧
-  row.keep_alive_from.val ≤ row.now.val ∧
-  row.retrans.una_since.val ≤ row.now.val ∧
-  row.outstanding_since.val ≤ row.now.val ∧
-  row.last_heard.val ≤ row.now.val ∧
-  TxChecksumAndMtuOk row ∧
-  CongestionWf row.congestion row.cc.cubic ∧
-  (∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
-    (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
-    (at'.val < row.send.una.val → row.send_buffer.len.val = 0)) ∧
-  row.recv.edge.val - row.recv.next.val ≤
-    ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val ∧
-  (row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val) ∧
-  ∃ inc, last = some inc ∧
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧
-    row.generation.val > 0
+  ConnectedRowWfWith laws (LastIncMatched laws last l nm row) row
 
 abbrev RowSlotWf {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
     (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) : Prop :=
-  RingWf (bufLaw laws) row.recv_buffer ∧
-  RingWf (bufLaw laws) row.send_buffer ∧
-  config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length ∧
-  config.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length ∧
-  config.runs.val ≤ ((runsLaw laws).view row.early.rows).length ∧
-  config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length ∧
-  TcpLayerSackInv.SackBoardInv (runsLaw laws) row ∧
-  TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
-    (min row.recv.edge.val
-      (row.recv.next.val +
-        (((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val))) ∧
-  row.ack_delay_ms.val ≤ 200 ∧
-  row.challenge.count.val ≤ row.settings.challenge_limit.val ∧
-  (row.keep_alive_ms = seq.FAR ∨
-    (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
-  (row.user_timeout_ms = seq.FAR ∨
-    (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
-  (row.idle = conn.Idle.Off ↔
-    (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)) ∧
-  (row.state = .Closed →
-    row.owes = (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
-    row.timers.wake = seq.FAR ∧
-    (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-  (row.state = .Listen →
-    row.timers.wake = seq.FAR ∧
-    ∃ inc, last = some inc ∧
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧
-      row.generation.val > 0) ∧
-  (HasFourTuple row.state → ConnectedRowWf laws last l nm row)
-
-theorem RowSlotWf.connected {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-    {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    (wf : RowSlotWf laws config last l nm row) (four : HasFourTuple row.state) :
-    ConnectedRowWf laws last l nm row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := wf
-  exact connected four
-
-theorem RowSlotWf.closed {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-    {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    (wf : RowSlotWf laws config last l nm row) (state : row.state = .Closed) :
-    row.owes = (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
-      row.timers.wake = seq.FAR ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, closed, _⟩ := wf
-  exact closed state
-
-theorem RowSlotWf.listener {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-    {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    (wf : RowSlotWf laws config last l nm row) (listen : row.state = .Listen) :
-    row.timers.wake = seq.FAR ∧
-      ∃ inc, last = some inc ∧ RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧
-        row.generation.val > 0 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, listener, _⟩ := wf
-  exact listener listen
+  RowSlotWfWith laws config (LastIncMatched laws last l nm row) row
 
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
@@ -4369,136 +4363,15 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
       ReopenSeatIss row
 
-/-- A connected row matches the last incarnation recorded at its slot. -/
-theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
+/-- The connected-row facts of slot `i`. -/
+theorem RowsInv.connected {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
-      row.generation.val > 0 := by
-  have facts := (rows.slot_wf i row slot).connected four
-  repeat (first | exact facts | replace facts := facts.2)
-
-structure ConnectedReceiveBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
-  irs_min : seq.CYCLE.val ≤ row.recv.irs.val
-  irs_le_next : row.recv.irs.val ≤ row.recv.next.val
-  next_le_edge : row.recv.next.val ≤ row.recv.edge.val
-  window_limit : row.recv.edge.val - row.recv.next.val ≤ 1073741824
-  window_fits_shift : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val
-  edge_lt_limit : row.recv.edge.val < seq.LIMIT.val - 1
-
-theorem ConnectedRowWf.receive_bounds {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    (facts : ConnectedRowWf laws last l nm row) : ConnectedReceiveBounds row := by
-  iterate 10 (replace facts := facts.2)
-  obtain ⟨irs, next, edge, window, shift, limit, _⟩ := facts
-  exact ⟨irs, next, edge, window, shift, limit⟩
-
-theorem RowsInv.connected_receive_bounds {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    ConnectedReceiveBounds row :=
-  ((rows.slot_wf i row slot).connected four).receive_bounds
-
-structure ConnectedRttBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
-  config_valid : (RttProofs.config row.rtt_config).Valid
-  estimate_bounded : (RttProofs.tcp row.rtt).Bounded
-  rto_min : 1000 ≤ row.rtt.rto.val
-  rto_max : row.rtt.rto.val ≤ 60000
-
-theorem RowsInv.connected_rtt_bounds {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    ConnectedRttBounds row := by
-  have facts := (rows.slot_wf i row slot).connected four
-  iterate 16 (replace facts := facts.2)
-  exact ⟨facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1⟩
-
-/-- Clocks recorded by a connected row do not exceed its current time. -/
-structure ConnectedClockBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
-  keep_alive_from : row.keep_alive_from.val ≤ row.now.val
-  una_since : row.retrans.una_since.val ≤ row.now.val
-  outstanding_since : row.outstanding_since.val ≤ row.now.val
-  last_heard : row.last_heard.val ≤ row.now.val
-
-theorem RowsInv.connected_clock_bounds {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    ConnectedClockBounds row := by
-  have facts := (rows.slot_wf i row slot).connected four
-  iterate 20 (replace facts := facts.2)
-  exact ⟨facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1⟩
-
-/-- A connected row carries the checksum and MTU facts needed to transmit. -/
-theorem RowsInv.tx_checksum_mtu {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    TxChecksumAndMtuOk row := by
-  have facts := (rows.slot_wf i row slot).connected four
-  repeat (first | exact facts.1 | replace facts := facts.2)
-
-/-- A connected row has well-formed congestion control state. -/
-theorem RowsInv.congestion_wf {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    CongestionWf row.congestion row.cc.cubic := by
-  have facts := (rows.slot_wf i row slot).connected four
-  repeat (first | exact facts.1 | replace facts := facts.2)
-
-/-- A sent FIN bounds the remaining text in the connected row's send buffer. -/
-theorem RowsInv.fin_send_buffer {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
-      (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
-      (at'.val < row.send.una.val → row.send_buffer.len.val = 0) := by
-  have facts := (rows.slot_wf i row slot).connected four
-  repeat (first | exact facts.1 | replace facts := facts.2)
-
-/-- The remaining receive window of a connected row fits in its available receive storage. -/
-theorem RowsInv.receive_window_storage {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    row.recv.edge.val - row.recv.next.val ≤
-      ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
-  have facts := (rows.slot_wf i row slot).connected four
-  repeat (first | exact facts.1 | replace facts := facts.2)
-
-/-- An armed probe clock on a connected row is at or before the row clock. -/
-theorem RowsInv.probe_since_bound {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val := by
-  have facts := (rows.slot_wf i row slot).connected four
-  repeat (first | exact facts.1 | replace facts := facts.2)
+    ConnectedRowWf laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
+  (rows.slot_wf i row slot).connected four
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
@@ -5163,7 +5036,7 @@ theorem hlost_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         TcpProtoSpec.SackRecovery.Apart (TcpLayerSackInv.boardOf (lw.view row.sacked.rows) row.sacked.len) ∧
         ∀ r ∈ TcpLayerSackInv.boardOf (lw.view row.sacked.rows) row.sacked.len,
           r.2 ≤ row.send.max.val :=
-  TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) (hrows.slot_wf i row hslot).2.2.2.2.2.2.1
+  TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) (hrows.slot_wf i row hslot).sack_board
 
 /-- Extract `finAt` directly from `RowsInv` for any non-Closed, non-Listen slot `i`. -/
 theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -5175,7 +5048,7 @@ theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       row.send.una.val ≤ at'.val →
       row.send.una.val + row.send_buffer.len.val ≤ at'.val := by
   intro at' hfin hle
-  have heq := (hrows.fin_send_buffer hslot hft at' hfin).1 hle
+  have heq := ((hrows.connected hslot hft).fin_sent at' hfin).1 hle
   unfold textStart at heq
   omega
 

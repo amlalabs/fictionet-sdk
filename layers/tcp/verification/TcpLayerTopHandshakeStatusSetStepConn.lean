@@ -322,7 +322,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               (by simp [HasFourTuple, ← hst_eq, hss])
             have ordered : row'.send.iss.val ≤ row'.send.max.val := by
               rw [hpres.send]
-              exact Nat.le_trans beforeWf.2.1 (Nat.le_trans beforeWf.2.2.1 beforeWf.2.2.2.1)
+              exact Nat.le_trans beforeWf.iss_le_una (Nat.le_trans beforeWf.una_le_next beforeWf.next_le_max)
             have sent : row'.send.iss < row'.send.max := by
               change row'.send.iss.val < row'.send.max.val
               have unequal : row'.send.iss.val ≠ row'.send.max.val :=
@@ -681,9 +681,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
           have hlt0 : row.send.una.val < row.send.max.val := hpres.send ▸ hlt
           have hgap0 : row.send.max.val - row.send.una.val ≤ 1073741826 :=
-            span_of_room (hwf_i.connected hft0).2.2.2.2.2.1
+            span_of_room (hwf_i.connected hft0).send_room
           obtain ⟨hs_iss, hs_una, hs_nxt, _, _, _⟩ := hrm.snd_sync hft0 (by
-            have := (hwf_i.connected hft0).2.1; omega)
+            have := (hwf_i.connected hft0).iss_le_una; omega)
           have hout : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true :=
             outstanding_una_of_snd_sync (by rw [hs_iss]; rfl) hs_una hs_nxt hlt0 (by omega)
           rw [hinc'_entries, hpres.send]
@@ -967,14 +967,14 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hji, hsj⟩
           · have hst_eq : row'.state = row.state := hpres.state
             have hwf_s : RingWf (bufLaw laws) row'.recv_buffer ∧ RingWf (bufLaw laws) row'.send_buffer := by
-              rw [hpres.recv_buffer, hpres.send_buffer]; exact ⟨hwf_i.1, hwf_i.2.1⟩
+              rw [hpres.recv_buffer, hpres.send_buffer]; exact ⟨hwf_i.recv_ring, hwf_i.send_ring⟩
             refine ⟨hwf_s.1, hwf_s.2,
-              by rw [hpres.recv_buffer]; exact hwf_i.2.2.1,
-              by rw [hpres.send_buffer]; exact hwf_i.2.2.2.1,
-              by rw [hpres.early]; exact hwf_i.2.2.2.2.1,
-              by rw [hpres.sacked]; exact hwf_i.2.2.2.2.2.1,
-              by simp only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send]; exact hwf_i.2.2.2.2.2.2.1,
-              by rw [hpres.recv, hpres.recv_buffer, hpres.early]; exact hwf_i.2.2.2.2.2.2.2.1,
+              by rw [hpres.recv_buffer]; exact hwf_i.recv_storage,
+              by rw [hpres.send_buffer]; exact hwf_i.send_storage,
+              by rw [hpres.early]; exact hwf_i.early_rows,
+              by rw [hpres.sacked]; exact hwf_i.sacked_rows,
+              by simp only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send]; exact hwf_i.sack_board,
+              by rw [hpres.recv, hpres.recv_buffer, hpres.early]; exact hwf_i.early_runs,
               hstep.ack_delay_le, hstep.challenge_le, hstep.keep_alive_ms, hstep.user_timeout_ms, hstep.idle_off_iff,
               fun hcl => absurd (hst_eq ▸ hcl) hne_cl,
               fun hlis => ⟨hstep.listen_wake hlis, inc',
@@ -1005,20 +1005,17 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               by rw [hpres.generation]; exact hgen_pos⟩
           · have hwf_j := hrows.slot_wf j rj hsj
             have hne_id := hslot_ne_nm j rj hji hsj
-            exact ⟨hwf_j.1, hwf_j.2.1, hwf_j.2.2.1, hwf_j.2.2.2.1, hwf_j.2.2.2.2.1, hwf_j.2.2.2.2.2.1,
-              hwf_j.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.1,
-              hwf_j.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.1, hwf_j.closed,
-              fun hlis => by
-                obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf_j.listener hlis
-                exact ⟨hw, c0, by simp [cs', hne_id, hlast], hrm_other _ _ _ hne_id hm, hgp⟩,
-              fun hft => by
-                rcases hwf_j.connected hft with
-                  ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-                   a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hgp⟩
-                exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-                  a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-                  c0, by simp [cs', hne_id, hlast], hrm_other _ _ _ hne_id hm, hgp⟩⟩
+            exact { hwf_j with
+                listener := fun hlis => by
+                    obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf_j.listener hlis
+                    exact ⟨hw, c0, by simp [cs', hne_id, hlast], hrm_other _ _ _ hne_id hm, hgp⟩
+                connected := fun hft => by
+                    rcases hwf_j.connected hft with
+                      ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
+                       a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hgp⟩
+                    exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
+                      a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
+                      c0, by simp [cs', hne_id, hlast], hrm_other _ _ _ hne_id hm, hgp⟩ }
         closed_inc_ended := fun n hn c0 hc0 hnot_own => by
           have hn' := hn
           rw [hnames_iff] at hn

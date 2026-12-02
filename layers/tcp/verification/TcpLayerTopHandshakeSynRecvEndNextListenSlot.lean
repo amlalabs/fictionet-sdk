@@ -763,8 +763,12 @@ theorem slotWf_now_bump {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {n' : U64}
     (hwf : SlotWf laws config last l nm row) (hle : row.now.val ≤ n'.val) :
     SlotWf laws config last l nm { row with now := n' } := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := hwf
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
+  have h1 := hwf.recv_ring
+  have hli := hwf.listener
+  have hft := hwf.connected
+  refine { hwf with
+      listener := fun hl => ?_
+      connected := fun hf => ?_ }
   · obtain ⟨a, inc, b, hm, c⟩ := hli hl
     exact ⟨a, inc, b, TcpLayerTopTimersTickRfc.rmi_now_bump hm hle, c⟩
   · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
@@ -783,15 +787,20 @@ theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (listenRow row rs) d) :
     SlotWf laws config (some d) l' nm (listenRow row rs) := by
   unfold SlotWf at hwf ⊢
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, _, a9, _, a11, a12, a13, _, _, hF⟩ := hwf
+  have a1 := hwf.recv_ring
+  have a2 := hwf.send_ring
+  have hF := hwf.connected
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hgen⟩ := hF hft
-  refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, a7,
-    TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
-    a9, Nat.zero_le _, a11, a12, a13, (fun h => by cases h),
-    fun _ => ⟨by simp only [listenRow]; unfold conn.Timers.NONE; rfl, d, rfl, hm', hgen⟩,
-    fun h => h.elim⟩
+  refine { hwf with
+      recv_ring := ringWf_clear _ _ a1
+      send_ring := ringWf_clear _ _ a2
+      early_runs := TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl
+      challenge_le := Nat.zero_le _
+      closed := (fun h => by cases h)
+      listener := fun _ => ⟨by simp only [listenRow]; unfold conn.Timers.NONE; rfl, d, rfl, hm', hgen⟩
+      connected := fun h => h.elim }
 
 /-- `RowMatchesInc` reads neither `cold_mask` nor `changed`. -/
 theorem rmi_cold_changed {Bf Rn : Type}
@@ -811,9 +820,12 @@ theorem slotWf_listen_cold {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} (cm : U8) (ch : Bool)
     (hst : r.state = .Listen) (hwf : SlotWf laws config last l nm r) :
     SlotWf laws config last l nm { r with incarnation.cold_mask := cm, changed := ch } := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, hli, _⟩ := hwf
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, fun hc => ?_, fun hl => ?_,
-    fun hf => ?_⟩
+  have h1 := hwf.recv_ring
+  have hli := hwf.listener
+  refine { hwf with
+      closed := fun hc => ?_
+      listener := fun hl => ?_
+      connected := fun hf => ?_ }
   · have hc' : r.state = .Closed := hc
     rw [hst] at hc'; cases hc'
   · obtain ⟨a, inc, b, hm, c⟩ := hli hl
@@ -945,7 +957,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       syn_una_iss := fun h => absurd h hnft, ts_offset := fun h => absurd h hnft,
       receive_shift := fun h => absurd h hnft,
       pre_sync := ⟨(fun h => by cases h),
-        fun _ => ⟨rfl, rfl, rfl, hwfF.receive_bounds.window_limit⟩, fun h => by cases h⟩,
+        fun _ => ⟨rfl, rfl, rfl, hwfF.window_limit⟩, fun h => by cases h⟩,
       send_max_le_buf := fun h => absurd h hnft,
       slot_wf := slotWf_listen_cold cm ch rfl (listenRow_slotWf rs hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm0),
       unique_listen := fun _ j r2 hj hs2 hl2 hport => hlisten j r2 hj hs2 hl2 hport,

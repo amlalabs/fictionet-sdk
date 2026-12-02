@@ -315,8 +315,8 @@ theorem round_plan_of_emit
   have mask : source.incarnation.cold_mask = row.incarnation.cold_mask := by
     have h := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.cold_mask) same
     exact h
-  obtain ⟨_, issUna, unaNext, _, _⟩ :=
-    (rows.slot_wf at_ row slot).connected four
+  have issUna := ((rows.slot_wf at_ row slot).connected four).iss_le_una
+  have unaNext := ((rows.slot_wf at_ row slot).connected four).una_le_next
   have acked : row.send.iss.val < row.send.una.val := by
     by_contra notAcked
     have sameIss : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by omega)
@@ -373,7 +373,7 @@ theorem row_recovery_round_ok {nm : Nat}
     (before : RecoveryRoundOk inc.agreed (entries inc.log) tcpEndpointConfig.rto) :
     RecoveryRoundOk inc.agreed (entries inc.log ++ [.sent x more]) tcpEndpointConfig.rto := by
   have board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.1
+    (rows.slot_wf at_ row slot).sack_board
   exact recoveryRoundOk_at_emit (plan := built.plan) four matched before rounds
     recovery.fast_gate episodeEstablished board.apart ready.una_max
     (fun position sent => (reads.fin_past_iss four position sent).2)

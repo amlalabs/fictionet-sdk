@@ -103,14 +103,14 @@ theorem twRowFacts_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   idle_off_probes := fun i row _ hsel htw _ => by
     obtain ⟨_, _, _, _, _, _, hact⟩ := hsel.active
     have h4t : HasFourTuple row.state := four_of_timeWait htw
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connWf⟩ := hRows.slot_wf i row hact.1
+    have connWf := (hRows.slot_wf i row hact.1).connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc, hlast, _, _⟩ := connWf h4t
     exact ((hRec i row hact.1).last inc hlast).2.1.tw_probes_zero htw
   ecn_off_quiet := fun i row _ hsel htw hoff => by
     obtain ⟨_, _, _, _, _, _, hact⟩ := hsel.active
     have h4t : HasFourTuple row.state := four_of_timeWait htw
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connWf⟩ := hRows.slot_wf i row hact.1
+    have connWf := (hRows.slot_wf i row hact.1).connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc, hlast, _, _⟩ := connWf h4t
     exact ((hRec i row hact.1).last inc hlast).2.1.ecn_off_quiet h4t hoff
@@ -168,7 +168,7 @@ theorem time_wait_challenge_of_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           inc.agreed (entries inc.log) row.challenge.window_ms.val := by
   obtain ⟨cs, hR, hRowsPlus, _, _⟩ := H.witness
   have h4t : HasFourTuple row.state := four_of_timeWait htw
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connWf⟩ := hRowsPlus.1.slot_wf i row hslot
+  have connWf := (hRowsPlus.1.slot_wf i row hslot).connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     inc, hlast, _, _⟩ := connWf h4t
   have hne : cs (slotRecordId i row) ≠ [] := fun he => by rw [he] at hlast; simp at hlast

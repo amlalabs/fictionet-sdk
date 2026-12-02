@@ -208,9 +208,10 @@ theorem open_fin_lt_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     have hinc_mem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
     obtain ⟨_, -, -, het0⟩ :=
       (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-    obtain ⟨-, w_iss_una, w_una_next, w_next_max, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-      (hRows.slot_wf at_ c hslot).connected hft
+    have w_iss_una := ((hRows.slot_wf at_ c hslot).connected hft).iss_le_una
+    have w_una_next := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
+    have w_next_max := ((hRows.slot_wf at_ c hslot).connected hft).next_le_max
+    have hfin_wf := ((hRows.slot_wf at_ c hslot).connected hft).fin_sent
     have hmax_buf := hRows.send_max_le_buf at_ c hslot hft
     have hpos := TcpLayerTopCloseArriveFinAckRfc.fin_unacked_position hmatch0 hcl at' hsent het0
       w_iss_una (by omega) hfin_wf hmax_buf

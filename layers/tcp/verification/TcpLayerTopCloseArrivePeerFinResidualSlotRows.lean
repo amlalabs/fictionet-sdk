@@ -223,8 +223,11 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
     c'.last_rx_ack_window = sg.window ∧
     c'.settings = c.settings := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
-  obtain ⟨-, -, -, w_sc, -, w_kc, -, -, w_ad, w_ch, -, -, -, -, -, w_four⟩ :=
-    hRows.slot_wf at_ c hslot
+  have w_sc := (hRows.slot_wf at_ c hslot).send_storage
+  have w_kc := (hRows.slot_wf at_ c hslot).sacked_rows
+  have w_ad := (hRows.slot_wf at_ c hslot).ack_delay_le
+  have w_ch := (hRows.slot_wf at_ c hslot).challenge_le
+  have w_four := (hRows.slot_wf at_ c hslot).connected
   obtain ⟨-, -, o_un, o_nm, -, -, o_wn, -, -, -, -, -, -, -, -, -, o_rv, -, -, -, -, -, -, -, o_tx,
     -, -, -, -, -, -, -, -⟩ := w_four hft
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -330,8 +333,7 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
     sendEnd c' ≤ sendEnd c ∧ c'.incarnation.isn = c.incarnation.isn := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hsmb := hRows.send_max_le_buf at_ c hslot hft
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinpos,
-    -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+  have hfinpos := ((hRows.slot_wf at_ c hslot).connected hft).fin_sent
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le

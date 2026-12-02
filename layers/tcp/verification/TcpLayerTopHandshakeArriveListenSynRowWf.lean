@@ -202,12 +202,12 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have keepReset : row'.reset = .None :=
     h1_rst.trans (hrows.live_no_reset at_ row hslot (by rw [hlis]; exact conn.State.noConfusion))
   have hring_r : RingWf (bufLaw laws) row'.recv_buffer :=
-    ⟨by rw [h1_rbs]; exact hwf.1.1,
+    ⟨by rw [h1_rbs]; exact hwf.recv_ring.1,
      by rw [h1_rbl]; exact Nat.zero_le _,
      ⟨fun hpos => by rw [h1_rbst]; exact hpos,
       fun _ => ⟨by rw [h1_rbst]; rfl, by rw [h1_rbl]; rfl⟩⟩⟩
   have hring_s : RingWf (bufLaw laws) row'.send_buffer :=
-    ⟨by rw [h1_sbs]; exact hwf.2.1.1,
+    ⟨by rw [h1_sbs]; exact hwf.send_ring.1,
      by rw [h1_sbl]; exact Nat.zero_le _,
      ⟨fun hpos => by rw [h1_sbst]; exact hpos,
       fun _ => ⟨by rw [h1_sbst]; rfl, by rw [h1_sbl]; rfl⟩⟩⟩
@@ -224,16 +224,16 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rw [h1_iss, h1_una, h1_max, h1_fin]
       exact (Nat.le_max_left _ _).trans (Nat.le_add_right _ _),
     hring_r, hring_s,
-    by rw [h1_rbs]; exact hwf.2.2.1,
-    by rw [h1_sbs]; exact hwf.2.2.2.1,
-    by rw [h1_er]; exact hwf.2.2.2.2.1,
-    by rw [h1_sr]; exact hwf.2.2.2.2.2.1,
+    by rw [h1_rbs]; exact hwf.recv_storage,
+    by rw [h1_sbs]; exact hwf.send_storage,
+    by rw [h1_er]; exact hwf.early_rows,
+    by rw [h1_sr]; exact hwf.sacked_rows,
     runsInv_zero (runsLaw laws) row'.sacked _ _ h1_sl,
     runsInv_zero (runsLaw laws) row'.early _ _ h1_el,
-    by rw [had_eq]; exact hwf.2.2.2.2.2.2.2.2.1,
+    by rw [had_eq]; exact hwf.ack_delay_le,
     by rw [hch_eq]; simp [conn.ChallengeLimit.DEFAULT],
-    by rw [hka_eq]; exact hwf.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hut_eq]; exact hwf.2.2.2.2.2.2.2.2.2.2.2.1,
+    by rw [hka_eq]; exact hwf.keep_alive_ms_ok,
+    by rw [hut_eq]; exact hwf.user_timeout_ms_ok,
     idlePolicy,
     ⟨by rw [h1_iss], by rw [h1_iss, h1_una], by rw [h1_una, h1_nxt], by rw [h1_nxt, h1_max],
       by rw [h1_max]; exact hlim,

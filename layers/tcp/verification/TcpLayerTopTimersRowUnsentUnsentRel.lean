@@ -321,7 +321,7 @@ private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
     rw [hrow'_eq]
     change EcnHoldClock after (TcpLayerTopTimersChosen.effNow s' now)
     have hwf := (hRows'.slot_wf at_ row hslot).connected four
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ := hwf
+    have cap := hwf.rto_max
     exact ecn_hold_clock_after_sent hsent hcore four lower cap
       (hci'.row_ecn_hold_clock at_ row hslot) hclk_le
   · have hsj' : SlotSome mem s' j rj := by
@@ -359,7 +359,9 @@ private theorem unsent_row_fresh_isn {M Bf Rn Rw Ow : Type}
     rw [hrow'_eq]
     obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ row after s'.built hsent
     have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
-      obtain ⟨_, a, b, c, _⟩ := (hRows'.slot_wf at_ row hslot).connected four
+      have a := ((hRows'.slot_wf at_ row hslot).connected four).iss_le_una
+      have b := ((hRows'.slot_wf at_ row hslot).connected four).una_le_next
+      have c := ((hRows'.slot_wf at_ row hslot).connected four).next_le_max
       change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
       change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
       change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c
@@ -587,8 +589,8 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [hrow'_eq]; exact hstatic.2.2.2.2.2.2.2.2.1
   have hmatch2_ex : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es ++ [ev]) nm row' inc2 := by
     have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft2⟩ := hcond.changed_rows.slot_wf
-    have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc_w, hgl_w, hm_w, _⟩ :=
-      hft2 (hrow'_ft.mpr hready.live)
+    obtain ⟨inc_w, hgl_w, hm_w, _⟩ :=
+      (hft2 (hrow'_ft.mpr hready.live)).matched
     have hrec_id : slotRecordId at_ row' = nm := by unfold slotRecordId; rw [hrow'_gen]; rfl
     rw [hrec_id] at hgl_w hm_w
     have hinc_eq : inc_w = inc2 := by

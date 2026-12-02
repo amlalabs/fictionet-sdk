@@ -137,7 +137,9 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
       row1.retrans.probe_at = row.retrans.probe_at := by
   have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := hinv.slot_wf
+  have hcl := hinv.slot_wf.closed
+  have hli := hinv.slot_wf.listener
+  have hfr := hinv.slot_wf.connected
   have hft : HasFourTuple row.state := by
     have hwf : row.timers.wake ≠ seq.FAR := fun he => by
       have hlt_far := hwk.2; rw [he] at hlt_far; exact Nat.lt_irrefl _ hlt_far
@@ -355,7 +357,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       -- the RTO keeps SMSS (`CongestionBackoff`)
       exact fun _ => by rw [hcong.1]; exact old.2.1.mss_pos hft
     case cwnd_le_largest =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
+      have hfr0 := hinv.slot_wf.connected
       obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=
         hfr0 hft
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong

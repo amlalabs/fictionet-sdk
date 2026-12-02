@@ -130,8 +130,7 @@ theorem kept_join_step_fw
     · exact Or.inr (Or.inr h)
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, -, -⟩ := hwf.connected hft
+  have hedge := (hwf.connected hft).edge_lt_limit
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
@@ -140,8 +139,7 @@ theorem kept_join_step_fw
   have hfin0 :=
     TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
       env.next_lim lifted textLifted inOrder newText (by
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          hroomK, -⟩ := hwf.connected hft
+        have hroomK := (hwf.connected hft).window_storage
         exact hroomK)
         (Nat.lt_of_le_of_lt hseg.text_le (by omega))
   obtain ⟨hm, hpass⟩ :=
@@ -195,7 +193,7 @@ theorem kept_join_step_fw
       (runsLaw laws) h5recv h5fw stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask (bufLaw laws) (runsLaw laws) env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
-      hwf.1 hwf.2.2.2.2.2.2.2.1 hedge' hrfin hkept lifted textLifted inOrder newText hfin0
+      hwf.recv_ring hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
       hbytes reaches hc6
   obtain ⟨-, -, hncl⟩ := htail hA
   have hnc : c6.state ≠ .Closed := by
@@ -226,7 +224,7 @@ theorem kept_join_step_fw
     by_cases hu : ((sg.flags &&& arrive.URG) != 0#u8) = true
     · simp only [hu, ↓reduceIte] at uRun
       have hcap : c5.recv_buffer.len.val ≤ Usize.max / 2 := by
-        rw [stageRing]; have := hwf.1.1; have := hwf.1.2.1; omega
+        rw [stageRing]; have := hwf.recv_ring.1; have := hwf.recv_ring.2.1; omega
       have hbase : c5.recv.next.val < 2 ^ 62 := by rw [h5recv]; exact hB2
       obtain ⟨u1, hu1, -, -, -, -, hN1, hN2⟩ :=
         TcpLayerTopDataRunsMem.arrive_note_urgent_exact_spec

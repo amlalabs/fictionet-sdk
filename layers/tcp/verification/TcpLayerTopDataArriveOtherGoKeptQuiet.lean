@@ -426,7 +426,7 @@ theorem peerFin_est_kept_quiet_procRowOk
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_bare_owed_sync hmatch0 env hft
       (fun h => by
-        obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+        have o_un := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
         have := congrArg UScalar.val h; omega)
       rfl hverd hes hack_owed'
       (by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega)
@@ -696,7 +696,7 @@ theorem peerFin_est_kept_quiet_procRowOk
       TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction_single _ _ _ _ _ _⟩))
     (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
-    have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
+    have w_rc := (hRows.slot_wf at_ c hslot).early_rows
     rw [hrows']; exact w_rc
   have hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val
@@ -987,17 +987,15 @@ theorem kept_urg_tail_keep
     inOrder, newText, reaches⟩ := hslice
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, -, -⟩ := hwf.connected hft
+  have hedge := (hwf.connected hft).edge_lt_limit
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   obtain ⟨sent, congested, closed⟩ :=
-    TcpLayerTopDataGeneralGoHost.go_kept_join_send_cong (bufLaw laws) (runsLaw laws) env hwf.1
-      hwf.2.2.2.2.2.2.2.1 hedge' hseg hrst hsyn hack hgo hrun hest
+    TcpLayerTopDataGeneralGoHost.go_kept_join_send_cong (bufLaw laws) (runsLaw laws) env hwf.recv_ring
+      hwf.early_runs hedge' hseg hrst hsyn hack hgo hrun hest
       (hRows.est_recv_fin at_ c hslot hest) hkept
       (TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept
         hseg hsyn env.next_lim lifted textLifted inOrder newText (by
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          hroomK, -⟩ := hwf.connected hft
+        have hroomK := (hwf.connected hft).window_storage
         exact hroomK)
         (Nat.lt_of_le_of_lt hseg.text_le (by omega)))
       hverd hbytes lifted textLifted inOrder newText reaches

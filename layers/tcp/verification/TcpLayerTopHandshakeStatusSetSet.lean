@@ -78,11 +78,11 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row_now setting
         (hrows.cold_mask_sound nm.row row hslot)
-        hwf_i.2.2.2.2.2.2.2.2.1
-        hwf_i.2.2.2.2.2.2.2.2.2.1
-        hwf_i.2.2.2.2.2.2.2.2.2.2.1
-        hwf_i.2.2.2.2.2.2.2.2.2.2.2.1
-        hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1
+        hwf_i.ack_delay_le
+        hwf_i.challenge_le
+        hwf_i.keep_alive_ms_ok
+        hwf_i.user_timeout_ms_ok
+        hwf_i.idle_off_iff
         (fun hlis => (hwf_i.listener hlis).1)
         (hnb.timers_wake_eq nm.row row hslot)
         (fun hft => by

@@ -684,7 +684,7 @@ theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
     have prem := TcpLayerTopTimersTickCloseRow.tick_premises inv hft
     refine ⟨TcpLayerTopTimersTickRelCalm.output_tick_exists _ _ _ _ eff inv hft, fun r1 ht => ?_⟩
     refine TcpLayerTopTimersTickTwLive.tick_tw_live _ _ _ _ r r1 eff prem (fun htw => ?_) ht
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := rows.slot_wf j r hslot
+    have hfr := (rows.slot_wf j r hslot).connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc, _, hrm, _⟩ := hfr hft
     exact hrm.tw_retransmit_clear htw

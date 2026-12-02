@@ -87,7 +87,7 @@ theorem iss_lt_max_of_slot
     row.send.iss.val < row.send.max.val := by
   obtain ⟨hft, -, -⟩ := open_of hst
   obtain ⟨-, -, hsyns, -⟩ := slot_trace hR hst hlast hm
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hY⟩ := hRows.slot_wf i row hslot
+  have hY := (hRows.slot_wf i row hslot).connected
   obtain ⟨-, hiss_una, huna_nxt, hnxt_max, -⟩ := hY hft
   by_contra hge
   exact hsyns (hm.unsent_syn_no_syns hft (by omega)).1

@@ -41,7 +41,7 @@ private theorem emit_flight_after (C : EmitRecCtx mem laws config key s' s'' cs 
   have hmore := C.hmore
   subst htx hmore
   have cr := (hb.post_slot hrm').1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft⟩ := cr.slot_wf
+  have w_ft := cr.slot_wf.connected
   exact (span_of_room (w_ft hf').2.2.2.2.2.1)
 
 /-- `plan_lost` answers a segment with text (`output.rs`: with no octet to send it answers
@@ -139,7 +139,7 @@ theorem emit_rxt_high (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
     · exact (reads.fw1_syn_cong (Or.inr e) same).1.not_fast fast
   obtain ⟨-, hsuna, hsnxt, -⟩ := C.hrm0.snd_sync C.hfour (by omega)
   have hinv : TcpLayerSackInv.SackBoardInv (runsLaw laws) row :=
-    (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.1
+    (C.hRowsP.1.slot_wf at_ row C.hslot).sack_board
   have noSyn : s'.built.plan.flags.val.testBit 1 = false := by
     cases hb : s'.built.plan.flags.val.testBit 1 with
     | false => rfl
@@ -639,7 +639,7 @@ theorem emit_not_syn (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row
   have hiu := emit_iss_lt_una C hest
   have hflags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s'.built.plan := C.hplan.1
   have unaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := by
-    obtain ⟨_, _, h, _⟩ := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
+    have h := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).una_le_next
     exact h
   have htx := C.htx
   subst htx

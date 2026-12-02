@@ -425,7 +425,7 @@ theorem lost_plan_lost {nm : Nat} {src : conn.Conn Bf Rn} {pl : output.Plan}
     by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.congestion.mss) srcEq; exact e
   -- the scoreboard: in order, every run above SND.UNA and ending by SND.MAX
   have hinv : TcpLayerSackInv.SackBoardInv (runsLaw laws) row :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.1
+    (rows.slot_wf at_ row slot).sack_board
   have hap := hinv.apart
   have hin : ∀ r ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len,
       r.2 ≤ row.incarnation.send.max.val := fun r hr => (hinv.within r hr).2
@@ -440,8 +440,9 @@ theorem lost_plan_lost {nm : Nat} {src : conn.Conn Bf Rn} {pl : output.Plan}
   have runKin := hin _ (List.getElem_mem hk)
   -- the send sequence of the row
   have hwf := (rows.slot_wf at_ row slot).connected four
-  obtain ⟨_, issUna, _, _, _, maxSpan, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, finSlot, _⟩ := hwf
+  have issUna := hwf.iss_le_una
+  have maxSpan := hwf.send_room
+  have finSlot := hwf.fin_sent
   have issUna' : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := issUna
   have hspanw : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
     span_of_room maxSpan

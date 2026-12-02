@@ -101,7 +101,19 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   have huna : c2.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
     rw [h11]; split <;> rfl
   refine ⟨hdrop, ⟨at', hsent, by rw [huna]; exact hat'⟩, h11, ?_⟩
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, -, -⟩ := hwf
+  have a1 := hwf.recv_ring
+  have a2 := hwf.send_ring
+  have a3 := hwf.recv_storage
+  have a4 := hwf.send_storage
+  have a5 := hwf.early_rows
+  have a6 := hwf.sacked_rows
+  have a7 := hwf.sack_board
+  have a8 := hwf.early_runs
+  have a9 := hwf.ack_delay_le
+  have a10 := hwf.challenge_le
+  have a11 := hwf.keep_alive_ms_ok
+  have a12 := hwf.user_timeout_ms_ok
+  have a13 := hwf.idle_off_iff
   exact
     { state := hcl
       now_le := by show c2.now.val ≤ now1.val; rw [h16]; exact hnow

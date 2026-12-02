@@ -371,8 +371,8 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
   have hwf := (hRows.slot_wf at_ row hslot).connected hft
   have huna : row.send.una.val < 2 ^ 62 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-    have hmax_lt := hwf.2.2.2.2.1
-    have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.2.2.1 hwf.2.2.2.1
+    have hmax_lt := hwf.max_lt_limit
+    have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.una_le_next hwf.next_le_max
     omega
   obtain ⟨wr, hwr_ok⟩ : ∃ wr, Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := by
     obtain ⟨b, hb, _⟩ :=
@@ -456,9 +456,9 @@ theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
   have hwf := (hRows0.slot_wf slot row selected).connected hft
   have hmax : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
-    have h1 := hwf.2.1
-    have h2 := hwf.2.2.1
-    have h3 := hwf.2.2.2.1
+    have h1 := hwf.iss_le_una
+    have h2 := hwf.una_le_next
+    have h3 := hwf.next_le_max
     omega
   obtain ⟨hwnd, pending⟩ := hfresh slot row selected state hmax
   -- The reading of the datagram (as `connected_synRecv_of_routes`).

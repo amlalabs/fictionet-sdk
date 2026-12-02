@@ -1700,7 +1700,7 @@ theorem synRecv_connRst_step_plus
   have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
-    ⟨hwf0.2.1, Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1, (span_of_room hwf0.2.2.2.2.2.1)⟩
+    ⟨hwf0.iss_le_una, Nat.le_trans hwf0.una_le_next hwf0.next_le_max, (span_of_room hwf0.send_room)⟩
   have hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
@@ -1708,7 +1708,7 @@ theorem synRecv_connRst_step_plus
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]; simp only [TcpLayerArrive.ofNat32, Nat.reducePow]; omega
     · have heq_im : row.send.max.val = row.send.iss.val := by
-        have := hwf0.2.1; have := hwf0.2.2.1; have := hwf0.2.2.2.1; omega
+        have := hwf0.iss_le_una; have := hwf0.una_le_next; have := hwf0.next_le_max; omega
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
         (hmatch0.unsent_syn_no_syns hft heq_im).1
       rw [hnone] at hiss_some; cases hiss_some
@@ -1928,7 +1928,7 @@ theorem synRecv_nonProcess_step_plus
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]; simp only [TcpLayerArrive.ofNat32, Nat.reducePow]; omega
     · have heq_im : row.send.max.val = row.send.iss.val := by
-        have := hwf0.2.1; have := hwf0.2.2.1; have := hwf0.2.2.2.1; omega
+        have := hwf0.iss_le_una; have := hwf0.una_le_next; have := hwf0.next_le_max; omega
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
         (hmatch0.unsent_syn_no_syns hft heq_im).1
       rw [hnone] at hiss_some; cases hiss_some
@@ -1994,7 +1994,7 @@ theorem synRecv_nonProcess_step_plus
   have hfw0 := hwf0.connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
-    ⟨hfw0.2.1, Nat.le_trans hfw0.2.2.1 hfw0.2.2.2.1, (span_of_room hfw0.2.2.2.2.2.1)⟩
+    ⟨hfw0.iss_le_una, Nat.le_trans hfw0.una_le_next hfw0.next_le_max, (span_of_room hfw0.send_room)⟩
   have hrn : row.state ≠ .SynSent → ∀ rs, receiveState inc.agreed inc.proto = some rs →
       x.d.rcvNxt = rs.next := by
     intro _ rs hrs
@@ -2006,7 +2006,7 @@ theorem synRecv_nonProcess_step_plus
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     TcpLayerTopDataArriveRfcCore.rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws)
       hft hmatch0 hact hnc hq hflt_at hflt_row
-      hfw0.receive_bounds.window_limit hrn hack_mono
+      hfw0.window_limit hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -2055,15 +2055,23 @@ theorem synRecv_nonProcess_step_plus
           (hno ⟨at_, row', TcpLayerTopFrameHost.slot_at H, hne_cl, rfl, hmatch'⟩).elim
         reopen_saved_sync := ?_ }
     · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, _, a11, a12, a13, -, _, _⟩ := hwf0
-      obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
-          f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, -, -, -, hg⟩ := hfw0
-      refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, hchal_le, a11, a12, a13,
-        fun hc => (hne_cl hc).elim,
-        fun hl => absurd hl (by change row.state ≠ .Listen; rw [hsr]; nofun),
-        fun _ => ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
-          f19, f20, le_trans f21 hle, le_trans f22 hle, le_trans f23 hle, le_trans f24 hle,
-          f25, f26, f27, f28, f29.imp_right (fun hp => le_trans hp hle),
-          inc', TcpLayerTopFrameHost.getLast_at H, hmatch', hg⟩⟩
+      have f21 := hfw0.keep_alive_from
+      have f22 := hfw0.una_since
+      have f23 := hfw0.outstanding_since
+      have f24 := hfw0.last_heard
+      have f29 := hfw0.probe_since
+      obtain ⟨-, -, -, hg⟩ := hfw0.matched
+      refine { hwf0 with
+          challenge_le := hchal_le
+          closed := fun hc => (hne_cl hc).elim
+          listener := fun hl => absurd hl (by change row.state ≠ .Listen; rw [hsr]; nofun)
+          connected := fun _ => { hfw0 with
+              keep_alive_from := le_trans f21 hle
+              una_since := le_trans f22 hle
+              outstanding_since := le_trans f23 hle
+              last_heard := le_trans f24 hle
+              probe_since := f29.imp_right (fun hp => le_trans hp hle)
+              matched := ⟨inc', TcpLayerTopFrameHost.getLast_at H, hmatch', hg⟩ } }
     · intro _ hftw
       obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody, oldBodySeat⟩ :=
         hRows.reopen_saved_sync at_ row inc (TcpLayerTopFrameHost.active_before H hne_cl) hftw

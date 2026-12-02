@@ -727,8 +727,11 @@ theorem slotWf_other_slot {cs cs' : Nat → List (Inc Msg)}
     (h : SlotWf laws config cs l j r) :
     SlotWf laws config cs' l' j r := by
   have _ := hji; have _ := hnm_eq
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h
-  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, ?_, ?_⟩
+  have a15 := h.listener
+  have a16 := h.connected
+  refine { h with
+      listener := ?_
+      connected := ?_ }
   · intro hst
     obtain ⟨w, inc, hlast, hrmi, hgen⟩ := a15 hst
     exact ⟨w, inc, by rw [hcs_ne _ hn_ne]; exact hlast, rmi_other_slot hn_ne hhost hrmi, hgen⟩

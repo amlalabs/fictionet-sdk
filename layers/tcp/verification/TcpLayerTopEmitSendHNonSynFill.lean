@@ -84,7 +84,10 @@ theorem nonSyn_of_ctx
     have := (hff.synSent_only hss).2.2; rw [hb1] at this; cases this
   have hA : seg.header.flags.ack = true := by rw [C.hack_bit]; exact hff.ack_unless_syn hb1
   -- The send-space bounds of the connected row (`slot_wf`).
-  obtain ⟨-, hiu, hun, hnm, -, ⟨hspan, -⟩, -⟩ := (C.hRows.slot_wf at_ row C.hslot).connected hft
+  have hiu := ((C.hRows.slot_wf at_ row C.hslot).connected hft).iss_le_una
+  have hun := ((C.hRows.slot_wf at_ row C.hslot).connected hft).una_le_next
+  have hnm := ((C.hRows.slot_wf at_ row C.hslot).connected hft).next_le_max
+  obtain ⟨hspan, -⟩ := ((C.hRows.slot_wf at_ row C.hslot).connected hft).send_room
   change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at hiu
   change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at hun
   change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at hnm

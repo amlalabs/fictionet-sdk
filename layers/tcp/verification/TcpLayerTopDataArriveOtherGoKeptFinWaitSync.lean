@@ -287,7 +287,7 @@ theorem kept_join_recv_fw_open
     have zero : (0#u64).val = 0 := rfl
     rw [value, zero, Nat.add_zero]
     exact value0
-  have hruns := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.1
+  have hruns := (hRows.slot_wf at_ c hslot).early_runs
   obtain ⟨hq, h1, h2, h3⟩ := retained_fin_receive_of_open_row_sync
     (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hft hnss hsync hseg hdata hsyn (by
       obtain ⟨-, k0, -, p0', t0', l0', tl0', i0', n0', -⟩ := hslice

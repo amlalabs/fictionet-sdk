@@ -237,8 +237,9 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeRowSpecs.seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, _, _, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected).connected tuple
+  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
+  have := ((rows.slot_wf slot row selected).connected tuple).una_le_next
+  have := ((rows.slot_wf slot row selected).connected tuple).next_le_max
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have legacy : Tcp.row_would_owe_reset mem next slot sg = ok false := by

@@ -132,7 +132,9 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hle : row.now.val ≤ now.val := by rw [← hclk]; exact hold.row_now_le
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, a12, a13, _, _, hF⟩ := hold.slot_wf
+  have a12 := hold.slot_wf.user_timeout_ms_ok
+  have a13 := hold.slot_wf.idle_off_iff
+  have hF := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, b6, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b22, _, _, _, _, _,
     _, b29, inc, hlast, hm, _⟩ := hF hft
   obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast
@@ -257,7 +259,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     listen_record hR hRows hold hnow hlat hhost_t hst hop hnotw hmax retry hr2 hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hF⟩ := hold.slot_wf
+  have hF := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b21, _⟩ := hF hft
   -- the LISTEN log
   have hv0 := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _ htr0.2.2.2.2.1

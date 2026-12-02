@@ -92,7 +92,7 @@ theorem emit_first_syn_isn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx := by
   intro fresh
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hwf⟩ := hRows.slot_wf at_ row hslot
+  have hwf := (hRows.slot_wf at_ row hslot).connected
   obtain ⟨_, issUna, unaNxt, nxtMax, _⟩ := hwf hft
   apply TcpLayerTopTimersRowEmitInputs.emit_isn_of_selected_row config.receive_bytes key row
     inc.agreed inc.proto tx (by omega) (fun lt => (hrm.snd_sync hft lt).1)

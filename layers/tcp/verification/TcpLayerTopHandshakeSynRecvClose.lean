@@ -413,7 +413,9 @@ theorem passive_reset_close_slot {M B E W O : Type} {mem : memory.Memory M B E W
   intro listener cold
   have advanced := TcpLayerTopTimersTickFrame.slotInv_host_mono old clockLe id id
   have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨recv, send, _, _, _, _, sack, _⟩ := old.slot_wf
+  have recv := old.slot_wf.recv_ring
+  have send := old.slot_wf.send_ring
+  have sack := old.slot_wf.sack_board
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed_of_challenge_count
     advanced four rfl (Nat.le_refl _) (fun impossible => by cases impossible) advice
     (closeListenRow_cold listener rfl cold) rfl rfl rfl rfl
@@ -882,10 +884,10 @@ theorem toListen_closeStep_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       keep_alive_owed := rfl, rtt_config := rfl, user_timeout_ms := rfl, keep_alive_ms := rfl,
       idle := rfl, ack_delay_ms := rfl, challenge_count := rfl, tw_at_far := rfl,
       recv_edge := rfl, recv_next := rfl,
-      rx_wf := ringWf_clear _ _ hwf.1,
-      tx_wf := ringWf_clear _ _ hwf.2.1,
+      rx_wf := ringWf_clear _ _ hwf.recv_ring,
+      tx_wf := ringWf_clear _ _ hwf.send_ring,
       rx_storage := rfl, tx_storage := rfl, early_rows := rfl, early_len := rfl, sacked_rows := rfl,
-      sack := hwf.2.2.2.2.2.2.1,
+      sack := hwf.sack_board,
       deferred_zero := (cold_mask_clear_deferred_iw_bits _).1,
       cold := closeListenRow_cold _ rfl hcold,
       now_le := hn' }

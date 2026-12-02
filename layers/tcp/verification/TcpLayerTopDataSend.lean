@@ -551,7 +551,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
       RingWf (bufLaw laws) row.send_buffer := by
     intro row hr
     rw [hs1_rows] at hr
-    exact (hrows.slot_wf nm.row row (slotSome_of_row_some laws hcnt_ex hr)).2.1
+    exact (hrows.slot_wf nm.row row (slotSome_of_row_some laws hcnt_ex hr)).send_ring
   obtain ⟨ans, s2, hsend, h2_clk, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep, h2_adv,
     h2_dm, h2_da, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_send_spec mem laws s1 now1 nm data urgent hwf_send
@@ -610,7 +610,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
         user_send_data_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) row0 data urgent hwf0.2.1
+          (bufLaw laws) row0 data urgent hwf0.send_ring
       rw [hsd0] at hsd
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hsd)
       by_cases hcl : row.state = .Closed
@@ -690,7 +690,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc, hgl, hm, hgpos⟩ := hrows.four_tuple_incarnation hslot hft
+            obtain ⟨inc, hgl, hm, hgpos⟩ := (hrows.connected hslot hft).matched
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
         obtain ⟨last, hgl_last, hmatch0, hgen_pos⟩ := hinc_ex
         have hne_cs : cs (tcpNameId nm) ≠ [] := fun h0 => by rw [h0] at hgl_last; cases hgl_last
@@ -970,9 +970,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               retrans_sync := fun hft hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := hlt
                 have hfw := hwf0.connected hft
-                have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)
+                have hss := hmatch0.snd_sync hft (by have := hfw.iss_le_una; omega)
                 have hout : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
-                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
+                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.send_room)
                 obtain ⟨r1, r2, r3, r4⟩ := hmatch0.retrans_sync hft hlt0
                 rw [hent_eq, hrr.1 _ hout, hrr.2.1 _ hout]
                 refine ⟨r1, r2, r3, fun hrad hrep => ?_⟩
@@ -1035,33 +1035,22 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               (by rw [hrow'_eq]; exact hrows.send_max_le_buf nm.row row hslot)
               htr_ok hmatch' (by
                 rw [hrow'_eq]
-                refine ⟨hwf0.1, hwf0.2.1, hwf0.2.2.1, hwf0.2.2.2.1, hwf0.2.2.2.2.1, hwf0.2.2.2.2.2.1,
-                  hwf0.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.1,
-                  hwf0.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hwf0.closed,
-                  fun hst => ⟨(hwf0.listener hst).1, hgen_pos⟩,
-                  fun hft => ?_⟩
+                refine { hwf0 with
+                    listener := fun hst => ⟨(hwf0.listener hst).1, hgen_pos⟩
+                    connected := fun hft => ?_ }
                 have hfw := hwf0.connected hft
-                have clocks := hrows.connected_clock_bounds hslot hft
-                have receiveBounds := hrows.connected_receive_bounds hslot hft
-                have rttBounds := hrows.connected_rtt_bounds hslot hft
-                exact ⟨hfw.1, hfw.2.1, hfw.2.2.1, hfw.2.2.2.1, hfw.2.2.2.2.1, hfw.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.1,
-                  receiveBounds.irs_min, receiveBounds.irs_le_next, receiveBounds.next_le_edge,
-                  receiveBounds.window_limit, receiveBounds.window_fits_shift,
-                  receiveBounds.edge_lt_limit, rttBounds.config_valid,
-                  rttBounds.estimate_bounded, rttBounds.rto_min,
-                  rttBounds.rto_max,
-                  Nat.le_trans clocks.keep_alive_from hnow_mono,
-                  Nat.le_trans clocks.una_since hnow_mono,
-                  Nat.le_trans clocks.outstanding_since hnow_mono,
-                  Nat.le_trans clocks.last_heard hnow_mono,
-                  (hrows.tx_checksum_mtu hslot hft :),
-                  (hrows.congestion_wf hslot hft :),
-                  (hrows.fin_send_buffer hslot hft :),
-                  (hrows.receive_window_storage hslot hft :),
-                  (hrows.probe_since_bound hslot hft).imp id (fun h => Nat.le_trans h hnow_mono),
-                  hgen_pos⟩)
+                have clocks := (hrows.connected hslot hft)
+                exact { hfw with
+                    keep_alive_from := Nat.le_trans clocks.keep_alive_from hnow_mono
+                    una_since := Nat.le_trans clocks.una_since hnow_mono
+                    outstanding_since := Nat.le_trans clocks.outstanding_since hnow_mono
+                    last_heard := Nat.le_trans clocks.last_heard hnow_mono
+                    tx_checksum_mtu := ((hrows.connected hslot hft).tx_checksum_mtu :)
+                    congestion_wf := ((hrows.connected hslot hft).congestion_wf :)
+                    fin_sent := ((hrows.connected hslot hft).fin_sent :)
+                    window_storage := ((hrows.connected hslot hft).window_storage :)
+                    probe_since := ((hrows.connected hslot hft).probe_since).imp id (fun h => Nat.le_trans h hnow_mono)
+                    matched := hgen_pos })
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_refused hrel.kept t q (tcpNameId nm)
             (.send (tcpOcts data.val) urgent false) te why out hwhy_m hask_send hallowed
           have hlogE : entries last'.log = entries last.log ++ [ent] := by
@@ -1168,12 +1157,12 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             have hmb := hrows.send_max_le_buf nm.row row hslot hft
             rw [hfin_none] at hmb; simpa using hmb
           have hfw := hwf0.connected hft
-          have clocks := hrows.connected_clock_bounds hslot hft
-          have receiveBounds := hrows.connected_receive_bounds hslot hft
-          have rttBounds := hrows.connected_rtt_bounds hslot hft
+          have clocks := (hrows.connected hslot hft)
+          have receiveBounds := (hrows.connected hslot hft)
+          have rttBounds := (hrows.connected hslot hft)
           have hcold' : ColdMaskSound row0' :=
             user_send_data_cold_sound _ _ (bufLaw laws) row0 row0' data urgent (.Ok ())
-              hwf0.2.1 hsd0 (hrows.cold_mask_sound nm.row row hslot)
+              hwf0.send_ring hsd0 (hrows.cold_mask_sound nm.row row hslot)
           -- Prove `RowMatchesInc` for `(row0', last')`
           have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row0' last' := by
             have hlog0 : last.log = last.carried ++ last.own := rfl
@@ -1386,11 +1375,11 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   obtain ⟨net0, _, _, htr0⟩ := hok_tr
                   have hack_eq := ackedStreamOffset_eq_of_noFin (bufLaw laws) (runsLaw laws)
                     (config := config) (key := key) htr0 hmatch0 hft (Or.inl hfin_none)
-                    hfw.2.1 (Nat.le_trans hfw.2.2.1 hfw.2.2.2.1) (span_of_room hfw.2.2.2.2.2.1) hmax_le_buf0
+                    hfw.iss_le_una (Nat.le_trans hfw.una_le_next hfw.next_le_max) (span_of_room hfw.send_room) hmax_le_buf0
                   have hu64_max : U64.max = 2 ^ 64 - 1 := by simp [U64.max_def, U64.numBits]
                   have hmax_us : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [UScalar.max, U64.max_def, U64.numBits]
                   have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-                  have hmax_lt : row.send.max.val < seq.LIMIT.val := hfw.2.2.2.2.1
+                  have hmax_lt : row.send.max.val < seq.LIMIT.val := hfw.max_lt_limit
                   have hbuf_le : row0'.send_buffer.len.val ≤ Usize.max / 2 :=
                     Nat.le_trans hwf_sbuf'.2.1 hwf_sbuf'.1
                   have husize_le : Usize.max ≤ U64.max := usize_max_le_u64_max
@@ -1401,7 +1390,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                       rw [core.num.U64.saturating_add_val_eq]
                       have h1v : (1#u64).val = 1 := rfl
                       have hiss0 : row0.send.iss = row.send.iss := rfl
-                      have := hfw.2.1; have := hfw.2.2.1; have := hfw.2.2.2.1
+                      have := hfw.iss_le_una; have := hfw.una_le_next; have := hfw.next_le_max
                       rw [hmax_us, hiss0]; omega
                     unfold textStart
                     by_cases hge : row0.send.una >= core.num.U64.saturating_add row0.send.iss 1#u64
@@ -1416,7 +1405,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   have hurg_eq : row0'.send_cold.urgent.val = textStart row + row0'.send_buffer.len.val := by
                     rw [hurg_val, core.num.U64.saturating_add_val_eq, hts_sat, hcast_len]
                     have hts_le : textStart row ≤ row.send.max.val + 1 := by
-                      unfold textStart; have := hfw.2.1; have := hfw.2.2.1; have := hfw.2.2.2.1; omega
+                      unfold textStart; have := hfw.iss_le_una; have := hfw.una_le_next; have := hfw.next_le_max; omega
                     rw [hmax_us]; omega
                   have hts_ge : row.send.iss.val + 1 ≤ textStart row := by unfold textStart; omega
                   refine ⟨fun _ => by rw [hurg_eq, hwr_eq, hsb, tcpOcts_length]; omega, ?_⟩
@@ -1466,9 +1455,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 (by rw [hr_max]) (fun hl => by rw [hproto_eq]; exact hl)
               retrans_sync := fun _ hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_una, hr_max] at hlt; exact hlt
-                have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)
+                have hss := hmatch0.snd_sync hft (by have := hfw.iss_le_una; omega)
                 have hout : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
-                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
+                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.send_room)
                 obtain ⟨r1, r2, r3, r4⟩ := hmatch0.retrans_sync hft hlt0
                 rw [hent_eq, hr_una, show row0'.retrans = row.retrans from by rw [hrow'_eq],
                     show row0'.idle = row.idle from by rw [hrow'_eq],
@@ -1516,10 +1505,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     by_cases hlt_im : row.send.iss.val < row.send.max.val
                     · right
                       have hss := hmatch0.snd_sync hft hlt_im
-                      exact ⟨hss.2.1, hss.2.2.1, by have := hfw.2.2.1; have := hfw.2.2.2.1; omega, (span_of_room hfw.2.2.2.2.2.1)⟩
+                      exact ⟨hss.2.1, hss.2.2.1, by have := hfw.una_le_next; have := hfw.next_le_max; omega, (span_of_room hfw.send_room)⟩
                     · left
                       have heq_im : row.send.max.val = row.send.iss.val := by
-                        have := hfw.2.1; have := hfw.2.2.1; have := hfw.2.2.2.1; omega
+                        have := hfw.iss_le_una; have := hfw.una_le_next; have := hfw.next_le_max; omega
                       have hos_nil := (hmatch0.unsent_syn_no_syns hft heq_im).1
                       have hiss_none : ∀ p0, ourSyns p0 = [] → (sndState last.agreed p0).iss = none := by
                         intro p0
@@ -1564,13 +1553,13 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 have hrb'_len : (ringBytes (bufLaw laws) row0'.send_buffer).length = row0'.send_buffer.len.val :=
                   ringSlice_length _ _ _ hpos'
                 by_cases hk0 : k < row.send_buffer.len.val
-                · have hpos0 : 0 < ((bufLaw laws).view row.send_buffer.storage).length := by have := hwf0.2.1.2.1; omega
+                · have hpos0 : 0 < ((bufLaw laws).view row.send_buffer.storage).length := by have := hwf0.send_ring.2.1; omega
                   have hrb0_len : (ringBytes (bufLaw laws) row.send_buffer).length = row.send_buffer.len.val :=
                     ringSlice_length _ _ _ hpos0
                   rw [List.getElem?_append_left (by rw [hs_len]; omega), hs_at k hk0]
                   congr 1
                   have h1 := ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row0'.send_buffer hwf_sbuf' (by rw [hlen_eq]; omega)
-                  have h2 := ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row.send_buffer hwf0.2.1 hk0
+                  have h2 := ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row.send_buffer hwf0.send_ring hk0
                   have hget : (ringBytes (bufLaw laws) row0'.send_buffer)[k]? = (ringBytes (bufLaw laws) row.send_buffer)[k]? := by
                     rw [hrb', List.getElem?_append_left (by rw [hrb0_len]; exact hk0)]
                   rw [← h1.2, ← h2.2,
@@ -1581,7 +1570,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   have hdk : k - row.send_buffer.len.val < data.val.length := by omega
                   have hrb0_len : (ringBytes (bufLaw laws) row.send_buffer).length = row.send_buffer.len.val := by
                     by_cases hcap0 : ((bufLaw laws).view row.send_buffer.storage).length = 0
-                    · have := hwf0.2.1.2.2.2 hcap0; rw [this.2]; simp [ringBytes, ringSlice, hcap0]
+                    · have := hwf0.send_ring.2.2.2 hcap0; rw [this.2]; simp [ringBytes, ringSlice, hcap0]
                     · exact ringSlice_length _ _ _ (Nat.pos_of_ne_zero hcap0)
                   rw [hfin_none] at hs_len ⊢
                   simp only [Nat.sub_zero] at hs_len ⊢
@@ -1664,54 +1653,54 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               (by rw [hr_state, hr_recv]; exact hrows.est_recv_fin nm.row row hslot)
               (fun _ => by rw [hr_max, hr_ts, hr_fin, hfin_none, hlen', show row0.send_buffer.len = row.send_buffer.len from rfl]; simp; omega)
               htr_ok hmatch' (by
-                refine ⟨by rw [hr_rbuf]; exact hwf0.1, hwf_sbuf',
-                  by rw [hr_rbuf]; exact hwf0.2.2.1,
-                  by rw [hscap']; exact hwf0.2.2.2.1,
-                  by rw [hr_early]; exact hwf0.2.2.2.2.1,
-                  by rw [show row0'.sacked = row.sacked from by rw [hrow'_eq]]; exact hwf0.2.2.2.2.2.1,
+                refine ⟨by rw [hr_rbuf]; exact hwf0.recv_ring, hwf_sbuf',
+                  by rw [hr_rbuf]; exact hwf0.recv_storage,
+                  by rw [hscap']; exact hwf0.send_storage,
+                  by rw [hr_early]; exact hwf0.early_rows,
+                  by rw [show row0'.sacked = row.sacked from by rw [hrow'_eq]]; exact hwf0.sacked_rows,
                   by
                     have hsack_eq : row0'.sacked = row.sacked := by rw [hrow'_eq]
                     unfold TcpLayerSackInv.SackBoardInv
                     rw [hsack_eq, show row0'.incarnation.send.una = row.incarnation.send.una from hr_una,
                       show row0'.incarnation.send.max = row.incarnation.send.max from hr_max]
-                    exact hwf0.2.2.2.2.2.2.1,
-                  by rw [hr_early, hr_recv, hr_rbuf]; exact hwf0.2.2.2.2.2.2.2.1,
-                  by rw [show row0'.ack_delay_ms = row.ack_delay_ms from by rw [hrow'_eq]]; exact hwf0.2.2.2.2.2.2.2.2.1,
+                    exact hwf0.sack_board,
+                  by rw [hr_early, hr_recv, hr_rbuf]; exact hwf0.early_runs,
+                  by rw [show row0'.ack_delay_ms = row.ack_delay_ms from by rw [hrow'_eq]]; exact hwf0.ack_delay_le,
                   by rw [show row0'.challenge = row.challenge from by rw [hrow'_eq],
-                      show row0'.settings = row.settings from by rw [hrow'_eq]]; exact hwf0.2.2.2.2.2.2.2.2.2.1,
-                  by rw [show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq]]; exact hwf0.2.2.2.2.2.2.2.2.2.2.1,
-                  by rw [show row0'.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq]]; exact hwf0.2.2.2.2.2.2.2.2.2.2.2.1,
+                      show row0'.settings = row.settings from by rw [hrow'_eq]]; exact hwf0.challenge_le,
+                  by rw [show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq]]; exact hwf0.keep_alive_ms_ok,
+                  by rw [show row0'.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq]]; exact hwf0.user_timeout_ms_ok,
                   by rw [show row0'.idle = row.idle from by rw [hrow'_eq],
                          show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
                          show row0'.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq]]
-                     exact hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                     exact hwf0.idle_off_iff,
                   fun hst => by rw [hr_state] at hst; exact absurd hst hcl,
                   fun hst => by rw [hr_state] at hst; exact False.elim (by rcases hst_ok with h | h | h | h <;> rw [show row.state = _ from h] at hst <;> cases hst),
-                  fun _ => ⟨by rw [hr_iss]; exact hfw.1,
-                    by rw [hr_iss, hr_una]; exact hfw.2.1,
-                    by rw [hr_una, hr_next]; exact hfw.2.2.1,
-                    by rw [hr_next, hr_max]; exact hfw.2.2.2.1,
-                    by rw [hr_max]; exact hfw.2.2.2.2.1,
-                    ⟨by rw [hr_max, hr_una, hr_fin]; exact hfw.2.2.2.2.2.1.1, by
+                  fun _ => ⟨by rw [hr_iss]; exact hfw.iss_min,
+                    by rw [hr_iss, hr_una]; exact hfw.iss_le_una,
+                    by rw [hr_una, hr_next]; exact hfw.una_le_next,
+                    by rw [hr_next, hr_max]; exact hfw.next_le_max,
+                    by rw [hr_max]; exact hfw.max_lt_limit,
+                    ⟨by rw [hr_max, hr_una, hr_fin]; exact hfw.send_room.1, by
                       -- SEND succeeded only below `Conn::send_past_limit`: the queue ends within its
                       -- capacity of SND.UNA + 1, and `isnRoom` is at most CYCLE.
                       have hlim' : row.send.una.val + ((bufLaw laws).view row.send_buffer.storage).length + 4 +
                           seq.CYCLE.val < seq.LIMIT.val := hlim_ok
                       have hroom' : data.length ≤
                           ((bufLaw laws).view row.send_buffer.storage).length - row.send_buffer.len.val := hroom_ok
-                      have hiu : row.send.iss.val ≤ row.send.una.val := hfw.2.1
+                      have hiu : row.send.iss.val ≤ row.send.una.val := hfw.iss_le_una
                       have hlc : row.send_buffer.len.val ≤ ((bufLaw laws).view row.send_buffer.storage).length :=
-                        hwf0.2.1.2.1
+                        hwf0.send_ring.2.1
                       have hcy := isnRoom_le row0'
                       unfold sendEnd textStart
                       rw [hr_iss, hr_una, hr_fin, hfin_none, hlen',
                         show row0.send_buffer.len = row.send_buffer.len from rfl]
                       dsimp only
                       omega⟩,
-                    by rw [show row0'.send.window = row.send.window from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.1,
-                    by rw [show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.2.1,
-                    by rw [hr_agreed]; exact hfw.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_agreed]; exact hfw.2.2.2.2.2.2.2.2.2.1,
+                    by rw [show row0'.send.window = row.send.window from by rw [hrow'_eq]]; exact hfw.send_window_limit,
+                    by rw [show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq]]; exact hfw.max_window_limit,
+                    by rw [hr_agreed]; exact hfw.send_shift_le,
+                    by rw [hr_agreed]; exact hfw.receive_shift_le,
                     by rw [hr_recv]; exact receiveBounds.irs_min,
                     by rw [hr_recv]; exact receiveBounds.irs_le_next,
                     by rw [hr_recv]; exact receiveBounds.next_le_edge,
@@ -1733,14 +1722,14 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     by unfold TxChecksumAndMtuOk
                        rw [hr_ends, show row0'.tx_base_sum = row.tx_base_sum from by rw [hrow'_eq],
                            show row0'.tx_max_len = row.tx_max_len from by rw [hrow'_eq]]
-                       exact (hrows.tx_checksum_mtu hslot hft),
+                       exact ((hrows.connected hslot hft).tx_checksum_mtu),
                     by rw [show row0'.congestion = row.congestion from by rw [hrow'_eq],
                            show row0'.cc = row.cc from by rw [hrow'_eq]]
-                       exact (hrows.congestion_wf hslot hft),
+                       exact ((hrows.connected hslot hft).congestion_wf),
                     (fun at' hfin_s => by rw [hr_fin, hfin_none] at hfin_s; cases hfin_s),
-                    by rw [hr_recv, hr_rbuf]; exact (hrows.receive_window_storage hslot hft),
+                    by rw [hr_recv, hr_rbuf]; exact ((hrows.connected hslot hft).window_storage),
                     by rw [show row0'.retrans = row.retrans from by rw [hrow'_eq], hr_now]
-                       exact (hrows.probe_since_bound hslot hft).imp id (fun h => Nat.le_trans h hnow_mono),
+                       exact ((hrows.connected hslot hft).probe_since).imp id (fun h => Nat.le_trans h hnow_mono),
                     by rw [hr_gen]; exact hgen_pos⟩⟩)
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm urgent data out out hallowed
           have hlogE : entries last'.log = entries last.log ++ [ent] := by
@@ -1770,7 +1759,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hrow'_eq]; exact id)
                     (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun _ => Or.inl hfin_none)
                     (fun b => by
-                      rw [send_data_iw_kept _ _ (bufLaw laws) row0 row0' data urgent _ hwf0.2.1 hsd0]
+                      rw [send_data_iw_kept _ _ (bufLaw laws) row0 row0' data urgent _ hwf0.send_ring hsd0]
                       exact b)
                     (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact fun a b => ⟨a, b⟩)
                     (TcpLayerTopRowIwCount.IwLogKept.rfl _) (by rw [hrow'_eq]; exact id))

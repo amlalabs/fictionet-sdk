@@ -1172,7 +1172,7 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       intro waiting
       exact (show IsOpenDataState .TimeWait from waiting ▸ hst)
     have o_rhi : c.rtt.rto.val ≤ 60000 :=
-      (hRows.connected_rtt_bounds hslot hft).rto_max
+      ((hRows.connected hslot hft)).rto_max
     have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
       rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
       rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
@@ -1255,7 +1255,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, hncl, by rw [hcs_nm]; simp, hmatch0⟩
   have o_rhi : c.rtt.rto.val ≤ 60000 :=
-    (hRows.connected_rtt_bounds hslot hft).rto_max
+    ((hRows.connected hslot hft)).rto_max
   have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
@@ -1403,7 +1403,9 @@ theorem peerFin_ring_of_eq {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       c'.recv.edge.val - c'.recv.next.val ≤
         ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
-  obtain ⟨w_rr, -, w_rc, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
+  have w_rr := (hRows.slot_wf at_ c hslot).recv_ring
+  have w_rc := (hRows.slot_wf at_ c hslot).recv_storage
+  have w_four := (hRows.slot_wf at_ c hslot).connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_room,
     -⟩ := w_four hft
   refine ⟨by rw [hbuf]; exact hRows.rx_shift_eq at_ c hslot, by rw [hbuf]; exact w_rr,
@@ -1524,7 +1526,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hnss' : c'.state ≠ .SynSent := by rcases hst'3 with h0 | h0 | h0 <;> (rw [h0]; intro h; cases h)
   have hrid : slotRecordId at_ c' = slotRecordId at_ c := by unfold slotRecordId; rw [hgen]
   have hreadyR : RowReadyOrDeferred c' := Or.inl howes'
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
+  have w_four := (hRows.slot_wf at_ c hslot).connected
   obtain ⟨o_ci, o_iu, -, -, o_ml, o_fl, -, -, o_ss, o_rs, o_cirs, o_in, _, o_ew, o_es, o_el,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_gen⟩ := w_four hft
   obtain ⟨g_sr, g_sc, g_kc, g_ad, g_ch, g_iss, g_max, g_uge, g_un, g_nm, g_win, g_mw, g_rv, g_rb,

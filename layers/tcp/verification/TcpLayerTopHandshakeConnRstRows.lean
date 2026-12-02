@@ -170,8 +170,10 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨hne_i, hs⟩
     · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, -, hft0⟩ :=
         hRows.slot_wf i row H.slot
-      refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
-        fun hc => (not_closed H hc).elim, fun hl => (not_listen H hl).elim, fun _ => ?_⟩
+      refine { (hRows.slot_wf i row H.slot) with
+          closed := fun hc => (not_closed H hc).elim
+          listener := fun hl => (not_listen H hl).elim
+          connected := fun _ => ?_ }
       obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
         f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, -, -, -, hg⟩ := hft0 hft
       exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
@@ -180,9 +182,11 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     · have hwf := hRows.slot_wf i r0 hs
       have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) :=
         H.cs'_other _ (other_id_ne i r0 hne_i)
-      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, hcl, hli, hft0⟩ := hwf
-      refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, hcl, fun hl => ?_,
-        fun hf => ?_⟩
+      have hli := hwf.listener
+      have hft0 := hwf.connected
+      refine { hwf with
+          listener := fun hl => ?_
+          connected := fun hf => ?_ }
       · obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hli hl
         exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, match_other H i r0 inc0 hne_i hm0, hg⟩
       · obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,

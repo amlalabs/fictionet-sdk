@@ -320,7 +320,7 @@ theorem tick_deferred_unheld_shape_exact
   obtain ⟨htw, hwake, hnoIdle, hret, hnoOut, hnoHold⟩ := branch
   have hft : HasFourTuple row.state :=
     TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl hwake)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := inv.slot_wf
+  have hfr := inv.slot_wf.connected
   obtain ⟨_, _, hunaNext, hnextMax, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, hrm, _⟩ := hfr hft
   have hntw : row.state ≠ .TimeWait := fun ht => by
@@ -455,7 +455,7 @@ theorem tick_deferred_heldExpiry_shape_exact
   unfold TickEcnRelease at hrel'
   have hft : HasFourTuple row.state :=
     TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl hrel'.2.1)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := inv.slot_wf
+  have hfr := inv.slot_wf.connected
   obtain ⟨_, _, hunaNext, hnextMax, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, hrm, _⟩ := hfr hft
   have hntw : row.state ≠ .TimeWait := fun ht => by

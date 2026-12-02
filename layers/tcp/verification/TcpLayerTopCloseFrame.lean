@@ -196,8 +196,11 @@ theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i 
     {r : conn.Conn Bf Rn} {x : U64} (h : SlotWf laws config cs l i r)
     (hl : toHostLog l' = toHostLog l) (hx : r.now.val ≤ x.val) :
     SlotWf laws config cs l' i { r with now := x } := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h
-  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, ?_, ?_⟩
+  have a15 := h.listener
+  have a16 := h.connected
+  refine { h with
+      listener := ?_
+      connected := ?_ }
   · intro hst
     obtain ⟨w, inc, h1, h2, h3⟩ := a15 hst
     exact ⟨w, inc, h1, rmi_now h2 hl x hx, h3⟩
@@ -228,8 +231,7 @@ theorem activeRowInc_back {key : Std.Array U8 32#usize}
     exact ⟨r, x, rfl, hx, hsl0, hst, hlast, hm0⟩
   · have hft : HasFourTuple r.state := by
       cases h0 : r.state <;> simp_all [HasFourTuple]
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc0, hlast0, hm0, -⟩ := hwf.connected hft
+    obtain ⟨_, hlast0, hm0, -⟩ := (hwf.connected hft).matched
     rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0
     exact ⟨r, x, rfl, hx, hsl0, hst, hlast, hm0⟩
 

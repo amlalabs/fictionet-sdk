@@ -277,7 +277,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                 have hf_i := hwf_i.connected hft
                 have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
                 have huna_lt : row.send.una.val < 2 ^ 62 := by
-                  have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega
+                  have := hf_i.una_le_next; have := hf_i.next_le_max; have := hf_i.max_lt_limit; omega
                 obtain ⟨said, eff_i, row1, hreading, hicmp, hcases⟩ := icmp_error_with_quote_spec
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst

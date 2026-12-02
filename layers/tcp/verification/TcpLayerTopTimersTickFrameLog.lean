@@ -185,7 +185,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     exact Option.some.inj (ok_inj (h1.symm.trans h2))
   -- The record of the row is in the log, and its earlier logs have ended.
   have hnm_names : nm ∈ names (toHostLog l) := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hli, hft⟩ := hold.slot_wf
+    have hli := hold.slot_wf.listener
+    have hft := hold.slot_wf.connected
     by_cases hl : row.state = .Listen
     · obtain ⟨_, _, _, hm, _⟩ := hli hl; exact hm.in_names
     · have h4 : HasFourTuple row.state := by

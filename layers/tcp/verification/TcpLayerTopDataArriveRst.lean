@@ -664,9 +664,9 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
     have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
-    have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
-    have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
-    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := span_of_room hwf0.2.2.2.2.2.1
+    have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.iss_le_una
+    have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.una_le_next hwf0.next_le_max
+    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := span_of_room hwf0.send_room
     by_cases hlt : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]
@@ -1165,7 +1165,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
         have hfw := (hRows.slot_wf at_ row hslot).connected hft
-        exact ⟨(fun _ => by rw [hrx_edge, hrx_next]; exact hfw.receive_bounds.window_limit),
+        exact ⟨(fun _ => by rw [hrx_edge, hrx_next]; exact hfw.window_limit),
           (fun h => by rw [hstate] at h; cases h),
           (fun h => by rw [hstate] at h; cases h)⟩
       · exact hRows.pre_sync_clean i r0 hs
@@ -1200,50 +1200,34 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
           rw [hr_eq]
           exact TcpLayerTopDataArriveText.runsInv_clear (runsLaw laws) r lo hi
         refine ⟨hrx_wf, htx_wf,
-          by rw [hrx_st]; exact hwf0.2.2.1,
-          by rw [htx_st]; exact hwf0.2.2.2.1,
-          by rw [hearly_rows]; exact hwf0.2.2.2.2.1,
-          by rw [hsacked_rows]; exact hwf0.2.2.2.2.2.1,
+          by rw [hrx_st]; exact hwf0.recv_storage,
+          by rw [htx_st]; exact hwf0.send_storage,
+          by rw [hearly_rows]; exact hwf0.early_rows,
+          by rw [hsacked_rows]; exact hwf0.sacked_rows,
           hruns_empty row'.sacked hsacked_len,
           hruns_empty row'.early hearly_len,
-          by rw [hack_delay]; exact hwf0.2.2.2.2.2.2.2.2.1,
+          by rw [hack_delay]; exact hwf0.ack_delay_le,
           hchal,
-          by rw [hka_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hut_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hidle, hka_ms, hut_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          by rw [hka_ms]; exact hwf0.keep_alive_ms_ok,
+          by rw [hut_ms]; exact hwf0.user_timeout_ms_ok,
+          by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
           (fun _ => ⟨by rw [howes, hreset, hlive_rst], by rw [htimers]; unfold conn.Timers.NONE; rfl, hdef0⟩),
           (fun hlis => by rw [hstate] at hlis; cases hlis),
           (fun hft' => by rw [hstate] at hft'; exact False.elim hft')⟩
       · have hwf := hRows.slot_wf i r0 hs
         have hcs_eq : cs2 (slotRecordId i r0) = cs (slotRecordId i r0) := by
           rw [hcs2_eq]; simp [hother_id_ne i r0 hne_i]
-        refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.closed, ?_, ?_⟩
+        refine { hwf with
+            listener := ?_
+            connected := ?_ }
         · intro hst
           obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.listener hst
           exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
         · intro hft0
           have hft_wf := hwf.connected hft0
-          have clocks := hRows.connected_clock_bounds hs hft0
-          have receiveBounds := hRows.connected_receive_bounds hs hft0
-          have rttBounds := hRows.connected_rtt_bounds hs hft0
-          obtain ⟨inc0, hgl, hm0, hg⟩ := hRows.four_tuple_incarnation hs hft0
-          exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.1, receiveBounds.irs_min, receiveBounds.irs_le_next,
-            receiveBounds.next_le_edge, receiveBounds.window_limit,
-            receiveBounds.window_fits_shift, receiveBounds.edge_lt_limit,
-            rttBounds.config_valid, rttBounds.estimate_bounded,
-            rttBounds.rto_min, rttBounds.rto_max,
-            clocks.keep_alive_from, clocks.una_since,
-            clocks.outstanding_since, clocks.last_heard,
-            hRows.tx_checksum_mtu hs hft0, hRows.congestion_wf hs hft0,
-            hRows.fin_send_buffer hs hft0,
-            hRows.receive_window_storage hs hft0,
-            hRows.probe_since_bound hs hft0,
-            inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
+          obtain ⟨inc0, hgl, hm0, hg⟩ := (hRows.connected hs hft0).matched
+          exact { hft_wf with
+              matched := ⟨inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩ }
     · -- closed_inc_ended
       intro nm0 hnm0 inc0 hinc0 hno
       have hnm_l := (hnames_eq nm0).mp hnm0
@@ -1319,7 +1303,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-            obtain ⟨inc1', hgl1, hm1, _⟩ := hRows.four_tuple_incarnation hs hft_i
+            obtain ⟨inc1', hgl1, hm1, _⟩ := (hRows.connected hs hft_i).matched
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
         obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body, bodySeat⟩ :=
@@ -1343,7 +1327,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
           rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
           have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-          obtain ⟨inc1', hgl1, hm1, _⟩ := hRows.four_tuple_incarnation hs hft_i
+          obtain ⟨inc1', hgl1, hm1, _⟩ := (hRows.connected hs hft_i).matched
           rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
       exact ⟨hne_i, hs, hact_i.2.1, hgl, hm0⟩
   -- 7. `NotBeforeInv`:

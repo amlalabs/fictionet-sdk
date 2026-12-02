@@ -135,9 +135,12 @@ theorem kept_join_timers_fw
     · exact Or.inr (Or.inr h)
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, o_kam, o_utm, o_iff, -, -, -⟩ := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -, -, -, -, o_kaf, -, -, o_lh,
-    -, -, -, -, -, -⟩ := hwf.connected hft
+  have o_kam := (hRows.slot_wf at_ c hslot).keep_alive_ms_ok
+  have o_utm := (hRows.slot_wf at_ c hslot).user_timeout_ms_ok
+  have o_iff := (hRows.slot_wf at_ c hslot).idle_off_iff
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have o_kaf := (hwf.connected hft).keep_alive_from
+  have o_lh := (hwf.connected hft).last_heard
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
@@ -146,8 +149,7 @@ theorem kept_join_timers_fw
   have hfin0 :=
     TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
       env.next_lim lifted textLifted inOrder newText (by
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          hroomK, -⟩ := hwf.connected hft
+        have hroomK := (hwf.connected hft).window_storage
         exact hroomK)
         (Nat.lt_of_le_of_lt hseg.text_le (by omega))
   obtain ⟨hm, hpass⟩ :=
@@ -253,7 +255,7 @@ theorem kept_join_timers_fw
   obtain ⟨-, -, -, -, -, -, owed6, -, -, unack6, -, -, -, mask6, -⟩ :=
     TcpLayerTopDataGeneralGoKeptJoinFw.go_text_stage_joins_retained_fin_fw (bufLaw laws)
       (runsLaw laws) h5recv h5fw stageRing stageRuns stageFin mask5
-      hwf.1 hwf.2.2.2.2.2.2.2.1 hedge' hrfin hkept lifted textLifted inOrder newText hfin0
+      hwf.recv_ring hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
       hbytes reaches hc6
   have keptC5 : TcpLayerArrive.KeptFin c5 := by
     change c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
@@ -267,7 +269,7 @@ theorem kept_join_timers_fw
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws)
       c5 sg bytes position textPosition (Or.inr h5fw) mask5
-      (by rw [stageRing]; exact hwf.1) (by rw [stageRuns, h5recv, stageRing]; exact hwf.2.2.2.2.2.2.2.1)
+      (by rw [stageRing]; exact hwf.recv_ring) (by rw [stageRuns, h5recv, stageRing]; exact hwf.early_runs)
       keptC5 (by rw [h5recv]; exact hedge') (by rw [h5recv]; exact hrfin)
       (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
       (by rw [h5recv]; exact newText)
@@ -736,7 +738,8 @@ theorem kept_join_ring_fw
       hfin hgo hrun hbytes hkf1 hrfin hslice
   obtain ⟨hwf', hlen, -, hblen, -⟩ := hb
   have hft : HasFourTuple c.state := by rcases hslice.1 with h | h <;> rw [h] <;> trivial
-  obtain ⟨-, -, w_rc, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
+  have w_rc := (hRows.slot_wf at_ c hslot).recv_storage
+  have w_four := (hRows.slot_wf at_ c hslot).connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_room,
     -⟩ := w_four hft
   refine ⟨by rw [hring, hlen]; exact hRows.rx_shift_eq at_ c hslot, by rw [hring]; exact hwf',

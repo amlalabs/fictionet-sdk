@@ -192,8 +192,11 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
       fin_queued_ready := fun inc ha => h0.fin_queued_ready inc (hback inc ha)
       unsent_progress := fun inc ha => h0.unsent_progress inc (hback inc ha)
       pending_report_pullable := fun inc ha => h0.pending_report_pullable inc (hback inc ha) }
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := h0.slot_wf
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
+  have hli := h0.slot_wf.listener
+  have hft := h0.slot_wf.connected
+  refine { h0.slot_wf with
+      listener := fun hl => ?_
+      connected := fun hf => ?_ }
   · obtain ⟨a, inc, b, hm, c⟩ := hli hl
     exact ⟨a, inc, by rw [hcs]; exact b, hrmi inc hm, c⟩
   · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,

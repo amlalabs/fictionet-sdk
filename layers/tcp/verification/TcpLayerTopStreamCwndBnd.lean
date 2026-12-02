@@ -152,7 +152,7 @@ theorem row_initial_count {nm : Nat} {x : Tx}
   have planMax := ready.plan_facts.seq_le_max
   have maxSpan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 := by
     have bounds := (rows.slot_wf at_ row slot).connected four
-    exact span_of_room bounds.2.2.2.2.2.1
+    exact span_of_room bounds.send_room
   have extentLe : built.plan.seq.val + built.plan.text.val ≤ end1.val := by
     rw [cursor.end_val]
     split <;> split <;> omega
@@ -348,7 +348,8 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
   have nextMax := ready.next_max
   have unaMax := ready.una_max
   have hwf := (rows.slot_wf at_ row slot).connected four
-  obtain ⟨_, _, unaNext, _, _, maxSpan, _⟩ := hwf
+  have unaNext := hwf.una_le_next
+  have maxSpan := hwf.send_room
   -- SYN sent: an established log has our SYN acknowledged
   have hissMax : row.send.iss.val < row.send.max.val := by
     by_contra hle

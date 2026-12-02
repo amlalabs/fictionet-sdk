@@ -103,8 +103,15 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
   have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
   have hnotL : row1.state ≠ .Listen := by rw [hst]; exact fun h => by cases h
   have hnotA : ∀ {inc : Inc Msg}, ¬ ActiveAt laws cs' l' i row1 inc := fun ha => ha.1 hst
-  obtain ⟨_, _, hrl, hsl, hel, hsal, _, _, hackd, _, hka0, hut0, hidle0, _, _, hft4⟩ :=
-    h0.slot_wf
+  have hrl := h0.slot_wf.recv_storage
+  have hsl := h0.slot_wf.send_storage
+  have hel := h0.slot_wf.early_rows
+  have hsal := h0.slot_wf.sacked_rows
+  have hackd := h0.slot_wf.ack_delay_le
+  have hka0 := h0.slot_wf.keep_alive_ms_ok
+  have hut0 := h0.slot_wf.user_timeout_ms_ok
+  have hidle0 := h0.slot_wf.idle_off_iff
+  have hft4 := h0.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hedge0, _⟩ := hft4 hft
   exact
     { row_now_le := hnow
@@ -205,7 +212,7 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     hearly_rows hsacked_rows hrecv_wf hsend_wf hsack hruns hedge hnext hack_delay ?_
     hka_ms hut_ms hidle hr2s hrtt_cfg howes htimers hdef htwf hka_at hut_at hkao
   rw [hchal, hchal_limit]
-  exact h0.slot_wf.2.2.2.2.2.2.2.2.2.1
+  exact h0.slot_wf.challenge_le
 
 end
 

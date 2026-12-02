@@ -110,7 +110,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   have hwf_i := hrows.slot_wf at_ row hslot
   have hf_i := hwf_i.connected hft
   obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ :=
-    hrows.four_tuple_incarnation hslot hft
+    (hrows.connected hslot hft).matched
   have hrst_none : row.reset = conn.Reset.None := hrows.live_no_reset at_ row hslot hne_cl
   have hcs_split : ∃ init, cs nm = init ++ [inc] := by
     cases hcs : cs nm with
@@ -152,16 +152,16 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     · rw [hv6, hk3]; rcases hc23 with hc | hc <;> simp [hc]
     · rw [hv6, hk1]; rcases hc14 with hc | hc <;> simp [hc]
   have hiss_lt_max : row.send.iss.val < row.send.max.val := by
-    have h1 := hf_i.2.1; have hne_v : row.send.max.val ≠ row.send.iss.val := fun hv => hnsyn (UScalar.eq_of_val_eq hv)
+    have h1 := hf_i.iss_le_una; have hne_v : row.send.max.val ≠ row.send.iss.val := fun hv => hnsyn (UScalar.eq_of_val_eq hv)
     omega
   obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft hiss_lt_max
   have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
   have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
   have hinf : ie.seqInFlight inc.agreed inc.proto = true :=
     seqInFlight_of_lift_seq (by rw [hiss_eq]; rfl) huna_eq hnxt_eq hqseq
-      (by have := hf_i.1; have := hf_i.2.1; omega)
-      (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
-      (span_of_room hf_i.2.2.2.2.2.1) hlift huna_le hpos_lt
+      (by have := hf_i.iss_min; have := hf_i.iss_le_una; omega)
+      (by have := hf_i.una_le_next; have := hf_i.next_le_max; have := hf_i.max_lt_limit; omega)
+      (span_of_room hf_i.send_room) hlift huna_le hpos_lt
   have hphase_ss : phase inc.agreed inc.proto = .synSent := by
     rw [hrm.phase_eq]; simp [rowPhase, hst, hiss_lt_max]
   have hnla : lastAck inc.agreed inc.proto = false := by
@@ -596,7 +596,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         · exact hrows.receive_shift_sync j rj hsj hft0
       pre_sync_clean := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · refine ⟨fun _ => hf_i.receive_bounds.window_limit, (fun h => by cases h), (fun h => by cases h)⟩
+        · refine ⟨fun _ => hf_i.window_limit, (fun h => by cases h), (fun h => by cases h)⟩
         · exact hrows.pre_sync_clean j rj hsj
       send_max_le_buf := fun j rj hsj hft0 => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -629,15 +629,17 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           exact hrows.all_syns_ws n hn c0 hc0 hnc
       slot_wf := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
-        · refine ⟨?_, ?_, hwf_i.2.2.1, hwf_i.2.2.2.1, hwf_i.2.2.2.2.1, hwf_i.2.2.2.2.2.1,
-            hwf_i.2.2.2.2.2.2.1, ?_,
-            hwf_i.2.2.2.2.2.2.2.2.1, hwf_i.2.2.2.2.2.2.2.2.2.1,
-            hwf_i.2.2.2.2.2.2.2.2.2.2.1, hwf_i.2.2.2.2.2.2.2.2.2.2.2.1,
-            hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, (fun h => by cases h), (fun h => False.elim h)⟩
+        · refine { hwf_i with
+            recv_ring := ?_
+            send_ring := ?_
+            early_runs := ?_
+            closed := ?_
+            listener := (fun h => by cases h)
+            connected := (fun h => False.elim h) }
           · -- RingWf row2.recv.buffer (start = 0, len = 0)
-            exact ⟨hwf_i.1.1, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩
+            exact ⟨hwf_i.recv_ring.1, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩
           · -- RingWf row2.send.buffer (start = 0, len = 0)
-            exact ⟨hwf_i.2.1.1, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩
+            exact ⟨hwf_i.send_ring.1, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩
           · -- RunsInv row2.recv.early (len = 0)
             refine ⟨Nat.zero_le _, by simp [TcpLayerSackInv.boardOf, SackRecovery.Apart, row2, synSentAbortedRow],
               by simp [TcpLayerSackInv.boardOf, row2, synSentAbortedRow]⟩
@@ -646,10 +648,9 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
             refine ⟨by simp [row2, synSentAbortedRow, hrst_none], by simp [row2, synSentAbortedRow, conn.Timers.NONE], hcm_bits.1⟩
         · have hwf := hrows.slot_wf j rj hsj
           have hne_id := hslot_ne_nm j rj hja hsj
-          refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hwf.closed, ?_, ?_⟩
+          refine { hwf with
+              listener := ?_
+              connected := ?_ }
           · intro hl; obtain ⟨hw, c0, hgl, hm, hgp⟩ := hwf.listener hl
             exact ⟨hw, c0, by simp [cs', hne_id, hgl], hrm_other _ _ _ hne_id hm, hgp⟩
           · intro hft0

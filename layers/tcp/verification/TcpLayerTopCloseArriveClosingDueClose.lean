@@ -234,9 +234,11 @@ theorem lastAck_una_lt_max {M Bf Rn Rw Ow : Type}
     row.send.una.val < row.send.max.val := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, hfin_wf, _, _, inc, hlast, hm, _⟩ :=
-    (rows.slot_wf i row slot).connected four
+  have hiss_le_una := ((rows.slot_wf i row slot).connected four).iss_le_una
+  have huna_le_nxt := ((rows.slot_wf i row slot).connected four).una_le_next
+  have hnxt_le_max := ((rows.slot_wf i row slot).connected four).next_le_max
+  have hfin_wf := ((rows.slot_wf i row slot).connected four).fin_sent
+  obtain ⟨inc, hlast, hm, _⟩ := ((rows.slot_wf i row slot).connected four).matched
   obtain ⟨_, -, -, het0⟩ :=
     (reads.1 (slotRecordId i row) hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
   have hmax_buf := rows.send_max_le_buf i row slot four
@@ -305,9 +307,7 @@ theorem closing_due_controlOnly_of_log {M Bf Rn Rw Ow : Type}
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, inc, last, matched, _⟩ :=
-    (rows.slot_wf i row selected).connected four
+  obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by
     have nonempty : cs (slotRecordId i row) ≠ [] := by
       intro empty
@@ -403,9 +403,10 @@ theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
   refine closing_due_controlOnly_of_log rel state (fun _ _ rows0 inc0 _ matched0 => ?_)
     addr network data decode segment find selected noReset
   have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
-  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hflight, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ :=
-    (rows0.slot_wf i row selected).connected four
+  have hiss_le_una := ((rows0.slot_wf i row selected).connected four).iss_le_una
+  have huna_le_nxt := ((rows0.slot_wf i row selected).connected four).una_le_next
+  have hnxt_le_max := ((rows0.slot_wf i row selected).connected four).next_le_max
+  have hflight := ((rows0.slot_wf i row selected).connected four).send_room
   rcases guard with hlt | ⟨hut, hka⟩
   · have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched0 four
       hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) (span_of_room hflight)

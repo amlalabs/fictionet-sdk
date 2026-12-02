@@ -104,7 +104,10 @@ theorem changedNotBefore_after_emit {M Bf Rn Rw Ow : Type}
   have hact0 : ActiveRowInc mem laws s' cs l at_ row inc :=
     ⟨hslot, hnc, by rw [hcs_nm]; simp, hrm0⟩
   have hwf0 := hRows.slot_wf at_ row hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, w_ka, w_ut, w_idl, _, _, w_ft0⟩ := hwf0
+  have w_ka := hwf0.keep_alive_ms_ok
+  have w_ut := hwf0.user_timeout_ms_ok
+  have w_idl := hwf0.idle_off_iff
+  have w_ft0 := hwf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, f_rto_lo, f_rto_hi,
     f_kaf, _, f_os, f_lh, _, _, _, _, _, _, _, _, _⟩ := w_ft0 hft
   have hfar_val : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
@@ -202,7 +205,7 @@ theorem changedNotBefore_after_emit {M Bf Rn Rw Ow : Type}
       refine ⟨?_, ?_⟩
       · rw [hcore.send_una_eq, hcur.next_val]
         have h1 : row.send.una.val ≤ row.send.next.val :=
-          ((hRows.slot_wf at_ row hslot).connected hft).2.2.1
+          ((hRows.slot_wf at_ row hslot).connected hft).una_le_next
         split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
       · rw [hcur.next_val, hcur.max_val]
         have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max

@@ -63,8 +63,7 @@ theorem call_abort_tw_expired
   have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [hgen]
   set nmId := slotRecordId nm.row r
   have hwfI := hrows.slot_wf nm.row r hslI
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
-    hwfI.connected hft
+  obtain ⟨inc, hlast, hm, _⟩ := (hwfI.connected hft).matched
   obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
   obtain ⟨X, hXdef⟩ : ∃ X : U64, X = if r.now.val < now1.val then now1 else r.now := ⟨_, rfl⟩
@@ -377,13 +376,13 @@ theorem call_abort_tw_expired
     exact ⟨fun htx => by rw [hr1_eq]; exact hcd.2.1 (h0.1 (htx_imp htx)),
       fun hrx => by rw [hr1_eq]; exact hcd.2.2 (h0.2 (hrx_imp hrx))⟩
   have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 := by
-    refine ⟨by rw [hr1_eq]; exact hwfI.1, by rw [hr1_eq]; exact hwfI.2.1,
-      by rw [hr1_eq]; exact hwfI.2.2.1, by rw [hr1_eq]; exact hwfI.2.2.2.1,
-      by rw [hr1_eq]; exact hwfI.2.2.2.2.1, by rw [hr1_eq]; exact hwfI.2.2.2.2.2.1,
-      by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.1, by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.1,
-      by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.1, by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.1,
-      by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.1, by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.1,
-      by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    refine ⟨by rw [hr1_eq]; exact hwfI.recv_ring, by rw [hr1_eq]; exact hwfI.send_ring,
+      by rw [hr1_eq]; exact hwfI.recv_storage, by rw [hr1_eq]; exact hwfI.send_storage,
+      by rw [hr1_eq]; exact hwfI.early_rows, by rw [hr1_eq]; exact hwfI.sacked_rows,
+      by rw [hr1_eq]; exact hwfI.sack_board, by rw [hr1_eq]; exact hwfI.early_runs,
+      by rw [hr1_eq]; exact hwfI.ack_delay_le, by rw [hr1_eq]; exact hwfI.challenge_le,
+      by rw [hr1_eq]; exact hwfI.keep_alive_ms_ok, by rw [hr1_eq]; exact hwfI.user_timeout_ms_ok,
+      by rw [hr1_eq]; exact hwfI.idle_off_iff,
       (fun _ => ⟨by rw [hr1_eq, hlive_nr]; rfl, by rw [htim1]; simp [conn.Timers.NONE],
         by rw [hr1_eq]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩),
       (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
@@ -591,7 +590,7 @@ theorem call_abort_tw_expired
       · exact hrows.receive_shift_sync j r' hsl0 hft'
     pre_sync_clean := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · refine ⟨(fun _ => by rw [hr1_eq]; exact (hwfI.connected hft).receive_bounds.window_limit),
+      · refine ⟨(fun _ => by rw [hr1_eq]; exact (hwfI.connected hft).window_limit),
           (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
       · exact hrows.pre_sync_clean j r' hsl0
     send_max_le_buf := fun j r' hsl hft' => by

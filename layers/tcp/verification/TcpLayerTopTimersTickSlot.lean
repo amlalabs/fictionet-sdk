@@ -217,21 +217,12 @@ section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- A four-tuple slot carries well-formed congestion control state. -/
-theorem SlotInv.congestion_wf {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+/-- The connected-row facts of a four-tuple slot. -/
+theorem SlotInv.connected {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotInv laws config key cs l clk ro ao i row) (four : HasFourTuple row.state) :
-    CongestionWf row.congestion row.cc.cubic := by
-  have facts := (slot.slot_wf).connected four
-  repeat (first | exact facts.1 | replace facts := facts.2)
-
-theorem SlotInv.connected_rtt_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (slot : SlotInv laws config key cs l clk ro ao i row) (four : HasFourTuple row.state) :
-    ConnectedRttBounds row := by
-  have facts := (slot.slot_wf).connected four
-  iterate 16 (replace facts := facts.2)
-  exact ⟨facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1⟩
+    ConnectedRowWf laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
+  slot.slot_wf.connected four
 
 /-- The slot facts of every present slot, read off the invariant groups. -/
 theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

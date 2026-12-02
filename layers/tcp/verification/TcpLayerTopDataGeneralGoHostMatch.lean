@@ -336,11 +336,12 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   -- (`go_slice_text_urgent`, with or without URG)
   have finalProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
     have hwf := hRows.slot_wf at_ c hslot
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-      -, hroom, -⟩ := hwf.connected hft
+    have hle := (hwf.connected hft).next_le_edge
+    have hedge := (hwf.connected hft).edge_lt_limit
+    have hroom := (hwf.connected hft).window_storage
     obtain ⟨-, -, -, -, -, -, -, -, -, t_retrans, -⟩ :=
-      TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-        hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
+      TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+        hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
         hkf1 hrfin hgeometry hfin hverd hbytes
     rw [t_retrans]
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
@@ -665,14 +666,15 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   · subst f
     change UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc'.agreed inc'.proto
     have hwf := hRows.slot_wf at_ c hslot
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-      -, hroom, -⟩ := hwf.connected hft
+    have hle := (hwf.connected hft).next_le_edge
+    have hedge := (hwf.connected hft).edge_lt_limit
+    have hroom := (hwf.connected hft).window_storage
     have hrcv : RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) := by
       rw [hx]; exact t_rcv
     obtain ⟨rs', h1, h2, -⟩ := hrcv
     rw [hproto, hagreed, ← List.append_nil (inc.proto ++ [TcpProtoSpec.Event.received x])]
     exact TcpLayerTopDataGeneralGoSameAckFields.go_slice_unacked_rx_le (bufLaw laws) (runsLaw laws)
-      env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack
+      env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack
       hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes0 (fun _ h => by cases h)
       ⟨rs', by rw [List.append_nil]; exact h1, h2⟩ (fun h => absurd (t_st ▸ h) hnss)
   by_cases hsato : f = .syn_ack_ts_offer

@@ -618,8 +618,7 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
             exact hna ⟨j, rj, hs2j, hne_cl, hid, by rwa [hid] at hrm2⟩
           | _ =>
             have hftj : HasFourTuple rj.state := by simp [HasFourTuple, hstj]
-            obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-                inc2, hlast2, hrm2, -⟩ := hwf2.connected hftj
+            obtain ⟨_, hlast2, hrm2, -⟩ := (hwf2.connected hftj).matched
             have hnm_ne : slotRecordId j rj ≠ nm := by
               intro heq_id
               have h2 := tcpNameId_inj heq_id
@@ -670,8 +669,7 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
           rw [hlastj] at hlast0; obtain rfl := Option.some.inj hlast0; exact hrm0
         | _ =>
           have hftj : HasFourTuple rj.state := by simp [HasFourTuple, hstj]
-          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-              inc0, hlast0, hrm0, -⟩ := hwf_old.connected hftj
+          obtain ⟨_, hlast0, hrm0, -⟩ := (hwf_old.connected hftj).matched
           rw [hlastj] at hlast0; obtain rfl := Option.some.inj hlast0; exact hrm0
       rcases hlive_t j rj incj ⟨hs_old, hne_cl, hlastj, hrm_old_j⟩ idx r0 hi hna with
         ⟨k, tx, hik, hk, htime, hacks⟩ | hlt | hdb

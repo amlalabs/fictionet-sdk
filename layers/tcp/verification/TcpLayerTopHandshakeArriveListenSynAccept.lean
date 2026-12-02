@@ -782,20 +782,16 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
             inc', by rw [hrid]; simp [cs'], (by simpa only [hrid] using matchedFinalRow), by rw [hr'_gen]; exact hgen_pos⟩
         · have hw := hrows.slot_wf j rj hs_old
           have hnm_ne := hslot_ne_nm j rj hja hs_old
-          refine ⟨hw.1, hw.2.1, hw.2.2.1, hw.2.2.2.1, hw.2.2.2.2.1, hw.2.2.2.2.2.1,
-            hw.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.1,
-            hw.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hw.closed, ?_, ?_⟩
+          refine { hw with
+              listener := ?_
+              connected := ?_ }
           · intro hl
             obtain ⟨hwk, c0, hgl, hm, hg⟩ := hw.listener hl
             exact ⟨hwk, c0, by simp [cs', hnm_ne, hm.in_names, hgl], hrm_other _ _ _ hnm_ne hm, hg⟩
           · intro hft
-            obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-                a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hgl, hm, hg⟩ :=
-              hw.connected hft
-            exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-              c0, by simp [cs', hnm_ne, hm.in_names, hgl], hrm_other _ _ _ hnm_ne hm, hg⟩
+            obtain ⟨c0, hgl, hm, hg⟩ := (hw.connected hft).matched
+            exact { (hw.connected hft) with
+                matched := ⟨c0, by simp [cs', hnm_ne, hm.in_names, hgl], hrm_other _ _ _ hnm_ne hm, hg⟩ }
       closed_inc_ended := fun n hn c0 hc0 hnot => by
         have hn_l := (hnames' n).mp hn
         have hc_old : c0 ∈ cs n := by

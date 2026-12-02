@@ -1144,10 +1144,22 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
   have hrmi := hact.2.2.2
   have hwf0 := hRows.slot_wf i row hslot
   have hch_le0 : row.challenge.count.val ≤ row.settings.challenge_limit.val :=
-    hwf0.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, -, -, hmaxw_le, hsh_snd, -,
-    hirs_lo, hirs_nxt, hnxt_edge, hW_le, -, hedge_lim, -, -, -, -, hkaf_le, -, hos_le, hlh_le, -⟩ :=
-    hwf0.connected h4t
+    hwf0.challenge_le
+  have hiss_lo := (hwf0.connected h4t).iss_min
+  have hiss_una := (hwf0.connected h4t).iss_le_una
+  have huna_nxt := (hwf0.connected h4t).una_le_next
+  have hnxt_max := (hwf0.connected h4t).next_le_max
+  have hmax_lim := (hwf0.connected h4t).max_lt_limit
+  have hmaxw_le := (hwf0.connected h4t).max_window_limit
+  have hsh_snd := (hwf0.connected h4t).send_shift_le
+  have hirs_lo := (hwf0.connected h4t).irs_min
+  have hirs_nxt := (hwf0.connected h4t).irs_le_next
+  have hnxt_edge := (hwf0.connected h4t).next_le_edge
+  have hW_le := (hwf0.connected h4t).window_limit
+  have hedge_lim := (hwf0.connected h4t).edge_lt_limit
+  have hkaf_le := (hwf0.connected h4t).keep_alive_from
+  have hos_le := (hwf0.connected h4t).outstanding_since
+  have hlh_le := (hwf0.connected h4t).last_heard
   have hB : 4294967296 ≤ row.recv.next.val := by
     have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
     omega

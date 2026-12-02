@@ -697,7 +697,12 @@ theorem crossingRowOk_of
     exact room0
   -- The SYN-SENT row.
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨_, _, _, _, _, _, _, _, _, shiftBound, _⟩ := bound
+  have := bound.iss_min
+  have := bound.iss_le_una
+  have := bound.una_le_next
+  have := bound.next_le_max
+  have := bound.max_lt_limit
+  have shiftBound := bound.receive_shift_le
   obtain ⟨rfin0, rbuf0, maxBound, -, early0⟩ := (rows.pre_sync_clean at_ row slot).2.2 state
   have una := (rows.syn_una_iss_sync at_ row slot fourTuple).1 (Or.inl state)
   have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega

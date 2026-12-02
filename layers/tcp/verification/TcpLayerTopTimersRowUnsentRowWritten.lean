@@ -120,7 +120,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     prepare_row_origin now hd at_ hRel hprep hsel hRel'
   obtain ⟨_, _, hRows', _, _⟩ := hRel'.witness
   have hft := hready.live
-  have hring := (hRows'.slot_wf at_ row hslot).2.1
+  have hring := (hRows'.slot_wf at_ row hslot).send_ring
   have hbuf_bound := prepare_row_buf_bound now hd at_ hprep hsel hRel' hslot
   obtain ⟨out', hwrite, hout'_len⟩ :=
     write_total_of_built hready hft hring hbuf_bound
@@ -150,7 +150,8 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   subst preparedRow
   have sentClock : row.now = effNow s' now := rowClock.trans effective.symm
   have hwf := hRows'.slot_wf at_ row hslot_keep
-  obtain ⟨_, _, _, _, _, _, hsack, _, _, _, _, _, _, _, _, hfour_wf⟩ := hwf
+  have hsack := hwf.sack_board
+  have hfour_wf := hwf.connected
   obtain ⟨_, _, _, _, _, hspan, _, _, _, hrsh, _, _, hle_edge, _, _, hedge_lt,
     _, _, _, _, _, _, _, _, _, hcong, _, _, _, _, _, _, _⟩ := hfour_wf hft
   obtain ⟨after, hsent, hcore⟩ := TcpLayerTopTimersRowEmit.sent_total_and_core

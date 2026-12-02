@@ -438,7 +438,9 @@ theorem tick_rto_shape_with_estimate
       ∀ p, p ∉ backoffChangedParts → p.Same row row1 := by
   subst hnow
   obtain ⟨htw, hw, hno, hrt, hlt, noR2⟩ := hbr
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := h.slot_wf
+  have hcl := h.slot_wf.closed
+  have hli := h.slot_wf.listener
+  have hfr := h.slot_wf.connected
   have hft : HasFourTuple row.state := by
     have hwf : row.timers.wake ≠ seq.FAR := fun he => by
       rw [he] at hw; exact Nat.lt_irrefl _ hw.2
@@ -937,7 +939,9 @@ theorem tick_unheld_retransmit_shape
       after = { rtoRow with
         incarnation.ack_owed := ack,
         incarnation.timers := { rtoRow.timers with ack := ackAt, persist := persistAt, wake := wakeAt } } := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, closed, listening, connected⟩ := inv.slot_wf
+  have closed := inv.slot_wf.closed
+  have listening := inv.slot_wf.listener
+  have connected := inv.slot_wf.connected
   have four : HasFourTuple row.state := by
     have armed : row.timers.wake ≠ seq.FAR := fun far => by
       rw [far] at wake

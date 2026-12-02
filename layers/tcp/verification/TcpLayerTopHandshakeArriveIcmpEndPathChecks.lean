@@ -626,8 +626,10 @@ theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
     have idRead := TcpLayerTopFrameHost.recordId_eq step
     have shapeCong := congestionWellFormed
     rw [rowShape] at shapeCong ⊢
-    refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
-      fun closed => (selectedLive closed).elim, ?_, ?_⟩
+    refine { (pathRows.slot_wf at_ row selectedPath) with
+        closed := fun closed => (selectedLive closed).elim
+        listener := ?_
+        connected := ?_ }
     · intro listen
       have impossible := hft
       rw [listen] at impossible

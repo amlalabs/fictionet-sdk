@@ -259,17 +259,16 @@ theorem call_open_passive_refused_port_in_use_plus
       all_syns_ws := fun n hn => hRows.all_syns_ws n (by rwa [hnames] at hn)
       slot_wf := fun j r0 hs => by
         have hwf := hRows.slot_wf j r0 hs
-        refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.closed, fun hl => ?_, fun hft => ?_⟩
+        refine { hwf with
+            listener := fun hl => ?_
+            connected := fun hft => ?_ }
         · obtain ⟨w, c0, hlast, hm, hgp⟩ := hwf.listener hl
           exact ⟨w, c0, hlast, hrm_mp _ _ _ hm, hgp⟩
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
             a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hgp⟩ :=
             hwf.connected hft
-          exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-            a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hrm_mp _ _ _ hm, hgp⟩
+          exact { (hwf.connected hft) with
+              matched := ⟨c0, hlast, hrm_mp _ _ _ hm, hgp⟩ }
       closed_inc_ended := fun n hn c0 hc0 hna => by
         have hn0 : n ∈ names (toHostLog l) := by rwa [hnames] at hn
         obtain ⟨hend, hrest, _⟩ := hRows.closed_inc_ended n hn0 c0 hc0

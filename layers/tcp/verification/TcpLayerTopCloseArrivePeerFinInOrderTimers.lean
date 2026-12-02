@@ -179,7 +179,10 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, o_kam, o_utm, o_iff, -, -, w_four⟩ := hwf
+  have o_kam := hwf.keep_alive_ms_ok
+  have o_utm := hwf.user_timeout_ms_ok
+  have o_iff := hwf.idle_off_iff
+  have w_four := hwf.connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge_lim, -, -, -, -, o_kaf, -, -, o_lh,
     -, -, -, -, -, -⟩ := w_four hft
   obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=
@@ -711,7 +714,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
     · exact Or.inr (Or.inr e)
     · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
   have hedge_lim : c.recv.edge.val < seq.LIMIT.val := by
-    have h1 := (hRows.connected_receive_bounds hslot hft).edge_lt_limit
+    have h1 := ((hRows.connected hslot hft)).edge_lt_limit
     omega
   have hylim : y.recv.next.val < seq.LIMIT.val := by omega
   obtain ⟨c6'', hrun'', -, hfreshSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec
@@ -751,8 +754,9 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
   refine ⟨?_, ?_⟩
   · -- The run table's capacity, over the whole receive tail (`open_tail_shape_fin`).
     have hwf := hRows.slot_wf at_ c hslot
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-      -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+    have hle := (hwf.connected hft).next_le_edge
+    have hedge := (hwf.connected hft).edge_lt_limit
+    have hroom := (hwf.connected hft).window_storage
     have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
     have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
     obtain ⟨hcms2, h2recv, -, -, -, -, -, -, h2st⟩ :=
@@ -773,7 +777,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
     obtain ⟨-, d3, d4, d5, d0, d6, dx, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin', hcms5,
       hrun6, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hkrows, hfinal⟩ :=
       TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
-        env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
+        env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
         hrst hsyn hack hfin (Or.inl hverd) hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2
         htaken
     have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
@@ -807,8 +811,8 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           (bufLaw laws) (runsLaw laws) d5 sg bytes (by rw [h5st]; exact h2st')
-          (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.1)
-          (by rw [h5early, h5recv, h5buf]; exact hwf.2.2.2.2.2.2.2.1) (by rw [h5recv]; exact hle)
+          (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.recv_ring)
+          (by rw [h5early, h5recv, h5buf]; exact hwf.early_runs) (by rw [h5recv]; exact hle)
           (by rw [h5recv]; exact env.next_lim) (by rw [h5recv]; exact hedge') hbytes hskip hnk5
           (Nat.lt_of_le_of_lt hseg.text_le (by decide))
       rw [hrun6] at hrunF
@@ -882,7 +886,7 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     · exact Or.inr (Or.inr e)
     · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
   have hedge_lim : c.recv.edge.val < seq.LIMIT.val := by
-    have h1 := (hRows.connected_receive_bounds hslot hft).edge_lt_limit
+    have h1 := ((hRows.connected hslot hft)).edge_lt_limit
     omega
   have hylim : y.recv.next.val < seq.LIMIT.val := by omega
   obtain ⟨c6'', hrun'', -, hfreshSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec

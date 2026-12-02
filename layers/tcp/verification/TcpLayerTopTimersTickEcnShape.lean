@@ -154,7 +154,9 @@ theorem tick_ecn_shape_native_exact
         incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } } := by
   subst hnow
   obtain ⟨htw, hw, hut, hrt, hnlt, hold⟩ := hbr
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := h.slot_wf
+  have hcl := h.slot_wf.closed
+  have hli := h.slot_wf.listener
+  have hfr := h.slot_wf.connected
   have hft : HasFourTuple row.state := by
     have hwf : row.timers.wake ≠ seq.FAR := fun he => by
       rw [he] at hw; exact Nat.lt_irrefl _ hw.2

@@ -1354,8 +1354,11 @@ theorem close_go_slot_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
-  obtain ⟨-, -, -, w_sc, -, w_kc, -, -, w_ad, w_ch, -, -, -, -, -, w_four⟩ :=
-    hRows.slot_wf at_ c hslot
+  have w_sc := (hRows.slot_wf at_ c hslot).send_storage
+  have w_kc := (hRows.slot_wf at_ c hslot).sacked_rows
+  have w_ad := (hRows.slot_wf at_ c hslot).ack_delay_le
+  have w_ch := (hRows.slot_wf at_ c hslot).challenge_le
+  have w_four := (hRows.slot_wf at_ c hslot).connected
   obtain ⟨-, -, o_un, o_nm, -, -, -, -, -, -, -, -, -, -, -, -, o_rv, -, -, -, -, -, -, -, o_tx,
     -, -, -, -, -, -, -, -⟩ := w_four hft
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -1462,8 +1465,7 @@ theorem close_go_window {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
-  obtain ⟨-, -, -, -, -, -, o_wn, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+  have o_wn := ((hRows.slot_wf at_ c hslot).connected hft).send_window_limit
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -1678,8 +1680,11 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hrid : slotRecordId at_ c' = slotRecordId at_ c := by
     unfold slotRecordId; rw [k.generation]
   -- the old row's facts
-  obtain ⟨w_rr, -, w_rc, -, w_ec, -, -, w_er, -, -, -, -, -, -, -, w_four⟩ :=
-    hRows.slot_wf at_ c hslot
+  have w_rr := (hRows.slot_wf at_ c hslot).recv_ring
+  have w_rc := (hRows.slot_wf at_ c hslot).recv_storage
+  have w_ec := (hRows.slot_wf at_ c hslot).early_rows
+  have w_er := (hRows.slot_wf at_ c hslot).early_runs
+  have w_four := (hRows.slot_wf at_ c hslot).connected
   obtain ⟨o_ci, o_iu, -, -, o_ml, o_fl, -, -, o_ss, o_rs, o_cirs, o_in, hle, o_ew, o_es, o_el,
     -, -, -, -, -, -, -, -, -, -, hfinpos, o_er2, -, -, -, -, o_gen⟩ := w_four hft
   have hsmb := hRows.send_max_le_buf at_ c hslot hft
