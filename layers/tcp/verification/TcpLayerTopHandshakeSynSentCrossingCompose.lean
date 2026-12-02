@@ -7,6 +7,7 @@ import TcpLayerTopHandshakeSynRecvCrossingRowArm
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowReadsFrame
 import TcpProtoSpec.Progress
+import TcpLayerTopRowRecoveryR1Agreed
 
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
 
@@ -2213,8 +2214,114 @@ theorem selected_crossing_recovery {B E : Type}
       at ho
     rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a _ hnp']
     exact (old.deferred_origin four).syn_prefix_sync pre hpre o ho
+  have r1New : TcpLayerTopRowRecovery.R1Row after result := by
+    obtain ⟨-, recoveryEq, -⟩ := crossing_congestion_opened bR bM eR eM { row with now := clock }
+      mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound after run
+    obtain ⟨_, _, _, settingsEq, _⟩ :=
+      TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock
+        mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound state unaIss
+        after run
+    have afterNotFast : after.congestion.recovery ≠ .Fast := by
+      intro h
+      change after.incarnation.congestion.recovery = .Fast at h
+      rw [recoveryEq] at h
+      split at h <;> cases h
+    have prior := old.r1.agreed_noProc a noProc
+    have hy : TcpLayerTopRowRecovery.r1Pos after = UInt32.ofNat row.send.iss.val := by
+      show UInt32.ofNat after.send.una.val = _; rw [una, unaIss]
+    have hy0 : TcpLayerTopRowRecovery.r1Pos row = UInt32.ofNat row.send.iss.val := by
+      show UInt32.ofNat row.send.una.val = _; rw [unaIss]
+    have ent : entries result.log = entries inc.log ++ [Entry.received x more] :=
+      crossingInc_entries inc a x more
+    have protoAfter : proj (entries inc.log ++ [Entry.received x more]) = inc.proto ++ [.received x] := by
+      rw [TcpLayerTopHandshakeListenSynTrace.proj_append_entry]; rfl
+    have sndAfter := TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc
+      (a' := a) send noProc action ackOff initial
+    have sndPrior := TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a _ noProc
+    have issEq : after.send.iss = row.send.iss := issAfter
+    have ext : ∀ k, sameR1Stall a (entries inc.log) (UInt32.ofNat row.send.iss.val) k
+          (entries inc.log).length →
+        sameR1Stall a (entries inc.log ++ [Entry.received x more]) (UInt32.ofNat row.send.iss.val) k
+          (entries inc.log ++ [Entry.received x more]).length := by
+      intro k st
+      refine TcpLayerTopRowRecovery.sameR1Stall_snoc_keep (fun _ => ?_) ?_ ?_ ?_ st
+      · rw [protoAfter, sndAfter]
+        change (sndState inc.agreed inc.proto).una = (sndState a inc.proto).una
+        rw [sndPrior]
+      · rw [protoAfter, sndAfter]
+        change outstanding (sndState a inc.proto) _ = true →
+          outstanding { sndState inc.agreed inc.proto with
+            wnd := some (x.seg.header.seq, x.seg.header.ack, peerWindow x.seg 0)
+            effWnd := peerWindow x.seg 0
+            maxWnd := max (sndState inc.agreed inc.proto).maxWnd (peerWindow x.seg 0) } _ = true
+        rw [← sndPrior]
+        exact id
+      · intro r m h
+        cases h
+        exact fun hc => by rw [ackOff] at hc; cases hc.1
+      · intro _
+        have hpos := position
+        have hst := stall
+        change earliestRtoPosition a (entries (crossingInc inc a x more).log) = _ at hpos
+        change ordinaryRtoStallSince a (entries (crossingInc inc a x more).log) _ = _ at hst
+        rw [ent] at hpos hst
+        refine ⟨hpos, hst.trans ?_⟩
+        have e := TcpLayerTopHandshakeSynSentAgreedRttRules.take_ordinaryRtoStallSince a inc.agreed
+          noProc (entries inc.log).length (UInt32.ofNat row.send.iss.val)
+        rw [List.take_length] at e
+        exact e.symm
+    refine ⟨fun _ _ _ => ?_, fun _ _ _ _ nsa => ?_, fun _ => ?_, fun _ run adv on => ?_,
+      fun _ _ acked _ _ => ?_⟩
+    · rw [una, unaIss, recover]
+      exact ⟨Nat.le_refl _, afterNotFast⟩
+    · refine absurd ⟨by rw [una, unaIss, issEq], by rw [issEq, maximum]; exact sent, ?_, ?_⟩ nsa
+      · rw [show result.proto = inc.proto ++ [.received x] from crossingInc_proto inc a x more]
+        unfold peerSyn
+        rw [List.find?_isSome]
+        refine ⟨x, by rw [TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx]; simp, ?_⟩
+        have hsyn : x.seg.header.flags.syn = true := by
+          unfold Segment.isInitialSyn at initial; simp at initial; exact initial.1
+        simp [Segment.isSyn, hsyn, action]
+      · rw [show result.proto = inc.proto ++ [.received x] from crossingInc_proto inc a x more]
+        have same : ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto := by
+          unfold ourSyns; rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]
+        rw [same, List.any_eq_false]
+        intro s hs
+        have hi := oursInit s hs
+        unfold Segment.isInitialSyn at hi
+        unfold Segment.isSynAck
+        simp at hi ⊢
+        exact fun _ => hi.2
+    · change TcpLayerTopRowRecovery.ReportInStall a (entries result.log)
+        (TcpLayerTopRowRecovery.r1Pos after)
+      rw [ent, hy]
+      have old0 := prior.report four
+      change TcpLayerTopRowRecovery.ReportInStall a (entries inc.log)
+        (TcpLayerTopRowRecovery.r1Pos row) at old0
+      rw [hy0] at old0
+      exact old0.append (by simp) ext
+    · have run0 : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred :=
+        Or.inl (by rw [unaIss]; exact sent)
+      rw [retrans] at adv
+      rw [show after.settings = row.settings from settingsEq] at on
+      obtain ⟨k, t, st, hr, rep⟩ := prior.advised four run0 adv on
+      change sameR1Stall a (entries inc.log) (TcpLayerTopRowRecovery.r1Pos row) k
+        (entries inc.log).length at st
+      change reached a ((entries inc.log).take k) (TcpLayerTopRowRecovery.r1Pos row) t
+        (thresholds tcpEndpointConfig a ((entries inc.log).take k)
+          (TcpLayerTopRowRecovery.r1Pos row)).1 = true at hr
+      change (entries inc.log)[k]? = some _ at rep
+      rw [hy0] at st hr
+      have hk := TcpLayerTopRowRecovery.sameR1Stall_lt st
+      change ∃ k t, sameR1Stall a (entries result.log) (TcpLayerTopRowRecovery.r1Pos after) k
+          (entries result.log).length ∧ _ ∧ _
+      rw [ent, hy]
+      exact ⟨k, t, ext k st, by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,
+        by rw [List.getElem?_append_left hk]; exact rep⟩
+    · exact absurd (by rw [una, unaIss, issEq]) acked
   refine
-    { newreno_sync := ?_
+    { r1 := r1New
+      newreno_sync := ?_
       limited_sync := ?_
       retrans_origin_sync := fun _ _ => origin
       rto_sync := fun _ _ => rto

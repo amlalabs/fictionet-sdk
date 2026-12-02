@@ -133,7 +133,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have sameEvent : event = .host (.conn nm ⟨some inc.pair, none, .entry entry⟩) := by
       unfold event firstDeferredEvent
       rw [← hm0.pair_eq four]
-    obtain ⟨_, _, hSince, hCnt0, _, hFh_armed⟩ :=
+    obtain ⟨_, _, hSince, hCnt0, hAdv0, hFh_armed⟩ :=
       TcpLayerTopTimersChosen.arm_deferred_first_count_readback
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -480,7 +480,16 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (TcpLayerTopRowRecovery.lossEpisode_snoc_lowerDeferred _ _ _ _ _)
           (fun _ _ h => by cases h) (fun he => by rw [hproto'] at he; exact he)
           (fun h h0 => h (m_lim.symm.trans h0)))
-        (congrArg (·.next) hmarked_send) m_res
+        (congrArg (·.next) hmarked_send)
+        (TcpLayerTopRowRecovery.R1Row.lowerDeferred (inc := inc) (inc' := inc2) rfl
+          (by
+            rw [show TcpLayerTopRowRecovery.r1Pos marked = UInt32.ofNat row.send.una.val from by
+              show UInt32.ofNat marked.send.una.val = _; rw [hmarked_send]]
+            exact htr')
+          heo_none fresh
+          (by change armed.incarnation.retrans.r1_advised = false; exact hAdv0)
+          (by change armed.incarnation.retrans.retransmissions.val = 0; rw [hCnt0]; rfl))
+        m_res
         (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [m_sc]; simp)
         (congrArg (·.repair) m_cong)
     have hRd_after : RowReads marked inc2 := by

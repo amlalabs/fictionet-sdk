@@ -179,7 +179,12 @@ theorem rowRecords_open_ecn_release
       (old.1.handoff_sync hft huna).2 noHandoff
     have hrec1 : RowRecovery row1 inc' :=
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
-      { newreno_sync := fun _ hsyn => by
+      { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
+          (by rw [hret1]; exact noHandoff)
+          (by change earliestOutstanding inc'.agreed inc'.proto = none
+              rw [hagreed, hproto]; exact heo)
+          (by rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]; exact hdro)
+        newreno_sync := fun _ hsyn => by
           rw [hagreed, hentries, newRenoRecoveryEnd_snoc_timer]
           have heo' : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := heo
           rw [heo']; simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hdro]

@@ -37,7 +37,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
 /-- The changed row's flight is within the slot bound after the emit (`post_slot`). -/
-private theorem emit_flight_bound (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_flight_bound (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (hf' : HasFourTuple row'.state) :
     row'.incarnation.send.max.val - row'.incarnation.send.una.val ≤ 1073741826 := by
   have hrm' := C.hrm'

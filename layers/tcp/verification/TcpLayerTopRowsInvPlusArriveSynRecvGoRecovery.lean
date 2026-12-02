@@ -385,8 +385,16 @@ theorem goRowRecovery : GoRowRecovery := by
       have on' := on
       rw [k.agreed] at on'
       exact oldGS (by rw [hsr]; intro h; cases h) on'
+  have flightNew : earliestOutstanding inc'.agreed (proj (entries inc'.log)) = none := by
+    unfold earliestOutstanding
+    rw [hag, hlog', TcpLayerTopOpenGoRowRecords.sndState_append_reaction _ _ _ react,
+      TcpLayerTopRowRecovery.proj_snoc_received]
+    unfold earliestOutstanding at outAfter
+    exact outAfter
   refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq hidleV.symm)
-    { newreno_sync := hnr, limited_sync := hlim, rto_sync := hrto,
+    { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq hidleV.symm) hnone'
+        flightNew originNone
+      newreno_sync := hnr, limited_sync := hlim, rto_sync := hrto,
       handoff_sync := fun _ _ => ⟨fun hd => (by rw [hnone'] at hd; cases hd), fun _ => originNone⟩,
       syn_resent_timeout := fun st => ?_,
       karn_unsampled := ?_, rto_est_sync := hout.rto_est, last_send_sync := ?_,

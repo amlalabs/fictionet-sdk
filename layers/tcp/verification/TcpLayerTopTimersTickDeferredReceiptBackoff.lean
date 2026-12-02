@@ -797,6 +797,24 @@ theorem deferred_backoff_branch
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
       rw [hafter]
       rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
+    have hna1 : na = TcpLayerTopTimersTickRtoCond.rtoR1Hit row now := by
+      apply Bool.eq_iff_iff.mpr
+      rw [TcpLayerTopTimersTickRtoCond.rtoR1Hit_iff]
+      exact decide_eq_true_iff
+    have hrep1 : TcpLayerTopTimersTickRtoCond.rtoR1Hit row now = true →
+        row.retrans.r1_advised = false → row.settings.reports = .On → rep = true := by
+      intro hit fresh on
+      rw [← hna1] at hit
+      simp only [rep, hit, fresh, on, Bool.not_false, Bool.and_self]
+    have hadv1 : row1.retrans.r1_advised = true ↔
+        row.retrans.r1_advised = true ∨ TcpLayerTopTimersTickRtoShape.RtoR1Due row now := by
+      rw [hwf.retrans]
+      by_cases h1 : r1Hit
+      · simp only [marked, h1, ↓reduceIte, true_iff]
+        exact Or.inr (hr1Iff.mp h1)
+      · simp only [marked, h1, ↓reduceIte]
+        rw [rr.retrans]
+        exact ⟨Or.inl, fun h => h.resolve_right (fun d => h1 (hr1Iff.mpr d))⟩
     have hkeep : RecordsInv laws s cs → RecordsInv laws installed cs' := fun hold =>
       TcpLayerTopRowsInvPlus.recordsInv_after hstep hold
         (deferred_backoff_rowRecords (na := na) (rep := rep) ((hold at_ row hslot).last inc hlast)
@@ -806,7 +824,7 @@ theorem deferred_backoff_branch
             (by simpa [TcpLayerTopRowReads.syncedStates] using
               TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
           hdef horig htr0 hS.slot_wf.2.2.2.2.2.2.1 hwf hle hretr.1 hretr.2.1
-          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls hisn1 harmed)
+          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls hisn1 harmed hadv1 hna1 hrep1)
         (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle))
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
       (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait

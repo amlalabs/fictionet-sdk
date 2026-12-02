@@ -227,7 +227,7 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
       refine ⟨by rw [e1]; exact r1, r2, fun hw => by rw [e2]; exact r3 hw, fun hrad hrep => ?_⟩
       rw [kc.2.2.2.2.2.2.2.2.1] at hrep
       obtain ⟨k, t, hsame, hreach, hkt⟩ := r4 hrad hrep
-      have hkl : k < (entries inc.log).length := hsame.1
+      have hkl : k < (entries inc.log).length := hsame.elim (·.1) (·.1)
       refine ⟨k, t, e3 k hsame, ?_, ?_⟩
       · rw [hs, List.take_append_of_le_length (Nat.le_of_lt hkl)]; exact hreach
       · rw [hs, List.getElem?_append_left hkl]; exact hkt

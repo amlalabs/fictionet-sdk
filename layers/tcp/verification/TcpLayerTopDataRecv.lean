@@ -396,8 +396,9 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 have hrep0 : reportsOn tcpEndpointConfig (entries last.log) = true := by
                   have h1 := hmeta.2.2.1; rw [entries_snoc_entry] at h1; exact h1.symm.trans hrep
                 obtain ⟨k, tk, hsame, hreach, hk⟩ := r4 hrad hrep0
-                have hkl : k < (entries last.log).length := hsame.1
-                refine ⟨k, tk, hrr.2.2.1 _ k hout hsame, ?_, by rw [List.getElem?_append_left hkl]; exact hk⟩
+                have hkl : k < (entries last.log).length := hsame.elim (·.1) (·.1)
+                refine ⟨k, tk, TcpLayerTopFrame.sameR1Stall_snoc_dataUser hent_du (hrr.2.2.1 _ k hout)
+                  (fun _ => hrr.1 _ hout) hsame, ?_, by rw [List.getElem?_append_left hkl]; exact hk⟩
                 rw [List.take_append_of_le_length (Nat.le_of_lt hkl)]; exact hreach
               rto_sync := fun hft => by rw [hent_eq, hrr.2.2.2.1]; exact hmatch0.rto_sync hft
               retrans_timer_ge_lastSend := fun hft hne hlt t0 r0 hls => by
@@ -1012,8 +1013,9 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   rw [entries_snoc_entry] at preserved
                   exact preserved.symm.trans reports
                 obtain ⟨k, time, sameStall, reached, report⟩ := r4 advised oldReports
-                have bound : k < (entries last.log).length := sameStall.1
-                refine ⟨k, time, hrr.2.2.1 _ k outstandingNow sameStall, ?_, ?_⟩
+                have bound : k < (entries last.log).length := sameStall.elim (·.1) (·.1)
+                refine ⟨k, time, TcpLayerTopFrame.sameR1Stall_snoc_dataUser hent_du
+                  (hrr.2.2.1 _ k outstandingNow) (fun _ => hrr.1 _ outstandingNow) sameStall, ?_, ?_⟩
                 · rw [List.take_append_of_le_length (Nat.le_of_lt bound)]
                   exact reached
                 · rw [List.getElem?_append_left bound]
@@ -1295,7 +1297,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq])
                 (by rw [hr_now]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (rxtEq := by rw [hrow'_eq]) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du hr_state hr_send
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (rxtEq := by rw [hrow'_eq]) (advisedKept := fun _ a s => ⟨by rw [hrow'_eq] at a; exact a, by rw [hrow'_eq] at s; exact s⟩) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du hr_state hr_send
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq hsc) hr_agreed hr_ends (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) hecn (by rw [hr_now]; exact hnow_mono) (by rw [hrow'_eq]) fresh

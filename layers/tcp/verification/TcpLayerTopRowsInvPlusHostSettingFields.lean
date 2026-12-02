@@ -224,7 +224,10 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       { cold with active_ts_offer := row'.send_cold.active_ts_offer }) hpres.send_cold
   obtain ⟨rec0, reads0, path0, sack0⟩ := h
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact rec0.append_quiet (fun hf => hpres.state ▸ hf)
+  · exact rec0.append_quiet
+      (advisedKept := fun _ a s => ⟨hpres.retrans_r1_adv a, hstep.r1_adv_reports a s⟩)
+      (window := by rw [hpres.send]) (probeSince := hstep.retrans_probe)
+      (answered := hstep.probe_ans_eq) (fun hf => hpres.state ▸ hf)
       (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
       (by rw [hpres.congestion]) (by rw [hsc])
       hkept.retry_since hpres.retrans_count hkept.first_handoff

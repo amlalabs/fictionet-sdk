@@ -166,7 +166,8 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       inc.agreed y t es (entries inc.log) hstall_q hout
     exact ⟨hstall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
         (entries inc.log) hstall_q hout, fun k hss =>
-      TcpLayerTopTimersTickRtoRmiLog.sameStall_append inc.agreed _ es y k hquiet hss⟩
+      TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet inc.agreed _ es y k hstall_q hout
+        hss⟩
   case pfx => exact ⟨es, rfl⟩
   case karnF =>
     intro Bf Rn bR bM eR eM lwB lwE rw h hft
@@ -584,6 +585,11 @@ theorem rowRecords_of_held_future
     · rcases hrr with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
     rowRecords_of_append_finAckOwed (es := [release]) (rxtEq := by rw [hsendCold])
+      (advisedKept := fun _ a s => by
+        obtain ⟨_, _, _, _, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        rw [hretrans] at a
+        refine ⟨a, ?_⟩
+        rw [hrow1, hready, hI] at s; exact s)
       (resendEq := hres1) (creditEq := by rw [hsendCold]) (budgetEq := by rw [hsendCold])
       (limitedEq := fun h h0 => h (by
         have e := hmaskLim.symm.trans (show mask.val &&& conn.COLD_LIMITED.val = 0 by

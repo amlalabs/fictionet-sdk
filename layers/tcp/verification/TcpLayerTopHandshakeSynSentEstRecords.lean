@@ -420,8 +420,46 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
             TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
           simp [hacksE])
         (by rw [hrecA]; exact fun h0 => nomatch h0)
+    have hafter : earliestOutstanding a' (proj (entries inc.log) ++ [.received x]) = none := by
+      unfold earliestOutstanding
+      dsimp only
+      rw [hunaS, hnxtS]
+      simp
+    have originNew : deferredRtoOrigin (synAckInc inc a' x m rtt cg urg).agreed
+        (entries (synAckInc inc a' x m rtt cg urg).log) = none := by
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
+        TcpLayerTopRowRecovery.append_quiet_of_snoc _
+          (TcpLayerTopRowRecovery.deferredRtoOrigin_snoc_quiet a') _ _ tailQ]
+      have hbefore : earliestOutstanding a' (proj (entries inc.log)) =
+          some (UInt32.ofNat c.send.iss.val) := by
+        have hsI : (sndState inc.agreed (proj (entries inc.log))).iss =
+            some (UInt32.ofNat c.send.iss.val) := hs.iss
+        have hsU : (sndState inc.agreed (proj (entries inc.log))).una =
+            UInt32.ofNat c.send.iss.val := hs.una
+        have hsN : (sndState inc.agreed (proj (entries inc.log))).nxt =
+            UInt32.ofNat c.send.iss.val + 1 := hs.nxt
+        unfold earliestOutstanding
+        dsimp only
+        rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a' _ hnpE,
+          hsI, hsU, hsN]
+        simp [ne_succ]
+      unfold deferredRtoOrigin
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      dsimp only
+      rw [TcpLayerTopRowRecovery.proj_snoc_received, hbefore, hafter]
+      simp
+    have flightNew : earliestOutstanding (synAckInc inc a' x m rtt cg urg).agreed
+        (proj (entries (synAckInc inc a' x m rtt cg urg).log)) = none := by
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
+        TcpLayerTopRowRecovery.append_quiet_of_snoc (fun tr => earliestOutstanding a' (proj tr))
+          (TcpLayerTopRowRecovery.earliestOutstanding_snoc_quiet a') _ _ tailQ,
+        TcpLayerTopRowRecovery.proj_snoc_received]
+      exact hafter
     refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq heqA.symm)
-      { newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
+      { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq heqA.symm)
+          (by show after.incarnation.retrans.first_handoff = _; rw [h.retrans]; exact handoffNone)
+          flightNew originNew
+        newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
@@ -482,32 +520,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       refine ⟨fun hd => ?_, fun _ => ?_⟩
       · rw [hfh, handoffNone] at hd
         cases hd
-      · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
-          TcpLayerTopRowRecovery.append_quiet_of_snoc _
-            (TcpLayerTopRowRecovery.deferredRtoOrigin_snoc_quiet a') _ _ tailQ]
-        have hbefore : earliestOutstanding a' (proj (entries inc.log)) =
-            some (UInt32.ofNat c.send.iss.val) := by
-          have hsI : (sndState inc.agreed (proj (entries inc.log))).iss =
-              some (UInt32.ofNat c.send.iss.val) := hs.iss
-          have hsU : (sndState inc.agreed (proj (entries inc.log))).una =
-              UInt32.ofNat c.send.iss.val := hs.una
-          have hsN : (sndState inc.agreed (proj (entries inc.log))).nxt =
-              UInt32.ofNat c.send.iss.val + 1 := hs.nxt
-          unfold earliestOutstanding
-          dsimp only
-          rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a' _ hnpE,
-            hsI, hsU, hsN]
-          simp [ne_succ]
-        have hafter : earliestOutstanding a' (proj (entries inc.log) ++ [.received x]) = none := by
-          unfold earliestOutstanding
-          dsimp only
-          rw [hunaS, hnxtS]
-          simp
-        unfold deferredRtoOrigin
-        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        dsimp only
-        rw [TcpLayerTopRowRecovery.proj_snoc_received, hbefore, hafter]
-        simp
+      · exact originNew
     · intro st
       rw [hstA] at st
       cases st

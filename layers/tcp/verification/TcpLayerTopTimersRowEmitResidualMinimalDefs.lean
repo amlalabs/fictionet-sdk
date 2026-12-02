@@ -138,7 +138,6 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
 structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore)
     (reopened : Bool) : Prop where
-  r1_ok : R1Ok cfg a (tr ++ [Entry.sent x m])
   cwndBnd_new :
     let p := proj tr
     x.seg.data ≠ [] → established a p = true →
@@ -266,6 +265,8 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
           probesAnswered a (proj tr) = true)
     (hretx_tim : TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
       tcpEndpointConfig.rto inc.agreed (entries inc.log) tx)
+    (hr1_ok : streamSend inc.agreed inc.proto tx.seg = true →
+      R1Ok tcpEndpointConfig inc.agreed (entries inc.log ++ [Entry.sent tx (rowSendMore row inc.pair)]))
     (htimes : EntryTimesOk (entries inc.log ++ [.sent tx (rowSendMore row inc.pair)]))
     (hno_rtt_clear : ∀ e ∈ entries inc.log ++ [.sent tx (rowSendMore row inc.pair)],
       ∀ t, e ≠ .rttCleared t)
@@ -314,7 +315,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     exact
       { retxTim_new := hretx_tim
         timResend_new := htim_resend
-        r1_ok := hso.r1_ok
+        r1_ok := hr1_ok hs
         r2_new := fun _ => hr2
         keepAlive_new := hka
         congRec_new_tim := fun i t hi ht he hc ho hp _ _ =>

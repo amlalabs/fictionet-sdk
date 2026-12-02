@@ -299,7 +299,12 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       · -- `RowRecovery row1 inc'`
         refine
           TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [g_send, huna_max]))
-          { newreno_sync := fun _ hsyn => by
+          { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle
+              (Nat.le_of_eq (by rw [g_send, huna_max])) (by rw [g_ret]; exact noHandoff)
+              (by change earliestOutstanding inc'.agreed inc'.proto = none
+                  rw [hinc'_ag, hinc'_proto]; exact heo)
+              (by rw [hinc'_ag, hinc'_ent]; exact deferredRtoOrigin_snoc_timer_none _ _ _ hdef0)
+            newreno_sync := fun _ hsyn => by
               rw [g_send, g_cong]
               rw [g_send] at hsyn
               rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer]

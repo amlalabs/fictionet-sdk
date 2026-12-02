@@ -52,7 +52,8 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
           dup_idle := h1.dup_idle
           go_back := h1.go_back
           go_back_pending := h1.go_back_pending
-          resent_sync := h1.resent_sync.of_same id rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) },
+          resent_sync := h1.resent_sync.of_same id rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl)
+          r1 := h1.r1.of_same },
       -- `owes`, the cold mask and the reports are read by no row read.
       TcpLayerTopRowReads.RowReads.frame h2 [] (by parts_same) [] (by xparts_same)
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
