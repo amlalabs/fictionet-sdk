@@ -118,7 +118,7 @@ theorem synRecv_sent_awaited_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memor
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
   -- The row's reset check, read when the ring is full.
-  have hwf := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf := (hRows.slot_wf at_ row hslot).connected hft
   have huna : row.send.una.val < 2 ^ 62 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
     have hmax_lt := hwf.2.2.2.2.1

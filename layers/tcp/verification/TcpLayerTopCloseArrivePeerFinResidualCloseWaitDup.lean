@@ -912,16 +912,16 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       hmatch0.alive_sync hft
       (cwndOnly_proj hes) rfl hack rfl
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_lh, -⟩ :=
-            (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_lh)
+            (hRows.slot_wf at_ c hslot).connected hft; exact o_lh)
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -⟩ :=
-            (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_kaf)
+            (hRows.slot_wf at_ c hslot).connected hft; exact o_kaf)
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) (fun _ => hzwp)
   have howed' : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_closeWait_dup_owed_sync hmatch0 env hft hiu
-      (by obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_un)
+      (by obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).connected hft; exact o_un)
       rfl hverd rfl
-      ((hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      ((hRows.slot_wf at_ c hslot).connected hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
       hes hack_owed' (by rw [hrecv']) (by rw [hrecv'])
   have hrecv_f := peerFin_closeWait_dup_recv_fields (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (bts := bts) (m := m) (es := es) hR hRows hslot hcs_nm hmatch0 env offers hcw hrfin hseg hrst hsyn hack hfin

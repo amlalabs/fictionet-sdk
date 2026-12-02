@@ -238,7 +238,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, _, _, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+    (rows.slot_wf slot row selected).connected tuple
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have legacy : Tcp.row_would_owe_reset mem next slot sg = ok false := by

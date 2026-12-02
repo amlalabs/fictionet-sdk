@@ -74,7 +74,7 @@ private theorem unsent_synSent_send_eqs {M Bf Rn Rw Ow : Type}
       row.send.next = row.send.iss ∧ row.send.una = row.send.max := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, issUna, unaNext, nextMax, _⟩ :=
-    (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (rows.slot_wf slot row selected).connected four
   exact ⟨UScalar.eq_of_val_eq (by omega), UScalar.eq_of_val_eq (by omega),
     UScalar.eq_of_val_eq (by omega), UScalar.eq_of_val_eq (by omega)⟩
 
@@ -809,7 +809,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hOrState hUnaIss hMaxIss hStartLo hStartHi
       (Nat.le_refl _) hRed (hNoRed inc ha.2.1) hUrg (fun hs => absurd (hState.symm.trans hs) (fun h => conn.State.noConfusion h)) hEqNow
   have hNextIss : row.send.next = row.send.iss := by
-    obtain ⟨_, _, unaNext, nextMax, _⟩ := h.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    obtain ⟨_, _, unaNext, nextMax, _⟩ := (TcpLayerTopInv.RowSlotWf.connected h.slot_wf) four
     rw [hUnaIss] at unaNext; rw [hMaxIss] at nextMax
     exact UScalar.eq_of_val_eq (by omega)
   have rdOf : ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt laws cs l i seated inc →
@@ -1168,7 +1168,7 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
       (rows.syn_una_iss_sync at_ row slot four).1 (Or.inl state)
     have hFinUnsent : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        inc0, hlast0, hm0, _⟩ := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+        inc0, hlast0, hm0, _⟩ := (rows.slot_wf at_ row slot).connected four
       obtain ⟨_, _, _, trace0⟩ :=
         (reads.1 _ hm0.in_names).2.2.2.2.2.2.2.2 inc0 (List.mem_of_getLast? hlast0)
       exact TcpLayerTopRowsInvPlusPrepare.fin_unsent_of_seat hm0 (Or.inl state) maxIss
@@ -1413,7 +1413,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly {M Bf Rn Rw Ow : T
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, _, _, maxLimit, _⟩ :=
-    (hrows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+    (hrows.slot_wf slot row selected).connected tuple
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have legacyFalse : Tcp.row_would_owe_reset mem next slot sg = ok false := by
@@ -1827,7 +1827,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
     simp only [kept, unicastSyn, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     exact action
   obtain ⟨_, _, _, _, maxLimit, _⟩ :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourRow
+    (rows.slot_wf at_ row slot).connected fourRow
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have textBound : sg.text.val < 4294967296 := by
@@ -3803,11 +3803,11 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   obtain ⟨_, _, _, _, maxLimit, _⟩ :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourRow
+    (rows.slot_wf at_ row slot).connected fourRow
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   obtain ⟨_, _, _, _, _, _, _, _, _, shiftBound, _⟩ :=
-    (sb.rows.slot_wf at_ rowSeat sb.slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourSeat
+    (sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat
   obtain ⟨rfin0, rbuf0, _, _, early0⟩ := (sb.rows.pre_sync_clean at_ rowSeat sb.slot).2.2 sb.state_eq
   have unaSeat := (sb.rows.syn_una_iss_sync at_ rowSeat sb.slot fourSeat).1 (Or.inl sb.state_eq)
   have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
@@ -4353,7 +4353,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       readsRow⟩
     have nextSeat : rowSeat.send.next = rowSeat.send.una := by
       obtain ⟨_, _, unaNext, nextMax, _⟩ :=
-        (sb.rows.slot_wf at_ rowSeat sb.slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourSeat
+        (sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat
       have m := congrArg UScalar.val sb.max_iss
       have u := congrArg UScalar.val unaSeat
       apply UScalar.eq_of_val_eq
@@ -4722,7 +4722,7 @@ private theorem synSent_deferred_retry_waiting_fields {M Bf Rn Rw Ow : Type}
   obtain ⟨f1, _, f3, _, _, _, _, _, _, f10, _, _, _, f14, _, _, _, _, f19, f20, f21⟩ :=
     TcpLayerTopTimersTickCalmIdle.idleKept_fields kept
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cfg, bounded, floor, cap,
-    _, _, _, _, _, cwnd, _⟩ := inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    _, _, _, _, _, cwnd, _⟩ := (TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) four
   have notR2Idle : ¬ TcpLayerTopTimersTickRtoShape.RtoR2Hit idleRow now :=
     fun hit => notR2 ((TcpLayerTopTimersTickRtoShape.rtoR2Hit_idleKept kept).mp hit)
   obtain ⟨rSt, rSend, _, _, _, _, _, _, _, _, _, _, _, rRto, _, rArm⟩ :=

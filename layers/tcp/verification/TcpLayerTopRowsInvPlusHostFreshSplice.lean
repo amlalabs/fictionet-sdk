@@ -134,7 +134,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     · rw [hid']; simp only [cs_comb, ↓reduceIte]; exact hlast_new
     · by_cases hft : HasFourTuple rj.state
       · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-          _, _, hm, _⟩ := (hRows.slot_wf j rj hsj0).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          _, _, hm, _⟩ := (hRows.slot_wf j rj hsj0).connected hft
         simp only [cs_comb, hother_ne j rj hja, hm.in_names, ↓reduceIte]
         exact hRec j rj hsj0
       · exact LastRecords.of_not_four hft

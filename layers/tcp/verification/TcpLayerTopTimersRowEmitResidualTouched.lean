@@ -972,7 +972,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     hft hrm0 hloc hno_rst htr0 ht_le hvu' hobl hsyn_ack_ts opened
   have hobs' : ∀ o ∈ emitAllKeptObs, o.Kept nm l inc (l ++ evs) sfx := by
     intro o ho; simpa only [evs, hxt] using hobs o ho
-  have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
   obtain ⟨_, f_iss_una, f_una_nxt, f_nxt_max, _, f_max_span, _, _, _, _, _, _, _, _, _, f_ed_lim, _⟩ := hwf0
   dsimp only [conn.Conn.send, conn.Conn.recv] at f_iss_una f_una_nxt f_nxt_max f_max_span f_ed_lim
   have hedge_le : row.incarnation.recv.edge.val ≤ row'.incarnation.recv.edge.val := by
@@ -1136,7 +1136,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
         have hk := hno inc.proto.length tx hi (by rw [hlen]; omega)
           (by rw [List.getElem?_append_right (Nat.le_refl _)]; simp)
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -⟩ :=
-          (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          (hRows.slot_wf at_ row hslot).connected hft
         have h2' : n ≤ row.incarnation.recv.next.val := h2
         have h3' : row.incarnation.recv.edge.val < n + 2 ^ 31 := h3
         have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe

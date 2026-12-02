@@ -1158,7 +1158,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
     unfold RcvNxtOk at hrn0; rw [hrs] at hrn0; exact hrn0
   obtain ⟨-, -, hun_le0, hnm_le0, -, -, -, -, -, -, -, -, -, hen0, -, -, -, -, -, -, hkaf_le0, -, -,
       hlh_le0, -⟩ :=
-    (hRows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    (hRows.slot_wf i row hslot).connected h4t
   have hrmi' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' inc' :=
     rmi_tw_stay hact htw huna_max hiss_lt (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le)
       hlh_le0 hkaf_le0 hxt hnsyn hact_stay hrs hdone hq hrn hps_some hstay hopen hno'
@@ -2823,7 +2823,7 @@ theorem arrive_phase3_timeWait_reset_full {M Bf Rn Rw Ow : Type}
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, last, matched, _⟩ := (invariants.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    inc, last, matched, _⟩ := (invariants.slot_wf i row selected).connected four
   have active : ActiveRowInc mem laws s cs l i row inc := by
     refine ⟨selected, ?_, last, matched⟩
     rw [timeWait]

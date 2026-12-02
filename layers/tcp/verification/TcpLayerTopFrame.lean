@@ -42,7 +42,7 @@ theorem rowBounds_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hs : SlotSome mem s i row) : HasFourTuple row.state → RowBounds row := by
   intro hft
-  obtain ⟨-, h2, h3, h4, -, h6, -⟩ := (hrows.slot_wf i row hs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨-, h2, h3, h4, -, h6, -⟩ := (hrows.slot_wf i row hs).connected hft
   exact ⟨h2, le_trans h3 h4, span_of_room h6⟩
 
 /-- SND.UNA is outstanding while SND.UNA < SND.MAX, within the window. -/

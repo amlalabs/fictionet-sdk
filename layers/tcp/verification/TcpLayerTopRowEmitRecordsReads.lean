@@ -317,7 +317,7 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
   have start := C.ready.plan_start noRes
   have endV := cursor.end_val
   have endBound : s'.built.plan.seq.val ≤ endSeq.val := by rw [endV]; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
-  have hwf := (hRows.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+  have hwf := (hRows.slot_wf at_ row C.hslot).connected C.hfour
   have issUna := hwf.2.1
   have unaNext := hwf.2.2.1
   have nextMax := hwf.2.2.2.1
@@ -473,7 +473,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
   have hcur := C.hcur
   have hft : HasFourTuple row.state := C.hfour
   have hflags : PlanFlagFacts row s'.built.plan := C.hplan.1
-  have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).connected hft
   obtain ⟨_, hiss_una, huna_next, hnext_max, _⟩ := hwf
   have hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := hiss_una
   have hunx : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := huna_next

@@ -1601,7 +1601,7 @@ theorem slot_tcb_inc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
       row.generation.val > 0 := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    inc, hlast, hrm, hpos⟩ := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    inc, hlast, hrm, hpos⟩ := (hrows.slot_wf i row hslot).connected hft
   exact ⟨inc, hlast, hrm, hpos⟩
 
 /-- An unended log whose last OPEN is not passive, but which has an OPEN, was opened actively. -/
@@ -1663,7 +1663,7 @@ theorem recordAt_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (hslot : SlotSome mem s i row) (hlis : row.state = .Listen) :
     recordAt cs (toHostLog l) (slotRecordId i row) =
       ⟨[], [⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩]⟩ := by
-  obtain ⟨-, inc, hlast, hrm, -⟩ := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+  obtain ⟨-, inc, hlast, hrm, -⟩ := (hrows.slot_wf i row hslot).listener hlis
   have hcur := current_of_active_row hreads hlast hrm
   obtain ⟨hl_t, -, -, haw, -⟩ := hrm.listen_sync hlis
   have hph : phase inc.agreed inc.proto = .start := by
@@ -1803,7 +1803,7 @@ theorem mem_held_listening_iff {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       exact ⟨i, row, hslot, hlis, hw.symm⟩
     · rw [h0] at hw; cases hw
   · rintro ⟨i, row, hslot, hlis, hweq⟩
-    obtain ⟨-, inc, -, hrm, -⟩ := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+    obtain ⟨-, inc, -, hrm, -⟩ := (hrows.slot_wf i row hslot).listener hlis
     refine ⟨slotRecordId i row, hrm.in_names, ?_⟩
     rw [recordAt_listen hreads hrows hslot hlis, hweq]
     exact List.mem_singleton_self _

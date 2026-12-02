@@ -562,7 +562,7 @@ theorem unsent_replyRst_step_rel
   have hss := hmatch0.state_sync hft
   have hntw : timeWait inc.agreed inc.proto = false := by rw [hss.1, hst]
   have hnla : lastAck inc.agreed inc.proto = false := by rw [hss.2.2.1, hst]
-  have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
     ⟨hwf0.2.1, Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1, (span_of_room hwf0.2.2.2.2.2.1)⟩

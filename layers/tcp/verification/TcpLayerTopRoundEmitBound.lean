@@ -316,7 +316,7 @@ theorem round_plan_of_emit
     have h := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.cold_mask) same
     exact h
   obtain ⟨_, issUna, unaNext, _, _⟩ :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (rows.slot_wf at_ row slot).connected four
   have acked : row.send.iss.val < row.send.una.val := by
     by_contra notAcked
     have sameIss : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by omega)

@@ -55,7 +55,7 @@ theorem due_control {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, last, matched, _⟩ := (rows.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    inc, last, matched, _⟩ := (rows.slot_wf i row selected).connected four
   have active : ActiveRowInc mem laws s cs l i row inc :=
     ⟨selected, by rw [state]; exact conn.State.noConfusion, last, matched⟩
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by

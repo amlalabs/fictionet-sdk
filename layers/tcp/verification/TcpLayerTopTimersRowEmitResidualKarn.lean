@@ -311,7 +311,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     rw [hdlen, hsyn_bit, hfin_bit, hev]
     split_ifs <;> omega
   have hLe : tx.seg.segLen ≤ 65537 := TcpLayerTopRowRecoveryKarnOnce.segLen_le_of_encodes hencs
-  have hwf := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+  have hwf := (hRows.slot_wf at_ row hslot).connected four
   have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
     (span_of_room hwf.2.2.2.2.2.1)
   have hunaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := ready.una_max

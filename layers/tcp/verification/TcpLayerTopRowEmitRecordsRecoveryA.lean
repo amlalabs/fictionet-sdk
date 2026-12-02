@@ -558,7 +558,7 @@ theorem emit_send_wf (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row
       row.send.next.val ≤ row.send.max.val ∧ row.send.max.val < seq.LIMIT.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
   obtain ⟨_, h1, h2, h3, h4, h5, _⟩ :=
-    (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+    (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
   exact ⟨h1, h2, h3, h4, (span_of_room h5)⟩
 
 /-- The old row's reads. -/
@@ -1036,7 +1036,7 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
   have issNext : row.incarnation.send.iss.val ≤ row.incarnation.send.next.val := C.ready.iss_next
   have nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := C.ready.next_max
   have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
-  have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+  have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
   obtain ⟨_, _, unaNext, _, _, _, _⟩ := hwf
   have lost := TcpLayerTopInv.hlost_of_rowsInv C.hRowsP.1 C.hslot
   obtain ⟨atNext, kind⟩ := TcpLayerTopTimersBurstSent.plan_text_at_max _ _ _ _ src s'.built.plan
@@ -1123,7 +1123,7 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       have htext : 0 < s'.built.plan.text.val := by omega
       have issUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := C.ready.iss_una
       have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
-      have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+      have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
       have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
         (span_of_room hwf.2.2.2.2.2.1)
       obtain ⟨_, _, una_next, next_max, _, _, _⟩ := hwf

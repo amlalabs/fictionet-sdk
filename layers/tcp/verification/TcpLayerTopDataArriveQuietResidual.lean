@@ -1762,7 +1762,7 @@ theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opti
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinPos, -⟩ :=
-    (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    (hRows.slot_wf at_ c hslot).connected hft
   have hsaved : c.send_cold.loss_flight.val ≤ 1073741821 :=
     TcpLayerTopTimersTickRtoOk.saved_flight_from_log hmatch0
       ((hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem) hft hestL hf

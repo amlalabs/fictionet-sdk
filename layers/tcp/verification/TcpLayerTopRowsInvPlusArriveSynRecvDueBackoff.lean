@@ -501,7 +501,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     obtain ⟨inc', hgl', hm', -⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows_after hslot_after hfour_sr1
     obtain ⟨init', hcs_nm'⟩ := List.getLast?_eq_some_iff.mp hgl'
-    have hwf' := (hRows_after.slot_wf slot current hslot_after).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hfour_sr1
+    have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_sr1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
       have hmax_lt := hwf'.2.2.2.2.1

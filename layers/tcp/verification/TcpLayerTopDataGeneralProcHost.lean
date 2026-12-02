@@ -442,7 +442,7 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
           · exact hpend_iff i r0 hsi0
   -- 3. `RowMatchesInc` of the processed row and of every other row.
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' := by
-    have hY := hok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hst'_ft
+    have hY := (TcpLayerTopInv.RowSlotWf.connected hok.slot_wf) hst'_ft
     rw [← hrec_id']
     repeat (first
       | exact hY.1

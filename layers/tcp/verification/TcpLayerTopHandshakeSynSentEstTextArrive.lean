@@ -394,7 +394,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _, _, _, _, _, _,
     rttValid, rttBounded, _⟩ := bound
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -1102,7 +1102,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _, _, _, _, _, _,
     rttValid, rttBounded, _⟩ := bound
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl

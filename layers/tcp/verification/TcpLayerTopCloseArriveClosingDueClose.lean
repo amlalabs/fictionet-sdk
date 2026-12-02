@@ -236,7 +236,7 @@ theorem lastAck_una_lt_max {M Bf Rn Rw Ow : Type}
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, hfin_wf, _, _, inc, hlast, hm, _⟩ :=
-    (rows.slot_wf i row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (rows.slot_wf i row slot).connected four
   obtain ⟨_, -, -, het0⟩ :=
     (reads.1 (slotRecordId i row) hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
   have hmax_buf := rows.send_max_le_buf i row slot four
@@ -307,7 +307,7 @@ theorem closing_due_controlOnly_of_log {M Bf Rn Rw Ow : Type}
   have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, inc, last, matched, _⟩ :=
-    (rows.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (rows.slot_wf i row selected).connected four
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by
     have nonempty : cs (slotRecordId i row) ≠ [] := by
       intro empty
@@ -405,7 +405,7 @@ theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
   have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
   obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hflight, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ :=
-    (rows0.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (rows0.slot_wf i row selected).connected four
   rcases guard with hlt | ⟨hut, hka⟩
   · have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched0 four
       hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) (span_of_room hflight)

@@ -3303,7 +3303,7 @@ theorem dataQuiet_open_step_plus {M Bf Rn Rw Ow : Type}
     ⟨n1, ecount.trans hcount1, hi1, hup.at_row⟩
   have h4t0 : HasFourTuple row0.state := h4t
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row0 hslot1b).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t0
+    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row0 hslot1b).connected h4t0
   have hrec0 : RowRecords (runsLaw laws) row0 inc := (hRec1b at_ row0 hslot1b).last inc hlast
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId at_ row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId at_ row0) with

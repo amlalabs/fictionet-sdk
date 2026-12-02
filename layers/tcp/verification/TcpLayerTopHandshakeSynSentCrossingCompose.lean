@@ -696,7 +696,7 @@ theorem crossingRowOk_of
       TcpLayerTopHandshakeSynSentZeroMss.isSome_map]
     exact room0
   -- The SYN-SENT row.
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨_, _, _, _, _, _, _, _, _, shiftBound, _⟩ := bound
   obtain ⟨rfin0, rbuf0, maxBound, -, early0⟩ := (rows.pre_sync_clean at_ row slot).2.2 state
   have una := (rows.syn_una_iss_sync at_ row slot fourTuple).1 (Or.inl state)

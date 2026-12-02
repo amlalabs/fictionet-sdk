@@ -950,7 +950,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       rw [hnet] at hnet0_eq; obtain rfl := Option.some.inj hnet0_eq
       have hsmb := hRows.send_max_le_buf at_ c hslot hft
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinpos,
-        -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
       have hts : textStart c = c.send.una.val := by unfold textStart; omega
       have hold_off : ackedStreamOffset inc.agreed inc.proto =
           c.send.una.val - (c.send.iss.val + 1) := by
@@ -1137,9 +1137,9 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       hmatch0.alive_sync hft
       (cwndOnly_proj hes) rfl hack rfl
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_lh, -⟩ :=
-            (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_lh)
+            (hRows.slot_wf at_ c hslot).connected hft; exact o_lh)
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -⟩ :=
-            (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_kaf)
+            (hRows.slot_wf at_ c hslot).connected hft; exact o_kaf)
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩)
       hzwp_open
   have hmono_rn : c.recv.next.val ≤ c'.recv.next.val := hnext_ge_in
@@ -1149,7 +1149,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rcases hsa with hiu | hui
     · exact peerFin_bare_owed_sync hmatch0 env hft
         (fun h => by
-          obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
           have := congrArg UScalar.val h; omega)
         rfl hverd hes hack_owed' hmono_rn hcap_rn hedge'
     · -- At SND.UNA = ISS the old log is synchronized (`phase_eq`) but not established, so it holds

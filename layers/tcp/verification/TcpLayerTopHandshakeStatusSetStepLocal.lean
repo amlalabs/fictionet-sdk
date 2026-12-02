@@ -169,7 +169,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           by_cases hmx : row'.send.max = row'.send.iss
           · have hnil := (hm0.unsent_syn_no_syns (by rw [← hst_eq, hss]; trivial) (by rw [← hpres.send, hmx])).1
             rw [hnil] at hs0; cases hs0
-          · have beforeWf := (hrows.slot_wf nm.row row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          · have beforeWf := (hrows.slot_wf nm.row row hslot).connected
               (by simp [HasFourTuple, ← hst_eq, hss])
             have ordered : row'.send.iss.val ≤ row'.send.max.val := by
               rw [hpres.send]

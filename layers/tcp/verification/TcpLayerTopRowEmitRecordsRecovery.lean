@@ -639,7 +639,7 @@ theorem emit_not_syn (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row
   have hiu := emit_iss_lt_una C hest
   have hflags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s'.built.plan := C.hplan.1
   have unaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := by
-    obtain ⟨_, _, h, _⟩ := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+    obtain ⟨_, _, h, _⟩ := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
     exact h
   have htx := C.htx
   subst htx

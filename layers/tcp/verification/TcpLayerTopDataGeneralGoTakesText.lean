@@ -516,7 +516,7 @@ theorem close_fin_flight
   have four : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, hfin_wf, _, _, _, _, _, _⟩ :=
-    (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (hRows.slot_wf at_ c hslot).connected four
   obtain ⟨_, -, -, het0⟩ :=
     (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
   have hmax_buf := hRows.send_max_le_buf at_ c hslot four
@@ -623,7 +623,7 @@ theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   have hfs_eq : fs = UInt32.ofNat at'.val := by
     have h0 := (hmatch0.fin_sent_iff hft).1 at' hsent; rw [hof_eq] at h0; exact Option.some.inj h0
   obtain ⟨-, w_iss_una, w_una_next, w_next_max, -, w_flight, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
   have hmax_buf := hRows.send_max_le_buf at_ c hslot hft
   have hne_iss := takesText_una_ne_iss hRows hslot ht (by rw [hfw2]; intro h; cases h)
   have hiu : c.send.iss.val < c.send.una.val := by

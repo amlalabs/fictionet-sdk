@@ -73,7 +73,7 @@ theorem call_open_passive_refused_port_in_use_plus
   obtain ⟨bc, hbc, hbc_iff⟩ := TcpLayerTopHandshakeSpecs.listen_conflicts_spec laws.rows s n_cnt hcnt_s row lp cb
   rw [hconf] at hbc; obtain rfl := ok_inj hbc
   obtain ⟨j, rj, _, hsj, hjl, hjp, hov⟩ := hbc_iff.mp rfl
-  obtain ⟨-, inc_j, hlast_j, hrm_j, -⟩ := (hRows.slot_wf j rj hsj).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hjl
+  obtain ⟨-, inc_j, hlast_j, hrm_j, -⟩ := (hRows.slot_wf j rj hsj).listener hjl
   let nm_j := slotRecordId j rj
   have hrec_j := hR.1 nm_j hrm_j.in_names
   have htot_j : (subLog nm_j (toHostLog l)).length = TcpLayerTopHandshakeHostLog.totalOwn (cs nm_j) := by

@@ -3808,7 +3808,7 @@ theorem ack_spec_round {ds : fictionet_proto_tcp.segment.Summary}
       rw [value, decoded.ack]
       exact converted.symm
     obtain ⟨_, _, _, _, _, _, _, windowBound, _⟩ :=
-      (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hst.four
+      (hRows.slot_wf at_ c hslot).connected hst.four
     rw [wire]
     exact TcpLayerTopDataProcPos.le32_ofNat_true highAck (by omega)
   have logFacts : TcpLayerTopRoundArrive.AckLog c c2 inc x sack sack_len :=

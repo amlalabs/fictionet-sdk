@@ -475,7 +475,7 @@ theorem peerFinKept_of_inputs
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t1
+    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).connected h4t1
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs1 (slotRecordId i cT0) = init ++ [inc] := by
     cases h0 : cs1 (slotRecordId i cT0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -502,7 +502,7 @@ theorem peerFinKept_of_inputs
         unaIssCrossingOffers (s := after1) now1 cT0 L1 (slotRecordId i cT0) inc (.inr hfw1) hu
           (by simpa only [hrow_eq] using hmatch)
     · obtain ⟨_, hiss_una, _, _, _⟩ :=
-        (rows1.slot_wf i cT0 curSlot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t1
+        (rows1.slot_wf i cT0 curSlot).connected h4t1
       have hiss_lt_una : cT0.send.iss.val < cT0.send.una.val := by
         rcases Nat.lt_or_eq_of_le hiss_una with hlt | heq
         · exact hlt
@@ -1251,7 +1251,7 @@ theorem lastAck_fin_acked_due_closed
   obtain ⟨cs, hR, hRows, hNb, hDue⟩ := rel1b.witness
   have h4t0 : HasFourTuple row0.state := h4t0'
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf i row0 hslot1b).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t0
+    inc, hlast, hmatch, _⟩ := (hRows.slot_wf i row0 hslot1b).connected h4t0
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId i row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId i row0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -2609,7 +2609,7 @@ theorem dataStillDue_of_open_go
   have hnow0 : row.now.val = r.clock L1 effective := by rw [clockP, hnow_eq, heff_t]
   -- Extract record and `OpenEnv` on `(base, L1, row)`
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row hslot).connected h4t
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId at_ row) = init ++ [inc] := by
     cases h0 : cs (slotRecordId at_ row) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -2640,7 +2640,7 @@ theorem dataStillDue_of_open_go
         unaIssCrossingOffers (s := base) effective row L1 (slotRecordId at_ row) inc (.inr hfw1) hu
           (by simpa only [hrow_eq] using hmatch)
     · obtain ⟨_, hiss_una, _, _, _⟩ :=
-        (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+        (hRows.slot_wf at_ row hslot).connected h4t
       have hiss_lt_una : row.send.iss.val < row.send.una.val := by
         rcases Nat.lt_or_eq_of_le hiss_una with hlt | heq
         · exact hlt

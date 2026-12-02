@@ -168,7 +168,7 @@ theorem synSent_unsent_ack_controlOnly {M Bf Rn Rw Ow : Type}
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
-  have wf := (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+  have wf := (rows.slot_wf slot row selected).connected four
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, inc, last, matched, _⟩ := wf
   have hphase : phase inc.agreed inc.proto = .start := by
@@ -378,7 +378,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+    (rows.slot_wf slot row selected).connected tuple
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have fullNext : next.owed_len = Slice.len ((owedLaw laws).view next.owed) := by
@@ -589,7 +589,7 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+    (rows.slot_wf slot row selected).connected tuple
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have legacyFalse : Tcp.row_would_owe_reset mem next slot sg = ok false := by
@@ -983,7 +983,7 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+    (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
@@ -1113,7 +1113,7 @@ theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected').2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+    (rows.slot_wf slot row selected').connected tuple
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have sameUna : row.send.una = row.send.iss :=
@@ -1792,12 +1792,12 @@ theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
       startCount startRows _ find
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  have hwf := (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+  have hwf := (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple
   obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ := hwf
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have hshift : row.agreed.receive_shift.val ≤ 14 := by
-    have hwfShift := (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have hwfShift := (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).listener
     omega
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
@@ -1930,7 +1930,7 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
   have far : row.incarnation.recv_cold.early_fin = seq.FAR :=
     (facts rel reads rows records selected' state sent list matched).1.early_far
   have hwfRing := (rows.slot_wf slot row selected').1
-  have hwf := (rows.slot_wf slot row selected').2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+  have hwf := (rows.slot_wf slot row selected').connected tuple
   obtain ⟨_, _, unaNext, nextMax, maxLimit, _, _, _, _, hshift, _, _, _, _, _, _,
     rttValid, rttBounded, _⟩ := hwf
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl

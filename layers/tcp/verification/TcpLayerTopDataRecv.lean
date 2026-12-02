@@ -87,12 +87,12 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
       | Listen => exact (hrows.pre_sync_clean nm.row row hslot).2.1 hst |>.2.2.2
       | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
         have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-        exact ((hrows.slot_wf nm.row row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        exact ((hrows.slot_wf nm.row row hslot).connected hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
     · intro synchronized
       have hft : HasFourTuple row.state := by
         rcases synchronized with state | state | state <;> simp [HasFourTuple, state]
       obtain ⟨_, _, _, _, _, _, _, _, _, shift, _, _, next, _, _, edge, _⟩ :=
-        (hrows.slot_wf nm.row row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        (hrows.slot_wf nm.row row hslot).connected hft
       exact ⟨shift, by omega⟩
   obtain ⟨ans, s2, out', hrecv, h2_clk, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
     h2_adv, h2_dm, h2_da, h2_cnt, hout'_len, h2_other, h2_none, h2_some⟩ :=

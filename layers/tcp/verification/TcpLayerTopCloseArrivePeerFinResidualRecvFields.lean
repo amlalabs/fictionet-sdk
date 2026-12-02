@@ -195,7 +195,7 @@ theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (h1 hnss)
   obtain ⟨h7a, h7b, h7c, h7d, h7e, h7f⟩ := h7 tc0 htc0
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle_rcv, -, -, -, -⟩ :=
-    (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    (hRows.slot_wf at_ c hslot).connected hft
   have hsegLen : arv.segment.segLen ≤ 65537 := by
     have h1 := hseg.text
     have h2 := hseg.text_le
@@ -398,7 +398,7 @@ theorem peerFin_closeWait_dup_recv_fields {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     peerFin_closeWait_dup_step (bts := bts) hRows hslot hmatch0 env offers hcw hrfin hseg hrst hsyn
       hack hfin hm hpass hgo hrun samp
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle_rcv, -⟩ :=
-    (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    (hRows.slot_wf at_ c hslot).connected hft
   have hws := cwndOnly_proj hes
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es
   have hagreed : inc'.agreed = inc.agreed := rfl

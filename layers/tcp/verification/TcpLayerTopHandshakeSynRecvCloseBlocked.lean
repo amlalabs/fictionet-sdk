@@ -53,7 +53,7 @@ theorem blocked_of_conflict {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     ∃ aw, awaitsAt (slotRecordId at_ row) (toHostLog l) = some aw ∧
       otherListenerAt cs (toHostLog l) (slotRecordId at_ row) aw := by
   obtain ⟨j, r2, hj, hs2, hl2, hp, hov⟩ := hconf
-  obtain ⟨-, inc2, -, hm2, -⟩ := (hRows.slot_wf j r2 hs2).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hl2
+  obtain ⟨-, inc2, -, hm2, -⟩ := (hRows.slot_wf j r2 hs2).listener hl2
   have hrec := TcpLayerTopHandshakeArriveDispatch.recordAt_listen hR hRows hs2 hl2
   refine ⟨_, haw, slotRecordId j r2, hm2.in_names, ?_,
     ⟨boundToAddr r2.bound, UInt16.ofNat r2.ends.local_port.val, none⟩, ?_, ?_⟩
