@@ -676,7 +676,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       (fun q => connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩)
       ⟨hdst, hsrc, hloc⟩ hdispatch hrb.old_deadlines optRtt (some cv) true hreact []
       (hnfr [] c.now.val).1 (fun _ _ => (hnfr _ 0).2.2) hhold hkarn (w_rtt_native_of hadv htv)
-      (hnfr [] 0).2.1 hrb.w_rtt_contained hclk hnow' hrec.2.1.shift_off
+      (hnfr [] 0).2.1 hrb.w_rtt_contained hclk hnow' hrec.2.1.shift_off (fun _ _ h => nomatch h)
   refine ⟨c5, c6, ?_⟩
   obtain ⟨_, hfinish0⟩ := hstep_adv
   have hfinish := fun hf => hfinish0 hf (fun hia' => absurd hia' hni)
@@ -1544,6 +1544,8 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     hrst hsyn hack hfin hnoadv hgo hrun hbytes hquietc hrecKept hcut
   have hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true := t_est
   obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1)
+    (hloss := fun t y h => False.elim
+      (TcpLayerTopDataGeneralGoSameAckCong.quietReaction_no_loss c c' _ _ t y h))
     (hsettle := fun _ cleared act => by
       have hka := TcpLayerTopDataGeneralGoReact.same_ack_karn_active_quiet (bufLaw laws)
         (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv (fun h _ => hquietc h)

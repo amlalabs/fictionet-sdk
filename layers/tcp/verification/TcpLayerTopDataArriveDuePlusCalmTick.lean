@@ -215,7 +215,7 @@ theorem rowRecords_open_calm_tick
             change row1.incarnation.resend = .First at hf
             change row.incarnation.resend = .First
             rw [← resEq]; exact hf)
-          rcEq (by rw [sendEq]) (by rw [sendEq]) (fun hm => by rw [sendEq] at hm; exact hm)
+          rcEq (by rw [sendEq]) (fun hm => by rw [sendEq] at hm; exact hm)
           (fun _ => by rw [sendEq]) (by rw [scEq]) skEq cmEq rfl (List.append_nil _).symm
           (fun _ hm => nomatch hm) (by rw [List.append_nil]))
   subst hrow1

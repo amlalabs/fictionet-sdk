@@ -648,6 +648,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   exact ⟨_, _, _, out_of_parts H hiu (close_go_retransmit_armed H) (exitCong c2) false
     (TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val (pinEntryRed c c2 sg))
     (fun e he => (hrr e he).1) (fun e he => (hrr e he).2)
+    (fun _ _ h => TcpLayerTopDataGeneralGoAdvCongCc.entryReaction_loss_una c' _ _ h)
     (fun hon => by rw [hepoch] at hon; cases hon)
     hstep
     (fun ack0 hl0 hn _ => by

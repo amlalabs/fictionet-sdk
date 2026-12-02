@@ -3,8 +3,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Arrived, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
-    layout, runs_for,
+    Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
+    runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -67,10 +67,6 @@ fn key_of(seed: u32) -> [u8; 32] {
     let mut key = [0; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
     key
-}
-
-fn host(rows: usize, seed: u32) -> Host {
-    made(rows, 4096, 4096, seed)
 }
 
 const A: u32 = 0x0a00_0001;

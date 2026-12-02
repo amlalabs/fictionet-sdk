@@ -19,6 +19,7 @@ import TcpLayerTopTimersRowEmitResidualTouchedDefs
 import TcpLayerTopStreamOpenRefused
 import TcpLayerTopStreamClosed
 import TcpLayerTopStreamClosedTim
+import TcpLayerTopLossRec7OfRound
 
 /-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures -/
 
@@ -137,42 +138,6 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
 structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore)
     (reopened : Bool) : Prop where
-  retxTim_new :
-    let q := proj tr
-    fastRetransmit a tr x = false →
-    ∀ y, retransmits a q x.seg y = true →
-      ((lossEpisode a tr).1.isSome = true ∧
-        ((episodeRetransmitted a tr y = false ∧
-          (sackIsLost a tr y = true ∨
-           (x.seg.firstDataSeq = (sndState a q).una ∧
-             (3 ≤ dupAcks a tr ∨
-              ∃ k t z, k < tr.length ∧ tr[k]? = some (.lossDetected t z) ∧
-                (lossEpisode a (tr.take k)).1.isNone = true ∧
-                (∀ j, k < j → j ≤ tr.length → (lossEpisode a (tr.take j)).1.isSome = true) ∧
-                sackIsLost a (tr.take k) (sndState a q).una = true ∧
-                (sndState a (proj (tr.take k))).una = (sndState a q).una)))) ∨
-         (x.seg.firstDataSeq = (sndState a q).una ∧
-           ∃ j r m', j < tr.length ∧ tr[j]? = some (.received r m') ∧
-             (lossEpisode a (tr.take j)).1.isSome = true ∧
-             acksNew a (proj (tr.take j)) r = true ∧
-             (sndState a (proj (tr.take (j + 1)))).una = (sndState a q).una ∧
-             ∀ i s n, j < i → i < tr.length → tr[i]? = some (.sent s n) →
-               retransmits a (proj (tr.take i)) s.seg y = false))) ∨
-      (∃ t0 r0, lastSend cfg.rto a tr y = some (t0, r0) ∧ (t0 : Rat) + r0 ≤ x.t ∧
-        (isProbe a q x.seg = false →
-          ∃ k e, k < tr.length ∧ tr[k]? = some e ∧ t0 ≤ e.time ∧
-            (match e with | .timerExpired _ => True | _ => False) ∧
-            ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
-              occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)) ∨
-      (∃ j t n, tr[j]? = some (.wire (.pathMtuReduced t n)) ∧
-        inResponse tr j tr.length = true ∧
-        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
-      (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
-      (∃ k t, k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
-        earliestOutstanding a (proj (tr.take k)) ≠ none ∧
-        outstanding (sndState a (proj (tr.take k))) y = true ∧
-        ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
-          occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)
   r1_ok : R1Ok cfg a (tr ++ [Entry.sent x m])
   cwndBnd_new :
     let p := proj tr
@@ -187,12 +152,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
           | _ => false).length) < iwSegs) ∧
       ∀ i < x.seg.data.length, CwndOctetOk a tr x.seg c i
   recovery_round_ok : RecoveryRoundOk a (tr ++ [Entry.sent x m]) cfg.rto
-  lossRec7_ok :
-    ∀ i s n ep r, (tr ++ [Entry.sent x m])[i]? = some (.sent s n) →
-      streamSend a (proj ((tr ++ [Entry.sent x m]).take i)) s.seg = true →
-      (lossEpisode a ((tr ++ [Entry.sent x m]).take i)).1 = some ep →
-      minRttSample ((tr ++ [Entry.sent x m]).take i) = some r → 0 < s.seg.segLen →
-      minRttWindowCount a (tr ++ [Entry.sent x m]) i s.t r ≤ max (ep.segments / 2) 1
 
 /-- **Per-arm `SentEndpointObl` producer**:
 * on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls
@@ -306,6 +265,11 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
            | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
               reached a tr y tx.t r2 = false) ∨
           probesAnswered a (proj tr) = true)
+    (hretx_tim : TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
+      tcpEndpointConfig.rto inc.agreed (entries inc.log) tx)
+    (htimes : EntryTimesOk (entries inc.log ++ [.sent tx (rowSendMore row inc.pair)]))
+    (hno_rtt_clear : ∀ e ∈ entries inc.log ++ [.sent tx (rowSendMore row inc.pair)],
+      ∀ t, e ≠ .rttCleared t)
     (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
       EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
         tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened)
@@ -347,7 +311,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
   by_cases hs : streamSend inc.agreed inc.proto tx.seg = true
   · have hso := hstream_obl hs
     exact
-      { retxTim_new := hso.retxTim_new
+      { retxTim_new := hretx_tim
         timResend_new := htim_resend
         r1_ok := hso.r1_ok
         r2_new := fun _ => hr2
@@ -382,7 +346,9 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         push_new := hpush
         ipFields_new := hipf
         recovery_round_ok := hso.recovery_round_ok
-        lossRec7_ok := hso.lossRec7_ok
+        lossRec7_ok := TcpLayerTopLossRec7OfRound.lossRec7_of_round_noClear
+          (by norm_num [tcpEndpointConfig]) (by norm_num [tcpEndpointConfig])
+          hso.recovery_round_ok htimes hno_rtt_clear
         locAddr_new := hlocAddr
         sendData_new := fun _ => hsend_data
         isn_new := hisn

@@ -519,14 +519,17 @@ theorem sent_first_kept {B E : Type}
     | Lost =>
       rcases hlost hc with h0 | ⟨h0, -⟩ <;> rw [h0] at hf <;> cases hf
 
-/-- HighRxt after a send: kept, or the end of the resent text when a resend went. -/
+/-- HighRxt after a send: the end of the resent text when a resend with text went below
+SND.MAX, and kept otherwise. -/
 theorem sent_rxt_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1)
     (hrto : 1000 ≤ c.incarnation.rtt.rto.val) :
-    c1.incarnation.send_cold.rxt = c.incarnation.send_cold.rxt ∨
+    (c1.incarnation.send_cold.rxt = c.incarnation.send_cold.rxt ∧
+        (built.plan.text = 0#u64 ∨ c.incarnation.send.max.val ≤ built.plan.seq.val ∨
+          c.incarnation.resend = .No)) ∨
       (c1.incarnation.send_cold.rxt.val = built.plan.seq.val + built.plan.text.val ∧
         built.plan.seq.val < c.incarnation.send.max.val ∧ built.plan.text ≠ 0#u64 ∧
         c.incarnation.resend ≠ .No) := by
@@ -590,10 +593,10 @@ theorem sent_rxt_frame {B E : Type}
     change self6_cold.incarnation.send_cold.rxt = self1.incarnation.send_cold.rxt
     rw [hs6_cold_f.2.1]
     exact t_rxt.trans s5_rxt
-  rcases hs1_resend with ⟨_, rxt, -, -, -⟩ | ⟨-, -, -, hr⟩
-  · exact Or.inl (c1_rxt.trans rxt)
-  · rcases hr with e | ⟨v, sl, t, n⟩
-    · exact Or.inl (c1_rxt.trans e)
+  rcases hs1_resend with ⟨_, rxt, -, -, t0⟩ | ⟨-, -, -, hr⟩
+  · exact Or.inl ⟨c1_rxt.trans rxt, Or.inl t0⟩
+  · rcases hr with ⟨e, why⟩ | ⟨v, sl, t, n⟩
+    · exact Or.inl ⟨c1_rxt.trans e, why⟩
     · exact Or.inr ⟨by rw [c1_rxt]; exact v, sl, t, n⟩
 
 #print axioms sent_first_kept

@@ -253,7 +253,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
         TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd]
     rw [heq]
     exact TcpLayerTopCloseArrivePeerFinResidual.cong_sync_snoc_cwndReduced hcong0
-  refine ⟨_, _, _, out_of_parts H hiu (close_go_retransmit_armed H) (some (congOf c')) true []
+  refine ⟨_, _, _, out_of_parts (hloss := fun _ _ h => nomatch h) H hiu (close_go_retransmit_armed H) (some (congOf c')) true []
     (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed

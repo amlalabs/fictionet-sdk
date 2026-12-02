@@ -313,7 +313,9 @@ def SendResendFrame {B E : Type} (before after : conn.Conn B E) (plan : output.P
           after.incarnation.send_cold.rxt.val = plan.seq.val + plan.text.val) ∧
         before.incarnation.send_cold.ep_seg_sent.val + 1 < before.incarnation.send_cold.ep_seg_budget.val ∧
         plan.seq.val < before.incarnation.send.max.val)) ∧
-    (after.incarnation.send_cold.rxt = before.incarnation.send_cold.rxt ∨
+    ((after.incarnation.send_cold.rxt = before.incarnation.send_cold.rxt ∧
+        (plan.text = 0#u64 ∨ before.incarnation.send.max.val ≤ plan.seq.val ∨
+          before.incarnation.resend = .No)) ∨
       (after.incarnation.send_cold.rxt.val = plan.seq.val + plan.text.val ∧
         plan.seq.val < before.incarnation.send.max.val ∧ plan.text ≠ 0#u64 ∧
         before.incarnation.resend ≠ .No)))
@@ -861,8 +863,15 @@ private theorem resent_frame {B E : Type}
     SendResendFrame row after plan := by
   unfold output.Conn.resent at run
   split at run
-  · obtain rfl := ok_inj run
-    exact ⟨rfl, Or.inr ⟨fun _ => rfl, fun _ => rfl, fun _ => Or.inl rfl, Or.inl rfl⟩⟩
+  · rename_i empty
+    obtain rfl := ok_inj run
+    refine ⟨rfl, Or.inr ⟨fun _ => rfl, fun _ => rfl, fun _ => Or.inl rfl, Or.inl ⟨rfl, ?_⟩⟩⟩
+    by_cases t0 : plan.text = 0#u64
+    · exact Or.inl t0
+    · simp only [Bool.or_eq_true, decide_eq_true_eq, ge_iff_le, UScalar.le_equiv] at empty
+      rcases empty with h | h
+      · exact Or.inr (Or.inl h)
+      · exact absurd (by simpa using h) t0
   · rename_i notEmpty
     have text : plan.text ≠ 0#u64 := fun zero => notEmpty (by simp [zero])
     obtain ⟨endPos, advance, run⟩ := bind_ok_inv run
@@ -1068,7 +1077,8 @@ theorem sent_resent_cong {B E : Type}
       · obtain rfl := ok_inj result
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The first send step either holds a resend for an owed ACK or updates the resend cursor. -/
+/-- The first send step either holds a resend for an owed ACK or updates the resend cursor:
+HighRxt moves, to the end of the text, exactly when a resend with text went below SND.MAX. -/
 theorem sent_resent_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1103,8 +1113,8 @@ theorem sent_resent_facts {B E : Type}
     have no := hb0_iff.1 rfl
     simp only [↓reduceIte] at hs1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    refine ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans no, Or.inr ⟨?_, ?_, ?_, Or.inl rfl⟩, rfl, rfl,
-      rfl, rfl, rfl, rfl⟩
+    refine ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans no,
+      Or.inr ⟨?_, ?_, ?_, Or.inl ⟨rfl, Or.inr (Or.inr no)⟩⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact fun _ => hr0_eq.trans no
     · intro first
       rw [no] at first

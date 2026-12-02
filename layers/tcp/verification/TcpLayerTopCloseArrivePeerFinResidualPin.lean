@@ -128,6 +128,16 @@ def pinReaction (c c2 c' : conn.Conn Bf Rn) (ack : U64) (sg : arrive.Seg) (t : N
   else if c.send.una.val < ack.val then []
   else TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
 
+theorem pinReaction_loss_una (c c2 c' : conn.Conn Bf Rn) (ack : U64) (sg : arrive.Seg)
+    (time t : Nat) (y : UInt32) (member : Entry.lossDetected t y ∈ pinReaction c c2 c' ack sg time) :
+    y = UInt32.ofNat c'.send.una.val := by
+  unfold pinReaction at member
+  split at member
+  · exact TcpLayerTopDataGeneralGoAdvCongCc.entryReaction_loss_una c' _ _ member
+  · split at member
+    · cases member
+    · exact False.elim (TcpLayerTopDataGeneralGoSameAckCong.quietReaction_no_loss c c' _ _ t y member)
+
 /-- The fixed witnesses `pinCong`, `pinCwndRed`, `pinReaction`: every reaction is one at `t` and
 no RTT sample, and they take the values the leaves pinned case by case. -/
 theorem pin_facts {c c2 c' : conn.Conn Bf Rn} {ack : U64} {sg : arrive.Seg} {t : Nat} :

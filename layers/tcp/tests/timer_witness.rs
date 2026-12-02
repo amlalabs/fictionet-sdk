@@ -213,23 +213,24 @@ impl Rig {
         if let Fin::Sent(at) = inc.send.fin {
             assert!(at < max, "FIN at {at} not below SND.MAX {max}");
         }
-        if live && una < max && timer != fictionet_layer_tcp::FAR {
-            if let Some(&(seq, occ, t, rto)) = self
+        if live
+            && una < max
+            && timer != fictionet_layer_tcp::FAR
+            && let Some(&(seq, occ, t, rto)) = self
                 .occupying
                 .iter()
                 .rev()
                 .find(|&&(seq, occ, _, _)| seq <= una && una < seq + occ)
-            {
-                assert!(
-                    timer >= t.saturating_add(rto),
-                    "{:?} rto now {} deadline {timer} below the last send of SND.UNA {una} (seq {seq} len {occ}) at {t} plus RTO {rto}",
-                    self.occupying
-                        .iter()
-                        .map(|&(s, o, t, r)| (s - inc.send.iss, o, t, r))
-                        .collect::<Vec<_>>(),
-                    self.row().rto_ms()
-                );
-            }
+        {
+            assert!(
+                timer >= t.saturating_add(rto),
+                "{:?} rto now {} deadline {timer} below the last send of SND.UNA {una} (seq {seq} len {occ}) at {t} plus RTO {rto}",
+                self.occupying
+                    .iter()
+                    .map(|&(s, o, t, r)| (s - inc.send.iss, o, t, r))
+                    .collect::<Vec<_>>(),
+                self.row().rto_ms()
+            );
         }
     }
 

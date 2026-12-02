@@ -617,7 +617,7 @@ theorem rowRecords_snoc_close
       una (by rw [smax]) (by rw [sacked])
       (TcpLayerTopRowSack.FirstOwed.frame (es := [.user t .close]) sack.first_owed (fun _ => four0)
         (fun h => resend.symm.trans h)
-        (by rw [congestion]) una iss (fun h => by rw [smax] at h; exact h)
+        (by rw [congestion]) una (fun h => by rw [smax] at h; exact h)
         (fun _ => by rw [sendNext]) (by rw [sendCold]) sacked (by rw [congestion]) agreed log
         (fun e he => by rw [List.mem_singleton] at he; subst he; exact
           ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ h => by cases h),

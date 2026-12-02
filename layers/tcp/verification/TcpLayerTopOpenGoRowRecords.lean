@@ -3677,6 +3677,128 @@ theorem ack_lostFast (segment : SegRel sg arv.segment)
   rw [a5]
   exact lostImp old l'
 
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes in
+private theorem split_first_loss (burst : List (Entry Msg))
+    (lost : ∃ t y, Entry.lossDetected t y ∈ burst) :
+    ∃ before t y after, burst = before ++ Entry.lossDetected t y :: after ∧
+      ∀ e ∈ before, ∀ t y, e ≠ .lossDetected t y := by
+  classical
+  induction burst with
+  | nil => simp at lost
+  | cons head tail ih =>
+    by_cases isLoss : ∃ t y, head = .lossDetected t y
+    · obtain ⟨t, y, rfl⟩ := isLoss
+      exact ⟨[], t, y, tail, rfl, by simp⟩
+    · obtain ⟨t, y, member⟩ := lost
+      have later : .lossDetected t y ∈ tail := by
+        rcases List.mem_cons.mp member with same | later
+        · exact False.elim (isLoss ⟨t, y, same.symm⟩)
+        · exact later
+      obtain ⟨before, t, y, after, eq, clean⟩ := ih ⟨t, y, later⟩
+      refine ⟨head :: before, t, y, after, by simp [eq], ?_⟩
+      intro e member t y
+      rcases List.mem_cons.mp member with rfl | member
+      · exact fun eq => isLoss ⟨t, y, eq⟩
+      · exact clean e member t y
+
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes in
+private theorem entry_evidence {a : Agreed} {tr burst : List (Entry Msg)}
+    {rx : Rx} {more : RecvMore}
+    (reactions : ∀ e ∈ burst, ReactEntry e)
+    (closed : (lossEpisode a (tr ++ [.received rx more])).1 = none)
+    (lost : ∃ t y, Entry.lossDetected t y ∈ burst)
+    (namesUna : ∀ t y, Entry.lossDetected t y ∈ burst →
+      y = (sndState a (proj (tr ++ .received rx more :: burst))).una)
+    (valid : LossDetectedOk a (tr ++ .received rx more :: burst)) :
+    3 ≤ dupAcks a (tr ++ .received rx more :: burst) ∨
+      EntryLost a (tr ++ .received rx more :: burst) := by
+  obtain ⟨before, t, y, after, rfl, clean⟩ := split_first_loss burst lost
+  let base := tr ++ [.received rx more]
+  let preLoss := base ++ before
+  let complete := tr ++ .received rx more :: (before ++ .lossDetected t y :: after)
+  have traceEq : complete = preLoss ++ .lossDetected t y :: after := by
+    simp [complete, preLoss, base, List.append_assoc]
+  have allReactions : ∀ e ∈ before ++ .lossDetected t y :: after, Reaction e :=
+    fun e member => reaction_of_react (reactions e member)
+  have beforeReactions : ∀ e ∈ before, Reaction e :=
+    fun e member => allReactions e (List.mem_append_left _ member)
+  have beforeQuiet : ∀ e ∈ before, Quiet e := by
+    intro e member
+    rcases beforeReactions e member with quiet | ⟨s, z, eq⟩
+    · exact quiet
+    · exact False.elim (clean e member s z eq)
+  have prefixClosed : (lossEpisode a preLoss).1 = none := by
+    rw [show preLoss = base ++ before from rfl,
+      append_quiet_of_snoc (lossEpisode a) (lossEpisode_snoc_quiet a) base before beforeQuiet]
+    exact closed
+  have atLoss : complete[preLoss.length]? = some (.lossDetected t y) := by
+    rw [traceEq, List.getElem?_append_right (Nat.le_refl _)]
+    simp
+  have takePrefix : complete.take preLoss.length = preLoss := by simp [traceEq]
+  have sndSame : sndState a (proj preLoss) = sndState a (proj complete) := by
+    rw [traceEq]
+    exact (sndState_append_reaction a preLoss _ (fun e member =>
+      allReactions e (List.mem_append_right _ member))).symm
+  have lossOk := valid _ (TcpLayerTopCloseCall.mem_prefixes_of_getElem? atLoss)
+  rw [takePrefix] at lossOk
+  change _ ∧ ((_ ∧ ((_ ∧ _) ∨ _)) ∨ (_ ∧ fastRetransmitLoss a preLoss t y = true) ∨
+    ((lossEpisode a preLoss).1.isSome = true ∧ _)) ∧ _ at lossOk
+  have dupSame : dupAcks a complete = dupAcks a preLoss := by
+    rw [traceEq, append_reaction_of_snoc (dupAcks a) (dupAcks_snoc_reaction a)]
+    intro e member
+    exact allReactions e (List.mem_append_right _ member)
+  change 3 ≤ dupAcks a complete ∨ EntryLost a complete
+  rcases lossOk.2.1 with ⟨_, hdup | hlost⟩ | ⟨_, hfast⟩ | ⟨hopen, -⟩
+  · left; rw [dupSame]; exact hdup.1
+  · right
+    refine ⟨preLoss.length, t, y, (List.getElem?_eq_some_iff.mp atLoss).1, atLoss, ?_, ?_, ?_, ?_⟩
+    · simp [takePrefix, prefixClosed]
+    · intro j hj hbound
+      have split : complete = (preLoss ++ [.lossDetected t y]) ++ after := by
+        simpa [List.append_assoc] using traceEq
+      have opened := lossEpisode_isSome_of_lossDetected a preLoss [.lossDetected t y]
+        (by intro e he; rw [List.mem_singleton] at he; subst e; exact Or.inr ⟨t, y, rfl⟩)
+        ⟨t, y, by simp⟩
+      rw [split] at hbound ⊢
+      let start := preLoss ++ [Entry.lossDetected t y]
+      by_cases atStart : j = start.length
+      · subst j
+        change (lossEpisode a ((start ++ after).take start.length)).1.isSome = true
+        rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+        exact opened
+      · have pastStart : start.length < j := by
+          simp only [start, List.length_append, List.length_singleton] at atStart ⊢
+          omega
+        exact TcpLayerTopRowSackFirst.open_append_reaction
+          (fun e he => allReactions e (List.mem_append_right _ (List.mem_cons_of_mem _ he)))
+          opened j pastStart hbound
+    · rw [takePrefix, ← namesUna t y (by simp)]
+      exact hlost
+    · rw [takePrefix, sndSame]
+  · left
+    have beforeIsReaction : ∀ e ∈ before, e.isReaction = true := by
+      intro e he
+      rcases reactions e (List.mem_append_left _ he) with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ |
+        ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨s, z, eq⟩ <;> first | rfl |
+          exact False.elim (clean e he s z eq)
+    have prefixRx : preLoss = tr ++ .received rx more :: before := by simp [preLoss, base]
+    unfold fastRetransmitLoss at hfast
+    rw [prefixRx, TcpLayerTopDataProcTail.lastTrigger_append_head_react _ _ _ rfl beforeIsReaction] at hfast
+    dsimp only at hfast
+    rw [TcpLayerTopDataProcTail.take_append_head_react] at hfast
+    simp only [Bool.and_eq_true] at hfast
+    have entered := hfast.1.1
+    unfold entersFastRecovery at entered
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at entered
+    rw [dupSame, show preLoss = base ++ before from rfl,
+      append_reaction_of_snoc (dupAcks a) (dupAcks_snoc_reaction a) base before beforeReactions,
+      show base = tr ++ [.received rx more] from rfl, TcpLayerTopDataProcSnd.dupAcks_snoc_rx]
+    have old : acksNew a (proj tr) rx = false := by
+      exact TcpProtoSpec.acksNew_false_of_duplicate entered.1.1.1
+    rw [old, entered.1.1.1, entered.1.1.2]
+    decide
+  · simp [prefixClosed] at hopen
+
 omit hrel hNB hDue hrun in
 /-- `RowSackCong.first_owed` of `c2` against `inc'` (`AckSackStage.first`). A first resend owed
 after the ACK stage: the stage entered fast recovery (HighRxt = SND.UNA; the episode was closed
@@ -3703,7 +3825,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
     have := henv.iss_lo; have := henv.iss_le_una
     have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
     omega
-  obtain ⟨unaLog, -, -, iss2, smax⟩ :=
+  obtain ⟨unaLog, -, -, -, smax⟩ :=
     ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
   obtain ⟨nextGe, nextCases⟩ := ack_next henv hack
   obtain ⟨_, unaBefore, _, _, _, sent⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
@@ -3716,7 +3838,6 @@ theorem ack_firstOwed (k : TailKeep c2 c')
   have hlog' : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
     rw [hlog]; simp
   have hmaxv : c2.send.max.val = c.send.max.val := congrArg UScalar.val smax
-  have hissv : c2.send.iss.val = c.send.iss.val := congrArg UScalar.val iss2
   have estEq : established inc'.agreed inc'.proto =
       (established inc.agreed inc.proto || acksNew inc.agreed inc.proto x) := by
     show established inc'.agreed (proj (entries inc'.log)) = _
@@ -3759,16 +3880,28 @@ theorem ack_firstOwed (k : TailKeep c2 c')
   have c2rxt : c2.send_cold.rxt = r.send_cold.rxt := by rw [a3]
   have una2v : c2.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
     rw [una2]; split <;> rfl
-  intro four2 hf hiss hmax
+  intro four2 hf hmax
   have rfirst : r.incarnation.resend = .First := by rw [← a2]; exact hf
-  -- the SACK loss entry: the loss detection that opens the episode found SND.UNA lost.
-  -- NOT PROVED: it needs the reactions' order (the `.lossDetected` entry right after the
-  -- receipt and its report) and `IsLost (SND.UNA)` on the board after the ingest
-  -- (`adv_entry_sack_lost`, and the same for an ACK that does not advance).
-  have sackEntryLost :
-      (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none →
-      (∃ t y, Entry.lossDetected t y ∈ es) → c2.congestion.recovery = .Fast →
-      TcpLayerTopRowSack.EntryLost inc'.agreed (entries inc'.log) := sorry
+  have validLoss : LossDetectedOk inc.agreed (entries inc.log ++ .received x m :: es) := by
+    have named : slotRecordId at_ c ∈ names
+        (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair
+          (openRx c c.now.val bts arv .process ceHon q samp) m :: rest)) := by
+      rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
+      right
+      simp [toHostLog, procEv, names]
+    have records := hout.reads.1 _ named
+    rw [Function.update_self] at records
+    obtain ⟨_, _, _, trace⟩ := records.2.2.2.2.2.2.2.2 inc' (by simp)
+    rw [← hagreed, ← hlog]
+    rcases trace with ⟨_, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, hLoss, _, _, _, _, _, _⟩
+    exact hLoss
+  have lossNamesUna : ∀ t y, Entry.lossDetected t y ∈ es →
+      y = (sndState inc.agreed (proj (entries inc.log ++ .received x m :: es))).una := by
+    intro t y hy
+    rw [unaAfter, ← k.send]
+    exact hout.loss_una es (by simpa only [hx] using hlog) t y hy
   rcases TcpLayerTopAckStageFirst.AckSackStage.first _ _ _ _ stage henv.cong.1 unaPos rfirst with
     ⟨rFast, rRxt, advRec, nadvNotFast⟩ | ⟨rRxt, rRecover, sub⟩
   · -- the stage entered fast recovery
@@ -3787,11 +3920,12 @@ theorem ack_firstOwed (k : TailKeep c2 c')
             TcpLayerTopRowSack.PartialSince inc'.agreed (entries inc'.log))) :=
       fun noneRx lossIn est' => by
         obtain ⟨t, y, hy⟩ := lossIn
-        refine ⟨c2Fast, openAfter c2Fast est', rxtUna, Or.inl ⟨?_,
-          Or.inr (sackEntryLost noneRx ⟨t, y, hy⟩ c2Fast)⟩⟩
-        rw [hagreed, hlog']
-        exact TcpLayerTopRowRecovery.episodeRetransmitted_false_of_closed noneRx
-          (List.ne_nil_of_mem hy) (fun e he => nosent e (List.mem_cons_of_mem _ he))
+        refine ⟨c2Fast, openAfter c2Fast est', rxtUna, Or.inl ⟨?_, ?_⟩⟩
+        · rw [hagreed, hlog']
+          exact TcpLayerTopRowRecovery.episodeRetransmitted_false_of_closed noneRx
+            (List.ne_nil_of_mem hy) (fun e he => nosent e (List.mem_cons_of_mem _ he))
+        · rw [hagreed, hlog]
+          exact entry_evidence hes noneRx ⟨t, y, hy⟩ lossNamesUna validLoss
     rcases hcases with ⟨newAck, adv, -, recover, -, -, loss⟩ |
       ⟨oldAck, noEntry, sameUna, recover, recovery, -⟩ |
       ⟨newAck, adv, -, -, -, -, noneRx, lossIn, -⟩ | ⟨oldAck, entry, sameUna, -⟩
@@ -3820,7 +3954,12 @@ theorem ack_firstOwed (k : TailKeep c2 c')
     · have newAck' : acksNew inc.agreed inc.proto x = true := newAck
       exact Or.inl (entered noneRx lossIn (by rw [estEq, newAck', Bool.or_true]))
     · have acked : c.send.iss.val < c.send.una.val := by
-        rw [← hissv, ← sameUna]; exact hiss
+        by_contra notAcked
+        have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
+          have := henv.iss_le_una
+          omega)
+        have kept := iss_recovery_kept hRows hslot hst hm hrec henv hack sameUna same
+        exact notAcked (fastAcked (by rw [← kept]; exact c2Fast))
       have est' : established inc'.agreed inc'.proto = true := by
         rw [estEq, estOf acked, Bool.true_or]
       rcases entry with enters | ⟨noneRx, lossIn, -⟩
@@ -3849,12 +3988,11 @@ theorem ack_firstOwed (k : TailKeep c2 c')
         · exact o
         · exact absurd adv (by rw [sameUna]; exact Nat.lt_irrefl _)
         · exact o
-      have hiss0 : c.send.iss.val < c.send.una.val := by rw [← hissv, ← sameUna]; exact hiss
       have hmax0 : c.send.una.val < c.send.max.val := by rw [← hmaxv, ← sameUna]; exact hmax
       have hsnd : (sndState inc.agreed (proj (entries inc.log ++ Entry.received x m :: es))).una =
           (sndState inc.agreed (proj (entries inc.log))).una := by
         rw [unaAfter, sameUna, unaBefore]
-      rcases hrec.2.2.2.first_owed four cFirst hiss0 hmax0 with ⟨cf, hep, hrxt, hev⟩ | ⟨cnf, hnxt⟩
+      rcases hrec.2.2.2.first_owed four cFirst hmax0 with ⟨cf, hep, hrxt, hev⟩ | ⟨cnf, hnxt⟩
       · have hepRx : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1.isSome = true := by
           rw [TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ _ _ oldAck]; exact hep
         have openNew := TcpLayerTopRowSackFirst.open_append_rx_reaction (a := inc.agreed)
@@ -3930,7 +4068,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
           c2recover c2Fast
         have rxtUna : c2.send_cold.rxt.val ≤ c2.send.una.val := by
           rcases ev with cFirst | le
-          · rcases hrec.2.2.2.first_owed four cFirst (fastAcked cf) hmax0 with
+          · rcases hrec.2.2.2.first_owed four cFirst hmax0 with
               ⟨_, _, hrxt, _⟩ | ⟨cnf, _⟩
             · rw [c2rxtK]; omega
             · exact absurd cf cnf
@@ -3952,16 +4090,11 @@ theorem ack_firstOwed (k : TailKeep c2 c')
         have c2nf : c2.congestion.recovery ≠ .Fast := fun f =>
           cnf (ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack advU c2recover f).1
         refine Or.inr ⟨c2nf, ?_⟩
-        by_cases hiss0 : c.send.iss.val < c.send.una.val
-        · rcases hrec.2.2.2.first_owed four cFirst hiss0 hmax0 with ⟨cf, _⟩ | ⟨_, hnxt⟩
-          · exact absurd cf cnf
-          · rcases nextCases with h | h
-            · omega
-            · exact h
-        · -- NOT PROVED: the old SND.UNA at ISS (FIN-WAIT-1 or CLOSING with our SYN
-          -- unacknowledged). `FirstOwed` says nothing there; its case outside fast recovery
-          -- must hold from ISS on (the zero-window timeout sets SND.NXT := SND.UNA).
-          sorry
+        rcases hrec.2.2.2.first_owed four cFirst hmax0 with ⟨cf, _⟩ | ⟨_, hnxt⟩
+        · exact absurd cf cnf
+        · rcases nextCases with h | h
+          · omega
+          · exact h
 
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
@@ -4038,7 +4171,7 @@ theorem go_records
           change c'.incarnation.resend = .First at hf
           change c2.incarnation.resend = .First
           rw [← hres]; exact hf)
-        (by rw [k.cong]) (by rw [k.send]) (by rw [k.send]) (fun hm => by rw [k.send] at hm; exact hm)
+        (by rw [k.cong]) (by rw [k.send]) (fun hm => by rw [k.send] at hm; exact hm)
         (fun _ => by rw [k.send]) (by rw [k.cold]) hsacked (by rw [k.cong]) rfl
         (List.append_nil _).symm (fun _ hm => nomatch hm) (by rw [List.append_nil]))
 

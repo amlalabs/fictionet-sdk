@@ -629,7 +629,8 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     -- `crossingAckCompatible_of_row` at SND.UNA = ISS)
     (hcompat : ∀ y : Rx, TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto y)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
+      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y))
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -723,7 +724,13 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       rto_est := est
       karn_settle := fun off cleared act _ _ => TcpLayerTopDataGeneralGo.karn_settle_of_procInc (by
         obtain ⟨e, he, hsettled⟩ := hsettle off cleared act
-        exact ⟨e, List.mem_append_right _ he, hsettled⟩) }
+        exact ⟨e, List.mem_append_right _ he, hsettled⟩)
+      loss_una := TcpLayerTopDataGeneralGo.loss_una_of_procInc (fun t y h => by
+        rcases List.mem_append.mp h with h | h
+        · exfalso
+          change _ ∈ TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) at h
+          cases hopt : optUrg <;> simp [hopt, TcpLayerTopDataProcBurst.optEntry] at h
+        · exact hloss t y h) }
   · intro e he
     rcases List.mem_append.mp he with he | he
     · obtain ⟨n, -, rfl⟩ := hurRest e he
@@ -781,6 +788,14 @@ def lossSuffix (before after : conn.Conn B E) (t : Nat) (reduced : Bool) : List 
       (some (⟨after.congestion.cwnd.val, after.congestion.ssthresh.val,
         after.congestion.mss.val⟩ : CongestionVars)) (Entry.congestion t) ++
     TcpLayerTopDataProcBurst.optCwnd reduced t
+
+theorem lossSuffix_loss_una (before after : conn.Conn B E) (time : Nat) (reduced : Bool)
+    {t : Nat} {y : UInt32} (member : Entry.lossDetected t y ∈ lossSuffix before after time reduced) :
+    y = UInt32.ofNat before.send.una.val := by
+  have equal : t = time ∧ y = UInt32.ofNat before.send.una.val := by
+    cases reduced <;> simpa [lossSuffix, TcpLayerTopDataProcBurst.optEntry,
+      TcpLayerTopDataProcBurst.optCwnd] using member
+  exact equal.2
 
 theorem lossSuffix_reaction (before after : conn.Conn B E) (t : Nat) (reduced : Bool) :
     ∀ e ∈ lossSuffix before after t reduced, Reaction e ∧ e.time = t := by
