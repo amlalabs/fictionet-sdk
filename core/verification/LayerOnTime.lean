@@ -206,9 +206,9 @@ theorem HeldThen.within {s : S} {g l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q
     obtain ⟨s', es, e, r', at', on⟩ := k.drop
     exact ⟨s', e, Within.grow hl r' at' on⟩
   held := by
-    obtain ⟨o, e, ko⟩ := k.held
-    refine ⟨o, e, fun x hx => ?_⟩
-    obtain ⟨⟨s', es, e', r', at', on⟩, kr⟩ := ko x hx
+    obtain ⟨x, e, ⟨s', es, e', r', at', on⟩, kr⟩ := k.held
+    refine ⟨some x, e, fun x' hx => ?_⟩
+    cases hx
     refine ⟨⟨s', e', Within.grow hl r' at' on⟩, fun why hw => ?_⟩
     obtain ⟨k', ek, s'', es', er, r'', at'', on'⟩ := kr why hw
     exact ⟨k', ek, s'', er, Within.grow hl r'' at'' on'⟩
