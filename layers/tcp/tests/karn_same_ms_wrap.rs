@@ -35,7 +35,6 @@ fn made_with_runs(
     receive_bytes: usize,
     send_bytes: usize,
     runs: usize,
-    early_runs: fictionet_layer_tcp::EARLY_RUNS,
     seed: u32,
 ) -> Host {
     let config = Config {
@@ -43,6 +42,7 @@ fn made_with_runs(
         receive_bytes,
         send_bytes,
         runs,
+        early_runs: runs,
         resets: RESETS,
     };
     let need = layout(&config);
