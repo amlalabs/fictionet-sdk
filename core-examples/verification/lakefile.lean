@@ -1,19 +1,17 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../core/verification"
 
 -- The translated `core-examples/src` against core's theorems: an engine on a
 -- pool.
-package coreExamplesProofs where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package coreExamplesProofs
 -- The Aeneas translation (`cargo xtask aeneas core-examples`).
-@[default_target] lean_lib FictionetCoreExamples
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib coreExamplesProofsModules where
+  roots := #[
+    `FictionetCoreExamples,
+    `PoolExample,
+    `DiscardExample,
+    `QuietStackExample]
 
-@[default_target] lean_lib PoolExample
-
-@[default_target] lean_lib DiscardExample
-
-@[default_target] lean_lib QuietStackExample

@@ -1,13 +1,10 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoCharsetsSpec from "../charsets"
 require protoX509Spec from "../x509"
 
-package protoTlsSpec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package protoTlsSpec
 -- What RFC 8446 makes the inputs of TlsProtoSpec: secure random values
 -- (4.1.2, 4.1.3, 4.6.1), X.509 chain validation (4.4.2.4, RFC 5280 6.1,
 -- RFC 9525 6) and the key schedule (7.1 to 7.5), and the connection run

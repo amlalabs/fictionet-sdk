@@ -4,7 +4,10 @@ open Lake DSL
 package serialArithmeticSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib SerialArithmetic
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib serialArithmeticSpecModules where
+  roots := #[
+    `SerialArithmetic,
+    `Satisfiable,
+    `SerialWork]
 
-@[default_target] lean_lib Satisfiable
-@[default_target] lean_lib SerialWork
