@@ -4,6 +4,7 @@ import TcpLayerTopRoundSentUntil
 import TcpLayerTopTimersRowEmitResidualCongGateSpec
 import TcpLayerTopTimersRowEmitResidualCongWrap
 import TcpLayerTopRowEmitRecordsFastGate
+import TcpLayerTopTimersOfferRow
 
 /-! # TcpLayerTopRoundEmit: the open recovery rounds across a row emit
 
@@ -341,9 +342,8 @@ theorem recoveryRoundOk_at_emit
 
 /-- **`SpecRound` after the emit.** `row'` is the row after `Conn::sent` and the log gains the
 send. `htx_t`: the send is logged at the clock `Conn::sent` ran with.
-`hboard`: without SACK the scoreboard is empty.
-`hkeepFirst`: a send with no sequence space keeps a first resend owed. -/
-theorem specRound_after_emit {built : output.Built} {now end1 : U64}
+`hboard`: without SACK the scoreboard is empty. -/
+theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usize}
     (hft : HasFourTuple row.state)
     (hrm0 : RowMatchesInc lwB lwE l nm row inc)
     (h : RowRecovery row inc) (hround : SpecRound row inc)
@@ -379,8 +379,9 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64}
     (hrto : 1000 ≤ row.incarnation.rtt.rto.val)
     (rttBounded : (RttProofs.tcp row.incarnation.rtt).Bounded)
     (hboard : row.congestion.repair = .Partial → row.sacked.len.val = 0)
-    (hkeepFirst : ¬ 0 < tx.seg.segLen → row.incarnation.resend = .First →
-      row'.incarnation.resend = .First) :
+    (ready : TcpLayerTopTimersBurstHost.PreparedRowReady bR bM eR eM row built len)
+    (reads : TcpLayerTopRowReads.RowReads row inc)
+    (unaNext : row.send.una.val ≤ row.send.next.val) :
     SpecRound row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _ hest' hsome' hfast'
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
@@ -551,8 +552,34 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64}
         (fun _ hl0 => absurd hl0 hlen)
     · have hrep : row.congestion.repair = .Partial := by rw [← hrep_eq]; exact hrep'
       obtain ⟨hnl, hny0, hPR⟩ := hP hrep
-      refine ⟨hnl' hrep hnl, fun hny hz => hkeepFirst hlen (hny0 (hpart.symm.trans hny) (by omega)),
-        ?_⟩
+      have keepFirst (first : row.incarnation.resend = .First) : row'.incarnation.resend = .First := by
+        obtain ⟨episode, episodeSome⟩ := Option.isSome_iff_exists.mp hsome
+        have recoverMax := ((hrm0.cong_sync hft hest).2.2.2.2.2.2.2.1 episode episodeSome).2.2.2.1
+        have unaRecover := reads.fast_una_le hft hfast
+        have flight : row.send.una.val < row.send.max.val := by omega
+        have state : row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨
+            row.incarnation.state = .FinWait2 ∨ row.incarnation.state = .CloseWait ∨
+            row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck := by
+          cases st : row.incarnation.state <;> simp only [st, true_or, false_or,
+            reduceCtorEq, or_true, or_false]
+          · exact False.elim (by simpa [HasFourTuple, show row.state = .Closed from st] using hft)
+          · exact False.elim (by simpa [HasFourTuple, show row.state = .Listen from st] using hft)
+          · exact False.elim ((reads.syn_sent st).not_fast hfast)
+          · exact False.elim ((reads.syn_recv_fresh st).not_fast hfast)
+          · exact (Nat.ne_of_lt flight (congrArg UScalar.val (hrm0.tw_una_max st))).elim
+        have endAtStart : end1 = built.plan.seq := UScalar.eq_of_val_eq (by omega)
+        have empty := not_or.mp fun occupies => hcur.end_ne.mpr occupies endAtStart
+        have text : built.plan.text = 0#u64 :=
+          UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos empty.1)
+        have control : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
+          by_contra control
+          exact empty.2 control
+        obtain ⟨flags, sequence, owed⟩ :=
+          TcpLayerTopTimersOfferRow.prepared_owed_ack_of_empty_with_flight bR bM eR eM lwE
+            ready unaNext flight text control
+        exact TcpLayerTopTimersBurstSent.sent_owed_ack_keeps_first_fast bR bM eR eM
+          now row row' built hrun hrto state hfast first text flags sequence owed
+      refine ⟨hnl' hrep hnl, fun hny hz => keepFirst (hny0 (hpart.symm.trans hny) (by omega)), ?_⟩
       rw [huna, hbudv, hpart]
       exact PartialRounds.snoc_uncounted hPR (fun hc => hlen hc.2) hfirst_of (fun x => x)
         (by omega)
