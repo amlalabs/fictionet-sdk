@@ -591,6 +591,7 @@ theorem rowRecords_snoc_close
     (openedEq : row'.opened = row.opened)
     (persistTimer : row'.timers.persist = row.timers.persist)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rfl)
+    (settings : row'.settings.reports = row.settings.reports := by rr_keep)
     (limitedBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
@@ -609,7 +610,7 @@ theorem rowRecords_snoc_close
         (fun he => by
           change established inc'.agreed (proj (entries inc'.log)) = true at he
           rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at he
-          exact he) limitedBit) sendNext (by rw [sendCold]) resend
+          exact he) limitedBit) sendNext (by rw [sendCold]) resend settings answered
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin

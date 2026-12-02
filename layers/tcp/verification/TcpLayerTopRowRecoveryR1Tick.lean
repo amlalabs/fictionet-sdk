@@ -108,6 +108,95 @@ theorem rtoR1Hit_of_count (row : conn.Conn Bf Rn) (now : U64) (clock : R1Clock r
         simp [rtoSince, rtoZwp, rtoSyn, acked, zero]
       rw [e]; exact finite
 
+/-- **The R1 facts across a retransmission timeout** of a running stall whose backoff logs
+`backoffTail` with the R1 advice bit `na` (R1 hit natively) and report bit `rep` (hit, not yet
+reported in the stall, reports on). -/
+theorem R1Row.rto_with {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {now : U64} {cong : Option CongestionVars} {cr na rep : Bool}
+    (h : R1Row r inc) (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (four : HasFourTuple r.state) (notTw : r.state ≠ .TimeWait)
+    (four' : HasFourTuple row.state → HasFourTuple r.state)
+    (running : r.send.una.val < r.send.max.val ∨ r.retrans.first_handoff = .Deferred)
+    (hpos : earliestRtoPosition inc.agreed (entries inc.log) = some (r1Pos r))
+    (finite : r.retrans.retry_since.val < seq.FAR.val)
+    (una : row.send.una = r.send.una) (iss : row.send.iss = r.send.iss)
+    (window : row.send.window = r.send.window)
+    (answered : row.probe_answered = r.probe_answered)
+    (probeSince : row.retrans.probe_since = r.retrans.probe_since)
+    (settings : row.settings.reports = r.settings.reports)
+    (count' : row.retrans.retransmissions = rtoExpiryCount r)
+    (count : (rtoExpiryCount r).val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
+        (r1Pos r)) U8.max)
+    (advised : row.retrans.r1_advised = true ↔ r.retrans.r1_advised = true ∨ RtoR1Due r now)
+    (guard' : (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
+      row.send.una.val ≤ row.congestion.recover.val ∧ row.congestion.recovery ≠ .Fast)
+    (agreed : inc'.agreed = inc.agreed)
+    (ent : entries inc'.log =
+      entries inc.log ++ .timerExpired now.val :: backoffTail now.val cong cr na rep)
+    (hna : na = rtoR1Hit r now)
+    (hrep : rtoR1Hit r now = true → r.retrans.r1_advised = false → r.settings.reports = .On →
+      rep = true) :
+    R1Row row inc' := by
+  have max255 : (U8.max : Nat) = 255 := by scalar_tac
+  have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have switch := hrm.settings_sync.2.2.2.2.2.2.1
+  have answeredIff := (hrm.alive_sync four).2.2.1 notTw
+  have stopsCount : (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧
+      r.probe_answered = conn.Answered.Yes) →
+      ¬ 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
+        (r1Pos r) := by
+    intro z cnt
+    have c0 := h.clock four running z.1 z.2.1 (Or.inr z.2.2)
+    rw [rtoExpiryCount_of_stopped r z.1 z.2.1 (Or.inr z.2.2)] at count
+    omega
+  have hitOf : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
+        (r1Pos r) →
+      ¬ (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧
+        r.probe_answered = conn.Answered.Yes) → rtoR1Hit r now = true :=
+    fun cnt un => rtoR1Hit_of_count r now h.clock four running finite (by omega) un
+  have reportOf : rtoR1Hit r now = true → r.retrans.r1_advised ≠ true →
+      r.settings.reports = .On →
+      ∃ t', Entry.report t' .excessiveRetransmission ∈
+        backoffTail now.val cong cr na rep := by
+    intro hit fresh on'
+    have fresh' : r.retrans.r1_advised = false := Bool.eq_false_iff.mpr fresh
+    have rep' : rep = true := hrep hit fresh' on'
+    exact ⟨now.val, by simp [backoffTail, rep']⟩
+  refine h.backoff four' una agreed ent (backoffTail_quiet _ _ _ _ _) hpos running
+    (fun _ run' _ => guard' run') ?_ ?_ ?_ ?_ ?_ ?_
+  · intro f run' acked zero stopped
+    rw [una, iss] at acked
+    rw [window] at zero
+    rw [probeSince, answered] at stopped
+    rw [count', rtoExpiryCount_of_stopped r acked zero stopped]
+    exact h.clock four running acked zero stopped
+  · intro cnt pa
+    have hit := hitOf cnt (fun z => by
+      have yes := answeredIff.mp ⟨z.2.1, z.2.2⟩
+      rw [pa] at yes
+      cases yes)
+    exact ⟨now.val, by simp [backoffTail, hna, hit]⟩
+  · intro on
+    rw [on] at switch
+    cases hs : r.settings.reports <;> simp [hs] at switch ⊢
+  · intro on
+    rw [← settings]; exact on
+  · intro cnt on
+    by_cases old : r.retrans.r1_advised = true
+    · exact Or.inl old
+    · exact Or.inr (reportOf (hitOf cnt (fun z => stopsCount z cnt)) old on)
+  · intro adv on
+    by_cases old : r.retrans.r1_advised = true
+    · exact Or.inl old
+    · have due := (advised.mp adv).resolve_left old
+      have hit : rtoR1Hit r now = true := (rtoR1Hit_iff r now).mpr due
+      have cnt : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
+          (r1Pos r) := by
+        have := due.2.1
+        omega
+      exact Or.inr ⟨cnt, reportOf hit old on⟩
+
 /-- **The R1 facts across the native retransmission timeout** of a running stall. -/
 theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64} {c' : congestion.Congestion}
@@ -130,8 +219,6 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
     (guard' : (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
       row.send.una.val ≤ row.congestion.recover.val ∧ row.congestion.recovery ≠ .Fast) :
     R1Row row (Inc.appendOwn inc ((rtoEntries inc r c' now).map Ev.entry)) := by
-  have max255 : (U8.max : Nat) = 255 := by scalar_tac
-  have hR1 : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
   have ent : entries (Inc.appendOwn inc ((rtoEntries inc r c' now).map Ev.entry)).log =
       entries inc.log ++ .timerExpired now.val ::
         backoffTail now.val (rtoCong inc r c') (!rtoProbe r && ectEver inc.proto)
@@ -139,64 +226,9 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
     rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]
     show _ ++ rtoBackoffEntries _ _ _ _ _ = _
     rw [backoff_shape]
-  have switch := hrm.settings_sync.2.2.2.2.2.2.1
-  have answeredIff := (hrm.alive_sync four).2.2.1 notTw
-  have stopsCount : (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧
-      r.probe_answered = conn.Answered.Yes) →
-      ¬ 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
-        (r1Pos r) := by
-    intro z cnt
-    have c0 := h.clock four running z.1 z.2.1 (Or.inr z.2.2)
-    rw [rtoExpiryCount_of_stopped r z.1 z.2.1 (Or.inr z.2.2)] at count
-    omega
-  have hitOf : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
-        (r1Pos r) →
-      ¬ (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧
-        r.probe_answered = conn.Answered.Yes) → rtoR1Hit r now = true :=
-    fun cnt un => rtoR1Hit_of_count r now h.clock four running finite (by omega) un
-  have reportOf : rtoR1Hit r now = true → r.retrans.r1_advised ≠ true →
-      r.settings.reports = .On →
-      ∃ t', Entry.report t' .excessiveRetransmission ∈
-        backoffTail now.val (rtoCong inc r c') (!rtoProbe r && ectEver inc.proto)
-          (rtoR1Hit r now) (rtoR1Report r now) := by
-    intro hit fresh on'
-    have fresh' : r.retrans.r1_advised = false := Bool.eq_false_iff.mpr fresh
-    have rep : rtoR1Report r now = true := by
-      simp [rtoR1Report, hit, fresh', on']
-    exact ⟨now.val, by simp [backoffTail, rep]⟩
-  refine h.backoff four' una rfl ent (backoffTail_quiet _ _ _ _ _) hpos running
-    (fun _ run' _ => guard' run') ?_ ?_ ?_ ?_ ?_ ?_
-  · intro f run' acked zero stopped
-    rw [una, iss] at acked
-    rw [window] at zero
-    rw [probeSince, answered] at stopped
-    rw [count', rtoExpiryCount_of_stopped r acked zero stopped]
-    exact h.clock four running acked zero stopped
-  · intro cnt pa
-    have hit := hitOf cnt (fun z => by
-      have yes := answeredIff.mp ⟨z.2.1, z.2.2⟩
-      rw [pa] at yes
-      cases yes)
-    exact ⟨now.val, by simp [backoffTail, hit]⟩
-  · intro on
-    rw [on] at switch
-    cases hs : r.settings.reports <;> simp [hs] at switch ⊢
-  · intro on
-    rw [← settings]; exact on
-  · intro cnt on
-    by_cases old : r.retrans.r1_advised = true
-    · exact Or.inl old
-    · exact Or.inr (reportOf (hitOf cnt (fun z => stopsCount z cnt)) old on)
-  · intro adv on
-    by_cases old : r.retrans.r1_advised = true
-    · exact Or.inl old
-    · have due := (advised.mp adv).resolve_left old
-      have hit : rtoR1Hit r now = true := (rtoR1Hit_iff r now).mpr due
-      have cnt : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
-          (r1Pos r) := by
-        have := due.2.1
-        omega
-      exact Or.inr ⟨cnt, reportOf hit old on⟩
+  exact h.rto_with hrm four notTw four' running hpos finite una iss window answered probeSince
+    settings count' count advised guard' rfl ent rfl
+    (fun hit fresh on' => by simp [rtoR1Report, hit, fresh, on'])
 
 /-- **The R1 facts across the tick's retransmission backoff** with data outstanding
 (`TickRtoBackoff`), from the slot's invariant and the backoff's count. -/

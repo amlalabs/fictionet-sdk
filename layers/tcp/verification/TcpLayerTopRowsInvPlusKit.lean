@@ -108,6 +108,12 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       sack_nil := by
         rw [hag, hdrop]
         exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax])
+      r1_advice := fun nx cnt pa => by
+        rw [hag, hdrop] at cnt pa ⊢
+        exact old.1.r1.advice four nx cnt pa (fun s => by
+          have h1 := s.1; have h2 := s.2.1
+          rw [← h1, hunaMax] at h2; exact Nat.lt_irrefl _ h2)
+      r1_report := by rw [hag, hdrop]; exact old.1.r1.report four
       fin_past_iss := old.2.1.fin_past_iss four
       fast_una_le := old.2.1.fast_una_le four
       cwnd_le_largest := old.2.1.cwnd_le_largest four
