@@ -1599,7 +1599,7 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
     intro h4
     have h4w := hwf.connected h4
-    simp only [conn.Conn.send, conn.Conn.congestion] at h4w
+    simp only [ConnectedRowWf, conn.Conn.send, conn.Conn.congestion] at h4w
     have hsack := hwf.2.2.2.2.2.2.1
     have hnext : 1 ≤ row.incarnation.send.next.val := by omega
     have hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max := by omega

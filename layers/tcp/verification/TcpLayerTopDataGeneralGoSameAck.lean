@@ -236,7 +236,7 @@ theorem take_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
           obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
           simp only [uncurry_apply_pair] at hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact AckKeep.refl _
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
         · iterate 4 (obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1)
           obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
           obtain ⟨a, -⟩ := write_uncovered_ack iR iM eR eM hc2
@@ -246,7 +246,7 @@ theorem take_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
           obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
           have h3 : AckKeep c c3 := by
             split at hc3
-            · rw [← ok_inj hc3]; exact a
+            · rw [← ok_inj hc3]; exact ⟨a.1, a.2, a.3, a.4, a.5⟩
             · have frame := TcpLayerArrive.write_uncovered_frame iR iM eR eM _ c2 _ _ hc2
               have cold := TcpLayerArrive.write_uncovered_recv_cold iR iM eR eM _ c2 _ _ hc2
               have nextLower : c.recv.next.val ≤ next.val := by
@@ -264,8 +264,9 @@ theorem take_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
                 rw [cold] at lower
                 rw [cold, edge] at upper
                 exact ⟨nextLower.trans lower, upper⟩
+              have joined := (join_early_held_ack iR iM eR eM hc3 (Or.inl noJoin)).1
               exact TcpLayerTopDataGeneralGo.AckKeep.trans a
-                (join_early_held_ack iR iM eR eM hc3 (Or.inl noJoin)).1
+                ⟨joined.1, joined.2, joined.3, joined.4, joined.5⟩
           rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact h3
       obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
       rw [← (Prod.mk.inj (ok_inj h)).2]
@@ -309,7 +310,7 @@ theorem arrive_text_unack_open {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes 
   have h1 : AckKeep c c1 := by
     split at hc1
     · exact (note_urgent_ack iR iM eR eM hc1).1
-    · rw [← ok_inj hc1]; exact AckKeep.refl _
+    · rw [← ok_inj hc1]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have noStage : ¬ TcpLayerArrive.KeptFin c1 := by
     split at hc1
     · have fields := TcpLayerArrive.note_urgent_frame iR iM eR eM _ c1 _ _ hc1
