@@ -156,7 +156,7 @@ def cookie.cookie_syn_ack
   let s ← match shift with
             | none => ok 0#u8
             | some s1 => ok s1
-  let cookie ← cookie.make key ends seg.seq peer_mss s now
+  let number ← cookie.make key ends seg.seq peer_mss s now
   let (ts_present, ts_val, ts_ecr) ←
     match ts with
     | none => ok (false, 0#u32, 0#u32)
@@ -181,7 +181,7 @@ def cookie.cookie_syn_ack
     ok
       {
         ends,
-        seq := cookie,
+        seq := number,
         ack := i,
         flags := i3,
         tos := 0#u8,
@@ -196,7 +196,7 @@ def cookie.cookie_syn_ack
     ok
       {
         ends,
-        seq := cookie,
+        seq := number,
         ack := i,
         flags := i3,
         tos := 0#u8,

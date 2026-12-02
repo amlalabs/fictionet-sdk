@@ -187,7 +187,7 @@ def cookie.Tcp.cookie_open
       destination_port now
   match o with
   | none => ok (false, self)
-  | some cookie =>
+  | some found =>
     match self.cookies with
     | Cookies.Off => ok (false, self)
     | Cookies.On key _ =>
@@ -263,7 +263,7 @@ def cookie.Tcp.cookie_open
                   with
                   incarnation := { row.incarnation with state := s },
                   settings := s2
-              } (some cookie.mss) options.window_scale sack
+              } (some found.mss) options.window_scale sack
               {
                 seg
                   with
@@ -291,7 +291,7 @@ def cookie.Tcp.cookie_open
                             {
                               row1.incarnation.agreed
                                 with
-                                receive_shift := cookie.shift
+                                receive_shift := found.shift
                             }
                       }
                 }

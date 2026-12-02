@@ -409,7 +409,7 @@ impl<M: Memory> Tcp<M> {
         destination_port: u16,
         now: u64,
     ) -> bool {
-        let Some(cookie) = self.cookie_of(network, seg, source_port, destination_port, now) else {
+        let Some(found) = self.cookie_of(network, seg, source_port, destination_port, now) else {
             return false;
         };
         let Cookies::On { key, .. } = self.cookies else {
@@ -450,7 +450,7 @@ impl<M: Memory> Tcp<M> {
             Permitted::No
         };
         row.accept_syn_with_mtu(
-            Some(cookie.mss),
+            Some(found.mss),
             options.window_scale,
             sack,
             syn,
@@ -459,7 +459,7 @@ impl<M: Memory> Tcp<M> {
             mtu,
         );
         if options.window_scale.is_some() {
-            row.incarnation.agreed.receive_shift = cookie.shift;
+            row.incarnation.agreed.receive_shift = found.shift;
         }
         row.incarnation.send_cold.ts_offset = ts_offset(&key, &ends);
         row.seat_iss(seg.ack.wrapping_sub(1));
@@ -516,7 +516,7 @@ fn cookie_syn_ack<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[crate::Run]> + AsMut<[
         Some(m) => m,
         None => 536,
     };
-    let cookie = make(
+    let number = make(
         key,
         &ends,
         seg.seq,
@@ -533,7 +533,7 @@ fn cookie_syn_ack<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[crate::Run]> + AsMut<[
     };
     Owed {
         ends,
-        seq: cookie,
+        seq: number,
         ack: seg.seq.wrapping_add(1),
         flags: SYN | ACK | if ecn { ECE } else { 0 },
         tos: 0,
