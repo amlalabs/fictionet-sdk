@@ -173,6 +173,7 @@ theorem advance_una_cold_retx (y d : conn.Conn B E) (una ack acked : U64)
       · by_cases over : ack > x1.incarnation.congestion.recover
         · simp only [over, ↓reduceIte] at hx4
           obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
+          obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
           rw [← ok_inj hx4]
           exact ⟨rfl, fun _ l => (by cases l), fun e => by cases e⟩
         · simp only [over, ↓reduceIte] at hx4

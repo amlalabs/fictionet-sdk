@@ -211,7 +211,7 @@ theorem sent_cursor_assemble {B E : Type}
       rw [c1_res, hpre.2.2.1, k_res, tp_res, s5_res]
     intro hne
     rw [hres] at hne ⊢
-    rcases hs1_resend with ⟨kept, -, -, ack, t0⟩ | ⟨hno, hfirst, hlost⟩
+    rcases hs1_resend with ⟨kept, -, -, ack, t0⟩ | ⟨hno, hfirst, hlost, -⟩
     · exact ⟨kept, Or.inl ⟨ack, t0⟩⟩
     · cases hc : c.incarnation.resend with
       | No => exact absurd (hno hc) hne
