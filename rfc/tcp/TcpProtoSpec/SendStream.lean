@@ -36,6 +36,13 @@ namespace TcpProtoSpec.SendStream
 
 open TcpProtoSpec
 
+theorem send_rules_data_window {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {tx : Tx} (rules : SendRules net cfg a p tx) :
+    DataWindowOk a p tx.seg := by
+  unfold SendRules at rules
+  iterate 18 (replace rules := rules.2)
+  exact rules.1
+
 /-! ## Offsets from the ISS -/
 
 theorem toNat_pos (s : UInt32) (k : Nat) :
@@ -2585,7 +2592,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
         unfold SendSequenceOk at hseq_ok
         simp only [show sndState a pre = st from rfl, hka_f, Bool.false_eq_true, ↓reduceIte] at hseq_ok
         obtain ⟨hsyn_nofin, hdata_ok, hfin_ok⟩ := hseq_ok hrst_f
-        have hdw := hsr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        have hdw := send_rules_data_window hsr
         unfold DataWindowOk at hdw
         simp only [show sndState a pre = st from rfl, hka_f, Bool.false_eq_true, ↓reduceIte] at hdw
         have hdw' := hdw hrst_f

@@ -787,7 +787,7 @@ private theorem snd_prefix_invariants {Secret : Type}
         simp only [hka_f', Bool.false_eq_true, ↓reduceIte] at hsso
         have hsso' := hsso hrst_f
         have hdwo : DataWindowOk a xs t.seg :=
-          hsr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          TcpProtoSpec.SendStream.send_rules_data_window hsr
         simp only [DataWindowOk, hka_f', Bool.false_eq_true, ↓reduceIte] at hdwo
         have hdwo' := hdwo hrst_f
         -- General `sentOctets` fold preservation (handles retransmits whose `e0 ≤ una` cleanly!).
