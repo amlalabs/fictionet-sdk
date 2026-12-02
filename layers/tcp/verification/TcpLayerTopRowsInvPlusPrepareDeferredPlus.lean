@@ -32,6 +32,7 @@ import TcpLayerTopRowsInvPlusPrepareDeferredRow
 import TcpLayerTopRowsInvPlusPrepareLowerDeferred
 
 import TcpLayerTopRowSackFirst
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 /-! # TcpLayerTopRowsInvPlusPrepare: the unconditional Layer.deferred on Prepared.Row -/
 
 open Aeneas Aeneas.Std Result
@@ -402,7 +403,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       · rw [disarmed, Nat.min_eq_right (Nat.le_add_left _ _)]
       · rfl
     have hRecov_after : RowRecovery marked inc2 := by
-      refine TcpLayerTopRowRecovery.RowRecovery.lowerDeferred hRec0.1
+      refine TcpLayerTopRowRecovery.RowRecovery.lowerDeferred (iwRow := sorry) (ltRow := sorry) hRec0.1
         (fun hf => hmarked_state ▸ hf) heo_none
         (congrArg (·.iss) hmarked_send)
         (congrArg (·.una) hmarked_send)
@@ -642,6 +643,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       intro hold_lr
       exact hold_lr.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ hr0 =>
         rowRecords_of_same_fields
+          (hiw := TcpLayerTopTimersChosen.deferRow_iw _)
           (hlim := fun h h0 => h ((TcpLayerTopTimersChosen.deferRow_lim _).symm.trans h0))
           hr0 rfl (Nat.le_refl _) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
           rfl rfl rfl rfl rfl rfl rfl

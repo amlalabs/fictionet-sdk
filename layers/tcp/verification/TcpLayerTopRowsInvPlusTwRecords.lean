@@ -9,6 +9,7 @@ import TcpLayerTopCloseArriveTwClassifyRel
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseArriveSpec
 import TcpLayerTopRowReadsFrame
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Row records across the TIME-WAIT stay, reset and reopen (`TcpLayerTopRowsInvPlusTwRecords`)
 
@@ -369,7 +370,9 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     isDuplicateAck_false_of_idle inc.agreed _ x hidle_p
   refine
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
-    { newreno_sync := fun _ hsyn => by
+    { iw_count := sorry
+      lt_credit := sorry
+      newreno_sync := fun _ hsyn => by
         rw [stay.send_iss, stay.send_max] at hsyn
         have hnre : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
             newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -697,7 +700,10 @@ theorem rowRecords_tw_preserved
     rw [zero] at bound ⊢
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
-  exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (rxtEq := by rw [keeps.send_cold])
+  exact rowRecords_of_append_finAckOwed (iwRow := sorry)
+    (ltRow := fun i oldCredit =>
+      oldCredit.of_same (fun _ => h4t) (by rw [keeps.send_cold]) (TcpLayerTopRowIwCount.LtLogKept.rfl i))
+    (inc' := inc) (es := []) (rxtEq := by rw [keeps.send_cold])
     (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
     (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)

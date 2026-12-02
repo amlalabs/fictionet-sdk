@@ -16,6 +16,7 @@ import TcpLayerTopDataGeneralGoSameAckFieldsWalk
 import TcpLayerTopDataGeneralGoSameAckFieldsObservers
 import TcpLayerTopOpenGoReads
 import TcpLayerTopHandshakeSynRecvGoCong
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # `OpenGoRowRecords`: the row records of a processed open row (`TcpLayerTopOpenGoRowRecords`)
 

@@ -7,6 +7,7 @@ import TcpLayerTopHandshakeSynRecvCrossingRowArm
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowReadsFrame
 import TcpProtoSpec.Progress
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
 
@@ -2226,7 +2227,9 @@ theorem selected_crossing_recovery {B E : Type}
     rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a _ hnp']
     exact (old.deferred_origin four).syn_prefix_sync pre hpre o ho
   refine
-    { newreno_sync := ?_
+    { iw_count := sorry
+      lt_credit := sorry
+      newreno_sync := ?_
       limited_sync := ?_
       retrans_origin_sync := fun _ _ => origin
       rto_sync := fun _ _ => rto

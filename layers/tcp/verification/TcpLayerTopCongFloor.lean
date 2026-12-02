@@ -100,7 +100,10 @@ theorem fast_una_lt_max {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
   obtain ⟨hs, hn⟩ := rec.newreno_sync four hiss
   cases h : TcpProtoSpec.newRenoRecoveryEnd inc.agreed (TcpProtoSpec.entries inc.log) with
   | none => have := hn h; omega
-  | some e => have := (hs e h).2.2; omega
+  | some e =>
+    rcases (hs e h).2.2 with lt | ⟨_, _, nf⟩
+    · omega
+    · exact absurd hf nf
 
 end TcpLayerTopCongFloor
 

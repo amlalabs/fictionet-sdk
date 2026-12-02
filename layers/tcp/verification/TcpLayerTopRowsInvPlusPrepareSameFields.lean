@@ -100,13 +100,15 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hresend : r1.incarnation.resend = r0.incarnation.resend ∨ r1.incarnation.resend = .No := by
       first | exact Or.inl rfl | exact Or.inr rfl)
     (hlim : (r0.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (r1.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
+      (r1.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
+    (hiw : (r1.cold_mask.val &&& conn.COLD_IW.val) =
+      (r0.cold_mask.val &&& conn.COLD_IW.val) := by rfl) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine TcpLayerTopRowRecovery.rowRecovery_frame hrec0
-      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .resend] (by rr_parts_by [hstate, hsend, hscold, hcong])
+      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .resend, .sendBufLen, .iwBit] (by rr_parts_by [hstate, hsend, hscold, hcong])
       [.newreno_sync, .limited_sync, .retrans_origin_sync, .rto_sync, .handoff_sync, .syn_resent_timeout, .karn_unsampled, .rto_est_sync, .last_send_sync, .deferred_origin, .una_since_far, .flight_cover, .resent_sync, .dup_idle, .fast_gate, .go_back, .go_back_pending, .rxt_high, .lost_owed] (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f) ?_
     rr_fields
     case newreno_sync =>
@@ -169,6 +171,13 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         rcases hresend with e | e
         · exact hrec0.lost_owed.of_same hft.mp (by rw [hsend]) (by rw [hsend]) e (by rw [hcong])
         · exact TcpLayerTopRowRecovery.LostFast.of_not_lost (by rw [e]; nofun)
+    case iw_count =>
+      exact hrec0.iw_count.of_same hft.mp
+        (by rw [hsend]) (by rw [hsend]) (by rw [hsend]) (by rw [hsend])
+        (by rw [hbuf]) hiw (by rw [hscold]) (by rw [hcong]) (by rw [hcong]) (by rw [hcong])
+        (TcpLayerTopRowIwCount.IwLogKept.rfl inc)
+    case lt_credit =>
+      exact hrec0.lt_credit.of_same hft.mp (by rw [hscold]) (TcpLayerTopRowIwCount.LtLogKept.rfl inc)
   · refine TcpLayerTopRowReads.RowReads.frame hrd0
       ([.timersAck, .ackOwed, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
       (by

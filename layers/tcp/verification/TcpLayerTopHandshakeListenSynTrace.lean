@@ -2171,66 +2171,6 @@ private theorem agree_full_spec {B E : Type}
   refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
     by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
 
-/-- `start_sending` keeps the recorded persist probe position. -/
-private theorem start_sending_probe_at {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c s1 : conn.Conn B E)
-    (hlis : c.state = .Listen) (hs1 : user.Conn.start_sending bR bM eR eM c = ok s1) :
-    s1.retrans.probe_at = c.retrans.probe_at := by
-  unfold user.Conn.start_sending at hs1
-  obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
-  have hstart_eq : start = seq.CYCLE :=
-    UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
-  rw [hseat, bind_ok] at hs1
-  unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-  simp only [bind_ok, lw.as_ref] at hs1
-  obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
-  rw [hsh, bind_ok] at hs1
-  obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
-  have htc_val : (RttProofs.config tc).Valid := by rw [htc_cfg]; simp [RttSpec.Tcp.Config.Valid]
-  have htc_eq : tc = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := by
-    unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at htc
-    exact (ok_inj htc).symm
-  have htc_min : 1000 ≤ tc.minimum.val := by
-    have : (RttProofs.config tc).minimum = 1000 := by rw [htc_cfg]
-    simpa [RttProofs.config] using this.ge
-  obtain ⟨rt, hrt, hrt_eq⟩ := ok_of_spec (RttProofs.tcp_new_spec tc htc_val)
-  have hrt_sst : rt.short_syn_timeout = false := by
-    unfold fictionet_core.rtt.Tcp.new at hrt; simp only [lift, bind_ok] at hrt
-    exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
-  rw [htc, bind_ok, hrt, bind_ok] at hs1
-  obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-    (by simp [conn.DEFAULT_MSS_V4])
-  rw [hcg0, bind_ok] at hs1
-  simp only [lift, bind_ok] at hs1
-  have settle (row : conn.Conn B E) :
-      alive.Conn.settle_idle bR bM eR eM row =
-        ok { row with incarnation.idle :=
-          if (row.keep_alive_ms &&& row.user_timeout_ms) = seq.FAR then .Off else .On } := by
-    unfold alive.Conn.settle_idle
-    simp only [lift, bind_ok]
-    split <;> rename_i h <;> simp only [h, ↓reduceIte]
-  rw [settle, bind_ok] at hs1
-  unfold alive.Conn.start_idle at hs1
-  obtain ⟨_, _, _, _, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
-  rw [harm, bind_ok] at hs1
-  obtain ⟨hka, hut, hidle⟩ := hcl_far (Or.inr hlis)
-  obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
-  rw [hm1] at hs1
-  have hrto_val : rt.rto.val = 1000 := by
-    have hr : (RttProofs.tcp rt).rto = (RttProofs.config tc).initialRto := by rw [hrt_eq]; rfl
-    have hinit : (RttProofs.config tc).initialRto = 1000 := by rw [htc_cfg]
-    exact hr.trans hinit
-  have htc_repr : (RttProofs.config tc).Representable := by
-    rw [htc_cfg]; simp [RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
-  have hrbnd : (RttProofs.tcp rt).Bounded := by
-    rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config tc, htc_val⟩ htc_repr
-  have hge1000 : 1000 ≤ rt.rto.val := by omega
-  have hle60000 : rt.rto.val ≤ 60000 := by omega
-  obtain rfl := ok_inj hs1
-  rfl
-
 private theorem start_sending_listen_readback {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2832,7 +2772,7 @@ theorem accept_syn_retrans_and_repair {B E : Type}
   rw [sackKept]
   exact ⟨by rw [retrans]; exact cleared, by rw [retrans]; exact probeAt, by rw [retrans], repair⟩
 
-/-- `accept_syn` keeps the LISTEN row's recorded persist probe position. -/
+/-- `accept_syn` clears the persist probe position, which a LISTEN row already holds clear. -/
 theorem accept_syn_probe_at {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2840,50 +2780,11 @@ theorem accept_syn_probe_at {B E : Type}
     (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
     (now : U64) (listen : c.state = .Listen)
-    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
-    c'.retrans.probe_at = c.retrans.probe_at := by
-  unfold user.Conn.accept_syn at run
-  iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
-  obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
-  have kept := start_sending_probe_at bR bM eR eM lw _ initial (by exact listen) initialRun
-  obtain ⟨facts, _, _, _, _, _, _, _⟩ :=
-    start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
-  obtain ⟨_, _, _, _, _, iss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, karn, urgent, _⟩ := facts
-  obtain ⟨capacity, _, run⟩ := bind_ok_inv run
-  obtain ⟨shift, shiftRead, shiftBound, _⟩ := shift_for_spec capacity
-  rw [shiftRead, bind_ok] at run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨irs, _, run⟩ := bind_ok_inv run
-  obtain ⟨next, _, run⟩ := bind_ok_inv run
-  obtain ⟨agreed, agreeRun, run⟩ := bind_ok_inv run
-  let beforeAgree : conn.Conn B E :=
-    { initial with
-      incarnation.last_ack_sent := next,
-      incarnation.retrans := { initial.retrans with first_handoff := .None },
-      incarnation.challenge := conn.ChallengeLimit.DEFAULT,
-      incarnation.recv := { initial.recv with next, edge := next, irs, urgent := next },
-      incarnation.recv_cold := { initial.recv_cold with consumed := next } }
-  obtain ⟨_, _, _, _, _, _, retrans, _⟩ :=
-    agree_full_spec bR bM eR eM beforeAgree agreed mss ws seg.stamps sack shift iss shiftBound karn urgent agreeRun
-  obtain ⟨ecn, _, run⟩ := bind_ok_inv run
-  obtain ⟨ece, _, run⟩ := bind_ok_inv run
-  obtain ⟨cwr, _, run⟩ := bind_ok_inv run
-  let negotiated : conn.Agreed :=
-    if (ecn && ece) && cwr then { agreed.agreed with ecn := .On } else agreed.agreed
-  have hnegotiated :
-      (if (ecn && ece) && cwr then ok { agreed.agreed with ecn := .On } else ok agreed.agreed) =
-        ok negotiated := by
-    dsimp only [negotiated]; split <;> rfl
-  rw [hnegotiated, bind_ok] at run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨masked, maskRun, run⟩ := bind_ok_inv run
-  obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
-  obtain rfl := ok_inj run
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ masked maskRun
-  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ offered offerRun
-  change agreed.retrans.probe_at = c.retrans.probe_at
-  rw [retrans]; exact kept
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c')
+    (far : c.retrans.probe_at = seq.FAR) :
+    c'.retrans.probe_at = c.retrans.probe_at :=
+  (accept_syn_retrans_and_repair bR bM eR eM lw c c' mss ws sack seg ends now listen run).2.1.trans
+    far.symm
 
 /-- An accepted SYN turns scaling on only with the peer's Window Scale option, and then the
 send shift is that option clamped to 14 (RFC 7323 sections 2.2, 2.3). -/

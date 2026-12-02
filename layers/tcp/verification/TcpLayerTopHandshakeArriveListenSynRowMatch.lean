@@ -823,7 +823,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       probe_at_sync := TcpLayerTopFrame.probeAt_far (by
         rw [accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } row'
           decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-          sg ends eff hlis hacc]
+          sg ends eff hlis hacc (TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)]
         exact TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)
       retrans_sync := fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
       rto_sync := fun _ => by

@@ -2392,7 +2392,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     una_since := rfl
     probe_since := rfl
     probe_seen := rfl
-    probe_at := hPa
+    probe_at := rfl
     reports := rfl
     challenge := rfl
     ecn := rfl

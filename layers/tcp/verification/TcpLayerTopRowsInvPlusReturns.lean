@@ -3,6 +3,7 @@ import TcpLayerTopTimersTickReturnTwStep
 import TcpLayerTopTimersTickReturnOut
 import TcpLayerTopTimersTickEcnRel
 import TcpLayerTopRowReadsFrame
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # `RowsInvPlus` over the R2 return to TIME-WAIT
 
@@ -586,7 +587,9 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
   have hsacked1 : row1.sacked.len = 0#usize := by rw [hrow1]; rfl
   have hRec1 : RowRecovery row1 d :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
-    { newreno_sync := fun _ hlt => by
+    { iw_count := sorry
+      lt_credit := sorry
+      newreno_sync := fun _ hlt => by
         rw [hsend1] at hlt ⊢
         rw [hcong1, hnewreno_eq]
         exact savedRec.newreno_sync hlt

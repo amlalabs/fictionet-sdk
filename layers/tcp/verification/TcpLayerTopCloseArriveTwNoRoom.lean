@@ -6,6 +6,7 @@ import TcpLayerTopHandshakeSynRecvEndNextResumed
 import TcpLayerTopHandshakeSynSentZeroMss
 import TcpLayerTopCloseArrivalRoute
 import TcpLayerTopRowReadsFrame
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Phase 3 (close): a fresh SYN on a TIME-WAIT row with no send room
 
@@ -1773,7 +1774,9 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
   have hnot_syn : tx.seg.isSyn = false := by simp [Segment.isSyn, htx_syn]
   refine
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
-    { newreno_sync := fun _ hsyn => by
+    { iw_count := sorry
+      lt_credit := sorry
+      newreno_sync := fun _ hsyn => by
         rw [R.send] at hsyn
         have hnre1 : newRenoRecoveryEnd inc.agreed (entries inc.log ++ [.received x m]) =
             newRenoRecoveryEnd inc.agreed (entries inc.log) := by

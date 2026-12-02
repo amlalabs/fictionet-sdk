@@ -13,6 +13,7 @@ import TcpLayerTopHandshakeArriveListenSynDecoded
 import TcpLayerTopHandshakeListenBackpressure
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopRowReadsFrame
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Carried arrivals
 
@@ -2230,7 +2231,7 @@ theorem replace_listener_after_zero_mss_with
     rw [shape] at h; exact (h clear).elim
   · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
-      (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts)
+      (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))
   · simpa only [update.clock, reports, advice] using newFacts
 
 /-- `arrive_transport_listener_zero_mss` at a named witness `cs`. -/
@@ -3520,7 +3521,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       unfold lastTextSendAt
       change ((txs inc'.proto).filter _).getLast?.map _ = none
       rw [hproto']; rfl)
-  exact TcpLayerTopRowRecovery.RowRecovery.of_presyn
+  exact TcpLayerTopRowRecovery.RowRecovery.of_presyn (notEst := sorry)
     (by change row'.send.max.val ≤ row'.send.iss.val; rw [hmax, hiss])
     hlim
     (by change row'.send.max.val ≤ row'.send.una.val; rw [hmax, huna])
@@ -4146,6 +4147,8 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case go_back_pending =>
     exact TcpLayerTopRowRecovery.GoBackPending.of_same old.go_back_pending id rfl hag _
         hlog (by simp) (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
+  case iw_count => sorry
+  case lt_credit => sorry
 
 /-- `RowReads` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

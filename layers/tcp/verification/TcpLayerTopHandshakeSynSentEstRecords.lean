@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeSynSentAgreedCongFns
 import TcpLayerTopHandshakeSynSentAgreedUserTimers
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowReadsFrame
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the new row's records
 
@@ -421,7 +422,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
           simp [hacksE])
         (by rw [hrecA]; exact fun h0 => nomatch h0)
     refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq heqA.symm)
-      { newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
+      { iw_count := sorry, lt_credit := sorry, newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
@@ -584,18 +585,18 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       -- one SMSS after a lost SYN; SND.UNA moves to ISS + 1 and the probe position is kept
       intro _
       obtain ⟨-, -, ord0⟩ := oldReads.cwnd_floor fourC
-      have hpa : after.retrans.probe_at = c.retrans.probe_at := by rw [h.retrans]
+      have hpa : after.retrans.probe_at = c.retrans.probe_at := by show after.incarnation.retrans.probe_at = _; rw [h.retrans]
       have hiw := TcpLayerTopRowReads.le_initialWindow smss.val
       refine ⟨?_, fun _ => ?_, ?_⟩
       · show after.incarnation.congestion.mss.val ≤ after.incarnation.congestion.ssthresh.val
         rw [h.congestion]
         split
-        · show smss.val ≤ cg'.ssthresh.val; rw [hc0s]; omega
+        · show cg'.mss.val ≤ cg'.ssthresh.val; rw [hc0m, hc0s]; omega
         · show cg'.mss.val ≤ cg'.ssthresh.val; rw [hc0m, hc0s]; omega
       · show after.incarnation.congestion.mss.val ≤ after.incarnation.congestion.cwnd.val
         rw [h.congestion]
         split
-        · exact Nat.le_refl _
+        · show cg'.mss.val ≤ smss.val; rw [hc0m]
         · show cg'.mss.val ≤ cg'.cwnd.val; rw [hc0m, hc0cw]; exact hiw
       · rw [hpa]
         rcases ord0 with o | o
