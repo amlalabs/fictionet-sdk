@@ -96,8 +96,9 @@ theorem fast_of_selected {row selected : conn.Conn B E} {m : U64}
 
 /-- **The gate's row clauses across the ACK stage.** -/
 theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
-    {seg : arrive.Seg} {ack : U64} {sack_len : U8}
-    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before row seg ack
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before row seg ack sack
       sack_len)
     (old : GateRow before)
     (unaPos : 0 < before.send.una.val)
@@ -124,7 +125,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, pUna, pMax, advSpec, nadvSpec, sackRun, outcome, aUna,
     aMax, rowCong, dupIff, -, -, dupRun, -, -, -, rRes, rCold, rNext, rBit, pRes, pNext, pCold,
-    pSent, pLim, rRepair, pIss, rIw, _⟩ := stage
+    pSent, pLim, rRepair, pIss, rIw, _, _⟩ := stage
   obtain ⟨oldN, oldL, oldF⟩ := old
   have pBudget : prepared.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget := by rw [pCold]
   have pCredit : prepared.send_cold.limited_credit = before.send_cold.limited_credit := by
@@ -250,7 +251,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         (prepared.congestion.recovery ≠ .Fast → acked.congestion.recovery = .Fast →
           Entered acked) := by
       by_cases test : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared seg ack = true
-      · obtain ⟨ns, drun⟩ := (dupRun adv).1 test
+      · obtain ⟨ns, drun, _⟩ := (dupRun adv).1 test
         obtain ⟨d1, d2, d3, d4, _⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
           acked _ _ _ pMss drun
         exact ⟨d1, d2 pL, d3, d4⟩

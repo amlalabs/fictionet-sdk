@@ -536,7 +536,7 @@ theorem arrive_ack_with_sack_stage_spec
     ∃ (step : arrive.Step) (c' r : conn.Conn B E),
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       arrive.Conn.after_ack iR iM eR eM r = ok (step, c') ∧
-      AckSackStage iR iM eR eM lwE c r seg ack sack_len ∧ AckStall c c' ack ∧
+      AckSackStage iR iM eR eM lwE c r seg ack sack sack_len ∧ AckStall c c' ack ∧
       c'.send.iss = c.send.iss ∧
       c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
       c'.send.max = c.send.max ∧ c'.congestion = r.congestion ∧ c'.ecn = r.ecn := by
@@ -583,14 +583,14 @@ theorem arrive_ack_with_sack_stage_spec
       after_ack_sender_frame iR iM eR eM r after
     obtain ⟨_, _, bitEq⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ hrefresh
     obtain ⟨_, _, iwEq⟩ := TcpLayerTopAckStageGate.refresh_gate_iw iR iM eR eM _ _ hrefresh
-    have stage' : AckSackStage iR iM eR eM lwE c r seg ack sack_len := by
+    have stage' : AckSackStage iR iM eR eM lwE c r seg ack sack sack_len := by
       unfold AckSackStage at stage ⊢
       dsimp only at stage ⊢
       obtain ⟨p1, p2, p3, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16,
-        z17, z18, z19, z20, z21, z22, z23, z24, z25, z26, z27, initialIss, initialBit, prepBit⟩ := stage
+        z17, z18, z19, z20, z21, z22, z23, z24, z25, z26, z27, initialIss, initialBit, prepBit, prepWindow⟩ := stage
       exact ⟨p1, p2, p3, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16, z17,
         z18, z19, z20, z21, z22, z23, z24, z25, fun hl => z26 (hl.of_eq rfl bitEq), z27,
-        initialIss, initialBit, prepBit.trans iwEq⟩
+        initialIss, initialBit, prepBit.trans iwEq, prepWindow⟩
     exact ⟨step, c', r, hrun.trans run, after, stage', finalStall after original,
       finalIss.trans iss, finalUna.trans una, finalMax.trans max, finalCongestion, finalEcn⟩
   · obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩,
