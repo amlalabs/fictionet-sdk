@@ -143,11 +143,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(said, Reading::Quench) {
             return Effect::Kept;
         }
-        let position = lift_seq(self.incarnation.send.una, quoted_seq);
-        if position < self.incarnation.send.una {
-            return Effect::Kept;
-        }
-        if position >= self.incarnation.send.max {
+        if !self.sent_unacknowledged(quoted_seq) {
             return Effect::Kept;
         }
         if let Reading::TooBig(mtu) = said {
@@ -180,6 +176,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.changed = true;
         if abort { Effect::Abort } else { Effect::Kept }
+    }
+
+    /// Whether `quoted_seq` is a sequence number this end sent and has not
+    /// seen acknowledged: SND.UNA up to SND.MAX (RFC 5927 section 4.1;
+    /// Linux `tcp_v4_err`).
+    #[must_use]
+    pub const fn sent_unacknowledged(&self, quoted_seq: u32) -> bool {
+        let position = lift_seq(self.incarnation.send.una, quoted_seq);
+        (position >= self.incarnation.send.una) & (position < self.incarnation.send.max)
     }
 
     /// A hard error aborting SYN-SENT or SYN-RECEIVED (RFC 1122 4.2.3.9):

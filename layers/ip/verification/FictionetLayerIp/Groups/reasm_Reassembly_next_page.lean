@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::next_page]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::next_page]:
     Source: 'layers/ip/src/reasm.rs' -/
 def reasm.Reassembly.next_page
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -35,14 +35,15 @@ def reasm.Reassembly.next_page
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (page : Std.Usize) :
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers) (page : Std.Usize) :
   Result Std.U16
   := do
   let «at» ← reasm.Reassembly.page_base memoryMemoryInst self page
@@ -54,7 +55,7 @@ def reasm.Reassembly.next_page
   let i2 ← Slice.index_usize m i1
   ok (core.num.U16.from_le_bytes (Array.make 2#usize [ i, i2 ]))
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::free]: loop 0:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::free]: loop 0:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 @[rust_loop]
@@ -64,13 +65,13 @@ def reasm.Reassembly.free_loop
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (t : Clause0_Reassembly)
-  (t1 : Clause0_Slots) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
-  (i3 : Std.Usize) (i4 : Std.Usize) (i5 : Std.Usize) (i6 : Std.U64)
-  (page : Std.U16) :
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers) (t : Clause0_Reassembly) (t1 : Clause0_Slots) (i : Std.Usize)
+  (i1 : Std.Usize) (i2 : Std.Usize) (i3 : Std.Usize) (i4 : Std.Usize)
+  (i5 : Std.Usize) (i6 : Std.U64) (page : Std.U16) :
   Result (Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.U64)
   := do
@@ -111,7 +112,7 @@ def reasm.Reassembly.free_loop
   else ok (t, t1, i, i1, i2, i3, i4, i5, i6)
 partial_fixpoint
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::free]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::free]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Reassembly.free
@@ -120,18 +121,19 @@ def reasm.Reassembly.free
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) («at» : Std.Usize) :
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers) («at» : Std.Usize) :
   Result (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-    Clause0_Groups4 Clause0_Groups6)
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots
@@ -163,7 +165,7 @@ def reasm.Reassembly.free
       earliest := i6
     }
 
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::release]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::release]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Reassembly.release
@@ -172,18 +174,19 @@ def reasm.Reassembly.release
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) :
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers) :
   Result (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-    Clause0_Groups4 Clause0_Groups6)
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
   := do
   if self.holding >= self.count
   then ok self

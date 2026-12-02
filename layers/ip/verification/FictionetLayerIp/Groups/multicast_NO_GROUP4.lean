@@ -45,7 +45,7 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[global_simps, irreducible] def multicast.NO_GROUP4 : Std.U32 := 0#u32
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::new]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::new]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.new
@@ -54,21 +54,23 @@ def Host.new
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (config : Config) (v4 : Clause0_Addresses4)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers) (config : Config) (v4 : Clause0_Addresses4)
   (v6 : Clause0_Addresses6)
   (route_tables : (Clause0_Routes4 × Clause0_Routes6))
   (owed : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (path_mtus : (Clause0_PathMtu4 × Clause0_PathMtu6))
+  Clause0_Groups6 Clause0_Peers)
+  (path_mtus : (Clause0_PathMtu4 × Clause0_PathMtu6))
   (groups : (Clause0_Groups4 × Clause0_Groups6)) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6)
+    Clause0_Groups6 Clause0_Peers)
   := do
   let (rt4, rt6) := route_tables
   let s ←
@@ -177,7 +179,8 @@ def Host.new
       learned_pmtu := (false, false),
       link_mtu6 := 0#u32,
       acquiring4 := Acquiring.No,
-      pmtu4 := pmtu41
+      pmtu4 := pmtu41,
+      random := none
     }
 
 end fictionet_layer_ip

@@ -25,7 +25,7 @@ use fictionet_core::Address;
 #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
 use fictionet_core::Stream;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Pulled, Routed, Rows, Takes};
-use fictionet_interface_datagrams::SendRefusal;
+use fictionet_interface_datagrams::{SendRefusal, TooBig, too_big_of};
 use fictionet_interface_datagrams_with_ports::FromUdp;
 use fictionet_layer_link::Medium as LinkMedium;
 use fictionet_layer_tcp::{
@@ -151,6 +151,7 @@ impl fictionet_layer_ip::Memory for InterfaceIpArena {
     type PathMtu6 = Arena<fictionet_layer_ip::Pmtu6, { INLINE_IP_LAYOUT.path_mtu_entries.1 }>;
     type Groups4 = Arena<u32, { INLINE_IP_LAYOUT.multicast_groups.0 }>;
     type Groups6 = Arena<u128, { INLINE_IP_LAYOUT.multicast_groups.1 }>;
+    type Peers = Arena<fictionet_layer_ip::Peer, { INLINE_IP_LAYOUT.peers }>;
 }
 
 /// Storage for the default interface link layer.
@@ -195,6 +196,7 @@ fn interface_ip(
         path_mtu6: Arena::filled(ip::NO_PMTU6, need.path_mtu_entries.1)?,
         groups4: Arena::filled(ip::NO_GROUP4, need.multicast_groups.0)?,
         groups6: Arena::filled(ip::NO_GROUP6, need.multicast_groups.1)?,
+        peers: Arena::filled(ip::NO_PEER, need.peers)?,
     };
     ip::Ip::new(config, limits, arenas)
 }
@@ -382,6 +384,9 @@ impl<I: fictionet_layer_ip::Memory, L: fictionet_layer_link::Memory, const ADDRE
         stack.set_loopback(loopback);
         stack.set_receive_limit(config.receive_limit);
         stack.set_icmp_error_rate(config.icmp_error_rate);
+        if let Some(source) = config.icmp {
+            stack.set_icmp_source(source);
+        }
         Some(Self {
             inner: Context {
                 now,
@@ -2073,6 +2078,11 @@ pub struct SocketSet<'a> {
     seeded: bool,
     config_gen: u64,
     arrived_changed: bool,
+    /// What the last ICMP error UDP took reports of a path: a Fragmentation
+    /// Needed or Packet Too Big about a datagram one of its sockets sent
+    /// (Linux `__udp4_lib_err` finds the socket before
+    /// `ipv4_sk_update_pmtu`).
+    udp_too_big: Option<TooBig>,
     /// The device ran out of transmit tokens while TCP, which goes first,
     /// still had segments and UDP had sockets: UDP goes first at the next
     /// egress, so a bulk TCP sender does not hold UDP's datagrams back.
@@ -2220,6 +2230,7 @@ impl<'a> SocketSet<'a> {
                 built: Built::NONE,
                 reports_owed: false,
                 advice_owed: false,
+                too_big: None,
                 deferred_mask: 0,
                 deferred_at: u64::MAX,
                 clock: 0,
@@ -2244,6 +2255,7 @@ impl<'a> SocketSet<'a> {
             seeded: false,
             config_gen: 0,
             arrived_changed: false,
+            udp_too_big: None,
             udp_first: false,
             #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
             kept: alloc::vec::Vec::new(),
@@ -3411,6 +3423,8 @@ impl<'a> SocketSet<'a> {
                 .make_full_view::<REV>(slice, &mut self.kept[..], &self.udp_addresses);
         match udp.arrive(now, below) {
             Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
+                let v6 = matches!(e.control.source, Address::V6(_));
+                self.udp_too_big = too_big_of(e.message, v6, e.original_header);
                 self.handle_udp_icmp(handle, e.message);
                 None
             }
@@ -3483,6 +3497,10 @@ impl Upper for DirectSockets<'_, '_> {
         self.0.arrive_upper::<false>(now, above)
     }
 
+    fn too_big_taken(&mut self) -> Option<TooBig> {
+        self.0.too_big_taken()
+    }
+
     fn link_resolved(&mut self) {
         if self.0.tcp.deferred_mask != 0 {
             self.0.tcp.rows.tcp_end = self.0.bounds.tcp_end;
@@ -3501,6 +3519,12 @@ impl Upper for SocketSet<'_> {
         above: fictionet_layer_ip::Above<'a>,
     ) -> Option<fictionet_layer_ip::Refusal<'a>> {
         self.arrive_upper::<true>(now, above)
+    }
+
+    fn too_big_taken(&mut self) -> Option<TooBig> {
+        let tcp = self.tcp.too_big.take();
+        let udp = self.udp_too_big.take();
+        tcp.or(udp)
     }
 
     fn link_resolved(&mut self) {

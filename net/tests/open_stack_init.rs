@@ -68,6 +68,7 @@ impl UdpMemory for UdpHeap {
 struct Transports {
     tcp: Tcp<TcpHeap>,
     udp: Udp<UdpHeap>,
+    udp_too_big: Option<fictionet_interface_datagrams::TooBig>,
 }
 
 impl Upper for Transports {
@@ -82,10 +83,22 @@ impl Upper for Transports {
         if number == fictionet_layer_udp::PROTOCOL {
             return match self.udp.arrive(now, above) {
                 Arrival::Refused(why) => Some(PairRefusal::Refused(why)),
+                Arrival::Up(FromUdp::Icmp { e, .. }) => {
+                    let v6 = matches!(e.control.source, Address::V6(_));
+                    self.udp_too_big =
+                        fictionet_interface_datagrams::too_big_of(e.message, v6, e.original_header);
+                    None
+                }
                 Arrival::Up(_) | Arrival::Held | Arrival::Done => None,
             };
         }
         Some(PairRefusal::Neither(above))
+    }
+
+    fn too_big_taken(&mut self) -> Option<fictionet_interface_datagrams::TooBig> {
+        let tcp = self.tcp.too_big.take();
+        let udp = self.udp_too_big.take();
+        tcp.or(udp)
     }
 
     fn link_resolved(&mut self) {
@@ -223,7 +236,11 @@ fn node(last: u8, seed: u64) -> Node {
 
     Node {
         stack,
-        up: Transports { tcp, udp },
+        up: Transports {
+            tcp,
+            udp,
+            udp_too_big: None,
+        },
         ip,
     }
 }

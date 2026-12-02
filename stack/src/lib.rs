@@ -76,6 +76,7 @@ impl IpMemory for IpArena {
     type PathMtu6 = [fictionet_layer_ip::Pmtu6; INLINE_IP_LAYOUT.path_mtu_entries.1];
     type Groups4 = [u32; INLINE_IP_LAYOUT.multicast_groups.0];
     type Groups6 = [u128; INLINE_IP_LAYOUT.multicast_groups.1];
+    type Peers = [fictionet_layer_ip::Peer; INLINE_IP_LAYOUT.peers];
 }
 
 /// An ephemeral port for an active open that names none (RFC 6056 section
@@ -193,6 +194,7 @@ fn ip_layer(mtu: usize, limits: &IpLimits) -> Option<Ip<IpArena>> {
         path_mtu6: [fictionet_layer_ip::NO_PMTU6; INLINE_IP_LAYOUT.path_mtu_entries.1],
         groups4: [fictionet_layer_ip::NO_GROUP4; INLINE_IP_LAYOUT.multicast_groups.0],
         groups6: [fictionet_layer_ip::NO_GROUP6; INLINE_IP_LAYOUT.multicast_groups.1],
+        peers: [fictionet_layer_ip::NO_PEER; INLINE_IP_LAYOUT.peers],
     };
     Ip::new(IpConfig::new(mtu), limits, arenas)
 }
@@ -437,6 +439,7 @@ impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
     pub const fn advance_clock(&mut self, raw_now_ms: u64) -> u64 {
         let now = self.clamped_now(raw_now_ms);
         self.last_now = now;
+        self.ip.host.path_mtu_clock(now);
         now
     }
 
@@ -559,6 +562,12 @@ impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
     #[must_use]
     pub const fn reassembly_timeout_ms(&self) -> u64 {
         self.ip.host.config.reassembly_timeout_ms
+    }
+
+    /// Gives IP's ICMP error limit its own entropy source
+    /// ([`Ip::set_icmp_source`]).
+    pub fn set_icmp_source(&mut self, source: fictionet_core::IcmpSource) {
+        self.ip.set_icmp_source(source);
     }
 
     /// Sets whether the link is a loopback, where alone a datagram from
@@ -989,6 +998,27 @@ pub trait Upper {
     /// Notifies upper transports that a link-layer frame (such as an ARP reply
     /// or Neighbor Advertisement) may have resolved a previously deferred send.
     fn link_resolved(&mut self) {}
+
+    /// What a transport took of the ICMP error last handed to it: the path
+    /// a Fragmentation Needed or Packet Too Big about a packet it sent
+    /// reports (TCP: quoting a sequence number in SND.UNA up to SND.MAX;
+    /// UDP: from one of its sockets), so IP lowers the path MTU (Linux
+    /// `tcp_v4_err` before `tcp_v4_mtu_reduced`). Asking clears it. Upper
+    /// layers that take no such error answer `None`, and IP learns no path
+    /// from them.
+    fn too_big_taken(&mut self) -> Option<fictionet_interface_datagrams::TooBig> {
+        None
+    }
+}
+
+/// Whether `record` is an ICMP error for a transport.
+const fn is_error(record: &IpAbove<'_>) -> bool {
+    matches!(
+        record,
+        fictionet_interface_datagrams::Up::Upward(
+            fictionet_interface_datagrams::Upward::Error { .. }
+        )
+    )
 }
 
 /// Delivers a held IP reassembly datagram to `upper` and releases the slot.
@@ -1002,7 +1032,21 @@ fn deliver_ip_held<U: Upper, A: IpMemory>(ip: &mut Ip<A>, upper: &mut U, now: u6
         },
         None => None,
     };
+    if refused.is_none() {
+        error_taken(ip, upper, now);
+    }
     ip.release(now, refused);
+}
+
+/// `upper` took a record IP handed up: if it was an ICMP error reporting a
+/// path that a transport took as about a packet it sent, IP learns that
+/// path. Asking clears what the transport said.
+#[cold]
+#[inline(never)]
+fn error_taken<U: Upper, A: IpMemory>(ip: &mut Ip<A>, upper: &mut U, now: u64) {
+    if let Some(t) = upper.too_big_taken() {
+        ip.path_too_big(now, t);
+    }
 }
 
 /// Delivers one IP packet from the link layer through `ip` and `upper`.
@@ -1019,8 +1063,11 @@ fn deliver_ip_packet<U: Upper, A: IpMemory>(
 ) -> Option<fictionet_interface_packets::Taken> {
     match ip.arrive(now, packet) {
         Arrival::Up(handed) => {
+            let error = is_error(&handed);
             if let Some(why) = upper.arrive(now, handed) {
                 ip.refused(now, why);
+            } else if error {
+                error_taken(ip, upper, now);
             }
             None
         }

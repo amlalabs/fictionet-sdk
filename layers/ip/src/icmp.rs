@@ -10,13 +10,131 @@ use fictionet_interface_packets::Frame;
 use fictionet_proto_ip::ipv6;
 
 use crate::memory::{Layout, Memory};
+use crate::reasm::Version;
 use crate::{Pmtu6, path_payload6};
 
 /// The longest message kept by default (`Limits::message_bytes`): one
 /// full datagram of a 1500-octet link.
 pub const MESSAGE_MAX: usize = 1500;
-/// How many messages are kept at once by default (`Limits::messages`).
-pub const QUEUE: usize = 3;
+/// How many messages are kept at once by default (`Limits::messages`):
+/// three for echo replies and errors, and one place they never take, kept
+/// for the host's own reports ([`Icmp::reply_room`]).
+pub const QUEUE: usize = 4;
+/// How many hosts the per-destination limit tracks by default
+/// (`Limits::peers`).
+pub const PEERS: usize = 64;
+/// The time each message to one host costs, in milliseconds, by default
+/// (`Config::icmp_peer_interval_ms`): Linux's `icmp_ratelimit` and
+/// `icmpv6` `ratelimit`, one second.
+pub const PEER_INTERVAL_MS: u64 = 1000;
+/// How many messages go to one host at once after a quiet spell, by
+/// default (`Config::icmp_peer_burst`): Linux's `XRLIM_BURST_FACTOR`.
+pub const PEER_BURST: u64 = 6;
+
+/// One host ICMP messages went to, and its limit (Linux `inet_peer`'s
+/// `rate_tokens` and `rate_last`, `inet_peer_xrlim_allow`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Peer {
+    /// The family of its address.
+    pub version: Version,
+    /// Its address.
+    pub address: u128,
+    /// The time it has in hand, in milliseconds: a message costs the
+    /// interval, and the time held is at most the burst's.
+    pub credit_ms: u64,
+    /// When the credit was last counted, in milliseconds.
+    pub last: u64,
+}
+
+/// A place tracking no host: its credit is full, as a host's is after a
+/// quiet spell, so it is free.
+pub const NO_PEER: Peer = Peer {
+    version: Version::V4,
+    address: 0,
+    credit_ms: u64::MAX,
+    last: 0,
+};
+
+/// The most credit a host holds: `burst` messages of `interval_ms` each,
+/// or all a `u64` holds.
+const fn burst_credit(interval_ms: u64, burst: u64) -> u64 {
+    if burst == 0 {
+        return 0;
+    }
+    if interval_ms > u64::MAX / burst {
+        return u64::MAX;
+    }
+    interval_ms * burst
+}
+
+/// Whether `a` and `b` are the same family.
+const fn same_version(a: Version, b: Version) -> bool {
+    match a {
+        Version::V4 => matches!(b, Version::V4),
+        Version::V6 => matches!(b, Version::V6),
+    }
+}
+
+/// The credit of `peer` at `now`: what it held and the time since, at
+/// most `most` (Linux `inet_peer_xrlim_allow`).
+const fn credit_at(peer: Peer, now: u64, most: u64) -> u64 {
+    let held = peer.credit_ms.saturating_add(now.saturating_sub(peer.last));
+    if held < most { held } else { most }
+}
+
+/// Whether one more message may go to the host `key` names at `now`.
+///
+/// The hosts are tracked in `peers`, each message costing `interval_ms`
+/// and at most `burst` going at once (Linux `inet_peer_xrlim_allow`): the
+/// host's place, or a free one (whose credit is full, so a host in it
+/// stands as a new one), takes the message's cost. With no place free, the
+/// message does not go.
+pub const fn peer_allows(
+    peers: &mut [Peer],
+    now: u64,
+    key: (Version, u128),
+    interval_ms: u64,
+    burst: u64,
+) -> bool {
+    let (version, address) = key;
+    let most = burst_credit(interval_ms, burst);
+    let count = peers.len();
+    let mut found = count;
+    let mut free = count;
+    let mut at = 0;
+    while at < count {
+        let peer = peers[at];
+        let same = same_version(peer.version, version) & (peer.address == address);
+        if same {
+            found = at;
+        }
+        if (free == count) & (credit_at(peer, now, most) >= most) {
+            free = at;
+        }
+        at += 1;
+    }
+    let place = if found < count { found } else { free };
+    if place == count {
+        return false;
+    }
+    let credit = if found < count {
+        credit_at(peers[place], now, most)
+    } else {
+        most
+    };
+    let allowed = credit >= interval_ms;
+    peers[place] = Peer {
+        version,
+        address,
+        credit_ms: if allowed {
+            credit - interval_ms
+        } else {
+            credit
+        },
+        last: now,
+    };
+    allowed
+}
 
 /// One message owed: its length and the next hop. Its octets are in the
 /// place of the same number in the messages' byte arena.
@@ -48,13 +166,23 @@ pub struct Icmp<M: Memory> {
     pub start: usize,
     /// How many.
     pub len: usize,
+    /// The hosts limited messages went to lately, first `peer_places`.
+    pub peers: M::Peers,
+    /// How many places `peers` has.
+    pub peer_places: usize,
 }
 
 impl<M: Memory> Icmp<M> {
     /// None owed: `layout.messages` places of `layout.message_bytes`
-    /// octets in `queue` and `bytes`.
+    /// octets in `queue` and `bytes`, and `layout.peers` hosts tracked in
+    /// `peers`, none yet.
     #[must_use]
-    pub fn new(queue: M::Messages, bytes: M::MessageBytes, layout: &Layout) -> Self {
+    pub fn new(
+        queue: M::Messages,
+        bytes: M::MessageBytes,
+        peers: M::Peers,
+        layout: &Layout,
+    ) -> Self {
         let mut icmp = Self {
             queue,
             bytes,
@@ -62,9 +190,32 @@ impl<M: Memory> Icmp<M> {
             size: layout.message_bytes,
             start: 0,
             len: 0,
+            peers,
+            peer_places: layout.peers,
         };
         icmp.queue.as_mut().fill(NO_MESSAGE);
+        icmp.peers.as_mut().fill(NO_PEER);
         icmp
+    }
+
+    /// Whether one more limited message may go to `key`'s host at `now`,
+    /// each costing `interval_ms` and at most `burst` at once
+    /// ([`peer_allows`]).
+    pub fn peer_allows(
+        &mut self,
+        now: u64,
+        key: (Version, u128),
+        interval_ms: u64,
+        burst: u64,
+    ) -> bool {
+        let places = self.peer_places;
+        peer_allows(
+            &mut self.peers.as_mut()[..places],
+            now,
+            key,
+            interval_ms,
+            burst,
+        )
     }
 
     /// The place after the last message owed, or `count` when full.
@@ -78,6 +229,27 @@ impl<M: Memory> Icmp<M> {
         } else {
             at
         }
+    }
+
+    /// Whether a message owed in answer to one received (an echo reply or
+    /// an error) has a place: it never takes the last free place of a
+    /// queue of two or more, which stays for the host's own IGMP and MLD
+    /// reports, so what others send cannot crowd them out.
+    #[must_use]
+    pub const fn reply_room(&self) -> bool {
+        if self.count < 2 {
+            return self.len < self.count;
+        }
+        self.len + 1 < self.count
+    }
+
+    /// The octets of the place for one more message owed in answer to one
+    /// received, or `None` when it has none ([`Icmp::reply_room`]).
+    pub fn reply_slot(&mut self) -> Option<&mut [u8]> {
+        if !self.reply_room() {
+            return None;
+        }
+        self.slot()
     }
 
     /// The octets of the place for one more message, or `None` when full.
@@ -146,13 +318,25 @@ impl<M: Memory> Icmp<M> {
     /// Too Big message, a node must attempt to avoid eliciting more such
     /// messages in the near future. The node must reduce the size of the
     /// packets it is sending along the path").
+    ///
+    /// `clock` is the time now and how long an entry holds
+    /// ([`path_payload6`]).
     #[cold]
     #[inline(never)]
-    pub fn front_fitting(&mut self, pmtu6: &[Pmtu6], link: u32) -> Option<Header<Frame<u32>>> {
+    pub fn front_fitting(
+        &mut self,
+        pmtu6: &[Pmtu6],
+        link: u32,
+        clock: (u64, u64),
+    ) -> Option<Header<Frame<u32>>> {
+        let (now, expiry_ms) = clock;
         while self.len > 0 {
             let first = self.first_bytes();
             let fits = match ipv6::fixed(first) {
-                Some(f) => first.len() <= path_payload6(pmtu6, link, f.destination) as usize + 40,
+                Some(f) => {
+                    first.len()
+                        <= path_payload6(pmtu6, link, f.destination, now, expiry_ms) as usize + 40
+                }
                 None => true,
             };
             if fits {
@@ -336,6 +520,21 @@ impl Limit {
 
     /// Takes one token using the configured capacity and refill rate.
     pub const fn take_with_rate(&mut self, now: u64, rate: ErrorRate) -> bool {
+        if !self.allows(now, rate) {
+            return false;
+        }
+        self.tokens -= 1;
+        true
+    }
+
+    /// Takes `cost` tokens, or all that are left.
+    pub const fn consume(&mut self, cost: u64) {
+        self.tokens = self.tokens.saturating_sub(cost);
+    }
+
+    /// Whether a token is left at `now`, after the refill since the bucket
+    /// was last filled at the configured capacity and rate.
+    pub const fn allows(&mut self, now: u64, rate: ErrorRate) -> bool {
         if self.tokens > rate.burst {
             self.tokens = rate.burst;
         }
@@ -351,11 +550,7 @@ impl Limit {
             };
             self.last = now;
         }
-        if self.tokens == 0 {
-            return false;
-        }
-        self.tokens -= 1;
-        true
+        self.tokens != 0
     }
 }
 

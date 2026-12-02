@@ -70,7 +70,8 @@ use fictionet_core::endpoints::{isn_hash, ts_offset_hash};
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, Errored, IpSend, LinkCast, PortUnreachable, Query, SendRefusal, Up, Upward, length,
+    Datagram, Errored, IpSend, LinkCast, PortUnreachable, Query, SendRefusal, TooBig, Up, Upward,
+    length,
 };
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport, TcpSetting,
@@ -354,6 +355,13 @@ pub struct Tcp<M: Memory> {
     /// Fast-path flag: true only when at least one row has pending negative
     /// delivery advice for IP (`ADVISE_DELIVPROB`, RFC 9293 §3.8.3 (b)).
     pub advice_owed: bool,
+    /// What the last ICMP error [`Tcp::report`] took reports of a path,
+    /// when it was a Fragmentation Needed or Packet Too Big quoting a
+    /// sequence number of a connection's in SND.UNA up to SND.MAX: IP may
+    /// lower the path MTU (Linux `tcp_v4_err` checks the sequence number
+    /// before `tcp_v4_mtu_reduced`). The layer that hands TCP its errors
+    /// reads and clears it.
+    pub too_big: Option<TooBig>,
     /// Fast-path bitmask: `DEFERRED_ROWS` when at least one row was deferred,
     /// `DEFERRED_OWED` when the head owed reset was deferred at `deferred_at`.
     pub deferred_mask: u8,
@@ -712,6 +720,7 @@ impl<M: Memory> Tcp<M> {
             built: Built::NONE,
             reports_owed: false,
             advice_owed: false,
+            too_big: None,
             deferred_mask: 0,
             deferred_at: FAR,
             clock: 0,
@@ -1081,6 +1090,7 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::report))]
     pub fn report(&mut self, e: Errored<&[u8]>) {
+        self.too_big = None;
         if e.protocol != 6 || e.bytes().len() < 2 {
             return;
         }
@@ -1123,6 +1133,9 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return;
         };
+        if message.too_big(v6) & row.sent_unacknowledged(quoted_seq) {
+            self.too_big = e.too_big();
+        }
         let effect =
             row.icmp_error_with_quote(message, v6, quoted_seq, quoted_total_len, quoted_ihl_bytes);
         let returned_to_listen = matches!(effect, Effect::Abort) && row.hard_icmp_close();

@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::poll_maintenance_now]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::poll_maintenance_now]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.poll_maintenance_now
@@ -38,29 +38,29 @@ def Stack.poll_maintenance_now
   : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
-  Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
-  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
-  Type _} (fictionet_layer_ipmemoryMemoryInst :
+  {Clause0_Peers : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
   fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
-  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
-  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
-  Clause1_Owed Clause1_OwedUp)
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
   (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
-  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
-  Clause1_OwedUp) :
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) :
   Result (Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
-    Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
-    Clause1_OwedUp)
+    Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+    Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+    Clause1_Owed Clause1_OwedUp)
   := do
   let i ←
     fictionet_layer_ip.reasm.Reassembly.wake fictionet_layer_ipmemoryMemoryInst
@@ -82,7 +82,7 @@ def Stack.poll_maintenance_now
       fictionet_layer_linkmemoryMemoryInst self1
   ok self2
 
-/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::poll_maintenance]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::poll_maintenance]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.poll_maintenance
@@ -91,29 +91,29 @@ def Stack.poll_maintenance
   : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
-  Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
-  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
-  Type _} (fictionet_layer_ipmemoryMemoryInst :
+  {Clause0_Peers : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
   fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
-  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
-  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
-  Clause1_Owed Clause1_OwedUp)
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
   (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
-  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
-  Clause1_OwedUp) (raw_now_ms : Std.U64) :
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (raw_now_ms : Std.U64) :
   Result (Std.U64 × (Stack A L Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-    Clause0_Groups4 Clause0_Groups6 Clause1_Addresses Clause1_Neighbours
-    Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
-    Clause1_Owed Clause1_OwedUp))
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers Clause1_Addresses
+    Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp))
   := do
   let (now, self1) ←
     Stack.advance_clock fictionet_layer_ipmemoryMemoryInst

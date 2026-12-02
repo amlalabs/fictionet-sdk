@@ -26,6 +26,7 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def NO_PMTU4 : PathMtu4 := { destination := 0#u32, mtu := 0#u16 }
+def NO_PMTU4 : PathMtu4 :=
+  { destination := 0#u32, mtu := 0#u16, expires := 0#u64 }
 
 end fictionet_layer_ip

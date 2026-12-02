@@ -31,10 +31,11 @@ structure Stack (A : Type _) (L : Type _) (Clause0_Addresses4 : Type _)
   Type _) (Clause0_Slots : Type _) (Clause0_Reassembly : Type _)
   (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) (Clause0_PathMtu4
   : Type _) (Clause0_PathMtu6 : Type _) (Clause0_Groups4 : Type _)
-  (Clause0_Groups6 : Type _) (Clause1_Addresses : Type _) (Clause1_Neighbours :
-  Type _) (Clause1_Own : Type _) (Clause1_Neighbours6 : Type _)
-  (Clause1_Routers6 : Type _) (Clause1_Destinations6 : Type _) (Clause1_Owed :
-  Type _) (Clause1_OwedUp : Type _) where
+  (Clause0_Groups6 : Type _) (Clause0_Peers : Type _) (Clause1_Addresses :
+  Type _) (Clause1_Neighbours : Type _) (Clause1_Own : Type _)
+  (Clause1_Neighbours6 : Type _) (Clause1_Routers6 : Type _)
+  (Clause1_Destinations6 : Type _) (Clause1_Owed : Type _) (Clause1_OwedUp :
+  Type _) where
   last_now : Std.U64
   link_due : Std.U64
   config_gen : Std.U64
@@ -50,7 +51,7 @@ structure Stack (A : Type _) (L : Type _) (Clause0_Addresses4 : Type _)
   ip : fictionet_layer_ip.Ip A Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-    Clause0_Groups4 Clause0_Groups6
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers
   negative_advice_count : Std.U64
   link_failed : Bool
   udp_fragment_id : Std.U32

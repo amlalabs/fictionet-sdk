@@ -2,8 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_HEADER
+public import FictionetProtoIp.Groups.ipv6_PAD_N
+public import FictionetProtoIp.Groups.ipv6_PADDING_MAX
 public import FictionetProtoIp.Groups.ipv6_Error
 public import FictionetProtoIp.Groups.ipv6_Recognizes
+public import FictionetProtoIp.Groups.ipv6_zeros_loop
 public import FictionetProtoIp.Groups.ipv6_jumbo_option
 public import FictionetProtoIp.Groups.ipv6_Carrier
 @[expose] public section
@@ -29,7 +32,8 @@ namespace fictionet_proto_ip
 def ipv6.options_loop
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
   («to» : Std.Usize) (base : Std.Usize) (hop_by_hop : Bool)
-  («at» : Std.Usize) :
+  (most : Std.Usize) («at» : Std.Usize) (count : Std.Usize)
+  (padding : Std.Usize) :
   Result (core.result.Result Unit ipv6.Error)
   := do
   if «at» < «to»
@@ -37,8 +41,13 @@ def ipv6.options_loop
     let kind ← Slice.index_usize p «at»
     if kind = 0#u8
     then
-      let at1 ← «at» + 1#usize
-      ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1
+      let padding1 ← padding + 1#usize
+      if padding1 > ipv6.PADDING_MAX
+      then ok (core.result.Result.Err (ipv6.Error.OptionLimit «at»))
+      else
+        let at1 ← «at» + 1#usize
+        ipv6.options_loop RecognizesInst p «to» base hop_by_hop most at1
+          count padding1
     else
       let i ← «to» - «at»
       if i < 2#usize
@@ -51,13 +60,36 @@ def ipv6.options_loop
         if data > i3
         then ok (core.result.Result.Err (ipv6.Error.OptionOverrun i1))
         else
-          let r ← ipv6.option RecognizesInst p «at» data hop_by_hop base
-          match r with
-          | core.result.Result.Ok _ =>
+          if kind = ipv6.PAD_N
+          then
             let i4 ← 2#usize + data
-            let at1 ← «at» + i4
-            ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1
-          | core.result.Result.Err _ => ok r
+            let padding1 ← padding + i4
+            if padding1 > ipv6.PADDING_MAX
+            then ok (core.result.Result.Err (ipv6.Error.OptionLimit «at»))
+            else
+              let i5 ← «at» + 2#usize
+              let i6 ← i5 + data
+              let b ← ipv6.zeros p i5 i6
+              if b
+              then
+                let at1 ← «at» + i4
+                ipv6.options_loop RecognizesInst p «to» base hop_by_hop most
+                  at1 count padding1
+              else ok (core.result.Result.Err (ipv6.Error.OptionLimit «at»))
+          else
+            let count1 ← count + 1#usize
+            if count1 > most
+            then ok (core.result.Result.Err (ipv6.Error.OptionLimit «at»))
+            else
+              let r ←
+                ipv6.option RecognizesInst p «at» data hop_by_hop base
+              match r with
+              | core.result.Result.Ok _ =>
+                let i4 ← 2#usize + data
+                let at1 ← «at» + i4
+                ipv6.options_loop RecognizesInst p «to» base hop_by_hop most
+                  at1 count1 0#usize
+              | core.result.Result.Err _ => ok r
   else ok (core.result.Result.Ok ())
 partial_fixpoint
 
@@ -73,7 +105,9 @@ def ipv6.options
     match carrier with
     | ipv6.Carrier.HopByHop => ok true
     | ipv6.Carrier.Destination => ok false
-  ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at»
+  let most ← RecognizesInst.options_max hop_by_hop
+  ipv6.options_loop RecognizesInst p «to» base hop_by_hop most «at» 0#usize
+    0#usize
 
 /-- [fictionet_proto_ip::ipv6::missing_jumbo]:
     Source: 'protocols/ip/src/ipv6.rs' -/

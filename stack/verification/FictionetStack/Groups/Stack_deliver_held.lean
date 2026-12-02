@@ -8,6 +8,7 @@ public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple
 public import FictionetLayerLink.Groups.Medium
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.error_taken
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,7 +29,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::deliver_held]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::deliver_held]:
     Source: 'stack/src/lib.rs' -/
 def Stack.deliver_held
   {A : Type _} {L : Type _} {U : Type _} {Clause0_Addresses4 : Type _}
@@ -36,30 +37,32 @@ def Stack.deliver_held
   Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
   {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
   : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
-  {Clause0_Groups6 : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
-  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
-  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
-  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  {Clause0_Groups6 : Type _} {Clause0_Peers : Type _} {Clause1_Addresses :
+  Type _} {Clause1_Neighbours : Type _} {Clause1_Own : Type _}
+  {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} (fictionet_layer_ipmemoryMemoryInst :
   fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
-  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
-  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
-  Clause1_Owed Clause1_OwedUp) (UpperInst : Upper U)
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (UpperInst : Upper U)
   (link : fictionet_layer_link.Link L Clause1_Addresses Clause1_Neighbours
   Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
   Clause1_Owed Clause1_OwedUp)
   (ip : fictionet_layer_ip.Ip A Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (upper : U) (now : Std.U64) :
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers) (upper : U) (now : Std.U64) :
   Result ((fictionet_layer_link.Link L Clause1_Addresses Clause1_Neighbours
     Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
     Clause1_Owed Clause1_OwedUp) × (fictionet_layer_ip.Ip A Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6) × U)
+    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6 Clause0_Peers) × U)
   := do
   let (refused, ip1, upper1) ←
     take_link_held UpperInst fictionet_layer_ipmemoryMemoryInst

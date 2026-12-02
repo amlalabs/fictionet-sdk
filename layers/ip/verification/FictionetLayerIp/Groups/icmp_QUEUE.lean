@@ -24,6 +24,6 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::QUEUE]
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
-@[global_simps, irreducible] def icmp.QUEUE : Std.Usize := 3#usize
+@[global_simps, irreducible] def icmp.QUEUE : Std.Usize := 4#usize
 
 end fictionet_layer_ip

@@ -46,6 +46,7 @@ structure memory.Limits where
   data_max : Std.Usize
   messages : Std.Usize
   message_bytes : Std.Usize
+  peers : Std.Usize
 
 /-- [fictionet_layer_ip::memory::layout]:
     Source: 'layers/ip/src/memory.rs'
@@ -73,10 +74,11 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
       reassembly_bytes := i1,
       messages := limits.messages,
       message_bytes := limits.message_bytes,
-      messages_bytes := i2
+      messages_bytes := i2,
+      peers := limits.peers
     }
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::new]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::new]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.new
@@ -85,25 +87,27 @@ def Ip.new
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (config : Config) (limits : memory.Limits)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers) (config : Config) (limits : memory.Limits)
   (arenas : memory.Arenas M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) :
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers) :
   Result (Option (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6))
+    Clause0_Groups6 Clause0_Peers))
   := do
   let need ← memory.layout limits
   let b ← memory.Arenas.fit memoryMemoryInst arenas need
   if b
   then
     let owed ←
-      icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes need
+      icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes
+        arenas.peers need
     let host ←
       Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
         (arenas.routes4, arenas.routes6) owed (arenas.path_mtu4,

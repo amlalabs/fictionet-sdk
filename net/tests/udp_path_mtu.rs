@@ -596,3 +596,72 @@ fn udp_can_send_from_a_fifth_configured_address() {
     host.poll();
     assert!(host.outbound.borrow().is_empty());
 }
+
+fn poll_at(host: &mut Host, ms: i64) {
+    let _ = host
+        .iface
+        .poll(Instant::from_millis(ms), &mut host.wire, &mut host.set);
+}
+
+/// RFC 5927 section 4.1, Linux `tcp_v4_err`: a Fragmentation Needed whose
+/// quoted TCP sequence number lies outside SND.UNA up to SND.MAX changes
+/// no path; one quoting a segment in flight lowers it.
+#[test]
+fn a_fragmentation_needed_quoting_a_tcp_sequence_outside_the_window_changes_no_path() {
+    let local = IpAddress::Ipv4(LOCAL4);
+    let remote = IpAddress::Ipv4(REMOTE4);
+    let mut host = Host::new(IpCidr::new(local, 24));
+    let mut peer = Host::new(IpCidr::new(remote, 24));
+    let mut server = tcp_socket();
+    server.listen(7000).unwrap();
+    let _server = peer.set.add(server);
+    let mut client = tcp_socket();
+    client
+        .connect(host.iface.context(), (remote, 7000), 8000)
+        .unwrap();
+    let client = host.set.add(client);
+    exchange_tcp(&mut host, &mut peer);
+    let socket = host.set.get_mut::<tcp::Socket<'_>>(client);
+    assert_eq!(socket.send_slice(&[7; 1000]).unwrap(), 1000);
+    host.poll();
+    let segment = host
+        .outbound
+        .borrow_mut()
+        .pop_front()
+        .expect("a segment in flight");
+    let mut forged = segment.clone();
+    let seq = u32::from_be_bytes([forged[24], forged[25], forged[26], forged[27]]);
+    forged[24..28].copy_from_slice(&seq.wrapping_add(1 << 30).to_be_bytes());
+    host.arrive(frag_needed(&forged, 1000));
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1480);
+    host.arrive(frag_needed(&segment, 1000));
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 980);
+}
+
+/// Linux `ip_rt_mtu_expires` and `ip6_rt_mtu_expires`: a path MTU learned
+/// from an ICMP message holds ten minutes, then the path is back at the
+/// link's MTU (RFC 1191 section 6.3, RFC 8201 section 5.3).
+#[test]
+fn a_learned_path_mtu_returns_to_the_link_mtu_after_ten_minutes() {
+    let local = IpAddress::Ipv4(LOCAL4);
+    let remote = IpAddress::Ipv4(REMOTE4);
+    let mut host = Host::new(IpCidr::new(local, 24));
+    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    host.arrive(frag_needed(&sent, 1300));
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1280);
+    poll_at(&mut host, 599_999);
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1280);
+    poll_at(&mut host, 600_000);
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1480);
+
+    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
+    let remote = IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6));
+    let mut host = Host::new(IpCidr::new(local, 64));
+    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    host.arrive(too_big(&sent, 1400));
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1360);
+    poll_at(&mut host, 599_999);
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1360);
+    poll_at(&mut host, 600_000);
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1460);
+}

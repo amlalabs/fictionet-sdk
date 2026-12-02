@@ -21,12 +21,16 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::v4::ReturnRoute]
-    Source: 'layers/ip/src/v4.rs' -/
-structure v4.ReturnRoute where
-  opt_kind : Std.U8
-  dst : Std.U32
-  hops : Array Std.U32 9#usize
-  count : Std.Usize
+/-- [fictionet_layer_ip::icmp::burst_credit]:
+    Source: 'layers/ip/src/icmp.rs' -/
+def icmp.burst_credit
+  (interval_ms : Std.U64) (burst : Std.U64) : Result Std.U64 := do
+  if burst = 0#u64
+  then ok 0#u64
+  else
+    let i ← core.num.U64.MAX / burst
+    if interval_ms > i
+    then ok core.num.U64.MAX
+    else interval_ms * burst
 
 end fictionet_layer_ip

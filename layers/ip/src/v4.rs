@@ -3,7 +3,7 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::layer::Arrival;
-use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
+use fictionet_interface_datagrams::{Datagram, Errored, Specific, TooBig, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
 use fictionet_proto_ip::ip::{Direction, protocol};
@@ -206,6 +206,9 @@ pub fn arrive<'a, M: Memory>(
     let Some(h) = taken(p) else {
         return Arrival::Done;
     };
+    if source_routed(&h, p) {
+        return Arrival::Done;
+    }
     let cast = ip.host.addressed4(h.source, h.destination, link);
     if matches!(cast, Cast4::Not) {
         if matches!(ip.host.acquiring4, Acquiring::OnLink) {
@@ -377,67 +380,41 @@ fn reply_target_forbidden<M: Memory>(host: &Host<M>, target: u32) -> bool {
     bad
 }
 
-/// Scans the IPv4 options in `opts` for the first completed LSRR (131) or SSRR
-/// (137) option (RFC 1122 section 3.2.1.8 (c)). Returns
-/// `Some((opt_type, dst, route_buf, count))` where `route_buf[..count]`
-/// holds the reversed return route hops and `dst` is the first hop.
-fn reverse_source_route(src: u32, opts: &[u8]) -> Option<(u8, u32, [u32; 9], usize)> {
-    let mut pos = 0;
-    let mut found_pos = opts.len();
-    let mut found_kind = 0u8;
-    let mut found_len = 0usize;
-    let mut done = false;
-    while (pos < opts.len()) & !done {
-        let kind = opts[pos];
+/// Whether the datagram `h` describes carries a Loose or Strict Source
+/// and Record Route option (RFC 791 section 3.1). Such a datagram is
+/// dropped, as a Linux host drops it (`accept_source_route` 0,
+/// `ip_rcv_options`): no reply or error goes to an address the route
+/// names. Out of line: options are rare.
+#[cold]
+#[inline(never)]
+fn source_routed(h: &V4, p: &[u8]) -> bool {
+    if h.header_len <= HEADER {
+        return false;
+    }
+    let options = &p[HEADER..h.header_len];
+    let mut at = 0;
+    while at < options.len() {
+        let kind = options[at];
         if kind == 0 {
-            done = true;
-        } else if kind == 1 {
-            pos += 1;
-        } else if pos + 1 >= opts.len() {
-            done = true;
+            return false;
+        }
+        if (kind == 131) | (kind == 137) {
+            return true;
+        }
+        if kind == 1 {
+            at += 1;
         } else {
-            let len = opts[pos + 1] as usize;
-            if (len < 2) | (pos + len > opts.len()) {
-                done = true;
-            } else if (kind == 131) | (kind == 137) {
-                found_pos = pos;
-                found_kind = kind;
-                found_len = len;
-                done = true;
-            } else {
-                pos += len;
+            if at + 1 >= options.len() {
+                return false;
             }
+            let len = options[at + 1] as usize;
+            if len < 2 {
+                return false;
+            }
+            at += len;
         }
     }
-    if (found_pos >= opts.len()) | (found_len < 3) {
-        return None;
-    }
-    let n_all = (found_len - 3) / 4;
-    if n_all == 0 {
-        return None;
-    }
-    let mut hops = [0u32; 9];
-    let count_all = if n_all > 9 { 9 } else { n_all };
-    let mut k = 0;
-    while k < count_all {
-        let off = found_pos + 3 + k * 4;
-        hops[k] = u32::from_be_bytes([opts[off], opts[off + 1], opts[off + 2], opts[off + 3]]);
-        k += 1;
-    }
-    let start = usize::from(hops[0] == src);
-    let n_gw = count_all - start;
-    if n_gw == 0 {
-        return None;
-    }
-    let dst = hops[start + n_gw - 1];
-    let mut rev = [0u32; 9];
-    let mut r = 0;
-    while r + 1 < n_gw {
-        rev[r] = hops[start + n_gw - 2 - r];
-        r += 1;
-    }
-    rev[n_gw - 1] = src;
-    Some((found_kind, dst, rev, n_gw))
+    false
 }
 
 /// Whether `gateway` lies on a connected subnet of one of `host`'s IPv4
@@ -459,7 +436,8 @@ fn on_arrival_net<M: Memory>(host: &Host<M>, gateway: u32) -> bool {
 
 /// Handles a received `ICMPv4` Redirect message (type 5, RFC 1122 section
 /// 3.2.2.2): updates the host's Redirect cache when valid and sent by the
-/// current first hop for the quoted datagram.
+/// current first hop for the quoted datagram, naming as the new gateway
+/// another host on a connected subnet (Linux `__ip_do_redirect`).
 fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     if message.len() < 28 {
         return;
@@ -469,6 +447,13 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
         return;
     }
     let gateway = u32::from_be_bytes([message[4], message[5], message[6], message[7]]);
+    // Linux `__ip_do_redirect`: a new gateway on this network, loopback,
+    // a group or class E, the limited broadcast or a directed broadcast of
+    // one of this host's prefixes, or one of this host's own addresses, is
+    // no host to route through (`inet_addr_type` not `RTN_UNICAST`).
+    if reply_target_forbidden(host, gateway) | host.holds4(gateway) {
+        return;
+    }
     let q = &message[8..];
     if (q.len() < 20)
         | ((q[0] >> 4) != 4)
@@ -489,7 +474,9 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     let Some(hop) = host.next_hop4_for_at(q_src, q_dst, q_tos, host.now) else {
         return;
     };
-    if hop != sender {
+    // From the current first hop, and naming another (Linux
+    // `__ip_do_redirect`: `new_gw == old_gw` is refused).
+    if (hop != sender) | (gateway == hop) {
         return;
     }
     // The cache holds one redirect: messages owed on the path it held go
@@ -564,7 +551,7 @@ fn icmp<'a, M: Memory>(
                 identifier: u16::from_be_bytes([message[4], message[5]]),
                 sequence: u16::from_be_bytes([message[6], message[7]]),
             };
-            echo(host, &h, request, d);
+            echo(host, now, &h, request, d);
             return Arrival::Done;
         }
         let now = host.tick(now);
@@ -594,35 +581,32 @@ fn icmp<'a, M: Memory>(
     if (kind != 3) & (kind != 11) & (kind != 12) {
         return Arrival::Done;
     }
-    if kind == 3 && code == 4 && matches!(arrived.cast, Cast4::Ours) {
-        fragmentation_needed(host, h.destination, message);
-    }
+    // A Fragmentation Needed changes the path only once the transport the
+    // quote names has taken it ([`Ip::path_too_big`]).
     match quoted(host, &h, arrived, d) {
         Some(e) => Arrival::Up(e),
         None => Arrival::Done,
     }
 }
 
-/// Learn the path of the quoted packet when the ICMP recipient sent it.
-fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8]) {
-    let invoking = &message[8..];
-    let Some(original) = ipv4::quoted(invoking) else {
-        return;
-    };
-    let source = u32::from_be_bytes([invoking[12], invoking[13], invoking[14], invoking[15]]);
-    let destination = u32::from_be_bytes([invoking[16], invoking[17], invoking[18], invoking[19]]);
-    if source != local || !is_unicast4(destination) {
+/// The IPv4 path to `destination` that `t` reports, from a Fragmentation
+/// Needed a transport took (RFC 1191 sections 5 and 6): its Next-Hop MTU
+/// when less than the quoted datagram, or from a router that reports none,
+/// the plateau below the quoted datagram (RFC 1191 section 7). A path to
+/// no unicast address, or a quote with no data, changes nothing.
+pub fn lower_path<M: Memory>(host: &mut Host<M>, destination: u32, t: TooBig) {
+    if !is_unicast4(destination) {
         return;
     }
-    let total = u16::from_be_bytes([invoking[2], invoking[3]]);
-    if total <= ipv4::MIN_FORWARD_MTU || usize::from(total) <= original.header_len {
+    let (total, header_len) = t.quoted;
+    if (total <= ipv4::MIN_FORWARD_MTU) | (total <= header_len) {
         return;
     }
-    let announced = u16::from_be_bytes([message[6], message[7]]);
+    let announced = t.mtu as u16;
     if announced == 0 {
         let estimate = host.payload_max4(destination) + HEADER as u32;
         let corrected = if u32::from(total) >= estimate {
-            total.saturating_sub(original.header_len as u16)
+            total.saturating_sub(header_len)
         } else {
             total
         };
@@ -705,7 +689,7 @@ fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message,
         return;
     };
     let ttl = host.config.hop_limit;
-    let Some(place) = host.icmp.slot() else {
+    let Some(place) = host.icmp.reply_slot() else {
         return;
     };
     if length > place.len() {
@@ -736,117 +720,25 @@ fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message,
     host.icmp.push(length, hop);
 }
 
-/// Reversed IPv4 source-route option for an Echo Reply (RFC 1122 section
-/// 3.2.2.6).
-struct ReturnRoute {
-    opt_kind: u8,
-    dst: u32,
-    hops: [u32; 9],
-    count: usize,
-}
-
-/// Sends an `ICMPv4` Echo Reply carrying a reversed source route option
-/// (RFC 1122 section 3.2.2.6, `ReturnRouteRule`).
-fn send_echo_with_route<M: Memory>(
-    host: &mut Host<M>,
-    from: u32,
-    route: &ReturnRoute,
-    request: Echo,
-    data: &[u8],
-) {
-    let opt_len = 4 + route.count * 4;
-    let hdr_len = HEADER + opt_len;
-    let Some(hop) = host.next_hop4_for(from, route.dst, 0) else {
-        return;
-    };
-    let ttl = host.config.hop_limit;
-    let slot_cap = host.icmp.size;
-    let mtu_cap = (host.payload_max.0 as usize) + HEADER;
-    let cap = if mtu_cap < slot_cap {
-        mtu_cap
-    } else {
-        slot_cap
-    };
-    if cap < hdr_len + 8 {
-        return;
-    }
-    let room = cap - hdr_len - 8;
-    let payload = if data.len() > room {
-        &data[..room]
-    } else {
-        data
-    };
-    let total = hdr_len + 8 + payload.len();
-    let Some(place) = host.icmp.slot() else {
-        return;
-    };
-    if total > place.len() {
-        return;
-    }
-    let out = &mut place[..total];
-    out[hdr_len + 8..].copy_from_slice(payload);
-    let icmp_hdr = icmp::Header {
-        checksum: 0,
-        message: icmp::Message::V4EchoReply(request),
-    };
-    if !matches!(icmp::write(&icmp_hdr, &mut out[hdr_len..]), Ok(8)) {
-        return;
-    }
-    let _ = icmp::seal4(&mut out[hdr_len..]);
-    let ihl = (hdr_len / 4) as u8;
-    out[0] = 0x40 | ihl;
-    out[1] = 0;
-    out[2..4].copy_from_slice(&(total as u16).to_be_bytes());
-    out[4..6].copy_from_slice(&0u16.to_be_bytes());
-    out[6..8].copy_from_slice(&0x4000u16.to_be_bytes());
-    out[8] = ttl;
-    out[9] = ICMP;
-    out[10..12].copy_from_slice(&0u16.to_be_bytes());
-    out[12..16].copy_from_slice(&from.to_be_bytes());
-    out[16..20].copy_from_slice(&route.dst.to_be_bytes());
-    out[20] = route.opt_kind;
-    out[21] = (3 + route.count * 4) as u8;
-    out[22] = 4;
-    let mut k = 0;
-    while k < route.count {
-        let off = 23 + k * 4;
-        out[off..off + 4].copy_from_slice(&route.hops[k].to_be_bytes());
-        k += 1;
-    }
-    out[23 + route.count * 4] = 0;
-    let csum = internet(&out[..hdr_len]);
-    out[10..12].copy_from_slice(&csum.to_be_bytes());
-    host.icmp.push(total, hop);
-}
-
-/// An ICMP Echo `request` in the datagram `p` to this host, its header `h`,
-/// answered with an Echo Reply of the same identifier, sequence number and
-/// data (RFC 792, RFC 1122 section 3.2.2.6), from the address it was sent
-/// to, reversing any completed source route option.
-fn echo<M: Memory>(host: &mut Host<M>, h: &V4, request: Echo, p: &[u8]) {
+/// An ICMP Echo `request` in the datagram `p` to this host at `now`, its
+/// header `h`, answered with an Echo Reply of the same identifier,
+/// sequence number and data (RFC 792, RFC 1122 section 3.2.2.6), from the
+/// address it was sent to, within the limit on replies to its source
+/// ([`Host::reply_allowed`]).
+fn echo<M: Memory>(host: &mut Host<M>, now: u64, h: &V4, request: Echo, p: &[u8]) {
     // RFC 1122 3.2.1.3 (a), (b): a this-network source ({0, n}) names no
     // host a reply can go to.
     if h.source >> 24 == 0 {
         return;
     }
     let data = &p[h.header_len + 8..h.total_len];
-    if h.header_len > HEADER
-        && let Some((opt_kind, dst, hops, count)) =
-            reverse_source_route(h.source, &p[HEADER..h.header_len])
-    {
-        if reply_target_forbidden(host, dst) {
-            return;
-        }
-        let route = ReturnRoute {
-            opt_kind,
-            dst,
-            hops,
-            count,
-        };
-        send_echo_with_route(host, h.destination, &route, request, data);
+    if reply_target_forbidden(host, h.source) {
         return;
     }
-    if reply_target_forbidden(host, h.source) {
+    if !host.icmp.reply_room() {
+        return;
+    }
+    if !host.reply_allowed(now, Version::V4, u128::from(h.source)) {
         return;
     }
     // RFC 1122 3.2.2.6: "if sending the Echo Reply requires intentional
@@ -889,6 +781,9 @@ fn fragment<'a, M: Memory>(
     // RFC 791 section 3.2: every fragment but the last carries a
     // multiple of eight octets; one that does not is refused.
     if more & !data.len().is_multiple_of(8) {
+        return Arrival::Done;
+    }
+    if tiny(&h, data) {
         return Arrival::Done;
     }
     let key = Key {
@@ -957,6 +852,46 @@ fn fragment<'a, M: Memory>(
     reassembled(ip, now, at)
 }
 
+/// Whether the fragment `h` describes, its data `data`, is one RFC 1858
+/// drops: a TCP fragment at offset one, which would rewrite the TCP
+/// header's flags (section 3.3; RFC 3128 section 4), or a first fragment
+/// that does not hold the whole transport header (section 3.2), so no
+/// datagram goes up whose header came in pieces.
+const fn tiny(h: &V4, data: &[u8]) -> bool {
+    if (h.fragment_offset == 1) & (h.protocol == protocol::TCP) {
+        return true;
+    }
+    (h.fragment_offset == 0) & (data.len() < transport_header(h.protocol, data))
+}
+
+/// The length of the header of `protocol` whose first octets are `data`,
+/// as a first fragment must hold it (RFC 1858 section 3.2; measured as
+/// RFC 7112 section 5 and Linux's `ipv6_frag_thdr_truncated` measure one
+/// for IPv6): TCP's Data Offset and at least twenty, eight for UDP, ICMP
+/// and ESP, the IHL and at least twenty for IPv4 in IPv4, forty for IPv6
+/// in IPv4, else one.
+const fn transport_header(protocol: u8, data: &[u8]) -> usize {
+    match protocol {
+        6 => {
+            if data.len() < 13 {
+                return 20;
+            }
+            let offset = 4 * (data[12] >> 4) as usize;
+            if offset > 20 { offset } else { 20 }
+        }
+        1 | 17 | 50 => 8,
+        4 => {
+            if data.is_empty() {
+                return 20;
+            }
+            let ihl = 4 * (data[0] & 0x0f) as usize;
+            if ihl > 20 { ihl } else { 20 }
+        }
+        41 => 40,
+        _ => 1,
+    }
+}
+
 /// The slot gathering `key`'s fragments, opened with a deadline of
 /// `timeout_ms` from `now` when none is; the slots' count when there is no
 /// room, or the slot was given up.
@@ -984,7 +919,6 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
         ip.reasm.free(at);
         return Arrival::Done;
     }
-    let _ = now;
     if held(&ip.host, slot.cast, ip.reasm.unit(at)).is_some() {
         ip.reasm.hold(at);
         return Arrival::Held;
@@ -1004,11 +938,9 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
                         identifier: u16::from_be_bytes([message[4], message[5]]),
                         sequence: u16::from_be_bytes([message[6], message[7]]),
                     };
-                    echo(&mut ip.host, &h, request, unit);
+                    echo(&mut ip.host, now, &h, request, unit);
                 } else if kind == 5 {
                     handle_redirect(&mut ip.host, h.source, message);
-                } else if kind == 3 && message[1] == 4 && matches!(cast, Cast4::Ours) {
-                    fragmentation_needed(&mut ip.host, h.destination, message);
                 }
             }
         }
@@ -1050,21 +982,6 @@ pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Op
     quoted(host, &h, arrived, unit)
 }
 
-/// Learns from a held IPv4 notice when the completed datagram is released.
-pub fn released<M: Memory>(host: &mut Host<M>, link: LinkCast, unit: &[u8]) {
-    let Some(h) = taken(unit) else {
-        return;
-    };
-    if h.protocol != ICMP || !matches!(host.addressed4(h.source, h.destination, link), Cast4::Ours)
-    {
-        return;
-    }
-    let message = &unit[h.header_len..h.total_len];
-    if message.len() >= 8 && internet(message) == 0 && message[0] == 3 && message[1] == 4 {
-        fragmentation_needed(host, h.destination, message);
-    }
-}
-
 /// Selects an own IPv4 source address for an `ICMPv4` Time Exceeded reply back
 /// to `src`: prefers `dst` (the fragment's destination), falling back to any
 /// interface address with a route to `src` (RFC 1122 section 3.3.4.2).
@@ -1084,11 +1001,12 @@ fn source_for_error4<M: Memory>(host: &Host<M>, dst: u32, src: u32) -> u32 {
     dst
 }
 
-/// Reassembly of slot `at` timed out with its first fragment in hand:
-/// Time Exceeded, code 1, about that fragment (RFC 1122 section 3.3.2: "an
-/// ICMP Time Exceeded message sent to the source host (if fragment zero
-/// has been received)"; RFC 792).
-pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, _now: u64) {
+/// Reassembly of slot `at` timed out at `now` with its first fragment in
+/// hand: Time Exceeded, code 1, about that fragment (RFC 1122 section
+/// 3.3.2: "an ICMP Time Exceeded message sent to the source host (if
+/// fragment zero has been received)"; RFC 792), within the limit on errors
+/// ([`Host::error_allowed`]).
+pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
     let slot = gathered.slot(at);
     if !matches!(slot.cast, LinkCast::Unicast) {
         return;
@@ -1113,6 +1031,14 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
         return;
     }
     if (slot.key.protocol == ICMP) && is_icmp_error(&quote[slot.head..]) {
+        return;
+    }
+    // Under the limit on errors as every other error (RFC 1122 section
+    // 3.2.2; Linux sends it through `icmp_send`).
+    if !host.icmp.reply_room() {
+        return;
+    }
+    if !host.error_allowed(now, Version::V4, u128::from(src)) {
         return;
     }
     let from = source_for_error4(host, dst, src);
@@ -1169,7 +1095,10 @@ fn report<M: Memory>(
     if (h.protocol == ICMP) && is_icmp_error(&d[h.header_len..]) {
         return;
     }
-    if !host.limit4.take_with_rate(now, host.config.icmp_error_rate) {
+    if !host.icmp.reply_room() {
+        return;
+    }
+    if !host.error_allowed(now, Version::V4, u128::from(h.source)) {
         return;
     }
     let quoted = if d.len() < h.header_len + 8 {

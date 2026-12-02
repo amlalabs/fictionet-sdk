@@ -336,6 +336,12 @@ source!(
     DnsSource
 );
 
+source!(
+    /// The source of the random cost each ICMP error takes from IP's error
+    /// budget (Linux `icmp_global_consume`; the side channel of CVE-2020-25705).
+    IcmpSource
+);
+
 /// The IEEE 754 binary64 bits of the high 53 bits of `word` divided by 2^53.
 const fn unit_bits(word: u64) -> u64 {
     let value = word >> 11;

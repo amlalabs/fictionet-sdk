@@ -3,7 +3,7 @@
 //! `SocketStorage`, `SocketHandle`).
 
 use fictionet_core::{
-    CookieKey, DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream,
+    CookieKey, DadSource, DhcpSource, DnsSource, IcmpSource, IsnKey, NdSource, PortSource, Stream,
 };
 use fictionet_layer_ip::{Cidr4, Cidr6};
 use fictionet_layer_link::Sources;
@@ -64,6 +64,11 @@ pub struct Config {
     pub dhcp: DhcpSource,
     /// The source of DNS query ids and source ports (RFC 5452 section 9.2).
     pub dns: DnsSource,
+    /// The source of the random cost of each ICMP error IP sends (Linux
+    /// `icmp_global_consume`). [`Config::new`] draws it; with none, each
+    /// error costs one token of IP's budget, and an observer who counts
+    /// the errors it draws can count the others.
+    pub icmp: Option<IcmpSource>,
 }
 
 impl Config {
@@ -75,22 +80,26 @@ impl Config {
     #[cfg(feature = "std")]
     #[must_use]
     pub fn new(hardware_addr: HardwareAddress) -> Self {
-        Self::with_sources(
-            hardware_addr,
-            IsnKey::new(os_seed()),
-            CookieKey::new(os_seed()),
-            PortSource::new(os_seed()),
-            Sources {
-                nd: NdSource::new(os_seed()),
-                dad: DadSource::new(os_seed()),
-            },
-            DhcpSource::new(os_seed()),
-            DnsSource::new(os_seed()),
-        )
+        Self {
+            icmp: Some(IcmpSource::new(os_seed())),
+            ..Self::with_sources(
+                hardware_addr,
+                IsnKey::new(os_seed()),
+                CookieKey::new(os_seed()),
+                PortSource::new(os_seed()),
+                Sources {
+                    nd: NdSource::new(os_seed()),
+                    dad: DadSource::new(os_seed()),
+                },
+                DhcpSource::new(os_seed()),
+                DnsSource::new(os_seed()),
+            )
+        }
     }
 
     /// Settings with `hardware_addr` and the entropy sources given, which
-    /// the caller draws separately from its platform's randomness.
+    /// the caller draws separately from its platform's randomness. The
+    /// ICMP source is none: set [`Config::icmp`] for it.
     #[must_use]
     pub const fn with_sources(
         hardware_addr: HardwareAddress,
@@ -116,6 +125,7 @@ impl Config {
             nd,
             dhcp,
             dns,
+            icmp: None,
         }
     }
 
@@ -159,18 +169,21 @@ impl Config {
             }
             bytes
         }
-        Self::with_sources(
-            hardware_addr,
-            IsnKey::new(of(seed, 1)),
-            CookieKey::new(of(seed, 6)),
-            PortSource::new(of(seed, 2)),
-            Sources {
-                nd: NdSource::new(of(seed, 3)),
-                dad: DadSource::new(of(seed, 7)),
-            },
-            DhcpSource::new(of(seed, 4)),
-            DnsSource::new(of(seed, 5)),
-        )
+        Self {
+            icmp: Some(IcmpSource::new(of(seed, 8))),
+            ..Self::with_sources(
+                hardware_addr,
+                IsnKey::new(of(seed, 1)),
+                CookieKey::new(of(seed, 6)),
+                PortSource::new(of(seed, 2)),
+                Sources {
+                    nd: NdSource::new(of(seed, 3)),
+                    dad: DadSource::new(of(seed, 7)),
+                },
+                DhcpSource::new(of(seed, 4)),
+                DnsSource::new(of(seed, 5)),
+            )
+        }
     }
 }
 

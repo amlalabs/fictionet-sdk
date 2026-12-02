@@ -55,7 +55,10 @@ def memory.Limits.Insts.CoreCmpPartialEqLimits.eq
                   if self.data_max = other.data_max
                   then
                     if self.messages = other.messages
-                    then ok (self.message_bytes = other.message_bytes)
+                    then
+                      if self.message_bytes = other.message_bytes
+                      then ok (self.peers = other.peers)
+                      else ok false
                     else ok false
                   else ok false
                 else ok false

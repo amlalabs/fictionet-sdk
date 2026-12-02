@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_QUEUE
+public import FictionetLayerIp.Groups.icmp_PEERS
 public import FictionetLayerIp.Groups.ADDRESSES
 public import FictionetLayerIp.Groups.PMTU4_SLOTS
 public import FictionetLayerIp.Groups.PMTU6_SLOTS
@@ -51,7 +52,8 @@ def memory.Limits.new
       pages := i,
       data_max,
       messages := icmp.QUEUE,
-      message_bytes := mtu
+      message_bytes := mtu,
+      peers := icmp.PEERS
     }
 
 end fictionet_layer_ip

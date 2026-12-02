@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_bytes
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_header_at
+public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_message
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_original_header
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
@@ -16,7 +17,7 @@ public import FictionetLayerTcp.Groups.SynOptions
 public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.bounds_equal
 public import FictionetLayerTcp.Groups.icmp_Effect
-public import FictionetLayerTcp.Groups.icmp_plateau_below
+public import FictionetLayerTcp.Groups.icmp_Conn_sent_unacknowledged
 public import FictionetLayerTcp.Groups.icmp_Conn_hard_icmp_close
 public import FictionetLayerTcp.Groups.quoted_ends_loop
 public import FictionetLayerTcp.Groups.network_of
@@ -194,29 +195,29 @@ def Tcp.report
     Clause0_Listeners)
   := do
   if e.protocol != 6#u8
-  then ok self
+  then ok { self with too_big := none }
   else
     let s ← fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e
     let i := Slice.len s
     if i < 2#usize
-    then ok self
+    then ok { self with too_big := none }
     else
       let quoted ←
         fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e
       let i1 := Slice.len quoted
       if i1 < 8#usize
-      then ok self
+      then ok { self with too_big := none }
       else
         let orig ←
           fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e
         let o ← quoted_ends orig
         match o with
-        | none => ok self
+        | none => ok { self with too_big := none }
         | some p =>
           let (source, destination) := p
           let o1 ← network_of source destination
           match o1 with
-          | none => ok self
+          | none => ok { self with too_big := none }
           | some network =>
             let v6 ←
               fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e
@@ -225,7 +226,7 @@ def Tcp.report
               | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false
               | fictionet_proto_tcp.segment.Network.V6 _ _ => ok true
             if v6 != b
-            then ok self
+            then ok { self with too_big := none }
             else
               let (quoted_total_len, quoted_ihl_bytes) ←
                 if v6
@@ -274,10 +275,10 @@ def Tcp.report
               let i26 ← lift (core.convert.num.FromU32U8.from i25)
               let quoted_seq ← lift (i24 ||| i26)
               let o2 ←
-                Tcp.connection memoryMemoryInst self
+                Tcp.connection memoryMemoryInst { self with too_big := none }
                   { network, local_port := i7, remote_port := i13 }
               match o2 with
-              | none => ok self
+              | none => ok { self with too_big := none }
               | some «at» =>
                 let message ←
                   fictionet_interface_datagrams.ErroredSharedASliceU8.message e
@@ -285,9 +286,26 @@ def Tcp.report
                   memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
                     self.rows «at»
                 match o3 with
-                | none => let t := row_mut_back none
-                          ok { self with rows := t }
+                | none =>
+                  let t := row_mut_back none
+                  ok { self with rows := t, too_big := none }
                 | some row =>
+                  let b1 ←
+                    fictionet_interface_datagrams.IcmpMessage.too_big message
+                      v6
+                  let b2 ←
+                    icmp.Conn.sent_unacknowledged
+                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                      row quoted_seq
+                  let o4 ←
+                    if b1 && b2
+                    then
+                      fictionet_interface_datagrams.ErroredSharedASliceU8.too_big
+                        e
+                    else ok none
                   let (effect, row1) ←
                     icmp.Conn.icmp_error_with_quote
                       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -296,12 +314,12 @@ def Tcp.report
                       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                       row message v6 quoted_seq quoted_total_len
                       quoted_ihl_bytes
-                  let b1 ←
+                  let b3 ←
                     match effect with
                     | icmp.Effect.Kept => ok false
                     | icmp.Effect.Abort => ok true
                   let (row2, returned_to_listen) ←
-                    if b1
+                    if b3
                     then
                       do
                       let (returned_to_listen1, row3) ←
@@ -320,11 +338,11 @@ def Tcp.report
                       let t := row_mut_back (some row2)
                       let (_, self2) ←
                         Tcp.settle_listen memoryMemoryInst
-                          { self with rows := t } «at»
+                          { self with rows := t, too_big := o4 } «at»
                       ok self2
                     else
                       let t := row_mut_back (some row2)
-                      ok { self with rows := t }
+                      ok { self with rows := t, too_big := o4 }
                   if row2.reports.pending
                   then ok { self1 with reports_owed := true }
                   else ok self1
