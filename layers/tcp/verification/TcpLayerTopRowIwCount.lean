@@ -208,6 +208,18 @@ def LtCredit {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
     row.send_cold.limited_credit ≠ 0#u8 →
     limitedTransmitAllowed inc.agreed (entries inc.log) = true
 
+theorem newSackInfo_snoc_received (a : Agreed) (tr : List (Entry Msg)) (rx : Rx) (m : RecvMore) :
+    newSackInfo a (tr ++ [.received rx m]) =
+      if isDuplicateAck a (proj tr) rx then
+        rx.seg.sackValues.flatten.any (fun block =>
+          !(sackedBlocksSinceRto a tr).any (fun held => SackBlock.within block held))
+      else newSackInfo a tr := by
+  unfold newSackInfo
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append]
+  by_cases duplicate : isDuplicateAck a (proj tr) rx = true
+  · simp [dupAckEntry, duplicate]
+  · simp [dupAckEntry, duplicate]
+
 theorem LtCredit.of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send_cold.limited_credit = 0#u8) : LtCredit row inc :=
   fun _ _ _ c => absurd h c

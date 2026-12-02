@@ -273,7 +273,7 @@ theorem AckSackStage.nonadvancing_initial_window
     · obtain ⟨_, run⟩ := (duplicateRun notAdvancing).1 test
       obtain ⟨_, _, _, _, kept⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
         prepared acked _ _ _ (by rw [frame.1]; exact mss) run
-      exact kept ackedNotFast
+      exact (kept ackedNotFast).1
     · rw [(duplicateRun notAdvancing).2 test]
       exact ⟨rfl, rfl⟩
   exact ⟨by rw [rowBit, same, ackedKeep.1, prepBit],
