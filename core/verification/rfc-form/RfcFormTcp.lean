@@ -537,12 +537,33 @@ theorem ValidTraceUntimed.event_ok {Secret : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := trace
   exact events pe member
 
+theorem EventOk.sent_rules {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {tx : Tx} (event : EventOk net cfg a (p, .sent tx)) :
+    SendRules net cfg a p tx := by
+  obtain ⟨_, _, _, _, _, _, send⟩ := event
+  exact send.2.1
+
+structure SynchronizedSendForm (a : Agreed) (p : List Event) (seg : Segment) : Prop where
+  synchronized : synced a p = true
+  ack : seg.header.flags.ack = true
+  seq_le_next : le32 seg.header.seq (sndState a p).nxt = true
+  empty_seq : seg.segLen = 0 → keepAliveForm (sndState a p) seg = false →
+    seg.header.seq = (sndState a p).nxt
+  rcv_next : RcvNxtOk a p seg.header.ack
+
+theorem SendRules.synchronized_form {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {tx : Tx} (rules : SendRules net cfg a p tx)
+    (noSyn : tx.seg.header.flags.syn = false) (noRst : tx.seg.header.flags.rst = false) :
+    SynchronizedSendForm a p tx.seg := by
+  obtain ⟨_, _, _, _, _, _, synchronized, _⟩ := rules
+  obtain ⟨synced, ack, seq, empty, next⟩ := synchronized noSyn noRst
+  exact ⟨synced, ack, seq, empty, next⟩
+
 theorem EventOk.sent_held_queued {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} {x : Tx} (event : EventOk net cfg a (p, .sent x))
     {y : UInt32} (held : x.loc.held y = true) :
     ∃ q, receiveState a p = some q ∧ y ∈ q.queued ∧ q.fin ≠ some y := by
-  obtain ⟨_, _, _, _, _, _, send⟩ := event
-  have rules : SendRules net cfg a p x := send.2.1
+  have rules := event.sent_rules
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, held_queued, _⟩ := rules
   exact held_queued y held
 

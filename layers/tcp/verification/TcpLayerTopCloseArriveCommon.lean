@@ -1692,7 +1692,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
               have hlen0 : tx.seg.segLen = 0 := by
                 unfold Segment.segLen; simp [hdn, hff, hsynf]
               have hseq_eq : tx.seg.header.seq = i0 + 1 := by
-                have := (hevOk.2.2.2.2.2.2.2.1.2.2.2.2.2.2.1 hsynf hrf).2.2.2.1 hlen0 hkf
+                have := (hevOk.sent_rules.synchronized_form hsynf hrf).empty_seq hlen0 hkf
                 rwa [hnxt0] at this
               rw [hseq_eq, hlen0]
               have hltf : lt32 (i0 + 1) (i0 + 1 + UInt32.ofNat 0) = false :=
@@ -1863,7 +1863,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
     have hfin_seq : fs = tx1.seg.header.seq := by
       rw [← hfs_eq]; unfold finSeqOf Segment.segLen; simp [hdata_nil, hf1, hsyn_f]
     have hle_seq : le32 tx1.seg.header.seq (sndState a (proj (tr.take k))).nxt = true :=
-      (hevOk.2.2.2.2.2.2.2.1.2.2.2.2.2.2.1 hsyn_f hr1).2.2.1
+      (hevOk.sent_rules.synchronized_form hsyn_f hr1).seq_le_next
     -- Once `iss` is `some i`, `iss` stays `some i` forever (`sndStep` never changes `some _`).
     have hiss_mono : ∀ (xs ys : List Event) (i : UInt32),
         (sndState a xs).iss = some i → (sndState a (xs ++ ys)).iss = some i := by
@@ -1876,7 +1876,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
     cases hiss_k : (sndState a (proj (tr.take k))).iss with
     | none =>
       exfalso
-      have hsyned := (hevOk.2.2.2.2.2.2.2.1.2.2.2.2.2.2.1 hsyn_f hr1).1
+      have hsyned := (hevOk.sent_rules.synchronized_form hsyn_f hr1).synchronized
       have hps_some : (peerSyn (proj (tr.take k))).isSome = true := by
         unfold synced phase established at hsyned
         cases h0 : peerSyn (proj (tr.take k)) <;> simp only [h0, Option.isSome] at hsyned ⊢
