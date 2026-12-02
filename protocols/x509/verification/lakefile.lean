@@ -7,7 +7,7 @@ require protoAsn1 from "../../asn1/verification"
 require protoX509Spec from "../../../rfc/x509"
 
 package protoX509 where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoX509Modules where

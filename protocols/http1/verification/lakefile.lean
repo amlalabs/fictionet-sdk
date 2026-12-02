@@ -6,7 +6,7 @@ require codecProofs from "../../../codec/verification"
 require http1Spec from "../../../rfc/http1"
 
 package protoHttp1 where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoHttp1Modules where

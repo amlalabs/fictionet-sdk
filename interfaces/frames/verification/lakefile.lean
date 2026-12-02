@@ -2,6 +2,6 @@ import Lake
 open Lake DSL
 
 package interfaceFrames where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetInterfaceFrames

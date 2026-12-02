@@ -6,6 +6,6 @@ require coreProofs from "../../../core/verification"
 require protoQpack from "../../../protocols/qpack/verification"
 
 package engineHttp3 where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetEngineHttp3

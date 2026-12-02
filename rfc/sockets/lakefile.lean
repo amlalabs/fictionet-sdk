@@ -7,7 +7,7 @@ open Lake DSL
 require byteStreamSpec from "../../core/verification/byte-stream-spec"
 
 package socketsSpec where
-  leanOptions := #[⟨`warningAsError, false⟩, ⟨`autoImplicit, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
 
 /- The spec can be met: runs of a passive open, an active open and a UDP
 port that reach a state with nothing owed. -/

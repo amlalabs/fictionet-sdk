@@ -7,7 +7,7 @@ require protoTcpSpec from "../../../rfc/tcp"
 require rfcForm from "../../../core/verification/rfc-form"
 
 package protoTcp where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoTcpModules where

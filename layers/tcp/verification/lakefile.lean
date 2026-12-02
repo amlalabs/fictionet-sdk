@@ -13,7 +13,7 @@ require protoTcpSpec from "../../../rfc/tcp"
 require socketsSpec from "../../../rfc/sockets"
 
 package layerTcp where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 
 -- All layer-tcp proof and translation modules in one library so LEAN_SRC_PATH

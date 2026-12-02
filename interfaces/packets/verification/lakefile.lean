@@ -4,6 +4,6 @@ open Lake DSL
 require coreProofs from "../../../core/verification"
 
 package interfacePackets where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetInterfacePackets

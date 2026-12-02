@@ -5,6 +5,6 @@ open Lake DSL
 require coreProofs from "../../../core/verification"
 
 package engineModbus where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetEngineModbus
