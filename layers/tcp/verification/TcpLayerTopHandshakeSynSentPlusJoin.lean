@@ -1204,9 +1204,12 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
         (fun last => by
           rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation (at_ := at_) (row := row)
             (row' := rowSeat) rfl]
-          exact last.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ hr0 =>
+          exact last.of_kept (ReopenKept.of_same rfl rfl) (fun _ lastInc hr0 =>
             TcpLayerTopRowsInvPlusPrepare.seat_syn_iss_rowRecords (eff := row.now) (start := start)
-              hr0 (Or.inl state) maxIss hUnaIss (noHandoff hisn) hisn (Nat.le_refl _) rfl hFinUnsent))
+              hr0 (Or.inl state) maxIss hUnaIss (noHandoff hisn) hisn (Nat.le_refl _) rfl hFinUnsent
+              (TcpLayerTopRowsInvPlusPrepare.earliestOutstanding_none_of_unsent
+                (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rows slot four
+                  lastInc).2.2.2 four maxIss)))
     have scEq : rowSeat.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
         rowSeat.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at ∧
         rowSeat.send_cold.path_mss = row.send_cold.path_mss ∧

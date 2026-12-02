@@ -156,7 +156,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (notTimeout : row.congestion.recovery ≠ .Timeout)
     (resend : row'.incarnation.resend = row.incarnation.resend)
     (limBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) :
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0)
+    (settings : row'.settings.reports = row.settings.reports := by rr_keep) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -164,7 +165,10 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
   have notSS : row'.state ≠ .SynSent := by
     rcases st' with e | e <;> rw [e] <;> intro e' <;> cases e'
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact rec.append_quiet (es := []) (inc' := inc) (fun _ => four) (by rw [send]) (by rw [send])
+  · exact rec.append_quiet (es := []) (inc' := inc)
+      (advisedKept := fun _ a s => ⟨by rw [retrans] at a; exact a, by rw [settings] at s; exact s⟩)
+      (window := by rw [send]) (probeSince := by rw [retrans])
+      (fun _ => four) (by rw [send]) (by rw [send])
       (by rw [send]) (by rw [send]) (by rw [congestion]) (by rw [sendCold]) (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)
       (fun st => absurd st notSS) (by rw [congestion])

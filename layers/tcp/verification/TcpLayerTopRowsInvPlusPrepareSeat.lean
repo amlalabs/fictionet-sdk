@@ -162,6 +162,18 @@ theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Ms
   subst hSeatNowEq
   exact TcpLayerTopRowReads.issGuard_of_wide hold cw
 
+/-- A row whose SYN has not gone has nothing outstanding in its log. -/
+theorem earliestOutstanding_none_of_unsent {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst}
+    {lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (unsent : row.send.max = row.send.iss) :
+    earliestOutstanding inc.agreed inc.proto = none := by
+  obtain ⟨hnil, _⟩ := hrm.unsent_syn_no_syns four (congrArg UScalar.val unsent)
+  simp [earliestOutstanding, TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil _ _ hnil]
+
 /-- `RowRecords` preservation across `seat_syn_iss` (`isn = .Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`). -/
 theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg}
     {eff start chosenAt : U64}
@@ -186,7 +198,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
               (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
                 (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
         else row.incarnation.send_cold })
-    (hFin : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at') :
+    (hFin : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at')
+    (hFlight : earliestOutstanding inc.agreed inc.proto = none) :
     RowRecords (runsLaw laws) seatedNow inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := hr0
   have four0 : HasFourTuple row.state := by
@@ -207,7 +220,10 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hSeatNowEq]))
-      { newreno_sync := fun _ hlt => by
+      { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq (by rw [hSeatNowEq]))
+          (by rw [hSeatNowEq]; exact hNoHandoff) hFlight
+          ((hrec0.handoff_sync four0 huna_max0).2 hNoHandoff)
+        newreno_sync := fun _ hlt => by
           rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
         limited_sync := fun _ he hl hd => by
           rw [hsc_lim]; exact hrec0.limited_sync four0 he hl hd
