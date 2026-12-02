@@ -1354,6 +1354,10 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         let pending = ipv4_pending + ipv6_pending;
+        #[allow(
+            clippy::bool_to_int_with_if,
+            reason = "usize::from(bool) does not translate (Aeneas gives a Prop)"
+        )]
         let reserve = if !ipv6 & (ipv6_pending == 0) { 1 } else { 0 };
         let credits = neighbours.len() + cache.len();
         pending + reserve < credits && self.owed_up_len + pending + reserve < self.up_capacity()

@@ -126,7 +126,7 @@ def Tcp.listen_syn_would_owe_reset
               let peer ←
                 match mss with
                 | none => ok room
-                | some m => ok (UScalar.cast .U64 m)
+                | some m => ok (core.convert.num.FromU64U16.from m)
               let room1 ← if peer < room
                             then ok peer
                             else ok room

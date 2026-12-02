@@ -1748,7 +1748,7 @@ impl<M: Memory> Tcp<M> {
         };
         let room = conn::device_mss(network, self.link_mtu_for(network));
         let peer = match mss {
-            Some(m) => m as u64,
+            Some(m) => u64::from(m),
             None => room,
         };
         (if peer < room { peer } else { room }) <= overhead

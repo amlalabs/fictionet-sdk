@@ -182,10 +182,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.incarnation.send_cold.path_mss
         };
-        sub0(
-            min64(min64(peer, self.receive_mss()), path),
-            options,
-        )
+        sub0(min64(min64(peer, self.receive_mss()), path), options)
     }
 
     /// The options of a SYN or SYN,ACK, taken on (RFC 9293

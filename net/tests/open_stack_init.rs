@@ -28,9 +28,7 @@ use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout as udp_layout,
 };
-use fictionet_stack::{
-    IFACE_MAX_ADDR_COUNT, IpStep, Stack, TcpEthStep, UdpEthStep, Upper,
-};
+use fictionet_stack::{IFACE_MAX_ADDR_COUNT, IpStep, Stack, TcpEthStep, UdpEthStep, Upper};
 
 /// A 32-octet key for entropy source `source` of the node with `seed`.
 fn key_of(seed: u64, source: u8) -> [u8; 32] {
@@ -122,8 +120,7 @@ fn node(last: u8, seed: u64) -> Node {
 
     // stack_new: `Stack.new medium address mtu nd 0 = ok (some st)`.
     let nd = fictionet_core::NdSource::new(key_of(seed, 1));
-    let mut stack =
-        Stack::new(Medium::Ethernet, address, MTU, nd, 0).expect("Stack::new succeeds");
+    let mut stack = Stack::new(Medium::Ethernet, address, MTU, nd, 0).expect("Stack::new succeeds");
     let mut addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
     addrs4[0] = Cidr4 {
         address: ip,
