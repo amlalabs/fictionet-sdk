@@ -139,15 +139,15 @@ theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E
         row.send.una.val - 1 < row.congestion.recover.val ∨
         row.send.max.val ≤ row.send.una.val ∨ edge.val ≤ row.send.una.val
       · rw [stopped short]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨_, _, _, _, _, _, _, _, _, k1, k2, k3, k4, k5, k6, -⟩ := entered short
-        exact ⟨k1, k2, k3, k4, k5, k6⟩
+      · have preserved := entered short
+        exact ⟨preserved.urgent, preserved.urgent_active, preserved.path_mss,
+          preserved.ts_bytes_at, preserved.ts_bytes, preserved.ts_offset⟩
     have mssKept : next.congestion.mss = row.congestion.mss := by
       by_cases short : row.incarnation.congestion.recovery ≠ .None ∨
         row.send.una.val - 1 < row.congestion.recover.val ∨
         row.send.max.val ≤ row.send.una.val ∨ edge.val ≤ row.send.una.val
       · rw [stopped short]
-      · obtain ⟨_, _, _, _, m, _⟩ := entered short
-        exact m
+      · exact (entered short).mss
     obtain ⟨urgent, urgentActive, path, bytesAt, bytes, offset⟩ := fields
     refine ⟨next.cold_mask, next.congestion, next.cc, next.send_cold, next.resend, next.ecn,
       next.recovery_exit, ?_, ?_, wf, deferred, ?_, enabled, eceOwed, timerHold, urgent, urgentActive, path, bytesAt,
