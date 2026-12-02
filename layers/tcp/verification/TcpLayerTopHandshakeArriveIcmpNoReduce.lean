@@ -2504,7 +2504,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
     intro hs _; rw [hsoft_false] at hs; cases hs
   have oldPmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       (entries inc.log) :=
-    htrace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2
+    htrace.icmp_path_mtu
   have pmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       (entries inc.log ++ [.icmp t ie]) :=
     pmtu_no_reduce_pmtu_ok
