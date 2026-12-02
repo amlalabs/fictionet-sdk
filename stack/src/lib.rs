@@ -242,7 +242,6 @@ pub struct Stack<A: IpMemory = IpArena, L: LinkMemory = LinkArrays> {
     /// delivery-problem notices consumed from TCP.
     negative_advice_count: u64,
     link_failed: bool,
-    udp_fragment_id: u32,
 }
 
 const fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&[u8]>) -> bool {
@@ -356,7 +355,6 @@ impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
             generation: 0,
             negative_advice_count: 0,
             link_failed: false,
-            udp_fragment_id: 0,
             sources: (0, 0),
             sizes: (0, 0),
             addrs6,

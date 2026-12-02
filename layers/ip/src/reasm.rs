@@ -184,7 +184,8 @@ pub enum Placed {
     In,
     /// Some octet of it was already held.
     Overlap,
-    /// It needs more pages than are free: dropped.
+    /// It needs more pages than reassembly has, with every other
+    /// datagram given up: dropped.
     Full,
 }
 
@@ -352,17 +353,55 @@ impl<M: Memory> Reassembly<M> {
         self.count
     }
 
-    /// A free slot opened for `key` at `now`, given up `timeout_ms` later;
-    /// or `count` when none is free or no page is.
+    /// The used slot, other than `except` and the one handed up, that
+    /// started first, or `count` for none.
+    fn oldest_other(&self, except: usize) -> usize {
+        let slots = self.slots.as_ref();
+        let mut oldest = self.count;
+        let mut at = 0;
+        while at < self.count {
+            let slot = &slots[at];
+            let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
+            if used
+                & (at != except)
+                & (at != self.holding)
+                & ((oldest == self.count) || (slot.first < slots[oldest].first))
+            {
+                oldest = at;
+            }
+            at += 1;
+        }
+        oldest
+    }
+
+    /// Makes room by freeing the used slot, other than `except`, that
+    /// started first, as Linux evicts the oldest queues when reassembly
+    /// is full (`inet_frag_kill` on its LRU): a datagram's own fragments,
+    /// not the others waiting, decide whether it is delivered (RFC 791
+    /// section 3.2, per buffer identifier). `false` when there is none.
+    fn evict_oldest(&mut self, except: usize) -> bool {
+        let at = self.oldest_other(except);
+        if at == self.count {
+            return false;
+        }
+        self.free(at);
+        true
+    }
+
+    /// A free slot opened for `key` at `now`, given up `timeout_ms` later,
+    /// the oldest datagram in reassembly given up when no slot or page is
+    /// free; or `count` when none can be.
     pub fn open(&mut self, key: Key, now: u64, timeout_ms: u64) -> usize {
         let deadline = now.saturating_add(timeout_ms);
-        if (self.data_max == 0) | (self.free_pages == 0) {
+        if (self.data_max == 0) | (self.pages == 0) {
             return self.count;
+        }
+        while (self.free_pages == 0) | (self.first_free() == self.count) {
+            if !self.evict_oldest(self.count) {
+                return self.count;
+            }
         }
         let at = self.first_free();
-        if at == self.count {
-            return self.count;
-        }
         let slot = &mut self.slots.as_mut()[at];
         *slot = FREE;
         slot.phase = Phase::Gathering;
@@ -484,8 +523,10 @@ impl<M: Memory> Reassembly<M> {
         if overlap {
             return Placed::Overlap;
         }
-        if need > self.free_pages {
-            return Placed::Full;
+        while need > self.free_pages {
+            if !self.evict_oldest(at) {
+                return Placed::Full;
+            }
         }
         let mut index = first;
         while index <= last {

@@ -42,8 +42,13 @@ pub const F_ECE: u8 = 0x40;
 pub const F_CWR: u8 = 0x80;
 
 pub fn made(bytes: usize, seed: u32) -> Host {
+    made_rows(bytes, seed, 1)
+}
+
+/// A host of `connections` rows, as [`made`].
+pub fn made_rows(bytes: usize, seed: u32, connections: usize) -> Host {
     let config = Config {
-        connections: 1,
+        connections,
         receive_bytes: bytes,
         send_bytes: bytes,
         runs: runs_for(bytes),

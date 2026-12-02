@@ -598,7 +598,7 @@ impl<A: IpMemory, L: fictionet_layer_link::Memory> Stack<A, L> {
             Some(part) if part.source == request.source => part,
             Some(_) => return Sending::Never(SendRefusal::Arguments),
             None => SendProgress {
-                identification: self.udp_fragment_id,
+                identification: self.ip.host.identification,
                 offset: 0,
                 source: request.source,
             },
@@ -695,7 +695,7 @@ impl<A: IpMemory, L: fictionet_layer_link::Memory> Stack<A, L> {
                 &mut out[..plan.total],
             );
             if part.offset == 0 {
-                self.udp_fragment_id = self.udp_fragment_id.wrapping_add(1);
+                self.ip.host.identification = self.ip.host.identification.wrapping_add(1);
             }
         } else {
             udp.emit(now, &mut out[plan.hdr_len..plan.total]);

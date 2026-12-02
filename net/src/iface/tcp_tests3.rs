@@ -1241,13 +1241,14 @@ fn test_established_keep_alive_timeout() {
     recv(&mut s, 50, &[probe.clone()]);
     // Repeat keep-alive probe waits at least RTO (1000 ms) after the unanswered probe (MUST-29).
     assert_eq!(s.wake(), 1050);
-    // An answer: heard at 55, resetting unanswered probes; the next probe at 105.
+    // An answer: heard at 55, resetting unanswered probes; the next probe
+    // still waits an RTO after the last one (1050).
     s.send(55, &ack(0, 256));
-    assert_eq!(s.wake(), 105);
-    recv(&mut s, 105, &[probe.clone()]);
-    recv(&mut s, 1105, &[probe]);
-    // Two unanswered: deleted once at least RTO has elapsed after the last probe (2105).
-    recv_nothing(&mut s, 2105);
+    assert_eq!(s.wake(), 1050);
+    recv(&mut s, 1050, &[probe.clone()]);
+    recv(&mut s, 2050, &[probe]);
+    // Two unanswered: deleted once at least RTO has elapsed after the last probe (3050).
+    recv_nothing(&mut s, 3050);
     assert_eq!(s.state(), State::Closed);
 }
 
@@ -1334,10 +1335,12 @@ fn test_sends_keep_alive() {
     assert_eq!(s.wake(), 1100);
     recv_nothing(&mut s, 1095);
     recv(&mut s, 1100, &[probe.clone()]);
+    // An answer restarts the idle time, and the next keep-alive still waits
+    // an RTO after the last one (the spec's lastKeepAliveTime + rto <= now).
     s.send(1150, &ack(0, 256));
-    assert_eq!(s.wake(), 1250);
-    recv_nothing(&mut s, 1245);
-    recv(&mut s, 1250, &[probe]);
+    assert_eq!(s.wake(), 2100);
+    recv_nothing(&mut s, 2095);
+    recv(&mut s, 2100, &[probe]);
 }
 
 /// Keep-alives are off by default (MUST-25).

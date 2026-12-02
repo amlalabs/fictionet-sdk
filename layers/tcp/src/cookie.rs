@@ -7,10 +7,12 @@
 //! data) mod 2^28)`, with `ISN'` the client's initial sequence number,
 //! `count` the minute counter mod 16 and `H` SipHash-2-4 under the host's
 //! cookie key. Linux keeps 8 counter bits and 24 hash bits; a cookie is
-//! good for two minutes, so 4 counter bits do, and the 28 hash bits leave
-//! a forged ACK less chance (60 in 2^28) than Linux's (4 in 2^24). `data`
-//! holds the MSS's place in a table and the receive window shift this end
-//! offered.
+//! good for two minutes, so 4 counter bits do. `data` is 6 bits, the MSS's
+//! place in a table and the receive window shift this end offered, with
+//! 22 bits of `H(ends, count, data)` above them, so a number off a cookie
+//! by a little (an ACK past it, or a segment past the client's first) does
+//! not decode to other good data (Linux's 2-bit MSS index does this for
+//! small offsets); a forged ACK has 60 in 2^28 chance.
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
@@ -30,6 +32,14 @@ use crate::{
 const HASH_BITS: u32 = 28;
 /// Their mask.
 const HASH_MASK: u32 = (1 << HASH_BITS) - 1;
+/// The bits of `data` (the MSS place and the window shift).
+const DATA_BITS: u32 = 6;
+/// Their mask.
+const DATA_MASK: u32 = (1 << DATA_BITS) - 1;
+/// The mask of the check above `data`: a hash of `data`, so a number a
+/// little off a cookie (an ACK past it, or a sequence number past the
+/// client's ISN) does not decode to other good data.
+const CHECK_MASK: u32 = (1 << (HASH_BITS - DATA_BITS)) - 1;
 /// A cookie is good for the minute it was made and the next (Linux
 /// `MAX_SYNCOOKIE_AGE`).
 const MAX_AGE: u32 = 2;
@@ -130,10 +140,11 @@ fn hash(key: &[u8; 32], ends: &Ends, count: u32, c: u8) -> u32 {
 pub fn make(key: &[u8; 32], ends: &Ends, isn: u32, mss: u16, shift: u8, now: u64) -> u32 {
     let count = count_at(now);
     let data = mss_place(&ends.network, mss) | (u32::from(shift) << 2);
+    let checked = data | ((hash(key, ends, count, 0x80 | data as u8) & CHECK_MASK) << DATA_BITS);
     hash(key, ends, 0, 0)
         .wrapping_add(isn)
         .wrapping_add(count << HASH_BITS)
-        .wrapping_add(hash(key, ends, count, 1).wrapping_add(data) & HASH_MASK)
+        .wrapping_add(hash(key, ends, count, 1).wrapping_add(checked) & HASH_MASK)
 }
 
 /// What the cookie `cookie` (the ACK's acknowledgment number less one)
@@ -148,9 +159,14 @@ pub fn check(key: &[u8; 32], ends: &Ends, isn: u32, number: u32, now: u64) -> Op
     if age >= MAX_AGE {
         return None;
     }
-    let data = rest.wrapping_sub(hash(key, ends, count.wrapping_sub(age), 1)) & HASH_MASK;
+    let made = count.wrapping_sub(age);
+    let checked = rest.wrapping_sub(hash(key, ends, made, 1)) & HASH_MASK;
+    let data = checked & DATA_MASK;
     let shift = data >> 2;
-    if (data >= 64) | (shift > 14) {
+    if shift > 14 {
+        return None;
+    }
+    if (checked >> DATA_BITS) != (hash(key, ends, made, 0x80 | data as u8) & CHECK_MASK) {
         return None;
     }
     Some(Cookie {
@@ -423,8 +439,15 @@ impl<M: Memory> Tcp<M> {
             return false;
         }
         let ends = ends_of(network, source_port, destination_port);
+        // The cookie's SYN,ACK carried Timestamps exactly when the ACK
+        // does (its TSecr echoes them), whatever this row offers: the
+        // listener that sent it offered them. As Linux (`cookie_v4_check`:
+        // `tstamp_ok = saw_tstamp`), the connection uses them.
+        if seg.stamps.is_some() {
+            row.settings.offer_timestamps = true;
+        }
         let options = match seg.stamps {
-            Some((_, echo)) if row.settings.offer_timestamps => ts_options(echo),
+            Some((_, echo)) => ts_options(echo),
             _ => TsOptions {
                 window_scale: None,
                 sack: false,
@@ -440,8 +463,8 @@ impl<M: Memory> Tcp<M> {
             at: 0,
             text: 0,
             stamps: match seg.stamps {
-                Some((value, _)) if row.settings.offer_timestamps => Some((value, 0)),
-                _ => None,
+                Some((value, _)) => Some((value, 0)),
+                None => None,
             },
         };
         let sack = if options.sack {

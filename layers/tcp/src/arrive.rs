@@ -174,15 +174,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             0
         };
-        // Keep the conservative initial IPv6 send size when no larger
-        // path MTU has been established. The device MSS describes receive
-        // capacity and may be larger than the initial send size.
-        let path = if v6 && self.incarnation.send_cold.path_mss == FAR {
-            DEFAULT_MSS_V6
-        } else {
-            self.incarnation.send_cold.path_mss
-        };
-        sub0(min64(min64(peer, self.receive_mss()), path), options)
+        // A path starts at the first hop's MTU (RFC 8201 section 3: "a node
+        // SHOULD assume the PMTU of a path is the MTU of the first hop"),
+        // the MSS this end offers; a Packet Too Big lowers it.
+        sub0(
+            min64(
+                min64(peer, self.receive_mss()),
+                self.incarnation.send_cold.path_mss,
+            ),
+            options,
+        )
     }
 
     /// The options of a SYN or SYN,ACK, taken on (RFC 9293
@@ -1115,6 +1116,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.passive_back_to_listen();
             return;
         }
+        // A SYN that may reopen TIME-WAIT and found no listener to take it
+        // is answered with an ACK whatever came before, as Linux's
+        // `tcp_timewait_state_process` (TCP_TW_SYN, then TCP_TW_ACK with no
+        // listener; `tcp_v4_timewait_ack` is not rate limited). RFC 9293
+        // section 3.10.7.4: "an acknowledgment should be sent in reply".
+        if self.may_hand_off_time_wait(seg, self.settings.offer_timestamps) {
+            self.incarnation.ack_owed = true;
+            self.owes = true;
+            return;
+        }
         // Active (simultaneous-open) SYN-RECEIVED or synchronized states:
         // RFC 5961 sections 4.2 and 7 rate-limited challenge ACK. A crossed
         // SYN,ACK answered with an ACK counts toward the options: the
@@ -1228,7 +1239,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Reply::None;
         }
         if paws | (!is_acc & !zw_allow) {
-            if !self.invalid_ack_paced(length) {
+            // A SYN on a synchronized connection gets the challenge ACK
+            // (RFC 5961 section 4.2), paced as the ACKs of the other
+            // unacceptable segments (section 7; Linux `syn_challenge`, whose
+            // `tcp_send_challenge_ack` goes through `__tcp_oow_rate_limited`).
+            let synchronized = matches!(
+                self.incarnation.state,
+                State::Established
+                    | State::FinWait1
+                    | State::FinWait2
+                    | State::CloseWait
+                    | State::Closing
+                    | State::LastAck
+            );
+            let paced_length = if has(seg.flags, SYN) & synchronized {
+                0
+            } else {
+                length
+            };
+            if !self.invalid_ack_paced(paced_length) {
                 self.incarnation.ack_owed = true;
                 self.owes = true;
             }
