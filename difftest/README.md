@@ -16,7 +16,8 @@ cargo xtask difftest --part tcp --only duplex --verbose
 - **Linux, in a QEMU guest.** The guest boots the host's own kernel
   (`/boot/vmlinuz-linux`, or `--kernel`) with an initramfs the harness writes:
   the guest program (`guest/`, built for `x86_64-unknown-linux-musl`) as
-  `/init`, and the virtio network driver from `/lib/modules/<release>`. The
+  `/init`, and the virtio network driver from `/lib/modules/<release>` (none
+  for a kernel with no modules there, built with virtio_net =y). The
   guest's network card is joined to the harness by Unix datagram sockets, one
   Ethernet frame per datagram (QEMU's `-netdev dgram`): the guest's kernel
   talks only to the stack under test, nothing touches the host's network, and
@@ -36,15 +37,17 @@ second data segment, ...).
 
 ## lwIP (feature `lwip`, off by default)
 
-With `--features lwip`, lwIP 2.1.3 runs as a third stack: its raw callback
+With `--features lwip`, lwIP runs as a third stack: its raw callback
 API (`NO_SYS=1`) behind the shim in `lwip/`, built by `build.rs` from the
-release directory `LWIP_SRC` names (the `STABLE-2_1_3_RELEASE` tag of
-https://git.savannah.nongnu.org/git/lwip.git). It adds the columns
+source tree `LWIP_SRC` names: upstream master at
+a33328d0ee94ad4d4656dcf80cc60b83cba941e2 (2026-11-26) of
+https://git.savannah.nongnu.org/git/lwip.git, since the last release
+(`STABLE-2_2_1_RELEASE`, 2025-02-05) is older and lacks later TCP fixes. It adds the columns
 `lwip>linux`, `lwip>ours`, `lwip>smol` (lwIP under test) and `ours>lwip`,
 `smol>lwip` (lwIP as the peer); the probes and settings run on it too.
 
 ```
-LWIP_SRC=/path/to/lwip-2.1.3 cargo run --release -p fictionet-difftest \
+LWIP_SRC=/path/to/lwip-master-a33328d0ee cargo run --release -p fictionet-difftest \
   --features lwip --bin difftest -- --sim-only
 ```
 
@@ -57,6 +60,12 @@ systems, and macOS) and not on Windows. What lwIP fixes at build time
 for every connection (`lwip/lwipopts.h`) is not set per socket: the receive
 window, timestamps, delayed ACKs, the congestion controller. lwIP has no
 user timeout.
+
+lwIP is built with its assertions on (`LWIP_ASSERT`): a failed one prints
+`lwIP assertion "..." failed at FILE:LINE` and aborts the process. With
+`--features lwip-noassert` (it implies `lwip`) lwIP is built with
+`LWIP_NOASSERT`, the checks compiled out, as in a release build of a
+product: the run goes on past the point where the check would have failed.
 
 ## FreeRTOS-Plus-TCP (feature `freertos`, off by default)
 
@@ -190,6 +199,16 @@ DNS clients are not built.
   run's outcome (`--verbose` adds the frames; `DST_DELIVERED=1` adds when
   each was delivered); `--shrink` reduces each distinct finding's first
   seed to a minimal scenario, printed with the `--path` that replays it.
+  Against Linux, `--linux-jobs N` runs N guests per stack under test at
+  once, each in its own folder under `--out` (a guest's sockets are
+  there, so guests never share one), the seeds dealt among them;
+  `--linux-fresh` boots a new guest for every seed, so what one seed
+  leaves in the guest (sockets still retransmitting, reassembly queues,
+  route MTUs) does not reach the next. `DST_BACKTRACE=1` adds the
+  backtrace to a panic finding. `DST_PEER=ours|smol|lwip|gvisor` makes
+  every seed's in-process peer that stack instead of the drawn one (the
+  draw depends on the features built in), so a seed's scenario can be
+  replayed against each peer.
   With the `trace` feature, Fictionet's hosts are recorded for the clause
   checker as `difftest.dst.<pairing>.seed<S>.<side>`.
 

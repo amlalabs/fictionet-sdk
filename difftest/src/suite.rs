@@ -23,12 +23,15 @@ pub enum Kind {
     Ours,
     /// smoltcp 0.14.
     Smol,
-    /// lwIP 2.1.3.
+    /// lwIP (upstream master a33328d0ee).
     #[cfg(feature = "lwip")]
     Lwip,
     /// `FreeRTOS-Plus-TCP` 4.4.2.
     #[cfg(feature = "freertos")]
     Freertos,
+    /// gVisor's netstack.
+    #[cfg(feature = "gvisor")]
+    Gvisor,
 }
 
 impl Kind {
@@ -42,6 +45,8 @@ impl Kind {
             Self::Lwip => Box::new(crate::lwip::Host::new(config, 0)),
             #[cfg(feature = "freertos")]
             Self::Freertos => Box::new(crate::freertos::Host::new(config)),
+            #[cfg(feature = "gvisor")]
+            Self::Gvisor => Box::new(crate::gvisor::Host::new(config, 0)),
         }
     }
 }
@@ -91,6 +96,18 @@ pub enum Pairing {
     /// smoltcp against `FreeRTOS`, in-process.
     #[cfg(feature = "freertos")]
     SmolFreertos,
+    /// gVisor against Fictionet, in-process.
+    #[cfg(feature = "gvisor")]
+    GvisorOurs,
+    /// gVisor against smoltcp, in-process.
+    #[cfg(feature = "gvisor")]
+    GvisorSmol,
+    /// Fictionet against gVisor, in-process.
+    #[cfg(feature = "gvisor")]
+    OursGvisor,
+    /// smoltcp against gVisor, in-process.
+    #[cfg(feature = "gvisor")]
+    SmolGvisor,
 }
 
 impl Pairing {
@@ -136,6 +153,14 @@ impl Pairing {
             Self::OursFreertos => "ours>freertos",
             #[cfg(feature = "freertos")]
             Self::SmolFreertos => "smol>freertos",
+            #[cfg(feature = "gvisor")]
+            Self::GvisorOurs => "gvisor>ours",
+            #[cfg(feature = "gvisor")]
+            Self::GvisorSmol => "gvisor>smol",
+            #[cfg(feature = "gvisor")]
+            Self::OursGvisor => "ours>gvisor",
+            #[cfg(feature = "gvisor")]
+            Self::SmolGvisor => "smol>gvisor",
         }
     }
 
@@ -157,6 +182,8 @@ impl Pairing {
             Self::OursLwip => true,
             #[cfg(feature = "freertos")]
             Self::OursFreertos => true,
+            #[cfg(feature = "gvisor")]
+            Self::OursGvisor => true,
             _ => false,
         }
     }
@@ -176,6 +203,10 @@ impl Pairing {
             Self::FreertosOurs | Self::FreertosSmol => Kind::Freertos,
             #[cfg(all(feature = "freertos", feature = "lwip"))]
             Self::FreertosLwip => Kind::Freertos,
+            #[cfg(feature = "gvisor")]
+            Self::SmolGvisor => Kind::Smol,
+            #[cfg(feature = "gvisor")]
+            Self::GvisorOurs | Self::GvisorSmol => Kind::Gvisor,
             _ => Kind::Ours,
         }
     }
@@ -195,6 +226,10 @@ impl Pairing {
             Self::FreertosLwip => Kind::Lwip,
             #[cfg(feature = "freertos")]
             Self::OursFreertos | Self::SmolFreertos => Kind::Freertos,
+            #[cfg(feature = "gvisor")]
+            Self::GvisorSmol => Kind::Smol,
+            #[cfg(feature = "gvisor")]
+            Self::OursGvisor | Self::SmolGvisor => Kind::Gvisor,
             _ => Kind::Ours,
         }
     }
@@ -229,6 +264,17 @@ impl Pairing {
             ],
         ]
         .concat();
+        #[cfg(feature = "gvisor")]
+        let all = [
+            all,
+            vec![
+                Self::GvisorOurs,
+                Self::GvisorSmol,
+                Self::OursGvisor,
+                Self::SmolGvisor,
+            ],
+        ]
+        .concat();
         all
     }
 
@@ -249,6 +295,8 @@ impl Pairing {
         let all = [all, vec![Self::LwipOurs, Self::OursLwip]].concat();
         #[cfg(feature = "freertos")]
         let all = [all, vec![Self::FreertosOurs, Self::OursFreertos]].concat();
+        #[cfg(feature = "gvisor")]
+        let all = [all, vec![Self::GvisorOurs, Self::OursGvisor]].concat();
         all
     }
 
@@ -262,6 +310,8 @@ impl Pairing {
         let all = [all, vec![Self::LwipOurs]].concat();
         #[cfg(feature = "freertos")]
         let all = [all, vec![Self::FreertosOurs]].concat();
+        #[cfg(feature = "gvisor")]
+        let all = [all, vec![Self::GvisorOurs]].concat();
         all
     }
 }
@@ -639,6 +689,13 @@ fn columns() -> Vec<Pairing> {
     columns.push(Pairing::FreertosLwip);
     #[cfg(feature = "freertos")]
     columns.extend([Pairing::OursFreertos, Pairing::SmolFreertos]);
+    #[cfg(feature = "gvisor")]
+    columns.extend([
+        Pairing::GvisorOurs,
+        Pairing::GvisorSmol,
+        Pairing::OursGvisor,
+        Pairing::SmolGvisor,
+    ]);
     columns.push(Pairing::Linux);
     columns
 }

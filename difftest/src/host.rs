@@ -94,7 +94,7 @@ impl Host {
             mtu: config.mtu,
         };
         let mut iface_config = Config::new(HardwareAddress::Ethernet(EthernetAddress(config.mac)));
-        iface_config.random_seed = config.seed;
+        seed_sources(&mut iface_config, config.seed);
         let mut iface = Interface::new(iface_config, &mut device, Instant::from_micros(now_us));
         iface.update_ip_addrs(|addrs| {
             for (ip, prefix) in &config.addresses {
@@ -259,6 +259,10 @@ impl Stack for Host {
 
     fn tcp_send_queue(&self, socket: usize) -> usize {
         self.tcp(socket).send_queue()
+    }
+
+    fn tcp_abandoned(&mut self, socket: usize) -> u64 {
+        abandoned(self.tcp_mut(socket))
     }
 
     fn udp_socket(&mut self, port: u16) -> usize {
