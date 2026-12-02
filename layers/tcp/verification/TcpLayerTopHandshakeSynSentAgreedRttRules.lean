@@ -275,8 +275,8 @@ reached, for any `Agreed` before a segment is processed. -/
 theorem r1Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (H : R1Ok cfg a tr) : R1Ok cfg a' tr := by
   unfold R1Ok at H ⊢
-  simpa only [take_streamSend a a' h, take_reached a a' h, take_thresholds a a' h,
-    take_probesAnswered a a' h, sameR1Stall_noProc a a' h] using H
+  simpa only [take_streamSend a a' h, take_sndState a a' h, take_reached a a' h,
+    take_thresholds a a' h, take_probesAnswered a a' h, sameR1Stall_noProc a a' h] using H
 
 /-- RFC 9293 §3.8.3 (c): no transmission past R2, and the close when the
 timer next expires, for any `Agreed` before a segment is processed. -/
