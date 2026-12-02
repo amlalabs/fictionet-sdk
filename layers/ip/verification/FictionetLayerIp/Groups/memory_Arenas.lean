@@ -31,7 +31,7 @@ structure memory.Arenas (M : Type _) (Clause0_Addresses4 : Type _)
   Type _) (Clause0_Slots : Type _) (Clause0_Reassembly : Type _)
   (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) (Clause0_PathMtu4
   : Type _) (Clause0_PathMtu6 : Type _) (Clause0_Groups4 : Type _)
-  (Clause0_Groups6 : Type _) where
+  (Clause0_Groups6 : Type _) (Clause0_Peers : Type _) where
   addresses4 : Clause0_Addresses4
   addresses6 : Clause0_Addresses6
   routes4 : Clause0_Routes4
@@ -44,8 +44,9 @@ structure memory.Arenas (M : Type _) (Clause0_Addresses4 : Type _)
   path_mtu6 : Clause0_PathMtu6
   groups4 : Clause0_Groups4
   groups6 : Clause0_Groups6
+  peers : Clause0_Peers
 
-/-- [fictionet_layer_ip::memory::{fictionet_layer_ip::memory::Arenas<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::fit]:
+/-- [fictionet_layer_ip::memory::{fictionet_layer_ip::memory::Arenas<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::fit]:
     Source: 'layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.Arenas.fit
@@ -53,15 +54,15 @@ def memory.Arenas.fit
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _} (MemoryInst :
-  memory.Memory M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6)
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (MemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
   (self : memory.Arenas M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (layout : memory.Layout) :
+  Clause0_Groups6 Clause0_Peers) (layout : memory.Layout) :
   Result Bool
   := do
   let s ←
@@ -143,9 +144,16 @@ def memory.Arenas.fit
                       then ok false
                       else
                         let s11 ←
-                          MemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
-                            self.message_bytes
+                          MemoryInst.coreconvertAsRefSelf_PeersSlicePeerInst.as_ref
+                            self.peers
                         let i15 := Slice.len s11
-                        ok (i15 >= layout.messages_bytes)
+                        if i15 < layout.peers
+                        then ok false
+                        else
+                          let s12 ←
+                            MemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
+                              self.message_bytes
+                          let i16 := Slice.len s12
+                          ok (i16 >= layout.messages_bytes)
 
 end fictionet_layer_ip

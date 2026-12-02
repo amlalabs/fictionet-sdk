@@ -6,6 +6,7 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.Host_tick
+public import FictionetLayerIp.Groups.Host_path_mtu_clock
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_page_index
@@ -30,7 +31,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::prepare]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::prepare]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
@@ -39,19 +40,20 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (now : Std.U64) :
+  Clause0_Groups6 Clause0_Peers) (now : Std.U64) :
   Result ((Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Std.U32))) × (Ip M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6))
+    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6 Clause0_Peers))
   := do
   let i ←
     if self.host.want_wake != core.num.U64.MAX
@@ -76,22 +78,23 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     if i1 != 0#usize
     then Host.set_now memoryMemoryInst { self.host with want_wake := i } now
     else ok { self.host with want_wake := i }
-  let h1 ←
-    if h.icmp.len != 0#usize
-    then Host.settle_owed memoryMemoryInst h now
-    else ok h
+  let h1 ← Host.path_mtu_clock memoryMemoryInst h now
+  let h2 ←
+    if h1.icmp.len != 0#usize
+    then Host.settle_owed memoryMemoryInst h1 now
+    else ok h1
   let self1 ←
     if self.reasm.earliest != core.num.U64.MAX
     then
       do
-      let eff ← if now > h1.now
+      let eff ← if now > h2.now
                   then ok now
-                  else ok h1.now
+                  else ok h2.now
       let i2 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
       if i2 <= eff
-      then Ip.expire memoryMemoryInst { self with host := h1 } eff
-      else ok { self with host := h1 }
-    else ok { self with host := h1 }
+      then Ip.expire memoryMemoryInst { self with host := h2 } eff
+      else ok { self with host := h2 }
+    else ok { self with host := h2 }
   let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
   ok (o, self1)
 

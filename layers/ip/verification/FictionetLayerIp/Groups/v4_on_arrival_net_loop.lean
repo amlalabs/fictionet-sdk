@@ -6,21 +6,15 @@ public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
-public import FictionetProtoIp.Groups.ipv4_FRAGMENT_OFFSET_UNIT
-public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetProtoIp.Groups.ipv4_rejoin
-public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_tick
-public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.Host_holds4_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
@@ -29,22 +23,11 @@ public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_next_page
 public import FictionetLayerIp.Groups.reasm_Reassembly_page_index
-public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.v4_taken
-public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
-public import FictionetLayerIp.Groups.v4_Arrived
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.reasm_ecn_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_hold_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit_mut
-public import FictionetLayerIp.Groups.reasm_Reassembly_first_free_loop
-public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
-public import FictionetLayerIp.Groups.reasm_Reassembly_ends
-public import FictionetLayerIp.Groups.reasm_Reassembly_page_of_loop
-public import FictionetLayerIp.Groups.reasm_Reassembly_keep_headers
-public import FictionetLayerIp.Groups.reasm_Placed
-public import FictionetLayerIp.Groups.reasm_Reassembly_place_loop0
-public import FictionetLayerIp.Groups.reasm_Reassembly_drop_if_empty
 public import FictionetLayerIp.Groups.v4_reply_target_forbidden_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -96,14 +79,15 @@ def v4.on_arrival_net
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (gateway : Std.U32) :
+  Clause0_Groups6 Clause0_Peers) (gateway : Std.U32) :
   Result Bool
   := do
   let addresses ←
@@ -119,18 +103,19 @@ def v4.handle_redirect
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (sender : Std.U32) (message : Slice Std.U8) :
+  Clause0_Groups6 Clause0_Peers) (sender : Std.U32) (message : Slice Std.U8) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6)
+    Clause0_Groups6 Clause0_Peers)
   := do
   let i := Slice.len message
   if i < 28#usize
@@ -147,86 +132,92 @@ def v4.handle_redirect
       let gateway ←
         lift (core.num.U32.from_be_bytes
           (Array.make 4#usize [ i1, i2, i3, i4 ]))
-      let q ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) message
-          { start := 8#usize }
-      let i5 := Slice.len q
-      let i6 ← Slice.index_usize q 0#usize
-      let i7 ← i6 >>> 4#i32
-      let i8 ← lift (i6 &&& 15#u8)
-      let i9 := Slice.len q
-      let i10 ← lift (i6 &&& 15#u8)
-      let i11 ← lift (UScalar.cast .Usize i10)
-      let i12 ← i11 * 4#usize
-      if (((i5 < 20#usize) || (i7 != 4#u8)) || (i8 < 5#u8)) || (i9 < i12)
+      let b ← v4.reply_target_forbidden memoryMemoryInst host gateway
+      let b1 ← Host.holds4 memoryMemoryInst host gateway
+      if b || b1
       then ok host
       else
-        let b ← v4.on_arrival_net memoryMemoryInst host gateway
-        if b
-        then
-          let q_tos ← Slice.index_usize q 1#usize
-          let i13 ← Slice.index_usize q 12#usize
-          let i14 ← Slice.index_usize q 13#usize
-          let i15 ← Slice.index_usize q 14#usize
-          let i16 ← Slice.index_usize q 15#usize
-          let q_src ←
-            lift (core.num.U32.from_be_bytes
-              (Array.make 4#usize [ i13, i14, i15, i16 ]))
-          let i17 ← Slice.index_usize q 16#usize
-          let i18 ← Slice.index_usize q 17#usize
-          let i19 ← Slice.index_usize q 18#usize
-          let i20 ← Slice.index_usize q 19#usize
-          let q_dst ←
-            lift (core.num.U32.from_be_bytes
-              (Array.make 4#usize [ i17, i18, i19, i20 ]))
-          let b1 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
-          if b1
-          then ok host
-          else
-            let o ←
-              Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
-                host.now
-            match o with
-            | none => ok host
-            | some hop =>
-              if hop != sender
-              then ok host
-              else
-                let i21 ←
-                  if host.redirect4_set && (((host.redirect4_src != q_src) ||
-                    (host.redirect4_dst != q_dst)) || (host.redirect4_tos !=
-                    q_tos))
-                  then
-                    do
-                    let o1 ←
-                      Host.next_hop4_for_at memoryMemoryInst
-                        { host with redirect4_set := false } host.redirect4_src
-                        host.redirect4_dst host.redirect4_tos host.now
-                    match o1 with
-                    | none => ok host.icmp
-                    | some back =>
-                      icmp.Icmp.reroute4 memoryMemoryInst host.icmp
-                        host.redirect4_src host.redirect4_dst
-                        host.redirect4_tos back
-                  else ok host.icmp
-                let i22 ←
-                  icmp.Icmp.reroute4 memoryMemoryInst i21 q_src q_dst q_tos
-                    gateway
-                ok
-                  {
-                    host
-                      with
-                      last4 := (0#u32, none),
-                      icmp := i22,
-                      last4_until := core.num.U64.MAX,
-                      redirect4_src := q_src,
-                      redirect4_dst := q_dst,
-                      redirect4_tos := q_tos,
-                      redirect4_set := true,
-                      redirect4_gw := gateway
-                  }
-        else ok host
+        let q ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) message
+            { start := 8#usize }
+        let i5 := Slice.len q
+        let i6 ← Slice.index_usize q 0#usize
+        let i7 ← i6 >>> 4#i32
+        let i8 ← lift (i6 &&& 15#u8)
+        let i9 := Slice.len q
+        let i10 ← lift (i6 &&& 15#u8)
+        let i11 ← lift (UScalar.cast .Usize i10)
+        let i12 ← i11 * 4#usize
+        if (((i5 < 20#usize) || (i7 != 4#u8)) || (i8 < 5#u8)) || (i9 < i12)
+        then ok host
+        else
+          let b2 ← v4.on_arrival_net memoryMemoryInst host gateway
+          if b2
+          then
+            let q_tos ← Slice.index_usize q 1#usize
+            let i13 ← Slice.index_usize q 12#usize
+            let i14 ← Slice.index_usize q 13#usize
+            let i15 ← Slice.index_usize q 14#usize
+            let i16 ← Slice.index_usize q 15#usize
+            let q_src ←
+              lift (core.num.U32.from_be_bytes
+                (Array.make 4#usize [ i13, i14, i15, i16 ]))
+            let i17 ← Slice.index_usize q 16#usize
+            let i18 ← Slice.index_usize q 17#usize
+            let i19 ← Slice.index_usize q 18#usize
+            let i20 ← Slice.index_usize q 19#usize
+            let q_dst ←
+              lift (core.num.U32.from_be_bytes
+                (Array.make 4#usize [ i17, i18, i19, i20 ]))
+            let b3 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
+            if b3
+            then ok host
+            else
+              let o ←
+                Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
+                  host.now
+              match o with
+              | none => ok host
+              | some hop =>
+                if (hop != sender) || (gateway = hop)
+                then ok host
+                else
+                  let i21 ←
+                    if host.redirect4_set && (((host.redirect4_src != q_src) ||
+                      (host.redirect4_dst != q_dst)) || (host.redirect4_tos !=
+                      q_tos))
+                    then
+                      do
+                      let o1 ←
+                        Host.next_hop4_for_at memoryMemoryInst
+                          { host with redirect4_set := false }
+                          host.redirect4_src host.redirect4_dst
+                          host.redirect4_tos host.now
+                      match o1 with
+                      | none => ok host.icmp
+                      | some back =>
+                        icmp.Icmp.reroute4 memoryMemoryInst host.icmp
+                          host.redirect4_src host.redirect4_dst
+                          host.redirect4_tos back
+                    else ok host.icmp
+                  let i22 ←
+                    icmp.Icmp.reroute4 memoryMemoryInst i21 q_src q_dst q_tos
+                      gateway
+                  ok
+                    {
+                      host
+                        with
+                        last4 := (0#u32, none),
+                        icmp := i22,
+                        last4_until := core.num.U64.MAX,
+                        redirect4_src := q_src,
+                        redirect4_dst := q_dst,
+                        redirect4_tos := q_tos,
+                        redirect4_set := true,
+                        redirect4_gw := gateway
+                    }
+          else ok host
 
 /-- [fictionet_layer_ip::v4::reassembled]:
     Source: 'layers/ip/src/v4.rs' -/
@@ -236,21 +227,22 @@ def v4.reassembled
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (now : Std.U64) («at» : Std.Usize) :
+  Clause0_Groups6 Clause0_Peers) (now : Std.U64) («at» : Std.Usize) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6))
+    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6 Clause0_Peers))
   := do
   let r ← reasm.Reassembly.assemble memoryMemoryInst ip.reasm «at»
   let slot ← reasm.Reassembly.slot memoryMemoryInst r «at»
@@ -320,32 +312,14 @@ def v4.reassembled
                   let i9 ←
                     lift (core.num.U16.from_be_bytes
                       (Array.make 2#usize [ i7, i8 ]))
-                  v4.echo memoryMemoryInst ip.host h1
+                  v4.echo memoryMemoryInst ip.host now h1
                     { identifier := i6, sequence := i9 } s
                 else
                   if kind = 5#u8
                   then
                     v4.handle_redirect memoryMemoryInst ip.host h1.source
                       message
-                  else
-                    if kind = 3#u8
-                    then
-                      if i3 = 4#u8
-                      then
-                        let b4 ←
-                          match cast with
-                          | v4.Cast4.Ours => ok true
-                          | v4.Cast4.Broadcast => ok false
-                          | v4.Cast4.Multicast => ok false
-                          | v4.Cast4.Not => ok false
-                          | v4.Cast4.Acquiring => ok false
-                        if b4
-                        then
-                          v4.fragmentation_needed memoryMemoryInst ip.host
-                            h1.destination message
-                        else ok ip.host
-                      else ok ip.host
-                    else ok ip.host
+                  else ok ip.host
               else ok ip.host
           else ok ip.host
       let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
@@ -354,529 +328,5 @@ def v4.reassembled
     let r1 := unit_mut_back unit1
     let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
     ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r2 })
-
-/-- [fictionet_layer_ip::v4::fragment]:
-    Source: 'layers/ip/src/v4.rs' -/
-def v4.fragment
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
-  (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (now : Std.U64)
-  (link : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-    fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6))
-  := do
-  let o ← v4.taken p
-  match o with
-  | none => ok (fictionet_core.layer.Arrival.Done, ip)
-  | some h =>
-    let i ← lift (UScalar.cast .Usize h.fragment_offset)
-    let start ← i * fictionet_proto_ip.ipv4.FRAGMENT_OFFSET_UNIT
-    let data ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) p { start := h.header_len, «end» := h.total_len }
-    let i1 := Slice.len data
-    let b ← core.num.Usize.is_multiple_of i1 8#usize
-    if h.more_fragments && (¬ b)
-    then ok (fictionet_core.layer.Arrival.Done, ip)
-    else
-      let i2 ← lift (core.convert.num.FromU128U32.from h.source)
-      let i3 ← lift (core.convert.num.FromU128U32.from h.destination)
-      let i4 ← lift (core.convert.num.FromU32U16.from h.identification)
-      let i5 := Slice.len data
-      if i5 > ip.reasm.data_max
-      then
-        let «at» ←
-          reasm.Reassembly.find memoryMemoryInst ip.reasm
-            {
-              source := i2,
-              destination := i3,
-              id := i4,
-              version := reasm.Version.V4,
-              protocol := h.protocol
-            }
-        if «at» != ip.reasm.count
-        then
-          let r ← reasm.Reassembly.free memoryMemoryInst ip.reasm «at»
-          ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })
-        else ok (fictionet_core.layer.Arrival.Done, ip)
-      else
-        let i6 := Slice.len data
-        let i7 ← ip.reasm.data_max - i6
-        if start > i7
-        then
-          let «at» ←
-            reasm.Reassembly.find memoryMemoryInst ip.reasm
-              {
-                source := i2,
-                destination := i3,
-                id := i4,
-                version := reasm.Version.V4,
-                protocol := h.protocol
-              }
-          if «at» != ip.reasm.count
-          then
-            let r ← reasm.Reassembly.free memoryMemoryInst ip.reasm «at»
-            ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r })
-          else ok (fictionet_core.layer.Arrival.Done, ip)
-        else
-          let eff ← if now > ip.host.now
-                      then ok now
-                      else ok ip.host.now
-          let i8 := Slice.len data
-          let «end» ← start + i8
-          let ip1 ←
-            Ip.expire_key memoryMemoryInst ip
-              {
-                source := i2,
-                destination := i3,
-                id := i4,
-                version := reasm.Version.V4,
-                protocol := h.protocol
-              } eff
-          let («at», r) ←
-            v4.slot_for memoryMemoryInst ip1.reasm
-              {
-                source := i2,
-                destination := i3,
-                id := i4,
-                version := reasm.Version.V4,
-                protocol := h.protocol
-              } eff ip1.host.config.reassembly_timeout_ms
-          if «at» = r.count
-          then ok (fictionet_core.layer.Arrival.Done, { ip1 with reasm := r })
-          else
-            let (b1, r1) ←
-              reasm.Reassembly.ends memoryMemoryInst r «at» «end»
-                h.more_fragments
-            if b1
-            then
-              let i9 ← lift (h.tos &&& 3#u8)
-              let (b2, r2) ←
-                reasm.Reassembly.mark_ecn memoryMemoryInst r1 «at» i9
-              if b2
-              then
-                let repeated ←
-                  if «end» > start
-                  then
-                    reasm.Reassembly.covered memoryMemoryInst r2 «at» start
-                      «end»
-                  else ok false
-                if repeated
-                then
-                  if start = 0#usize
-                  then
-                    let s ←
-                      memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
-                        r2.slots
-                    let s1 ← Slice.index_usize s «at»
-                    if s1.head = 0#usize
-                    then
-                      let s2 ←
-                        core.slice.index.Slice.index
-                          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-                          p { «end» := h.header_len }
-                      let r3 ←
-                        reasm.Reassembly.keep_headers memoryMemoryInst r2
-                          «at» s2
-                      let (s3, as_mut_back) ←
-                        memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-                          r3.slots
-                      let (slot, index_mut_back) ←
-                        Slice.index_mut_usize s3 «at»
-                      let i10 := Slice.len data
-                      let i11 := Slice.len data
-                      let qlen ←
-                        if i11 < 8#usize
-                        then ok (Slice.len data)
-                        else ok 8#usize
-                      let (s4, index_mut_back1) ←
-                        core.array.Array.index_mut
-                          (core.ops.index.IndexMutSlice
-                          (core.slice.index.SliceIndexRangeToUsizeSlice
-                          Std.U8)) slot.zero_quote { «end» := qlen }
-                      let s5 ←
-                        core.slice.index.Slice.index
-                          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-                          data { «end» := qlen }
-                      let s6 ←
-                        core.slice.Slice.copy_from_slice core.marker.CopyU8 s4
-                          s5
-                      let a := index_mut_back1 s6
-                      let s7 :=
-                        index_mut_back
-                          {
-                            slot
-                              with
-                              zero := i10, cast := link, zero_quote := a
-                          }
-                      let t := as_mut_back s7
-                      let b3 ←
-                        reasm.Reassembly.complete memoryMemoryInst
-                          { r3 with slots := t } «at»
-                      if b3
-                      then
-                        v4.reassembled memoryMemoryInst
-                          {
-                            host := { ip1.host with now := eff },
-                            reasm := { r3 with slots := t }
-                          } eff «at»
-                      else
-                        ok (fictionet_core.layer.Arrival.Done,
-                          {
-                            host := { ip1.host with now := eff },
-                            reasm := { r3 with slots := t }
-                          })
-                    else
-                      let b3 ←
-                        reasm.Reassembly.complete memoryMemoryInst r2 «at»
-                      if b3
-                      then
-                        v4.reassembled memoryMemoryInst
-                          { host := { ip1.host with now := eff }, reasm := r2 }
-                          eff «at»
-                      else
-                        ok (fictionet_core.layer.Arrival.Done,
-                          { host := { ip1.host with now := eff }, reasm := r2 })
-                  else
-                    let b3 ←
-                      reasm.Reassembly.complete memoryMemoryInst r2 «at»
-                    if b3
-                    then
-                      v4.reassembled memoryMemoryInst
-                        { host := { ip1.host with now := eff }, reasm := r2 }
-                        eff «at»
-                    else
-                      ok (fictionet_core.layer.Arrival.Done,
-                        { host := { ip1.host with now := eff }, reasm := r2 })
-                else
-                  let (p1, r3) ←
-                    reasm.Reassembly.place memoryMemoryInst r2 «at» start
-                      data
-                  match p1 with
-                  | reasm.Placed.In =>
-                    if start = 0#usize
-                    then
-                      let s ←
-                        memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
-                          r3.slots
-                      let s1 ← Slice.index_usize s «at»
-                      if s1.head = 0#usize
-                      then
-                        let s2 ←
-                          core.slice.index.Slice.index
-                            (core.slice.index.SliceIndexRangeToUsizeSlice
-                            Std.U8) p { «end» := h.header_len }
-                        let r4 ←
-                          reasm.Reassembly.keep_headers memoryMemoryInst r3
-                            «at» s2
-                        let (s3, as_mut_back) ←
-                          memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-                            r4.slots
-                        let (slot, index_mut_back) ←
-                          Slice.index_mut_usize s3 «at»
-                        let i10 := Slice.len data
-                        let i11 := Slice.len data
-                        let qlen ←
-                          if i11 < 8#usize
-                          then ok (Slice.len data)
-                          else ok 8#usize
-                        let (s4, index_mut_back1) ←
-                          core.array.Array.index_mut
-                            (core.ops.index.IndexMutSlice
-                            (core.slice.index.SliceIndexRangeToUsizeSlice
-                            Std.U8)) slot.zero_quote { «end» := qlen }
-                        let s5 ←
-                          core.slice.index.Slice.index
-                            (core.slice.index.SliceIndexRangeToUsizeSlice
-                            Std.U8) data { «end» := qlen }
-                        let s6 ←
-                          core.slice.Slice.copy_from_slice core.marker.CopyU8
-                            s4 s5
-                        let a := index_mut_back1 s6
-                        let s7 :=
-                          index_mut_back
-                            {
-                              slot
-                                with
-                                zero := i10, cast := link, zero_quote := a
-                            }
-                        let t := as_mut_back s7
-                        let b3 ←
-                          reasm.Reassembly.complete memoryMemoryInst
-                            { r4 with slots := t } «at»
-                        if b3
-                        then
-                          v4.reassembled memoryMemoryInst
-                            {
-                              host := { ip1.host with now := eff },
-                              reasm := { r4 with slots := t }
-                            } eff «at»
-                        else
-                          ok (fictionet_core.layer.Arrival.Done,
-                            {
-                              host := { ip1.host with now := eff },
-                              reasm := { r4 with slots := t }
-                            })
-                      else
-                        let b3 ←
-                          reasm.Reassembly.complete memoryMemoryInst r3 «at»
-                        if b3
-                        then
-                          v4.reassembled memoryMemoryInst
-                            { host := { ip1.host with now := eff }, reasm := r3
-                            } eff «at»
-                        else
-                          ok (fictionet_core.layer.Arrival.Done,
-                            { host := { ip1.host with now := eff }, reasm := r3
-                            })
-                    else
-                      let b3 ←
-                        reasm.Reassembly.complete memoryMemoryInst r3 «at»
-                      if b3
-                      then
-                        v4.reassembled memoryMemoryInst
-                          { host := { ip1.host with now := eff }, reasm := r3 }
-                          eff «at»
-                      else
-                        ok (fictionet_core.layer.Arrival.Done,
-                          { host := { ip1.host with now := eff }, reasm := r3 })
-                  | reasm.Placed.Overlap =>
-                    let r4 ← reasm.Reassembly.free memoryMemoryInst r3 «at»
-                    ok (fictionet_core.layer.Arrival.Done,
-                      { host := { ip1.host with now := eff }, reasm := r4 })
-                  | reasm.Placed.Full =>
-                    let r4 ←
-                      reasm.Reassembly.drop_if_empty memoryMemoryInst r3 «at»
-                    ok (fictionet_core.layer.Arrival.Done,
-                      { host := { ip1.host with now := eff }, reasm := r4 })
-              else
-                let r3 ← reasm.Reassembly.free memoryMemoryInst r2 «at»
-                ok (fictionet_core.layer.Arrival.Done,
-                  { host := { ip1.host with now := eff }, reasm := r3 })
-            else
-              let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
-              ok (fictionet_core.layer.Arrival.Done,
-                { host := { ip1.host with now := eff }, reasm := r2 })
-
-/-- [fictionet_layer_ip::v4::icmp]:
-    Source: 'layers/ip/src/v4.rs' -/
-def v4.icmp
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (now : Std.U64) (arrived : v4.Arrived) (d : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-    fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6))
-  := do
-  let o ← v4.taken d
-  match o with
-  | none => ok (fictionet_core.layer.Arrival.Done, host)
-  | some h =>
-    let message ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) d { start := h.header_len, «end» := h.total_len }
-    let i := Slice.len message
-    let i1 ← fictionet_codec.checksum.internet message
-    if (i < 8#usize) || (i1 != 0#u16)
-    then
-      let (now1, host1) ← Host.tick memoryMemoryInst host now
-      if host1.routes4_len != 0#usize
-      then
-        let host2 ← Host.set_now memoryMemoryInst host1 now1
-        ok (fictionet_core.layer.Arrival.Done, host2)
-      else ok (fictionet_core.layer.Arrival.Done, host1)
-    else
-      let kind ← Slice.index_usize message 0#usize
-      let code ← Slice.index_usize message 1#usize
-      if kind = 8#u8
-      then
-        let b ←
-          match arrived.cast with
-          | v4.Cast4.Ours => ok true
-          | v4.Cast4.Broadcast => ok false
-          | v4.Cast4.Multicast => ok false
-          | v4.Cast4.Not => ok false
-          | v4.Cast4.Acquiring => ok false
-        if (code = 0#u8) && b
-        then
-          if host.icmp.len > 0#usize
-          then
-            let host1 ← Host.settle_owed memoryMemoryInst host now
-            if host1.icmp.len > 0#usize
-            then ok (fictionet_core.layer.Arrival.Done, host1)
-            else
-              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-              let host3 ←
-                if host2.routes4_len != 0#usize
-                then Host.set_now memoryMemoryInst host2 now1
-                else ok host2
-              let i2 ← Slice.index_usize message 4#usize
-              let i3 ← Slice.index_usize message 5#usize
-              let i4 ←
-                lift (core.num.U16.from_be_bytes
-                  (Array.make 2#usize [ i2, i3 ]))
-              let i5 ← Slice.index_usize message 6#usize
-              let i6 ← Slice.index_usize message 7#usize
-              let i7 ←
-                lift (core.num.U16.from_be_bytes
-                  (Array.make 2#usize [ i5, i6 ]))
-              let host4 ←
-                v4.echo memoryMemoryInst host3 h
-                  { identifier := i4, sequence := i7 } d
-              ok (fictionet_core.layer.Arrival.Done, host4)
-          else
-            let (now1, host1) ← Host.tick memoryMemoryInst host now
-            let host2 ←
-              if host1.routes4_len != 0#usize
-              then Host.set_now memoryMemoryInst host1 now1
-              else ok host1
-            let i2 ← Slice.index_usize message 4#usize
-            let i3 ← Slice.index_usize message 5#usize
-            let i4 ←
-              lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i2, i3 ]))
-            let i5 ← Slice.index_usize message 6#usize
-            let i6 ← Slice.index_usize message 7#usize
-            let i7 ←
-              lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i5, i6 ]))
-            let host3 ←
-              v4.echo memoryMemoryInst host2 h
-                { identifier := i4, sequence := i7 } d
-            ok (fictionet_core.layer.Arrival.Done, host3)
-        else
-          let (now1, host1) ← Host.tick memoryMemoryInst host now
-          if host1.routes4_len != 0#usize
-          then
-            let host2 ← Host.set_now memoryMemoryInst host1 now1
-            ok (fictionet_core.layer.Arrival.Done, host2)
-          else ok (fictionet_core.layer.Arrival.Done, host1)
-      else
-        if kind = 5#u8
-        then
-          if host.icmp.len > 0#usize
-          then
-            let host1 ← Host.settle_owed memoryMemoryInst host now
-            if host1.icmp.len > 0#usize
-            then ok (fictionet_core.layer.Arrival.Done, host1)
-            else
-              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-              let host3 ←
-                if host2.routes4_len != 0#usize
-                then Host.set_now memoryMemoryInst host2 now1
-                else ok host2
-              let host4 ←
-                v4.handle_redirect memoryMemoryInst host3 h.source message
-              ok (fictionet_core.layer.Arrival.Done, host4)
-          else
-            let (now1, host1) ← Host.tick memoryMemoryInst host now
-            let host2 ←
-              if host1.routes4_len != 0#usize
-              then Host.set_now memoryMemoryInst host1 now1
-              else ok host1
-            let host3 ←
-              v4.handle_redirect memoryMemoryInst host2 h.source message
-            ok (fictionet_core.layer.Arrival.Done, host3)
-        else
-          let (now1, host1) ← Host.tick memoryMemoryInst host now
-          let host2 ←
-            if host1.routes4_len != 0#usize
-            then Host.set_now memoryMemoryInst host1 now1
-            else ok host1
-          if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)
-          then ok (fictionet_core.layer.Arrival.Done, host2)
-          else
-            let (host3, arrived1) ←
-              if kind = 3#u8
-              then
-                if code = 4#u8
-                then
-                  do
-                  let (c, b) ←
-                    match arrived.cast with
-                    | v4.Cast4.Ours => ok (v4.Cast4.Ours, true)
-                    | v4.Cast4.Broadcast => ok (v4.Cast4.Broadcast, false)
-                    | v4.Cast4.Multicast => ok (v4.Cast4.Multicast, false)
-                    | v4.Cast4.Not => ok (v4.Cast4.Not, false)
-                    | v4.Cast4.Acquiring => ok (v4.Cast4.Acquiring, false)
-                  let h1 ←
-                    if b
-                    then
-                      v4.fragmentation_needed memoryMemoryInst host2
-                        h.destination message
-                    else ok host2
-                  ok (h1, { arrived with cast := c })
-                else ok (host2, arrived)
-              else ok (host2, arrived)
-            let o1 ← v4.quoted memoryMemoryInst host3 h arrived1 d
-            match o1 with
-            | none => ok (fictionet_core.layer.Arrival.Done, host3)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host3)
-
-/-- [fictionet_layer_ip::v4::deliver]:
-    Source: 'layers/ip/src/v4.rs' -/
-def v4.deliver
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (now : Std.U64) (h : fictionet_proto_ip.ipv4.Header)
-  (arrived : v4.Arrived) (d : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-    fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6))
-  := do
-  if h.protocol = v4.ICMP
-  then v4.icmp memoryMemoryInst host now arrived d
-  else
-    let s ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-        { «end» := h.total_len }
-    let datagram ←
-      v4.datagram memoryMemoryInst host h arrived.cast arrived.link s
-    ok (fictionet_core.layer.Arrival.Up
-      (fictionet_interface_datagrams.Up.Upward
-      (fictionet_interface_datagrams.Upward.Transport h.protocol datagram)),
-      host)
 
 end fictionet_layer_ip

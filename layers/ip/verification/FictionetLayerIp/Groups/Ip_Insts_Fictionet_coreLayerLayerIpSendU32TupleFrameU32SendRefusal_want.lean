@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::want]:
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::want]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
@@ -36,19 +36,20 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (now : Std.U64)
+  Clause0_Groups6 Clause0_Peers) (now : Std.U64)
   (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
   Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6)
+    Clause0_Groups6 Clause0_Peers)
   := do
   let s ← Host.header_for memoryMemoryInst self.host request
   let b ←

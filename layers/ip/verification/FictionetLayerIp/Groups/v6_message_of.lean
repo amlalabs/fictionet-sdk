@@ -5,13 +5,7 @@ public import FictionetProtoIp.Groups.icmp_Family
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.icmp_next_hop_mtu
 public import FictionetProtoIp.Groups.icmp_quads
-public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Tail
-public import FictionetProtoIp.Groups.ipv6_extension
-public import FictionetLayerIp.Groups.PathMtu4
-public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v6_ICMP6
-public import FictionetLayerIp.Groups.v6_too_big
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,71 +45,5 @@ def v6.message_of
     match r with
     | core.result.Result.Ok read => ok (some read.message)
     | core.result.Result.Err _ => ok none
-
-/-- [fictionet_layer_ip::v6::released]:
-    Source: 'layers/ip/src/v6.rs'
-    Visibility: public -/
-def v6.released
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (unit : Slice Std.U8) :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6)
-  := do
-  let r ←
-    fictionet_proto_ip.ipv6.decode
-      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
-      unit
-  match r with
-  | core.result.Result.Ok h =>
-    match h.tail with
-    | fictionet_proto_ip.ipv6.Tail.Upper protocol «at» =>
-      let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
-      if (protocol != v6.ICMP6) || (h.end > i)
-      then ok host
-      else
-        let o ← v6.message_of h «at» unit
-        match o with
-        | none => ok host
-        | some message =>
-          match message with
-          | fictionet_proto_ip.icmp.Message.V4EchoReply _ => ok host
-          | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ =>
-            ok host
-          | fictionet_proto_ip.icmp.Message.V4SourceQuench => ok host
-          | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => ok host
-          | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => ok host
-          | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => ok host
-          | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => ok host
-          | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => ok host
-          | fictionet_proto_ip.icmp.Message.V4TimestampReply _ => ok host
-          | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => ok host
-          | fictionet_proto_ip.icmp.Message.V4InformationReply _ => ok host
-          | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ =>
-            ok host
-          | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
-            v6.too_big memoryMemoryInst host host.now mtu unit «at» h.end
-          | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
-          | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
-          | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => ok host
-          | fictionet_proto_ip.icmp.Message.V6EchoReply _ => ok host
-          | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => ok host
-          | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => ok host
-    | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => ok host
-    | fictionet_proto_ip.ipv6.Tail.NoNext _ => ok host
-    | fictionet_proto_ip.ipv6.Tail.Fragment _ => ok host
-  | core.result.Result.Err _ => ok host
 
 end fictionet_layer_ip

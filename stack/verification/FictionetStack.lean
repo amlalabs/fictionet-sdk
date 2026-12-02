@@ -59,6 +59,7 @@ public import FictionetStack.Groups.Stack_link_mtu
 public import FictionetStack.Groups.Stack_path_mtu
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.Stack_reassembly_timeout_ms
+public import FictionetStack.Groups.Stack_set_icmp_source
 public import FictionetStack.Groups.Stack_set_loopback
 public import FictionetStack.Groups.Stack_set_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_set_ethernet_addr
@@ -76,6 +77,8 @@ public import FictionetStack.Groups.Stack_impl_link_failed
 public import FictionetStack.Groups.Stack_poll_maintenance_now
 public import FictionetStack.Groups.tx_Stack_ip_head_waits_on_link
 public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.is_error
+public import FictionetStack.Groups.error_taken
 public import FictionetStack.Groups.is_complete_short_eth
 public import FictionetStack.Groups.Stack_deliver_held
 public import FictionetStack.Groups.Stack_deliver_short_eth_loop

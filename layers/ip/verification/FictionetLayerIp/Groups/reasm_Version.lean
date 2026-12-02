@@ -29,14 +29,102 @@ inductive reasm.Version where
 | V4 : reasm.Version
 | V6 : reasm.Version
 
-/-- [fictionet_layer_ip::reasm::Key]
+/-- [fictionet_layer_ip::icmp::Peer]
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+structure icmp.Peer where
+  version : reasm.Version
+  address : Std.U128
+  credit_ms : Std.U64
+  last : Std.U64
+
+/-- [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Peer}::clone]:
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+def icmp.Peer.Insts.CoreCloneClone.clone
+  (self : icmp.Peer) : Result icmp.Peer := do
+  ok self
+
+/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Peer}]
+    Source: 'layers/ip/src/icmp.rs' -/
+@[reducible]
+def icmp.Peer.Insts.CoreCloneClone : core.clone.Clone icmp.Peer := {
+  clone := icmp.Peer.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::marker::Copy for fictionet_layer_ip::icmp::Peer}]
+    Source: 'layers/ip/src/icmp.rs' -/
+@[reducible]
+def icmp.Peer.Insts.CoreMarkerCopy : core.marker.Copy icmp.Peer := {
+  cloneInst := icmp.Peer.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::icmp::Peer}]
+    Source: 'layers/ip/src/icmp.rs' -/
+@[reducible]
+def icmp.Peer.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq icmp.Peer := {
+}
+
+/-- [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Version> for fictionet_layer_ip::reasm::Version}::eq]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
-structure reasm.Key where
-  source : Std.U128
-  destination : Std.U128
-  id : Std.U32
-  version : reasm.Version
-  protocol : Std.U8
+def reasm.Version.Insts.CoreCmpPartialEqVersion.eq
+  (self : reasm.Version) (other : reasm.Version) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- [fictionet_layer_ip::icmp::{impl core::cmp::PartialEq<fictionet_layer_ip::icmp::Peer> for fictionet_layer_ip::icmp::Peer}::eq]:
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+def icmp.Peer.Insts.CoreCmpPartialEqPeer.eq
+  (self : icmp.Peer) (other : icmp.Peer) : Result Bool := do
+  if self.address = other.address
+  then
+    if self.credit_ms = other.credit_ms
+    then
+      if self.last = other.last
+      then
+        reasm.Version.Insts.CoreCmpPartialEqVersion.eq self.version
+          other.version
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::cmp::PartialEq<fictionet_layer_ip::icmp::Peer> for fictionet_layer_ip::icmp::Peer}]
+    Source: 'layers/ip/src/icmp.rs' -/
+@[reducible]
+def icmp.Peer.Insts.CoreCmpPartialEqPeer : core.cmp.PartialEq icmp.Peer
+  icmp.Peer := {
+  eq := icmp.Peer.Insts.CoreCmpPartialEqPeer.eq
+}
+
+/-- [fictionet_layer_ip::icmp::{impl core::cmp::Eq for fictionet_layer_ip::icmp::Peer}::assert_fields_are_eq]:
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+def icmp.Peer.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : icmp.Peer) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::cmp::Eq for fictionet_layer_ip::icmp::Peer}]
+    Source: 'layers/ip/src/icmp.rs' -/
+@[reducible]
+def icmp.Peer.Insts.CoreCmpEq : core.cmp.Eq icmp.Peer := {
+  partialEqInst := icmp.Peer.Insts.CoreCmpPartialEqPeer
+  assert_fields_are_eq := icmp.Peer.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_layer_ip::icmp::NO_PEER]
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def icmp.NO_PEER : icmp.Peer :=
+  {
+    version := reasm.Version.V4,
+    address := 0#u128,
+    credit_ms := core.num.U64.MAX,
+    last := 0#u64
+  }
 
 end fictionet_layer_ip

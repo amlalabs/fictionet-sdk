@@ -30,7 +30,7 @@ structure reasm.Reassembly (M : Type _) (Clause0_Addresses4 : Type _)
   Type _) (Clause0_Slots : Type _) (Clause0_Reassembly : Type _)
   (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) (Clause0_PathMtu4
   : Type _) (Clause0_PathMtu6 : Type _) (Clause0_Groups4 : Type _)
-  (Clause0_Groups6 : Type _) where
+  (Clause0_Groups6 : Type _) (Clause0_Peers : Type _) where
   memory : Clause0_Reassembly
   slots : Clause0_Slots
   count : Std.Usize
@@ -48,14 +48,15 @@ structure Ip (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 : Type _) (Clause0_Slots
   : Type _) (Clause0_Reassembly : Type _) (Clause0_Messages : Type _)
   (Clause0_MessageBytes : Type _) (Clause0_PathMtu4 : Type _) (Clause0_PathMtu6
-  : Type _) (Clause0_Groups4 : Type _) (Clause0_Groups6 : Type _) where
+  : Type _) (Clause0_Groups4 : Type _) (Clause0_Groups6 : Type _)
+  (Clause0_Peers : Type _) where
   host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6
+    Clause0_Groups6 Clause0_Peers
   reasm : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-    Clause0_Groups4 Clause0_Groups6
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers
 
 end fictionet_layer_ip

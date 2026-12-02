@@ -59,7 +59,10 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
                       if self.messages = other.messages
                       then
                         if self.message_bytes = other.message_bytes
-                        then ok (self.messages_bytes = other.messages_bytes)
+                        then
+                          if self.messages_bytes = other.messages_bytes
+                          then ok (self.peers = other.peers)
+                          else ok false
                         else ok false
                       else ok false
                     else ok false

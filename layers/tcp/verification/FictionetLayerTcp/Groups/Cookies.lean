@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_CookieKey
+public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.SynOptions
 public import FictionetLayerTcp.Groups.output_Built
@@ -52,6 +53,7 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
   built : output.Built
   reports_owed : Bool
   advice_owed : Bool
+  too_big : Option fictionet_interface_datagrams.TooBig
   deferred_mask : Std.U8
   deferred_at : Std.U64
   clock : Std.U64

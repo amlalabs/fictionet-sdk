@@ -103,10 +103,10 @@ def icmp.Limit.with_burst (burst : Std.U64) : Result icmp.Limit := do
 def icmp.Limit.new : Result icmp.Limit := do
   icmp.Limit.with_burst icmp.BURST
 
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Limit}::take_with_rate]:
+/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Limit}::allows]:
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
-def icmp.Limit.take_with_rate
+def icmp.Limit.allows
   (self : icmp.Limit) (now : Std.U64) (rate : icmp.ErrorRate) :
   Result (Bool × icmp.Limit)
   := do
@@ -138,10 +138,20 @@ def icmp.Limit.take_with_rate
              i + i13
       ok (i12, now)
     else ok (i, self.last)
-  if i9 = 0#u64
-  then ok (false, { tokens := i9, last := i10 })
-  else let i11 ← i9 - 1#u64
-       ok (true, { tokens := i11, last := i10 })
+  ok (i9 != 0#u64, { tokens := i9, last := i10 })
+
+/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Limit}::take_with_rate]:
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+def icmp.Limit.take_with_rate
+  (self : icmp.Limit) (now : Std.U64) (rate : icmp.ErrorRate) :
+  Result (Bool × icmp.Limit)
+  := do
+  let (b, self1) ← icmp.Limit.allows self now rate
+  if b
+  then let i ← self1.tokens - 1#u64
+       ok (true, { self1 with tokens := i })
+  else ok (false, self1)
 
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Limit}::take]:
     Source: 'layers/ip/src/icmp.rs'
@@ -149,6 +159,14 @@ def icmp.Limit.take_with_rate
 def icmp.Limit.take
   (self : icmp.Limit) (now : Std.U64) : Result (Bool × icmp.Limit) := do
   icmp.Limit.take_with_rate self now icmp.ErrorRate.DEFAULT
+
+/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Limit}::consume]:
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
+def icmp.Limit.consume
+  (self : icmp.Limit) (cost : Std.U64) : Result icmp.Limit := do
+  let i ← lift (core.num.U64.saturating_sub self.tokens cost)
+  ok { self with tokens := i }
 
 /-- [fictionet_layer_ip::icmp::{impl core::default::Default for fictionet_layer_ip::icmp::Limit}::default]:
     Source: 'layers/ip/src/icmp.rs'

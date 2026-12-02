@@ -22,15 +22,6 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Version> for fictionet_layer_ip::reasm::Version}::eq]:
-    Source: 'layers/ip/src/reasm.rs'
-    Visibility: public -/
-def reasm.Version.Insts.CoreCmpPartialEqVersion.eq
-  (self : reasm.Version) (other : reasm.Version) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Version> for fictionet_layer_ip::reasm::Version}]
     Source: 'layers/ip/src/reasm.rs' -/
 @[reducible]

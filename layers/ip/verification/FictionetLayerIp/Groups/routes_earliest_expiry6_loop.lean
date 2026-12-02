@@ -68,20 +68,21 @@ def wrap6
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (tos : Std.U8) (protocol : Std.U8) (hops : Std.U8)
-  (s : Array Std.U8 16#usize) (d : Array Std.U8 16#usize) (out : Slice Std.U8)
-  :
+  Clause0_Groups6 Clause0_Peers) (tos : Std.U8) (protocol : Std.U8)
+  (hops : Std.U8) (s : Array Std.U8 16#usize) (d : Array Std.U8 16#usize)
+  (out : Slice Std.U8) :
   Result ((Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6) × (Slice Std.U8))
+    Clause0_Groups6 Clause0_Peers) × (Slice Std.U8))
   := do
   let source ← lift (core.num.U128.from_be_bytes s)
   let destination ← lift (core.num.U128.from_be_bytes d)

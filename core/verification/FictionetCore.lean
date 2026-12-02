@@ -83,6 +83,7 @@ public import FictionetCore.Groups.entropy_UdpPortSource
 public import FictionetCore.Groups.entropy_NdSource
 public import FictionetCore.Groups.entropy_DhcpSource
 public import FictionetCore.Groups.entropy_DnsSource
+public import FictionetCore.Groups.entropy_IcmpSource
 public import FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone
 public import FictionetCore.Groups.entropy_Stream_Insts_CoreCmpPartialEqStream_eq_loop_body
 public import FictionetCore.Groups.layer_Routed

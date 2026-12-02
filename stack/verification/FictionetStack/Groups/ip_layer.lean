@@ -17,6 +17,7 @@ public import FictionetLayerIp.Groups.multicast_NO_GROUP6
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_UNKNOWN
+public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.routes_NO_ROUTE4
 public import FictionetLayerIp.Groups.routes_NO_ROUTE6
 public import FictionetLayerIp.Groups.routes_Route4
@@ -51,9 +52,10 @@ def ip_layer
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 12#usize) (Array Std.U8 8592#usize) (Array
-    fictionet_layer_ip.icmp.Message 3#usize) (Array Std.U8 4500#usize) (Array
+    fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 6000#usize) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-    61#usize) (Array Std.U32 8#usize) (Array Std.U128 8#usize)))
+    61#usize) (Array Std.U32 8#usize) (Array Std.U128 8#usize) (Array
+    fictionet_layer_ip.icmp.Peer 64#usize)))
   := do
   let a := Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
   let a1 := Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
@@ -61,15 +63,16 @@ def ip_layer
   let a3 := Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
   let a4 := Array.repeat 12#usize fictionet_layer_ip.reasm.FREE
   let a5 := Array.repeat 8592#usize 0#u8
-  let a6 := Array.repeat 3#usize fictionet_layer_ip.icmp.NO_MESSAGE
-  let a7 := Array.repeat 4500#usize 0#u8
+  let a6 := Array.repeat 4#usize fictionet_layer_ip.icmp.NO_MESSAGE
+  let a7 := Array.repeat 6000#usize 0#u8
   let a8 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
   let a9 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
   let a10 := Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP4
   let a11 := Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP6
+  let a12 := Array.repeat 64#usize fictionet_layer_ip.icmp.NO_PEER
   let c ← fictionet_layer_ip.Config.new mtu
   fictionet_layer_ip.Ip.new
-    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot12ArrayU88592ArrayMessage3ArrayU84500ArrayPathMtu461ArrayPmtu661ArrayU328ArrayU1288
+    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot12ArrayU88592ArrayMessage4ArrayU86000ArrayPathMtu461ArrayPmtu661ArrayU328ArrayU1288ArrayPeer64
     c limits
     {
       addresses4 := a,
@@ -83,7 +86,8 @@ def ip_layer
       path_mtu4 := a8,
       path_mtu6 := a9,
       groups4 := a10,
-      groups6 := a11
+      groups6 := a11,
+      peers := a12
     }
 
 end fictionet_stack

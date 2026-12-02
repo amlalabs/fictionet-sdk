@@ -4,14 +4,15 @@ public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Echo
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv4_Header
+public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.icmp_Icmp_reply_room
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.Host_reply_allowed
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_broadcast_of
-public import FictionetLayerIp.Groups.v4_send_echo_with_route_loop
-public import FictionetLayerIp.Groups.v4_reverse_source_route_loop0
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,14 +64,15 @@ def v4.reply_target_forbidden
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (target : Std.U32) :
+  Clause0_Groups6 Clause0_Peers) (target : Std.U32) :
   Result Bool
   := do
   let i ← target >>> 24#i32
@@ -91,19 +93,21 @@ def v4.echo
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (h : fictionet_proto_ip.ipv4.Header)
-  (request : fictionet_proto_ip.icmp.Echo) (p : Slice Std.U8) :
+  Clause0_Groups6 Clause0_Peers) (now : Std.U64)
+  (h : fictionet_proto_ip.ipv4.Header) (request : fictionet_proto_ip.icmp.Echo)
+  (p : Slice Std.U8) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6)
+    Clause0_Groups6 Clause0_Peers)
   := do
   let i ← h.source >>> 24#i32
   if i = 0#u32
@@ -113,67 +117,37 @@ def v4.echo
     let data ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) p { start := i1, «end» := h.total_len }
-    if h.header_len > v4.HEADER
-    then
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
-          { start := v4.HEADER, «end» := h.header_len }
-      let o ← v4.reverse_source_route h.source s
-      match o with
-      | none =>
-        let b ← v4.reply_target_forbidden memoryMemoryInst host h.source
-        if b
-        then ok host
-        else
+    let b ← v4.reply_target_forbidden memoryMemoryInst host h.source
+    if b
+    then ok host
+    else
+      let b1 ← icmp.Icmp.reply_room memoryMemoryInst host.icmp
+      if b1
+      then
+        let i2 ← lift (core.convert.num.FromU128U32.from h.source)
+        let (b2, host1) ←
+          Host.reply_allowed memoryMemoryInst host now reasm.Version.V4 i2
+        if b2
+        then
           let slot ←
-            lift (core.num.Usize.saturating_sub host.icmp.size v4.HEADER)
-          let (i2, _) := host.payload_max
-          let max ← lift (UScalar.cast .Usize i2)
+            lift (core.num.Usize.saturating_sub host1.icmp.size v4.HEADER)
+          let (i3, _) := host1.payload_max
+          let max ← lift (UScalar.cast .Usize i3)
           let most ← if max < slot
                        then ok max
                        else ok slot
           let room ← lift (core.num.Usize.saturating_sub most 8#usize)
-          let i3 := Slice.len data
+          let i4 := Slice.len data
           let data1 ←
-            if i3 > room
+            if i4 > room
             then
               core.slice.index.Slice.index
                 (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) data
                 { «end» := room }
             else ok data
-          v4.send memoryMemoryInst host (h.destination, h.source)
+          v4.send memoryMemoryInst host1 (h.destination, h.source)
             (fictionet_proto_ip.icmp.Message.V4EchoReply request) data1
-      | some t =>
-        let (opt_kind, dst, hops, count) := t
-        let b ← v4.reply_target_forbidden memoryMemoryInst host dst
-        if b
-        then ok host
-        else
-          v4.send_echo_with_route memoryMemoryInst host h.destination
-            { opt_kind, dst, hops, count } request data
-    else
-      let b ← v4.reply_target_forbidden memoryMemoryInst host h.source
-      if b
-      then ok host
-      else
-        let slot ←
-          lift (core.num.Usize.saturating_sub host.icmp.size v4.HEADER)
-        let (i2, _) := host.payload_max
-        let max ← lift (UScalar.cast .Usize i2)
-        let most ← if max < slot
-                     then ok max
-                     else ok slot
-        let room ← lift (core.num.Usize.saturating_sub most 8#usize)
-        let i3 := Slice.len data
-        let data1 ←
-          if i3 > room
-          then
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) data
-              { «end» := room }
-          else ok data
-        v4.send memoryMemoryInst host (h.destination, h.source)
-          (fictionet_proto_ip.icmp.Message.V4EchoReply request) data1
+        else ok host1
+      else ok host
 
 end fictionet_layer_ip

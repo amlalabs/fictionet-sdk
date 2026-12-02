@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::payload_max4]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::payload_max4]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.payload_max4
@@ -34,14 +34,15 @@ def Host.payload_max4
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (destination : Std.U32) :
+  Clause0_Groups6 Clause0_Peers) (destination : Std.U32) :
   Result Std.U32
   := do
   let (link, _) := self.payload_max
@@ -55,21 +56,19 @@ def Host.payload_max4
     let (i1, _) := self.path_mtu_entries
     let i2 ← i % i1
     let path ← Slice.index_usize s i2
-    if path.mtu != 0#u16
+    if ((path.mtu != 0#u16) && (path.destination = destination)) && (
+      self.now < path.expires)
     then
-      if path.destination = destination
-      then
-        let i3 ← lift (core.convert.num.FromU32U16.from path.mtu)
-        let i4 ← lift (UScalar.cast .U32 v4.HEADER)
-        let payload ← lift (core.num.U32.saturating_sub i3 i4)
-        if payload < link
-        then ok payload
-        else ok link
+      let i3 ← lift (core.convert.num.FromU32U16.from path.mtu)
+      let i4 ← lift (UScalar.cast .U32 v4.HEADER)
+      let payload ← lift (core.num.U32.saturating_sub i3 i4)
+      if payload < link
+      then ok payload
       else ok link
     else ok link
   else ok link
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::lower_pmtu4]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::lower_pmtu4]:
     Source: 'layers/ip/src/lib.rs' -/
 def Host.lower_pmtu4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -77,42 +76,71 @@ def Host.lower_pmtu4
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (destination : Std.U32) (mtu : Std.U16) :
+  Clause0_Groups6 Clause0_Peers) (destination : Std.U32) (mtu : Std.U16) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6)
+    Clause0_Groups6 Clause0_Peers)
   := do
   let floor ←
     lift (core.cmp.impls.OrdU16.max self.config.ipv4_path_mtu_floor
       fictionet_proto_ip.ipv4.MIN_FORWARD_MTU)
   let mtu1 ← lift (core.cmp.impls.OrdU16.max mtu floor)
   let (count, _) := self.path_mtu_entries
-  if count != 0#usize
-  then
-    let i ← lift (core.convert.num.FromU32U16.from mtu1)
-    let i1 ← Host.payload_max4 memoryMemoryInst self destination
-    let i2 ← lift (UScalar.cast .U32 v4.HEADER)
-    let i3 ← i1 + i2
-    if i < i3
-    then
-      let (s, as_mut_back) ←
-        memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
-          self.pmtu4
-      let i4 ← lift (UScalar.cast .Usize destination)
-      let i5 ← i4 % count
-      let s1 ← Slice.update s i5 ({ destination, mtu := mtu1 } : PathMtu4)
-      let (_, b) := self.learned_pmtu
-      let t := as_mut_back s1
-      ok { self with learned_pmtu := (true, b), pmtu4 := t }
-    else ok self
-  else ok self
+  if count = 0#usize
+  then ok self
+  else
+    let i ← Host.payload_max4 memoryMemoryInst self destination
+    let i1 ← lift (UScalar.cast .U32 v4.HEADER)
+    let current ← i + i1
+    let i2 ← lift (core.convert.num.FromU32U16.from mtu1)
+    if i2 > current
+    then ok self
+    else
+      let i3 ← lift (UScalar.cast .Usize destination)
+      let «at» ← i3 % count
+      let (expiry, _) := self.config.path_mtu_expiry_ms
+      let i4 ← lift (core.convert.num.FromU32U16.from mtu1)
+      if i4 = current
+      then
+        let s ←
+          memoryMemoryInst.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref
+            self.pmtu4
+        let entry ← Slice.index_usize s «at»
+        let i5 ← expiry / 2#u64
+        let i6 ← lift (core.num.U64.saturating_sub entry.expires i5)
+        if (¬ ((entry.mtu != 0#u16) && (entry.destination = destination))) ||
+          (self.now < i6)
+        then ok self
+        else
+          let i7 ← lift (core.num.U64.saturating_add self.now expiry)
+          let (s1, as_mut_back) ←
+            memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
+              self.pmtu4
+          let s2 ←
+            Slice.update s1 «at» ({ destination, mtu := mtu1, expires := i7 }
+              : PathMtu4)
+          let (_, b) := self.learned_pmtu
+          let t := as_mut_back s2
+          ok { self with learned_pmtu := (true, b), pmtu4 := t }
+      else
+        let i5 ← lift (core.num.U64.saturating_add self.now expiry)
+        let (s, as_mut_back) ←
+          memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
+            self.pmtu4
+        let s1 ←
+          Slice.update s «at» ({ destination, mtu := mtu1, expires := i5 } :
+            PathMtu4)
+        let (_, b) := self.learned_pmtu
+        let t := as_mut_back s1
+        ok { self with learned_pmtu := (true, b), pmtu4 := t }
 
 end fictionet_layer_ip

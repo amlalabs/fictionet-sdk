@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_HEADER
-public import FictionetLayerIp.Groups.Pmtu6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,30 +27,5 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[global_simps, irreducible]
 def v6.HEADER : Std.Usize := fictionet_proto_ip.ipv6.HEADER
-
-/-- [fictionet_layer_ip::path_payload6]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def path_payload6
-  (pmtu6 : Slice Pmtu6) (link : Std.U32) (destination : Std.U128) :
-  Result Std.U32
-  := do
-  let b ← core.slice.Slice.is_empty pmtu6
-  if b
-  then ok link
-  else
-    let i := Slice.len pmtu6
-    let i1 ← lift (UScalar.cast .U128 i)
-    let i2 ← destination % i1
-    let i3 ← lift (UScalar.cast .Usize i2)
-    let entry ← Slice.index_usize pmtu6 i3
-    if entry.mtu = 0#u32
-    then ok link
-    else
-      let i4 ← lift (UScalar.cast .U32 v6.HEADER)
-      let path ← lift (core.num.U32.saturating_sub entry.mtu i4)
-      if path < link
-      then ok path
-      else ok link
 
 end fictionet_layer_ip

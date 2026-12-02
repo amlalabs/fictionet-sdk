@@ -2,7 +2,11 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DEFAULT_IPV4_PATH_MTU_FLOOR
+public import FictionetLayerIp.Groups.Pair_Insts_CoreCmpPartialEqPair_eq
+public import FictionetLayerIp.Groups.icmp_PEER_INTERVAL_MS
+public import FictionetLayerIp.Groups.icmp_PEER_BURST
 public import FictionetLayerIp.Groups.icmp_ErrorRate
+public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,7 +36,10 @@ structure Config where
   hop_limit : Std.U8
   mtu : Std.Usize
   ipv4_path_mtu_floor : Std.U16
+  path_mtu_expiry_ms : (Std.U64 × Std.U64)
   icmp_error_rate : icmp.ErrorRate
+  icmp_peer_interval_ms : Std.U64
+  icmp_peer_burst : Std.U64
   reassembly_timeout_ms : Std.U64
   any_ip : Bool
   loopback : Bool
@@ -77,16 +84,29 @@ def Config.Insts.CoreCmpPartialEqConfig.eq
       then
         if self.ipv4_path_mtu_floor = other.ipv4_path_mtu_floor
         then
-          if self.reassembly_timeout_ms = other.reassembly_timeout_ms
+          if self.icmp_peer_interval_ms = other.icmp_peer_interval_ms
           then
-            if self.any_ip = other.any_ip
+            if self.icmp_peer_burst = other.icmp_peer_burst
             then
-              if self.loopback = other.loopback
+              if self.reassembly_timeout_ms = other.reassembly_timeout_ms
               then
-                if self.mtu = other.mtu
+                if self.any_ip = other.any_ip
                 then
-                  icmp.ErrorRate.Insts.CoreCmpPartialEqErrorRate.eq
-                    self.icmp_error_rate other.icmp_error_rate
+                  if self.loopback = other.loopback
+                  then
+                    if self.mtu = other.mtu
+                    then
+                      let b ←
+                        Pair.Insts.CoreCmpPartialEqPair.eq
+                          core.cmp.PartialEqU64 core.cmp.PartialEqU64
+                          self.path_mtu_expiry_ms other.path_mtu_expiry_ms
+                      if b
+                      then
+                        icmp.ErrorRate.Insts.CoreCmpPartialEqErrorRate.eq
+                          self.icmp_error_rate other.icmp_error_rate
+                      else ok false
+                    else ok false
+                  else ok false
                 else ok false
               else ok false
             else ok false
@@ -130,7 +150,10 @@ def Config.new (mtu : Std.Usize) : Result Config := do
       mtu,
       ipv4_path_mtu_floor :=
         fictionet_interface_datagrams.DEFAULT_IPV4_PATH_MTU_FLOOR,
+      path_mtu_expiry_ms := (PATH_MTU_EXPIRY_MS, PATH_MTU_EXPIRY_MS),
       icmp_error_rate := icmp.ErrorRate.DEFAULT,
+      icmp_peer_interval_ms := icmp.PEER_INTERVAL_MS,
+      icmp_peer_burst := icmp.PEER_BURST,
       reassembly_timeout_ms := 30000#u64,
       any_ip := false,
       loopback := false

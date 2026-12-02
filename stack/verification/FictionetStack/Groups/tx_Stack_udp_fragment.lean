@@ -46,7 +46,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::udp_fragment]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::udp_fragment]:
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.udp_fragment
   {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
@@ -54,23 +54,23 @@ def tx.Stack.udp_fragment
   : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
-  Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
-  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
-  Type _} (fictionet_layer_ipmemoryMemoryInst :
+  {Clause0_Peers : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
   fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
-  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
-  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
-  Clause1_Owed Clause1_OwedUp)
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
   (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
-  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
-  Clause1_OwedUp)
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
   (unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend
   Std.U32 Unit)) (progress : Option fictionet_layer_udp.SendProgress)
   (link_mtu : Std.U32) :
@@ -470,7 +470,7 @@ def tx.Stack.udp_fragment
         ok (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.Arguments)
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::udp_packet]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::udp_packet]:
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.udp_packet
   {A : Type _} {L : Type _} {M : Type _} {Clause0_Addresses4 : Type _}
@@ -478,15 +478,16 @@ def tx.Stack.udp_packet
   Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
   {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
   : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
-  {Clause0_Groups6 : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
-  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
-  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
-  Type _} {Clause1_OwedUp : Type _} {Clause2_Meta : Type _} {Clause2_Payload :
-  Type _} {Clause2_Rows : Type _} {Clause2_Addresses : Type _}
-  (fictionet_layer_ipmemoryMemoryInst : fictionet_layer_ip.memory.Memory A
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
-  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Groups6 : Type _} {Clause0_Peers : Type _} {Clause1_Addresses :
+  Type _} {Clause1_Neighbours : Type _} {Clause1_Own : Type _}
+  {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} {Clause2_Meta : Type _} {Clause2_Payload : Type _} {Clause2_Rows :
+  Type _} {Clause2_Addresses : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
   (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
   Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
   Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
@@ -495,9 +496,9 @@ def tx.Stack.udp_packet
   (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
-  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
-  Clause1_OwedUp)
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
   (udp : fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
   Clause2_Addresses)
   (unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend
@@ -557,7 +558,7 @@ def tx.Stack.udp_packet
     tx.Stack.udp_fragment fictionet_layer_ipmemoryMemoryInst
       fictionet_layer_linkmemoryMemoryInst self unit progress link_mtu
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_udp_ip]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_udp_ip]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_udp_ip
@@ -566,15 +567,16 @@ def tx.Stack.prepare_udp_ip
   Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
   {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
   : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
-  {Clause0_Groups6 : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
-  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
-  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
-  Type _} {Clause1_OwedUp : Type _} {Clause2_Meta : Type _} {Clause2_Payload :
-  Type _} {Clause2_Rows : Type _} {Clause2_Addresses : Type _}
-  (fictionet_layer_ipmemoryMemoryInst : fictionet_layer_ip.memory.Memory A
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
-  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Groups6 : Type _} {Clause0_Peers : Type _} {Clause1_Addresses :
+  Type _} {Clause1_Neighbours : Type _} {Clause1_Own : Type _}
+  {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} {Clause2_Meta : Type _} {Clause2_Payload : Type _} {Clause2_Rows :
+  Type _} {Clause2_Addresses : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
   (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
   Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
   Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
@@ -583,18 +585,19 @@ def tx.Stack.prepare_udp_ip
   (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
-  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
-  Clause1_OwedUp)
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
   (udp : fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
   Clause2_Addresses) :
   Result (tx.UdpIpStep × (Stack A L Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-    Clause0_Groups4 Clause0_Groups6 Clause1_Addresses Clause1_Neighbours
-    Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
-    Clause1_Owed Clause1_OwedUp) × (fictionet_layer_udp.Udp M Clause2_Meta
-    Clause2_Payload Clause2_Rows Clause2_Addresses))
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers Clause1_Addresses
+    Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp) ×
+    (fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+    Clause2_Addresses))
   := do
   let (o, udp1) ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
