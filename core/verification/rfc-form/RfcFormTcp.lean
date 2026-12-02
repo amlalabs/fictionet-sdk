@@ -581,6 +581,14 @@ theorem EndpointTraceUntimed.user_calls_state {Secret : Type}
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
 
+theorem EndpointTraceUntimed.icmp_path_mtu {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    IcmpPathMtuOk (cfgOf secret) a tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1.2 | replace trace := trace.2)
+
 theorem EndpointTraceUntimed.send_data {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
