@@ -377,7 +377,7 @@ theorem hostReads_entries_ports_localAddr
           obtain ⟨net_a, -, -, htr_a⟩ := hOkAll a ha_mem
           have hv_a : ValidTraceUntimed cfgOf secret net_a tolPpm a.agreed a.proto := htr_a.2.2.2.2.1
           have hUserState_a : UserCallsStateOk a.agreed (entries a.log) a.start.isReopened :=
-            htr_a.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+            htr_a.user_calls_state
           have hended_pre : ∀ m, m ≤ k → ended (proj (entries (a.log.take m))) = false := by
             intro m hm
             have hsp_m : a.log.take k = a.log.take m ++ (a.log.take k).drop m := by
@@ -710,7 +710,7 @@ theorem hostReads_entries_ports_localAddr
                 obtain ⟨j, atHard, passive⟩ := passiveHardAt pre_xs a (d :: rest') hsp ha_car_ended
                   t (List.mem_of_getLast? last)
                 have calls : UserCallsStateOk a.agreed (entries a.log) a.start.isReopened :=
-                  htr_a.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  htr_a.user_calls_state
                 exact hardPassive_startPrefix hv_a calls atHard passive
               ·
                 have hlast_tl :
@@ -743,7 +743,7 @@ theorem hostReads_entries_ports_localAddr
                       | _ => cases hns
                     | _ => cases hns
                 have calls : UserCallsStateOk a.agreed (entries a.log) a.start.isReopened :=
-                  htr_a.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  htr_a.user_calls_state
                 exact startPrefix_passive_of_toListen htr_a.1 hv_a hSynReq_a calls hlast_tl
             obtain ⟨hn0_phase, hn0_nao, hn0_ne⟩ := startFacts
             set n0 := ((List.range (a.log.length + 1)).filter fun n =>
