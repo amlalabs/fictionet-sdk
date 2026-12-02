@@ -771,6 +771,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           fun hlis => absurd (hstate ▸ hlis) hnot_lis,
           fun _ => ?_⟩
         have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        have clocks := hRows.connected_clock_bounds hslot hft
         obtain ⟨_, _, _, hgen_pos⟩ := hRows.four_tuple_incarnation hslot hft
         refine ⟨by rw [hsend]; exact hfw.1, by rw [hsend]; exact hfw.2.1,
           by rw [hsend]; exact hfw.2.2.1, by rw [hsend]; exact hfw.2.2.2.1,
@@ -786,9 +787,9 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hka_from]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by rw [hretrans]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by rw [hout_since]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by rw [hlast_heard]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
+          by rw [hretrans]; exact Nat.le_trans clocks.una_since hnow_ge,
+          by rw [hout_since]; exact Nat.le_trans clocks.outstanding_since hnow_ge,
+          by rw [hlast_heard]; exact Nat.le_trans clocks.last_heard hnow_ge,
           by unfold TxChecksumAndMtuOk; rw [hends, htx_base, htx_max]; exact hRows.tx_checksum_mtu hslot hft,
           by rw [hcong, hcc]; exact hRows.congestion_wf hslot hft,
           by unfold textStart; rw [hsend, hsendBuf]; exact hRows.fin_send_buffer hslot hft,
@@ -807,6 +808,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
         · intro hft0
           have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
+          have clocks := hRows.connected_clock_bounds hs hft0
           obtain ⟨inc0, hgl, hm0, hg⟩ := hRows.four_tuple_incarnation hs hft0
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
@@ -815,8 +817,8 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, clocks.una_since,
+            clocks.outstanding_since, clocks.last_heard,
             hRows.tx_checksum_mtu hs hft0, hRows.congestion_wf hs hft0,
             hRows.fin_send_buffer hs hft0,
             hRows.receive_window_storage hs hft0,

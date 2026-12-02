@@ -4345,6 +4345,24 @@ theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
   have facts := connected four
   repeat (first | exact facts | replace facts := facts.2)
 
+/-- Clocks recorded by a connected row do not exceed its current time. -/
+structure ConnectedClockBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
+  una_since : row.retrans.una_since.val ≤ row.now.val
+  outstanding_since : row.outstanding_since.val ≤ row.now.val
+  last_heard : row.last_heard.val ≤ row.now.val
+
+theorem RowsInv.connected_clock_bounds {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
+    ConnectedClockBounds row := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
+  have facts := connected four
+  iterate 21 (replace facts := facts.2)
+  exact ⟨facts.1, facts.2.1, facts.2.2.1⟩
+
 /-- A connected row carries the checksum and MTU facts needed to transmit. -/
 theorem RowsInv.tx_checksum_mtu {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
