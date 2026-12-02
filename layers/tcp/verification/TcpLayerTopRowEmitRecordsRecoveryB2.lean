@@ -1144,7 +1144,7 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         C.hrm0 C.hfour hiu (by (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega) span'
         (fun p s f => range0 p s f
           (TcpLayerTopTimersTickRtoOk.outstanding_pos_of_row C.hrm0 C.hfour hiu hspan s f))
-        bound0 het0.1 het0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+        bound0 het0.1 het0.events_ok
         tx more s'.built.plan.seq endSeq (s'.built.plan.flags &&& arrive.SYN) inT hu hent hag
         emitted active
         (fun p s f => TcpLayerTopTimersTickRtoOk.retransmits_of_plan C.hrm0 C.hfour hiu hspan tx

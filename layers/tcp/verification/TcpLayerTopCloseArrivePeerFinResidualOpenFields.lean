@@ -125,7 +125,7 @@ private theorem peerFin_sent_before_go {l l' : List (CallsEv Msg)} {nm nm' : Nat
     rw [huna']; split <;> omega
   have hissS := (hmatch0.snd_sync hft hiss_max).1
   rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries inc.log)
-      htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+      htr.1 htr.events_ok with
     ⟨missing, -, -⟩ | ⟨s0, U, -, stream, -⟩
   · change (sndState inc.agreed inc.proto).iss = none at missing
     rw [missing] at hissS; cases hissS

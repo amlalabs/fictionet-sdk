@@ -294,7 +294,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
   obtain rfl := Option.some.inj hnet0
   have hnp : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-      htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+      htr0.events_ok hps
   have hrecs := hR.1 nm hnm
   rw [hcs] at hrecs
   have hstart := start_fresh_or_listen_of_noProc hrecs hnp
@@ -764,7 +764,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
   have phaseEq := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
   have incMember : inc ∈ cs (slotRecordId at_ row) := by rw [list]; simp
   obtain ⟨_, _, _, traceOld⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc incMember
-  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have eventsOld := traceOld.events_ok
   have noProc : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
   have oursNe : ourSyns inc.proto ≠ [] := by

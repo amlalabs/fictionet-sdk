@@ -2962,7 +2962,7 @@ theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
     (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
   have hpeer : (peerSyn inc.proto).isSome = true := by
     have trace := receiveState_isSome_iff_peerSyn_of_valid
-      het_inc.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+      het_inc.events_ok
     change (receiveState inc.agreed inc.proto).isSome = (peerSyn inc.proto).isSome at trace
     rw [hrs] at trace
     exact trace.symm
@@ -3285,7 +3285,7 @@ theorem arrive_phase3_timeWait_taken {M Bf Rn Rw Ow : Type}
     (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
   have hpeer : (peerSyn inc.proto).isSome = true := by
     have trace := receiveState_isSome_iff_peerSyn_of_valid
-      het_inc.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+      het_inc.events_ok
     change (receiveState inc.agreed inc.proto).isSome = (peerSyn inc.proto).isSome at trace
     rw [hreceive] at trace
     exact trace.symm

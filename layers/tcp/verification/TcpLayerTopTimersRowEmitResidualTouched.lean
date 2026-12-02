@@ -354,7 +354,7 @@ theorem emit_touched_state_sync {M Bf Rn Rw Ow : Type}
     intro hf
     change row.incarnation.send.iss.val < row.incarnation.send.max.val
     rcases hfin_cur2 hf with h | ⟨_, _, h, h'⟩ <;> omega
-  have hEvs := htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have hEvs := htr0.events_ok
   have hsr_rfin : row.state = .SynReceived → row.recv.fin = false := fun h =>
     TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws) hEvs hrm0 h
       (by rw [hrm0.phase_eq]; simp [rowPhase, h])

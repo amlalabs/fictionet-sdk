@@ -372,7 +372,7 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
             (UInt32.ofNat row.send.una.val)).2 = none := by
           rw [← hunaSnd]
           have := probeTransmissions_zero_of_earliest_none (entries inc.log)
-            htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 heo
+            htr.events_ok heo
           exact congrArg Prod.snd this
         have hpr : rtoProbeSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
             if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val := by

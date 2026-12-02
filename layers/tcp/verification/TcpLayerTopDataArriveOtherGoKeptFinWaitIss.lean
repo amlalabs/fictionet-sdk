@@ -506,7 +506,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     obtain ⟨net', -, -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
     have hnoCong : congestionNow (entries inc.log) = none := by
       have h0 := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-        htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hunest (entries inc.log).length
+        htr.congestion_records hunest (entries inc.log).length
       rwa [List.take_length] at h0
     refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (x := x) hmatch0 hft
       (by rw [hfw1]; intro h0; cases h0)
@@ -554,7 +554,7 @@ theorem fw1_iss_kept_quiet_procRowOk
       obtain ⟨_, -, -, htrK⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmemK
       exact TcpLayerTopStreamClosedPeerFin.sc_noCong_kept (c := c) (c' := c')
         (TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-          htrK.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hunest)
+          htrK.congestion_records hunest)
         (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntwK) hunest
         (by
           by_cases hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack

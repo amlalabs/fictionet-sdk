@@ -552,7 +552,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
   -- the log's events are lawful (`HostReads`)
   have hinc_mem : inc ∈ cs (slotRecordId at_ row) := by rw [C.hcs_nm]; simp
   obtain ⟨net0, _, _, htr0⟩ := (C.hR.1 (slotRecordId at_ row) C.hrm0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-  have hEvs := htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have hEvs := htr0.events_ok
   have hsr_rfin : row.state = .SynReceived → row.recv.fin = false := fun h0 =>
     TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws) hEvs C.hrm0 h0
       (by rw [C.hrm0.phase_eq]; simp [rowPhase, h0])

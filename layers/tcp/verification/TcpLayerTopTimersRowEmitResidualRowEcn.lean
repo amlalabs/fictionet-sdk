@@ -787,7 +787,7 @@ theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
   have four : HasFourTuple row.state := ready.live
   obtain ⟨_, _, _, _, _, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     finPosition, _, _, _, _, _, _⟩ := (rows.slot_wf at_ row slot).connected four
-  have events := trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have events := trace.events_ok
   have maxFar : row.send.max.val < seq.FAR.val :=
     Nat.lt_trans ready.max_lt (by unfold seq.LIMIT seq.FAR; decide)
   have newCount : newOctets inc.agreed inc.proto tx.seg =

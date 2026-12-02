@@ -109,7 +109,7 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened ∧
     NoPendingEndpointObligations cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened := by
   have hnp : NoProc (proj tr) :=
-    TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+    TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none htr.events_ok hps
   obtain ⟨htr', hno'⟩ :=
     TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none cfgOf secret net
       tolPpm cfg a a' reopened htr hno hps hclk

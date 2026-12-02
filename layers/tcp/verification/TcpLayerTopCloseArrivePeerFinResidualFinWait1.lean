@@ -770,7 +770,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by
             rw [hss0.2.2.2.1, hui]; exact decide_eq_false (Nat.lt_irrefl _)
           have h0 := TcpLayerTopDataSend.ackedStreamOffset_zero_of_synAcked_false (entries inc.log)
-            htr0.1 htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hsa0
+            htr0.1 htr0.events_ok hsa0
           change ackedStreamOffset inc.agreed inc.proto = 0 at h0
           rw [h0]
           have := congrArg UScalar.val hui

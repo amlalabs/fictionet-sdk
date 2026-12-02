@@ -188,7 +188,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
               have hstNone : rtoStallSince inc.agreed (entries inc.log ++ [.timerExpired now.val])
                   (UInt32.ofNat row.send.una.val) = none := by
                 rw [← hoseq, rtoStallSince_snoc_timer_of_deferred (entries inc.log) o now.val
-                  htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 heo ho (fun _ _ => hoseq.trans hunaSnd.symm),
+                  htr.events_ok heo ho (fun _ _ => hoseq.trans hunaSnd.symm),
                   hoseq, hstall]
                 simp [hsyn, hw0, hpFar]
               change reached inc.agreed (entries inc.log ++ [.timerExpired now.val])

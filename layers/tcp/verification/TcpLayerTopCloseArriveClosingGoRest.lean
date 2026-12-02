@@ -686,7 +686,7 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   -- The send stream of the old log.
   have hissS := (hm.snd_sync hft hiss_max).1
   rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries inc.log)
-      htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+      htr.1 htr.events_ok with
     ⟨missing, -, -⟩ | ⟨s0, U, -, stream, -⟩
   · change (sndState inc.agreed inc.proto).iss = none at missing
     rw [missing] at hissS

@@ -682,7 +682,7 @@ theorem synRecv_go_ecn_sync
     simp
   have hnoCong : congestionNow (entries inc.log) = none := by
     have h := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-      htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest (entries inc.log).length
+      htr.congestion_records hnest (entries inc.log).length
     rwa [List.take_length] at h
   have hb : TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn = ecnOn c := by
     unfold TcpLayerTopDataGeneralGo.ecnB ecnOn; rfl
@@ -923,7 +923,7 @@ theorem synRecv_go_open_fields
     rw [hsa, hui]
     simp
   have noLoss := TcpLayerTopDataGeneralGoReactInputs.noLoss_before_establishment
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest hm.no_pending_obl
+    htr.congestion_records hnest hm.no_pending_obl
   have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
   have hxwin : x.seg.header.window.toNat = sg.window.val := by
     rw [hxseg, hseg.window]
@@ -933,7 +933,7 @@ theorem synRecv_go_open_fields
     exact Nat.mod_eq_of_lt hw_lt
   have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
     TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-      htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest
+      htr.congestion_records hnest
   -- the ACK covers everything sent (SND.MAX <= ISS + 1)
   have hum' : c'.send.una.val = c'.send.max.val := by
     have := k.una_gt; have := k.una_le; have := congrArg UScalar.val k.max

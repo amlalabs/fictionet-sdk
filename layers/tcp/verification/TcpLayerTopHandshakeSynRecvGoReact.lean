@@ -119,7 +119,7 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
         ∃ r, optRtt = some r) :
     TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
       (entries inc.log) x m optRtt optUrg (some cv) false := by
-  have records := htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have records := htr.congestion_records
   have noLoss := TcpLayerTopDataGeneralGoReactInputs.noLoss_before_establishment records hnest
     hm.no_pending_obl
   have hnoCong : congestionNow (entries inc.log) = none := by

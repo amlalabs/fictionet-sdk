@@ -382,7 +382,7 @@ theorem emit_new_count
   have four : HasFourTuple row.state := ready.live
   obtain ⟨_, _, _, _, _, flight, _⟩ :=
     (rows.slot_wf at_ row slot).connected four
-  have events := trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have events := trace.events_ok
   apply TcpLayerTopTimersRowEmitActive.newOctets_of_sentBefore four matched noRst seqEq textEq
   · intro syn
     exact (flags.syn_at_iss (synBit.symm.trans syn)).2.1
