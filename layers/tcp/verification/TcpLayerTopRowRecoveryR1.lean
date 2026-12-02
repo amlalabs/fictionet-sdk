@@ -74,9 +74,11 @@ def R1Advice (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 def R1Report (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state → ReportInStall inc.agreed (entries inc.log) (r1Pos row)
 
-/-- (c) A counted timeout of the stall keeps the NewReno / SACK re-entry guard. -/
+/-- (c) A counted timeout of the running stall (data outstanding, or the first segment held)
+keeps the NewReno / SACK re-entry guard. -/
 def R1Guard (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → row.send.una.val < row.send.max.val →
+  HasFourTuple row.state →
+  (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
   0 < retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) →
   row.send.una.val ≤ row.congestion.recover.val ∧ row.congestion.recovery ≠ .Fast
 

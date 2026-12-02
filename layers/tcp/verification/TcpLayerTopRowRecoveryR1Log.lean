@@ -400,7 +400,7 @@ theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     clock h.clock⟩
   · rw [agreed, log, hy] at pos
     rw [una, recover, recovery]
-    exact h.guard (four f) (by rw [← una, ← smax]; exact lt) (by omega)
+    exact h.guard (four f) (by rw [← una, ← smax, ← handoff]; exact lt) (by omega)
   · rw [agreed, log, hy] at cnt
     rw [agreed, log, hy]
     refine (h.advice (four f) (by rw [← next, ← una]; exact nx) (by omega) ?_ ?_).append_nosend
