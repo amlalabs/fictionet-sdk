@@ -28,28 +28,7 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-open TcpLayerTopAckStageGate (ep_round_check_reason)
-
-/-- **`ep_round_ack` with its reason**: `ep_round_check`, covered when the ACK is past the
-round's last send. -/
-theorem ep_round_ack_reason {x d : conn.Conn B E} {ack : U64}
-    (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
-    d = { x with incarnation.send_cold :=
-        { x.incarnation.send_cold with ep_seg_sent := d.incarnation.send_cold.ep_seg_sent } } ∧
-      (d.incarnation.send_cold.ep_seg_sent = x.incarnation.send_cold.ep_seg_sent ∨
-        (d.incarnation.send_cold.ep_seg_sent = 0#u64 ∧
-          ((x.incarnation.send_cold.ep_last_seq.val < ack.val ∧
-              x.incarnation.send_cold.ep_min_until.val ≤ x.now.val) ∨
-            (x.incarnation.congestion.repair = .Sack ∧
-              x.incarnation.send_cold.ep_round_until.val < seq.FAR.val ∧
-              x.incarnation.send_cold.ep_round_until.val ≤ x.now.val)))) := by
-  unfold arrive.Conn.ep_round_ack at h
-  obtain ⟨shape, reason⟩ := ep_round_check_reason iR iM eR eM h
-  refine ⟨shape, ?_⟩
-  rcases reason with kept | ⟨zero, ⟨cov, late⟩ | timed⟩
-  · exact Or.inl kept
-  · exact Or.inr ⟨zero, Or.inl ⟨by simpa using cov, late⟩⟩
-  · exact Or.inr ⟨zero, Or.inr timed⟩
+open TcpLayerTopAckStageGate (ep_round_check_reason ep_round_ack_reason)
 
 /-- An ACK that stays in recovery keeps the round's timing and can reset its count
 only through the round check. -/
@@ -66,7 +45,7 @@ theorem recovery_ack_round_frame {row after : conn.Conn B E} {acked ack : U64}
             row.send_cold.ep_round_until.val ≤ row.now.val)))) := by
   obtain ⟨count, congestion, repaired, checked, _, repair, stayed, _⟩ :=
     TcpLayerArrive.recovery_ack_steps iR iM eR eM row after acked ack run
-  obtain ⟨_, reason⟩ := ep_round_ack_reason checked
+  obtain ⟨_, reason⟩ := ep_round_ack_reason iR iM eR eM checked
   let staged : conn.Conn B E :=
     { row with
       incarnation.congestion := congestion

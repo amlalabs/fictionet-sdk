@@ -76,6 +76,77 @@ theorem prepared_round_reason {B E : Type}
 
 open TcpLayerTopCloseArriveAckSyncSpec (AckSackStage DuplicateAckEntry duplicateAckTest)
 
+/-- An advancing ACK within the recovery point can keep the episode open. Its count can
+reset during SACK ingestion or when the native recovery ACK closes the round. -/
+theorem advancing_ack_round_reason {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (advancing : before.send.una.val < ack.val) (within : ack.val ≤ before.congestion.recover.val)
+    (fast : before.congestion.recovery = .Fast) (remainsFast : row.congestion.recovery = .Fast)
+    (len : sack_len.val ≤ 4) (unaLower : 4294967296 ≤ before.send.una.val)
+    (unaLimit : before.send.una.val < seq.LIMIT.val) (unaMax : before.send.una.val ≤ before.send.max.val)
+    (span : before.send.max.val - before.send.una.val < 2147483648) :
+    row.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget ∧
+    TcpLayerTopAckStageGate.RoundTiming before row ∧
+    (row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
+      (row.send_cold.ep_seg_sent = 0#u64 ∧
+        (BlockCovers before sack sack_len ∨
+          (before.send_cold.ep_round_until.val < seq.FAR.val ∧
+            before.send_cold.ep_round_until.val ≤ before.now.val) ∨
+          before.send_cold.ep_last_seq.val < ack.val))) ∧
+    (before.congestion.repair = .Partial →
+      row.send_cold.ep_partial = .Seen ∧ row.incarnation.resend ≠ .Lost) := by
+  unfold AckSackStage at stage
+  dsimp only at stage
+  obtain ⟨prepared, acked, selected, frame, _, _, advance, _, _, outcome, ackedUna, _, rowCongestion,
+    _, _, _, _, _, _, _, rowResend, rowCold, _, _, _, _, preparedCold,
+    ⟨_, preparedClock, preparedCount⟩, _, rowRepair⟩ := stage
+  obtain ⟨run, ackedRecover, _⟩ := advance advancing
+  have selectedAcked : selected = acked := by
+    rcases outcome with same | ⟨_, _, _, _, guard, _⟩
+    · exact same
+    · have positive : 0 < ack.val := by omega
+      simp only [advancing, ↓reduceIte] at ackedUna
+      rw [ackedUna, ackedRecover] at guard
+      omega
+  have ackedFast : acked.congestion.recovery = .Fast := by
+    rw [rowCongestion, selectedAcked] at remainsFast
+    exact remainsFast
+  have preparedFast : prepared.congestion.recovery = .Fast := frame.2.2.1.trans fast
+  have preparedWithin : ¬ prepared.congestion.recover.val < ack.val := by
+    rw [frame.2.1]
+    exact Nat.not_lt.mpr within
+  obtain ⟨ackedFacts, feedback⟩ :=
+    (TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM prepared acked ack _ _ run).2.2
+      preparedFast preparedWithin ackedFast
+  have oldTiming : TcpLayerTopAckStageGate.RoundTiming before prepared :=
+    ⟨by rw [preparedCold], by rw [preparedCold]⟩
+  have finalTiming : TcpLayerTopAckStageGate.RoundTiming acked row :=
+    ⟨by rw [rowCold, selectedAcked], by rw [rowCold, selectedAcked]⟩
+  refine ⟨?_, oldTiming.trans (feedback.timing.trans finalTiming), ?_, ?_⟩
+  · rw [rowCold, selectedAcked, ackedFacts.1, preparedCold]
+  · rw [rowCold, selectedAcked]
+    rcases feedback.count with kept | ⟨zero, covered | expired⟩
+    · rw [kept]
+      rcases prepared_round_reason preparedCount len unaLower unaLimit unaMax span with
+        count | ⟨zero, coverage | ⟨_, expired⟩⟩
+      · exact Or.inl count
+      · exact Or.inr ⟨zero, Or.inl coverage⟩
+      · exact Or.inr ⟨zero, Or.inr (Or.inl expired)⟩
+    · exact Or.inr ⟨zero, Or.inr (Or.inr (by rw [oldTiming.last] at covered; exact covered))⟩
+    · rw [oldTiming.until_, preparedClock] at expired
+      exact Or.inr ⟨zero, Or.inr (Or.inl expired)⟩
+  · intro partialRepair
+    have mode : acked.congestion.repair = .Partial := by
+      rw [rowCongestion, selectedAcked] at rowRepair
+      exact rowRepair.trans partialRepair
+    rw [rowCold, rowResend, selectedAcked]
+    exact ackedFacts.2.2.1 mode
+
 /-- A non-advancing ACK in fast recovery resets the count only through SACK ingestion or
 an elapsed round deadline. -/
 theorem same_ack_round_reason {B E : Type}
