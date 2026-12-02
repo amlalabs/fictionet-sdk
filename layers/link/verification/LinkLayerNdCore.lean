@@ -13394,6 +13394,36 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
         · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz ⊢
           exact d3 _ (List.getElem_mem (by simpa using hj)) hnbz }
 
+abbrev LinkStateFields :=
+  Medium × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
+    Std.Array U32 5#usize × Std.Array Neighbour 8#usize × U64 × ArrayNd × Std.Array Owed 8#usize ×
+    Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × U64 × U64 × When × U64
+
+abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
+  let addresses := fields.2.2
+  let neighbours := addresses.2.2.2
+  let owed := neighbours.2.2.2
+  let owedUp := owed.2.2.2
+  let clocks := owedUp.2.2.2
+  { medium := fields.1
+    address := fields.2.1
+    addresses := addresses.1
+    addresses_len := addresses.2.1
+    ipv4_broadcasts := addresses.2.2.1
+    neighbours := neighbours.1
+    keep_ms := neighbours.2.1
+    nd := neighbours.2.2.1
+    owed := owed.1
+    owed_start := owed.2.1
+    owed_len := owed.2.2.1
+    owed_up := owedUp.1
+    owed_up_start := owedUp.2.1
+    owed_up_len := owedUp.2.2.1
+    now := clocks.1
+    due := clocks.2.1
+    unheld_since := clocks.2.2.1
+    arp_due := clocks.2.2.2 }
+
 /-- Loop invariant for `discovery.Link.timers_loop1`. -/
 theorem timers_loop1_spec {c : _root_.Link.Calls.Config} :
     ∀ (k : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize),
@@ -13983,29 +14013,15 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
     change (do
       let p ← discovery.Link.timers_loop1 Mem s1 s.now 0#usize
-      let n1 ← discovery.Link.timers_loop2 Mem p.2.2.2.2.2.2.2.1 s.now 0#usize
+      let afterLoop := linkOfFields p
+      let n1 ← discovery.Link.timers_loop2 Mem afterLoop.nd s.now 0#usize
       let i32 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
       let b ← elapsed s.now n1.enabled_at i32
       let i33 ← if ((n1.solicit_at ≤ s.now) && (n1.solicitations = 0#u8)) && b then ok core.num.U64.MAX else ok n1.solicit_at
-      let i34 ← discovery.Link.next_due Mem {
-        medium := p.1, address := p.2.1, addresses := p.2.2.1, addresses_len := p.2.2.2.1,
-          ipv4_broadcasts := p.2.2.2.2.1, neighbours := p.2.2.2.2.2.1, keep_ms := p.2.2.2.2.2.2.1,
-          nd := { n1 with solicit_at := i33 }, owed := p.2.2.2.2.2.2.2.2.1,
-          owed_start := p.2.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.2.1,
-          owed_up := p.2.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
-      ok {
-        medium := p.1, address := p.2.1, addresses := p.2.2.1, addresses_len := p.2.2.2.1,
-          ipv4_broadcasts := p.2.2.2.2.1, neighbours := p.2.2.2.2.2.1, keep_ms := p.2.2.2.2.2.2.1,
-          nd := { n1 with solicit_at := i33 }, owed := p.2.2.2.2.2.2.2.2.1,
-          owed_start := p.2.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.2.1,
-          owed_up := p.2.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, due := i34,
-          unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }) = ok s'
-    rw [← hs1_now, hl1, Std.bind_ok]; dsimp only
+      let prepared := { afterLoop with nd := { n1 with solicit_at := i33 } }
+      let i34 ← discovery.Link.next_due Mem prepared
+      ok { prepared with due := i34 }) = ok s'
+    rw [← hs1_now, hl1, Std.bind_ok]; dsimp only [linkOfFields]
     rw [hs1_now, ← hs2_now, hl2, Std.bind_ok, hs2_now, h1001, Std.bind_ok, hel_rs, Std.bind_ok]
     have hsol_bind : (if ((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)
         then ok core.num.U64.MAX else ok n3.solicit_at) = ok sol3 := by
