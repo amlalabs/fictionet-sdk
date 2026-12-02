@@ -4,6 +4,7 @@ import TcpLayerTopRowsInvPlusArriveOpenData
 import TcpLayerTopRowRecoveryAck
 import TcpLayerTopRowRecoveryAckGate
 import TcpLayerTopAckStageFastGate
+import TcpLayerTopRoundArrive
 import TcpLayerTopDataGeneralGoAckSndRow
 import TcpLayerTopOpenGoFacts
 import TcpLayerTopHandshakeSynRecvGoTail
@@ -3416,6 +3417,24 @@ theorem ack_stage_after : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack
   rw [hack] at run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
   exact ⟨ack, lifted, hi, r, stage, after, una⟩
+
+omit hrel hNB hDue hrun hout x hx es hlog hes in
+/-- A new recovery episode at the ACK site leaves the first retransmission owed. -/
+theorem ack_round_entry_first (fast : c2.congestion.recovery = .Fast)
+    (past : c.congestion.recover.val < c2.send.una.val) : c2.incarnation.resend = .First := by
+  obtain ⟨ack, _, _, r, stage, after, una2⟩ := ack_stage_after henv hack
+  obtain ⟨_, resend, _, _, congestion, _, _⟩ :=
+    TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  apply resend.trans
+  apply TcpLayerTopRoundArrive.ack_stage_entry_first stage (congestion ▸ fast)
+  · rwa [← una2]
+  · intro advancing kept
+    have acked : c2.send.una = ack := by simp only [una2, advancing, ↓reduceIte]
+    have moved : c.send.una.val < c2.send.una.val := by rw [acked]; exact advancing
+    have bound := (ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack moved
+      (by rw [congestion]; exact kept) fast).2
+    rwa [acked] at bound
+  · exact hrec.2.1.fast_una_le hst.four
 
 omit hrel hNB hDue hrun in
 /-- **`RowRecovery.fast_gate` of the row after the ACK stage** (`AckSackStage.gate`): the row
