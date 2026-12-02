@@ -881,7 +881,7 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
   -- the tick keeps the ends
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4t
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := by
     show row.state ≠ _; rcases state with h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
@@ -1508,7 +1508,7 @@ theorem closingDue_kept
     have hwf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot
     have h4t : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-      _, a26, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+      _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwf) h4t
     have hns : row0.incarnation.state ≠ .SynReceived := by
       show row.state ≠ _; rcases state with h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
     obtain ⟨row', htick, -, -, -, -, -, -, -, -, -, -, -, hst_or⟩ :=

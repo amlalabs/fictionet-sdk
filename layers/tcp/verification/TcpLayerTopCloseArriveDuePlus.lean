@@ -2073,7 +2073,7 @@ theorem peerFinKeptPlus_of_goPlus
   have h4tA : HasFourTuple row.state := open_data_has_four_tuple openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4tA
+    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_data_state_ne openRow).2.2.2.1
   have hwakeA := hNbA.timers_wake_eq i row hslot

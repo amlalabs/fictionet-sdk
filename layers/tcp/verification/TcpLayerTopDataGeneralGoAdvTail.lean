@@ -144,7 +144,8 @@ theorem go_tail_keep {B E : Type}
     have h1 := (hout (by omega)).1
     cases h1
   have h2mask := (hin hrange).1
-  have h2recv : c2.recv = c.recv := (hin hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have h2recv : c2.recv = c.recv :=
+    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.recv_eq _ _ _ _ (hin hrange)
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, h3rt, -, h3tw, h3per, h3wake⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now

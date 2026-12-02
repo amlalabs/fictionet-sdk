@@ -145,7 +145,8 @@ theorem go_kept_join_send_cong {B E : Type}
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  have h2recv : c2.recv = c.recv := (hin hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have h2recv : c2.recv = c.recv :=
+    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.recv_eq _ _ _ _ (hin hrange)
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'

@@ -123,7 +123,8 @@ theorem go_slice_cold_mask_sound {B E : Type}
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  have h2recv : c2.recv = c.recv := (hin hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have h2recv : c2.recv = c.recv :=
+    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.recv_eq _ _ _ _ (hin hrange)
   have hcms2 : ColdMaskSound c2 := (hin hrange).1
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
