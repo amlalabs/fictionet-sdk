@@ -493,8 +493,9 @@ variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slic
 was outside fast recovery or the stage entered a new one (`recover` moves to SND.MAX - 1); a
 `Lost` resend stays owed only in fast recovery. -/
 theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
-    {seg : arrive.Seg} {ack : U64} {sack_len : U8}
-    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before row seg ack
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before row seg ack sack
       sack_len)
     (mss : before.congestion.mss.val ≤ 65535) (unaPos : 0 < before.send.una.val) :
     (row.send_cold.rxt = before.send_cold.rxt ∨ before.congestion.recovery ≠ .Fast ∨
@@ -504,7 +505,7 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, pUna, pMax, advSpec, nadvSpec, sackRun, outcome, aUna,
     aMax, rowCong, dupIff, -, -, dupRun, -, -, -, rRes, rCold, rNext, rBit, pRes, pNext, pCold,
-    pSent, pLim, rRepair, pIss, rIw, _⟩ := stage
+    pSent, pLim, rRepair, pIss, rIw, _, _⟩ := stage
   have kp : RK before prepared :=
     ⟨by rw [pCold], pRes, frame.2.2.1⟩
   have pRecover : prepared.congestion.recover = before.congestion.recover := frame.2.1
@@ -526,7 +527,7 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         · exact Or.inr en.2.2.2.1
         · exact Or.inl (((nadvSpec adv).2 en).1.trans pRecover)
       by_cases test : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared seg ack = true
-      · obtain ⟨ns, drun⟩ := (dupRun adv).1 test
+      · obtain ⟨ns, drun, _⟩ := (dupRun adv).1 test
         obtain ⟨d1, d2⟩ := duplicate_retx iR iM eR eM prepared acked _ _ _ pMss drun
         exact ⟨d1, d2, recov⟩
       · have e := (dupRun adv).2 test

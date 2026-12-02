@@ -131,7 +131,7 @@ theorem accept_ack_stage_core
            tm.time_wait.val = min (r.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
            tm.wake = tm.time_wait))) ∧
       arrive.Conn.after_ack iR iM eR eM r = ok (step, c') ∧
-      (AckSackStage iR iM eR eM lwE c r seg ack sack_len ∧ AckStall c r ack) ∧
+      (AckSackStage iR iM eR eM lwE c r seg ack sack sack_len ∧ AckStall c r ack) ∧
       (c.incarnation.send.una = c.incarnation.send.iss → c.send.una.val < ack.val →
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
@@ -994,15 +994,23 @@ theorem accept_ack_stage_core
       · have same := (TcpLayerArrive.ok_inj hs2_ok).symm
         exact ⟨congrArg TcpLayerTopAckStageGate.limBit same,
           congrArg TcpLayerTopAckStageGate.iwBit same⟩
-    have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack_len := by
+    have learnedFrom (yes : learned = true) : SackLearned iR iM eR eM c sack sack_len := by
+      rcases h1_src with ⟨no, _⟩ | ⟨_, ingested, run, _⟩
+      · simp only [no, Bool.false_eq_true, ↓reduceIte] at hs1_ok
+        have flag := congrArg Prod.snd (TcpLayerArrive.ok_inj hs1_ok)
+        rw [yes] at flag
+        cases flag
+      · rw [yes] at run
+        exact ⟨inspectNew, c0, ingested, rfl, rfl, rfl, run⟩
+    have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack sack_len := by
       refine ⟨self2, acked, self3, h2_frame, rfl, rfl, nativeAdvance, ackedDuplicate, recoveryRun,
         ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
           ackedFloor ackedCeiling ackedCongestion recoveryRun,
         h3_una, h3_max, rfl, ?_, ⟨self1, rfl, rfl, rfl, rfl, hs2_ok⟩, h3_ecnAdv,
-        fun hn => ⟨fun hd => ⟨_, (h3_dupRun hn).1 hd⟩, (h3_dupRun hn).2⟩, h3_ag, rfl, rfl,
+        fun hn => ⟨fun hd => ⟨_, (h3_dupRun hn).1 hd, learnedFrom⟩, (h3_dupRun hn).2⟩, h3_ag, rfl, rfl,
         rfl, rfl, rfl, gateRow, rfl, rfl, rfl, gateIngest.1,
         fun hl => hl.of_eq rfl (gateEce.1.trans gateIngest.2.1), repair, rfl, initialBit,
-        gateEce.2.trans gateIngest.2.2⟩
+        gateEce.2.trans gateIngest.2.2, rfl, rfl, rfl⟩
       have source : duplicateAckTest self2 seg ack = duplicateAckTest c seg ack := rfl
       have windowSeen : self2.incarnation.has_rx_ack_window = c.incarnation.has_rx_ack_window := rfl
       have window : self2.incarnation.last_rx_ack_window = c.incarnation.last_rx_ack_window := rfl

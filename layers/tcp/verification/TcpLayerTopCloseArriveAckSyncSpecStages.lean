@@ -33,6 +33,19 @@ def duplicateAckTest (before : conn.Conn B E) (seg : arrive.Seg) (ack : U64) : B
 def DuplicateAckEntry (before : conn.Conn B E) (seg : arrive.Seg) (ack : U64) : Prop :=
   duplicateAckTest before seg ack = true ∧ DuplicateFirstGuard before seg.window
 
+/-- The native ACK path learned from the incoming SACK option. -/
+def SackLearned (before : conn.Conn B E)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) : Prop :=
+  ∃ (inspect : Bool) (seed ingested : conn.Conn B E),
+    seed.sacked = before.sacked ∧ seed.send.una = before.send.una ∧
+    seed.send.max = before.send.max ∧
+    arrive.Conn.ingest_sack_blocks iR iM eR eM seed sack sack_len inspect = ok (true, ingested)
+
+/-- A duplicate ACK with the same advertised window is counted by the native sender. -/
+def CountedDuplicate (before : conn.Conn B E) (seg : arrive.Seg) (ack : U64) : Prop :=
+  duplicateAckTest before seg ack = true ∧
+    before.has_rx_ack_window = true ∧ before.last_rx_ack_window = seg.window
+
 /-- Congestion and Karn outcomes of the duplicate-ACK path. -/
 def AckDuplicateOutcome (before after : conn.Conn B E) (seg : arrive.Seg)
     (ack : U64) (ece : Bool) : Prop :=
@@ -194,7 +207,8 @@ theorem ack_sack_stage_outcome (lwE : PoolProofs.Lawful eR eM) {row next : conn.
 /-- The SACK check uses the sender state after the advancing or duplicate ACK
 step. The later window and timer updates keep the selected congestion state. -/
 def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
-    (seg : arrive.Seg) (ack : U64) (sack_len : U8) : Prop :=
+    (seg : arrive.Seg) (ack : U64)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) : Prop :=
   let hasSack := (sack_len > 0#u8) &&
     (match before.agreed.sack with | .Off => false | .On => true)
   let ece := (match before.agreed.ecn with | .Off => false | .On => true) &&
@@ -231,7 +245,8 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
     (before.send.una.val < ack.val → acked.ecn = prepared.ecn) ∧
     (¬ before.send.una.val < ack.val →
       (duplicateAckTest prepared seg ack = true →
-        ∃ ns : Bool, arrive.Conn.duplicate iR iM eR eM prepared seg.window ece ns = ok acked) ∧
+        ∃ ns : Bool, arrive.Conn.duplicate iR iM eR eM prepared seg.window ece ns = ok acked ∧
+          (ns = true → SackLearned iR iM eR eM before sack sack_len)) ∧
       (duplicateAckTest prepared seg ack ≠ true → acked = prepared)) ∧
     acked.agreed = before.agreed ∧ row.ecn = selected.ecn ∧
     row.recovery_exit = selected.recovery_exit ∧
@@ -246,12 +261,15 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
     row.congestion.repair = before.congestion.repair ∧
     prepared.send.iss = before.send.iss ∧
     TcpLayerTopAckStageGate.iwBit row = TcpLayerTopAckStageGate.iwBit selected ∧
-    TcpLayerTopAckStageGate.iwBit prepared = TcpLayerTopAckStageGate.iwBit before
+    TcpLayerTopAckStageGate.iwBit prepared = TcpLayerTopAckStageGate.iwBit before ∧
+    prepared.has_rx_ack_window = before.has_rx_ack_window ∧
+    prepared.last_rx_ack_window = before.last_rx_ack_window ∧
+    prepared.agreed = before.agreed
 
 theorem AckSackStage.nonadvancing_initial_window
     {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
-    {seg : arrive.Seg} {ack : U64} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack_len)
+    {seg : arrive.Seg} {ack : U64} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
     (mss : before.congestion.mss.val ≤ 65535)
     (notAdvancing : ¬ before.send.una.val < ack.val)
     (notFast : row.congestion.recovery ≠ .Fast) :
@@ -259,7 +277,7 @@ theorem AckSackStage.nonadvancing_initial_window
       row.send_cold.iw_sent = before.send_cold.iw_sent := by
   obtain ⟨prepared, acked, selected, frame, _, _, _, _, _, outcome, _, _, rowCong,
     _, _, _, duplicateRun, _, _, _, _, rowCold, _, _, _, _, prepCold, _, _, _, _,
-    rowBit, prepBit⟩ := stage
+    rowBit, prepBit, _⟩ := stage
   have same : selected = acked := by
     rcases outcome with same | ⟨_, _, _, _, _, _, fast, _⟩
     · exact same
@@ -270,7 +288,7 @@ theorem AckSackStage.nonadvancing_initial_window
   have ackedKeep : TcpLayerTopAckStageGate.iwBit acked = TcpLayerTopAckStageGate.iwBit prepared ∧
       acked.send_cold.iw_sent = prepared.send_cold.iw_sent := by
     by_cases test : duplicateAckTest prepared seg ack = true
-    · obtain ⟨_, run⟩ := (duplicateRun notAdvancing).1 test
+    · obtain ⟨_, run, _⟩ := (duplicateRun notAdvancing).1 test
       obtain ⟨_, _, _, _, kept⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
         prepared acked _ _ _ (by rw [frame.1]; exact mss) run
       exact (kept ackedNotFast).1
@@ -279,13 +297,59 @@ theorem AckSackStage.nonadvancing_initial_window
   exact ⟨by rw [rowBit, same, ackedKeep.1, prepBit],
     by rw [rowCold, same, ackedKeep.2, prepCold]⟩
 
+theorem AckSackStage.nonadvancing_credit
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (mss : before.congestion.mss.val ≤ 65535)
+    (notAdvancing : ¬ before.send.una.val < ack.val)
+    (notFast : row.congestion.recovery ≠ .Fast)
+    (active : row.send_cold.limited_credit ≠ 0#u8) :
+    (¬ CountedDuplicate before seg ack ∧
+      row.send_cold.limited_credit = before.send_cold.limited_credit) ∨
+    (CountedDuplicate before seg ack ∧ row.congestion.duplicate_acks.val < 3 ∧
+      (before.agreed.sack = .Off ∨ SackLearned iR iM eR eM before sack sack_len)) := by
+  obtain ⟨prepared, acked, selected, frame, prepUna, prepMax, _, _, _, outcome, _, _, rowCong,
+    _, _, _, duplicateRun, _, _, _, _, rowCold, _, _, _, _, prepCold, _, _, _, prepIss,
+    _, _, prepSeen, prepWindow, prepAgreed⟩ := stage
+  have same : selected = acked := by
+    rcases outcome with same | ⟨_, _, _, _, _, _, fast, _⟩
+    · exact same
+    · exact (notFast (by rw [rowCong]; exact fast)).elim
+  have finalCold : row.send_cold = acked.send_cold := rowCold.trans (congrArg
+    (fun c : conn.Conn B E => c.send_cold) same)
+  have finalCong : row.congestion = acked.congestion := rowCong.trans (congrArg
+    (fun c : conn.Conn B E => c.congestion) same)
+  have prepCredit : prepared.send_cold.limited_credit = before.send_cold.limited_credit := by
+    rw [prepCold]
+  have testEq : duplicateAckTest prepared seg ack = duplicateAckTest before seg ack := by
+    unfold duplicateAckTest
+    rw [prepUna, prepMax, prepIss]
+  by_cases test : duplicateAckTest prepared seg ack = true
+  · obtain ⟨learned, run, provenance⟩ := (duplicateRun notAdvancing).1 test
+    obtain ⟨_, _, _, _, after⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
+      prepared acked _ _ _ (by rw [frame.1]; exact mss) run
+    have ackedNotFast : acked.congestion.recovery ≠ .Fast := by rw [← finalCong]; exact notFast
+    have ackedCredit : acked.send_cold.limited_credit ≠ 0#u8 := by rw [← finalCold]; exact active
+    have beforeTest : duplicateAckTest before seg ack = true := testEq.symm.trans test
+    rcases (after ackedNotFast).2 ackedCredit with ⟨changed, retained⟩ | ⟨counted, count, fresh⟩
+    · rw [prepSeen, prepWindow] at changed
+      exact Or.inl ⟨fun duplicate => changed duplicate.2, by rw [finalCold, retained, prepCredit]⟩
+    · rw [prepSeen, prepWindow] at counted
+      rw [prepAgreed] at fresh
+      exact Or.inr ⟨⟨beforeTest, counted⟩, by rw [finalCong]; exact count, fresh.imp id provenance⟩
+  · have noTest : duplicateAckTest before seg ack ≠ true := by rw [← testEq]; exact test
+    have ackedSame := (duplicateRun notAdvancing).2 test
+    exact Or.inl ⟨fun duplicate => noTest duplicate.1, by rw [finalCold, ackedSame, prepCredit]⟩
+
 /-- A new-data ACK keeps the recovery point unless the SACK stage starts
 a loss episode. That entry requires an outstanding flight and sets its
 recovery point to the last octet sent. -/
 theorem AckSackStage.advancing_recovery
     {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
-    {seg : arrive.Seg} {ack : U64} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack_len)
+    {seg : arrive.Seg} {ack : U64} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
     (advancing : before.send.una.val < ack.val) :
     row.congestion.recover = before.congestion.recover ∨
       (before.congestion.recover.val < ack.val ∧ ack.val < before.send.max.val ∧
@@ -306,8 +370,8 @@ guard or through the SACK loss check. Both entry paths use the last octet
 sent as the recovery point. -/
 theorem AckSackStage.nonadvancing_recovery
     {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
-    {seg : arrive.Seg} {ack : U64} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack_len)
+    {seg : arrive.Seg} {ack : U64} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
     (notAdvancing : ¬ before.send.una.val < ack.val) (positiveUna : 0 < before.send.una.val) :
     (DuplicateAckEntry before seg ack ∧ row.congestion.recovery = .Fast ∧
       row.congestion.recover.val + 1 = before.send.max.val) ∨

@@ -494,7 +494,7 @@ theorem ack_stage : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
     c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val ∧
     ∃ r, TcpLayerTopCloseArriveAckSyncSpec.AckSackStage mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (runsLaw laws) c r sg ack sack_len ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (runsLaw laws) c r sg ack sack sack_len ∧
       TcpLayerTopCloseArriveAckSyncSpec.AckStall c c2 ack ∧
       c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
       c2.send.max = c.send.max ∧ c2.congestion = r.congestion ∧ c2.ecn = r.ecn := by
@@ -2236,7 +2236,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
           (TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len)
           (sackedBlocksSinceRto inc.agreed (entries inc.log)) := by
         rw [rowSacked, rowUna, rowMax]; exact hok
-      obtain ⟨-, hinv1, hok1, hcov1⟩ :=
+      obtain ⟨-, hinv1, hok1, hcov1, -⟩ :=
         TcpLayerTopRowSackNative.ingest_sack_blocks_hist _ _ (runsLaw laws) row c1 sack sack_len
           inspect hing hlen hinvRow (by rw [rowUna]; exact hU) (by rw [rowUna]; exact unaLimit)
           (by rw [rowUna, rowMax]; exact henv.una_le_max) (by rw [rowUna, rowMax]; exact hspan)
@@ -2837,7 +2837,7 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
           c.congestion.recovery = .Fast := by
         rw [← frame.2.2.1, ← rr, ← cg2]; exact fast
       by_cases dt : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared sg ack = true
-      · obtain ⟨ns, drun⟩ := hn.1 dt
+      · obtain ⟨ns, drun, _⟩ := hn.1 dt
         have hmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact henv.cong.1
         obtain ⟨-, -, -, -, dag, nog, yesg⟩ :=
           TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss drun
@@ -3581,7 +3581,7 @@ theorem ack_stage_after : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack
     ack.val ≤ c.send.max.val ∧
     ∃ r, TcpLayerTopCloseArriveAckSyncSpec.AckSackStage mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (runsLaw laws) c r sg ack sack_len ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (runsLaw laws) c r sg ack sack sack_len ∧
       arrive.Conn.after_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst r = ok (.Go, c2) ∧
@@ -3622,6 +3622,30 @@ theorem ack_nonadvancing_initial_window (same : c2.send.una = c.send.una)
     henv.cong.1 step (by rw [← cong]; exact notFast)
   exact ⟨by change c2.cold_mask.val &&& conn.COLD_IW.val = _; rw [mask]; exact bit,
     by rw [cold]; exact sent⟩
+
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
+theorem ack_nonadvancing_credit (same : c2.send.una = c.send.una)
+    (notFast : c2.congestion.recovery ≠ .Fast) (active : c2.send_cold.limited_credit ≠ 0#u8) :
+    ∃ ack, seq.lift_seq c.send.una sg.ack = ok ack ∧
+      ((¬ TcpLayerTopCloseArriveAckSyncSpec.CountedDuplicate c sg ack ∧
+          c2.send_cold.limited_credit = c.send_cold.limited_credit) ∨
+        (TcpLayerTopCloseArriveAckSyncSpec.CountedDuplicate c sg ack ∧
+          c2.congestion.duplicate_acks.val < 3 ∧
+          (c.agreed.sack = .Off ∨ TcpLayerTopCloseArriveAckSyncSpec.SackLearned
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            c sack sack_len))) := by
+  obtain ⟨ack, lifted, _, r, stage, after, una⟩ := ack_stage_after henv hack
+  obtain ⟨_, _, cold, _, cong, _, _⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have step : ¬ c.send.una.val < ack.val := by
+    intro advancing
+    rw [una, ite_eq_left advancing] at same
+    rw [same] at advancing
+    exact (Nat.lt_irrefl _ advancing).elim
+  refine ⟨ack, lifted, ?_⟩
+  rw [cold, cong]
+  exact stage.nonadvancing_credit _ _ _ _ henv.cong.1 step
+    (by rw [← cong]; exact notFast) (by rw [← cold]; exact active)
 
 omit hrel hNB hDue hrun in
 /-- **`RowRecovery.fast_gate` of the row after the ACK stage** (`AckSackStage.gate`): the row
@@ -3684,7 +3708,7 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     unfold TcpLayerTopCloseArriveAckSyncSpec.AckSackStage at stage
     dsimp only at stage
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      rep, _, _, _⟩ := stage
+      rep, _, _, _, _⟩ := stage
     rw [a5]; exact rep
   intro _
   refine ⟨fun ne => ?_, fun _ sackOn => ?_, fun hc => ?_, fun fast => ?_⟩
