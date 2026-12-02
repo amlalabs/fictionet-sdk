@@ -345,7 +345,11 @@ impl<M: Memory> Link<M> {
     /// The Default Router List after an advertisement from `router` with
     /// Router Lifetime `seconds` (RFC 4861 section 6.3.4): zero times the
     /// entry out at once; otherwise it is kept that long, a new router
-    /// taking an empty place or the one whose lifetime ends first.
+    /// taking an empty place or one whose lifetime ran out. A router with
+    /// lifetime left leaves only by its own advertisement of zero or by
+    /// expiry: with every place live, a new router is not listed (Linux,
+    /// `ndisc_router_discovery`, adds a new router beside the ones it has
+    /// and never removes one for it).
     fn router_lifetime(&mut self, now: u64, router: u128, seconds: u16) {
         let mut at = self.router_place(router);
         if seconds == 0 {
@@ -360,7 +364,10 @@ impl<M: Memory> Link<M> {
         let lifetime_ms = 1000 * (seconds as u64);
         let until = active_at(now.saturating_add(lifetime_ms));
         if at == self.nd.routers_len() {
-            at = self.router_victim();
+            at = self.router_victim(now);
+            if at == self.nd.routers_len() {
+                return;
+            }
             let evicted = self.nd.routers.as_ref()[at].address;
             if evicted != 0 {
                 self.nd.drop_router(evicted);
@@ -376,25 +383,24 @@ impl<M: Memory> Link<M> {
         self.schedule(until);
     }
 
-    /// The router place a new router takes.
-    fn router_victim(&self) -> usize {
+    /// The router place a new router takes at `now`: an empty one, else
+    /// the first whose lifetime ran out; `routers_len()` when every place
+    /// holds a router with lifetime left.
+    fn router_victim(&self, now: u64) -> usize {
         let empty = self.router_place(0);
         if empty < self.nd.routers_len() {
             return empty;
         }
         let routers = self.nd.routers.as_ref();
-        let mut best = 0;
-        let mut best_until = routers[0].until;
-        let mut r = 1;
+        let mut r = 0;
         while r < routers.len() {
-            let until = routers[r].until;
-            if until < best_until {
-                best = r;
-                best_until = until;
+            let router = routers[r];
+            if crate::elapsed(now, router.since, router.lifetime_ms) {
+                return r;
             }
             r += 1;
         }
-        best
+        routers.len()
     }
 
     /// Where `router` is on the Default Router List (zero: an empty

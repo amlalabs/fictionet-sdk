@@ -52,7 +52,8 @@ pub struct Config {
     pub addresses6: usize,
     /// How many IPv6 neighbours the Neighbor Cache holds.
     pub neighbours6: usize,
-    /// How many default routers are kept.
+    /// How many default routers are kept; at least two are (RFC 4861
+    /// section 6.3.4).
     pub routers6: usize,
     /// How many IPv6 destinations have cached next hops.
     pub destinations6: usize,
@@ -112,6 +113,11 @@ const fn at_least_one(n: usize) -> usize {
     if n == 0 { 1 } else { n }
 }
 
+/// `n`, or two when it is less.
+const fn at_least_two(n: usize) -> usize {
+    if n < 2 { 2 } else { n }
+}
+
 /// Storage for ordinary upward notices and one per neighbour cache entry.
 #[must_use]
 pub const fn owed_up_places(neighbours: usize, neighbours6: usize) -> usize {
@@ -124,9 +130,10 @@ const fn upward_places(ordinary: usize, neighbours: usize, neighbours6: usize) -
         .saturating_add(neighbours6)
 }
 
-/// What `config` needs. A cache, the router list and the owed ring have at
-/// least one place: the neighbour being resolved, the router being
-/// learned, the frame that resolves it.
+/// What `config` needs. A cache and the owed ring have at least one place:
+/// the neighbour being resolved, the frame that resolves it. The Default
+/// Router List has at least two ("A host MUST retain at least two router
+/// addresses", RFC 4861 section 6.3.4).
 #[must_use]
 pub const fn layout(config: &Config) -> Layout {
     Layout {
@@ -134,7 +141,7 @@ pub const fn layout(config: &Config) -> Layout {
         neighbours: at_least_one(config.neighbours),
         addresses6: config.addresses6,
         neighbours6: at_least_one(config.neighbours6),
-        routers6: at_least_one(config.routers6),
+        routers6: at_least_two(config.routers6),
         destinations6: config.destinations6,
         owed: at_least_one(config.owed),
         upward_notices: config.upward_notices,

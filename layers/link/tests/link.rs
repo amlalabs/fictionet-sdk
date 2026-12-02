@@ -635,8 +635,9 @@ fn directed_broadcasts_follow_the_configured_address_count() {
 }
 
 /// The link takes its arenas once and refuses any smaller than the layout
-/// of its configuration; a cache, the router list and the owed ring have
-/// at least one place.
+/// of its configuration; a cache and the owed ring have at least one
+/// place, the Default Router List at least two ("A host MUST retain at
+/// least two router addresses", RFC 4861 section 6.3.4).
 #[test]
 fn arenas_smaller_than_the_layout_are_refused() {
     let config = Config {
@@ -667,7 +668,18 @@ fn arenas_smaller_than_the_layout_are_refused() {
     let need = fictionet_layer_link::layout(&none);
     assert_eq!(
         (need.neighbours, need.neighbours6, need.routers6, need.owed),
-        (1, 1, 1, 1)
+        (1, 1, 2, 1)
+    );
+    let one = Config {
+        routers6: 1,
+        ..config
+    };
+    assert_eq!(fictionet_layer_link::layout(&one).routers6, 2);
+    let mut arenas = heap(&config, None);
+    arenas.routers6.truncate(1);
+    assert!(
+        Link::new(&one, arenas, Medium::Ethernet, OURS, source(1)).is_none(),
+        "a one-place router list is refused"
     );
 }
 

@@ -16,6 +16,7 @@ public import FictionetLayerLink.Groups.memory_Config
 public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.memory_upward_places
 public import FictionetLayerLink.Groups.memory_Layout
+public import FictionetLayerLink.Groups.memory_at_least_two
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,7 +50,7 @@ def memory.at_least_one (n : Std.Usize) : Result Std.Usize := do
 def memory.layout (config : memory.Config) : Result memory.Layout := do
   let i ← memory.at_least_one config.neighbours
   let i1 ← memory.at_least_one config.neighbours6
-  let i2 ← memory.at_least_one config.routers6
+  let i2 ← memory.at_least_two config.routers6
   let i3 ← memory.at_least_one config.owed
   let i4 ← memory.upward_places config.upward_notices i i1
   ok

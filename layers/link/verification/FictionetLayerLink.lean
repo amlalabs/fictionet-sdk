@@ -187,6 +187,7 @@ public import FictionetLayerLink.Groups.nd_RETRANS_TIMER_MS
 public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.memory_upward_places
 public import FictionetLayerLink.Groups.memory_Layout
+public import FictionetLayerLink.Groups.memory_at_least_two
 public import FictionetLayerLink.Groups.memory_at_least_one
 public import FictionetLayerLink.Groups.Link_mtu_for
 public import FictionetLayerLink.Groups.Link_impl_receive_limit

@@ -1078,6 +1078,54 @@ fn a_router_lifetime_ends() {
     assert!(!l.nd.is_router(ROUTER), "RFC 4861 6.3.5: timed out");
 }
 
+/// L6 (attack audit): with the Default Router List full of routers whose
+/// lifetimes run, an advertisement from a new router does not push one
+/// out (Linux ndisc_router_discovery adds a router and removes none for
+/// it); a router leaves by its own advertisement of zero or by expiry.
+#[test]
+fn a_new_router_does_not_push_out_a_live_one() {
+    let mut l = assigned();
+    let first = ROUTER;
+    let second = ROUTER + 1;
+    let rogue = ROUTER + 2;
+    for (router, at) in [(first, 3000), (second, 3010)] {
+        let f = icmp6(
+            group_mac(ALL_NODES),
+            PEER,
+            router,
+            ALL_NODES,
+            255,
+            &ra(64, 1800, 0, 0, None, None),
+        );
+        l.arrive(at, Wire { bytes: &f });
+    }
+    let f = icmp6(
+        group_mac(ALL_NODES),
+        OTHER,
+        rogue,
+        ALL_NODES,
+        255,
+        &ra(64, 9000, 0, 0, None, None),
+    );
+    l.arrive(3020, Wire { bytes: &f });
+    assert!(l.nd.is_router(first), "kept");
+    assert!(l.nd.is_router(second), "kept");
+    assert!(!l.nd.is_router(rogue), "no place with lifetime left");
+    let bye = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        second,
+        ALL_NODES,
+        255,
+        &ra(64, 0, 0, 0, None, None),
+    );
+    l.arrive(3030, Wire { bytes: &bye });
+    assert!(!l.nd.is_router(second), "its own lifetime of zero");
+    l.arrive(3040, Wire { bytes: &f });
+    assert!(l.nd.is_router(rogue), "the freed place is taken");
+    assert!(l.nd.is_router(first));
+}
+
 #[test]
 fn an_ip_link_assigns_at_once() {
     let mut l = made(Medium::Ip, [0; 6], 7);
