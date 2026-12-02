@@ -1374,7 +1374,7 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
   have hevs : ∀ pe ∈ withPrefix (proj tr), EventOk net (cfgOf secret) a pe :=
     htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
   have hloss_ok : LossDetectedOk a tr :=
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    htr.loss_detected
   have hmain : ∀ xs : List (Entry M),
       ShapeOk xs →
       (∀ pe ∈ withPrefix (proj xs), EventOk net (cfgOf secret) a pe) →

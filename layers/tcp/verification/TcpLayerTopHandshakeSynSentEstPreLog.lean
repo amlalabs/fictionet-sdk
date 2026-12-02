@@ -109,7 +109,7 @@ theorem no_lossDetected_of_noProc
     (hnp : NoProc (proj tr)) : ∀ e ∈ tr, ∀ ti y, e ≠ Entry.lossDetected ti y := by
   classical
   have hld : LossDetectedOk a tr :=
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    htr.loss_detected
   intro e he ti y hey
   subst hey
   have hex : ∃ i : Nat, ∃ (ti : Nat) (y : UInt32), tr[i]? = some (Entry.lossDetected ti y) := by

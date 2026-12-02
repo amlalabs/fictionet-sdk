@@ -1221,7 +1221,7 @@ theorem start_rx_active_of_active {Secret Message : Type}
       r.seg.isSyn = true → r.d.action = .process → r.d.activeOpen = true := by
   obtain ⟨net, -, -, trace⟩ := reads.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? atZ)
   have hv : ValidTraceUntimed cfgOf secret net tolPpm z.agreed z.proto := trace.2.2.2.2.1
-  have sro : SynRequiresOpenOk z.agreed (entries z.log) z.start.isReopened := trace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have sro : SynRequiresOpenOk z.agreed (entries z.log) z.start.isReopened := trace.syn_requires_open
   have noPassive : ∀ t lp, Entry.user t (.openPassive lp) ∉ entries z.log := by
     intro t lp inLog
     obtain ⟨x, firstX, eq⟩ := open_events_first reads openFirst passiveFirst k z atZ _
