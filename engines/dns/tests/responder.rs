@@ -1055,3 +1055,123 @@ fn a_query_with_opt_gets_a_reply_with_a_large_wildcard_rrsig() {
         }
     }
 }
+
+/// A server like `server()` whose own largest UDP payload is `payload`.
+fn server_offering(payload: u16) -> Server<Heap> {
+    let limits = Limits {
+        zones: 8,
+        records: 256,
+        blocked: 8,
+        octets: 16384,
+        reply_records: 64,
+    };
+    let l = layout(&limits);
+    let arenas = Arenas::<Heap> {
+        zones: vec![ZoneRow::EMPTY; l.zones],
+        records: vec![RecordRow::EMPTY; l.records],
+        blocked: vec![BlockedRow::EMPTY; l.blocked],
+        octets: vec![0; l.octets],
+        stage: vec![0; l.stage],
+        sections: vec![EMPTY_RECORD; l.sections],
+    };
+    Server::new(Config { udp_payload: payload }, arenas).expect("arenas fit the layout")
+}
+
+/// The server keeps no DNS cookies (RFC 7873), so every UDP query comes
+/// from a client without a valid one, and its reply is at most 1,232
+/// octets (BIND's and Unbound's `max-udp-size`, the DNS Flag Day 2020
+/// value), whatever the server and the client offer: a spoofed small
+/// query draws a reply of at most 1,232 octets. Over TCP the answer is
+/// whole.
+#[test]
+fn udp_replies_without_a_cookie_are_at_most_1232_octets() {
+    let mut s = server_offering(4096);
+    let z = example(&mut s);
+    let big = name("big.example.");
+    for i in 0..120u8 {
+        s.add_record(z, rec(&big, A, 60, &[10, 0, 0, i])).unwrap();
+    }
+    let q = query(3, "big.example.", A, Some(4096));
+    let mut out = vec![0; 65535];
+    let Outcome::Reply { length } = s.answer(Transport::Udp, &q, &mut out, Ask::Never) else {
+        panic!("no reply");
+    };
+    assert!(length <= 1232, "a UDP reply of {length} octets");
+    let r = decode(&out[..length]);
+    assert!(r.tc(), "the answer does not fit 1232 octets: TC");
+    let r = ask(&mut s, Transport::Tcp, &q);
+    assert!(!r.tc());
+    assert_eq!(r.answer.len(), 120);
+}
+
+/// RFC 8482 section 4.1: a QTYPE ANY query over UDP gets one RRset of the
+/// name, the first held, as BIND's `minimal-any` gives; over TCP it gets
+/// every RRset (RFC 8482 section 4.4: responders "MAY behave differently"
+/// over TCP).
+#[test]
+fn any_over_udp_gets_one_rrset_and_over_tcp_every_rrset() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "www.example.", 255);
+    assert_eq!(r.rcode(), 0);
+    assert!(r.aa());
+    let kinds: Vec<u16> = r.answer.iter().map(|x| x.1).collect();
+    assert_eq!(kinds, vec![A, A], "the first RRset only: {:?}", r.answer);
+    let r = ask(
+        &mut s,
+        Transport::Tcp,
+        &query(7, "www.example.", 255, Some(1232)),
+    );
+    let kinds: Vec<u16> = r.answer.iter().map(|x| x.1).collect();
+    assert_eq!(kinds, vec![A, A, AAAA], "every RRset over TCP");
+}
+
+fn v6(addr: [u8; 16], port: u16) -> fictionet_engine_dns::Endpoint {
+    fictionet_engine_dns::Endpoint {
+        addr,
+        wide: true,
+        port,
+    }
+}
+
+/// A query sent to or from a group address gets no reply: the limited and
+/// a directed broadcast, IPv4 and IPv6 multicast. The server answers only
+/// on its own addresses, as BIND does by listening on each of them
+/// (`listen-on`), so that one spoofed query cannot draw a reply from every
+/// host of a link.
+#[test]
+fn queries_to_or_from_group_addresses_get_no_reply() {
+    use fictionet_engine_dns::responder::udp::udp_reply;
+    let held = [own([10, 0, 0, 2]), own([192, 0, 2, 1])];
+    let client = v4([10, 0, 0, 1], 40000);
+    for to in [[255, 255, 255, 255], [10, 0, 0, 255], [224, 0, 0, 251]] {
+        assert!(
+            udp_reply(v4(to, 53), client, &held).is_none(),
+            "a query to {to:?}"
+        );
+    }
+    let mut group = [0u8; 16];
+    group[0] = 0xff;
+    group[1] = 0x02;
+    group[15] = 0xfb;
+    let mut v6_held = [0u8; 16];
+    v6_held[0] = 0x20;
+    v6_held[1] = 0x01;
+    v6_held[15] = 2;
+    let held6 = [fictionet_engine_dns::Address {
+        addr: v6_held,
+        wide: true,
+    }];
+    let mut client6 = v6_held;
+    client6[15] = 1;
+    assert!(udp_reply(v6(group, 53), v6(client6, 40000), &held6).is_none());
+    // From a group address to an own one: no reply either.
+    let to = v4([10, 0, 0, 2], 53);
+    for from in [[224, 0, 0, 1], [255, 255, 255, 255]] {
+        assert!(
+            udp_reply(to, v4(from, 5353), &held).is_none(),
+            "a query from {from:?}"
+        );
+    }
+    assert!(udp_reply(v6(v6_held, 53), v6(group, 5353), &held6).is_none());
+}

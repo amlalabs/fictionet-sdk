@@ -2099,3 +2099,70 @@ fn a_query_runs_once_the_dns_timers_are_set() {
 const fn dns_timers(ms: u64) -> fictionet_net::socket::dns::DnsTimers {
     fictionet_net::socket::dns::DnsTimers::new(ms)
 }
+
+/// The question name of a query, as sent (the octets after the header).
+fn sent_qname(payload: &[u8]) -> Vec<u8> {
+    let mut at = 12;
+    while payload[at] != 0 {
+        at += payload[at] as usize + 1;
+    }
+    payload[12..=at].to_vec()
+}
+
+/// 0x20 encoding (draft-vixie-dnsext-dns0x20, Unbound's `use-caps-for-id`):
+/// the letters of a query's name go out in a case drawn from the client's
+/// DNS keystream, and a reply is taken only when its question has exactly
+/// that case. A reply with the name in any other case, as an off-path
+/// spoofer who guessed the ID and the port would send it, is ignored.
+#[test]
+fn query_names_go_out_in_random_case_and_replies_must_echo_it() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x0020_0020);
+    let dns = DnsSocket::new(&[IpAddress::Ipv4(SERVER1_V4)], make_slots(2));
+    let sock_h = host.set.add(dns);
+    let asked = "www.example.com";
+    let qh = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), asked, DnsQueryType::A)
+        .unwrap();
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (_, _, src_port, _, payload) = parse_v4_udp(&sent[0]);
+    let txid = u16::from_be_bytes([payload[0], payload[1]]);
+    let cased = sent_qname(payload);
+    let lower = wire_name(asked);
+    assert!(
+        cased.eq_ignore_ascii_case(&lower),
+        "the question is the name asked"
+    );
+    assert!(
+        cased.iter().any(u8::is_ascii_uppercase),
+        "the letters' case is drawn: {:?}",
+        String::from_utf8_lossy(&cased)
+    );
+    // The name in the case asked: not the query's, ignored.
+    let spoofed = build_dns_reply(
+        txid,
+        0x8180,
+        &lower,
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[6, 6, 6, 6])],
+    );
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, src_port, &spoofed);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(qh),
+        Err(GetQueryResultError::Pending)
+    );
+    // The question echoed as sent: taken.
+    let echoed = build_dns_reply(
+        txid,
+        0x8180,
+        &cased,
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[1, 2, 3, 4])],
+    );
+    host.deliver_v4(20, SERVER1_V4, CLIENT_V4, 53, src_port, &echoed);
+    let addrs = host.dns_mut(sock_h).get_query_result(qh).unwrap();
+    assert_eq!(addrs.as_slice(), &[IpAddress::v4(1, 2, 3, 4)]);
+}
