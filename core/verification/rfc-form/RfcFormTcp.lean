@@ -528,6 +528,24 @@ def ValidTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   AckCountOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net (cfgOf secret) a pe
 
+theorem ValidTraceUntimed.event_ok {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {a : Agreed} {tr : List Event}
+    (trace : ValidTraceUntimed cfgOf secret net tolPpm a tr)
+    {pe : List Event × Event} (member : pe ∈ withPrefix tr) :
+    EventOk net (cfgOf secret) a pe := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := trace
+  exact events pe member
+
+theorem EventOk.sent_held_queued {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {x : Tx} (event : EventOk net cfg a (p, .sent x))
+    {y : UInt32} (held : x.loc.held y = true) :
+    ∃ q, receiveState a p = some q ∧ y ∈ q.queued ∧ q.fin ≠ some y := by
+  obtain ⟨_, _, _, _, _, _, send⟩ := event
+  have rules : SendRules net cfg a p x := send.2.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, held_queued, _⟩ := rules
+  exact held_queued y held
+
 /-- Exact bridge lemma: `ValidTrace` is `ValidTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/
 theorem validTrace_iff_untimed_and_ackDeadlines {Secret : Type}
