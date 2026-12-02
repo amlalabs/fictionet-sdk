@@ -579,6 +579,28 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       split
       · exact ⟨by show smss.val ≤ _; omega, hss⟩
       · exact ⟨by rw [hc0cw]; omega, hss⟩
+    case cwnd_floor =>
+      -- the SYN,ACK opens ssthresh at the largest window and cwnd at the initial window, or
+      -- one SMSS after a lost SYN; SND.UNA moves to ISS + 1 and the probe position is kept
+      intro _
+      obtain ⟨-, -, ord0⟩ := oldReads.cwnd_floor fourC
+      have hpa : after.retrans.probe_at = c.retrans.probe_at := by rw [h.retrans]
+      have hiw := TcpLayerTopRowReads.le_initialWindow smss.val
+      refine ⟨?_, fun _ => ?_, ?_⟩
+      · show after.incarnation.congestion.mss.val ≤ after.incarnation.congestion.ssthresh.val
+        rw [h.congestion]
+        split
+        · show smss.val ≤ cg'.ssthresh.val; rw [hc0s]; omega
+        · show cg'.mss.val ≤ cg'.ssthresh.val; rw [hc0m, hc0s]; omega
+      · show after.incarnation.congestion.mss.val ≤ after.incarnation.congestion.cwnd.val
+        rw [h.congestion]
+        split
+        · exact Nat.le_refl _
+        · show cg'.mss.val ≤ cg'.cwnd.val; rw [hc0m, hc0cw]; exact hiw
+      · rw [hpa]
+        rcases ord0 with o | o
+        · exact Or.inl o
+        · exfalso; rw [huna] at o; exact Nat.lt_irrefl _ o.1
     case ka_off_probes =>
       intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by

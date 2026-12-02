@@ -111,6 +111,7 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       fin_past_iss := old.2.1.fin_past_iss four
       fast_una_le := old.2.1.fast_una_le four
       cwnd_le_largest := old.2.1.cwnd_le_largest four
+      cwnd_floor := old.2.1.cwnd_floor four
       mss_pos := old.2.1.mss_pos four
       fast_recover_lt_ru := old.2.1.fast_recover_lt_ru four
       dup_zero := by rw [hag, hdrop]; exact old.1.dup_idle four hunaMax,

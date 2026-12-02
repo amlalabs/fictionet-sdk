@@ -1759,6 +1759,24 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case cwnd_le_largest =>
       have o := reads.cwnd_le_largest
       rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
+    case cwnd_floor =>
+      -- the update keeps ssthresh, SND.UNA and the probe and lowers SMSS; the window it leaves
+      -- is the old one or capped at one new SMSS or the new initial window (`PathMtuWindow`)
+      have o := reads.cwnd_floor
+      rw [hshape]
+      intro four'
+      obtain ⟨ss0, cw0, ord0⟩ := o four'
+      refine ⟨Nat.le_trans hcmle ss0, fun hp => ?_, ord0⟩
+      have c0 : row.congestion.mss.val ≤ row.congestion.cwnd.val := cw0 hp
+      show cmss.val ≤ cwnd.val
+      by_cases low : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
+          cmss < row.congestion.mss
+      · by_cases one : row.congestion.cwnd.val ≤ row.congestion.mss.val
+        · rw [(hwin.1 low).1 one]; omega
+        · rw [(hwin.1 low).2 (Nat.lt_of_not_le one)]
+          have := TcpLayerTopRowReads.le_initialWindow cmss.val
+          omega
+      · rw [hwin.2 low]; omega
     case iss_guard =>
       exact issGuard_of_pmtu_no_reduce reads.iss_guard hshape hwin hcmle hcpos
     case seat_reads =>

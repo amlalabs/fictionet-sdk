@@ -136,6 +136,8 @@ theorem goRowReads : GoRowReads := by
     intro _
     obtain ⟨h1, h2⟩ := oldE.cwnd_le_largest hftE
     exact ⟨Nat.le_trans cg.cwnd_le h1, Nat.le_trans cg.ssthresh_le h2⟩
+  case cwnd_floor =>
+    sorry -- CWNDFLOOR-HAND
   case mss_pos =>
     intro _
     rw [cg.mss]
