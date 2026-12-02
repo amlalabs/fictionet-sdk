@@ -945,6 +945,7 @@ name = "fictionet-difftest"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "fictionet-core",
  "fictionet-difftest-guest",
  "fictionet-layer-tcp",
  "fictionet-net",
