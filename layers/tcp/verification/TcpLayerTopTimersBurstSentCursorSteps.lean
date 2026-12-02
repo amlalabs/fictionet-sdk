@@ -840,6 +840,21 @@ theorem sent_selected_fields {B E : Type}
     by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq], by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq],
     by rw [hs5_eq, hs4_eq, hs3_eq]⟩
 
+/-- An owed ACK leaves the first fast retransmission pending. -/
+theorem resend_waits_first_fast {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan)
+    (state : row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 ∨
+      row.incarnation.state = .CloseWait ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck)
+    (fast : row.incarnation.congestion.recovery = .Fast) (first : row.incarnation.resend = .First)
+    (ack : plan.flags = arrive.ACK) (sequence : plan.seq = row.incarnation.send.max)
+    (owed : row.incarnation.ack_owed = true) :
+    output.Conn.resend_waits iR iM eR eM row plan = ok true := by
+  unfold output.Conn.resend_waits
+  rcases state with s | s | s | s | s | s <;>
+    simp [ack, sequence, owed, s, fast, first, bind_ok]
+
 private theorem resend_waits_ack {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
