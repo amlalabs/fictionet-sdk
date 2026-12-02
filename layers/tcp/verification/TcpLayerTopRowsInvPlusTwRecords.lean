@@ -968,6 +968,12 @@ theorem savedEst_tw_reopen
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.resent
         sack_nil := saved.sack_nil
+        r1_advice := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send]
+          exact saved.r1_advice
+        r1_report := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send]
+          exact saved.r1_report
         fin_past_iss := by
           rw [show live.incarnation.send = row.incarnation.send from pres.send]
           exact saved.fin_past_iss
