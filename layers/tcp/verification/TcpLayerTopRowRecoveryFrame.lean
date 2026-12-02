@@ -41,7 +41,7 @@ inductive RPart where
   | lastSend | timerRetransmit | timerHold | probeSince | largestFlight | resentEnd
   | repair | sackAgreed | resend | limitedCredit | epBudget | epSent | epPartial | limitedBit
   | rxt | four
-  | sendBufLen | iwBit | iwSent | cwnd | mss
+  | sendBufLen | iwBit | iwSent | cwnd | mss | ntw
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -81,6 +81,7 @@ def RPart.Same {Bf Rn : Type} : RPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
     (r'.cold_mask.val &&& conn.COLD_LIMITED.val) = (r.cold_mask.val &&& conn.COLD_LIMITED.val)
   | .rxt, r, r' => r'.send_cold.rxt = r.send_cold.rxt
   | .four, r, r' => HasFourTuple r'.state → HasFourTuple r.state
+  | .ntw, r, r' => r'.state ≠ .TimeWait → r.state ≠ .TimeWait
   | .sendBufLen, r, r' => r'.send_buffer.len = r.send_buffer.len
   | .iwBit, r, r' => (r'.cold_mask.val &&& conn.COLD_IW.val) = (r.cold_mask.val &&& conn.COLD_IW.val)
   | .iwSent, r, r' => r'.send_cold.iw_sent = r.send_cold.iw_sent
@@ -186,7 +187,7 @@ def RFld.reads : RFld → List RPart
   | .rxt_high => [.four, .sendUna, .sendMax, .sendFin, .rxt]
   | .lost_owed => [.four, .sendUna, .sendMax, .resend, .recovery]
   | .iw_count => [.four, .sendIss, .sendUna, .sendMax, .sendFin, .sendBufLen, .iwBit, .iwSent,
-      .cwnd, .mss, .recovery]
+      .cwnd, .mss, .recovery, .ntw]
   | .lt_credit => [.four, .limitedCredit]
 
 /-- Field `f` holds against `inc'` for every row it holds for against `inc`. -/
@@ -419,7 +420,7 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
       (e .sendBufLen (by simp [RFld.reads])) (e .iwBit (by simp [RFld.reads]))
       (e .iwSent (by simp [RFld.reads])) (e .cwnd (by simp [RFld.reads]))
       (e .mss (by simp [RFld.reads])) (e .recovery (by simp [RFld.reads]))
-      (TcpLayerTopRowIwCount.IwLogKept.rfl inc)
+      (TcpLayerTopRowIwCount.IwLogKept.rfl inc) (e .ntw (by simp [RFld.reads]))
   | lt_credit =>
     exact TcpLayerTopRowIwCount.LtCredit.of_same h (e .four (by simp [RFld.reads]))
       (e .limitedCredit (by simp [RFld.reads])) (TcpLayerTopRowIwCount.LtLogKept.rfl inc)
