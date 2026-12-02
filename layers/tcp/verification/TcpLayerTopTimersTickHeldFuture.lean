@@ -584,6 +584,11 @@ theorem rowRecords_of_held_future
     · rcases hrr with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
     rowRecords_of_append_finAckOwed (es := [release]) (rxtEq := by rw [hsendCold])
+      (advisedKept := fun _ a s => by
+        obtain ⟨_, _, _, _, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        rw [hretrans] at a
+        refine ⟨a, ?_⟩
+        rw [hrow1, hready, hI] at s; exact s)
       (resendEq := hres1) (creditEq := by rw [hsendCold]) (budgetEq := by rw [hsendCold])
       (limitedEq := fun h h0 => h (by
         have e := hmaskLim.symm.trans (show mask.val &&& conn.COLD_LIMITED.val = 0 by

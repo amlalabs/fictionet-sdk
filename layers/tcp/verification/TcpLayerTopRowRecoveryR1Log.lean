@@ -283,6 +283,73 @@ theorem sameR1Stall_append_calm {a : Agreed} {tr es : List (Entry Msg)} {y : UIn
         exact win l r m hkl hlt hget
       · exact fun hack hproc => (noRx l r m (by omega) hget hack hproc).elim
 
+/-- One entry that keeps SND.UNA and `y` outstanding, the oldest RTO position with its clock,
+and is no processed acknowledgment keeps a stall that runs to the end of the log (the sender's
+other state, such as the peer's window, may change). -/
+theorem sameR1Stall_snoc_keep {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg} {y : UInt32}
+    {k : Nat}
+    (una : (sndState a (proj (tr ++ [e]))).una = (sndState a (proj tr)).una)
+    (out : outstanding (sndState a (proj tr)) y = true →
+      outstanding (sndState a (proj (tr ++ [e]))) y = true)
+    (norx : ∀ r m, e = .received r m → ¬ (r.seg.header.flags.ack = true ∧ r.d.action = .process))
+    (pos : earliestRtoPosition a tr = some y →
+      earliestRtoPosition a (tr ++ [e]) = some y ∧
+        ordinaryRtoStallSince a (tr ++ [e]) y = ordinaryRtoStallSince a tr y)
+    (h : sameR1Stall a tr y k tr.length) :
+    sameR1Stall a (tr ++ [e]) y k (tr ++ [e]).length := by
+  have hlen : (tr ++ [e]).length = tr.length + 1 := by simp
+  have last : ∀ l, tr.length < l → l ≤ (tr ++ [e]).length → (tr ++ [e]).take l = tr ++ [e] := by
+    intro l h1 h2
+    rw [List.take_of_length_le (by omega)]
+  have noRx : ∀ l r m, tr.length ≤ l → (tr ++ [e])[l]? = some (.received r m) →
+      r.seg.header.flags.ack = true → r.d.action = .process → False := by
+    intro l r m hl hget hack hproc
+    rw [List.getElem?_append_right hl] at hget
+    have mem := List.mem_of_getElem? hget
+    rw [List.mem_singleton] at mem
+    exact norx r m mem.symm ⟨hack, hproc⟩
+  have win' : ∀ l r m, l < (tr ++ [e]).length → tr.length ≤ l →
+      (tr ++ [e])[l]? = some (.received r m) → r.seg.header.flags.ack = true →
+      r.d.action = .process → False := fun l r m _ hl hget => noRx l r m hl hget
+  rcases h with ⟨hkj, st, win⟩ | ⟨hkj, ⟨o, ho, hseq, act⟩, win⟩
+  · have old := st tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)
+    rw [List.take_length] at old
+    refine Or.inl ⟨by omega, fun l hkl hlj => ?_, fun l r m hkl hlj hget => ?_⟩
+    · rw [List.take_length]
+      by_cases hle : l ≤ tr.length
+      · rw [List.take_append_of_le_length hle]
+        obtain ⟨h1, h2⟩ := st l hkl hle
+        rw [List.take_length] at h2
+        exact ⟨h1, h2.trans una.symm⟩
+      · rw [last l (by omega) hlj]
+        exact ⟨out old.1, rfl⟩
+    · by_cases hlt : l < tr.length
+      · rw [List.getElem?_append_left hlt] at hget
+        rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
+          List.take_append_of_le_length (Nat.succ_le_of_lt hlt)]
+        exact win l r m hkl hlt hget
+      · exact fun hack hproc => (win' l r m hlj (by omega) hget hack hproc).elim
+  · have pos0 : earliestRtoPosition a tr = some y := by
+      have := (act tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)).1
+      rwa [List.take_length] at this
+    have clock : ordinaryRtoStallSince a tr y = some o.time := by
+      have := (act tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)).2
+      rwa [List.take_length] at this
+    refine Or.inr ⟨by omega, ⟨o, ?_, hseq, fun l hkl hlj => ?_⟩, fun l r m hkl hlj hget => ?_⟩
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hkj)]
+      exact ho
+    · by_cases hle : l ≤ tr.length
+      · rw [List.take_append_of_le_length hle]
+        exact act l hkl hle
+      · rw [last l (by omega) hlj]
+        exact ⟨(pos pos0).1, (pos pos0).2.trans clock⟩
+    · by_cases hlt : l < tr.length
+      · rw [List.getElem?_append_left hlt] at hget
+        rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
+          List.take_append_of_le_length (Nat.succ_le_of_lt hlt)]
+        exact win l r m hkl hlt hget
+      · exact fun hack hproc => (win' l r m hlj (by omega) hget hack hproc).elim
+
 /-- Quiet entries keep a stall that runs to the end of the log. -/
 theorem sameR1Stall_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UInt32) (k : Nat)
     (q : ∀ e ∈ es, Quiet e) (h : sameR1Stall a tr y k tr.length) :
