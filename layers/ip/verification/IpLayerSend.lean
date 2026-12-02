@@ -2333,7 +2333,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.2.2.2.2.1
               rw [← u32_from_be_bytes_wire da, addr4_natBytes] at h1
               exact congrArg BitVec.toNat h1
-            have hntn := hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+            have hntn := hb.destination_not_this_network
             unfold v4IsThisNetwork at hntn
             rw [hdg_dst] at hntn; exact hntn (by omega))
         · have hne0 : d24 ≠ 0#u32 := by intro h; exact hdst0 (by rw [← hd24v, h]; rfl)
