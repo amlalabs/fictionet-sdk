@@ -112,7 +112,7 @@ theorem rto_tw_live (X Y : conn.Conn B E) (now : U64)
     · obtain ⟨_, _, _, _, _, _, _, _, hb⟩ := hw
       rcases hb with ⟨_, hb⟩ | ⟨_, _, _, _, _, _, _, _, hb⟩ <;> rw [hb] at hY <;> dsimp only at hY <;>
         (rw [ite_state X] at hY; exact hY; all_goals rfl)
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hb, _⟩ := hrest
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hb, _⟩ := hrest
       rw [hb] at hY
       dsimp only at hY
       rw [ite_state X] at hY; exact hY; all_goals rfl

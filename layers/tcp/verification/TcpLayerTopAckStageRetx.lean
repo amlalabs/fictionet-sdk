@@ -341,7 +341,7 @@ theorem duplicate_retx (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         (resend ≠ .First → c.recovery = s1.incarnation.congestion.recovery) := by
       split at hcc
       · obtain ⟨⟨cg, res⟩, hd, hcc⟩ := bind_ok_inv hcc
-        obtain ⟨cg', res', hd', -, -, -, -, -, hiff, hfirst, hkeep⟩ :=
+        obtain ⟨cg', res', hd', -, -, -, -, -, hiff, hfirst, hkeep, _⟩ :=
           TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec _ lf s1.incarnation.send.una
             s1.incarnation.send.max hmss1
         rw [hd'] at hd
@@ -351,7 +351,7 @@ theorem duplicate_retx (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         obtain ⟨rfl, -, rfl⟩ := t
         exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hkeep e).2⟩
       · obtain ⟨⟨cg, cb, res⟩, hd, hcc⟩ := bind_ok_inv hcc
-        obtain ⟨cg', cb', res', hd', -, -, -, -, -, hiff, hfirst, hkeep⟩ :=
+        obtain ⟨cg', cb', res', hd', -, -, -, -, -, hiff, hfirst, hkeep, _⟩ :=
           TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec _ s1.incarnation.cc.cubic lf
             s1.incarnation.send.una s1.incarnation.send.max hmss1
         rw [hd'] at hd
@@ -505,7 +505,7 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, pUna, pMax, advSpec, nadvSpec, sackRun, outcome, aUna,
     aMax, rowCong, dupIff, -, -, dupRun, -, -, -, rRes, rCold, rNext, rBit, pRes, pNext, pCold,
-    pSent, pLim, rRepair⟩ := stage
+    pSent, pLim, rRepair, pIss, rIw, _, _⟩ := stage
   have kp : RK before prepared :=
     ⟨by rw [pCold], pRes, frame.2.2.1⟩
   have pRecover : prepared.congestion.recover = before.congestion.recover := frame.2.1
@@ -527,7 +527,7 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         · exact Or.inr en.2.2.2.1
         · exact Or.inl (((nadvSpec adv).2 en).1.trans pRecover)
       by_cases test : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared seg ack = true
-      · obtain ⟨ns, drun⟩ := (dupRun adv).1 test
+      · obtain ⟨ns, drun, _⟩ := (dupRun adv).1 test
         obtain ⟨d1, d2⟩ := duplicate_retx iR iM eR eM prepared acked _ _ _ pMss drun
         exact ⟨d1, d2, recov⟩
       · have e := (dupRun adv).2 test

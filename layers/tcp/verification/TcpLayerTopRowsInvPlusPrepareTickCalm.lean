@@ -176,7 +176,9 @@ theorem rowRecords_tick_calm
     rw [ite_eq_right noRto] at hstep
     subst row2
     refine ⟨i_st, i_reop, by rw [i_now]; exact hle, fun inc hr0 => ?_⟩
-    refine rowRecords_of_same_fields (hhold := fun h => by rw [i_ecn]; exact h)
+    refine rowRecords_of_same_fields
+      (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask)
+      (hhold := fun h => by rw [i_ecn]; exact h)
       (hlim := fun h h0 => h ((congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) i_mask).symm.trans h0))
       (hsynTimers := fun o st => by
         -- the calm tick stops or keeps the delayed ACK and the persist deadline

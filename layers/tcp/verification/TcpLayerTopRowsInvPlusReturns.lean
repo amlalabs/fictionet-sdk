@@ -599,7 +599,9 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       · exact h3 hf
   have hRec1 : RowRecovery row1 d :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
-    { newreno_sync := fun _ hlt => by
+    { iw_count := TcpLayerTopRowIwCount.IwCount.of_tw htw1
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_tw htw1
+      newreno_sync := fun _ hlt => by
         rw [hsend1] at hlt ⊢
         rw [hcong1, hnewreno_eq]
         exact savedRec.newreno_sync hlt
@@ -691,6 +693,13 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       intro _
       rw [hcong1]
       exact savedRec.cwnd_le_largest
+    case cwnd_floor =>
+      -- the restored row is the saved TIME-WAIT incarnation
+      intro _
+      have hs1 : row1.send = sv.send := by rw [hrow1]; rfl
+      have hr1 : row1.retrans.probe_at = sv.retrans.probe_at := by rw [hrow1]; rfl
+      rw [hcong1, hs1, hr1]
+      exact savedRec.cwnd_floor
     case mss_pos =>
       intro _
       rw [hcong1]

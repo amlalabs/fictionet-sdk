@@ -727,7 +727,9 @@ theorem agree_full_spec {B E : Type}
       (c'.congestion.repair = .Sack ↔ c'.agreed.sack = .On) ∧
       -- `Congestion::new`: ssthresh starts at the largest window
       c'.congestion.ssthresh.val = 65535 * 2 ^ 14 ∧
-      c'.cold_mask.val &&& conn.COLD_LIMITED.val = c.cold_mask.val &&& conn.COLD_LIMITED.val := by
+      c'.cold_mask.val &&& conn.COLD_LIMITED.val = c.cold_mask.val &&& conn.COLD_LIMITED.val ∧
+      -- the window is at least one SMSS
+      c'.congestion.mss.val ≤ c'.congestion.cwnd.val := by
   unfold arrive.Conn.agree
   let v6 : Bool := match c.ends.network with | .V4 _ _ => false | .V6 _ _ => true
   let d : U64 := if v6 then conn.DEFAULT_MSS_V6 else conn.DEFAULT_MSS_V4
@@ -845,7 +847,7 @@ theorem agree_full_spec {B E : Type}
     refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
       cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun _ _ => ?_, fun hn => ?_⟩, hrepair, hcg_ss,
-      (by have l := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM _ _ hm; exact l)⟩
+      (by have l := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM _ _ hm; exact l), ?_⟩
     · cases c.ends; rfl
     · show outgoingMss.val ≤ TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_mss]
@@ -856,13 +858,15 @@ theorem agree_full_spec {B E : Type}
       apply hn
       revert hlost
       cases c.incarnation.state <;> cases c.incarnation.congestion.recovery <;> simp
+    · show cg.mss.val ≤ outgoingMss.val
+      rw [hcg_mss]
   · rw [bind_ok]
     obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
     rw [hm]
     refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
       cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun hss htm => ?_, fun _ => ?_⟩, hrepair,
-      hcg_ss, (by have l := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM _ _ hm; exact l)⟩
+      hcg_ss, (by have l := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM _ _ hm; exact l), ?_⟩
     · cases c.ends; rfl
     · show cg.cwnd.val ≤ TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_cw, hcg_mss]
@@ -871,6 +875,10 @@ theorem agree_full_spec {B E : Type}
       exact hlost rfl
     · show cg.cwnd.val = TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_cw, hcg_mss]
+    · show cg.mss.val ≤ cg.cwnd.val
+      rw [hcg_cw, hcg_mss]
+      unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
+      split_ifs <;> omega
 
 /-- The native negotiation selects SACK repair from the same option that
 enables SACK in the connection agreement. -/

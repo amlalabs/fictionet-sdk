@@ -156,7 +156,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (notTimeout : row.congestion.recovery ≠ .Timeout)
     (resend : row'.incarnation.resend = row.incarnation.resend)
     (limBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) :
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0)
+    (iwBit : (row'.cold_mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val))
+    (sendBuf : row'.send_buffer = row.send_buffer) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -164,7 +166,16 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
   have notSS : row'.state ≠ .SynSent := by
     rcases st' with e | e <;> rw [e] <;> intro e' <;> cases e'
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact rec.append_quiet (es := []) (inc' := inc) (fun _ => four) (by rw [send]) (by rw [send])
+  have ntw : row'.state ≠ .TimeWait → row.state ≠ .TimeWait := fun _ => by
+    rw [est]; intro e; cases e
+  · exact rec.append_quiet
+      (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun _ => four)
+        (by rw [send]) (by rw [send]) (by rw [send]) (by rw [send]) (by rw [sendBuf]) iwBit
+        (by rw [sendCold]) (by rw [congestion]) (by rw [congestion]) (by rw [congestion])
+        (TcpLayerTopRowIwCount.IwLogKept.rfl _) ntw)
+      (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun _ => four)
+        (by rw [sendCold]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) ntw)
+      (es := []) (inc' := inc) (fun _ => four) (by rw [send]) (by rw [send])
       (by rw [send]) (by rw [send]) (by rw [congestion]) (by rw [sendCold]) (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)
       (fun st => absurd st notSS) (by rw [congestion])
@@ -228,6 +239,10 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       exact fun _ => by
         rw [congestion]
         exact rd.cwnd_le_largest four
+    case cwnd_floor =>
+      exact fun _ => by
+        rw [congestion, send, retrans]
+        exact rd.cwnd_floor four
     case mss_pos =>
       exact fun _ => by
         rw [congestion]

@@ -548,7 +548,7 @@ theorem adv_cut_cong (lwE : PoolProofs.Lawful eR eM)
     unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock at hb
     rw [← TcpLayerTopDataGeneralGoSameAckFields.ece_bit]
     exact ((Bool.and_eq_true _ _).mp hb).2
-  obtain ⟨ce, bE, aE, -, -, -, beforeCong, -, -, -, -, -, tail, branch, -, -, cut⟩ :=
+  obtain ⟨ce, bE, aE, -, -, -, beforeCong, -, -, -, -, -, tail, branch, -, -, cut, _⟩ :=
     TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece lwE hsacked hlim hwf
       notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hnf hon hece
   have hg := hcut.2

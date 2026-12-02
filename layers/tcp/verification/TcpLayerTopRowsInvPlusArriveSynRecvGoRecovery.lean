@@ -3,6 +3,9 @@ import TcpLayerTopOpenGoRowRecords
 import TcpLayerTopCloseArriveAckSyncSpecHoldSack
 import TcpLayerTopAckStageFastGate
 import TcpLayerTopArriveTextGate
+import TcpLayerTopArriveTextIw
+import TcpLayerTopHandshakeSynRecvGoReact
+import TcpLayerTopStreamCwndBndRow
 
 /-! # The loss-recovery record of the processed SYN-RECEIVED row (route 1)
 
@@ -79,7 +82,9 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     c'.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
     c'.incarnation.last_send = c.incarnation.last_send ∧
     (c'.ecn.timer_hold = false → c'.timers.retransmit = seq.FAR) ∧
-    TcpLayerTopAckStageGate.LimitedMask c' := by
+    TcpLayerTopAckStageGate.LimitedMask c' ∧
+    c'.send_cold.limited_credit = 0#u8 ∧
+    (HasFourTuple c'.state → TcpLayerTopAckStageGate.iwBit c' = conn.COLD_IW.val) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -223,7 +228,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     change c6.congestion.recovery = .Fast
     rw [k6.cong, k5.cong]
     exact h
-  obtain ⟨⟨-, gL, -⟩, -⟩ := TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos
+  obtain ⟨⟨-, gL, -⟩, -, gZero, gIw⟩ := TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos
     (unaNxt.trans nxtMax) hin2 congestion.1 rowMax (fun _ f _ => absurd f rNotFast)
   have lm2 : TcpLayerTopAckStageGate.LimitedMask c2 := fun hc => by
     have e : TcpLayerTopAckStageGate.limBit c2 = TcpLayerTopAckStageGate.limBit r := by
@@ -256,7 +261,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       rw [bit6, bit5]
     rw [b]
     exact lm2 (by rw [← e]; exact hc)
-  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC⟩
+  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC, ?_, ?_⟩
   · rw [hc']
     show c6.retrans.first_handoff = _
     rw [k6.retrans, k5.retrans]
@@ -275,6 +280,32 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     show c6.timers.retransmit = _
     rw [keep.retransmit, h5rt]
     exact far2 h2
+  · rw [hc']
+    change c6.send_cold.limited_credit = 0#u8
+    rw [k6.cold, k5.cold, a3]
+    exact gZero advancing
+  · intro live
+    have ackInitial : ack.val = opened.send.iss.val + 1 := by
+      change ack.val = c.send.iss.val + 1
+      have same := congrArg UScalar.val hui
+      have finishes : ack.val = c.send.max.val := hfull
+      have adv : c.send.una.val < ack.val := advancing
+      omega
+    have first : TcpLayerTopAckStageGate.iwBit r = conn.COLD_IW.val :=
+      gIw advancing ackInitial rNotFast
+    have fromAck : TcpLayerTopArriveTextIw.iwBit c2 = conn.COLD_IW.val := by
+      change c2.cold_mask.val &&& conn.COLD_IW.val = _
+      rw [a4]
+      exact first
+    have atText := (TcpLayerTopArriveTextIw.pre_text_iw
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      hc3 hc4a hc4b hc5a hc5b).1
+    have liveText : HasFourTuple c6.incarnation.state := by rw [hc'] at live; exact live
+    have afterText := TcpLayerTopArriveTextIw.arrive_text_iw _ _ _ _
+      c5 c6 sg bytes notSr5 h6 liveText
+    rw [hc']
+    exact afterText.trans (atText.trans fromAck)
 
 #print axioms synRecv_go_recovery_native
 
@@ -310,7 +341,7 @@ theorem goRowRecovery : GoRowRecovery := by
     freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr)
   have hft' : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨oldGN, oldGS, oldGL, -⟩ := oldRec.fast_gate hft'
-  obtain ⟨handoffN, resentN, lastN, farN, limN⟩ := synRecv_go_recovery_native
+  obtain ⟨handoffN, resentN, lastN, farN, limN, creditZero, firstBit⟩ := synRecv_go_recovery_native
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
     hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen env.una_iss
     (oldReads.synrecv_max hsr) oldGN oldGL freshR.not_fast cg.not_fast k.max
@@ -385,8 +416,37 @@ theorem goRowRecovery : GoRowRecovery := by
       have on' := on
       rw [k.agreed] at on'
       exact oldGS (by rw [hsr]; intro h; cases h) on'
+  have initial : c'.send.una.val = c'.send.iss.val + 1 := by omega
+  have idle : c'.send.max = c'.send.una := UScalar.eq_of_val_eq hidleV.symm
+  have lostBefore : synLost inc'.proto = synLost inc.proto := by
+    change synLost (proj (entries inc'.log)) = synLost inc.proto
+    rw [hlog', TcpLayerTopRowRecovery.append_of_snoc TcpLayerTopRowRecovery.Silent
+      (fun tr => synLost (proj tr)) TcpLayerTopRowRecovery.synLost_snoc_silent]
+    · rw [TcpLayerTopRowRecovery.proj_snoc_received]
+      exact TcpLayerTopHandshakeSynRecvGoReact.synLost_snoc_nonsyn inc.proto x (by rw [hx]; exact hsyn)
+    · intro e he
+      rcases react e he with silent | ⟨_, _, rfl⟩
+      · exact silent.silent
+      · exact Or.inl rfl
+  have window (lost : synLost inc.proto = true) :
+      c'.congestion.cwnd.val ≤ c'.congestion.mss.val := by
+    rw [cg.mss]
+    exact cg.cwnd_le.trans ((oldReads.syn_recv_lost hsr).2 (Or.inl lost))
+  have initialCount : TcpLayerTopRowIwCount.IwCount c' inc' := by
+    intro live _ _ _ _ _
+    refine ⟨?_, initial, ?_, fun lost => ?_⟩
+    · change TcpLayerTopAckStageGate.iwBit c' ≠ 0
+      rw [firstBit live]
+      unfold conn.COLD_IW
+      decide
+    · rw [TcpLayerTopStreamCwndBndRow.iwSends_eq_zero_of_idle hm' live idle initial]
+      exact Nat.zero_le _
+    · rw [lostBefore] at lost
+      exact ⟨window lost, by rw [cg.recovery_none]; intro impossible; cases impossible⟩
   refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq hidleV.symm)
-    { newreno_sync := hnr, limited_sync := hlim, rto_sync := hrto,
+    { iw_count := initialCount
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_zero creditZero
+      newreno_sync := hnr, limited_sync := hlim, rto_sync := hrto,
       handoff_sync := fun _ _ => ⟨fun hd => (by rw [hnone'] at hd; cases hd), fun _ => originNone⟩,
       syn_resent_timeout := fun st => ?_,
       karn_unsampled := ?_, rto_est_sync := hout.rto_est, last_send_sync := ?_,

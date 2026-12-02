@@ -125,6 +125,13 @@ theorem FirstOwed.of_idle {Bf Rn : Type}
     FirstOwed lwE row inc :=
   fun four => (h four).elim
 
+/-- A reported block whose left edge has been reached by SND.UNA is covered
+through its right edge by the dropped marker. -/
+def CrossedSackCovered (una dropped : Nat) (history : List SackBlock) : Prop :=
+  ∀ block ∈ history,
+    ¬ (0 < seqOff una block.left ∧ seqOff una block.left < seqOff una block.right) →
+    una + seqOff una block.right ≤ dropped
+
 /-- The scoreboard of the live row `row` against its incarnation `inc`. -/
 structure RowSackCong {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -155,6 +162,9 @@ structure RowSackCong {Bf Rn : Type}
         p < row.send.una.val + seqOff row.send.una.val blk.right →
         ∃ q ∈ boardOf (lwE.view row.sacked.rows) row.sacked.len, q.1 ≤ p ∧ p < q.2) ∨
       row.send.una.val + seqOff row.send.una.val blk.right ≤ row.sacked.dropped.val
+  sack_crossed : HasFourTuple row.state →
+    CrossedSackCovered row.send.una.val row.sacked.dropped.val
+      (sackedBlocksSinceRto inc.agreed (entries inc.log))
   /-- The pending-First rule (`FirstOwed`). -/
   first_owed : FirstOwed lwE row inc
 
@@ -265,6 +275,9 @@ theorem RowSackCong.of_same_hist {Bf Rn : Type}
     rw [hU] at h0 h1 ⊢
     rw [board, hD]
     exact h.sack_hist (st four) blk hb h0 h1
+  sack_crossed := fun four => by
+    rw [hU, hD, hhist four]
+    exact h.sack_crossed (st four)
 
 /-- A step from a row whose history is empty to a row whose history is empty,
 with the same board: the old board holds no octet (each would lie in a block
@@ -297,6 +310,9 @@ theorem RowSackCong.of_hist_nil {Bf Rn : Type}
     rw [hnil (st four)] at hb
     cases hb
   sack_hist := fun four blk hb => by
+    rw [hnil' four] at hb
+    cases hb
+  sack_crossed := fun four blk hb => by
     rw [hnil' four] at hb
     cases hb
 
@@ -347,6 +363,9 @@ theorem RowSackCong.of_empty {Bf Rn : Type}
     rw [this] at hq
     cases hq
   sack_hist := fun four blk hb => by
+    rw [hist four] at hb
+    cases hb
+  sack_crossed := fun four blk hb => by
     rw [hist four] at hb
     cases hb
 
@@ -499,6 +518,90 @@ theorem hist_after_prune {U U' M D D' : Nat} {b b' : List (Nat × Nat)} {H H' : 
     · exact Or.inr (by omega)
   · exact Or.inr (by omega)
 
+theorem crossedSackCovered_after_prune {una next dropped dropped' : Nat}
+    {board board' : List (Nat × Nat)} {history history' : List SackBlock}
+    (advances : una ≤ next)
+    (apart : TcpProtoSpec.SackRecovery.Apart board) (marker : dropped ≤ dropped')
+    (retained : ∀ run ∈ board', next < run.1)
+    (fate : ∀ run ∈ board, run ∈ board' ∨ run.2 ≤ next ∨ run.2 ≤ dropped')
+    (keeps : ∀ block ∈ history', block ∈ history ∧ next < una + seqOff una block.right)
+    (old : CrossedSackCovered una dropped history)
+    (covered : ∀ block ∈ history, 0 < seqOff una block.left →
+      seqOff una block.left < seqOff una block.right →
+      (∀ p, una + seqOff una block.left ≤ p → p < una + seqOff una block.right →
+        ∃ run ∈ board, run.1 ≤ p ∧ p < run.2) ∨ una + seqOff una block.right ≤ dropped) :
+    CrossedSackCovered next dropped' history' := by
+  intro block member crossed
+  obtain ⟨previous, beyond⟩ := keeps block member
+  have right := seqOff_rebase block.right advances (Nat.le_of_lt beyond)
+  rw [right]
+  by_cases before : 0 < seqOff una block.left ∧ seqOff una block.left < seqOff una block.right
+  · have left : una + seqOff una block.left ≤ next := by
+      by_contra! above
+      apply crossed
+      have shifted := seqOff_rebase block.left advances (Nat.le_of_lt above)
+      rw [shifted, right]
+      omega
+    rcases covered block previous before.1 before.2 with onBoard | droppedBlock
+    · obtain ⟨run, record, start, stop⟩ := one_run_of_cover apart
+        (a := una + seqOff una block.left) (c := una + seqOff una block.right) (by omega) onBoard
+      rcases fate run record with keep | acked | trimmed
+      · have := retained run keep
+        omega
+      · omega
+      · omega
+    · omega
+  · have := old block previous before
+    omega
+
+theorem sackWithin_offsets (una : Nat) (incoming held : SackBlock)
+    (incomingOrder : seqOff una incoming.left < seqOff una incoming.right)
+    (incomingRight : seqOff una incoming.right < 2147483648)
+    (heldRight : seqOff una held.right < 2147483648)
+    (heldNarrow : lt32 held.left held.right = true)
+    (within : SackBlock.within incoming held = true) :
+    seqOff una incoming.right ≤ seqOff una held.right ∧
+      (seqOff una held.left < seqOff una held.right →
+        seqOff una held.left ≤ seqOff una incoming.left) := by
+  have offsetAdd (left right : UInt32) :
+      (seqOff una left + (right - left).toNat) % 4294967296 = seqOff una right := by
+    rw [seqOff_eq, seqOff_eq, UInt32.toNat_sub]
+    have hleft : left.toNat < 4294967296 := left.toBitVec.isLt
+    omega
+  have incomingLength := offsetAdd incoming.left incoming.right
+  have toIncoming := offsetAdd held.left incoming.left
+  have heldLength := offsetAdd held.left held.right
+  have incomingBound : (incoming.right - incoming.left).toNat < 4294967296 :=
+    (incoming.right - incoming.left).toBitVec.isLt
+  have narrow := (TcpProtoSpec.SendStream.lt32_iff _ _).mp heldNarrow
+  unfold SackBlock.within at within
+  have contains := of_decide_eq_true within
+  constructor
+  · omega
+  · intro ordered
+    omega
+
+theorem sackedBlocksSinceRto_narrow (a : Agreed) (tr : List (Entry Msg)) :
+    ∀ block ∈ sackedBlocksSinceRto a tr, lt32 block.left block.right = true := by
+  induction tr using List.reverseRecOn with
+  | nil => intro _ member; cases member
+  | append_singleton tr entry ih =>
+    rw [sackedBlocksSinceRto_snoc]
+    cases entry <;> simp only [sackHistStep] <;> try exact ih
+    case timerExpired => simp
+    case received =>
+      split
+      · intro block member
+        obtain ⟨inEither, _⟩ := List.mem_filter.mp member
+        rcases List.mem_append.mp inEither with previous | added
+        · exact ih block previous
+        · split at added
+          · have valid := (List.mem_filter.mp added).2
+            simp only [Bool.and_eq_true] at valid
+            exact valid.1.1.2
+          · cases added
+      · exact ih
+
 /-- A row without a four-tuple has nothing to cover. -/
 theorem RowSackCong.of_idle {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -508,6 +611,7 @@ theorem RowSackCong.of_idle {Bf Rn : Type}
   sack_right := fun four => (h four).elim
   sack_above := fun four => (h four).elim
   sack_hist := fun four => (h four).elim
+  sack_crossed := fun four => (h four).elim
   first_owed := fun four => (h four).elim
 
 #print axioms sackedBlocks_append

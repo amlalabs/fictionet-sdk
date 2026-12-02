@@ -930,7 +930,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (huna_max : c'.send.una = c'.send.max)
     (hiss : c'.send.iss = row.send.iss) (hfin : c'.send.fin = row.send.fin)
     (hsmax : c'.send.max = row.send.max)
-    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c')
+    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hfloor : CwndFloor c') (hmss : MssPos c')
     (hfrl : FastRecoverLtRu c') (hrecovery : c'.congestion.recovery ≠ .Timeout) :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
@@ -948,6 +948,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     exact hfast
   case cwnd_le_largest =>
     exact hcwnd
+  case cwnd_floor =>
+    exact hfloor
   case mss_pos =>
     exact hmss
   case fast_recover_lt_ru =>

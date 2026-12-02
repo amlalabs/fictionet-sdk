@@ -448,6 +448,7 @@ theorem open_data_due_tick_plus
                 obtain ⟨x, _, rfl⟩ := List.mem_map.1 found
                 cases x <;> simp [TcpLayerTopTimersTickCloseLog.closeEv] at same)).2.2
           have hrowRec1 := rowRecords_open_rto_backoff inv hrm0 hrec0 openRow hbr hrun0 hretry containsAfter
+            (by obtain ⟨_, -, -, het0⟩ := hvalid; exact het0.1)
           have hRecs1 : RecordsInv laws installed records :=
             recordsInv_of_slotUpdate steppedRec hup steppedSlot hoff (fun _ => by
               dsimp only [records]
