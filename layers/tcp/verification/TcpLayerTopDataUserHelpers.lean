@@ -1989,7 +1989,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hrows.congestion_wf hs hft,
+            hrows.tx_checksum_mtu hs hft, hrows.congestion_wf hs hft,
             hrows.fin_send_buffer hs hft,
             hrows.receive_window_storage hs hft,
             hrows.probe_since_bound hs hft,

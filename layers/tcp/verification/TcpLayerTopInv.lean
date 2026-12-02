@@ -4345,6 +4345,18 @@ theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
   have facts := connected four
   repeat (first | exact facts | replace facts := facts.2)
 
+/-- A connected row carries the checksum and MTU facts needed to transmit. -/
+theorem RowsInv.tx_checksum_mtu {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
+    TxChecksumAndMtuOk row := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
+  have facts := connected four
+  repeat (first | exact facts.1 | replace facts := facts.2)
+
 /-- A connected row has well-formed congestion control state. -/
 theorem RowsInv.congestion_wf {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

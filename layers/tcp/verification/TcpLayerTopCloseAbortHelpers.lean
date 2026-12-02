@@ -214,7 +214,7 @@ theorem ourFinSeq_none_of_listen {Secret : Type}
         have hpre_i : ((entries inc.log).take i, Entry.user t0 .close) ∈ prefixes (entries inc.log) :=
           mem_prefixes_of_getElem? hi_at
         have hucs : UserCallsStateOk inc.agreed (entries inc.log) inc.start.isReopened :=
-          htr_inc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          htr_inc.user_calls_state
         have hlive_i : connectionLive inc.agreed ((entries inc.log).take i) inc.start.isReopened = true :=
           (hucs _ hpre_i).1
         have hph_i : phase inc.agreed (proj ((entries inc.log).take i)) = .start := by
