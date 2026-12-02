@@ -120,6 +120,5 @@ rfc/tls Tls.StatelessCcsExample.noFault
 protocols/udp/verification UdpHeader.header_done
 rfc/udp Udp.obligations_satisfiable
 rfc/x509 X509Spec.NameMatching.valueMatch_trans
-specs/agreement CertificateAgreement.x509_identifier
-specs/domain-names DomainNamesSatisfiable.satisfiable
-specs/http-semantics HttpSemantics.Satisfiable.obligations_satisfiable
+rfc/domain-names DomainNamesSatisfiable.satisfiable
+rfc/http-semantics HttpSemantics.Satisfiable.obligations_satisfiable
