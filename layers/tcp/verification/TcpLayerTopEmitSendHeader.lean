@@ -8,8 +8,9 @@ row emits, from the plan's flag facts (`PlanFlagFacts`) and the row's `RowMatche
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
+open TcpLayerTopTimersRowEmitResidual (PlanFlagFacts)
 
 namespace TcpLayerTopEmitSendHeader
 
@@ -41,7 +42,6 @@ theorem syn_iss_clause (hft : HasFourTuple row.state)
     rw [hiss] at hi
     cases hi
     rw [hseq, hpseq]
-    rfl
   · have heq : row.send.max.val = row.send.iss.val := by omega
     obtain ⟨hnil, -, -⟩ := hrm0.unsent_syn_no_syns hft heq
     rw [TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil _ _ hnil] at hi
@@ -55,19 +55,21 @@ theorem syn_phase_clause (hrm0 : RowMatchesInc lwB lwE l nm row inc) (hff : Plan
       phase inc.agreed inc.proto = .start ∨ phase inc.agreed inc.proto = .synSent := by
   intro hs ha
   have hbit : pl.flags.val.testBit 1 = true := hsyn.symm.trans hs
-  have hflags := hff.syn_flags hbit
+  have hflags : pl.flags = match row.state with
+      | .SynSent => arrive.SYN
+      | _ => arrive.SYN ||| arrive.ACK := hff.syn_flags hbit
   have hack0 : pl.flags.val.testBit 4 = false := hack.symm.trans ha
   rw [hrm0.phase_eq]
-  unfold rowPhase
-  cases hst : row.incarnation.state with
+  cases hst : row.state with
   | SynSent =>
-    show (if row.send.iss.val < row.send.max.val then Phase.synSent else Phase.start) = .start ∨
-      (if row.send.iss.val < row.send.max.val then Phase.synSent else Phase.start) = .synSent
+    simp only [rowPhase, hst]
     split <;> simp
   | _ =>
     exfalso
-    rw [hst] at hflags
-    rw [hflags] at hack0
+    simp only [hst] at hflags
+    have bits : (arrive.SYN ||| arrive.ACK).val = 18 := by
+      simp [UScalar.val_or, arrive.SYN, arrive.ACK]
+    rw [hflags, bits] at hack0
     revert hack0
     decide
 

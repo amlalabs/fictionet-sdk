@@ -36,6 +36,7 @@ import TcpLayerTopStreamFirstSyn
 import TcpLayerTopStreamEceHold
 import TcpLayerTopStreamGoBackEmit
 import TcpLayerTopTimersRowEmitStreamSendData
+import TcpLayerTopEmitSendOk
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -300,8 +301,10 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     exact prepare_row_plan_facts laws now0 hd at_ row hp0 hsel hslot
   have hff : PlanFlagFacts row s'.built.plan := hplanF.1
   have hsendP : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      inc.agreed inc.proto tx := by
-    sorry
+      inc.agreed inc.proto tx :=
+    TcpLayerTopEmitSendOk.sendOk_of_ctx ⟨hR, hRows, hNB, hDue, hslot, hslot'', hclk, ready, hfinOk,
+      hspan, hnow, hwr, hsent, hcore, hcur, hpost, hcs_nm, hrm0, hencs, hseq, hack, hdlen, hsyn,
+      hfin, hrelE, hprep, hsel, hreads, hrecRow, hsackRow, htw_live⟩
   obtain ⟨_, hrel⟩ := hrelE
   have hclkInv := hrel.clock_inv
   have hroute_free : userRoute (entries inc.log) = none ∧ returnRoutes (entries inc.log) = [] := by
