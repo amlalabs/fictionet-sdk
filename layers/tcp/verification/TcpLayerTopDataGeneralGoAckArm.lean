@@ -51,9 +51,12 @@ variable {B E : Type}
 /-- What the steps of `arrive_text` other than `text_taken` keep of the
 delayed-ACK bookkeeping: the timers, the count of segments not yet
 acknowledged, the clock, the delay and the state. -/
-def AckKeep (c c' : conn.Conn B E) : Prop :=
-  c'.timers = c.timers ∧ c'.recv.unacknowledged = c.recv.unacknowledged ∧ c'.now = c.now ∧
-    c'.ack_delay_ms = c.ack_delay_ms ∧ c'.state = c.state
+structure AckKeep (c c' : conn.Conn B E) : Prop where
+  timers : c'.timers = c.timers
+  unacknowledged : c'.recv.unacknowledged = c.recv.unacknowledged
+  now : c'.now = c.now
+  ack_delay_ms : c'.ack_delay_ms = c.ack_delay_ms
+  state : c'.state = c.state
 
 omit iR iM eR eM in
 
@@ -62,10 +65,12 @@ theorem AckKeep.refl (c : conn.Conn B E) : AckKeep c c := ⟨rfl, rfl, rfl, rfl,
 omit iR iM eR eM in
 
 theorem AckKeep.trans {c1 c2 c3 : conn.Conn B E} (h1 : AckKeep c1 c2) (h2 : AckKeep c2 c3) :
-    AckKeep c1 c3 := by
-  obtain ⟨a1, a2, a3, a4, a5⟩ := h1
-  obtain ⟨b1, b2, b3, b4, b5⟩ := h2
-  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩
+    AckKeep c1 c3 where
+  timers := h2.timers.trans h1.timers
+  unacknowledged := h2.unacknowledged.trans h1.unacknowledged
+  now := h2.now.trans h1.now
+  ack_delay_ms := h2.ack_delay_ms.trans h1.ack_delay_ms
+  state := h2.state.trans h1.state
 
 theorem refresh_ack {c c' : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
@@ -145,10 +150,7 @@ theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice 
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         have h2 := refresh_ack iR iM eR eM h
-        obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := h1
-        obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6, b7⟩ := h2
-        exact ⟨⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩, b6.trans a6,
-          b7.trans a7⟩
+        exact ⟨h1.1.trans h2.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
@@ -279,7 +281,7 @@ theorem join_early_held_ack {c c' : conn.Conn B E}
     rcases stay with noKept | ⟨open_, fresh, edgeLim, same⟩
     · rw [marker] at edge
       exact False.elim (noKept ⟨by rw [← marker]; exact reached_nondecrease eR eM hr, edge⟩)
-    · have rowState : row.state = c.state := fields.1.2.2.2.2
+    · have rowState := fields.1.state
       have bound : row.recv.next.val < seq.LIMIT.val :=
         Nat.lt_of_le_of_lt fields.2.2.2.2.2 (Nat.lt_of_lt_of_le edge edgeLim)
       have moved := (TcpLayerTopCloseArriveTextSpec.arrive_fin_fresh iR iM eR eM
@@ -440,9 +442,8 @@ theorem take_text_arm {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U
                     rw [edge]; exact edgeLim
                   · show c3.state = c2.state
                     rw [state2, ← c1eq, ← takenState]; exact same
-              obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6⟩ := join_early_held_ack iR iM eR eM hc3 stay2
-              exact ⟨⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩,
-                fun _ => b6⟩
+              obtain ⟨joined, owed⟩ := join_early_held_ack iR iM eR eM hc3 stay2
+              exact ⟨AckKeep.trans ⟨a1, a2, a3, a4, a5⟩ joined, fun _ => owed⟩
           rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact h3
       rw [← (Prod.mk.inj (ok_inj h')).2]
       obtain ⟨t1, t2, t3, -, t5, t6, t7, t8, t9⟩ := text_taken_arm iR iM eR eM hc2'
