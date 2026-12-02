@@ -1831,6 +1831,11 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
           rcases he with rfl | rfl
           · cases h'
           · cases h'; exact htx_rst)
+      spec_round := by
+        intro _ _ _ fast
+        rw [R.congestion] at fast
+        exact (TcpLayerTopRowRecovery.not_fast_of_idle_row old fastUna h4t hiss_max
+          (congrArg UScalar.val huna_max) fast).elim
       fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.fast_gate (fun _ => h4t)
         (by rw [R.state, htw]) (by rw [R.send]) (by rw [R.send]) (by rw [R.congestion])
         (by rw [R.congestion]) (by rw [R.agreed])

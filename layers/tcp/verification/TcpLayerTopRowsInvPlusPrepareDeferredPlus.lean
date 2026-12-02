@@ -489,6 +489,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           heo_none fresh
           (by change armed.incarnation.retrans.r1_advised = false; exact hAdv0)
           (by change armed.incarnation.retrans.retransmissions.val = 0; rw [hCnt0]; rfl))
+        m_res
+        (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [m_sc]; simp)
+        (congrArg (·.repair) m_cong)
     have hRd_after : RowReads marked inc2 := by
       refine TcpLayerTopRowReads.RowReads.frame hRec0.2.1
         ([.retransState, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)

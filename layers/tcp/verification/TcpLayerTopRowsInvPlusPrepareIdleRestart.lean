@@ -203,6 +203,9 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
         (by rw [hrest_eq]) hag hent (fun e he => (hquiet e he).1)
         (fun h => by rw [hrest_eq]; exact h))
+      (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
+      (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [hrest_eq]; simp)
+      (by rw [hrest_eq]; exact hrep_eq)
   · refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.congestion, .cubic] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [hrest_eq, TcpLayerUser.connSynTimestampOffer])
       []

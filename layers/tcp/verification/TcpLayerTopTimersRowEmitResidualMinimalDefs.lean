@@ -150,7 +150,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
               0 < newOctets a (proj q.1) t.seg && !limitedTransmitSend a q.1 t.seg
           | _ => false).length) < iwSegs) ∧
       ∀ i < x.seg.data.length, CwndOctetOk a tr x.seg c i
-  recovery_round_ok : RecoveryRoundOk a (tr ++ [Entry.sent x m]) cfg.rto
 
 /-- **Per-arm `SentEndpointObl` producer**:
 * on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls
@@ -271,6 +270,8 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     (htimes : EntryTimesOk (entries inc.log ++ [.sent tx (rowSendMore row inc.pair)]))
     (hno_rtt_clear : ∀ e ∈ entries inc.log ++ [.sent tx (rowSendMore row inc.pair)],
       ∀ t, e ≠ .rttCleared t)
+    (round : RecoveryRoundOk inc.agreed
+      (entries inc.log ++ [.sent tx (rowSendMore row inc.pair)]) tcpEndpointConfig.rto)
     (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
       EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
         tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened)
@@ -346,10 +347,10 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
           (rowNet row.ends.network) (entries inc.log) tx hopened
         push_new := hpush
         ipFields_new := hipf
-        recovery_round_ok := hso.recovery_round_ok
+        recovery_round_ok := round
         lossRec7_ok := TcpLayerTopLossRec7OfRound.lossRec7_of_round_noClear
           (by norm_num [tcpEndpointConfig]) (by norm_num [tcpEndpointConfig])
-          hso.recovery_round_ok htimes hno_rtt_clear
+          round htimes hno_rtt_clear
         locAddr_new := hlocAddr
         sendData_new := fun _ => hsend_data
         isn_new := hisn

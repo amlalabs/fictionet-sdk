@@ -101,7 +101,11 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       first | exact Or.inl rfl | exact Or.inr rfl)
     (hlim : (r0.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (r1.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
-    (hreports : r1.settings.reports = r0.settings.reports := by rr_keep) :
+    (hreports : r1.settings.reports = r0.settings.reports := by rr_keep)
+    (hroundResend : established inc.agreed inc.proto = true →
+      (lossEpisode inc.agreed (entries inc.log)).1.isSome = true →
+      r0.congestion.recovery = .Fast → r0.congestion.repair = .Partial →
+      r1.incarnation.resend = r0.incarnation.resend := by intros; rfl) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -161,6 +165,14 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           (by rw [hstate]) (by rw [hsend]) (by rw [hsend]) (by rw [hcong]) (by rw [hcong])
           (by rw [hcong]) (by rw [hag]) hresend (by rw [hscold]) (by rw [hscold]) (by rw [hscold])
           (by rw [hscold]) (fun _ _ he => ⟨he, id⟩) hlim
+    case spec_round =>
+      intro four est episode fast
+      rw [hcong] at fast
+      obtain ⟨sack, partialRounds⟩ := hrec0.spec_round (hft.mp four) est episode fast
+      rw [hcong, hsend, hscold]
+      exact ⟨sack, fun repair => by
+        rw [hroundResend est episode fast repair]
+        exact partialRounds repair⟩
     case go_back =>
       exact hrec0.go_back.of_same hft.mp hsend rfl [] (List.append_nil _).symm (by simp)
     case go_back_pending =>

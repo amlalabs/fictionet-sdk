@@ -478,6 +478,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
           rw [hcong]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hco.four
             hsynSent (congrArg UScalar.val huna)),
+      TcpLayerTopRowRecovery.specRound_of_rto (t := now.val) (es := []) hagreed hentries
+        (fun _ impossible => nomatch impossible),
       fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq (by rw [hsend, huna]))
         (by rw [hretrans]; exact hnoHandoff)
         (by change earliestOutstanding afterInc.agreed afterInc.proto = none

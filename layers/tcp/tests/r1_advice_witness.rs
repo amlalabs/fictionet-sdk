@@ -255,7 +255,7 @@ fn r1_reached_while_held_then_sack_loss() {
     // and what A sends in answer (limited transmit) reaches B, until nothing moves.
     let mut queue: Vec<(Vec<u8>, Network)> = sent.into_iter().skip(1).collect();
     while !queue.is_empty() {
-        for (seg, net) in queue.drain(..).collect::<Vec<_>>() {
+        for (seg, net) in std::mem::take(&mut queue) {
             let _ = b.take(&net, &seg, Syns::Taken, t + 1);
             while let Some((n, back)) = b.pull(&mut out, t + 1) {
                 let ack = out[..n].to_vec();

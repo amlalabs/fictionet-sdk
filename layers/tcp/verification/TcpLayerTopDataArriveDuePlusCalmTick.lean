@@ -149,6 +149,8 @@ theorem rowRecords_open_calm_tick
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
     refine ⟨?_, ?_, ?_, ?_⟩
     · refine old.1.append_quiet (es := []) (fin := congrArg (·.fin) sendEq)
+        (roundCold := by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [scEq]; simp)
+        (repair := congrArg (·.repair) cgEq)
         (advisedKept := fun _ a s => ⟨by rw [retEq] at a; exact a, by rw [setEq0] at s; exact s⟩)
         (window := by rw [sendEq]) (probeSince := by rw [retEq])
         (rxt := congrArg (·.rxt) scEq) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq

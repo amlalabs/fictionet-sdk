@@ -228,6 +228,8 @@ theorem rowRecords_open_ecn_release
           (TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
             (by rw [huna])) (fun h h0 => h (hlimRow.symm.trans h0))
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
+        spec_round := TcpLayerTopRowRecovery.specRound_of_rto (t := clk.val) (es := []) hagreed hentries
+          (fun _ impossible => nomatch impossible)
         resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
           (congrArg (·.timer_resent_end) hsc1) (congrArg (·.recovery) hcong1)
           (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h) }

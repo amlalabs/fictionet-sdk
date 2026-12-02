@@ -30,6 +30,7 @@ import TcpLayerTopRowsInvPlusPrepareSeat
 import TcpLayerTopRowsInvPlusPrepareIdleRestart
 import TcpLayerTopRowsInvPlusPrepareOfferTailPlan
 import TcpLayerTopRowsInvPlusPrepareSlotUpdate
+import TcpLayerTopDataGeneralProcHost
 
 /-! # TcpLayerTopRowsInvPlusPrepare: offer_tail_single_pass_plus -/
 
@@ -52,6 +53,17 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
+
+private theorem lossDetected_of_trace {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
+    {agreed : Agreed} {history : List (Entry Msg)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg agreed history reopened) :
+    LossDetectedOk agreed history := by
+  unfold EndpointTraceUntimed at trace
+  repeat
+    first
+    | exact trace.1
+    | replace trace := trace.2
 
 section RowTickOfferAndPreparePlus
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -673,7 +685,7 @@ theorem offer_tail_single_pass_plus
               offer_tail_plan_row_some_local now owes noReset (hPlanBranch (some built) hob) hlen, keptPlus, atClock, timely⟩
         by_cases hEarlier : plan.seq < row2.send.max
         · by_cases hOcc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true
-          · obtain ⟨allow, checked, hCheck, _, hAllowed⟩ :=
+          · obtain ⟨allow, checked, hCheck, hBlocked, hAllowed⟩ :=
               TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -708,6 +720,55 @@ theorem offer_tail_single_pass_plus
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                   row row row2 checked s.key s.built (effNow s now) false plan
                   hSynFalse rfl hp hCont hEarlier hOcc hCheck
+              have hUnaLtMax : row2.send.una.val < row2.send.max.val := by
+                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+                obtain ⟨_, hIU, hUN, hNM, _⟩ := bounds four
+                have hle := TcpLayerTopTimersOfferRow.plan_segment_occupies_una_le
+                  mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                  mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+                  (runsLaw laws) row plan hIU hUN hNM hp hOcc
+                have hlt : plan.seq.val < row.incarnation.send.max.val := hEarlier
+                change row.incarnation.send.una.val < row.incarnation.send.max.val
+                omega
+              have blockedPartial (inc : Inc Msg)
+                  (last : (cs (slotRecordId i row)).getLast? = some inc)
+                  (records : RowRecords (runsLaw laws) row inc)
+                  (episode : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)
+                  (fast : row.congestion.recovery = .Fast) (partialRepair : row.congestion.repair = .Partial) :
+                  False := by
+                have notClosed : row.state ≠ .Closed := by
+                  intro state
+                  simp [HasFourTuple, state] at four
+                have matched := TcpLayerTopDataGeneralProcHost.activeRowInc_old
+                  nextRows.1 nextSlot notClosed last
+                obtain ⟨recovery, reads, _, _⟩ := records
+                have notSyn : row.state ≠ .SynSent := fun state => (reads.syn_sent state).not_fast fast
+                have notTw : row.state ≠ .TimeWait := by
+                  intro state
+                  have same := matched.tw_una_max state
+                  change row.send.una.val < row.send.max.val at hUnaLtMax
+                  rw [same] at hUnaLtMax
+                  exact (Nat.lt_irrefl _ hUnaLtMax)
+                obtain ⟨sackNegotiated, _⟩ := matched.agreed_sack_sync four notSyn notTw
+                obtain ⟨_, sackRepair, _, _⟩ := recovery.fast_gate four
+                have noSack : sackAgreed inc.proto = false := by
+                  have noPeer : (peerSyn inc.proto).any (fun r => r.seg.hasSackPermitted) = false := by
+                    apply Bool.eq_false_iff.mpr
+                    intro peer
+                    have repair := sackRepair notSyn (sackNegotiated.mpr peer)
+                    rw [partialRepair] at repair
+                    cases repair
+                  simp [sackAgreed, noPeer]
+                obtain ⟨_, _, _, _, _, _, _, _, connected⟩ := nextReads.1 _ matched.in_names
+                obtain ⟨_, _, _, trace⟩ := connected inc (List.mem_of_getLast? last)
+                have lossOk := lossDetected_of_trace trace
+                have zero := TcpLayerTopRowRecovery.timeouts_of_partial_episode inc.agreed
+                  (entries inc.log) (UInt32.ofNat row.send.una.val) lossOk noSack episode
+                obtain ⟨_, _, nativeCount⟩ := recovery.retrans_origin_sync four hUnaLtMax
+                obtain ⟨_, _, _, _, exceeded⟩ := (hBlocked rfl).1
+                change conn.R1_RETRANSMISSIONS.val < row.retrans.retransmissions.val at exceeded
+                rw [nativeCount, zero, Nat.zero_min] at exceeded
+                exact Nat.not_lt_zero _ exceeded
               let reached : Prop := row2.timers.persist.val ≤ (effNow s now).val ∧ row2.timers.persist.val < seq.FAR.val
               let current : conn.Conn Bf Rn :=
                 { row2 with
@@ -740,16 +801,6 @@ theorem offer_tail_single_pass_plus
                   | true =>
                     obtain ⟨p', hp'⟩ := hAckSome ha h1 h2 h3
                     cases hp'
-                have hUnaLtMax : row2.send.una.val < row2.send.max.val := by
-                  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
-                  obtain ⟨_, hIU, hUN, hNM, _⟩ := bounds four
-                  have hle := TcpLayerTopTimersOfferRow.plan_segment_occupies_una_le
-                    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                    (runsLaw laws) row plan hIU hUN hNM hp hOcc
-                  have hlt : plan.seq.val < row.incarnation.send.max.val := hEarlier
-                  change row.incarnation.send.una.val < row.incarnation.send.max.val
-                  omega
                 let nextRow : conn.Conn Bf Rn := { current with owes := false }
                 let after : Tcp M Bf Rn Rw Ow :=
                   { s with rows := back (some nextRow), clock := effNow s now }
@@ -791,9 +842,11 @@ theorem offer_tail_single_pass_plus
                           inputs.rto (fun _ last syn => ((nextRows.reads nextSlot last).syn_sent syn).hold_clear)
                           (fun _ last => (nextRows.reads nextSlot last).synack_ack))
                         rfl hro hao)
-                obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
+                obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
                   H_den nextRows.2 nextSlot update rfl
-                  (fun _ hr0 => rowRecords_of_same_fields
+                  (fun inc last hr0 => rowRecords_of_same_fields
+                    (hroundResend := fun _ episode fast partialRepair =>
+                      (blockedPartial inc last hr0 episode fast partialRepair).elim)
                     (hsynTimers := fun o st => by
                       -- a denied send stops a reached persist deadline or keeps it
                       obtain ⟨a0, p0, q0⟩ := o st
@@ -867,9 +920,11 @@ theorem offer_tail_single_pass_plus
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
-                  obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
+                  obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
                     H_den nextRows.2 nextSlot update rfl
-                    (fun _ hr0 => rowRecords_of_same_fields
+                    (fun inc last hr0 => rowRecords_of_same_fields
+                      (hroundResend := fun _ episode fast partialRepair =>
+                        (blockedPartial inc last hr0 episode fast partialRepair).elim)
                       (hsynTimers := fun o st => by
                         -- a denied send stops a reached persist deadline or keeps it
                         obtain ⟨a0, p0, q0⟩ := o st
@@ -928,9 +983,11 @@ theorem offer_tail_single_pass_plus
                           (effNow s now) wake (by rw [nextClock]) whenReached whenNotReached
                         dsimp only at tr; rw [hClkEq] at tr
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
-                  obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
+                  obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
                     H_den nextRows.2 nextSlot update rfl
-                    (fun _ hr0 => rowRecords_of_same_fields
+                    (fun inc last hr0 => rowRecords_of_same_fields
+                      (hroundResend := fun _ episode fast partialRepair =>
+                        (blockedPartial inc last hr0 episode fast partialRepair).elim)
                       (hsynTimers := fun o st => by
                         -- a denied send stops a reached persist deadline or keeps it
                         obtain ⟨a0, p0, q0⟩ := o st

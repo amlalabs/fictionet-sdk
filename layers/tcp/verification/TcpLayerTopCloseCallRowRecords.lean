@@ -181,6 +181,7 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     (next : row'.send.next = row.send.next)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
+    (roundCold : TcpLayerTopRowRecovery.RoundColdKept row row')
     (settings : row'.settings.reports = row.settings.reports := by rr_keep)
     (answered : row'.probe_answered = row.probe_answered := by rr_keep) :
     TcpLayerTopRowRecovery.RowRecovery row' inc' := by
@@ -210,6 +211,11 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     (h.rxt_high.of_step four una (Nat.le_of_eq (by rw [smax]))
       (fun p hp => by rw [finNone] at hp; cases hp) rxt).append_nosent agreed _ log (by simp),
     h.lost_owed.of_same four una smax resend (by rw [congestion]),
+    TcpLayerTopRowRecovery.specRound_append_kept h.spec_round four
+      (by rw [congestion]) (by rw [congestion]) una roundCold resend agreed log
+      (fun he => by rwa [hproto, agreed, established_snoc_closeRequested] at he)
+      (fun hep => by rwa [agreed, log, lossEpisode_snoc_close] at hep)
+      (by simp),
     h.r1.append_calm four iss una smax next (by rw [congestion]) (by rw [congestion])
       (by rw [retrans]) (by rw [retrans]) settings
       (fun c => c.of_same four iss una smax (by rw [retrans]) window (by rw [retrans]) answered
@@ -610,7 +616,8 @@ theorem rowRecords_snoc_close
         (fun he => by
           change established inc'.agreed (proj (entries inc'.log)) = true at he
           rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at he
-          exact he) limitedBit) sendNext (by rw [sendCold]) resend settings answered
+          exact he) limitedBit) sendNext (by rw [sendCold]) resend
+      (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [sendCold]; simp) settings answered
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin

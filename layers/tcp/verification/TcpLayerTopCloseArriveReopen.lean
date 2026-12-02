@@ -1957,8 +1957,21 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
     by_cases allBits : a &&& b = seq.FAR
     · simp only [allBits, ↓reduceIte, true_iff]
       have bits : a.bv &&& b.bv = BitVec.allOnes 64 := (congrArg UScalar.bv allBits).trans farBits
-      have left : a.bv = BitVec.allOnes 64 := by bv_decide
-      have right : b.bv = BitVec.allOnes 64 := by bv_decide
+      -- Every bit of a &&& b is set, so every bit of a and of b is set.
+      have left : a.bv = BitVec.allOnes 64 := by
+        apply BitVec.eq_of_getLsbD_eq
+        intro i hi
+        have hbit := congrArg (fun v => v.getLsbD i) bits
+        simp only [BitVec.getLsbD_and, BitVec.getLsbD_allOnes, hi, decide_true,
+          Bool.and_eq_true] at hbit ⊢
+        exact hbit.1
+      have right : b.bv = BitVec.allOnes 64 := by
+        apply BitVec.eq_of_getLsbD_eq
+        intro i hi
+        have hbit := congrArg (fun v => v.getLsbD i) bits
+        simp only [BitVec.getLsbD_and, BitVec.getLsbD_allOnes, hi, decide_true,
+          Bool.and_eq_true] at hbit ⊢
+        exact hbit.2
       exact ⟨UScalar.eq_of_val_eq (congrArg BitVec.toNat (left.trans farBits.symm)),
         UScalar.eq_of_val_eq (congrArg BitVec.toNat (right.trans farBits.symm))⟩
     · rw [ite_eq_right allBits]

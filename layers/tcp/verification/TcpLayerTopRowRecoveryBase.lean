@@ -6,6 +6,8 @@ import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeSynRecvRstObsEnd
 import TcpLayerTopRowRecoveryFastGateFrames
 import TcpLayerTopRowRecoveryRetx
+import TcpLayerTopRowRecoveryRound
+import TcpLayerTopRowSackMerge
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 
@@ -807,6 +809,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   go_back_pending : GoBackPending row inc
   rxt_high : RxtHigh row inc
   lost_owed : LostFast row
+  spec_round : SpecRound row inc
   r1 : R1Row row inc
 
 /-! ## `flight_cover` producers -/

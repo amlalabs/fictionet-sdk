@@ -289,6 +289,8 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (fun _ _ hest => by rw [hag, hproto, hest_false] at hest; cases hest)
         (fun h h0 => h (hlimRow.symm.trans h0))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
+      spec_round := TcpLayerTopRowRecovery.specRound_of_rto (t := clk.val) (es := []) hag hent
+        (fun _ impossible => nomatch impossible)
       resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) (congrArg (·.iss) hsend)
         (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsendCold]) (by rw [hcong])
         (Nat.le_of_eq (by rw [hunaMax]))

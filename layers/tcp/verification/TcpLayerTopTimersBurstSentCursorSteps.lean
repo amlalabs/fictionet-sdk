@@ -840,6 +840,21 @@ theorem sent_selected_fields {B E : Type}
     by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq], by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq],
     by rw [hs5_eq, hs4_eq, hs3_eq]⟩
 
+/-- An owed ACK leaves the first fast retransmission pending. -/
+theorem resend_waits_first_fast {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan)
+    (state : row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 ∨
+      row.incarnation.state = .CloseWait ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck)
+    (fast : row.incarnation.congestion.recovery = .Fast) (first : row.incarnation.resend = .First)
+    (ack : plan.flags = arrive.ACK) (sequence : plan.seq = row.incarnation.send.max)
+    (owed : row.incarnation.ack_owed = true) :
+    output.Conn.resend_waits iR iM eR eM row plan = ok true := by
+  unfold output.Conn.resend_waits
+  rcases state with s | s | s | s | s | s <;>
+    simp [ack, sequence, owed, s, fast, first, bind_ok]
+
 private theorem resend_waits_ack {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1100,7 +1115,9 @@ theorem sent_resent_facts {B E : Type}
         ok (self2, built.plan)) = ok (self1, plan)) :
     plan = built.plan ∧
     self1 = { c with incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion, incarnation.send_cold := self1.incarnation.send_cold } ∧
-    (c.incarnation.resend = .No → self1.incarnation.resend = .No) ∧
+    ((c.incarnation.resend = .No → self1.incarnation.resend = .No) ∧
+      (built.plan.text = 0#u64 → output.Conn.resend_waits iR iM eR eM c built.plan = ok true →
+        c.incarnation.resend = .First → self1.incarnation.resend = .First)) ∧
     SendResendFrame c self1 built.plan ∧
     (self1.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
       self1.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
@@ -1113,8 +1130,11 @@ theorem sent_resent_facts {B E : Type}
     have no := hb0_iff.1 rfl
     simp only [↓reduceIte] at hs1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    refine ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans no,
+    refine ⟨rfl, by rw [hr0_eq], ⟨fun _ => hr0_eq.trans no, ?_⟩,
       Or.inr ⟨?_, ?_, ?_, Or.inl ⟨rfl, Or.inr (Or.inr no)⟩⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · intro _ _ first
+      rw [no] at first
+      cases first
     · exact fun _ => hr0_eq.trans no
     · intro first
       rw [no] at first
@@ -1129,6 +1149,13 @@ theorem sent_resent_facts {B E : Type}
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
     have same : { c with incarnation.resend := r0 } = c := by rw [hr0_eq]
     rw [same] at selected
+    have firstKept (text : built.plan.text = 0#u64)
+        (waits : output.Conn.resend_waits iR iM eR eM c built.plan = ok true)
+        (first : c.incarnation.resend = .First) : self2.incarnation.resend = .First := by
+      have keep := selected
+      simp [text, waits, bind_ok] at keep
+      rw [← keep]
+      exact first
     have branch :
         (self2 = c ∧ c.incarnation.ack_owed = true ∧ built.plan.flags = arrive.ACK ∧
           built.plan.text = 0#u64) ∨
@@ -1148,9 +1175,9 @@ theorem sent_resent_facts {B E : Type}
           exact Or.inl ⟨rfl, (resend_waits_ack iR iM eR eM c built.plan guard).1,
             (resend_waits_ack iR iM eR eM c built.plan guard).2, t0⟩
     rcases branch with ⟨rfl, owed, ack, t0⟩ | resent
-    · exact ⟨rfl, rfl, id, Or.inl ⟨rfl, rfl, owed, ack, t0⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, ⟨id, firstKept⟩, Or.inl ⟨rfl, rfl, owed, ack, t0⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨shape, frame⟩ := resent_frame iR iM eR eM c self2 built.plan pending resent
-      exact ⟨rfl, shape, fun no => (pending no).elim, frame,
+      exact ⟨rfl, shape, ⟨fun no => (pending no).elim, firstKept⟩, frame,
         resent_cursor_fields iR iM eR eM _ _ _ _ _ resent⟩
 
 open Classical in

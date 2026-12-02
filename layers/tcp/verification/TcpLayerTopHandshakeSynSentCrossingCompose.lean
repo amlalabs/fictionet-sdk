@@ -2375,6 +2375,11 @@ theorem selected_crossing_recovery {B E : Type}
       fast_gate := crossing_fastGate bR bM eR eM row clock mss ws sack seg bytes shift shiftValue
         noAck noRst syn room positive shiftBound state unaIss (Nat.le_of_lt sent) maxOne
         old.fast_gate after run
+      spec_round := by
+        intro _ establishedAfter _ _
+        change established a (crossingInc inc a x more).proto = true at establishedAfter
+        rw [crossingInc_proto, notEstablished] at establishedAfter
+        cases establishedAfter
       go_back := TcpLayerTopRowRecovery.GoBackCover.of_caught (by
         have hn : after.incarnation.send.next.val = row.incarnation.send.iss.val :=
           congrArg UScalar.val nextAfter
