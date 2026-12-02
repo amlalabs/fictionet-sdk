@@ -3,7 +3,7 @@ import TcpLayerTopOpenGoReads
 import TcpLayerTopHandshakeSynRecvGoOpen
 import TcpLayerTopChallengeWire
 import TcpLayerTopCloseArriveClosingGoRest
-set_option warningAsError false -- HOLES: remove when this file has no sorry
+import TcpLayerTopRowIwAck
 
 /-! # The row reads of the processed SYN-RECEIVED row (route 1)
 
@@ -138,7 +138,21 @@ theorem goRowReads : GoRowReads := by
     obtain ⟨h1, h2⟩ := oldE.cwnd_le_largest hftE
     exact ⟨Nat.le_trans cg.cwnd_le h1, Nat.le_trans cg.ssthresh_le h2⟩
   case cwnd_floor =>
-    sorry -- CWNDFLOOR-HAND
+    intro _
+    obtain ⟨fss, fcw, fpr⟩ := oldE.cwnd_floor hftE
+    have hcw : row.congestion.mss.val ≤ row.congestion.cwnd.val := fcw (Or.inl freshR.not_fast)
+    obtain ⟨m', cw', ss'⟩ := TcpLayerTopRowIwAck.synRecv_go_floor
+      (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
+      hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept hbytes hgoA hgen freshR.not_fast
+      freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr) hcw fss
+    have hpa : c'.retrans.probe_at = seq.FAR := by
+      rw [k.probe_at]
+      rcases fpr with h | ⟨h, -⟩
+      · exact h
+      · exact absurd h (by change ¬ row.send.iss.val < row.send.una.val; omega)
+    refine ⟨?_, fun _ => ?_, Or.inl hpa⟩
+    · rw [m']; exact ss'
+    · rw [m']; exact cw'
   case mss_pos =>
     intro _
     rw [cg.mss]

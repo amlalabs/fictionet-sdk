@@ -191,7 +191,7 @@ private theorem tick_rto_extra_preserved
   have hmax_ne_una : rowI.send.max ≠ rowI.send.una := by
     rw [hI_extra.1]
     exact fun heq => (Nat.ne_of_lt hlt) (congrArg UScalar.val heq.symm)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hrto_shape, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hrto_shape, _⟩ :=
     ((hboBranch noR2AfterIdle).resolve_left (fun w => hmax_ne_una w.1)).2
   let r1Cond : Prop :=
     (if (!decide (rowI.send.una = rowI.send.iss) && (rowI.send.window == 0#u64)) then

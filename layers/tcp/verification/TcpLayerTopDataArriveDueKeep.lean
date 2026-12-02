@@ -451,7 +451,7 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
     have p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X :=
       fun h => (p10.2.2 h).1
     rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
-        retrans', -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
+        retrans', -, -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
         exact waiting_settles_open bR bM eR eM _ X row2 now hw rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

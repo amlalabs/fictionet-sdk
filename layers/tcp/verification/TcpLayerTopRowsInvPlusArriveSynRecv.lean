@@ -11,7 +11,6 @@ import TcpLayerTopHandshakeSynRecvGoCong
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopRowsInvPlusPreparePhase4
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Matched `SYN-RECEIVED` Transport Arrival Over `TcpTopInvPlus`
 

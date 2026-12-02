@@ -138,11 +138,14 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     (hsyn : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (floor : row.congestion.recovery ≠ .Fast → row.incarnation.resend ≠ .No →
       row.congestion.mss.val ≤ row.congestion.cwnd.val)
-    (pos : row.congestion.recovery ≠ .Fast ∨ row.send.max = row.send.una →
+    (pos : row.send.iss.val < row.send.max.val →
+      row.congestion.recovery ≠ .Fast ∨ row.send.max = row.send.una →
       0 < row.congestion.cwnd.val)
-    (hlt : row.send_cold.limited_credit ≠ 0#u8 →
+    (htw_data : row.state = .TimeWait → x.seg.data = [])
+    (hlt : row.state ≠ .TimeWait → established inc.agreed inc.proto = true →
+      row.send_cold.limited_credit ≠ 0#u8 →
       limitedTransmitAllowed inc.agreed (entries inc.log) = true)
-    (hiw : ∀ c, congestionNow (entries inc.log) = some c →
+    (hiw : established inc.agreed inc.proto = true → ∀ c, congestionNow (entries inc.log) = some c →
       firstDataAcked inc.agreed inc.proto = false → recoveryEntered inc.agreed (entries inc.log) = false →
       0 < newOctets inc.agreed inc.proto x.seg →
       limitedTransmitSend inc.agreed (entries inc.log) x.seg = false →
@@ -185,6 +188,9 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     rw [hf] at hest
     simp at hest
   obtain ⟨_, huna, hnxt, hsynAcked, _⟩ := hrm.snd_sync four hissMax
+  have pos := pos hissMax
+  have hlt := hlt (fun t => hd (htw_data t)) hest
+  have hiw := hiw hest
   -- the octets outstanding within the send queue are held (`sent_before`)
   have held : ∀ k, row.send.una.val ≤ k → k < row.send.max.val →
       k < row.send.una.val + row.send_buffer.len.val →

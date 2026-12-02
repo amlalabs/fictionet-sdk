@@ -32,7 +32,6 @@ import TcpLayerTopRowsInvPlusPrepareDeferredRow
 import TcpLayerTopRowsInvPlusPrepareLowerDeferred
 
 import TcpLayerTopRowSackFirst
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 /-! # TcpLayerTopRowsInvPlusPrepare: the unconditional Layer.deferred on Prepared.Row -/
 
 open Aeneas Aeneas.Std Result
@@ -403,7 +402,20 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       · rw [disarmed, Nat.min_eq_right (Nat.le_add_left _ _)]
       · rfl
     have hRecov_after : RowRecovery marked inc2 := by
-      refine TcpLayerTopRowRecovery.RowRecovery.lowerDeferred (iwRow := sorry) (ltRow := sorry) hRec0.1
+      have m_iw : (marked.cold_mask.val &&& conn.COLD_IW.val) =
+          (row.cold_mask.val &&& conn.COLD_IW.val) := by
+        rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩
+        · exact TcpLayerTopTimersChosen.deferRow_iw _
+        · rw [TcpLayerTopTimersChosen.deferRow_iw, ha]
+      refine TcpLayerTopRowRecovery.RowRecovery.lowerDeferred
+        (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun hf => hmarked_state ▸ hf)
+          (by rw [hmarked_send]) (by rw [hmarked_send]) (by rw [hmarked_send]) (by rw [hmarked_send])
+          (by rw [m_buf]) m_iw (by rw [m_sc]) (by rw [m_cong]) (by rw [m_cong]) (by rw [m_cong])
+          (TcpLayerTopRowIwCount.IwLogKept.rfl _) (fun t => by rw [hmarked_state] at t; exact t))
+        (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun hf => hmarked_state ▸ hf)
+          (by rw [m_sc]) (TcpLayerTopRowIwCount.LtLogKept.rfl _)
+          (fun t => by rw [hmarked_state] at t; exact t))
+        hRec0.1
         (fun hf => hmarked_state ▸ hf) heo_none
         (congrArg (·.iss) hmarked_send)
         (congrArg (·.una) hmarked_send)

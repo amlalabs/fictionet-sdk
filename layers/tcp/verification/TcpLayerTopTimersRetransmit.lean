@@ -658,6 +658,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
         ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
         (cwr_owed' : Bool) (red_until' pls' ple' next' : U64) (resend' : conn.Resend) (retrans' : U64),
         (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (mask.val &&& conn.COLD_IW.val) = (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) ∧
         (RttProofs.tcp rtt').Bounded ∧
         rtt'.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
         1000 ≤ rtt'.rto.val ∧ rtt'.rto.val ≤ 60000 ∧
@@ -1044,6 +1045,27 @@ private theorem retransmit_timeout_backoff {B E : Type}
     have hpm_cm : rowPreMask.incarnation.cold_mask = rowR1.incarnation.cold_mask := rfl
     rw [hpm_cm] at hcm_eq
     exact hcm_eq.trans hrowR1_fields.1
+  have hcm_iw : (mask.val &&& conn.COLD_IW.val) = (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) := by
+    have hm := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of bR bM eR eM rowPreMask mask hmask
+    have hpm_cm : rowPreMask.incarnation.cold_mask = rowR1.incarnation.cold_mask := rfl
+    rw [hpm_cm] at hm
+    refine hm.trans ?_
+    have hcl := clearLimitedTransmit_iw row
+    dsimp only [rowR1]
+    by_cases h1 : r1Hit
+    · rw [ite_eq_left h1]
+      refine Eq.trans ?_ hcl
+      cases row.retrans.r1_advised
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        have hor : ((clearLimitedTransmit row).incarnation.cold_mask ||| conn.COLD_RX).val =
+            (clearLimitedTransmit row).incarnation.cold_mask.val ||| conn.COLD_RX.val := rfl
+        have hrx : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
+        have hiw : conn.COLD_IW.val = 8 := by simp [conn.COLD_IW]
+        rw [hor, hrx, hiw, Nat.and_or_distrib_right]
+        have h28 : (2 &&& 8 : Nat) = 0 := by decide
+        rw [h28, Nat.or_zero]
+      · simp only [↓reduceIte]
+    · rw [ite_eq_right h1]; exact hcl
   have hcfg_m : rowM.rtt_config = row.rtt_config := (congrArg conn.Conn.rtt_config hrowM).trans hrowR1_fields.2.1
   have hrtt_m : rowM.rtt = row.rtt := (congrArg conn.Conn.rtt hrowM).trans hrowR1_fields.2.2.1
   have unchangedBuffer : rowR1.send_buffer = row.send_buffer := by
@@ -1071,7 +1093,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
     rw [buffer]
   refine ⟨_, htail_eq,
     Or.inr ⟨waiting, c', cb', rtt', mask, cwr_owed', red_until', pls', ple', next', resend', retrans',
-     hcm_orig, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, rfl, hretrans_v,
+     hcm_orig, hcm_iw, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, rfl, hretrans_v,
      hprev_loss, hcc_zwp, hcc_nzwp, rfl, ?_, ?_⟩, ?_⟩
   · rw [hres_m]
     cases hrowM
@@ -1163,6 +1185,7 @@ theorem retransmit_timeout_spec {B E : Type}
         ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
           (cwr_owed' : Bool) (red_until' pls' ple' next' : U64) (resend' : conn.Resend) (retrans' : U64),
           (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          (mask.val &&& conn.COLD_IW.val) = (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) ∧
           (RttProofs.tcp rtt').Bounded ∧
           rtt'.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
           1000 ≤ rtt'.rto.val ∧ rtt'.rto.val ≤ 60000 ∧
@@ -1338,7 +1361,7 @@ theorem retransmit_timeout_syn_retry_fields {B E : Type}
     rcases kept with ⟨_, _, _, _, _, _, _, _, _, shape⟩ | ⟨_, sent⟩
     · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
         rw [shape] <;> exact ⟨rfl, rfl, rfl⟩
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, shape, _⟩ := sent
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, shape, _⟩ := sent
       rw [shape]
       exact ⟨rfl, rfl, rfl⟩
 

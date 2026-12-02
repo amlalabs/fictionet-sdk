@@ -342,7 +342,29 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       exact TcpLayerTopRowRecovery.GoBackPending.of_same hrec0.go_back_pending
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e]) hos_eq
     case iw_count => sorry
-    case lt_credit => sorry
+    case lt_credit =>
+      refine TcpLayerTopRowIwCount.LtCredit.of_same hrec0.lt_credit (by rw [ha_shape]; exact id)
+        (by rw [ha_shape]) ?_ (by rw [ha_shape]; exact id)
+      intro he
+      change established inc'.agreed inc'.proto = true at he
+      rw [hag', hest_eq] at he
+      refine ⟨he, fun hl => ?_⟩
+      have hp : proj (entries inc.log ++ [e]) = inc'.proto := by rw [← hent']; rfl
+      have hr : inRecovery inc.agreed (entries inc.log ++ [e]) = inRecovery inc.agreed (entries inc.log) := by
+        unfold inRecovery
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      have hd : dupAcks inc.agreed (entries inc.log ++ [e]) = dupAcks inc.agreed (entries inc.log) := by
+        unfold dupAcks
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      have hn : newSackInfo inc.agreed (entries inc.log ++ [e]) = newSackInfo inc.agreed (entries inc.log) :=
+        TcpLayerTopRowRecovery.newSackInfo_snoc_not_received _ _ _ (fun _ _ h => by
+          change Entry.wire (.pathMtuReduced t n) = _ at h; cases h)
+      have hs : sackAgreed (proj (entries inc.log ++ [e])) = sackAgreed (proj (entries inc.log)) := by
+        rw [hp]; unfold sackAgreed; rw [hos_eq, hps_eq]; rfl
+      rw [hag', hent']
+      unfold limitedTransmitAllowed at hl ⊢
+      simp only at hl ⊢
+      rw [hr, hd, hs, hn]; exact hl
   · -- 2. `RowReads after inc'`
     refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.agreed, .congestion] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [ha_shape, TcpLayerUser.connSynTimestampOffer])
