@@ -763,6 +763,34 @@ private def SentColdPres {B E : Type} (now : U64) (x y : conn.Conn B E) : Prop :
   (y.incarnation.probe_answered = conn.Answered.Yes → x.incarnation.probe_answered = conn.Answered.Yes) ∧
   y.incarnation.retrans.first_handoff = x.incarnation.retrans.first_handoff
 
+private structure PreparedSendRowKept {B E : Type} (x a : conn.Conn B E) : Prop where
+  state : a.incarnation.state = x.incarnation.state
+  reopen : a.reopen = x.reopen
+  send : a.incarnation.send = x.incarnation.send
+  recv : a.incarnation.recv = x.incarnation.recv
+  agreed : a.incarnation.agreed = x.incarnation.agreed
+  congestion : a.incarnation.congestion = x.incarnation.congestion
+  cc : a.incarnation.cc = x.incarnation.cc
+  rtt : a.incarnation.rtt = x.incarnation.rtt
+  ecn : a.incarnation.ecn = x.incarnation.ecn
+  timers : a.incarnation.timers = x.incarnation.timers
+  retrans : a.incarnation.retrans = x.incarnation.retrans
+  idle : a.incarnation.idle = x.incarnation.idle
+  ack_owed : a.incarnation.ack_owed = x.incarnation.ack_owed
+  last_ack_sent : a.incarnation.last_ack_sent = x.incarnation.last_ack_sent
+  keep_alive_owed : a.incarnation.keep_alive_owed = x.incarnation.keep_alive_owed
+  probes_unanswered : a.incarnation.probes_unanswered = x.incarnation.probes_unanswered
+  keep_alive_from : a.incarnation.keep_alive_from = x.incarnation.keep_alive_from
+  outstanding_since : a.incarnation.outstanding_since = x.incarnation.outstanding_since
+  keep_alive_at : a.incarnation.keep_alive_at = x.incarnation.keep_alive_at
+  user_timeout_at : a.incarnation.user_timeout_at = x.incarnation.user_timeout_at
+  probe_answered : a.incarnation.probe_answered = x.incarnation.probe_answered
+  settings : a.settings = x.settings
+  owes : a.owes = x.owes
+  reset : a.reset = x.reset
+  send_buffer : a.send_buffer = x.send_buffer
+  recv_buffer : a.recv_buffer = x.recv_buffer
+
 /-- Standalone preservation lemma for `output.Conn.sent_cold`. -/
 private theorem sent_cold_preserves {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -916,22 +944,7 @@ private theorem sent_cold_preserves {B E : Type}
       have hple_r2 : (sc_fin.prev_loss_end != 0#u64) = true →
           (r2.incarnation.send_cold.prev_loss_end != 0#u64) = true := by
         intro h; have h1 := hple' h; rwa [hsc1_f.2.2.2, hsc0_f.2.2.2] at h1
-      have ha_eqs : a.incarnation.state = x.incarnation.state ∧ a.reopen = x.reopen ∧
-          a.incarnation.send = x.incarnation.send ∧ a.incarnation.recv = x.incarnation.recv ∧
-          a.incarnation.agreed = x.incarnation.agreed ∧ a.incarnation.congestion = x.incarnation.congestion ∧
-          a.incarnation.cc = x.incarnation.cc ∧ a.incarnation.rtt = x.incarnation.rtt ∧
-          a.incarnation.ecn = x.incarnation.ecn ∧ a.incarnation.timers = x.incarnation.timers ∧
-          a.incarnation.retrans = x.incarnation.retrans ∧ a.incarnation.idle = x.incarnation.idle ∧
-          a.incarnation.ack_owed = x.incarnation.ack_owed ∧ a.incarnation.last_ack_sent = x.incarnation.last_ack_sent ∧
-          a.incarnation.keep_alive_owed = x.incarnation.keep_alive_owed ∧
-          a.incarnation.probes_unanswered = x.incarnation.probes_unanswered ∧
-          a.incarnation.keep_alive_from = x.incarnation.keep_alive_from ∧
-          a.incarnation.outstanding_since = x.incarnation.outstanding_since ∧
-          a.incarnation.keep_alive_at = x.incarnation.keep_alive_at ∧
-          a.incarnation.user_timeout_at = x.incarnation.user_timeout_at ∧
-          a.incarnation.probe_answered = x.incarnation.probe_answered ∧
-          a.settings = x.settings ∧ a.owes = x.owes ∧ a.reset = x.reset ∧
-          a.send_buffer = x.send_buffer ∧ a.recv_buffer = x.recv_buffer := by
+      have ha_eqs : PreparedSendRowKept x a := by
         rw [← hax]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       refine ⟨by
@@ -960,37 +973,37 @@ private theorem sent_cold_preserves {B E : Type}
             cases hplr : (r2.incarnation.send_cold.prev_loss_end != 0#u64)
             · simpa only [Bool.false_or, Bool.or_false] using hcr
             · simp only [Bool.true_or, Bool.or_true],
-        f1.trans (e1.trans ha_eqs.1), f2.trans (e2.trans ha_eqs.2.1),
-        f3.trans (e3.trans ha_eqs.2.2.1), f4.trans (e4.trans ha_eqs.2.2.2.1),
-        hag2_id.trans (f5.trans (e5.trans ha_eqs.2.2.2.2.1)),
-        hcg_id.trans (f6.trans (e6.trans ha_eqs.2.2.2.2.2.1)),
-        f7.trans (e7.trans ha_eqs.2.2.2.2.2.2.1),
-        f8.trans (e8.trans ha_eqs.2.2.2.2.2.2.2.1),
-        f9.trans (by rw [e9, ha_eqs.2.2.2.2.2.2.2.2.1]),
-        f10.trans (by rw [e9, ha_eqs.2.2.2.2.2.2.2.2.1]),
-        f11.trans (by rw [e9, ha_eqs.2.2.2.2.2.2.2.2.1]),
-        f12.trans (e10.trans ha_eqs.2.2.2.2.2.2.2.2.2.1),
-        (congrArg conn.RetransLimits.r2_syn_ms f13).trans (e11.trans (congrArg conn.RetransLimits.r2_syn_ms ha_eqs.2.2.2.2.2.2.2.2.2.2.1)),
-        (congrArg conn.RetransLimits.una_since f13).trans (e12.trans (congrArg conn.RetransLimits.una_since ha_eqs.2.2.2.2.2.2.2.2.2.2.1)),
-        f14.trans (e13.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.1),
-        f15.trans (e14.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f16.trans (e15.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f17.trans (e16.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f18.trans (e17.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f19.trans (e18.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f20.trans (e19.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f21.trans (e20.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f22.trans (e21.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
+        f1.trans (e1.trans ha_eqs.state), f2.trans (e2.trans ha_eqs.reopen),
+        f3.trans (e3.trans ha_eqs.send), f4.trans (e4.trans ha_eqs.recv),
+        hag2_id.trans (f5.trans (e5.trans ha_eqs.agreed)),
+        hcg_id.trans (f6.trans (e6.trans ha_eqs.congestion)),
+        f7.trans (e7.trans ha_eqs.cc),
+        f8.trans (e8.trans ha_eqs.rtt),
+        f9.trans (by rw [e9, ha_eqs.ecn]),
+        f10.trans (by rw [e9, ha_eqs.ecn]),
+        f11.trans (by rw [e9, ha_eqs.ecn]),
+        f12.trans (e10.trans ha_eqs.timers),
+        (congrArg conn.RetransLimits.r2_syn_ms f13).trans (e11.trans (congrArg conn.RetransLimits.r2_syn_ms ha_eqs.retrans)),
+        (congrArg conn.RetransLimits.una_since f13).trans (e12.trans (congrArg conn.RetransLimits.una_since ha_eqs.retrans)),
+        f14.trans (e13.trans ha_eqs.idle),
+        f15.trans (e14.trans ha_eqs.ack_owed),
+        f16.trans (e15.trans ha_eqs.last_ack_sent),
+        f17.trans (e16.trans ha_eqs.keep_alive_owed),
+        f18.trans (e17.trans ha_eqs.probes_unanswered),
+        f19.trans (e18.trans ha_eqs.keep_alive_from),
+        f20.trans (e19.trans ha_eqs.outstanding_since),
+        f21.trans (e20.trans ha_eqs.keep_alive_at),
+        f22.trans (e21.trans ha_eqs.user_timeout_at),
         htso'.trans (hsc1_f.1.trans (hsc0_f.1.trans ((congrArg conn.SendCold.ts_offset f24).trans ((congrArg conn.SendCold.ts_offset e22).trans htso)))),
         hpm'.trans (hsc1_f.2.1.trans (hsc0_f.2.1.trans ((congrArg conn.SendCold.path_mss f24).trans ((congrArg conn.SendCold.path_mss e22).trans hpm)))),
-        f25.trans (e23.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f26.trans (e24.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f27.trans (e25.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f28.trans (e26.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
-        f29.trans (e27.trans ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2),
-        fun hp => by rw [f13]; exact e28 (by rw [ha_eqs.2.2.2.2.2.2.2.2.2.2.1]; exact hp),
-        fun hp => by rw [← ha_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact e29 (f23 ▸ hp),
-        by rw [f13, eHandoff, ha_eqs.2.2.2.2.2.2.2.2.2.2.1]⟩
+        f25.trans (e23.trans ha_eqs.settings),
+        f26.trans (e24.trans ha_eqs.owes),
+        f27.trans (e25.trans ha_eqs.reset),
+        f28.trans (e26.trans ha_eqs.send_buffer),
+        f29.trans (e27.trans ha_eqs.recv_buffer),
+        fun hp => by rw [f13]; exact e28 (by rw [ha_eqs.retrans]; exact hp),
+        fun hp => by rw [← ha_eqs.probe_answered]; exact e29 (f23 ▸ hp),
+        by rw [f13, eHandoff, ha_eqs.retrans]⟩
     split at hz
     · split at hz
       · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz
