@@ -726,8 +726,7 @@ theorem emit_fin_kept (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
         have hnev : row.send.next.val ≠ row.send.iss.val := fun e => hne (UScalar.eq_of_val_eq e)
         rcases hflags.fin_sent_at_ge hb p hp with e | hnp
         · exact e
-        · have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
-          have hfa := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 p hp
+        · have hfa := C.hRowsP.rows.fin_send_buffer C.hslot C.hfour p hp
           have hge : row.send.una.val ≤ p.val := by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
           have hat := hfa.1 hge
           unfold textStart at hat
