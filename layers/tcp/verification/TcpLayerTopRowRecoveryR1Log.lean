@@ -288,7 +288,8 @@ and is no processed acknowledgment keeps a stall that runs to the end of the log
 other state, such as the peer's window, may change). -/
 theorem sameR1Stall_snoc_keep {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg} {y : UInt32}
     {k : Nat}
-    (una : (sndState a (proj (tr ++ [e]))).una = (sndState a (proj tr)).una)
+    (una : outstanding (sndState a (proj tr)) y = true →
+      (sndState a (proj (tr ++ [e]))).una = (sndState a (proj tr)).una)
     (out : outstanding (sndState a (proj tr)) y = true →
       outstanding (sndState a (proj (tr ++ [e]))) y = true)
     (norx : ∀ r m, e = .received r m → ¬ (r.seg.header.flags.ack = true ∧ r.d.action = .process))
@@ -320,7 +321,7 @@ theorem sameR1Stall_snoc_keep {a : Agreed} {tr : List (Entry Msg)} {e : Entry Ms
       · rw [List.take_append_of_le_length hle]
         obtain ⟨h1, h2⟩ := st l hkl hle
         rw [List.take_length] at h2
-        exact ⟨h1, h2.trans una.symm⟩
+        exact ⟨h1, h2.trans (una old.1).symm⟩
       · rw [last l (by omega) hlj]
         exact ⟨out old.1, rfl⟩
     · by_cases hlt : l < tr.length
@@ -349,6 +350,79 @@ theorem sameR1Stall_snoc_keep {a : Agreed} {tr : List (Entry Msg)} {e : Entry Ms
           List.take_append_of_le_length (Nat.succ_le_of_lt hlt)]
         exact win l r m hkl hlt hget
       · exact fun hack hproc => (win' l r m hlj (by omega) hget hack hproc).elim
+
+/-- One entry that keeps SND.UNA and `y` outstanding and the oldest RTO position with its clock,
+and is a processed acknowledgment only outside the zero-window regime (before and after it),
+keeps a stall that runs to the end of the log. -/
+theorem sameR1Stall_snoc_win {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg} {y : UInt32}
+    {k : Nat}
+    (una : outstanding (sndState a (proj tr)) y = true →
+      (sndState a (proj (tr ++ [e]))).una = (sndState a (proj tr)).una)
+    (out : outstanding (sndState a (proj tr)) y = true →
+      outstanding (sndState a (proj (tr ++ [e]))) y = true)
+    (win : ∀ r m, e = .received r m → r.seg.header.flags.ack = true → r.d.action = .process →
+      zeroWindowRegime a (proj tr) = false ∧ zeroWindowRegime a (proj (tr ++ [e])) = false)
+    (pos : earliestRtoPosition a tr = some y →
+      earliestRtoPosition a (tr ++ [e]) = some y ∧
+        ordinaryRtoStallSince a (tr ++ [e]) y = ordinaryRtoStallSince a tr y)
+    (h : sameR1Stall a tr y k tr.length) :
+    sameR1Stall a (tr ++ [e]) y k (tr ++ [e]).length := by
+  have hlen : (tr ++ [e]).length = tr.length + 1 := by simp
+  have last : ∀ l, tr.length < l → l ≤ (tr ++ [e]).length → (tr ++ [e]).take l = tr ++ [e] := by
+    intro l h1 h2
+    rw [List.take_of_length_le (by omega)]
+  have newWin : ∀ l r m, l < (tr ++ [e]).length → tr.length ≤ l →
+      (tr ++ [e])[l]? = some (.received r m) → r.seg.header.flags.ack = true →
+      r.d.action = .process →
+      zeroWindowRegime a (proj ((tr ++ [e]).take l)) = false ∧
+        zeroWindowRegime a (proj ((tr ++ [e]).take (l + 1))) = false := by
+    intro l r m hlj hl hget hack hproc
+    have heq : l = tr.length := by omega
+    subst heq
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hget
+    have mem : e = .received r m := by simpa using hget
+    have t0 : (tr ++ [e]).take tr.length = tr := by simp
+    have t1 : (tr ++ [e]).take (tr.length + 1) = tr ++ [e] := by simp
+    rw [t0, t1]
+    exact win r m mem hack hproc
+  rcases h with ⟨hkj, st, winOld⟩ | ⟨hkj, ⟨o, ho, hseq, act⟩, winOld⟩
+  · have old := st tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)
+    rw [List.take_length] at old
+    refine Or.inl ⟨by omega, fun l hkl hlj => ?_, fun l r m hkl hlj hget => ?_⟩
+    · rw [List.take_length]
+      by_cases hle : l ≤ tr.length
+      · rw [List.take_append_of_le_length hle]
+        obtain ⟨h1, h2⟩ := st l hkl hle
+        rw [List.take_length] at h2
+        exact ⟨h1, h2.trans (una old.1).symm⟩
+      · rw [last l (by omega) hlj]
+        exact ⟨out old.1, rfl⟩
+    · by_cases hlt : l < tr.length
+      · rw [List.getElem?_append_left hlt] at hget
+        rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
+          List.take_append_of_le_length (Nat.succ_le_of_lt hlt)]
+        exact winOld l r m hkl hlt hget
+      · exact newWin l r m hlj (by omega) hget
+  · have pos0 : earliestRtoPosition a tr = some y := by
+      have := (act tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)).1
+      rwa [List.take_length] at this
+    have clock : ordinaryRtoStallSince a tr y = some o.time := by
+      have := (act tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)).2
+      rwa [List.take_length] at this
+    refine Or.inr ⟨by omega, ⟨o, ?_, hseq, fun l hkl hlj => ?_⟩, fun l r m hkl hlj hget => ?_⟩
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hkj)]
+      exact ho
+    · by_cases hle : l ≤ tr.length
+      · rw [List.take_append_of_le_length hle]
+        exact act l hkl hle
+      · rw [last l (by omega) hlj]
+        exact ⟨(pos pos0).1, (pos pos0).2.trans clock⟩
+    · by_cases hlt : l < tr.length
+      · rw [List.getElem?_append_left hlt] at hget
+        rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
+          List.take_append_of_le_length (Nat.succ_le_of_lt hlt)]
+        exact winOld l r m hkl hlt hget
+      · exact newWin l r m hlj (by omega) hget
 
 /-- Quiet entries keep a stall that runs to the end of the log. -/
 theorem sameR1Stall_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UInt32) (k : Nat)

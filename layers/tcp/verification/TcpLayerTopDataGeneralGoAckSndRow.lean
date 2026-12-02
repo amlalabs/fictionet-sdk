@@ -470,7 +470,7 @@ theorem ackStall_matches_log
       stall.1 advances (by rwa [una', max] at outstanding)
     exact ⟨by rw [una']; exact advances, by rw [una']; exact bound,
       fun flight => (congrArg UScalar.val (restarts flight).1).trans time.symm,
-      fun flight => by rw [(restarts flight).2]; rfl⟩
+      fun flight => by rw [(restarts flight).2.1]; rfl⟩
   · intro oldAck
     have stays := of_decide_eq_false (advanceLog.symm.trans oldAck)
     have probeLog : (x.seg.header.flags.ack && x.d.action == .process &&
@@ -483,10 +483,11 @@ theorem ackStall_matches_log
         segment notSyn ackFlag processed oldAck m run
     refine ⟨by simpa only [stays, ↓reduceIte] using una, ?_, ?_⟩
     · intro zero
-      obtain ⟨clock, count⟩ := (stall.2 stays).1 (of_decide_eq_true (probeLog.symm.trans zero))
+      obtain ⟨clock, count, -⟩ := (stall.2 stays).1 (of_decide_eq_true (probeLog.symm.trans zero))
       exact ⟨(congrArg UScalar.val clock).trans time.symm, by rw [count]; rfl⟩
     · intro nonzero
-      exact (stall.2 stays).2 (of_decide_eq_false (probeLog.symm.trans nonzero))
+      obtain ⟨clock, count, -⟩ := (stall.2 stays).2 (of_decide_eq_false (probeLog.symm.trans nonzero))
+      exact ⟨clock, count⟩
 
 #print axioms ackStall_matches_log
 

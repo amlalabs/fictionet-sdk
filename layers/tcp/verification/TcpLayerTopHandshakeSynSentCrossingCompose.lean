@@ -2244,7 +2244,7 @@ theorem selected_crossing_recovery {B E : Type}
         sameR1Stall a (entries inc.log ++ [Entry.received x more]) (UInt32.ofNat row.send.iss.val) k
           (entries inc.log ++ [Entry.received x more]).length := by
       intro k st
-      refine TcpLayerTopRowRecovery.sameR1Stall_snoc_keep ?_ ?_ ?_ ?_ st
+      refine TcpLayerTopRowRecovery.sameR1Stall_snoc_keep (fun _ => ?_) ?_ ?_ ?_ st
       · rw [protoAfter, sndAfter]
         change (sndState inc.agreed inc.proto).una = (sndState a inc.proto).una
         rw [sndPrior]

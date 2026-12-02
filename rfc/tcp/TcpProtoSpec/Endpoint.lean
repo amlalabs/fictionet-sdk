@@ -3873,9 +3873,9 @@ def thresholds (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (
 /-- Index `k < j` belongs to the same uninterrupted retransmission stall of
 position `y` as index `j`: `y` remained continuously outstanding with unchanged
 `SND.UNA` from `k` through `j`, and no processed zero-window ACK reset the
-probe stall between `k` and `j`. A zero window resets the stall only once our
-SYN is acknowledged: before that no zero-window regime exists
-(`zeroWindowRegime`), and `stalledSince` does not restart either.
+probe stall between `k` and `j`. The zero window is the effective one, read as
+`stalledSince`, `deferredRtoOrigin` and `retransmissionTimeouts` read it
+(`zeroWindowRegime`): it resets the stall only once our SYN is acknowledged.
 
 RFC 9293 §3.8.3 (b) requires negative advice on every retransmission at or past
 R1, whereas §3.8.3 (e) requires informing the application of the delivery
@@ -3887,17 +3887,16 @@ def sameStall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) 
     (sndState a (proj (tr.take l))).una = (sndState a (proj (tr.take j))).una) ∧
   (∀ l r m, k ≤ l → l < j → tr[l]? = some (.received r m) →
     r.seg.header.flags.ack = true → r.d.action = .process →
-    ((sndState a (proj (tr.take l))).synAcked = true →
-      match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
-    ((sndState a (proj (tr.take (l + 1)))).synAcked = true →
-      match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
+    zeroWindowRegime a (proj (tr.take l)) = false ∧
+    zeroWindowRegime a (proj (tr.take (l + 1))) = false)
 
 /-- A report on a first segment held by the lower layer (a SYN or data)
 belongs to the same retry stall across its first wire send: the timeouts
 counted while it was held carry across that send
 (`retransmissionTimeouts_snoc_first_deferred_send`), so the stall is one.
 Every intervening prefix must still have that oldest position and handoff
-clock. -/
+clock. As in `sameStall`, a processed ACK in the zero-window regime
+(`zeroWindowRegime`) ends the stall. -/
 def sameDeferredSynStall (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (k j : Nat) : Prop :=
   k < j ∧
@@ -3907,8 +3906,8 @@ def sameDeferredSynStall (a : Agreed) (tr : List (Entry Message))
       ordinaryRtoStallSince a (tr.take l) y = some origin.time) ∧
   (∀ l r m, k ≤ l → l < j → tr[l]? = some (.received r m) →
     r.seg.header.flags.ack = true → r.d.action = .process →
-    (match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
-    (match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
+    zeroWindowRegime a (proj (tr.take l)) = false ∧
+    zeroWindowRegime a (proj (tr.take (l + 1))) = false)
 
 /-- R1 can retain the report for an uninterrupted physical or deferred first-segment stall. -/
 def sameR1Stall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) : Prop :=

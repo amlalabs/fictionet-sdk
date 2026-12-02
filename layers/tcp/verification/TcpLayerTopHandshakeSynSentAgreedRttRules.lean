@@ -82,6 +82,10 @@ theorem take_awaitingSynAck (n : Nat) :
     awaitingSynAck a (proj (tr.take n)) = awaitingSynAck a' (proj (tr.take n)) :=
   awaitingSynAck_noProc a a' (noProc_take h n)
 
+theorem take_zeroWindowRegime (n : Nat) :
+    zeroWindowRegime a (proj (tr.take n)) = zeroWindowRegime a' (proj (tr.take n)) :=
+  zeroWindowRegime_agreed_noProc a a' (noProc_take h n)
+
 theorem take_peerAckWindow (n : Nat) :
     peerAckWindow a (proj (tr.take n)) = peerAckWindow a' (proj (tr.take n)) :=
   peerAckWindow_noProc a a' (noProc_take h n)
@@ -163,13 +167,13 @@ theorem sentOnce_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (i : Na
 theorem sameStall_noProc {tr : List (Entry Message)} (h : NoProc (proj tr)) (y : UInt32)
     (k j : Nat) : sameStall a tr y k j ↔ sameStall a' tr y k j := by
   unfold sameStall
-  simp only [take_sndState a a' h, take_peerAckWindow a a' h]
+  simp only [take_sndState a a' h, take_zeroWindowRegime a a' h]
 
 theorem sameR1Stall_noProc {tr : List (Entry Message)} (h : NoProc (proj tr))
     (y : UInt32) (k j : Nat) : sameR1Stall a tr y k j ↔ sameR1Stall a' tr y k j := by
   simp only [sameR1Stall, sameStall_noProc a a' h, sameDeferredSynStall,
     take_deferredRtoOrigin a a' h, take_earliestRtoPosition a a' h,
-    take_ordinaryRtoStallSince a a' h, take_peerAckWindow a a' h]
+    take_ordinaryRtoStallSince a a' h, take_zeroWindowRegime a a' h]
 
 theorem take_sentOnce {tr : List (Entry Message)} (h : NoProc (proj tr)) (n i : Nat) (s : Tx) :
     sentOnce a (tr.take n) i s ↔ sentOnce a' (tr.take n) i s :=
