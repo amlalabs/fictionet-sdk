@@ -141,7 +141,9 @@ private theorem rowRecords_open_deferred_backoff
   have hRec1 : RowRecovery row1 inc' :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
     { iw_count := sorry
-      lt_credit := sorry
+      lt_credit := fun f _ _ c => absurd (by
+          rw [hwf.send_cold]
+          exact hwf.marked_credit_zero (old.1.fast_gate (hwf.state ▸ f)).2.2.1) c
       newreno_sync := fun _ _ =>
         TcpLayerTopRowRecovery.newreno_sync_heldExpiry (t := now.val) old.1 old.2.1.fast_una_le
           hft hsynSent huna hdef heo huna1 hmax1 (by rw [hwf.congestion]) (by rw [hwf.congestion])
