@@ -74,7 +74,7 @@ theorem openOk_of_trace {Secret M : Type} {cfgOf : Secret → LocalConfig} {secr
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)}
     {reopened : Bool}
     (h : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) : OpenOk net tr :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.open_ok
 
 /-- A passive SYN-RECEIVED row's log meets `OpenOk` under `net` only if `net`'s
 local address is the row's bound, when the bound names one. `tr` is any log
