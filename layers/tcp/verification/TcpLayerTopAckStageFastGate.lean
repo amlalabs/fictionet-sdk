@@ -124,7 +124,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, pUna, pMax, advSpec, nadvSpec, sackRun, outcome, aUna,
     aMax, rowCong, dupIff, -, -, dupRun, -, -, -, rRes, rCold, rNext, rBit, pRes, pNext, pCold,
-    pSent, pLim, rRepair, pIss, rIw⟩ := stage
+    pSent, pLim, rRepair, pIss, rIw, _⟩ := stage
   obtain ⟨oldN, oldL, oldF⟩ := old
   have pBudget : prepared.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget := by rw [pCold]
   have pCredit : prepared.send_cold.limited_credit = before.send_cold.limited_credit := by
@@ -251,7 +251,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           Entered acked) := by
       by_cases test : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared seg ack = true
       · obtain ⟨ns, drun⟩ := (dupRun adv).1 test
-        obtain ⟨d1, d2, d3, d4⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
+        obtain ⟨d1, d2, d3, d4, _⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
           acked _ _ _ pMss drun
         exact ⟨d1, d2 pL, d3, d4⟩
       · have e := (dupRun adv).2 test

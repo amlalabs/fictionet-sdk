@@ -245,7 +245,39 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
     (TcpLayerTopAckStageGate.LimitedMask before → TcpLayerTopAckStageGate.LimitedMask prepared) ∧
     row.congestion.repair = before.congestion.repair ∧
     prepared.send.iss = before.send.iss ∧
-    TcpLayerTopAckStageGate.iwBit row = TcpLayerTopAckStageGate.iwBit selected
+    TcpLayerTopAckStageGate.iwBit row = TcpLayerTopAckStageGate.iwBit selected ∧
+    TcpLayerTopAckStageGate.iwBit prepared = TcpLayerTopAckStageGate.iwBit before
+
+theorem AckSackStage.nonadvancing_initial_window
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {seg : arrive.Seg} {ack : U64} {sack_len : U8}
+    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack_len)
+    (mss : before.congestion.mss.val ≤ 65535)
+    (notAdvancing : ¬ before.send.una.val < ack.val)
+    (notFast : row.congestion.recovery ≠ .Fast) :
+    TcpLayerTopAckStageGate.iwBit row = TcpLayerTopAckStageGate.iwBit before ∧
+      row.send_cold.iw_sent = before.send_cold.iw_sent := by
+  obtain ⟨prepared, acked, selected, frame, _, _, _, _, _, outcome, _, _, rowCong,
+    _, _, _, duplicateRun, _, _, _, _, rowCold, _, _, _, _, prepCold, _, _, _, _,
+    rowBit, prepBit⟩ := stage
+  have same : selected = acked := by
+    rcases outcome with same | ⟨_, _, _, _, _, _, fast, _⟩
+    · exact same
+    · exact (notFast (by rw [rowCong]; exact fast)).elim
+  have ackedNotFast : acked.congestion.recovery ≠ .Fast := by
+    rw [rowCong, same] at notFast
+    exact notFast
+  have ackedKeep : TcpLayerTopAckStageGate.iwBit acked = TcpLayerTopAckStageGate.iwBit prepared ∧
+      acked.send_cold.iw_sent = prepared.send_cold.iw_sent := by
+    by_cases test : duplicateAckTest prepared seg ack = true
+    · obtain ⟨_, run⟩ := (duplicateRun notAdvancing).1 test
+      obtain ⟨_, _, _, _, kept⟩ := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
+        prepared acked _ _ _ (by rw [frame.1]; exact mss) run
+      exact kept ackedNotFast
+    · rw [(duplicateRun notAdvancing).2 test]
+      exact ⟨rfl, rfl⟩
+  exact ⟨by rw [rowBit, same, ackedKeep.1, prepBit],
+    by rw [rowCold, same, ackedKeep.2, prepCold]⟩
 
 /-- A new-data ACK keeps the recovery point unless the SACK stage starts
 a loss episode. That entry requires an outstanding flight and sets its

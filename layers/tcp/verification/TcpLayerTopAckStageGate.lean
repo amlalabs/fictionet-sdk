@@ -849,7 +849,9 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
     d.send.next = x.send.next ∧ (LimitedMask x → LimitedMask d) ∧
       (x.congestion.recovery = .Fast → DupFast x d) ∧
-      (x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → Entered d) := by
+      (x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → Entered d) ∧
+      (d.congestion.recovery ≠ .Fast →
+        iwBit d = iwBit x ∧ d.send_cold.iw_sent = x.send_cold.iw_sent) := by
   unfold arrive.Conn.duplicate at h
   obtain ⟨⟨r, fast⟩, hrf, h⟩ := bind_ok_inv h
   have hr : r = x.incarnation.congestion.recovery ∧
@@ -887,10 +889,16 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := sack_recovery_gate iR iM eR eM _ d h
       refine ⟨by rw [a1]; exact s1next,
         fun hl => CB.limited (CB.of_keep a2 (by unfold limBit; rw [a6])) (s1lim hl),
-        fun _ => fast1.sack_step iR iM eR eM h, fun nf => absurd (hfa.mp ff) nf⟩
+        fun _ => fast1.sack_step iR iM eR eM h, fun nf => absurd (hfa.mp ff) nf, ?_⟩
+      intro nf
+      exact (nf (a7.trans ((congrArg congestion.Congestion.recovery s1rec).trans
+        (hfa.mp ff)))).elim
     · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
       rw [← ok_inj h]
-      refine ⟨s1next, s1lim, fun _ => fast1, fun nf df => absurd (s1rec ▸ df) nf⟩
+      refine ⟨s1next, s1lim, fun _ => fast1, fun nf df => absurd (s1rec ▸ df) nf, ?_⟩
+      intro _
+      rw [e1]
+      exact ⟨rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨r1, wf⟩, hrw, h⟩ := bind_ok_inv h
     have hr' : r1 = s1.incarnation.congestion.recovery ∧
@@ -914,7 +922,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       rw [e]; exact hmss
     obtain ⟨⟨c, c1, resend⟩, hcc, h⟩ := bind_ok_inv h
     have hres : (s1.incarnation.congestion.recovery = .Fast → resend ≠ .First) ∧
-        (resend = .First → c.duplicate_acks.val = 3) ∧
+        (resend = .First → c.duplicate_acks.val = 3 ∧ c.recovery = .Fast) ∧
         (resend ≠ .First → c.recovery = s1.incarnation.congestion.recovery) := by
       split at hcc
       · obtain ⟨⟨cg, res⟩, hd, hcc⟩ := bind_ok_inv hcc
@@ -926,7 +934,8 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         have t := ok_inj hcc
         simp only [Prod.mk.injEq] at t
         obtain ⟨rfl, -, rfl⟩ := t
-        exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hfirst e).2.1, fun e => (hkeep e).2⟩
+        exact ⟨fun f e => (hiff.mp e).1 f, fun e => ⟨(hfirst e).2.1, (hfirst e).1⟩,
+          fun e => (hkeep e).2⟩
       · obtain ⟨⟨cg, cb, res⟩, hd, hcc⟩ := bind_ok_inv hcc
         obtain ⟨cg', cb', res', hd', -, -, -, -, -, hiff, hfirst, hkeep, _⟩ :=
           TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec _ s1.incarnation.cc.cubic lf
@@ -938,7 +947,8 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         have t := ok_inj hcc
         simp only [Prod.mk.injEq] at t
         obtain ⟨rfl, -, rfl⟩ := t
-        exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hfirst e).2.1, fun e => (hkeep e).2⟩
+        exact ⟨fun f e => (hiff.mp e).1 f, fun e => ⟨(hfirst e).2.1, (hfirst e).1⟩,
+          fun e => (hkeep e).2⟩
     obtain ⟨resFast, resThree, resKeep⟩ := hres
     obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
     have hc2' : c2.duplicate_acks = c.duplicate_acks ∧ c2.recovery = c.recovery := by
@@ -955,12 +965,13 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         self2.send_cold.ep_partial = s1.send_cold.ep_partial ∧
         (LimitedMask s1 → LimitedMask self2) ∧
         (3 ≤ c2.duplicate_acks.val → self2.send_cold.limited_credit = 0#u8) ∧
-        (wf = true → CB s1 self2) := by
+        (wf = true → CB s1 self2) ∧
+        iwBit self2 = iwBit s1 ∧ self2.send_cold.iw_sent = s1.send_cold.iw_sent := by
       split at hself2
       · unfold conn.Conn.end_limited_credit at hself2
         rw [← ok_inj hself2]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl, fun _ => rfl,
-          fun _ => Or.inr rfl⟩
+          fun _ => Or.inr rfl, rfl, rfl⟩
       · rename_i notThree
         obtain ⟨⟨sk, sb⟩, _, hself2⟩ := bind_ok_inv hself2
         simp only [uncurry_apply_pair] at hself2
@@ -976,7 +987,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           simp only [Prod.mk.injEq] at e
           obtain ⟨rfl, rfl, rfl⟩ := e
           refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ?_, fun three => absurd three notThree,
-            fun wft => ?_⟩
+            (fun wft => ?_), ?_, rfl⟩
           · change ((s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val) ≠ 0
             have h16 : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
             rw [UScalar.val_or, h16]
@@ -986,6 +997,12 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
             simp at this
           · rw [wft] at cond
             simp at cond
+          · change (s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_IW.val
+                = iwBit s1
+            have disjoint : conn.COLD_LIMITED.val &&& conn.COLD_IW.val = 0 := by
+              unfold conn.COLD_LIMITED conn.COLD_IW
+              decide
+            rw [UScalar.val_or, Nat.and_or_distrib_right, disjoint, Nat.or_zero]
         · obtain ⟨b1, -, hii⟩ := bind_ok_inv hii
           obtain ⟨i3, hi3, hii⟩ := bind_ok_inv hii
           have e := ok_inj hii
@@ -994,11 +1011,11 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           split at hi3
           · obtain rfl := ok_inj hi3
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hl => hl.of_eq rfl rfl,
-              fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl⟩
+              fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl, rfl, rfl⟩
           · obtain rfl := ok_inj hi3
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl,
-              fun three => absurd three notThree, fun _ => Or.inr rfl⟩
-    obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2⟩ := h2
+              fun three => absurd three notThree, fun _ => Or.inr rfl, rfl, rfl⟩
+    obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2, iw2, iwSent2⟩ := h2
     obtain ⟨b, hb, h⟩ := bind_ok_inv h
     have hbv : b = true ↔ resend = .First := by
       cases resend <;> simp at hb <;> subst hb <;> simp
@@ -1041,7 +1058,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         subst hs'
         obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM _ self3 hself3
         have credit2 : self2.send_cold.limited_credit = 0#u8 :=
-          zero2 (by rw [hc2'.1, resThree rf])
+          zero2 (by rw [hc2'.1, (resThree rf).1])
         have credit4 : self4.send_cold.limited_credit = 0#u8 := by
           rcases cb4 with ⟨e4, -⟩ | e4
           · rw [e4, credit2]
@@ -1075,7 +1092,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         (b1 = true ↔ self3.incarnation.congestion.recovery = .Fast) := by
       cases hx : self3.incarnation.congestion.recovery <;> rw [hx] at hr2 <;>
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hr2) <;> simp
-    obtain ⟨hr2e, -⟩ := hr2'
+    obtain ⟨hr2e, hFast⟩ := hr2'
     subst hr2e
     simp only [uncurry_apply_pair] at h
     obtain ⟨⟨r3, b2⟩, hr3, h⟩ := bind_ok_inv h
@@ -1086,19 +1103,23 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     simp only [uncurry_apply_pair] at h
     have fin : d.send.next = self3.send.next ∧ (LimitedMask self3 → LimitedMask d) ∧
         (∀ y, DupFast y self3 → DupFast y d) ∧ (Entered self3 → Entered d) ∧
-        d.congestion.recovery = self3.congestion.recovery := by
+        d.congestion.recovery = self3.congestion.recovery ∧ (d.congestion.recovery ≠ .Fast → d = self3) := by
       by_cases both : (b1 && b2) = true
       · simp only [both, ↓reduceIte] at h
         obtain ⟨a1, a2, -, -, -, a6, a7, -⟩ := sack_recovery_gate iR iM eR eM _ d h
         exact ⟨by rw [a1], fun hl => CB.limited (CB.of_keep a2 (by unfold limBit; rw [a6])) hl,
-          fun y hy => hy.sack_step iR iM eR eM h, fun he => he.sack_step iR iM eR eM h, a7⟩
+          fun y hy => hy.sack_step iR iM eR eM h, fun he => he.sack_step iR iM eR eM h, a7,
+          fun nf => (nf (a7.trans (hFast.mp (by
+            simp only [Bool.and_eq_true] at both
+            exact both.1)))).elim⟩
       · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
-        rw [← ok_inj h]; exact ⟨rfl, id, fun _ hy => hy, id, rfl⟩
-    obtain ⟨fn, fl, fd, fe, frec⟩ := fin
+        rw [← ok_inj h]; exact ⟨rfl, id, fun _ hy => hy, id, rfl, fun _ => rfl⟩
+    obtain ⟨fn, fl, fd, fe, frec, equal⟩ := fin
     have s1fast : x.incarnation.congestion.recovery = .Fast →
         s1.incarnation.congestion.recovery = .Fast := fun f =>
       (congrArg congestion.Congestion.recovery s1rec).trans f
-    refine ⟨fn.trans (n3.trans s1next), fun hl => fl (lim3 (s1lim hl)), fun xf => ?_, fun xnf df => ?_⟩
+    refine ⟨fn.trans (n3.trans s1next), fun hl => fl (lim3 (s1lim hl)), (fun xf => ?_),
+      (fun xnf df => ?_), ?_⟩
     · have rnf := resFast (s1fast xf)
       apply fd x
       rw [eq3 rnf]
@@ -1116,6 +1137,17 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         have : self2.incarnation.congestion.recovery = s1.incarnation.congestion.recovery := by
           rw [show self2.incarnation.congestion = c2 from cg2, hc2'.2, resKeep rf]
         exact absurd (this.symm.trans f3) s1nf
+    · intro nf
+      have notFirst : resend ≠ .First := by
+        intro rf
+        have notFast : wf = false := by
+          cases wf
+          · rfl
+          · exact absurd rf (resFast (hwf.mp rfl))
+        exact nf (frec.trans ((ent3 rf notFast).2.trans
+          (hc2'.2.trans (resThree rf).2)))
+      rw [equal nf, eq3 notFirst, iw2, iwSent2, e1]
+      exact ⟨rfl, rfl⟩
 
 
 /-- `enter_sack_recovery` (RFC 6675 section 5): SND.NXT kept, the credit in step with its bit,
@@ -1245,28 +1277,31 @@ theorem take_window_gate (x d : conn.Conn B E) (position una ack window : U64)
 theorem handle_ece_gate (x d : conn.Conn B E)
     (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
     d.send.next = x.send.next ∧ d.incarnation.resend = x.incarnation.resend ∧
-      d.send_cold = x.send_cold ∧ limBit d = limBit x := by
+      d.send_cold = x.send_cold ∧ limBit d = limBit x ∧ iwBit d = iwBit x := by
   unfold arrive.Conn.handle_ece at h
   rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
       have k1 : x1.send.next = x.send.next ∧ x1.incarnation.resend = x.incarnation.resend ∧
-          x1.send_cold = x.send_cold ∧ limBit x1 = limBit x := by
+          x1.send_cold = x.send_cold ∧ limBit x1 = limBit x ∧ iwBit x1 = iwBit x := by
         split at hx1
         · have kk := set_retransmit_keeps iR iM eR eM _ _ _ hx1
-          exact ⟨by rw [kk.send], by rw [kk.resend], by rw [kk.cold], by unfold limBit; rw [kk.mask]⟩
-        · rw [← ok_inj hx1]; exact ⟨rfl, rfl, rfl, rfl⟩
+          exact ⟨by rw [kk.send], by rw [kk.resend], by rw [kk.cold],
+            by unfold limBit; rw [kk.mask],
+            congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) kk.mask⟩
+        · rw [← ok_inj hx1]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
       have k := SideKeep.of_refresh iR iM eR eM h
-      exact ⟨k.1.trans k1.1, k.2.1.trans k1.2.1, k.2.2.1.trans k1.2.2.1, k.2.2.2.1.trans k1.2.2.2⟩
+      exact ⟨k.1.trans k1.1, k.2.1.trans k1.2.1, k.2.2.1.trans k1.2.2.1,
+        k.2.2.2.1.trans k1.2.2.2.1, k.2.2.2.2.2.trans k1.2.2.2.2⟩
     · obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
       have k := SideKeep.of_refresh iR iM eR eM h
-      exact ⟨k.1, k.2.1, k.2.2.1, k.2.2.2.1⟩
+      exact ⟨k.1, k.2.1, k.2.2.1, k.2.2.2.1, k.2.2.2.2.2⟩
 
 theorem ingest_loop_send (s : conn.Sending)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (insp : Bool) (limit : Usize)
@@ -1313,7 +1348,7 @@ theorem ingest_gate (x d : conn.Conn B E)
     d.send.next = x.send.next ∧ d.incarnation.resend = x.incarnation.resend ∧
       d.send_cold = { x.send_cold with ep_seg_sent := d.send_cold.ep_seg_sent } ∧
       (d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨ d.send_cold.ep_seg_sent = 0#u64) ∧
-      limBit d = limBit x ∧ d.congestion = x.congestion := by
+      limBit d = limBit x ∧ d.congestion = x.congestion ∧ iwBit d = iwBit x := by
   unfold arrive.Conn.ingest_sack_blocks at h
   simp only [lift, bind_ok] at h
   obtain ⟨limit, _, h⟩ := bind_ok_inv h
@@ -1336,14 +1371,14 @@ theorem ingest_gate (x d : conn.Conn B E)
   have gy : y.send.next = x.send.next ∧ y.incarnation.resend = x.incarnation.resend ∧
       y.send_cold = { x.send_cold with ep_seg_sent := y.send_cold.ep_seg_sent } ∧
       (y.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨ y.send_cold.ep_seg_sent = 0#u64) ∧
-      limBit y = limBit x ∧ y.congestion = x.congestion := by
+      limBit y = limBit x ∧ y.congestion = x.congestion ∧ iwBit y = iwBit x := by
     split at hy
     · obtain ⟨cnt, rfl, hc⟩ := ep_round_check_gate iR iM eR eM _ y _ hy
-      exact ⟨rfl, rfl, rfl, hc, rfl, rfl⟩
-    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, Or.inl rfl, rfl, rfl⟩
-  obtain ⟨g1, g2, g3, g4, g5, g6⟩ := gy
+      exact ⟨rfl, rfl, rfl, hc, rfl, rfl, rfl⟩
+    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl⟩
+  obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := gy
   refine ⟨k.1.trans g1, k.2.1.trans g2, ?_, by rw [k.2.2.1]; exact g4, k.2.2.2.1.trans g5,
-    k.2.2.2.2.1.trans g6⟩
+    k.2.2.2.2.1.trans g6, k.2.2.2.2.2.trans g7⟩
   rw [k.2.2.1]; exact g3
 
 /-- A `Go` outcome of `after_ack` changes only the state (FIN-WAIT-2, TIME-WAIT), the timers and
