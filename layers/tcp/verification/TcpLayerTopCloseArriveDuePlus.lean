@@ -1390,7 +1390,8 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
             rfl
           obtain ⟨_, _, _, pending, _⟩ := hRel.host_queue.pending_reports_match
-          obtain ⟨pendingAfter, reportsAfter⟩ := backoff_reports fields (pending slot row hslot)
+          obtain ⟨pendingAfter, reportsAfter⟩ :=
+            backoff_reports (inc := inc) (l := l) (nm := nm) fields (pending slot row hslot)
           have facts : ∀ e ∈ es,
               let x := closeEv nm inc.pair e
               let tag := TcpLayerTopTimersTickReads.tickTag inc.pair e
