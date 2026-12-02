@@ -2,7 +2,10 @@
 //! `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
 //! `SocketStorage`, `SocketHandle`).
 
-use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream};
+use fictionet_core::{
+    CookieKey, DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream,
+};
+use fictionet_layer_link::Sources;
 use fictionet_layer_ip::{Cidr4, Cidr6};
 use fictionet_stack::facade::micros_to_ms;
 
@@ -53,8 +56,9 @@ pub struct Config {
     pub cookie_key: CookieKey,
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub ports: PortSource,
-    /// The source of Neighbor Discovery's random times (RFC 4861).
-    pub nd: NdSource,
+    /// The sources of Neighbor Discovery's random times (RFC 4861) and of
+    /// duplicate address detection's nonces (RFC 7527).
+    pub nd: Sources,
     /// The source of the `DHCPv4` client's transaction ids and jitter
     /// (RFC 2131).
     pub dhcp: DhcpSource,
@@ -76,7 +80,10 @@ impl Config {
             IsnKey::new(os_seed()),
             CookieKey::new(os_seed()),
             PortSource::new(os_seed()),
-            NdSource::new(os_seed()),
+            Sources {
+                nd: NdSource::new(os_seed()),
+                dad: DadSource::new(os_seed()),
+            },
             DhcpSource::new(os_seed()),
             DnsSource::new(os_seed()),
         )
@@ -90,7 +97,7 @@ impl Config {
         isn_key: IsnKey,
         cookie_key: CookieKey,
         ports: PortSource,
-        nd: NdSource,
+        nd: Sources,
         dhcp: DhcpSource,
         dns: DnsSource,
     ) -> Self {
@@ -157,7 +164,10 @@ impl Config {
             IsnKey::new(of(seed, 1)),
             CookieKey::new(of(seed, 6)),
             PortSource::new(of(seed, 2)),
-            NdSource::new(of(seed, 3)),
+            Sources {
+                nd: NdSource::new(of(seed, 3)),
+                dad: DadSource::new(of(seed, 7)),
+            },
             DhcpSource::new(of(seed, 4)),
             DnsSource::new(of(seed, 5)),
         )

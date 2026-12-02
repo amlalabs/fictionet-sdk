@@ -52,6 +52,7 @@ def ndwire.packet_len (out : ndwire.NdOut) : Result Std.Usize := do
     | ndwire.LinkOption.Nothing => ok 0#usize
     | ndwire.LinkOption.Source => ok 8#usize
     | ndwire.LinkOption.Target => ok 8#usize
+    | ndwire.LinkOption.Nonce _ => ok 8#usize
   let i ← ndwire.fixed_len out.header
   let i1 ← ndwire.IPV6_HEADER + i
   i1 + option

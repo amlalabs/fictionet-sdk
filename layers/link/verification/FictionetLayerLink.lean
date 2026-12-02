@@ -5,6 +5,7 @@ public import FictionetLayerLink.Groups.core_option_Option_or_else
 public import FictionetLayerLink.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
 public import FictionetLayerLink.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetLayerLink.Groups.discovery_Confirmed
+public import FictionetLayerLink.Groups.ndwire_nonce_at_loop
 public import FictionetLayerLink.Groups.ndwire_Gathered
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Router6
@@ -33,7 +34,6 @@ public import FictionetLayerLink.Groups.ndwire_DESTINATION
 public import FictionetLayerLink.Groups.ndwire_be128_loop
 public import FictionetLayerLink.Groups.ndwire_ICMP6
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
-public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ndwire_LinkOption
@@ -104,7 +104,8 @@ public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
 public import FictionetLayerLink.Groups.nd_dad_on_ns
 public import FictionetLayerLink.Groups.nd_Reply
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
-public import FictionetLayerLink.Groups.ndwire_option_octets
+public import FictionetLayerLink.Groups.ndwire_nonce_octets
+public import FictionetLayerLink.Groups.ndwire_six_octet_option
 public import FictionetLayerLink.Groups.Link_owe
 public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.nd_Nd_resolved
@@ -119,6 +120,7 @@ public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.discovery_Link_withdraw_own_loop
 public import FictionetLayerLink.Groups.nd_Nd_own_capacity
 public import FictionetLayerLink.Groups.nd_Nd_draw
+public import FictionetLayerLink.Groups.nd_Nd_draw_nonce_loop
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetLayerLink.Groups.discovery_Link_report
 public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
@@ -166,6 +168,7 @@ public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.EMPTY_PACKET
+public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.NeighbourHint_EMPTY
 public import FictionetLayerLink.Groups.neighbour_matches
 public import FictionetLayerLink.Groups.same_origin
@@ -307,9 +310,6 @@ public import FictionetLayerLink.Groups.nd_Verdict_Insts_CoreCmpPartialEqVerdict
 public import FictionetLayerLink.Groups.nd_Enabled_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Enabled_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.nd_Enabled_Insts_CoreCmpPartialEqEnabled_eq
-public import FictionetLayerLink.Groups.nd_Loopback_Insts_CoreCloneClone_clone
-public import FictionetLayerLink.Groups.nd_Loopback_Insts_CoreMarkerStructuralPartialEq
-public import FictionetLayerLink.Groups.nd_Loopback_Insts_CoreCmpPartialEqLoopback_eq
 public import FictionetLayerLink.Groups.nd_OwnState_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_OwnState_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.nd_OwnState_Insts_CoreCmpPartialEqOwnState_eq
@@ -336,4 +336,5 @@ public import FictionetLayerLink.Groups.ndwire_read
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreCmpPartialEqLinkOption_eq
+public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerLink.Groups.ndwire_NdOut_Insts_CoreCloneClone_clone

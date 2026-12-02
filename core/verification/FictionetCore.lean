@@ -81,6 +81,7 @@ public import FictionetCore.Groups.entropy_CookieKey
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetCore.Groups.entropy_UdpPortSource
 public import FictionetCore.Groups.entropy_NdSource
+public import FictionetCore.Groups.entropy_DadSource
 public import FictionetCore.Groups.entropy_DhcpSource
 public import FictionetCore.Groups.entropy_DnsSource
 public import FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone

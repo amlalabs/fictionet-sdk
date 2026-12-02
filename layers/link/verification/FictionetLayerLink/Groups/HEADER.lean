@@ -51,8 +51,10 @@ def discovery.Link.nd_ready_len
   := do
   let i ← discovery.Link.ready_dad memoryMemoryInst self now
   if i < self.nd.own_len
-  then let i1 ← HEADER + ndwire.IPV6_HEADER
-       i1 + 24#usize
+  then
+    let i1 ← HEADER + ndwire.IPV6_HEADER
+    let i2 ← i1 + 24#usize
+    i2 + 8#usize
   else
     let i1 ← discovery.Link.ready_ns memoryMemoryInst self now
     let i2 ← nd.Nd.cache_len memoryMemoryInst self.nd

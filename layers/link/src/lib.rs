@@ -237,6 +237,16 @@ pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0);
 /// queued packet (waiting packets stay in IP).
 const EMPTY_PACKET: [u8; 0] = [];
 
+/// The link's entropy sources, each moved into its one consumer.
+#[derive(Debug)]
+pub struct Sources {
+    /// Neighbor Discovery's random times: the Router Solicitation delay and
+    /// `ReachableTime` (RFC 4861 sections 6.3.2 and 6.3.7).
+    pub nd: fictionet_core::NdSource,
+    /// Duplicate address detection's nonces (RFC 7527 section 4.1).
+    pub dad: fictionet_core::DadSource,
+}
+
 /// The link layer, its tables in the arenas `M` names.
 pub struct Link<M: Memory> {
     /// What it carries.
@@ -378,19 +388,18 @@ pub const LOCK_MS: u64 = 1_000;
 
 impl<M: Memory> Link<M> {
     /// A link for `config` of `medium` with the Ethernet address
-    /// `address`, its random draws (Neighbor Discovery's delays and
-    /// `ReachableTime`) from `source`, on the arenas `arenas`, every place of
-    /// which it empties; `None` when an arena is smaller than
-    /// `layout(config)` says.
+    /// `address`, its random draws from `sources`, on the arenas `arenas`,
+    /// every place of which it empties; `None` when an arena is smaller
+    /// than `layout(config)` says.
     #[must_use]
     pub fn new(
         config: &Config,
         arenas: Arenas<M>,
         medium: Medium,
         address: [u8; 6],
-        source: fictionet_core::NdSource,
+        sources: Sources,
     ) -> Option<Self> {
-        Self::new_with_mtu(config, arenas, medium, address, source, MTU)
+        Self::new_with_mtu(config, arenas, medium, address, sources, MTU)
     }
 
     /// Constructs a link with the device's IP MTU, excluding the link header.
@@ -400,7 +409,7 @@ impl<M: Memory> Link<M> {
         arenas: Arenas<M>,
         medium: Medium,
         address: [u8; 6],
-        source: fictionet_core::NdSource,
+        sources: Sources,
         device_mtu: u32,
     ) -> Option<Self> {
         if !arenas.fit(&layout(config)) {
@@ -424,6 +433,7 @@ impl<M: Memory> Link<M> {
             owed,
             owed_up,
         } = arenas;
+        let Sources { nd, dad } = sources;
         let mut link = Self {
             medium,
             device_mtu,
@@ -439,7 +449,7 @@ impl<M: Memory> Link<M> {
             neighbour_hint: NeighbourHint::EMPTY,
             keep_ms: KEEP_MS,
             unreachable_ms: config.unreachable_ms,
-            nd: Nd::new(source, own, neighbours6, routers6, destinations6),
+            nd: Nd::new(nd, dad, own, neighbours6, routers6, destinations6),
             owed,
             owed_start: 0,
             owed_len: 0,

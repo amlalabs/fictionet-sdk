@@ -31,6 +31,7 @@ inductive ndwire.LinkOption where
 | Nothing : ndwire.LinkOption
 | Source : ndwire.LinkOption
 | Target : ndwire.LinkOption
+| Nonce : Std.U64 → ndwire.LinkOption
 
 /-- [fictionet_layer_link::ndwire::NdOut]
     Source: 'layers/link/src/ndwire.rs'

@@ -21,12 +21,20 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::Loopback]
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive nd.Loopback where
-| No : nd.Loopback
-| Yes : nd.Loopback
+/-- [fictionet_layer_link::ndwire::nonce_octets]:
+    Source: 'layers/link/src/ndwire.rs' -/
+def ndwire.nonce_octets (nonce : Std.U64) : Result (Array Std.U8 6#usize) := do
+  let i ← nonce >>> 40#i32
+  let i1 ← lift (UScalar.cast .U8 i)
+  let i2 ← nonce >>> 32#i32
+  let i3 ← lift (UScalar.cast .U8 i2)
+  let i4 ← nonce >>> 24#i32
+  let i5 ← lift (UScalar.cast .U8 i4)
+  let i6 ← nonce >>> 16#i32
+  let i7 ← lift (UScalar.cast .U8 i6)
+  let i8 ← nonce >>> 8#i32
+  let i9 ← lift (UScalar.cast .U8 i8)
+  let i10 ← lift (UScalar.cast .U8 nonce)
+  ok (Array.make 6#usize [ i1, i3, i5, i7, i9, i10 ])
 
 end fictionet_layer_link

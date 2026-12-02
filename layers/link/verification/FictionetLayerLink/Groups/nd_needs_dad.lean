@@ -21,6 +21,7 @@ public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.discovery_Link_withdraw_own_loop
 public import FictionetLayerLink.Groups.nd_Nd_own_capacity
 public import FictionetLayerLink.Groups.nd_Nd_draw
+public import FictionetLayerLink.Groups.nd_Nd_draw_nonce_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -71,13 +72,18 @@ def discovery.Link.new_own
   if b && b1
   then
     let «at» ← discovery.active_at now
+    let (i, n) ← nd.Nd.draw_nonce memoryMemoryInst self.nd
     let self1 ←
-      Link.schedule memoryMemoryInst { self with medium := m } «at»
+      Link.schedule memoryMemoryInst { self with medium := m, nd := n } «at»
     ok
       ({
          nd.NO_OWN
            with
-           address, anycast, state := nd.OwnState.Tentative, deadline := «at»
+           address,
+           anycast,
+           state := nd.OwnState.Tentative,
+           deadline := «at»,
+           nonce := i
        }, self1)
   else
     ok ({ nd.NO_OWN with address, anycast, state := nd.OwnState.Assigned },

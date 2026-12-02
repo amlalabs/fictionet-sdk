@@ -7,7 +7,7 @@ public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_ICMP6
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
-public import FictionetLayerLink.Groups.ndwire_option_octets
+public import FictionetLayerLink.Groups.ndwire_six_octet_option
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

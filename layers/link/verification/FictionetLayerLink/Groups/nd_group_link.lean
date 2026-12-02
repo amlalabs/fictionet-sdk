@@ -5,6 +5,7 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
+public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.ndwire_read_with_mtu_loop
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
@@ -94,7 +95,7 @@ def discovery.Link.solicited
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64) (envelope : ndwire.Envelope)
-  (target : Std.U128) (slla : Option (Array Std.U8 6#usize)) :
+  (target : Std.U128) (read : ndwire.Read) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
@@ -113,27 +114,15 @@ def discovery.Link.solicited
       | nd.OwnState.Duplicate => ok (nd.OwnState.Duplicate, false)
     if b
     then
-      let (dad, verdict) ←
-        nd.dad_on_ns self.nd.loopback envelope.source own.dad
-      let (s1, as_mut_back) ←
-        memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut
-          self.nd.own
-      let (o, index_mut_back) ← Slice.index_mut_usize s1 «at»
+      let verdict ← nd.dad_on_ns envelope.source read.nonce own.nonce own.dad
       let b1 ←
         match verdict with
         | nd.Verdict.Pending => ok false
         | nd.Verdict.Duplicate => ok true
         | nd.Verdict.Unique => ok false
       if b1
-      then
-        let s2 := index_mut_back { o with dad }
-        let t := as_mut_back s2
-        discovery.Link.found_duplicate memoryMemoryInst
-          { self with nd := { self.nd with own := t } } «at»
-      else
-        let s2 := index_mut_back { o with dad }
-        let t := as_mut_back s2
-        ok { self with nd := { self.nd with own := t } }
+      then discovery.Link.found_duplicate memoryMemoryInst self «at»
+      else ok self
     else
       let b1 ←
         match os with
@@ -144,7 +133,7 @@ def discovery.Link.solicited
       then
         let (o, self1) ←
           discovery.Link.admit_solicited memoryMemoryInst self now
-            envelope.source slla
+            envelope.source read.slla
         match o with
         | none => ok self1
         | some after1 =>
@@ -156,7 +145,7 @@ def discovery.Link.solicited
               envelope.destination target own.anycast false true
           let o1 ←
             discovery.Link.reply_link memoryMemoryInst self2 reply.destination
-              slla
+              read.slla
           match o1 with
           | none => ok self2
           | some «to» =>
@@ -263,7 +252,7 @@ def discovery.Link.discovery
         | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
           let self3 ←
             discovery.Link.solicited memoryMemoryInst self2 now envelope target
-              read.slla
+              read
           ok (true, self3)
         | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
           solicited overrides target =>

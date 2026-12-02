@@ -320,6 +320,12 @@ source!(
 );
 
 source!(
+    /// The source of IPv6 duplicate address detection's nonces (RFC 7527
+    /// section 4.1: "a random nonce value").
+    DadSource
+);
+
+source!(
     /// The source of the `DHCPv4` client's transaction ids and retransmission
     /// jitter (RFC 2131 sections 4.1 and 4.4.1).
     DhcpSource

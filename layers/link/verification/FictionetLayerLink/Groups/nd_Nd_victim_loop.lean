@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
@@ -46,9 +45,9 @@ def nd.Nd.victim_loop
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (t : Clause0_Own) (i : Std.Usize) (t1 : Clause0_Neighbours6)
   (t2 : Clause0_Routers6) (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64)
-  (i4 : Std.U8) (i5 : Std.U32) (i6 : Std.U8) (l : nd.Loopback) (i7 : Std.U8)
-  (i8 : Std.U64)
+  (i4 : Std.U8) (i5 : Std.U32) (i6 : Std.U8) (i7 : Std.U8) (i8 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
+  (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i9 : Std.U64) (t3 : Clause0_Destinations6) (e : nd.Enabled) (i10 : Std.U64)
   (i11 : Std.U64) (w : When) (w1 : When) (i12 : Std.Usize) (count : Std.Usize)
   (most : Std.U8) (cache : Slice nd.Neighbour6) (best : Std.Usize)
@@ -72,10 +71,10 @@ def nd.Nd.victim_loop
           cur_hop_limit := i4,
           link_mtu := i5,
           dad_transmits := i6,
-          loopback := l,
           solicitations := i7,
           solicit_at := i8,
           random := s,
+          nonces := s1,
           generation := i9,
           dests := t3,
           enabled := e,
@@ -91,8 +90,9 @@ def nd.Nd.victim_loop
       then ok («at», rank, n.since)
       else ok (best, best_rank, best_since)
     let at1 ← «at» + 1#usize
-    nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 l i7 i8 s i9
-      t3 e i10 i11 w w1 i12 count most cache best1 best_rank1 best_since1 at1
+    nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1
+      i9 t3 e i10 i11 w w1 i12 count most cache best1 best_rank1 best_since1
+      at1
   else ok best
 partial_fixpoint
 
@@ -122,10 +122,10 @@ def nd.Nd.victim
         self.cache
     nd.Nd.victim_loop memoryMemoryInst self.own self.own_len self.cache
       self.routers self.base_reachable_ms self.reachable_ms self.retrans_ms
-      self.cur_hop_limit self.link_mtu self.dad_transmits self.loopback
-      self.solicitations self.solicit_at self.random self.generation 
-      self.dests self.enabled self.enabled_at self.rs_delay self.last_rs
-      self.ns_unheld self.dest_next count most cache count nd.PLACE_RANKS
-      core.num.U64.MAX 0#usize
+      self.cur_hop_limit self.link_mtu self.dad_transmits self.solicitations
+      self.solicit_at self.random self.nonces self.generation self.dests
+      self.enabled self.enabled_at self.rs_delay self.last_rs self.ns_unheld
+      self.dest_next count most cache count nd.PLACE_RANKS core.num.U64.MAX
+      0#usize
 
 end fictionet_layer_link

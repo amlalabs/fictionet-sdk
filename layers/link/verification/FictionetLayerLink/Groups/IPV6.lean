@@ -237,8 +237,8 @@ def discovery.Link.emit_dad
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref self.nd.own
-  let o ← Slice.index_usize s «at»
-  let group ← nd.solicited_node o.address
+  let own ← Slice.index_usize s «at»
+  let group ← nd.solicited_node own.address
   let a ← nd.group_link group
   let out1 ← write_header out a self.address IPV6
   let (s1, index_mut_back) ←
@@ -249,11 +249,11 @@ def discovery.Link.emit_dad
     ndwire.write
       {
         header :=
-          (fictionet_proto_link.ndp.Header.NeighborSolicitation o.address),
+          (fictionet_proto_link.ndp.Header.NeighborSolicitation own.address),
         source := 0#u128,
         destination := group,
         «to» := a,
-        option := ndwire.LinkOption.Nothing,
+        option := (ndwire.LinkOption.Nonce own.nonce),
         anycast_at := When.Never
       } self.address s1
   let i ← lift (core.num.U64.saturating_add now self.nd.retrans_ms)
@@ -267,10 +267,7 @@ def discovery.Link.emit_dad
       {
         tested
           with
-          dad := { tested.dad with sent := i1 },
-          deadline,
-          last := now,
-          refused := When.Never
+          dad := { sent := i1 }, deadline, last := now, refused := When.Never
       }
   let t := as_mut_back s4
   let i2 ←

@@ -166,14 +166,14 @@ fn link_layer(
     medium: LinkMedium,
     address: [u8; 6],
     mtu: u32,
-    nd: fictionet_core::NdSource,
+    sources: fictionet_layer_link::Sources,
 ) -> Option<Link<LinkArrays>> {
     Link::new_with_mtu(
         &LinkConfig::DEFAULT,
         LinkArenas::arrays(),
         medium,
         address,
-        nd,
+        sources,
         mtu,
     )
 }
@@ -264,7 +264,7 @@ fn deliver_link_up_notice<A: IpMemory>(
 
 impl Stack {
     /// Creates a new stack for `medium`, hardware `address`, IP `mtu`,
-    /// Neighbor Discovery's entropy source `nd`, and initial millisecond
+    /// the link's entropy sources `sources`, and initial millisecond
     /// clock `initial_now_ms`.
     ///
     /// Returns `None` if the underlying link or IP constructor rejects the
@@ -274,10 +274,17 @@ impl Stack {
         medium: LinkMedium,
         address: [u8; 6],
         mtu: usize,
-        nd: fictionet_core::NdSource,
+        sources: fictionet_layer_link::Sources,
         initial_now_ms: u64,
     ) -> Option<Self> {
-        Self::new_with_reassembly_limit(medium, address, mtu, nd, initial_now_ms, REASSEMBLY_DATA)
+        Self::new_with_reassembly_limit(
+            medium,
+            address,
+            mtu,
+            sources,
+            initial_now_ms,
+            REASSEMBLY_DATA,
+        )
     }
 
     /// Creates a stack using its inline arena and the requested reassembly
@@ -287,7 +294,7 @@ impl Stack {
         medium: LinkMedium,
         address: [u8; 6],
         mtu: usize,
-        nd: fictionet_core::NdSource,
+        sources: fictionet_layer_link::Sources,
         initial_now_ms: u64,
         data_max: usize,
     ) -> Option<Self> {
@@ -295,7 +302,7 @@ impl Stack {
             return None;
         }
         let limits = IpLimits::new(mtu.min(INLINE_IP_LAYOUT.message_bytes), data_max);
-        Self::new_with_ip_limits(medium, address, mtu, nd, initial_now_ms, &limits)
+        Self::new_with_ip_limits(medium, address, mtu, sources, initial_now_ms, &limits)
     }
 
     /// Creates a stack with the requested IP limits and inline storage.
@@ -305,11 +312,11 @@ impl Stack {
         medium: LinkMedium,
         address: [u8; 6],
         mtu: usize,
-        nd: fictionet_core::NdSource,
+        sources: fictionet_layer_link::Sources,
         initial_now_ms: u64,
         limits: &IpLimits,
     ) -> Option<Self> {
-        Self::with_ip(medium, address, nd, initial_now_ms, ip_layer(mtu, limits)?)
+        Self::with_ip(medium, address, sources, initial_now_ms, ip_layer(mtu, limits)?)
     }
 }
 
@@ -320,7 +327,7 @@ impl<A: IpMemory> Stack<A> {
     pub fn with_ip(
         medium: LinkMedium,
         address: [u8; 6],
-        nd: fictionet_core::NdSource,
+        sources: fictionet_layer_link::Sources,
         initial_now_ms: u64,
         ip: Ip<A>,
     ) -> Option<Self>
@@ -328,7 +335,7 @@ impl<A: IpMemory> Stack<A> {
         A::Addresses6: Clone,
     {
         let mtu = u32::try_from(ip.host.config.mtu).ok()?;
-        let link = link_layer(medium, address, mtu, nd)?;
+        let link = link_layer(medium, address, mtu, sources)?;
         let addrs6 = ip.host.v6.clone();
         Self::with_layers(link, ip, addrs6, initial_now_ms)
     }
@@ -1250,7 +1257,10 @@ mod tests {
             LinkMedium::Ip,
             [0; 6],
             1500,
-            fictionet_core::NdSource::new([1; 32]),
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
             0,
             &limits,
         )
@@ -1293,7 +1303,10 @@ mod tests {
             LinkMedium::Ip,
             [0; 6],
             1500,
-            fictionet_core::NdSource::new([1; 32]),
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
             0,
         )
         .unwrap();
@@ -1324,7 +1337,10 @@ mod tests {
             LinkMedium::Ip,
             [0; 6],
             1500,
-            fictionet_core::NdSource::new([1; 32]),
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
             0,
         )
         .unwrap();

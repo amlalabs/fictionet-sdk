@@ -8,7 +8,6 @@ public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
-public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
@@ -132,12 +131,12 @@ def discovery.Link.timers_loop0
     Std.Usize × Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 ×
     Std.U64 × Clause0_Own × Std.Usize × Clause0_Neighbours6 ×
     Clause0_Routers6 × Std.U64 × Std.U64 × Std.U64 × Std.U8 × Std.U32 ×
-    Std.U8 × nd.Loopback × Std.U8 × Std.U64 ×
-    (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
-    × Clause0_Destinations6 × nd.Enabled × Std.U64 × Std.U64 × When ×
-    When × Std.Usize × Clause0_Owed × Std.Usize × Std.Usize ×
-    Clause0_OwedUp × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64
-    × Std.U64)
+    Std.U8 × Std.U8 × Std.U64 × (fictionet_core.entropy.Stream
+    fictionet_core.entropy.ChaCha20) × (fictionet_core.entropy.Stream
+    fictionet_core.entropy.ChaCha20) × Std.U64 × Clause0_Destinations6 ×
+    nd.Enabled × Std.U64 × Std.U64 × When × When × Std.Usize ×
+    Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp × Std.Usize ×
+    Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64)
   := do
   if «at» < self.nd.own_len
   then
@@ -163,8 +162,8 @@ def discovery.Link.timers_loop0
       self.unreachable_ms, self.nd.own, self.nd.own_len, self.nd.cache,
       self.nd.routers, self.nd.base_reachable_ms, self.nd.reachable_ms,
       self.nd.retrans_ms, self.nd.cur_hop_limit, self.nd.link_mtu,
-      self.nd.dad_transmits, self.nd.loopback, self.nd.solicitations,
-      self.nd.solicit_at, self.nd.random, self.nd.generation, self.nd.dests,
+      self.nd.dad_transmits, self.nd.solicitations, self.nd.solicit_at,
+      self.nd.random, self.nd.nonces, self.nd.generation, self.nd.dests,
       self.nd.enabled, self.nd.enabled_at, self.nd.rs_delay, self.nd.last_rs,
       self.nd.ns_unheld, self.nd.dest_next, self.owed, self.owed_start,
       self.owed_len, self.owed_up, self.owed_up_start, self.owed_up_len,
@@ -296,30 +295,30 @@ def discovery.Link.timers_loop2
         n.routers
     let router ← Slice.index_usize s r
     let b ← elapsed now router.since router.lifetime_ms
-    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, s1, i10, t3, e, i11,
-      i12, w, w1, i13) ←
+    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, s1, s2, i10, t3, e,
+      i11, i12, w, w1, i13) ←
       if (router.address != 0#u128) && b
       then
         do
-        let (s2, as_mut_back) ←
+        let (s3, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
             n.routers
-        let s3 ← Slice.update s2 r nd.NO_ROUTER6
-        let t4 := as_mut_back s3
+        let s4 ← Slice.update s3 r nd.NO_ROUTER6
+        let t4 := as_mut_back s4
         let n1 ←
           nd.Nd.drop_router memoryMemoryInst { n with routers := t4 }
             router.address
         let i14 ← lift (core.num.U64.wrapping_add n1.generation 1#u64)
         ok (n1.own, n1.own_len, n1.cache, n1.routers, n1.base_reachable_ms,
           n1.reachable_ms, n1.retrans_ms, n1.cur_hop_limit, n1.link_mtu,
-          n1.dad_transmits, n1.loopback, n1.solicitations, n1.solicit_at,
-          n1.random, i14, n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay,
+          n1.dad_transmits, n1.solicitations, n1.solicit_at, n1.random,
+          n1.nonces, i14, n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay,
           n1.last_rs, n1.ns_unheld, n1.dest_next)
       else
         ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms,
           n.reachable_ms, n.retrans_ms, n.cur_hop_limit, n.link_mtu,
-          n.dad_transmits, n.loopback, n.solicitations, n.solicit_at, 
-          n.random, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay,
+          n.dad_transmits, n.solicitations, n.solicit_at, n.random, n.nonces,
+          n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay,
           n.last_rs, n.ns_unheld, n.dest_next)
     let r1 ← r + 1#usize
     discovery.Link.timers_loop2 memoryMemoryInst
@@ -334,10 +333,10 @@ def discovery.Link.timers_loop2
         cur_hop_limit := i5,
         link_mtu := i6,
         dad_transmits := i7,
-        loopback := l,
         solicitations := i8,
         solicit_at := i9,
         random := s1,
+        nonces := s2,
         generation := i10,
         dests := t3,
         enabled := e,
@@ -368,7 +367,7 @@ def discovery.Link.timers
     Clause0_OwedUp)
   := do
   let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, t3, i8, t4, t5, i9,
-    i10, i11, i12, i13, i14, l, i15, i16, s, i17, t6, e, i18, i19, w, w1, i20,
+    i10, i11, i12, i13, i14, i15, i16, s, s1, i17, t6, e, i18, i19, w, w1, i20,
     t7, i21, i22, t8, i23, i24, i25, i26, i27, i28) ←
     discovery.Link.timers_loop0 memoryMemoryInst self now 0#usize
   let (m1, i29, i30, a1, t9, i31, t10, i32, i33, t11, i34, nh1, i35, i36, n,
@@ -401,10 +400,10 @@ def discovery.Link.timers
             cur_hop_limit := i12,
             link_mtu := i13,
             dad_transmits := i14,
-            loopback := l,
             solicitations := i15,
             solicit_at := i16,
             random := s,
+            nonces := s1,
             generation := i17,
             dests := t6,
             enabled := e,

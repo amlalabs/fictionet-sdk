@@ -17,7 +17,7 @@
 //! queue section 7.2.2 asks for ("MUST hold at least one packet") is the
 //! upper layer's own, and it holds every packet, not only the latest.
 
-use fictionet_core::{NdSource, Stream};
+use fictionet_core::{DadSource, NdSource, Stream};
 use fictionet_proto_link::ndp;
 
 use crate::When;
@@ -574,14 +574,12 @@ pub const fn na_reply(
     }
 }
 
-/// One tentative address's test: solicitations sent and solicitations
-/// from the unspecified source received for it (RFC 4862 section 5.4).
+/// One tentative address's test: the solicitations sent for it (RFC 4862
+/// section 5.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Dad {
     /// Solicitations sent.
     pub sent: u32,
-    /// Solicitations received from the unspecified source.
-    pub received: u32,
 }
 
 /// How a test stands.
@@ -605,41 +603,25 @@ pub enum Enabled {
     Yes,
 }
 
-/// Whether the interface loops back its own multicast.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Loopback {
-    /// It does not.
-    No,
-    /// It does.
-    Yes,
-}
-
 /// A valid Neighbor Solicitation for the tentative address from `source`
-/// (RFC 4862 section 5.4.3).
+/// carrying the nonce `nonce` (zero for none), while its test sent `d`'s
+/// solicitations, each with the nonce `ours` (RFC 4862 section 5.4.3, RFC
+/// 7527 section 4.2).
 ///
-/// From a unicast source, address resolution,
-/// ignored; from the unspecified source counted, and the address is a
-/// duplicate if none was sent yet or more came than the interface loops
-/// back.
+/// From a unicast source, address resolution, ignored. From the
+/// unspecified source, our own probe looped back when it carries the nonce
+/// we sent, ignored; any other is another node's test, and the address a
+/// duplicate (Linux `ndisc_recv_ns` with enhanced duplicate address
+/// detection).
 #[must_use]
-pub const fn dad_on_ns(loopback: Loopback, source: u128, d: Dad) -> (Dad, Verdict) {
+pub const fn dad_on_ns(source: u128, nonce: u64, ours: u64, d: Dad) -> Verdict {
     if source != 0 {
-        return (d, Verdict::Pending);
+        return Verdict::Pending;
     }
-    let received = d.received + 1;
-    let expected = match loopback {
-        Loopback::Yes => d.sent,
-        Loopback::No => 0,
-    };
-    let after = Dad {
-        sent: d.sent,
-        received,
-    };
-    if (d.sent == 0) | (received > expected) {
-        (after, Verdict::Duplicate)
-    } else {
-        (after, Verdict::Pending)
+    if (d.sent != 0) & (nonce != 0) & (nonce == ours) {
+        return Verdict::Pending;
     }
+    Verdict::Duplicate
 }
 
 /// The test's end (RFC 4862 section 5.4): unique once `transmits`
@@ -697,6 +679,9 @@ pub struct Own {
     /// When the layer below last refused one of its solicitations since the
     /// last one sent: the next goes `RetransTimer` after it.
     pub refused: When,
+    /// The nonce its test's solicitations carry (RFC 7527 section 4.1);
+    /// zero for none.
+    pub nonce: u64,
 }
 
 /// No address.
@@ -704,13 +689,11 @@ pub const NO_OWN: Own = Own {
     address: 0,
     anycast: false,
     state: OwnState::Duplicate,
-    dad: Dad {
-        sent: 0,
-        received: 0,
-    },
+    dad: Dad { sent: 0 },
     deadline: u64::MAX,
     last: 0,
     refused: When::Never,
+    nonce: 0,
 };
 
 /// One Neighbor Cache place: the neighbour (zero for an empty place), its
@@ -1004,8 +987,6 @@ pub struct Nd<M: Memory> {
     pub link_mtu: u32,
     /// `DupAddrDetectTransmits` (RFC 4862 section 5.1).
     pub dad_transmits: u8,
-    /// Whether the interface loops back its own multicast.
-    pub loopback: Loopback,
     /// Router Solicitations sent.
     pub solicitations: u8,
     /// When the next goes; `u64::MAX` for never.
@@ -1013,6 +994,9 @@ pub struct Nd<M: Memory> {
     /// The keystream of the random draws, from the interface's
     /// [`NdSource`].
     pub random: Stream,
+    /// The keystream of duplicate address detection's nonces, from the
+    /// interface's [`DadSource`].
+    pub nonces: Stream,
     /// Counts the changes to the addresses' states and the routers.
     pub generation: u64,
     /// The Destination Cache.
@@ -1088,12 +1072,13 @@ pub const fn own_in(own: &[Own], address: u128, state: OwnState) -> bool {
 }
 
 impl<M: Memory> Nd<M> {
-    /// No addresses, no neighbours, the protocol's default variables, and
-    /// random draws from `source`, with all entries in the supplied arenas
-    /// initialized as empty.
+    /// No addresses, no neighbours, the protocol's default variables,
+    /// random draws from `source` and nonces from `dad`, with all entries
+    /// in the supplied arenas initialized as empty.
     #[must_use]
     pub fn new(
         source: NdSource,
+        dad: DadSource,
         own: M::Own,
         cache: M::Neighbours6,
         routers: M::Routers6,
@@ -1119,10 +1104,10 @@ impl<M: Memory> Nd<M> {
             cur_hop_limit: 0,
             link_mtu: MAX_ETHERNET_MTU,
             dad_transmits: DUP_ADDR_DETECT_TRANSMITS,
-            loopback: Loopback::No,
             solicitations: 0,
             solicit_at: u64::MAX,
             random,
+            nonces: dad.into_stream(),
             generation: 0,
         };
         nd.own.as_mut().fill(NO_OWN);
@@ -1130,6 +1115,17 @@ impl<M: Memory> Nd<M> {
         nd.routers.as_mut().fill(NO_ROUTER6);
         nd.dests.as_mut().fill(NO_DEST6);
         nd
+    }
+
+    /// A nonce for a test's solicitations: six random octets, not all
+    /// zero (RFC 7527 section 4.1; Linux `addrconf_dad_kick` draws one per
+    /// test).
+    pub fn draw_nonce(&mut self) -> u64 {
+        let mut nonce = 0;
+        while nonce == 0 {
+            nonce = self.nonces.random_u64() & 0xffff_ffff_ffff;
+        }
+        nonce
     }
 
     /// A random draw between zero and `most`, both included.
