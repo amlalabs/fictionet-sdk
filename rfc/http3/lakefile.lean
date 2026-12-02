@@ -1,15 +1,12 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoQpackSpec from "../qpack"
 require wirePrelude from "../../codec/verification/prelude"
 require httpSemanticsSpec from "../../rfc/http-semantics"
 -- Only for the agreement with QUIC (Http3Properties.Agreement).
 
-package protoHttp3Spec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package protoHttp3Spec
 -- The stateful rules of RFC 9114: the connection and stream relation
 -- (`step`, `streamStep`, `controlFrame`, `msgFrame`), the sender rules
 -- (`Can*`), and section 9a, the SHOULD rules and the rules whose facts come

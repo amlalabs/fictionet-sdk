@@ -18,31 +18,33 @@ require routerRfcSpec from "../../../rfc/router"
 require rfcAcceptance from "../rfc-acceptance"
 
 package rfcForm where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
 
-@[default_target] lean_lib RfcFormLink
-@[default_target] lean_lib RfcFormLinkStation
-@[default_target] lean_lib RfcFormLinkCalls
-@[default_target] lean_lib RfcFormLinkReading
-@[default_target] lean_lib RfcFormLinkClassWitnesses
-@[default_target] lean_lib RfcFormUdp
-@[default_target] lean_lib RfcFormUdpReading
-@[default_target] lean_lib RfcFormUdpAuditR3Witnesses
-@[default_target] lean_lib RfcFormIp
-@[default_target] lean_lib RfcFormIpHost
-@[default_target] lean_lib RfcFormIpReading
-@[default_target] lean_lib IpHostAuditR3Witnesses
-@[default_target] lean_lib IpHostClassWitnesses
-@[default_target] lean_lib IpHostPmtuWitnesses
-@[default_target] lean_lib IpHostUnreachableWitnesses
-@[default_target] lean_lib IpHostHeldTooBigWitnesses
-@[default_target] lean_lib RfcFormTcp
-@[default_target] lean_lib RfcFormTcpHost
-@[default_target] lean_lib RfcFormTcpCalls
-@[default_target] lean_lib RfcFormTcpUniq
-@[default_target] lean_lib RfcFormTcpReading
-@[default_target] lean_lib RfcFormTcpHeldReadings
-@[default_target] lean_lib RfcFormTcpR3Witnesses
-@[default_target] lean_lib RfcFormRouter
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib rfcFormModules where
+  roots := #[
+    `RfcFormLink,
+    `RfcFormLinkStation,
+    `RfcFormLinkCalls,
+    `RfcFormLinkReading,
+    `RfcFormLinkClassWitnesses,
+    `RfcFormUdp,
+    `RfcFormUdpReading,
+    `RfcFormUdpAuditR3Witnesses,
+    `RfcFormIp,
+    `RfcFormIpHost,
+    `RfcFormIpReading,
+    `IpHostAuditR3Witnesses,
+    `IpHostClassWitnesses,
+    `IpHostPmtuWitnesses,
+    `IpHostUnreachableWitnesses,
+    `IpHostHeldTooBigWitnesses,
+    `RfcFormTcp,
+    `RfcFormTcpHost,
+    `RfcFormTcpCalls,
+    `RfcFormTcpUniq,
+    `RfcFormTcpReading,
+    `RfcFormTcpHeldReadings,
+    `RfcFormTcpR3Witnesses,
+    `RfcFormRouter]
 
