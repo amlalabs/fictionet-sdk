@@ -11,7 +11,11 @@ require cryptoSpec from "../crypto-spec"
 package entropySpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib EntropySpec
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib entropySpecModules where
+  roots := #[
+    `EntropySpec,
+    `EntropySatisfiable]
 
 @[default_target] lean_lib EntropySpecVectors where
   roots := #[`EntropySpec.Vectors]
@@ -21,7 +25,6 @@ package entropySpec where
   roots := #[`EntropySpec.Runs]
 
 -- A plain model that meets every obligation of the spec at once.
-@[default_target] lean_lib EntropySatisfiable
 
 @[default_target] lean_lib EntropyModelRuns where
   roots := #[`EntropySpec.ModelRuns]

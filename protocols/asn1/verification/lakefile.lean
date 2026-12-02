@@ -9,13 +9,16 @@ require asn1Spec from "../../../rfc/asn1"
 package protoAsn1 where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetProtoAsn1
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib protoAsn1Modules where
+  roots := #[
+    `FictionetProtoAsn1,
+    `Asn1Codec,
+    `Asn1HeaderSteps,
+    `Asn1Header,
+    `Asn1Encode,
+    `Asn1Prim,
+    `Asn1Time,
+    `Asn1Utf8,
+    `Asn1SetOrder]
 
-@[default_target] lean_lib Asn1Codec
-@[default_target] lean_lib Asn1HeaderSteps
-@[default_target] lean_lib Asn1Header
-@[default_target] lean_lib Asn1Encode
-@[default_target] lean_lib Asn1Prim
-@[default_target] lean_lib Asn1Time
-@[default_target] lean_lib Asn1Utf8
-@[default_target] lean_lib Asn1SetOrder

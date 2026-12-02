@@ -13,13 +13,15 @@ lean_lib FictionetCodec
 
 lean_lib Library
 
-@[default_target] lean_lib Proofs
-
-@[default_target] lean_lib Driver
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib codecProofsModules where
+  roots := #[
+    `Proofs,
+    `Driver,
+    `SourceRefines]
 
 -- A translated source of `codec/src/machine.rs` meets an outlet of core's
 -- `Machine.lean`.
-@[default_target] lean_lib SourceRefines
 
 -- What each codec parser and emitter reads and writes, in the wire
 -- prelude's terms, proved over codec's translation.

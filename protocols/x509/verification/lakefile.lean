@@ -9,16 +9,14 @@ require protoX509Spec from "../../../rfc/x509"
 package protoX509 where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetProtoX509
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib protoX509Modules where
+  roots := #[
+    `FictionetProtoX509,
+    `X509Codec,
+    `X509CodecTags,
+    `X509CodecPem,
+    `X509CodecFields,
+    `X509CodecNames,
+    `X509CodecPemParse]
 
-@[default_target] lean_lib X509Codec
-
-@[default_target] lean_lib X509CodecTags
-
-@[default_target] lean_lib X509CodecPem
-
-@[default_target] lean_lib X509CodecFields
-
-@[default_target] lean_lib X509CodecNames
-
-@[default_target] lean_lib X509CodecPemParse

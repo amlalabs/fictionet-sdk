@@ -119,6 +119,9 @@ package fictionet where
   -- Compiled modules go into Lake's shared artifact cache, keyed by their
   -- inputs, so every clone and worktree with the same sources reuses them.
   enableArtifactCache := true
+  -- Also copy cached outputs into each package's build folder, where tools
+  -- that search for .olean files (the RFC acceptance checker) find them.
+  restoreAllArtifacts := true
 
 /-- `lake build` builds the default targets of every package in this tree
 (not of Aeneas, Mathlib and the other packages Lake cloned). -/

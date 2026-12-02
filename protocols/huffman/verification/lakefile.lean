@@ -8,7 +8,10 @@ require protoHuffmanSpec from "../../../rfc/huffman"
 package protoHuffman where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetProtoHuffman
-@[default_target] lean_lib HuffmanFacts
-@[default_target] lean_lib HuffmanWork
-@[default_target] lean_lib HuffmanRefines
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib protoHuffmanModules where
+  roots := #[
+    `FictionetProtoHuffman,
+    `HuffmanFacts,
+    `HuffmanWork,
+    `HuffmanRefines]

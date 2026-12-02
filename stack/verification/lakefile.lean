@@ -28,14 +28,17 @@ require rfcForm from "../../core/verification/rfc-form"
 package stackProofs where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetStack
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib stackProofsModules where
+  roots := #[
+    `FictionetStack,
+    `StackClock,
+    `StackDifftest,
+    `StackHeadlineJoinCore,
+    `StackHeadlineJoin]
 
 -- Monotonic single-point clock clamp and poll-schedule proofs.
-@[default_target] lean_lib StackClock
 
 -- Differential-testing fix proofs (link owed_up drain, poll wake, short-frame pad boundary).
-@[default_target] lean_lib StackDifftest
 
 -- Whole stack compatibility over the layer theorems.
-@[default_target] lean_lib StackHeadlineJoinCore
-@[default_target] lean_lib StackHeadlineJoin
