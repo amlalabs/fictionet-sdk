@@ -144,6 +144,102 @@ theorem R1Row.of_received {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     · rw [off f] at adv
       cases adv
 
+/-- With nothing outstanding no position is outstanding. -/
+theorem outstanding_false_of_idle {a : Agreed} {p : List Event}
+    (h : earliestOutstanding a p = none) (y : UInt32) :
+    outstanding (sndState a p) y = false := by
+  unfold earliestOutstanding at h
+  dsimp only at h
+  split at h
+  · cases h
+  · rename_i hc
+    unfold outstanding
+    cases hi : (sndState a p).iss.isSome
+    · rfl
+    · simp only [hi, Bool.true_and, bne_iff_ne, ne_eq, Decidable.not_not] at hc
+      rw [hc]
+      simp [inRange32]
+
+/-- **Arming the retry timer for a first segment held below TCP**: the count starts at zero
+and no earlier expiry is in the new stall. -/
+theorem R1Row.lowerDeferred {row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat} {syn : Bool}
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.lowerDeferred t (r1Pos row') syn])
+    (flight : earliestOutstanding inc.agreed (proj (entries inc.log)) = none)
+    (origin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
+    (advisedOff : row'.retrans.r1_advised = false)
+    (count : row'.retrans.retransmissions.val = 0) :
+    R1Row row' inc' := by
+  have zero : retransmissionTimeouts inc'.agreed (entries inc'.log) (r1Pos row') = 0 := by
+    rw [agreed, log]
+    exact retransmissionTimeouts_snoc_lowerDeferred _ _ t _ syn flight origin
+  refine ⟨fun _ _ pos => (by omega), fun _ _ cnt => (by omega), fun _ => ?_,
+    fun _ _ adv _ => (by rw [advisedOff] at adv; cases adv), fun _ _ _ _ _ => count⟩
+  show ReportInStall inc'.agreed (entries inc'.log) (r1Pos row')
+  rw [agreed, log]
+  refine ReportInStall.of_fresh (fun k₀ t₀ timer stall => ?_)
+  have hlt : k₀ < (entries inc.log).length := by
+    by_contra hge
+    rw [List.getElem?_append_right (Nat.le_of_not_lt hge)] at timer
+    have mem := List.mem_of_getElem? timer
+    rw [List.mem_singleton] at mem
+    cases mem
+  have pre : (entries inc.log ++ [Entry.lowerDeferred t (r1Pos row') syn]).take
+      (entries inc.log).length = entries inc.log := by simp
+  have len : (entries inc.log).length ≤
+      (entries inc.log ++ [Entry.lowerDeferred t (r1Pos row') syn]).length := by simp
+  rcases stall with ⟨_, st, _⟩ | ⟨_, ⟨o, _, _, act⟩, _⟩
+  · have at0 := (st (entries inc.log).length (Nat.le_of_lt hlt) len).1
+    rw [pre, outstanding_false_of_idle flight] at at0
+    cases at0
+  · have at0 := (act (entries inc.log).length (Nat.le_of_lt hlt) len).1
+    rw [pre] at at0
+    simp [earliestRtoPosition, flight, origin] at at0
+
+/-- **A row with nothing outstanding and no first segment held**: no position has a count
+and no stall is running. -/
+theorem R1Row.of_idle {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (idle : row.send.max.val ≤ row.send.una.val)
+    (handoff : row.retrans.first_handoff = .None)
+    (flight : earliestOutstanding inc.agreed (proj (entries inc.log)) = none)
+    (origin : deferredRtoOrigin inc.agreed (entries inc.log) = none) :
+    R1Row row inc := by
+  have noPos : ∀ y, earliestRtoPosition inc.agreed (entries inc.log) ≠ some y := by
+    intro y h
+    simp [earliestRtoPosition, flight, origin] at h
+  have zero : retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) = 0 :=
+    retransmissionTimeouts_of_no_position _ _ _ (noPos _)
+  have notRunning : ¬ (row.send.una.val < row.send.max.val ∨
+      row.retrans.first_handoff = .Deferred) := by
+    rintro (lt | held)
+    · omega
+    · rw [handoff] at held; cases held
+  refine ⟨fun _ run => absurd run notRunning, fun _ _ cnt => (by omega), fun _ => ?_,
+    fun _ run => absurd run notRunning, fun _ run => absurd run notRunning⟩
+  refine ReportInStall.of_fresh (fun k₀ t₀ _ stall => ?_)
+  have hk := sameR1Stall_lt stall
+  rcases stall with ⟨_, st, _⟩ | ⟨_, ⟨o, _, _, act⟩, _⟩
+  · have at0 := (st (entries inc.log).length (Nat.le_of_lt hk) (Nat.le_refl _)).1
+    rw [List.take_length, outstanding_false_of_idle flight] at at0
+    cases at0
+  · have at0 := (act (entries inc.log).length (Nat.le_of_lt hk) (Nat.le_refl _)).1
+    rw [List.take_length] at at0
+    exact noPos _ at0
+
+/-- Reaction entries (quiet entries and loss detections) are calm while `y` stays the oldest
+RTO position. -/
+theorem Calm.of_reaction {a : Agreed} {tr es : List (Entry Msg)} (r : ∀ e ∈ es, Reaction e) :
+    Calm a tr es := by
+  have rt : ∀ n, ∀ e ∈ es.take n, Reaction e := fun n e he => r e (List.mem_of_mem_take he)
+  exact ⟨fun n => append_reaction_of_snoc (fun tr => sndState a (proj tr))
+      (fun tr e q => sndState_snoc_reaction a tr e q) _ _ (rt n),
+    fun e he => (r e he).not_received,
+    fun n => append_reaction_of_snoc _ (deferredRtoOrigin_snoc_reaction a) _ _ (rt n),
+    fun y hpos n => ⟨(rto_append_reaction a tr _ (rt n) y hpos).1,
+      (rto_append_reaction a tr _ (rt n) y hpos).2.1⟩⟩
+
+#print axioms R1Row.of_idle
+#print axioms R1Row.lowerDeferred
 #print axioms R1Row.of_advance
 #print axioms R1Row.of_received
 
