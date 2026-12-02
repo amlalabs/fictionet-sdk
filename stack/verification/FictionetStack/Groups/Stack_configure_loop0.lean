@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
-public import FictionetCore.Groups.entropy_NdSource
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetInterfacePackets.Groups.Address4Request
 public import FictionetInterfacePackets.Groups.AddressRequest
@@ -32,12 +31,12 @@ public import FictionetLayerLink.Groups.Link_withdraw4_loop
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.OwedUp
+public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Nd_own_capacity
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_needs_dad
@@ -105,7 +104,7 @@ def Stack.configure_loop0
     Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
     Clause1_Owed Clause1_OwedUp) × Clause1_Owed × Std.Usize × Std.Usize ×
     Clause1_OwedUp × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64
-    × fictionet_layer_link.When × Std.U64)
+    × Std.U64)
   := do
   if link.addresses_len > 0#usize
   then
@@ -125,7 +124,7 @@ def Stack.configure_loop0
       link.neighbours_used, link.neighbour_hint, link.keep_ms,
       link.unreachable_ms, link.nd, link.owed, link.owed_start, link.owed_len,
       link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices,
-      link.now, link.due, link.unheld_since, link.arp_due)
+      link.now, link.due, link.arp_due)
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::configure]: loop 1:
@@ -250,14 +249,13 @@ def Stack.configure_loop3
     Std.Usize × Std.Usize × Clause1_Neighbours × Std.Usize ×
     fictionet_layer_link.NeighbourHint × Std.U64 × Std.U64 × Clause1_Own ×
     Std.Usize × Clause1_Neighbours6 × Clause1_Routers6 × Std.U64 × Std.U64
-    × Std.U64 × Std.U8 × Std.U32 × Std.U8 ×
-    fictionet_layer_link.nd.Loopback × Std.U8 × Std.U64 ×
+    × Std.U64 × Std.U8 × Std.U32 × Std.U8 × Std.U8 × Std.U64 ×
+    (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
     × Clause1_Destinations6 × fictionet_layer_link.nd.Enabled × Std.U64 ×
     Std.U64 × fictionet_layer_link.When × fictionet_layer_link.When ×
     Std.Usize × Clause1_Owed × Std.Usize × Std.Usize × Clause1_OwedUp ×
-    Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
-    fictionet_layer_link.When × Std.U64)
+    Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64)
   := do
   if «at» < link.nd.own_len
   then
@@ -286,12 +284,12 @@ def Stack.configure_loop3
       link.unreachable_ms, link.nd.own, link.nd.own_len, link.nd.cache,
       link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
       link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu,
-      link.nd.dad_transmits, link.nd.loopback, link.nd.solicitations,
-      link.nd.solicit_at, link.nd.random, link.nd.generation, link.nd.dests,
+      link.nd.dad_transmits, link.nd.solicitations, link.nd.solicit_at,
+      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.dests,
       link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
       link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start,
       link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-      link.upward_notices, link.now, link.due, link.unheld_since, link.arp_due)
+      link.upward_notices, link.now, link.due, link.arp_due)
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::configure]:
@@ -368,7 +366,7 @@ def Stack.configure
   let s6 := index_mut_back s5
   let t := as_mut_back s6
   let (m, i10, i11, a, t1, i12, t2, i13, i14, t3, i15, nh, i16, i17, n, t4,
-    i18, i19, t5, i20, i21, i22, i23, i24, w, i25) ←
+    i18, i19, t5, i20, i21, i22, i23, i24, i25) ←
     Stack.configure_loop0 fictionet_layer_ipmemoryMemoryInst
       fictionet_layer_linkmemoryMemoryInst self.link
   let link ←
@@ -399,7 +397,6 @@ def Stack.configure
         upward_notices := i22,
         now := i23,
         due := i24,
-        unheld_since := w,
         arp_due := i25
       }
   let (host, link1) ←
@@ -410,9 +407,8 @@ def Stack.configure
     Stack.configure_loop2 fictionet_layer_linkmemoryMemoryInst addrs6
       self.last_now len6 link1 0#usize
   let (m1, i26, i27, a1, t6, i28, t7, i29, i30, t8, i31, nh1, i32, i33, t9,
-    i34, t10, t11, i35, i36, i37, i38, i39, i40, l, i41, i42, s7, i43, t12, e,
-    i44, i45, w1, w2, i46, t13, i47, i48, t14, i49, i50, i51, i52, i53, w3,
-    i54) ←
+    i34, t10, t11, i35, i36, i37, i38, i39, i40, i41, i42, s7, s8, i43, t12, e,
+    i44, i45, w, w1, i46, t13, i47, i48, t14, i49, i50, i51, i52, i53, i54) ←
     Stack.configure_loop3 fictionet_layer_linkmemoryMemoryInst addrs6
       self.last_now len6 link2 0#usize
   let i55 ←
@@ -459,17 +455,17 @@ def Stack.configure
                   cur_hop_limit := i38,
                   link_mtu := i39,
                   dad_transmits := i40,
-                  loopback := l,
                   solicitations := i41,
                   solicit_at := i42,
                   random := s7,
+                  nonces := s8,
                   generation := i43,
                   dests := t12,
                   enabled := e,
                   enabled_at := i44,
                   rs_delay := i45,
-                  last_rs := w1,
-                  ns_unheld := w2,
+                  last_rs := w,
+                  ns_unheld := w1,
                   dest_next := i46
                 },
               owed := t13,
@@ -481,7 +477,6 @@ def Stack.configure
               upward_notices := i51,
               now := i52,
               due := i53,
-              unheld_since := w3,
               arp_due := i54
             },
           ip := i55
@@ -586,7 +581,7 @@ def
   Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6)
   (corecloneCloneInst : core.clone.Clone Clause0_Addresses6)
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (nd : fictionet_core.entropy.NdSource) (initial_now_ms : Std.U64)
+  (sources : fictionet_layer_link.Sources) (initial_now_ms : Std.U64)
   (ip : fictionet_layer_ip.Ip A Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
@@ -609,7 +604,7 @@ def
   let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let o1 ← link_layer medium address val nd
+    let o1 ← link_layer medium address val sources
     let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -648,7 +643,7 @@ def
 def
   StackIpArenaArraysArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot12ArrayU88592ArrayMessage3ArrayU84500ArrayPathMtu461ArrayPmtu661ArrayU328ArrayU1288ArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.new_with_ip_limits
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (mtu : Std.Usize) (nd : fictionet_core.entropy.NdSource)
+  (mtu : Std.Usize) (sources : fictionet_layer_link.Sources)
   (initial_now_ms : Std.U64) (limits : fictionet_layer_ip.memory.Limits) :
   Result (Option (Stack IpArena fictionet_layer_link.memory.Arrays (Array
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
@@ -672,7 +667,7 @@ def
     StackAArraysClause0_Addresses4Clause0_Addresses6Clause0_Routes4Clause0_Routes6Clause0_SlotsClause0_ReassemblyClause0_MessagesClause0_MessageBytesClause0_PathMtu4Clause0_PathMtu6Clause0_Groups4Clause0_Groups6ArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.with_ip
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot12ArrayU88592ArrayMessage3ArrayU84500ArrayPathMtu461ArrayPmtu661ArrayU328ArrayU1288
       (core.clone.CloneArray 4#usize
-      fictionet_layer_ip.Cidr6.Insts.CoreCloneClone) medium address nd
+      fictionet_layer_ip.Cidr6.Insts.CoreCloneClone) medium address sources
       initial_now_ms val
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
@@ -697,7 +692,7 @@ def
 def
   StackIpArenaArraysArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot12ArrayU88592ArrayMessage3ArrayU84500ArrayPathMtu461ArrayPmtu661ArrayU328ArrayU1288ArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.new_with_reassembly_limit
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (mtu : Std.Usize) (nd : fictionet_core.entropy.NdSource)
+  (mtu : Std.Usize) (sources : fictionet_layer_link.Sources)
   (initial_now_ms : Std.U64) (data_max : Std.Usize) :
   Result (Option (Stack IpArena fictionet_layer_link.memory.Arrays (Array
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
@@ -721,7 +716,7 @@ def
     let i ← lift (core.cmp.impls.OrdUsize.min mtu l.message_bytes)
     let limits ← fictionet_layer_ip.memory.Limits.new i data_max
     StackIpArenaArraysArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot12ArrayU88592ArrayMessage3ArrayU84500ArrayPathMtu461ArrayPmtu661ArrayU328ArrayU1288ArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.new_with_ip_limits
-      medium address mtu nd initial_now_ms limits
+      medium address mtu sources initial_now_ms limits
 
 /-- [fictionet_stack::{fictionet_stack::Stack<fictionet_stack::IpArena, fictionet_layer_link::memory::Arrays, [fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 12usize], [u8; 8592usize], [fictionet_layer_ip::icmp::Message; 3usize], [u8; 4500usize], [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize], [u32; 8usize], [u128; 8usize], [u32; 4usize], [fictionet_layer_link::Neighbour; 8usize], [fictionet_layer_link::nd::Own; 4usize], [fictionet_layer_link::nd::Neighbour6; 8usize], [fictionet_layer_link::nd::Router6; 2usize], [fictionet_layer_link::nd::Dest6; 8usize], [fictionet_layer_link::Owed; 8usize], [fictionet_layer_link::OwedUp; 32usize]>}::new]:
     Source: 'stack/src/lib.rs'
@@ -729,7 +724,7 @@ def
 def
   StackIpArenaArraysArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot12ArrayU88592ArrayMessage3ArrayU84500ArrayPathMtu461ArrayPmtu661ArrayU328ArrayU1288ArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.new
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (mtu : Std.Usize) (nd : fictionet_core.entropy.NdSource)
+  (mtu : Std.Usize) (sources : fictionet_layer_link.Sources)
   (initial_now_ms : Std.U64) :
   Result (Option (Stack IpArena fictionet_layer_link.memory.Arrays (Array
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
@@ -747,6 +742,6 @@ def
     8#usize) (Array fictionet_layer_link.OwedUp 32#usize)))
   := do
   StackIpArenaArraysArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot12ArrayU88592ArrayMessage3ArrayU84500ArrayPathMtu461ArrayPmtu661ArrayU328ArrayU1288ArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.new_with_reassembly_limit
-    medium address mtu nd initial_now_ms REASSEMBLY_DATA
+    medium address mtu sources initial_now_ms REASSEMBLY_DATA
 
 end fictionet_stack

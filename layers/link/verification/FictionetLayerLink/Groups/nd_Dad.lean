@@ -30,7 +30,6 @@ namespace fictionet_layer_link
     Visibility: public -/
 structure nd.Dad where
   sent : Std.U32
-  received : Std.U32
 
 /-- [fictionet_layer_link::nd::Own]
     Source: 'layers/link/src/nd.rs'
@@ -43,6 +42,7 @@ structure nd.Own where
   deadline : Std.U64
   last : Std.U64
   refused : When
+  nonce : Std.U64
 
 /-- [fictionet_layer_link::ndwire::View]
     Source: 'layers/link/src/ndwire.rs'

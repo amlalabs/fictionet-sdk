@@ -33,10 +33,11 @@ def nd.NO_OWN : nd.Own :=
     address := 0#u128,
     anycast := false,
     state := nd.OwnState.Duplicate,
-    dad := { sent := 0#u32, received := 0#u32 },
+    dad := { sent := 0#u32 },
     deadline := core.num.U64.MAX,
     last := 0#u64,
-    refused := When.Never
+    refused := When.Never,
+    nonce := 0#u64
   }
 
 end fictionet_layer_link

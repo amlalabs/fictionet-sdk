@@ -30,5 +30,6 @@ structure ndwire.Read where
   slla : Option (Array Std.U8 6#usize)
   tlla : Option (Array Std.U8 6#usize)
   mtu : Std.U32
+  nonce : Std.U64
 
 end fictionet_layer_link

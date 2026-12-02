@@ -21,12 +21,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::Loopback]
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive nd.Loopback where
-| No : nd.Loopback
-| Yes : nd.Loopback
+/-- [fictionet_layer_link::memory::at_least_two]:
+    Source: 'layers/link/src/memory.rs' -/
+def memory.at_least_two (n : Std.Usize) : Result Std.Usize := do
+  if n < 2#usize
+  then ok 2#usize
+  else ok n
 
 end fictionet_layer_link

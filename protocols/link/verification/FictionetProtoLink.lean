@@ -66,6 +66,7 @@ public import FictionetProtoLink.Groups.ndp_option_TARGET_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION
 public import FictionetProtoLink.Groups.ndp_option_REDIRECTED_HEADER
 public import FictionetProtoLink.Groups.ndp_option_MTU
+public import FictionetProtoLink.Groups.ndp_option_NONCE
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_RawReceiver

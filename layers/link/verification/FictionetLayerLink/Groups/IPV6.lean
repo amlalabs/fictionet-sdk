@@ -5,7 +5,6 @@ public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_solicited_node
@@ -16,10 +15,11 @@ public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
 public import FictionetLayerLink.Groups.nd_group_link
-public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
+public import FictionetLayerLink.Groups.discovery_Link_ready_ns_loop
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
 public import FictionetLayerLink.Groups.nd_RTR_SOLICITATION_INTERVAL_MS
-public import FictionetLayerLink.Groups.when_elapsed
+public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.write_header
@@ -82,8 +82,7 @@ def discovery.Link.emit_rs
         destination := nd.ALL_ROUTERS,
         «to» := a,
         option,
-        anycast_at := When.Never,
-        target_link := ndwire.TargetLink.Known
+        anycast_at := When.Never
       } self.address s
   let i ← self.nd.solicitations + 1#u8
   let (out2, i1) ←
@@ -166,8 +165,7 @@ def discovery.Link.emit_ns
         destination,
         «to»,
         option := ndwire.LinkOption.Source,
-        anycast_at := When.Never,
-        target_link := ndwire.TargetLink.Known
+        anycast_at := When.Never
       } self.address s1
   let (out2, deadline) ←
     match e.reach with
@@ -239,8 +237,8 @@ def discovery.Link.emit_dad
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref self.nd.own
-  let o ← Slice.index_usize s «at»
-  let group ← nd.solicited_node o.address
+  let own ← Slice.index_usize s «at»
+  let group ← nd.solicited_node own.address
   let a ← nd.group_link group
   let out1 ← write_header out a self.address IPV6
   let (s1, index_mut_back) ←
@@ -251,13 +249,12 @@ def discovery.Link.emit_dad
     ndwire.write
       {
         header :=
-          (fictionet_proto_link.ndp.Header.NeighborSolicitation o.address),
+          (fictionet_proto_link.ndp.Header.NeighborSolicitation own.address),
         source := 0#u128,
         destination := group,
         «to» := a,
-        option := ndwire.LinkOption.Nothing,
-        anycast_at := When.Never,
-        target_link := ndwire.TargetLink.Known
+        option := (ndwire.LinkOption.Nonce own.nonce),
+        anycast_at := When.Never
       } self.address s1
   let i ← lift (core.num.U64.saturating_add now self.nd.retrans_ms)
   let deadline ← discovery.active_at i
@@ -270,10 +267,7 @@ def discovery.Link.emit_dad
       {
         tested
           with
-          dad := { tested.dad with sent := i1 },
-          deadline,
-          last := now,
-          refused := When.Never
+          dad := { sent := i1 }, deadline, last := now, refused := When.Never
       }
   let t := as_mut_back s4
   let i2 ←

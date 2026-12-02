@@ -48,6 +48,9 @@ pub mod option {
     pub const PREFIX_INFORMATION: u8 = 3;
     pub const REDIRECTED_HEADER: u8 = 4;
     pub const MTU: u8 = 5;
+    /// The Nonce option (RFC 3971 section 5.3.2), which a duplicate address
+    /// detection probe carries (RFC 7527 section 4.1).
+    pub const NONCE: u8 = 14;
 }
 
 /// IPv6 fields needed to check a neighbor discovery message.
@@ -235,7 +238,8 @@ fn checksum_value(
 #[inline]
 fn uses_option(header: Header, kind: u8) -> bool {
     match header {
-        Header::RouterSolicitation | Header::NeighborSolicitation { .. } => kind == 1,
+        Header::RouterSolicitation => kind == 1,
+        Header::NeighborSolicitation { .. } => matches!(kind, 1 | 14),
         Header::RouterAdvertisement { .. } => matches!(kind, 1 | 3 | 5),
         Header::NeighborAdvertisement { .. } => kind == 2,
         Header::Redirect { .. } => matches!(kind, 2 | 4),

@@ -106,7 +106,10 @@ pub mod ours {
         config.isn_key = fictionet_core::IsnKey::new(draw());
         config.ports = fictionet_core::PortSource::new(draw());
         config.cookie_key = fictionet_core::CookieKey::new(draw());
-        config.nd = fictionet_core::NdSource::new(draw());
+        config.nd = fictionet_net::iface::LinkSources {
+            nd: fictionet_core::NdSource::new(draw()),
+            dad: fictionet_core::DadSource::new(draw()),
+        };
         config.dhcp = fictionet_core::DhcpSource::new(draw());
         config.dns = fictionet_core::DnsSource::new(draw());
     }

@@ -119,7 +119,10 @@ fn node(last: u8, seed: u64) -> Node {
     let ip = u32::from_be_bytes([10, 0, 0, last]);
 
     // stack_new: `Stack.new medium address mtu nd 0 = ok (some st)`.
-    let nd = fictionet_core::NdSource::new(key_of(seed, 1));
+    let nd = fictionet_layer_link::Sources {
+        nd: fictionet_core::NdSource::new(key_of(seed, 1)),
+        dad: fictionet_core::DadSource::new(key_of(seed, 3)),
+    };
     let mut stack = Stack::new(Medium::Ethernet, address, MTU, nd, 0).expect("Stack::new succeeds");
     let mut addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
     addrs4[0] = Cidr4 {

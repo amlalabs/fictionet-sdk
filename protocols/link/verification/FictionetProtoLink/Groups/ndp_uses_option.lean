@@ -30,7 +30,11 @@ def ndp.uses_option (header : ndp.Header) (kind : Std.U8) : Result Bool := do
     | 3#uscalar => ok true
     | 5#uscalar => ok true
     | _ => ok false
-  | ndp.Header.NeighborSolicitation _ => ok (kind = 1#u8)
+  | ndp.Header.NeighborSolicitation _ =>
+    match kind with
+    | 1#uscalar => ok true
+    | 14#uscalar => ok true
+    | _ => ok false
   | ndp.Header.NeighborAdvertisement _ _ _ _ => ok (kind = 2#u8)
   | ndp.Header.Redirect _ _ =>
     match kind with

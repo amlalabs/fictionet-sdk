@@ -50,6 +50,7 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 pub use fictionet_layer_ip::{ErrorRate as IcmpErrorRate, Limits as IpLimits};
 pub use fictionet_layer_link::Config as LinkLimits;
+pub use fictionet_layer_link::Sources as LinkSources;
 
 #[cfg(feature = "alloc")]
 type UdpAddresses<'a> = Addresses<alloc::vec::Vec<u32>, alloc::vec::Vec<u128>>;
@@ -202,7 +203,7 @@ fn interface_stack(
     medium: LinkMedium,
     address: [u8; 6],
     ip_config: fictionet_layer_ip::Config,
-    nd: fictionet_core::NdSource,
+    nd: fictionet_layer_link::Sources,
     now: u64,
     limits: &IpLimits,
     link_limits: &LinkLimits,
@@ -369,7 +370,7 @@ impl<I: fictionet_layer_ip::Memory, L: fictionet_layer_link::Memory, const ADDRE
         loopback: bool,
         limits: &IpLimits,
         mtu: usize,
-        build: impl FnOnce(fictionet_core::NdSource) -> Option<Stack<I, L>>,
+        build: impl FnOnce(fictionet_layer_link::Sources) -> Option<Stack<I, L>>,
     ) -> Option<Self> {
         let addresses4 = limits.addresses4.min(config.link_limits.addresses);
         let addresses6 = limits.addresses6.min(config.link_limits.addresses6);

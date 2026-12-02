@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.discovery_Confirmed
+public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_IsRouter
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
@@ -11,14 +12,15 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Event
-public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
+public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
+public import FictionetLayerLink.Groups.nd_Nd_victim_loop
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.Link_up_capacity
+public import FictionetLayerLink.Groups.discovery_Link_claim_of
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.Link_owe_up
-public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -185,24 +187,28 @@ def discovery.Link.resolve6_now
               self1.nd.cache
           let s2 ← Slice.update s1 place nd.NO_NEIGHBOUR6
           let t := as_mut_back s2
+          let listed ←
+            nd.Nd.is_router memoryMemoryInst { self1.nd with cache := t }
+              address
           let i4 ←
             nd.Nd.active_count memoryMemoryInst { self1.nd with cache := t }
           let i5 ← i4 + 1#usize
           let i6 ←
             nd.Nd.cache_len memoryMemoryInst { self1.nd with cache := t }
-          if i5 >= i6
+          if (¬ listed) && (i5 >= i6)
           then ok { self1 with nd := { self1.nd with cache := t } }
           else
+            let claim ←
+              discovery.Link.claim_of memoryMemoryInst
+                { self1 with nd := { self1.nd with cache := t } } address
+                nd.Solicit.Multicast
             let i7 ←
-              nd.Nd.victim memoryMemoryInst { self1.nd with cache := t }
+              nd.Nd.victim memoryMemoryInst { self1.nd with cache := t } claim
             if i7 = i6
             then ok { self1 with nd := { self1.nd with cache := t } }
             else
-              let b3 ←
-                nd.Nd.is_router memoryMemoryInst { self1.nd with cache := t }
-                  address
               let router ←
-                if b3
+                if listed
                 then ok nd.IsRouter.Yes
                 else ok nd.IsRouter.No
               let (after1, actions) ← nd.nud_step none (nd.Event.Send router)
@@ -219,18 +225,21 @@ def discovery.Link.resolve6_now
         let b1 ← Link.has_resolution_credit memoryMemoryInst self true
         if b1
         then
+          let listed ← nd.Nd.is_router memoryMemoryInst self.nd address
           let i2 ← nd.Nd.active_count memoryMemoryInst self.nd
           let i3 ← i2 + 1#usize
-          if i3 >= i
+          if (¬ listed) && (i3 >= i)
           then ok self
           else
-            let i4 ← nd.Nd.victim memoryMemoryInst self.nd
+            let claim ←
+              discovery.Link.claim_of memoryMemoryInst self address
+                nd.Solicit.Multicast
+            let i4 ← nd.Nd.victim memoryMemoryInst self.nd claim
             if i4 = i
             then ok self
             else
-              let b2 ← nd.Nd.is_router memoryMemoryInst self.nd address
               let router ←
-                if b2
+                if listed
                 then ok nd.IsRouter.Yes
                 else ok nd.IsRouter.No
               let (after1, actions) ← nd.nud_step none (nd.Event.Send router)

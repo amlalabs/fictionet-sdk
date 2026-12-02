@@ -14,11 +14,16 @@ use fictionet_layer_link::{
     NEIGHBOURS, OWED, RETRY_MS,
 };
 
-/// Neighbor Discovery's entropy source for the test seed `seed`.
-fn source(seed: u64) -> fictionet_core::NdSource {
+/// The link's entropy sources for the test seed `seed`, one seed each.
+fn source(seed: u64) -> fictionet_layer_link::Sources {
     let mut bytes = [0; 32];
     bytes[..8].copy_from_slice(&seed.to_le_bytes());
-    fictionet_core::NdSource::new(bytes)
+    let mut dad = bytes;
+    dad[31] = 1;
+    fictionet_layer_link::Sources {
+        nd: fictionet_core::NdSource::new(bytes),
+        dad: fictionet_core::DadSource::new(dad),
+    }
 }
 
 /// A link on arrays of the default sizes.
@@ -438,15 +443,18 @@ fn with_no_ipv4_address_arp_is_not_spoken() {
     assert_eq!(l.lookup(YOU, 0), None, "RFC 826: it speaks no protocol");
 }
 
+/// L1 (attack audit): a cache full of entries peers' requests made gives
+/// up the least recently updated for a new peer (Linux neigh_forced_gc
+/// takes the oldest first), and a lookup of this host's goes at once.
 #[test]
-fn a_full_cache_keeps_its_live_entries() {
+fn a_full_cache_gives_up_its_oldest_peer_entry() {
     let mut l = link();
     for i in 0..NEIGHBOURS as u32 {
         let peer = [2, 0, 0, 0, 1, i as u8];
         let req = padded(BROADCAST, peer, 0x0806, &arp(1, peer, YOU + i, [0; 6], ME));
-        l.arrive(10, Wire { bytes: &req });
+        l.arrive(10 + u64::from(i), Wire { bytes: &req });
     }
-    drain(&mut l, 10);
+    drain(&mut l, 10 + NEIGHBOURS as u64);
     let late = [2, 0, 0, 0, 2, 0];
     let req = padded(
         BROADCAST,
@@ -455,17 +463,14 @@ fn a_full_cache_keeps_its_live_entries() {
         &arp(1, late, 0x0a00_0100, [0; 6], ME),
     );
     l.arrive(20, Wire { bytes: &req });
-    for i in 0..NEIGHBOURS as u32 {
-        assert!(l.lookup(YOU + i, 20).is_some(), "RFC 826 drops nothing");
+    assert_eq!(l.lookup(YOU, 20), None, "the oldest peer's entry gave way");
+    for i in 1..NEIGHBOURS as u32 {
+        assert!(l.lookup(YOU + i, 20).is_some(), "the others are kept");
     }
-    assert_eq!(l.lookup(0x0a00_0100, 20), None, "no room: not kept here");
-    assert_eq!(drain(&mut l, 20).len(), 1, "but still answered");
+    assert_eq!(l.lookup(0x0a00_0100, 20), Some(late));
+    assert_eq!(drain(&mut l, 20).len(), 1, "and answered");
     l.want(30, &hop(0x0a00_0200));
-    assert!(
-        l.prepare(30).is_none(),
-        "no request while the table may hold more"
-    );
-    assert!(l.wake() < u64::MAX, "the link wakes when it can ask");
+    assert_eq!(drain(&mut l, 30).len(), 1, "our own request goes at once");
 }
 
 #[test]
@@ -635,8 +640,9 @@ fn directed_broadcasts_follow_the_configured_address_count() {
 }
 
 /// The link takes its arenas once and refuses any smaller than the layout
-/// of its configuration; a cache, the router list and the owed ring have
-/// at least one place.
+/// of its configuration; a cache and the owed ring have at least one
+/// place, the Default Router List at least two ("A host MUST retain at
+/// least two router addresses", RFC 4861 section 6.3.4).
 #[test]
 fn arenas_smaller_than_the_layout_are_refused() {
     let config = Config {
@@ -667,7 +673,18 @@ fn arenas_smaller_than_the_layout_are_refused() {
     let need = fictionet_layer_link::layout(&none);
     assert_eq!(
         (need.neighbours, need.neighbours6, need.routers6, need.owed),
-        (1, 1, 1, 1)
+        (1, 1, 2, 1)
+    );
+    let one = Config {
+        routers6: 1,
+        ..config
+    };
+    assert_eq!(fictionet_layer_link::layout(&one).routers6, 2);
+    let mut arenas = heap(&config, None);
+    arenas.routers6.truncate(1);
+    assert!(
+        Link::new(&one, arenas, Medium::Ethernet, OURS, source(1)).is_none(),
+        "a one-place router list is refused"
     );
 }
 
@@ -717,10 +734,14 @@ fn the_cache_and_the_ring_are_the_arenas_sizes() {
         &arp(1, peers[2].0, peers[2].1, [0; 6], ME),
     );
     let _ = l.arrive(20, Wire { bytes: &third });
-    assert_eq!(l.lookup(peers[0].1, 20), Some(peers[0].0));
+    assert_eq!(
+        l.lookup(peers[0].1, 20),
+        None,
+        "the oldest peer's entry gave way"
+    );
     assert_eq!(l.lookup(peers[1].1, 20), Some(peers[1].0));
-    assert_eq!(l.lookup(peers[2].1, 20), None, "two-place cache is full");
-    assert_eq!(drain(&mut l, 20).len(), 1, "still answered");
+    assert_eq!(l.lookup(peers[2].1, 20), Some(peers[2].0));
+    assert_eq!(drain(&mut l, 20).len(), 1, "answered");
 }
 
 #[test]
@@ -748,61 +769,101 @@ fn a_frame_the_link_can_never_send_is_refused_with_sends_error() {
     );
 }
 
+/// Whether `f` is an ARP request for `target`.
+fn asks_for(f: &[u8], target: u32) -> bool {
+    let p = &f[HEADER..];
+    (u16::from_be_bytes([f[12], f[13]]) == 0x0806)
+        && (u16::from_be_bytes([p[6], p[7]]) == 1)
+        && (u32::from_be_bytes([p[24], p[25], p[26], p[27]]) == target)
+}
+
+/// L1 (attack audit): spoofed ARP requests naming us from ever new
+/// senders, arriving all the time, never hold back a lookup of ours: the
+/// request for the gateway goes at once, and no peer's packet takes the
+/// place of an address this host resolved.
 #[test]
-fn a_full_cache_holds_requests_back_for_a_bounded_time_on_a_busy_link() {
-    // With no room, a pair RFC 826's table holds is not kept here, and no
-    // request goes while it may still be live. That period is counted from
-    // the pair the cache had no room for: ARP from other unknown senders,
-    // as a busy link carries all the time, does not stretch it, so the
-    // request goes once it ends.
+fn peers_filling_the_cache_never_hold_back_our_own_request() {
+    let mut l = link();
+    let gateway = 0x0a00_00fe;
+    let flood = |l: &mut Link<Arrays>, now: u64, n: u32| {
+        let mut sent = Vec::new();
+        for k in 0..2 * NEIGHBOURS as u32 {
+            let i = n * 64 + k;
+            let peer = [2, 0, 0, 3, (i >> 8) as u8, i as u8];
+            let req = padded(
+                BROADCAST,
+                peer,
+                0x0806,
+                &arp(1, peer, 0x0a00_1000 + i, [0; 6], ME),
+            );
+            l.arrive(now, Wire { bytes: &req });
+            sent.extend(drain(l, now));
+        }
+        sent
+    };
+    flood(&mut l, 10, 0);
+    l.want(20, &hop(gateway));
+    let mut sent = flood(&mut l, 20, 1);
+    sent.extend(drain(&mut l, 20));
+    let asked = sent.iter().filter(|f| asks_for(f, gateway)).count();
+    assert_eq!(asked, 1, "the request goes at once");
+    let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, gateway, OURS, ME));
+    l.arrive(30, Wire { bytes: &reply });
+    for n in 2..40 {
+        flood(&mut l, 30 + u64::from(n) * 1000, n);
+        assert_eq!(
+            l.lookup(gateway, 30 + u64::from(n) * 1000),
+            Some(PEER),
+            "a resolved entry is never replaced by a peer's packet"
+        );
+        l.want(30 + u64::from(n) * 1000, &hop(gateway));
+        let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, gateway, OURS, ME));
+        l.arrive(30 + u64::from(n) * 1000, Wire { bytes: &reply });
+    }
+}
+
+/// L1 (attack audit): with every place holding an address this host
+/// resolved, kept fresh by its sender's broadcasts, a new lookup of ours
+/// takes the place of the least recently updated one (Linux
+/// neigh_forced_gc), so the gateway's request goes at once.
+#[test]
+fn our_own_lookup_takes_our_least_recently_updated_place() {
     let mut l = link();
     for i in 0..NEIGHBOURS as u32 {
+        l.want(0, &hop(YOU + i));
+    }
+    drain(&mut l, 0);
+    for i in 0..NEIGHBOURS as u32 {
         let peer = [2, 0, 0, 0, 1, i as u8];
-        let req = padded(BROADCAST, peer, 0x0806, &arp(1, peer, YOU + i, [0; 6], ME));
-        l.arrive(10, Wire { bytes: &req });
+        let reply = padded(OURS, peer, 0x0806, &arp(2, peer, YOU + i, OURS, ME));
+        l.arrive(10 + u64::from(i), Wire { bytes: &reply });
     }
-    drain(&mut l, 10);
-    let late = [2, 0, 0, 0, 2, 0];
-    let req = padded(
-        BROADCAST,
-        late,
-        0x0806,
-        &arp(1, late, 0x0a00_0100, [0; 6], ME),
-    );
-    l.arrive(20, Wire { bytes: &req });
-    drain(&mut l, 20);
-    let wanted = 0x0a00_0200;
-    let mut asked_at = None;
-    let mut now = 30;
-    let mut n = 0u32;
-    while now < 20 + 4 * KEEP_MS {
-        // Another host's ARP, from a sender this cache does not hold.
-        let other = [2, 0, 0, 0, 3, (n % 250) as u8];
-        let elsewhere = padded(
+    let gateway = 0x0a00_00fe;
+    let now = 5_000;
+    for i in 1..NEIGHBOURS as u32 {
+        let peer = [2, 0, 0, 0, 1, i as u8];
+        let refresh = padded(
             BROADCAST,
-            other,
+            peer,
             0x0806,
-            &arp(1, other, 0x0a00_0300 + n, [0; 6], 0x0a00_0009),
+            &arp(1, peer, YOU + i, [0; 6], 0x0a00_0009),
         );
-        l.arrive(now, Wire { bytes: &elsewhere });
-        l.want(now, &hop(wanted));
-        for f in drain(&mut l, now) {
-            let p = &f[HEADER..];
-            if (u16::from_be_bytes([f[12], f[13]]) == 0x0806)
-                && (u16::from_be_bytes([p[6], p[7]]) == 1)
-                && (u32::from_be_bytes([p[24], p[25], p[26], p[27]]) == wanted)
-            {
-                asked_at.get_or_insert(now);
-            }
-        }
-        now += KEEP_MS / 8;
-        n += 1;
+        l.arrive(now, Wire { bytes: &refresh });
     }
-    let asked_at = asked_at.expect("the request goes");
+    l.want(now, &hop(gateway));
+    let sent = drain(&mut l, now);
     assert!(
-        asked_at <= 20 + KEEP_MS + KEEP_MS / 8,
-        "within the period from the pair not kept, not later: {asked_at}"
+        sent.iter().any(|f| asks_for(f, gateway)),
+        "the gateway's request goes at once"
     );
+    assert_eq!(
+        l.lookup(YOU, now),
+        None,
+        "the least recently updated gave way"
+    );
+    for i in 1..NEIGHBOURS as u32 {
+        assert!(l.lookup(YOU + i, now).is_some());
+    }
 }
 
 /// L5 (resource bounds): an ARP packet whose sender hardware address is the

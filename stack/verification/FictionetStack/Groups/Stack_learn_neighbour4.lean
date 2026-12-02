@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.Link_unheld_live
 public import FictionetStack.Groups.Stack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

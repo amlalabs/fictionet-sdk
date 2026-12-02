@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.nd_Loopback
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,10 +49,10 @@ structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   cur_hop_limit : Std.U8
   link_mtu : Std.U32
   dad_transmits : Std.U8
-  loopback : nd.Loopback
   solicitations : Std.U8
   solicit_at : Std.U64
   random : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
+  nonces : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
   generation : Std.U64
   dests : Clause0_Destinations6
   enabled : nd.Enabled

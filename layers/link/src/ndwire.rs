@@ -210,6 +210,10 @@ pub struct Read {
     pub tlla: Option<[u8; 6]>,
     /// The MTU option's value; zero for none.
     pub mtu: u32,
+    /// The six octets of the first Nonce option, when it holds six (RFC
+    /// 7527 section 4.1; as Linux reads it, `ndisc_recv_ns`); zero for
+    /// none.
+    pub nonce: u64,
 }
 
 /// The fields gathered from the codec's events so far.
@@ -218,6 +222,10 @@ struct Gathered {
     slla: Option<[u8; 6]>,
     tlla: Option<[u8; 6]>,
     mtu: u32,
+    /// Where the first Nonce option's data starts and ends in the message;
+    /// zero and zero for none (an option's data never starts at zero).
+    nonce_start: usize,
+    nonce_end: usize,
 }
 
 /// Feeds the parser what `input` holds until it gives an event, and takes
@@ -239,6 +247,10 @@ fn parse_step(
 }
 
 /// One event's fields into `got`.
+#[allow(
+    clippy::collapsible_match,
+    reason = "a guarded arm is a guarded join, after which Charon copies the rest of the function"
+)]
 const fn gather(got: &mut Gathered, event: ndp::Event) {
     match event {
         ndp::Event::Header(header) => got.header = Some(header),
@@ -254,6 +266,12 @@ const fn gather(got: &mut Gathered, event: ndp::Event) {
                 }
             }
             ndp::NdOption::Mtu(mtu) => got.mtu = mtu,
+            ndp::NdOption::Unknown { kind, data } => {
+                if (kind == ndp::option::NONCE) & (got.nonce_start == 0) {
+                    got.nonce_start = data.start;
+                    got.nonce_end = data.end;
+                }
+            }
             _ => {}
         },
         ndp::Event::End => {}
@@ -319,6 +337,8 @@ pub(crate) fn read_with_mtu(
         slla: None,
         tlla: None,
         mtu: 0,
+        nonce_start: 0,
+        nonce_end: 0,
     };
     let mut valid = true;
     while valid & !input.is_empty() {
@@ -333,18 +353,39 @@ pub(crate) fn read_with_mtu(
     let Some(Ok(Fed::Last(ndp::Event::End))) = parser.next() else {
         return None;
     };
+    let nonce = nonce_at(p, envelope.start, got.nonce_start, got.nonce_end);
     match got.header {
         Some(header) => Some(Read {
             header,
             slla: got.slla,
             tlla: got.tlla,
             mtu: got.mtu,
+            nonce,
         }),
         None => None,
     }
 }
 
-/// Which link-layer address option a message this host sends carries.
+/// The nonce whose data lies at `start..end` of the message at `message`
+/// in `p`, as a number, when it is six octets; zero otherwise.
+const fn nonce_at(p: &[u8], message: usize, start: usize, end: usize) -> u64 {
+    if (start == 0) | (end < start) {
+        return 0;
+    }
+    if end - start != 6 {
+        return 0;
+    }
+    let at = message + start;
+    let mut value = 0u64;
+    let mut i = 0;
+    while i < 6 {
+        value = (value << 8) | (p[at + i] as u64);
+        i += 1;
+    }
+    value
+}
+
+/// Which option a message this host sends carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkOption {
     /// None.
@@ -353,17 +394,9 @@ pub enum LinkOption {
     Source,
     /// The Target Link-Layer Address (type 2).
     Target,
-}
-
-/// Whether an owed ND message's destination link-layer address is already
-/// known (multicast or resolved) or awaits Neighbor Discovery resolution
-/// (RFC 4861 section 7.2.4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TargetLink {
-    /// Destination link-layer address is known (`to`).
-    Known,
-    /// Unicast destination awaits Neighbor Cache resolution.
-    Resolve,
+    /// A Nonce (type 14) of these six octets, the low 48 bits (RFC 7527
+    /// section 4.1).
+    Nonce(u64),
 }
 
 /// A message this host owes: its fixed fields, its IPv6 addresses, the
@@ -382,8 +415,6 @@ pub struct NdOut {
     pub option: LinkOption,
     /// When an anycast solicitation this NA answers arrived (`Never` for non-anycast).
     pub anycast_at: crate::When,
-    /// Whether `to` is known or awaiting address resolution.
-    pub target_link: TargetLink,
 }
 
 /// The octets of a message's fixed part (RFC 4861 sections 4.1 to 4.4).
@@ -407,20 +438,33 @@ pub const fn packet_len(out: &NdOut) -> usize {
     IPV6_HEADER + fixed_len(&out.header) + option
 }
 
-/// The link-layer address option of `out` for the link address `link`,
-/// and its length.
+/// The option of `out` for the link address `link`, and its length.
 const fn option_octets(out: &NdOut, link: [u8; 6]) -> ([u8; 8], usize) {
-    let kind = match out.option {
-        LinkOption::Nothing => return ([0; 8], 0),
-        LinkOption::Source => ndp::option::SOURCE_LINK_LAYER,
-        LinkOption::Target => ndp::option::TARGET_LINK_LAYER,
-    };
-    (
-        [
-            kind, 1, link[0], link[1], link[2], link[3], link[4], link[5],
-        ],
-        8,
-    )
+    match out.option {
+        LinkOption::Nothing => ([0; 8], 0),
+        LinkOption::Source => (six_octet_option(ndp::option::SOURCE_LINK_LAYER, link), 8),
+        LinkOption::Target => (six_octet_option(ndp::option::TARGET_LINK_LAYER, link), 8),
+        LinkOption::Nonce(nonce) => (six_octet_option(ndp::option::NONCE, nonce_octets(nonce)), 8),
+    }
+}
+
+/// An option of one unit: `kind`, length 1, and `data`.
+const fn six_octet_option(kind: u8, data: [u8; 6]) -> [u8; 8] {
+    [
+        kind, 1, data[0], data[1], data[2], data[3], data[4], data[5],
+    ]
+}
+
+/// The low 48 bits of `nonce`, most significant first.
+const fn nonce_octets(nonce: u64) -> [u8; 6] {
+    [
+        (nonce >> 40) as u8,
+        (nonce >> 32) as u8,
+        (nonce >> 24) as u8,
+        (nonce >> 16) as u8,
+        (nonce >> 8) as u8,
+        nonce as u8,
+    ]
 }
 
 /// The codec's envelope of a message this host sends.

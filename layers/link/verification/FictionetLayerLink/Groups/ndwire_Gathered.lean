@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Event
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_NONCE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,6 +32,8 @@ structure ndwire.Gathered where
   slla : Option (Array Std.U8 6#usize)
   tlla : Option (Array Std.U8 6#usize)
   mtu : Std.U32
+  nonce_start : Std.Usize
+  nonce_end : Std.Usize
 
 /-- [fictionet_layer_link::ndwire::gather]:
     Source: 'layers/link/src/ndwire.rs' -/
@@ -56,7 +59,11 @@ def ndwire.gather
     | fictionet_proto_link.ndp.NdOption.PrefixInformation _ => ok got
     | fictionet_proto_link.ndp.NdOption.RedirectedHeader _ => ok got
     | fictionet_proto_link.ndp.NdOption.Mtu mtu => ok { got with mtu }
-    | fictionet_proto_link.ndp.NdOption.Unknown _ _ => ok got
+    | fictionet_proto_link.ndp.NdOption.Unknown kind data =>
+      if (kind = fictionet_proto_link.ndp.option.NONCE) && (got.nonce_start =
+        0#usize)
+      then ok { got with nonce_start := data.start, nonce_end := data.end }
+      else ok got
   | fictionet_proto_link.ndp.Event.End => ok got
 
 end fictionet_layer_link
