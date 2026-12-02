@@ -142,4 +142,61 @@ theorem lossEpisodeStart_isSome (a : Agreed) :
     · rw [hnone] at hsome; cases hsome
     · rw [lossEpisodeStart_snoc_open a tr t y hnone hsome]; rfl
 
+/-- Outside an episode there is no opening. -/
+theorem lossEpisodeStart_none (a : Agreed) (tr : List (Entry Message))
+    (h : (lossEpisode a tr).1 = none) : lossEpisodeStart a tr = none := by
+  unfold lossEpisodeStart
+  simp [h]
+
+/-- With an opening, an episode is active. -/
+theorem lossEpisode_isSome_of_start (a : Agreed) (tr : List (Entry Message)) {q : Nat}
+    (h : lossEpisodeStart a tr = some q) : (lossEpisode a tr).1.isSome = true := by
+  cases hn : (lossEpisode a tr).1 with
+  | none => rw [lossEpisodeStart_none a tr hn] at h; cases h
+  | some ep => rfl
+
+/-- A `.sent` entry keeps the active episode. -/
+theorem lossEpisode_snoc_sent_fst (a : Agreed) (tr : List (Entry Message)) (x : Tx)
+    (m : SendMore) : (lossEpisode a (tr ++ [.sent x m])).1 = (lossEpisode a tr).1 := by
+  unfold lossEpisode
+  rw [prefixes_snoc', List.foldl_append, List.foldl_cons, List.foldl_nil]
+  generalize List.foldl _ (none, none) (prefixes tr) = acc
+  obtain ⟨a1, a2⟩ := acc
+  dsimp only
+  cases a1 <;> cases a2 <;> (first | rfl | (dsimp only; (repeat' split) <;> rfl))
+
+/-- A `.sent` entry keeps the episode's opening. -/
+theorem lossEpisodeStart_snoc_sent (a : Agreed) (tr : List (Entry Message)) (x : Tx)
+    (m : SendMore) : lossEpisodeStart a (tr ++ [.sent x m]) = lossEpisodeStart a tr := by
+  have heq := lossEpisode_snoc_sent_fst a tr x m
+  cases h0 : (lossEpisode a tr).1 with
+  | none =>
+    rw [lossEpisodeStart_none a tr h0, lossEpisodeStart_none a _ (by rw [heq]; exact h0)]
+  | some ep =>
+    exact lossEpisodeStart_snoc_some a tr _ (by rw [h0]; rfl) (by rw [heq, h0]; rfl)
+
+/-- The opening after more entries: the same, none, or a position at or past the old end. -/
+theorem lossEpisodeStart_append_cases (a : Agreed) (tr : List (Entry Message)) :
+    ∀ es : List (Entry Message),
+      lossEpisodeStart a (tr ++ es) = lossEpisodeStart a tr ∨
+        lossEpisodeStart a (tr ++ es) = none ∨
+        ∃ q, lossEpisodeStart a (tr ++ es) = some q ∧ tr.length ≤ q := by
+  intro es
+  induction es using List.reverseRecOn with
+  | nil => left; rw [List.append_nil]
+  | append_singleton es e ih =>
+    rw [← List.append_assoc]
+    rcases lossEpisode_snoc_fst a (tr ++ es) e with heq | ⟨-, hnone⟩ | ⟨hnone, ⟨t, y, rfl⟩, hsome⟩
+    · cases h0 : (lossEpisode a (tr ++ es)).1 with
+      | none =>
+        right; left
+        exact lossEpisodeStart_none a _ (by rw [heq]; exact h0)
+      | some ep =>
+        rw [lossEpisodeStart_snoc_some a (tr ++ es) e (by rw [h0]; rfl) (by rw [heq, h0]; rfl)]
+        exact ih
+    · right; left; exact lossEpisodeStart_none a _ hnone
+    · right; right
+      refine ⟨(tr ++ es).length, lossEpisodeStart_snoc_open a (tr ++ es) t y hnone hsome, ?_⟩
+      rw [List.length_append]; omega
+
 end TcpLayerTopRoundSpec
