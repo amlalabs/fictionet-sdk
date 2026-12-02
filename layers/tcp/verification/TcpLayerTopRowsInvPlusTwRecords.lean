@@ -1187,6 +1187,7 @@ theorem rowRecovery_tw_reopen
       (fun _ _ ho => facts.sack_repair ho)
       (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by simp [facts.send_cold, conn.SendCold.EMPTY]))
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
+    (by rw [hproto]; simp [established, sndState, withPrefix, withPrefixAux, SndState.init]; intro _; simp [sndStep])
 
 /-- The setting calls a reopen carries record no reduction. -/
 private theorem noRed_entries_settingsCarried :

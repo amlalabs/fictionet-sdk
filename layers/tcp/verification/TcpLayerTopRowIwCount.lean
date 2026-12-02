@@ -88,36 +88,77 @@ theorem firstDataAcked_append (a : Agreed) (p q : List Event) (h : firstDataAcke
 theorem IwCount.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : IwCount row inc := fun f => absurd f h
 
+/-- Before ESTABLISHED. -/
+theorem IwCount.of_not_est {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : established inc.agreed inc.proto = false) : IwCount row inc :=
+  fun _ e => absurd e (by rw [h]; simp)
+
 /-- After CLOSE with no new text queued past SND.MAX. -/
 theorem IwCount.of_fin {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send.fin ≠ .None) (t : textStart row + row.send_buffer.len.val ≤ row.send.max.val) :
     IwCount row inc :=
   fun _ _ _ _ q => q.elim (fun q => absurd q h) (fun q => absurd q (Nat.not_lt.mpr t))
 
-/-- **The frame.** The row fields the clause reads kept; the log's premises at the new
-step give the old ones, and the count and the lost SYN do not grow. -/
+/-- The log side of the frame: the premises at the new step give the old ones, and the count
+and the lost SYN do not grow. -/
+def IwLogKept (inc inc' : Inc Msg) : Prop :=
+  established inc'.agreed inc'.proto = true →
+    firstDataAcked inc'.agreed inc'.proto = false →
+    recoveryEntered inc'.agreed (entries inc'.log) = false →
+    established inc.agreed inc.proto = true ∧ firstDataAcked inc.agreed inc.proto = false ∧
+    recoveryEntered inc.agreed (entries inc.log) = false ∧
+    iwSends inc'.agreed (entries inc'.log) ≤ iwSends inc.agreed (entries inc.log) ∧
+    (synLost inc'.proto = true → synLost inc.proto = true)
+
+theorem IwLogKept.rfl (inc : Inc Msg) : IwLogKept inc inc :=
+  fun e d r => ⟨e, d, r, Nat.le_refl _, id⟩
+
+/-- The frame with the queued-text premise carried back instead of SND.MAX, FIN and the send
+buffer kept (a SEND that queues text, a send that moves SND.MAX). -/
+theorem IwCount.of_pre {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : IwCount row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
+    (pre : (row'.send.fin = .None ∨ row'.send.max.val < textStart row' + row'.send_buffer.len.val) →
+      (row.send.fin = .None ∨ row.send.max.val < textStart row + row.send_buffer.len.val))
+    (bit : (row.cold_mask.val &&& conn.COLD_IW.val) ≠ 0 → (row'.cold_mask.val &&& conn.COLD_IW.val) ≠ 0)
+    (iw : row.send_cold.iw_sent.val ≤ row'.send_cold.iw_sent.val)
+    (lost : row.congestion.cwnd.val ≤ row.congestion.mss.val → row.congestion.recovery ≠ .Timeout →
+      row'.congestion.cwnd.val ≤ row'.congestion.mss.val ∧ row'.congestion.recovery ≠ .Timeout)
+    (log : IwLogKept inc inc') :
+    IwCount row' inc' := by
+  intro f e d r q
+  obtain ⟨e0, d0, r0, c0, s0⟩ := log e d r
+  obtain ⟨m1, u1, i1, l1⟩ := h (four f) e0 d0 r0 (pre q)
+  refine ⟨bit m1, by rw [una, iss]; exact u1, by omega, fun hs => ?_⟩
+  obtain ⟨a, b⟩ := l1 (s0 hs)
+  exact lost a b
+
+/-- **The frame.** The row fields the clause reads kept, the log kept. -/
 theorem IwCount.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : IwCount row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
-    (send : row'.send = row.send) (len : row'.send_buffer.len = row.send_buffer.len)
-    (mask : row'.cold_mask = row.cold_mask) (iw : row'.send_cold.iw_sent = row.send_cold.iw_sent)
+    (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
+    (smax : row'.send.max = row.send.max) (fin : row'.send.fin = row.send.fin)
+    (len : row'.send_buffer.len = row.send_buffer.len)
+    (bit : (row'.cold_mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val))
+    (iw : row'.send_cold.iw_sent = row.send_cold.iw_sent)
     (cwnd : row'.congestion.cwnd = row.congestion.cwnd) (mss : row'.congestion.mss = row.congestion.mss)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
-    (log : established inc'.agreed inc'.proto = true →
-      firstDataAcked inc'.agreed inc'.proto = false →
-      recoveryEntered inc'.agreed (entries inc'.log) = false →
-      established inc.agreed inc.proto = true ∧ firstDataAcked inc.agreed inc.proto = false ∧
-      recoveryEntered inc.agreed (entries inc.log) = false ∧
-      iwSends inc'.agreed (entries inc'.log) ≤ iwSends inc.agreed (entries inc.log) ∧
-      (synLost inc'.proto = true → synLost inc.proto = true)) :
+    (log : IwLogKept inc inc') :
     IwCount row' inc' := by
   intro f e d r q
   obtain ⟨e0, d0, r0, c0, s0⟩ := log e d r
   have q0 : row.send.fin = .None ∨ row.send.max.val < textStart row + row.send_buffer.len.val := by
-    unfold textStart at q ⊢; rw [send, len] at q; exact q
+    unfold textStart at q ⊢; rw [fin, smax, una, iss, len] at q; exact q
   obtain ⟨m1, u1, i1, l1⟩ := h (four f) e0 d0 r0 q0
-  refine ⟨by rw [mask]; exact m1, by rw [send]; exact u1, by rw [iw]; omega, fun hs => ?_⟩
+  refine ⟨by rw [bit]; exact m1, by rw [una, iss]; exact u1, by rw [iw]; omega, fun hs => ?_⟩
   rw [cwnd, mss, recovery]; exact l1 (s0 hs)
+
+/-- The frame for the same row. -/
+theorem IwCount.of_log {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : IwCount row inc) (log : IwLogKept inc inc') : IwCount row inc' :=
+  h.of_same id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl log
 
 /-! ## The Limited Transmit credit (`LtCredit`)
 
@@ -137,18 +178,34 @@ theorem LtCredit.of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send_cold.limited_credit = 0#u8) : LtCredit row inc :=
   fun _ _ c => absurd h c
 
+/-- Before ESTABLISHED. -/
+theorem LtCredit.of_not_est {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : established inc.agreed inc.proto = false) : LtCredit row inc :=
+  fun _ e => absurd e (by rw [h]; simp)
+
+/-- The log side of the frame: a Limited Transmit send the old log allowed is still allowed,
+while established. -/
+def LtLogKept (inc inc' : Inc Msg) : Prop :=
+  established inc'.agreed inc'.proto = true →
+    established inc.agreed inc.proto = true ∧
+    (limitedTransmitAllowed inc.agreed (entries inc.log) = true →
+      limitedTransmitAllowed inc'.agreed (entries inc'.log) = true)
+
+theorem LtLogKept.rfl (inc : Inc Msg) : LtLogKept inc inc := fun e => ⟨e, id⟩
+
 /-- The frame: the credit kept, the log's verdict kept. -/
 theorem LtCredit.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : LtCredit row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
-    (log : established inc'.agreed inc'.proto = true →
-      established inc.agreed inc.proto = true ∧
-      limitedTransmitAllowed inc'.agreed (entries inc'.log) =
-        limitedTransmitAllowed inc.agreed (entries inc.log)) :
+    (log : LtLogKept inc inc') :
     LtCredit row' inc' := by
   intro f e c
   obtain ⟨e0, l0⟩ := log e
-  rw [l0]; exact h (four f) e0 (by rw [← credit]; exact c)
+  exact l0 (h (four f) e0 (by rw [← credit]; exact c))
+
+theorem LtCredit.of_log {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : LtCredit row inc) (log : LtLogKept inc inc') : LtCredit row inc' :=
+  h.of_same id rfl log
 
 end TcpLayerTopRowIwCount
