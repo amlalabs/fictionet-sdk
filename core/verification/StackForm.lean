@@ -604,9 +604,9 @@ theorem StackMeetsRfc.on_time
     obtain ⟨w, ew⟩ := chain_wake_of (I₁ := AtTime Rel₁ r₁ (bottoms g))
       (I₂ := fun T => ChainInv l₂ (pairT num u₂ u₁) (AtTime Rel₂ r₂ (middles g) T)
         (PairInv num (AtTime Rel₃ r₃ (firsts g) T) (AtTime Rel₄ r₄ (seconds g) T))) k₁ kI atT
-    have atNow : StackInv num l₁ l₂ u₁ u₂ (AtTime Rel₁ r₁ (bottoms g) callTime now)
-        (AtTime Rel₂ r₂ (middles g) callTime now) (AtTime Rel₃ r₃ (firsts g) callTime now)
-        (AtTime Rel₄ r₄ (seconds g) callTime now) s H := by
+    have atNow : StackInv num l₁ l₂ u₁ u₂ (AtTime Rel₁ r₁ (bottoms g) (callTime now))
+        (AtTime Rel₂ r₂ (middles g) (callTime now)) (AtTime Rel₃ r₃ (firsts g) (callTime now))
+        (AtTime Rel₄ r₄ (seconds g) (callTime now)) s H := by
       have := wk w ew
       by_cases c' : callTime now ≤ w.val
       · exact wS atT ew le c'
@@ -616,7 +616,7 @@ theorem StackMeetsRfc.on_time
     -- The call at that time keeps every part on time.
     obtain ⟨H', g', rel', st₁, st₂, st₃, st₄⟩ := hm.call rel c
     have grow : ∀ {E B U W D : Type} {r : Rfc E B U W D} {l l' : List E},
-        OnTimeAt r l callTime now → Stamped r l now l' → OnTimeAt r l' callTime now := by
+        OnTimeAt r l (callTime now) → Stamped r l now l' → OnTimeAt r l' (callTime now) := by
       intro E B U W D r l l' o ⟨es, e, at', on⟩
       rw [o.clock] at at' on
       rw [e]; exact o.step at' on
