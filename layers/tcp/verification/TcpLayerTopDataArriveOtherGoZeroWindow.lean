@@ -140,7 +140,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   rw [hlift] at liftRun
   have hackLifted : ack = lifted := TcpLayerArrive.ok_inj liftRun
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨cg, c3, frame, -, -, h6, h7, -, -, hround, -, -, oldRound, sameRound⟩ :=
+  obtain ⟨cg, c3, frame, -, -, h6, h7, -, -, hround, -, -, oldRound, sameRound, _⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
@@ -309,7 +309,7 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
     · exact Or.inl h0
     · exact Or.inr (Or.inl h0)
     · exact Or.inr (Or.inr (Or.inl h0))
-  obtain ⟨cg, c3, frame, -, -, h6, h7, -, -, hround, -, -, oldRound, sameRound⟩ :=
+  obtain ⟨cg, c3, frame, -, -, h6, h7, -, -, hround, -, -, oldRound, sameRound, _⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
