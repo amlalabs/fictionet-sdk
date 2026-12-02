@@ -112,7 +112,8 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
     (row.congestion.recovery = .Fast → row.send_cold.ep_partial = .Seen →
       before.congestion.recovery = .Fast ∧
       ((before.send_cold.ep_partial = .Seen ∧ ¬ before.send.una.val < ack.val) ∨
-        (before.send.una.val < ack.val ∧ ack.val ≤ before.congestion.recover.val))) := by
+        (before.send.una.val < ack.val ∧ ack.val ≤ before.congestion.recover.val))) ∧
+    (before.send.una.val < ack.val → row.send_cold.limited_credit = 0#u8) := by
   have advR := fun adv => TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.advancing_recovery
     iR iM eR eM stage adv
   have nadvR := fun nadv => TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.nonadvancing_recovery
@@ -147,7 +148,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   · -- an ACK of new data
     have run := (advSpec adv).1
     have aRecover : acked.congestion.recover = before.congestion.recover := (advSpec adv).2.1
-    obtain ⟨aNext, cbA, faA⟩ := TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM
+    obtain ⟨aNext, cbA, faA, aZero⟩ := TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM
       prepared acked ack _ _ run
     have aL : LimitedMask acked := cbA.limited pL
     have aNextMax : before.send.next = before.send.max → acked.send.next = before.send.max := by
@@ -175,7 +176,13 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       rcases selFacts with same | ⟨_, _, _, _, _, l⟩
       · rw [same]; exact aL
       · exact l
-    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_⟩
+    have selCredit : selected.send_cold.limited_credit = 0#u8 := by
+      rcases selFacts with same | ⟨_, _, _, _, entered, _⟩
+      · rw [same]
+        exact aZero pL
+      · exact entered.2.2.2.2
+    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_,
+      fun _ => by rw [rCold]; exact selCredit⟩
     · rcases advR adv with keep | ⟨_, _, _, bound⟩
       · rw [keep, rowMax]
         rcases nextOrRecover with e | r
@@ -189,11 +196,8 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         obtain ⟨bFast, notOver⟩ := advFast adv rf (rowRecover.trans aRecover)
         have fa := faA (pRec.trans bFast) (by rw [pRecover]; exact Nat.not_lt.mpr notOver) aFast
         obtain ⟨fa1, fa2, fa3, fa4⟩ := fa
-        obtain ⟨bNext, bCredit, bBudget, bLost, bFirst⟩ := oldF bFast
-        refine fast_of_selected rRes rCold rNext rowCong rowMax ⟨aNextMax bNext, ?_, ?_, ?_, ?_⟩
-        · rcases cbA with ⟨e, -⟩ | e
-          · rw [e, pCredit, bCredit]
-          · exact e
+        obtain ⟨bNext, _, bBudget, bLost, bFirst⟩ := oldF bFast
+        refine fast_of_selected rRes rCold rNext rowCong rowMax ⟨aNextMax bNext, selCredit, ?_, ?_, ?_⟩
         · rw [fa1, pBudget]; exact bBudget
         · intro l
           cases hr : selected.congestion.repair
@@ -280,7 +284,8 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           omega
         · exact bnf (keep.2.symm.trans rf)
         · omega
-    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_⟩
+    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_,
+      fun advancing => (adv advancing).elim⟩
     · rcases nadvR adv with ⟨_, _, bound⟩ | ⟨_, keep | ⟨_, _, _, _, _, bound⟩⟩
       · rw [rowMax]; exact bound
       · rw [keep.1, rowMax]

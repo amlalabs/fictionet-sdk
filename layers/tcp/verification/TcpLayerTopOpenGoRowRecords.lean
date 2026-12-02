@@ -3455,7 +3455,7 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     obtain ⟨f, le⟩ := ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack adv2
       (by rw [a5]; exact recover) (by rw [a5]; exact fast)
     exact ⟨f, by rw [← una2']; exact le⟩
-  obtain ⟨⟨gN, gL, gF⟩, gSeen⟩ :=
+  obtain ⟨⟨gN, gL, gF⟩, gSeen, _⟩ :=
     TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos henv.una_le_max hi
       henv.cong.1 rowMax advFast
   -- the repair mode is kept by the stage (`AckSackStage`'s last clause)
