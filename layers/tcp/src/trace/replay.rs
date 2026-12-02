@@ -141,6 +141,104 @@ enum Host {
     Set(std::boxed::Box<Tcp<SlotHeap>>),
 }
 
+/// What an observed replay shows its observer around each line: the rows
+/// in their places (`None` for an empty place), and the host's clock.
+pub struct View<'a> {
+    /// The host's rows, place by place, up to its count.
+    pub rows: Vec<Option<&'a Row>>,
+    /// The host's clock.
+    pub clock: u64,
+    /// The place of the row whose segment the host has prepared, if any.
+    pub prepared: Option<usize>,
+    /// The plan the host built for it: flags, SEG.SEQ (lifted), text.
+    pub plan: (u8, u64, u64),
+}
+
+/// Sees an observed replay (`replay_observed`).
+pub trait Observer {
+    /// Before the line `line` (its number from 1) is made again.
+    fn before(&mut self, number: usize, line: &str, view: &View<'_>);
+    /// After it, when the host wrote the line again the same.
+    fn after(&mut self, number: usize, line: &str, again: &str, view: &View<'_>);
+}
+
+fn view<M>(t: &Tcp<M>) -> View<'_>
+where
+    M: Memory<Buffer = Vec<u8>, Runs = Vec<Run>>,
+    M::Rows: Seats,
+{
+    View {
+        rows: (0..t.rows.count()).map(|at| t.rows.row(at)).collect(),
+        clock: t.clock,
+        prepared: match t.prepared {
+            Prepared::Row(at) => Some(at),
+            _ => None,
+        },
+        plan: (t.built.plan.flags, t.built.plan.seq, t.built.plan.text),
+    }
+}
+
+/// Replays `text` as [`replay`] does, showing `observer` the host before
+/// and after each line. The replay stops at the first line that comes back
+/// different.
+pub fn replay_observed(text: &str, observer: &mut dyn Observer) -> Replayed {
+    quiet(|| {
+        let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+        let mut out = Replayed {
+            same: 0,
+            lines: lines.len(),
+            differs: None,
+        };
+        let Some(first) = lines.first() else {
+            return out;
+        };
+        let mut host = match header(first) {
+            Ok(h) => h,
+            Err(e) => {
+                out.differs = Some((1, (*first).to_owned(), e));
+                return out;
+            }
+        };
+        out.same = 1;
+        for (i, line) in lines.iter().enumerate().skip(1) {
+            let got = match &mut host {
+                Host::Made(t) => {
+                    observer.before(i + 1, line, &view(t));
+                    let got = step(t, line);
+                    if let Ok(again) = &got {
+                        if again == line {
+                            observer.after(i + 1, line, again, &view(t));
+                        }
+                    }
+                    got
+                }
+                Host::Set(t) => {
+                    observer.before(i + 1, line, &view(t));
+                    let got = step(t, line);
+                    if let Ok(again) = &got {
+                        if again == line {
+                            observer.after(i + 1, line, again, &view(t));
+                        }
+                    }
+                    got
+                }
+            };
+            match got {
+                Ok(again) if again == *line => out.same += 1,
+                Ok(again) => {
+                    out.differs = Some((i + 1, (*line).to_owned(), again));
+                    return out;
+                }
+                Err(e) => {
+                    out.differs = Some((i + 1, (*line).to_owned(), e));
+                    return out;
+                }
+            }
+        }
+        out
+    })
+}
+
 fn replay_quiet(text: &str) -> Replayed {
     let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
     let mut out = Replayed {
