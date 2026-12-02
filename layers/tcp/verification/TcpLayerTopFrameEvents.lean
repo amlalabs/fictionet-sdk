@@ -332,7 +332,11 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
       exact sndState_snoc_nonProcess _ _ _ hne
     exact ⟨hsnd, fun y hy => ⟨r1 y hy,
       TcpLayerTopInv.rtoProbeSince_snoc_received_np _ _ x m y hne hsnd (r2 y hy),
-      fun k hk => r3 y k hy hk⟩⟩
+      fun k hk => TcpLayerTopFrame.sameR1Stall_snoc_of_stall (r3 y k hy)
+        (fun r mm e hp => hne ((Entry.received.inj e).1 ▸ hp.2))
+        (by unfold earliestOutstanding; rw [hsnd])
+        (TcpLayerTopFrame.deferredRtoOrigin_snoc_rx_np _ _ x m hne hsnd)
+        (fun _ => r1 y hy) hk⟩⟩
   case pfx => exact ⟨[.received x m], rfl⟩
   case karnF => exact rxQuiet_karn
   case probeLatch =>
@@ -475,10 +479,17 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     exact ⟨r5, r6⟩
   case stall =>
     obtain ⟨r1, r2, -, r4, -, -⟩ := hrr
-    refine ⟨?_, fun y hy => ⟨r1 y hy, TcpLayerTopInv.rtoProbeSince_snoc_sent _ _ x m y (r2 y hy),
-      fun k hk => r4 y k hy hk⟩⟩
-    rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]
-    exact TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed _ x hq
+    have hsnd : sndState inc.agreed (proj (entries inc.log ++ [Entry.sent x m])) =
+        sndState inc.agreed (proj (entries inc.log)) := by
+      rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]
+      exact TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed _ x hq
+    have horigin : deferredRtoOrigin inc.agreed (entries inc.log ++ [Entry.sent x m]) =
+        deferredRtoOrigin inc.agreed (entries inc.log) := by
+      unfold deferredRtoOrigin
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    refine ⟨hsnd, fun y hy => ⟨r1 y hy, TcpLayerTopInv.rtoProbeSince_snoc_sent _ _ x m y (r2 y hy),
+      fun k hk => TcpLayerTopFrame.sameR1Stall_snoc_of_stall (r4 y k hy) (fun _ _ e => nomatch e)
+        (by unfold earliestOutstanding; rw [hsnd]) horigin (fun _ => r1 y hy) hk⟩⟩
   case pfx => exact ⟨[.sent x m], rfl⟩
   case karnF => exact txQuiet_karn hq
   case probeLatch => exact probeLatched_snoc_sent _ _ x

@@ -14,6 +14,7 @@ import TcpLayerTier1
 import Endpoints
 import TcpProtoSpec.Replies
 import TcpProtoSpec.Progress
+import TcpLayerTopRowRecoveryR1Sent
 
 /-! # Active-Emit Discharges for `Layer.emit` on `Prepared.Row`
 
@@ -3540,7 +3541,7 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
           (if row'.retrans.probe_since = seq.FAR then none else some row'.retrans.probe_since.val)) ∧
       (row'.retrans.r1_advised = true →
         reportsOn tcpEndpointConfig (entries inc2.log) = true →
-        ∃ k t, sameStall inc2.agreed (entries inc2.log) (UInt32.ofNat row'.send.una.val) k
+        ∃ k t, sameR1Stall inc2.agreed (entries inc2.log) (UInt32.ofNat row'.send.una.val) k
           (entries inc2.log).length ∧
           reached inc2.agreed ((entries inc2.log).take k) (UInt32.ofNat row'.send.una.val) t
             (thresholds tcpEndpointConfig inc2.agreed ((entries inc2.log).take k)
@@ -3607,8 +3608,35 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
         exact hrep
       obtain ⟨k, t, hss, hreach, hget⟩ := hr10 hr1 hrep0
       have hkL : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hget).1
-      refine ⟨k, t, ?_, ?_, by rw [List.getElem?_append_left hkL]; exact hget⟩
-      · unfold sameStall at hss ⊢
+      have hsnd0 := hrm0.snd_sync hft (hiss_lt_if_max hlt0)
+      have hproto_eq : proj (entries inc.log ++ [Entry.sent tx more]) = inc.proto ++ [.sent tx] := by
+        simp [proj, List.filterMap_append, Entry.event?]; rfl
+      have huna_end : (sndState inc.agreed (inc.proto ++ [.sent tx])).una =
+          UInt32.ofNat row.send.una.val := by
+        rw [sndState_una_snoc_sent_of_not_first_syn _ _ _ (Or.inl (by rw [hsnd0.1]; rfl))]
+        exact hsnd0.2.1
+      have hpos' : earliestRtoPosition inc.agreed (entries inc.log ++ [Entry.sent tx more]) =
+          some (UInt32.ofNat row.send.una.val) := by
+        have o := hout_snoc hlt0
+        unfold earliestRtoPosition
+        rw [hproto_eq]
+        unfold outstanding at o
+        simp only [Bool.and_eq_true] at o
+        have hne : (sndState inc.agreed (inc.proto ++ [.sent tx])).una ≠
+            (sndState inc.agreed (inc.proto ++ [.sent tx])).nxt := by
+          intro e
+          have r := o.2
+          rw [← e, UInt32.sub_self] at r
+          simp [TcpProtoSpec.Before.inRange32, inRange32] at r
+        rw [huna_end] at hne
+        simp [earliestOutstanding, o.1, hne, huna_end]
+      have flightExt : ∀ k, sameStall inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) k
+          (entries inc.log).length →
+          sameStall inc.agreed (entries inc.log ++ [Entry.sent tx more])
+            (UInt32.ofNat row.send.una.val) k (entries inc.log ++ [Entry.sent tx more]).length := by
+        intro k hss
+        unfold sameStall at hss ⊢
+        have hkL : k < (entries inc.log).length := hss.1
         have huna_end_eq : (sndState inc.agreed (proj (entries inc.log ++ [Entry.sent tx more]))).una =
             (sndState inc.agreed (proj (entries inc.log))).una := by
           have hproto_eq : proj (entries inc.log ++ [Entry.sent tx more]) = inc.proto ++ [.sent tx] := by
@@ -3640,7 +3668,9 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
             have hj_eq : j = (entries inc.log).length := by simp at hj2; omega
             subst hj_eq
             simp at hgj
-      · rw [List.take_append_of_le_length (Nat.le_of_lt hkL)]; exact hreach
+      refine ⟨k, t, ?_, by rw [List.take_append_of_le_length (Nat.le_of_lt hkL)]; exact hreach,
+        by rw [List.getElem?_append_left hkL]; exact hget⟩
+      exact TcpLayerTopRowRecovery.sameR1Stall_snoc_sent flightExt hpos' k hss
   · -- Fresh stall: `row.send.max.val = row.send.una.val` and `row.send.una.val < row'.send.max.val`.
     have hmu : row.send.max.val = row.send.una.val := by omega
     have hlt'_row : row.send.una.val < row'.send.max.val := by rw [← huna']; exact hlt'

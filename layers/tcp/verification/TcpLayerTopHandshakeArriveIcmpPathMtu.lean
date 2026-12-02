@@ -576,7 +576,10 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
               rwa [Settings.read_append] at hron
             obtain ⟨k, tk, hss, hreach, hget⟩ := r4 hr1 hron0
             have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hget).1
-            exact ⟨k, tk, sameStall_append2_icmp_cong _ _ _ _ _ _ _ hss,
+            exact ⟨k, tk, TcpLayerTopRowRecovery.sameR1Stall_append_quiet _ _ [_, _] _ _
+              (fun _ he => by
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+                rcases he with rfl | rfl <;> exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩) hss,
               by rw [take_append2_le _ _ _ (by omega)]; exact hreach,
               by rwa [getElem?_append2_lt hklt]⟩⟩
       rto_sync := fun hft0 => by

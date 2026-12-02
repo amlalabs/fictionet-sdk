@@ -2786,7 +2786,8 @@ theorem arrive_icmp_path_mtu_no_reduce_records
               rwa [Settings.read_append] at hron
             obtain ⟨k, tk, hss, hreach, hget⟩ := r4 hr1 hron0
             have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hget).1
-            exact ⟨k, tk, sameStall_snoc_icmp _ _ _ _ _ _ hss,
+            exact ⟨k, tk, TcpLayerTopRowRecovery.sameR1Stall_append_quiet _ _ [_] _ _
+                (fun _ he => by rw [List.mem_singleton] at he; subst he; exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩) hss,
               by rw [take_snoc_le _ _ (by omega)]; exact hreach,
               by rwa [getElem?_snoc_lt hklt]⟩⟩
       rto_sync := fun hft0 => by

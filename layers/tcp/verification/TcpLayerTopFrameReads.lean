@@ -662,7 +662,7 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     ∀ y, outstanding (sndState inc.agreed (proj (entries inc.log))) y = true →
       stalledSince a' (entries inc'.log) y = stalledSince inc.agreed (entries inc.log) y ∧
       rtoProbeSince a' (entries inc'.log) y = rtoProbeSince inc.agreed (entries inc.log) y ∧
-      ∀ k, sameStall inc.agreed (entries inc.log) y k (entries inc.log).length → sameStall a' (entries inc'.log) y k (entries inc'.log).length
+      ∀ k, sameR1Stall inc.agreed (entries inc.log) y k (entries inc.log).length → sameR1Stall a' (entries inc'.log) y k (entries inc'.log).length
   | .pfx => ∃ s, (entries inc'.log) = (entries inc.log) ++ s
   | .congF => FieldKept .cong_sync nm l l' inc inc'
   | .cubicCa =>
@@ -746,5 +746,125 @@ def Fld.logReads : Fld → List Obs
   | .karn_sync => [.karnF]
   | .written_eq | .send_buf_bytes => [.streams]
   | .recv_early_bytes => [.rcv]
+
+
+/-- One entry, no processed acknowledgment, that keeps the sender's oldest outstanding octet,
+the deferred origin and the stall clock of an outstanding oldest octet, keeps a running R1
+stall: a physical one by `flight`, a held first segment's by its origin and clock. -/
+theorem sameR1Stall_snoc_of_stall {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
+    {y : UInt32} {k : Nat}
+    (flight : sameStall a tr y k tr.length → sameStall a (tr ++ [e]) y k (tr ++ [e]).length)
+    (norx : ∀ r m, e = .received r m → ¬ (r.seg.header.flags.ack = true ∧ r.d.action = .process))
+    (eo : earliestOutstanding a (proj (tr ++ [e])) = earliestOutstanding a (proj tr))
+    (origin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr)
+    (stalled : earliestOutstanding a (proj tr) = some y →
+      stalledSince a (tr ++ [e]) y = stalledSince a tr y)
+    (h : sameR1Stall a tr y k tr.length) :
+    sameR1Stall a (tr ++ [e]) y k (tr ++ [e]).length := by
+  rcases h with st | ⟨hkj, ⟨o, ho, hseq, act⟩, win⟩
+  · exact Or.inl (flight st)
+  · have pos0 : earliestRtoPosition a tr = some y := by
+      have := (act tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)).1
+      rwa [List.take_length] at this
+    have clock : ordinaryRtoStallSince a tr y = some o.time := by
+      have := (act tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)).2
+      rwa [List.take_length] at this
+    have pos1 : earliestRtoPosition a (tr ++ [e]) = some y := by
+      unfold earliestRtoPosition at pos0 ⊢
+      rw [eo, origin]; exact pos0
+    have clock1 : ordinaryRtoStallSince a (tr ++ [e]) y = some o.time := by
+      unfold ordinaryRtoStallSince at clock ⊢
+      rw [origin]
+      cases hd : (deferredRtoOrigin a tr).filter (fun o => o.seq == y) with
+      | some d => rw [hd] at clock; exact clock
+      | none =>
+        rw [hd] at clock
+        simp only [Option.map_none, Option.none_or] at clock ⊢
+        have eoy : earliestOutstanding a (proj tr) = some y := by
+          unfold earliestRtoPosition at pos0
+          cases he : earliestOutstanding a (proj tr) with
+          | some v => rw [he] at pos0; exact pos0
+          | none =>
+            rw [he] at pos0
+            simp only [Option.none_or, Option.map_eq_some_iff] at pos0
+            obtain ⟨o', ho', hs⟩ := pos0
+            rw [ho'] at hd
+            simp [Option.filter, hs] at hd
+        rw [stalled eoy]; exact clock
+    have hlen : (tr ++ [e]).length = tr.length + 1 := by simp
+    refine Or.inr ⟨by omega, ⟨o, ?_, hseq, fun l hkl hlj => ?_⟩, fun l r m hkl hlj hget => ?_⟩
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hkj)]
+      exact ho
+    · by_cases hle : l ≤ tr.length
+      · rw [List.take_append_of_le_length hle]
+        exact act l hkl hle
+      · rw [List.take_of_length_le (by omega)]
+        exact ⟨pos1, clock1⟩
+    · by_cases hlt : l < tr.length
+      · rw [List.getElem?_append_left hlt] at hget
+        rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
+          List.take_append_of_le_length (Nat.succ_le_of_lt hlt)]
+        exact win l r m hkl hlt hget
+      · have hl : l = tr.length := by omega
+        subst hl
+        rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hget
+        have he : e = .received r m := by simpa using hget
+        exact fun hack hproc => (norx r m he ⟨hack, hproc⟩).elim
+
+
+/-- A received segment that is not processed and keeps the sender's state keeps the deferred
+origin. -/
+theorem deferredRtoOrigin_snoc_rx_np (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    (hne : x.d.action ≠ .process)
+    (hsnd : sndState a (proj (tr ++ [.received x m])) = sndState a (proj tr)) :
+    deferredRtoOrigin a (tr ++ [.received x m]) = deferredRtoOrigin a tr := by
+  have eo : earliestOutstanding a (proj (tr ++ [.received x m])) =
+      earliestOutstanding a (proj tr) := by
+    unfold earliestOutstanding; rw [hsnd]
+  have hb : (x.d.action == .process) = false := beq_false_of_ne hne
+  unfold deferredRtoOrigin
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  simp only [eo, hb, bne_self_eq_false, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+    ↓reduceIte]
+
+
+/-- A sent segment keeps the deferred origin. -/
+theorem deferredRtoOrigin_snoc_sent' (a : Agreed) (tr : List (Entry Msg)) (x : Tx) (m : SendMore) :
+    deferredRtoOrigin a (tr ++ [.sent x m]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- A user call keeps the deferred origin. -/
+theorem deferredRtoOrigin_snoc_user' (a : Agreed) (tr : List (Entry Msg)) (t : Nat) (c : UserCall) :
+    deferredRtoOrigin a (tr ++ [.user t c]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+
+/-- A SEND or RECEIVE call, or its refusal, keeps a running R1 stall. -/
+theorem sameR1Stall_snoc_dataUser {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
+    {y : UInt32} {k : Nat} (he : TcpLayerTopDataRfc.IsDataUserEntry e)
+    (flight : sameStall a tr y k tr.length → sameStall a (tr ++ [e]) y k (tr ++ [e]).length)
+    (stalled : earliestOutstanding a (proj tr) = some y →
+      stalledSince a (tr ++ [e]) y = stalledSince a tr y)
+    (h : sameR1Stall a tr y k tr.length) :
+    sameR1Stall a (tr ++ [e]) y k (tr ++ [e]).length := by
+  rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+    exact sameR1Stall_snoc_of_stall flight (fun _ _ e => nomatch e)
+      (by
+        unfold earliestOutstanding proj
+        rw [List.filterMap_append, show List.filterMap Entry.event? [_] = ([] : List Event) from rfl,
+          List.append_nil])
+      (by
+        unfold deferredRtoOrigin
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil])
+      stalled h
+
+/-- An ICMP entry keeps the deferred origin. -/
+theorem deferredRtoOrigin_snoc_icmp' (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (err : IcmpError Msg) :
+    deferredRtoOrigin a (tr ++ [.icmp t err]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 end TcpLayerTopFrame

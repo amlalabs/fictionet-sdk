@@ -465,7 +465,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val)) ∧
     (row.retrans.r1_advised = true →
       reportsOn tcpEndpointConfig (entries inc.log) = true →
-      ∃ k t, sameStall inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) k
+      ∃ k t, sameR1Stall inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) k
         (entries inc.log).length ∧
         reached inc.agreed ((entries inc.log).take k) (UInt32.ofNat row.send.una.val) t
           (thresholds tcpEndpointConfig inc.agreed ((entries inc.log).take k)

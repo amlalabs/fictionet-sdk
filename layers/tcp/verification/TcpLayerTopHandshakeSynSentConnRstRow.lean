@@ -489,12 +489,26 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
         intro hadv hrep
         rw [hent, hset2.2.2.2.2.2.1, hset1.2.2.2.2.2.1] at hrep
         obtain ⟨k, t0, hst, hre, hk⟩ := r3 hadv hrep
-        have hst1 := sameStall_snoc_np hne inc.agreed (entries inc.log) m _ k hst
+        have hkl : k < (entries inc.log).length := hst.elim (·.1) (·.1)
+        have hst1 := TcpLayerTopFrame.sameR1Stall_snoc_of_stall
+          (sameStall_snoc_np hne inc.agreed (entries inc.log) m _ k)
+          (fun r mm e hp => hne ((Entry.received.inj e).1 ▸ hp.2))
+          (by unfold earliestOutstanding; rw [hsnd1]; rfl)
+          (TcpLayerTopFrame.deferredRtoOrigin_snoc_rx_np _ _ x m hne hsnd1) (fun _ => hsl) hst
+        have hsnd2 : sndState inc.agreed (proj ((entries inc.log ++ [Entry.received x m]) ++
+            [Entry.sent tx more])) =
+            sndState inc.agreed (proj (entries inc.log ++ [Entry.received x m])) := by
+          rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]
+          exact TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed _ tx hq
         refine ⟨k, t0, ?_, ?_, ?_⟩
-        · rw [hent]; exact hrto2.2.2.2.1 _ k ho1 hst1
-        · rw [hent, htake_old (Nat.le_of_lt hst.1)]
+        · rw [hent]
+          exact TcpLayerTopFrame.sameR1Stall_snoc_of_stall (hrto2.2.2.2.1 _ k ho1)
+            (fun _ _ e => nomatch e) (by unfold earliestOutstanding; rw [hsnd2])
+            (TcpLayerTopFrame.deferredRtoOrigin_snoc_sent' _ _ tx more) (fun _ => hrto2.1 _ ho1)
+            hst1
+        · rw [hent, htake_old (Nat.le_of_lt hkl)]
           exact hre
-        · rw [hent, hget_old hst.1]
+        · rw [hent, hget_old hkl]
           exact hk
       rto_sync := fun h => by
         have hnest' : established inc.agreed (proj (entries inc.log) ++ [.received x]) = false := by
