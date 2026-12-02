@@ -1384,8 +1384,8 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
   -- No CLOSE and no FIN of ours before the `<SYN,ACK>`.
   have finNone : row.send.fin = .None :=
     TcpLayerTopHandshakeSynSentDropRow.fin_none_of_synSent state matched
-      traceOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-      traceOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      traceOld.user_calls_state
+      traceOld.close_call
   have noClose : ∀ t, Event.closeRequested t ∉ inc.proto := by
     apply matched.no_close_requested_of_fin_none fourTuple finNone
     intro t wire

@@ -843,8 +843,8 @@ theorem prepare_none_finished_of_rel
     -- Extract needed components of `EndpointTraceUntimed`
     have hshape_et := het.1
     have hvalid_et := het.2.2.2.2.1
-    have huser_et := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have hclose_et := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have huser_et := het.user_calls_state
+    have hclose_et := het.close_call
     have hproto_eq : inc.proto = proj (entries inc.log) := rfl
     -- Helper: `((lastAck && ourFinAcked) || timeWait) = true → ended = true`
     have htw_la : ((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
