@@ -386,7 +386,9 @@ fn a_client_resolves_through_the_server() {
         resolve(&mut w, dns, "new.example").unwrap(),
         vec![IpAddress::v4(192, 0, 2, 9)]
     );
-    assert_eq!(w.missing, vec![name("new.example.")]);
+    // The name as the query asked it, in the case the client drew for it.
+    assert_eq!(w.missing.len(), 1);
+    assert!(w.missing[0].eq_ignore_ascii_case(&name("new.example.")));
 }
 
 #[test]

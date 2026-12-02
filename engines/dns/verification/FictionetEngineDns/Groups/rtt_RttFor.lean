@@ -123,15 +123,14 @@ def tick.Dns.service_udp
     else
       match self.draw with
       | none => ok (false, self)
-      | some p1 =>
-        let (id, port) := p1
-        let o1 ← tick.Dns.udp_route self slot all_in id port
+      | some draw =>
+        let o1 ← tick.Dns.udp_route self slot all_in draw.id draw.port
         match o1 with
         | none => ok (false, { self with draw := none })
-        | some p2 =>
-          let (server, route) := p2
+        | some p1 =>
+          let (server, route) := p1
           let delay ← tick.Dns.route_delay self route
-          let self1 ← tick.Dns.send self slot server route id delay all_in
+          let self1 ← tick.Dns.send self slot server route draw delay all_in
           ok (false, self1)
 
 end fictionet_engine_dns

@@ -9,6 +9,7 @@ public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.table_PortIs
 public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Draw
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
@@ -53,14 +54,13 @@ def lookup.ready
 def tick.Dns.udp_route_loop
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (i : Std.U64) (i1 : Std.Usize)
-  (i2 : Std.Usize) (i3 : Std.U64) (o : Option (Std.U16 × Std.U16))
-  (o1 : Option Std.U64) (q : fictionet_core.queue.Queue Queued Q)
-  (i4 : Std.U32) (i5 : Std.U64) (i6 : Std.U32) (i7 : Std.U16) (i8 : Std.U32)
-  (i9 : Std.U32) (retry : Std.U32) (i10 : Std.U64) (i11 : Std.U64)
-  (a : Array Endpoint P) (i12 : Std.Usize) (a1 : Array Std.U16 X)
-  (i13 : Std.Usize) (a2 : Array Address P) (i14 : Std.Usize)
-  (a3 : Array (Pending S A) L) (a4 : Array Std.U16 L) (i15 : Std.Usize)
-  (s : slots.Slots Rtt 1024#usize) (a5 : Array Connection C)
+  (i2 : Std.Usize) (i3 : Std.U64) (o : Option Draw) (o1 : Option Std.U64)
+  (q : fictionet_core.queue.Queue Queued Q) (i4 : Std.U32) (i5 : Std.U64)
+  (i6 : Std.U32) (i7 : Std.U16) (i8 : Std.U32) (i9 : Std.U32) (retry : Std.U32)
+  (i10 : Std.U64) (i11 : Std.U64) (a : Array Endpoint P) (i12 : Std.Usize)
+  (a1 : Array Std.U16 X) (i13 : Std.Usize) (a2 : Array Address P)
+  (i14 : Std.Usize) (a3 : Array (Pending S A) L) (a4 : Array Std.U16 L)
+  (i15 : Std.Usize) (s : slots.Slots Rtt 1024#usize) (a5 : Array Connection C)
   (a6 : Array Open C) (slot : Std.Usize) (all_in : Bool) (id : Std.U16)
   (port : Std.U16) (retry1 : Std.U32) (count : Std.Usize) (server : Std.Usize)
   :

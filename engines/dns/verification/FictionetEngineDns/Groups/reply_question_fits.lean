@@ -2,17 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
-public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Attempt
-public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.slots_Slots_slot
-public import FictionetEngineDns.Groups.Dns_has_connection
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
 public import FictionetEngineDns.Groups.message_octet
-public import FictionetEngineDns.Groups.message_Message_size
-public import FictionetEngineDns.Groups.message_Message_label_is_loop
-public import FictionetEngineDns.Groups.reply_Answers
+public import FictionetEngineDns.Groups.message_Case
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,99 +43,5 @@ def reply.question_fits
     else
       message.Message.question_is messageOctetsInst msg p.current
         p.request.question.qtype p.request.question.qclass
-
-/-- [fictionet_engine_dns::reply::answered]:
-    Source: 'engines/dns/src/reply.rs' -/
-def reply.answered
-  {B : Type _} {R : Std.Usize} {S : Std.Usize} {A : Std.Usize}
-  (messageOctetsInst : message.Octets B) (p : Pending S A) (now : Std.U64)
-  (route : Route) (msg : message.Message B R) (test : reply.Answers) :
-  Result Bool
-  := do
-  if p.request.deadline <= now
-  then ok false
-  else
-    let b ←
-      table.any reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt
-        p.attempts p.attempt_count test
-    if b
-    then reply.question_fits messageOctetsInst msg route p
-    else ok false
-
-/-- [fictionet_engine_dns::reply::first_answered]: loop 0:
-    Source: 'engines/dns/src/reply.rs' -/
-@[rust_loop]
-def reply.first_answered_loop
-  {B : Type _} {R : Std.Usize} {S : Std.Usize} {A : Std.Usize} {L : Std.Usize}
-  (messageOctetsInst : message.Octets B) (a : Array (Pending S A) L)
-  (a1 : Array Std.U16 L) (count : Std.Usize) (now : Std.U64) (route : Route)
-  (msg : message.Message B R) (test : reply.Answers) (count1 : Std.Usize)
-  («at» : Std.Usize) :
-  Result Std.Usize
-  := do
-  if «at» < count1
-  then
-    let slot ←
-      slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A)
-        { rows := a, order := a1, count } «at»
-    if slot < L
-    then
-      let p ← Array.index_usize a slot
-      let b ← reply.answered messageOctetsInst p now route msg test
-      if b
-      then ok «at»
-      else
-        let at1 ← «at» + 1#usize
-        reply.first_answered_loop messageOctetsInst a a1 count now route msg
-          test count1 at1
-    else
-      let at1 ← «at» + 1#usize
-      reply.first_answered_loop messageOctetsInst a a1 count now route msg test
-        count1 at1
-  else ok count1
-partial_fixpoint
-
-/-- [fictionet_engine_dns::reply::first_answered]:
-    Source: 'engines/dns/src/reply.rs' -/
-@[reducible]
-def reply.first_answered
-  {B : Type _} {R : Std.Usize} {S : Std.Usize} {A : Std.Usize} {L : Std.Usize}
-  (messageOctetsInst : message.Octets B)
-  (lookups : slots.Slots (Pending S A) L) (now : Std.U64) (route : Route)
-  (msg : message.Message B R) (test : reply.Answers) :
-  Result Std.Usize
-  := do
-  reply.first_answered_loop messageOctetsInst lookups.rows lookups.order
-    lookups.count now route msg test lookups.count 0#usize
-
-/-- [fictionet_engine_dns::reply::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::reply_lookup]:
-    Source: 'engines/dns/src/reply.rs'
-    Visibility: public -/
-def reply.Dns.reply_lookup
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} {R : Std.Usize}
-  (messageOctetsInst : message.Octets B) (self : Dns L S A C Q P X)
-  (route : Route) (msg : message.Message B R) :
-  Result Std.Usize
-  := do
-  let b ← message.Message.response messageOctetsInst msg
-  if b
-  then
-    let i ← message.Message.opcode messageOctetsInst msg
-    if i != 0#u8
-    then ok self.lookups.count
-    else
-      let connected ←
-        match route with
-        | Route.Udp _ _ => ok true
-        | Route.Tcp key => Dns.has_connection self key
-      if connected
-      then
-        let i1 ← message.Message.id messageOctetsInst msg
-        let i2 ← message.Message.size messageOctetsInst msg
-        reply.first_answered messageOctetsInst self.lookups self.now route msg
-          { route, id := i1, size := i2 }
-      else ok self.lookups.count
-  else ok self.lookups.count
 
 end fictionet_engine_dns
