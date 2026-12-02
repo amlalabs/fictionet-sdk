@@ -123,54 +123,57 @@ theorem reopenState_none_spec :
     conn.ReopenState.NONE.from_tw = false :=
   reopenState_none_full_spec.1
 
+structure PassiveOpenInitialized {B E : Type} (row row' : conn.Conn B E)
+    (port : U16) (requestedBound : conn.Bound) (r : core.result.Result Unit user.CallError) : Prop where
+  result : r = .Ok ()
+  state : row'.state = .Listen
+  ends_local_port : row'.ends.local_port = port
+  ends_remote_port : row'.ends.remote_port = 0#u16
+  bound : row'.bound = requestedBound
+  opened : row'.opened = .Passive
+  generation : row'.generation = core.num.U64.wrapping_add row.generation 1#u64
+  owes : row'.owes = row.owes
+  now : row'.now = row.now
+  nagle : row'.nagle = conn.Nagle.On
+  idle : row'.idle = conn.Idle.Off
+  ack_delay_ms : row'.ack_delay_ms = 0#u64
+  keep_alive_ms : row'.keep_alive_ms = seq.FAR
+  user_timeout_ms : row'.user_timeout_ms = seq.FAR
+  keep_alive_at : row'.keep_alive_at = seq.FAR
+  user_timeout_at : row'.user_timeout_at = seq.FAR
+  retrans : row'.retrans = conn.RetransLimits.DEFAULT
+  tos : row'.tos = 0#u8
+  hop_limit : row'.hop_limit = none
+  challenge : row'.challenge = conn.ChallengeLimit.DEFAULT
+  ecn : row'.ecn = conn.EcnState.OFF
+  cc : row'.cc = conn.Cc.DEFAULT
+  offer_timestamps : row'.offer_timestamps = false
+  reset : row'.reset = row.reset
+  reports : row'.reports = row.reports
+  timers : row'.timers = conn.Timers.NONE
+  ack_owed : row'.ack_owed = false
+  send_fin : row'.send.fin = conn.Fin.None
+  recv_fin : row'.recv.fin = false
+  send_buffer_storage : row'.send_buffer.storage = row.send_buffer.storage
+  send_buffer_start : row'.send_buffer.start = 0#usize
+  send_buffer_len : row'.send_buffer.len = 0#usize
+  recv_buffer_storage : row'.recv_buffer.storage = row.recv_buffer.storage
+  recv_buffer_start : row'.recv_buffer.start = 0#usize
+  recv_buffer_len : row'.recv_buffer.len = 0#usize
+  early_rows : row'.early.rows = row.early.rows
+  early_len : row'.early.len = 0#usize
+  sacked : row'.sacked = row.sacked
+  cold_deferred_clear : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  keep_alive_owed : row'.keep_alive_owed = conn.KeepAlive.No
+  reopen_from_tw : row'.reopen.from_tw = false
+  rtt_config : row'.rtt_config = row.rtt_config
+
 theorem open_passive_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (port : U16) (bound : conn.Bound) :
     ∃ r row', user.Conn.open_passive bR bM eR eM row port bound = ok (r, row') ∧
-      (row.state = .Closed →
-        r = .Ok () ∧
-        row'.state = .Listen ∧
-        row'.ends.local_port = port ∧
-        row'.ends.remote_port = 0#u16 ∧
-        row'.bound = bound ∧
-        row'.opened = .Passive ∧
-        row'.generation = core.num.U64.wrapping_add row.generation 1#u64 ∧
-        row'.owes = row.owes ∧
-        row'.now = row.now ∧
-        row'.nagle = conn.Nagle.On ∧
-        row'.idle = conn.Idle.Off ∧
-        row'.ack_delay_ms = 0#u64 ∧
-        row'.keep_alive_ms = seq.FAR ∧
-        row'.user_timeout_ms = seq.FAR ∧
-        row'.keep_alive_at = seq.FAR ∧
-        row'.user_timeout_at = seq.FAR ∧
-        row'.retrans = conn.RetransLimits.DEFAULT ∧
-        row'.tos = 0#u8 ∧
-        row'.hop_limit = none ∧
-        row'.challenge = conn.ChallengeLimit.DEFAULT ∧
-        row'.ecn = conn.EcnState.OFF ∧
-        row'.cc = conn.Cc.DEFAULT ∧
-        row'.offer_timestamps = false ∧
-        row'.reset = row.reset ∧
-        row'.reports = row.reports ∧
-        row'.timers = conn.Timers.NONE ∧
-        row'.ack_owed = false ∧
-        row'.send.fin = conn.Fin.None ∧
-        row'.recv.fin = false ∧
-        row'.send_buffer.storage = row.send_buffer.storage ∧
-        row'.send_buffer.start = 0#usize ∧
-        row'.send_buffer.len = 0#usize ∧
-        row'.recv_buffer.storage = row.recv_buffer.storage ∧
-        row'.recv_buffer.start = 0#usize ∧
-        row'.recv_buffer.len = 0#usize ∧
-        row'.early.rows = row.early.rows ∧
-        row'.early.len = 0#usize ∧
-        row'.sacked = row.sacked ∧
-        (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-        row'.keep_alive_owed = conn.KeepAlive.No ∧
-        row'.reopen.from_tw = false ∧
-        row'.rtt_config = row.rtt_config) ∧
+      (row.state = .Closed → PassiveOpenInitialized row row' port bound r) ∧
       (row.state = .Listen → r = .Err .RemoteSocketUnspecified ∧ row' = row) ∧
       (HasFourTuple row.state → r = .Err .ConnectionAlreadyExists ∧ row' = row) := by
   have hreop_none := reopenState_none_spec
@@ -185,8 +188,8 @@ theorem open_passive_spec {B E : Type}
     unfold arrive.Conn.listen_again ring.Ring.clear assemble.Runs.clear
     simp only [lift, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
-    simp only [conn.Settings.DEFAULT, conn.ChallengeLimit.DEFAULT, conn.RetransLimits.DEFAULT,
-      hreop_none, and_true, true_and]
+    constructor <;> simp only [conn.Settings.DEFAULT, conn.ChallengeLimit.DEFAULT,
+      conn.RetransLimits.DEFAULT, hreop_none] <;> try rfl
     have h1 : (m &&& ~~~conn.COLD_DEFERRED).val = (m.bv &&& ~~~conn.COLD_DEFERRED.bv).toNat := rfl
     have h2 : conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.bv.toNat := rfl
     rw [h1, h2, ← BitVec.toNat_and, BitVec.and_assoc]
