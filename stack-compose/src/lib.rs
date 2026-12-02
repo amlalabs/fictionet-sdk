@@ -38,6 +38,7 @@
 //!     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
 //!     type Groups4 = Vec<u32>;
 //!     type Groups6 = Vec<u128>;
+//!     type Peers = Vec<fictionet_layer_ip::Peer>;
 //! }
 //! struct Streams;
 //! impl Memory for Streams {
@@ -103,6 +104,7 @@
 //!     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
 //!     type Groups4 = Vec<u32>;
 //!     type Groups6 = Vec<u128>;
+//!     type Peers = Vec<fictionet_layer_ip::Peer>;
 //! }
 //! struct Streams;
 //! impl Memory for Streams {

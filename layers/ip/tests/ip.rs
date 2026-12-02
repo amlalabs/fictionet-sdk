@@ -16,6 +16,15 @@ use fictionet_layer_ip::{
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4;
 
+/// What a transport that took `record` as about a packet it sent hands IP:
+/// the path a Fragmentation Needed or Packet Too Big in it reports.
+fn report(record: &Above<'_>) -> Option<fictionet_interface_datagrams::TooBig> {
+    match record {
+        Up::Upward(Upward::Error { e, .. }) => e.too_big(),
+        _ => None,
+    }
+}
+
 /// The header the IPv4 codec reads of `p`, as a host it is for reads it.
 fn header4(p: &[u8]) -> Option<ipv4::Header> {
     ipv4::decode(p, Direction::Deliver).ok()
@@ -57,6 +66,7 @@ impl Memory for Heap {
     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
     type Groups4 = Vec<u32>;
     type Groups6 = Vec<u128>;
+    type Peers = Vec<fictionet_layer_ip::Peer>;
 }
 
 /// Arenas of vectors with what `layout` says `limits` need.
@@ -75,6 +85,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
         groups4: vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0],
         groups6: vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1],
+        peers: vec![fictionet_layer_ip::NO_PEER; need.peers],
     }
 }
 
@@ -606,7 +617,13 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
     notice.extend_from_slice(&sent[..28]);
     let checksum = internet(&notice);
     notice[2..4].copy_from_slice(&checksum.to_be_bytes());
-    let _ = arrive4(&mut ip, &v4(1, YOU, ME, &notice));
+    let error = v4(1, YOU, ME, &notice);
+    let Arrival::Up(record) = arrive4(&mut ip, &error) else {
+        panic!("up to TCP");
+    };
+    // TCP took it (Linux tcp_v4_err's sequence check).
+    let report = report(&record).unwrap();
+    ip.path_too_big(0, report);
     assert_eq!(ip.max_sizes4(0, (ME, YOU, 0)).1, 780);
     assert!(matches!(
         ip.header(&request),
@@ -816,6 +833,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         data_max: 1001,
         messages: 2,
         message_bytes: 1280,
+        peers: 4,
     };
     let need = layout(&limits);
     assert_eq!(need.data_max, 1000);

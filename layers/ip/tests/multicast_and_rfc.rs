@@ -30,6 +30,7 @@ impl Memory for Heap {
     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
     type Groups4 = Vec<u32>;
     type Groups6 = Vec<u128>;
+    type Peers = Vec<fictionet_layer_ip::Peer>;
 }
 
 fn heap(limits: &Limits) -> Arenas<Heap> {
@@ -47,6 +48,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
         groups4: vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0],
         groups6: vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1],
+        peers: vec![fictionet_layer_ip::NO_PEER; need.peers],
     }
 }
 

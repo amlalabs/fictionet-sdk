@@ -1279,6 +1279,7 @@ fn caller_arenas_support_more_addresses_and_groups_than_the_inline_interface() {
         type PathMtu6 = [ip::Pmtu6; IP.path_mtu_entries.1];
         type Groups4 = [u32; IP.multicast_groups.0];
         type Groups6 = [u128; IP.multicast_groups.1];
+        type Peers = [ip::Peer; IP.peers];
     }
 
     struct LinkMemory;
@@ -1306,6 +1307,7 @@ fn caller_arenas_support_more_addresses_and_groups_than_the_inline_interface() {
         path_mtu6: [ip::NO_PMTU6; IP.path_mtu_entries.1],
         groups4: [ip::NO_GROUP4; IP.multicast_groups.0],
         groups6: [ip::NO_GROUP6; IP.multicast_groups.1],
+        peers: [ip::NO_PEER; IP.peers],
     };
     let link_arenas = link::Arenas::<LinkMemory> {
         addresses: [0; LINK.addresses],

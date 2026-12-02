@@ -514,6 +514,7 @@ fn header(line: &str) -> Result<Host, String> {
             built: Built::NONE,
             reports_owed: false,
             advice_owed: false,
+            too_big: None,
             deferred_mask: 0,
             deferred_at: u64::MAX,
             clock: 0,

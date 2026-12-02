@@ -17,6 +17,15 @@ use fictionet_layer_ip::{
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::{ipv4, ipv6};
 
+/// What a transport that took `record` as about a packet it sent hands IP:
+/// the path a Fragmentation Needed or Packet Too Big in it reports.
+fn report(record: &Above<'_>) -> Option<fictionet_interface_datagrams::TooBig> {
+    match record {
+        Up::Upward(Upward::Error { e, .. }) => e.too_big(),
+        _ => None,
+    }
+}
+
 /// The header the IPv4 codec reads of `p`, as a host it is for reads it.
 fn header4(p: &[u8]) -> Option<ipv4::Header> {
     ipv4::decode(p, Direction::Deliver).ok()
@@ -44,6 +53,7 @@ impl Memory for Heap {
     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
     type Groups4 = Vec<u32>;
     type Groups6 = Vec<u128>;
+    type Peers = Vec<fictionet_layer_ip::Peer>;
 }
 
 /// Arenas of vectors with what `layout` says `limits` need.
@@ -62,6 +72,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
         groups4: vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0],
         groups6: vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1],
+        peers: vec![fictionet_layer_ip::NO_PEER; need.peers],
     }
 }
 
@@ -249,33 +260,33 @@ fn ipv4_overlapping_fragments_drop_the_datagram_and_duplicates_are_ignored() {
     let mut l = ip();
     let data = counting(32);
     assert!(done(
-        l.arrive(0, v4in(&frag4(6, 9, 3, false, 0, &data[24..])))
+        l.arrive(0, v4in(&frag4(17, 9, 3, false, 0, &data[24..])))
     ));
     assert!(done(
-        l.arrive(0, v4in(&frag4(6, 9, 1, true, 0, &[0xaa; 16])))
+        l.arrive(0, v4in(&frag4(17, 9, 1, true, 0, &[0xaa; 16])))
     ));
     assert!(done(
-        l.arrive(0, v4in(&frag4(6, 9, 0, true, 0, &data[..16])))
+        l.arrive(0, v4in(&frag4(17, 9, 0, true, 0, &data[..16])))
     ));
     assert!(
         l.reasm.slots.iter().all(|s| s.phase == Phase::Free),
         "the overlap dropped the datagram"
     );
     assert!(done(
-        l.arrive(0, v4in(&frag4(6, 9, 2, true, 0, &data[16..24])))
+        l.arrive(0, v4in(&frag4(17, 9, 2, true, 0, &data[16..24])))
     ));
     assert!(l.held().is_none());
     let mut l = ip();
     assert!(done(
-        l.arrive(0, v4in(&frag4(6, 10, 0, true, 0, &data[..16])))
+        l.arrive(0, v4in(&frag4(17, 10, 0, true, 0, &data[..16])))
     ));
     assert!(done(
-        l.arrive(0, v4in(&frag4(6, 10, 0, true, 0, &data[..16])))
+        l.arrive(0, v4in(&frag4(17, 10, 0, true, 0, &data[..16])))
     ));
     assert!(done(
-        l.arrive(0, v4in(&frag4(6, 10, 1, true, 0, &data[8..16])))
+        l.arrive(0, v4in(&frag4(17, 10, 1, true, 0, &data[8..16])))
     ));
-    held(l.arrive(0, v4in(&frag4(6, 10, 2, false, 0, &data[16..]))));
+    held(l.arrive(0, v4in(&frag4(17, 10, 2, false, 0, &data[16..]))));
     let (_, d) = transport(l.held());
     assert_eq!(&d.packet[20..], &data[..]);
     l.release(0, None);
@@ -367,7 +378,7 @@ fn fragmentation_needed_notice(protocol: u8) -> Vec<u8> {
 }
 
 #[test]
-fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
+fn a_reassembled_fragmentation_needed_no_transport_takes_changes_no_path() {
     let mut l = ip();
     let query = (ME, YOU, 0);
     let before = l.max_sizes4(0, query);
@@ -382,13 +393,21 @@ fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
     assert!(done(
         l.arrive(1, v4in(&frag4(1, 27, 2, false, 0, &notice[16..])))
     ));
-    assert_eq!(l.max_sizes4(1, query), (before.0, 580));
+    // It quotes an ICMP message, which no transport takes: as in Linux, no
+    // path changes.
+    assert_eq!(l.max_sizes4(1, query), before);
 }
 
 #[test]
-fn released_fragmentation_needed_updates_the_ipv4_path() {
+fn a_held_fragmentation_needed_a_transport_took_updates_the_ipv4_path() {
     let query = (ME, YOU, 0);
     let notice = fragmentation_needed_notice(17);
+    let mut l = ip();
+    let before = l.max_sizes4(0, query);
+    l.arrive(0, v4in(&frag4(1, 27, 0, true, 0, &notice[..16])));
+    held(l.arrive(1, v4in(&frag4(1, 27, 2, false, 0, &notice[16..]))));
+    l.release(1, None);
+    assert_eq!(l.max_sizes4(1, query), before, "no transport took it");
     for read in [false, true] {
         let mut l = ip();
         let before = l.max_sizes4(0, query);
@@ -403,6 +422,8 @@ fn released_fragmentation_needed_updates_the_ipv4_path() {
                 Some(Up::Upward(Upward::Error { protocol: 17, .. }))
             ));
         }
+        let report = l.held().and_then(|r| report(&r)).unwrap();
+        l.path_too_big(1, report);
         l.release(1, None);
         assert_eq!(l.max_sizes4(1, query), (before.0, 580));
     }
@@ -617,7 +638,10 @@ fn an_icmpv6_packet_too_big_goes_up_to_the_transport_it_quotes() {
 
 #[test]
 fn errors_are_rate_limited() {
-    let mut l = ip();
+    // The family budget alone: no per-host limit.
+    let mut config = Config::new(1500);
+    config.icmp_peer_interval_ms = 0;
+    let mut l = layer_with(config);
     let p = frag4(17, 1, 0, false, 0, &[0, 1, 0, 2, 0, 8, 0, 0]);
     let mut sent = 0;
     // A datagram for protocol 17, which no transport takes here.
@@ -748,7 +772,7 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
             l.arrive(0, v4in(&frag4(1, 100 + id, 1, false, 0, &echo[8..])))
         ));
     }
-    assert_eq!(l.host.icmp.len, l.host.icmp.count, "replies fill the queue");
+    assert!(!l.host.icmp.reply_room(), "replies fill their places");
     assert!(done(
         l.arrive(0, v4in(&frag4(17, 31, 0, true, 0, &counting(16))))
     ));
@@ -757,6 +781,87 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
         l.reasm.slots.iter().all(|s| s.phase == Phase::Free),
         "the slot ended at its deadline"
     );
+}
+
+#[test]
+fn ipv6_options_past_the_linux_limits_are_dropped_silently() {
+    // Linux ip6_parse_tlv (RFC 8504 section 5.3): at most eight options
+    // other than padding in one header (max_hbh_opts_number,
+    // max_dst_opts_number), a run of at most seven octets of padding, and
+    // PadN data zero; else the packet is dropped with no message.
+    let udp = [0x10, 0x00, 0x00, 0x35, 0, 8, 0, 0];
+    let with = |next: u8, area: &[u8]| {
+        let mut payload = area.to_vec();
+        payload.extend_from_slice(&udp);
+        v6(next, YOU6, ME6, &payload)
+    };
+    for next in [0, 60] {
+        let mut l = ip();
+        let mut eight = vec![17, 2];
+        for _ in 0..8 {
+            eight.extend_from_slice(&[0x3e, 0]);
+        }
+        eight.extend_from_slice(&[1, 4, 0, 0, 0, 0]);
+        assert!(matches!(
+            l.arrive(0, v6in(&with(next, &eight))),
+            Arrival::Up(_)
+        ));
+        let mut nine = vec![17, 2];
+        for _ in 0..9 {
+            nine.extend_from_slice(&[0x3e, 0]);
+        }
+        nine.extend_from_slice(&[1, 2, 0, 0]);
+        let long_padding = [17, 1, 0x3e, 2, 0, 0, 1, 6, 0, 0, 0, 0, 0, 0, 0, 0];
+        let pad_n_data = [17, 0, 1, 4, 0, 0, 1, 0];
+        for area in [&nine[..], &long_padding, &pad_n_data] {
+            assert!(done(l.arrive(0, v6in(&with(next, area)))));
+        }
+        assert!(drain(&mut l, 0).is_empty(), "no message");
+    }
+}
+
+#[test]
+fn a_tiny_first_fragment_or_a_tcp_fragment_at_offset_one_is_dropped() {
+    // RFC 1858 sections 3.2 and 3.3, RFC 3128 section 4: every datagram
+    // handed up came from a first fragment that held its whole transport
+    // header, and a TCP fragment at offset one is dropped.
+    let mut l = ip();
+    let mut data = counting(40);
+    data[12] = 0x50;
+    // Eight octets of TCP header, then the rest from offset one.
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 51, 0, true, 0, &data[..8])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 51, 1, false, 0, &data[8..])))
+    ));
+    assert!(l.held().is_none());
+    // Sixteen octets of a twenty-octet TCP header.
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 52, 0, true, 0, &data[..16])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 52, 2, false, 0, &data[16..])))
+    ));
+    assert!(l.held().is_none());
+    // A Data Offset of eight words: twenty-four octets do not hold it.
+    let mut long = data.clone();
+    long[12] = 0x80;
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 53, 0, true, 0, &long[..24])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 53, 3, false, 0, &long[24..])))
+    ));
+    assert!(l.held().is_none());
+    // A first fragment holding the whole TCP header is reassembled.
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 55, 0, true, 0, &data[..24])))
+    ));
+    held(l.arrive(0, v4in(&frag4(6, 55, 3, false, 0, &data[24..]))));
+    let (protocol, d) = transport(l.held());
+    assert_eq!((protocol, d.end - d.start), (6, 40));
+    l.release(0, None);
 }
 
 #[test]
@@ -1013,6 +1118,8 @@ fn a_fragmentation_needed_below_552_leaves_the_ipv4_path_at_552() {
         l.arrive(0, v4in(&frag4(1, 41, 0, true, 0, &notice[..16])))
     ));
     held(l.arrive(0, v4in(&frag4(1, 41, 2, false, 0, &notice[16..]))));
+    let report = l.held().and_then(|r| report(&r)).unwrap();
+    l.path_too_big(0, report);
     l.release(0, None);
     assert!(
         l.max_sizes4(0, query).1 < 1480,
@@ -1035,7 +1142,12 @@ fn a_fragmentation_needed_honors_the_ipv4_path_mtu_floor() {
     notice[2..4].fill(0);
     let checksum = internet(&notice);
     notice[2..4].copy_from_slice(&checksum.to_be_bytes());
-    let _ = ip.arrive(0, v4in(&frag4(1, 41, 0, false, 0, &notice)));
+    let error = frag4(1, 41, 0, false, 0, &notice);
+    let Arrival::Up(record) = ip.arrive(0, v4in(&error)) else {
+        panic!("up to UDP");
+    };
+    let report = report(&record).unwrap();
+    ip.path_too_big(0, report);
     assert_eq!(
         ip.max_sizes4(0, (ME, YOU, 0)).1,
         400 - ipv4::HEADER_MIN as u32

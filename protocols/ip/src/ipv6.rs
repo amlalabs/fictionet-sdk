@@ -9,10 +9,12 @@
 //! Jumbo Payload (RFC 2675), and hands every upper-layer protocol to its
 //! caller, which answers for the protocols it has no transport for. It
 //! refuses exactly the packets that break a rule a node must reject for,
-//! with the first such rule; and a first fragment without its whole header
-//! chain, which RFC 7112 section 5 says a node SHOULD discard. The rules a
-//! node may reject for (`PadN` data not zero, an option off its alignment)
-//! it leaves alone.
+//! with the first such rule; a first fragment without its whole header
+//! chain, which RFC 7112 section 5 says a node SHOULD discard; and, as
+//! Linux's `ip6_parse_tlv` does (RFC 8504 section 5.3 lets a node limit
+//! them), an options header with more options than the node takes, a run
+//! of padding longer than seven octets, or `PadN` data not zero (RFC 4942
+//! section 2.1.9.5). An option off its alignment it leaves alone.
 
 use crate::ip::Extension;
 use fictionet_codec::parse::Span;
@@ -37,6 +39,11 @@ pub const NO_NEXT: u8 = 59;
 pub const DESTINATION: u8 = 60;
 /// The `PadN` option (RFC 8200 section 4.2).
 const PAD_N: u8 = 1;
+/// The longest run of padding (Pad1 and `PadN`) an options header holds:
+/// padding aligns the next option or the header's end to eight octets, so
+/// seven is the most it needs (RFC 8200 section 4.2; RFC 4942 section
+/// 2.1.9.5; Linux `ip6_parse_tlv`).
+pub const PADDING_MAX: usize = 7;
 /// The Router Alert option (RFC 2711 section 2).
 const ROUTER_ALERT: u8 = 5;
 /// The Jumbo Payload option (RFC 2675 section 2).
@@ -59,6 +66,12 @@ pub enum Error {
     /// An option runs past its header, or Router Alert or Jumbo Payload
     /// has a length other than its own.
     OptionOverrun(usize),
+    /// An options header with more options other than padding than the
+    /// node takes ([`Recognizes::options_max`]), a run of padding longer
+    /// than [`PADDING_MAX`], or `PadN` data not zero, at the option at
+    /// fault: discarded with no message, as Linux's `ip6_parse_tlv` does
+    /// (RFC 8504 section 5.3, RFC 4942 section 2.1.9.5).
+    OptionLimit(usize),
     /// An option this node does not recognize whose two high bits are not
     /// 00, and those two bits (RFC 8200 section 4.2).
     OptionUnrecognized(usize, u8),
@@ -265,6 +278,10 @@ enum Carrier {
 /// `walkOptions`): Pad1 and `PadN` skipped, Router Alert (in Hop-by-Hop
 /// Options) and Jumbo Payload checked, an option of another type skipped
 /// when its two high bits are 00 and refused otherwise.
+///
+/// At most [`Recognizes::options_max`] options other than padding, a run of
+/// at most [`PADDING_MAX`] octets of padding, and `PadN` data all zero
+/// (Linux `ip6_parse_tlv`); else [`Error::OptionLimit`].
 fn options<R: Recognizes>(
     p: &[u8],
     at: usize,
@@ -273,10 +290,17 @@ fn options<R: Recognizes>(
     base: usize,
 ) -> Result<(), Error> {
     let hop_by_hop = matches!(carrier, Carrier::HopByHop);
+    let most = R::options_max(hop_by_hop);
     let mut at = at;
+    let mut count = 0;
+    let mut padding = 0;
     while at < to {
         let kind = p[at];
         if kind == 0 {
+            padding += 1;
+            if padding > PADDING_MAX {
+                return Err(Error::OptionLimit(at));
+            }
             at += 1;
         } else {
             if to - at < 2 {
@@ -286,9 +310,24 @@ fn options<R: Recognizes>(
             if data > to - at - 2 {
                 return Err(Error::OptionOverrun(at + 1));
             }
-            match option::<R>(p, at, data, hop_by_hop, base) {
-                Ok(()) => {}
-                Err(error) => return Err(error),
+            if kind == PAD_N {
+                padding += 2 + data;
+                if padding > PADDING_MAX {
+                    return Err(Error::OptionLimit(at));
+                }
+                if !zeros(p, at + 2, at + 2 + data) {
+                    return Err(Error::OptionLimit(at));
+                }
+            } else {
+                count += 1;
+                if count > most {
+                    return Err(Error::OptionLimit(at));
+                }
+                padding = 0;
+                match option::<R>(p, at, data, hop_by_hop, base) {
+                    Ok(()) => {}
+                    Err(error) => return Err(error),
+                }
             }
             at += 2 + data;
         }
@@ -1088,7 +1127,18 @@ pub trait Recognizes {
     /// The upper-layer header length of `next` from the protocol that
     /// defines it, for a protocol whose length RFC 8200 does not fix.
     fn upper_length(next: u8) -> u64;
+    /// The most options other than Pad1 and `PadN` the node takes in one
+    /// Hop-by-Hop Options header (`hop_by_hop`) or Destination Options
+    /// header (RFC 8504 section 5.3; Linux `max_hbh_opts_number` and
+    /// `max_dst_opts_number`).
+    fn options_max(hop_by_hop: bool) -> usize;
 }
+
+/// The most options other than padding [`Receiver`] takes in one options
+/// header: Linux's default for both `max_hbh_opts_number` and
+/// `max_dst_opts_number` (`IP6_DEFAULT_MAX_HBH_OPTS_CNT`,
+/// `IP6_DEFAULT_MAX_DST_OPTS_CNT`).
+pub const OPTIONS_MAX: usize = 8;
 
 /// What [`decode`] recognizes: no option beyond Pad1, `PadN`, Router Alert
 /// and Jumbo Payload, every upper-layer protocol, and no header length
@@ -1105,6 +1155,9 @@ impl Recognizes for Receiver {
     }
     fn upper_length(_next: u8) -> u64 {
         0
+    }
+    fn options_max(_hop_by_hop: bool) -> usize {
+        OPTIONS_MAX
     }
 }
 
@@ -1303,8 +1356,9 @@ fn option_valid<R: Recognizes>(
 
 /// The options of the options header from `start` to `end` of `p`, in
 /// Hop-by-Hop Options when `hop_by_hop`, after the options `seen`, each as
-/// [`option_valid`] asks, and filling the header. `None` when one may not be
-/// sent.
+/// [`option_valid`] asks, and filling the header, with no more options and
+/// padding than the receiver takes ([`options`]). `None` when one may not
+/// be sent.
 fn options_valid<R: Recognizes>(
     p: &[u8],
     start: usize,
@@ -1313,10 +1367,17 @@ fn options_valid<R: Recognizes>(
     sizes: Sizes,
     seen: Seen,
 ) -> Option<Seen> {
+    let most = R::options_max(hop_by_hop);
     let mut seen = seen;
     let mut at = start + 2;
+    let mut count = 0;
+    let mut padding = 0;
     while at < end {
         if p[at] == 0 {
+            padding += 1;
+            if padding > PADDING_MAX {
+                return None;
+            }
             at += 1;
         } else {
             if end - at < 2 {
@@ -1325,6 +1386,18 @@ fn options_valid<R: Recognizes>(
             let data = p[at + 1] as usize;
             if data > end - at - 2 {
                 return None;
+            }
+            if p[at] == PAD_N {
+                padding += 2 + data;
+                if padding > PADDING_MAX {
+                    return None;
+                }
+            } else {
+                count += 1;
+                if count > most {
+                    return None;
+                }
+                padding = 0;
             }
             match option_valid::<R>(p, at - start, at, data, hop_by_hop, sizes, seen) {
                 Some(next) => seen = next,
@@ -1797,6 +1870,43 @@ mod tests {
         assert_eq!(
             decode(&packet(60, &[17, 1, 1, 4, 0, 0, 0, 0])),
             Err(Error::ExtOverrun(41))
+        );
+    }
+
+    #[test]
+    fn options_past_the_linux_limits_are_refused() {
+        // Eight options other than padding in one header are taken, a
+        // ninth is refused: Linux's max_hbh_opts_number and
+        // max_dst_opts_number, 8.
+        for next in [0, 60] {
+            let mut eight_options = std::vec![17, 2];
+            for _ in 0..8 {
+                eight_options.extend_from_slice(&[0x3e, 0]);
+            }
+            eight_options.extend_from_slice(&[1, 4, 0, 0, 0, 0]);
+            assert!(decode(&packet(next, &eight_options)).is_ok());
+            let mut nine = std::vec![17, 2];
+            for _ in 0..9 {
+                nine.extend_from_slice(&[0x3e, 0]);
+            }
+            nine.extend_from_slice(&[1, 2, 0, 0]);
+            assert_eq!(decode(&packet(next, &nine)), Err(Error::OptionLimit(58)));
+        }
+        // A run of seven octets of padding is taken, eight are refused.
+        let seven = [17, 1, 0x3e, 5, 0, 0, 0, 0, 0, 1, 5, 0, 0, 0, 0, 0];
+        assert!(decode(&packet(60, &seven)).is_ok());
+        let pad_n = [17, 1, 0x3e, 2, 0, 0, 1, 6, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(decode(&packet(60, &pad_n)), Err(Error::OptionLimit(46)));
+        let pad1 = [17, 1, 0x3e, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(decode(&packet(60, &pad1)), Err(Error::OptionLimit(53)));
+        // PadN data must be zero.
+        assert_eq!(
+            decode(&packet(60, &[17, 0, 1, 4, 0, 0, 1, 0])),
+            Err(Error::OptionLimit(42))
+        );
+        assert_eq!(
+            decode(&packet(0, &[17, 0, 1, 4, 0, 0, 1, 0])),
+            Err(Error::OptionLimit(42))
         );
     }
 
@@ -2323,6 +2433,9 @@ mod tests {
         }
         fn upper_length(next: u8) -> u64 {
             if next == 200 { 16 } else { 0 }
+        }
+        fn options_max(_hop_by_hop: bool) -> usize {
+            OPTIONS_MAX
         }
     }
 

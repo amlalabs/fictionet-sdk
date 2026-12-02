@@ -10,7 +10,7 @@
 //! them until the datagram is whole; an ICMP message IP owes is written
 //! once, into its place, because IP keeps it until it is sent.
 
-use crate::icmp::Message;
+use crate::icmp::{Message, Peer};
 use crate::reasm::{DATA_MAX, Slot, arena_bytes, pages_for};
 use crate::routes::{ROUTES, Route4, Route6};
 use crate::{Cidr4, Cidr6, PathMtu4, Pmtu6};
@@ -46,6 +46,9 @@ pub trait Memory: Sized {
     type Groups4: AsRef<[u32]> + AsMut<[u32]>;
     /// IPv6 dynamic multicast memberships.
     type Groups6: AsRef<[u128]> + AsMut<[u128]>;
+    /// The hosts ICMP messages went to lately, each with its own limit
+    /// (Linux `inet_peer` with `icmp_ratelimit`): a table arena.
+    type Peers: AsRef<[Peer]> + AsMut<[Peer]>;
 }
 
 /// The limits the user sets.
@@ -80,12 +83,18 @@ pub struct Limits {
     /// The longest ICMP message kept, its IP header included: the link's
     /// MTU. A message longer is not sent.
     pub message_bytes: usize,
+    /// How many hosts the per-destination ICMP limit tracks at once. A host
+    /// whose limit has refilled frees its place; when no place is free, no
+    /// limited message goes to a new host.
+    pub peers: usize,
 }
 
 impl Limits {
     /// Four addresses and eight static routes of each family, pages for
     /// four datagrams of `data_max` data octets in reassembly and a slot
-    /// for each page, two ICMP messages of up to `mtu` octets owed.
+    /// for each page, [`QUEUE`](crate::QUEUE) ICMP messages of up to `mtu`
+    /// octets owed, and [`PEERS`](crate::PEERS) hosts the ICMP limit
+    /// tracks.
     #[must_use]
     pub const fn new(mtu: usize, data_max: usize) -> Self {
         Self {
@@ -100,6 +109,7 @@ impl Limits {
             data_max,
             messages: crate::icmp::QUEUE,
             message_bytes: mtu,
+            peers: crate::icmp::PEERS,
         }
     }
 }
@@ -136,6 +146,8 @@ pub struct Layout {
     pub message_bytes: usize,
     /// Octets of the ICMP messages' arena: `message_bytes` for each place.
     pub messages_bytes: usize,
+    /// Places for the hosts the per-destination ICMP limit tracks.
+    pub peers: usize,
 }
 
 /// What `limits` need. The data of a slot is a whole number of eight-octet
@@ -162,6 +174,7 @@ pub const fn layout(limits: &Limits) -> Layout {
         messages: limits.messages,
         message_bytes: limits.message_bytes,
         messages_bytes: limits.messages.saturating_mul(limits.message_bytes),
+        peers: limits.peers,
     }
 }
 
@@ -192,6 +205,8 @@ pub struct Arenas<M: Memory> {
     pub groups4: M::Groups4,
     /// The IPv6 membership table.
     pub groups6: M::Groups6,
+    /// The per-destination ICMP limits.
+    pub peers: M::Peers,
 }
 
 impl<M: Memory> Arenas<M> {
@@ -225,6 +240,9 @@ impl<M: Memory> Arenas<M> {
             return false;
         }
         if self.messages.as_ref().len() < layout.messages {
+            return false;
+        }
+        if self.peers.as_ref().len() < layout.peers {
             return false;
         }
         self.message_bytes.as_ref().len() >= layout.messages_bytes

@@ -267,7 +267,10 @@ fn outbound_icmp_messages_use_the_configured_queue_capacity() {
         }
         w.b.poll(Instant::from_millis(1), &mut w.db, &mut w.sb);
         let replies = w.da.rx.borrow();
-        assert_eq!(replies.len(), capacity);
+        // Errors never take the last place of a queue of two or more: it
+        // stays for the host's own IGMP and MLD reports.
+        let places = if capacity < 2 { capacity } else { capacity - 1 };
+        assert_eq!(replies.len(), places);
         for (sequence, reply) in replies.iter().enumerate() {
             assert_eq!(&reply[34..36], &[3, 2]);
             assert_eq!(reply[62], sequence as u8);

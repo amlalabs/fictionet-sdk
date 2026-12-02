@@ -832,6 +832,13 @@ impl<'a> Errored<&'a [u8]> {
         within(self.packet, self.upper as usize, self.end as usize)
     }
 
+    /// What it reports of the quoted packet's path, when it is a
+    /// Fragmentation Needed or Packet Too Big ([`too_big_of`]).
+    #[must_use]
+    pub fn too_big(self) -> Option<TooBig> {
+        too_big_of(self.message(), self.ipv6(), self.original_header())
+    }
+
     /// `message`: the ICMP message's type, code and four type-specific
     /// octets (RFC 792; RFC 4443 2.1).
     #[must_use]
@@ -864,6 +871,65 @@ pub struct IcmpMessage {
     /// Parameter Problem; RFC 4443 3.4), or a next-hop MTU (RFC 1191 4; RFC
     /// 4443 3.2).
     pub rest: [u8; 4],
+}
+
+/// What a Fragmentation Needed or Packet Too Big reports of a path.
+///
+/// The path is the quoted packet's (RFC 1191 sections 4 and 5; RFC 4443
+/// section 3.2). A transport that takes the error as about a packet it
+/// sent hands it to IP, which lowers the path MTU then and only then
+/// (Linux `tcp_v4_err` before `tcp_v4_mtu_reduced`).
+#[derive(Clone, Copy, Debug)]
+pub struct TooBig {
+    /// The quoted packet's destination: the path's.
+    pub destination: Address,
+    /// The MTU reported: IPv4's Next-Hop MTU (zero from a router before
+    /// RFC 1191), IPv6's MTU.
+    pub mtu: u32,
+    /// The quoted IPv4 datagram's Total Length and header length (RFC 1191
+    /// section 5); zeros for IPv6.
+    pub quoted: (u16, u16),
+}
+
+/// What the ICMP `message` (an `ICMPv6` one when `ipv6`), quoting a packet
+/// whose IP header is `original`, reports of that packet's path: `None`
+/// unless it is a Fragmentation Needed or Packet Too Big.
+#[must_use]
+pub const fn too_big_of(message: IcmpMessage, ipv6: bool, original: &[u8]) -> Option<TooBig> {
+    if !message.too_big(ipv6) {
+        return None;
+    }
+    let r = message.rest;
+    if ipv6 {
+        let mtu = ((r[0] as u32) << 24) | ((r[1] as u32) << 16) | ((r[2] as u32) << 8);
+        return Some(TooBig {
+            destination: Address::V6(sixteen(original, 24)),
+            mtu: mtu | r[3] as u32,
+            quoted: (0, 0),
+        });
+    }
+    let total = ((octet(original, 2) as u16) << 8) | octet(original, 3) as u16;
+    let header = 4 * (octet(original, 0) & 0x0f) as u16;
+    Some(TooBig {
+        destination: Address::V4(four(original, 16)),
+        mtu: ((r[2] as u32) << 8) | r[3] as u32,
+        quoted: (total, header),
+    })
+}
+
+impl IcmpMessage {
+    /// Whether it says a packet was too big for its path: Fragmentation
+    /// Needed (ICMP type 3, code 4; RFC 1191 section 4) or, an `ICMPv6`
+    /// message when `ipv6`, Packet Too Big (type 2; RFC 4443 section 3.2).
+    #[must_use]
+    pub const fn too_big(&self, ipv6: bool) -> bool {
+        let kind = self.kind;
+        let code = self.code;
+        if ipv6 {
+            return kind == 2;
+        }
+        (kind == 3) & (code == 4)
+    }
 }
 
 /// A path's Path MTU estimate (RFC 1191 6.2-6.3; RFC 8201 5.2).
