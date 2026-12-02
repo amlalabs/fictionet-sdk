@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 @[expose] public section

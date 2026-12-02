@@ -9,7 +9,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.stream_Tcp_named_mut
 @[expose] public section
