@@ -297,7 +297,7 @@ theorem emit_rxt_high (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
       have shape : ShapeOk (entries inc.log) := htr.1
       have none := TcpLayerTopRowEmitRxtHigh.not_resent_past_nxt (net := net) shape
         htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
-        htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        htr.loss_detected
         hopen hsuna hsnxt (Nat.le_trans unaNext nextMax) (Nat.le_of_not_lt hzmax)
         (by dsimp only [conn.Conn.send] at *; omega)
       rw [none] at old

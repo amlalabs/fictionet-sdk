@@ -573,6 +573,22 @@ theorem EndpointTraceUntimed.congestion_records {Message Secret : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, records, _⟩ := trace
   exact records
 
+theorem EndpointTraceUntimed.loss_detected {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    LossDetectedOk a tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.syn_requires_open {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    SynRequiresOpenOk a tr reopened := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
 /-- Exact bridge lemma: `EndpointTrace` is `EndpointTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/
 theorem endpointTrace_iff_untimed_and_ackDeadlines {Secret : Type}

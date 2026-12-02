@@ -692,7 +692,7 @@ theorem hostReads_entries_ports_localAddr
             obtain ⟨net_a, -, -, htr_a⟩ := hOkAll a ha_mem
             have hv_a : ValidTraceUntimed cfgOf secret net_a tolPpm a.agreed a.proto := htr_a.2.2.2.2.1
             have hSynReq_a : SynRequiresOpenOk a.agreed (entries a.log) a.start.isReopened :=
-              htr_a.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+              htr_a.syn_requires_open
             have hns : d.toConn.start = nextStart a.toConn (b?.map Inc.toConn) := by
               rcases hLy.1.2.1 with h | ⟨_, hf⟩
               · exact h
