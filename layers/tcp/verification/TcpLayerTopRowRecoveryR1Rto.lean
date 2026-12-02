@@ -79,9 +79,6 @@ theorem R1Row.backoff {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat
     (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
     (quiet : ∀ e ∈ es, Quiet e)
     (hpos : earliestRtoPosition inc.agreed (entries inc.log) = some (r1Pos row))
-    (run : outstanding (sndState inc.agreed (proj (entries inc.log))) (r1Pos row) = true ∨
-      ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧ o.seq = r1Pos row ∧
-        ordinaryRtoStallSince inc.agreed (entries inc.log) (r1Pos row) = some o.time)
     (running : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred)
     (guard' : R1Guard row' inc') (clock' : R1Clock row')
     (adviceIn : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired t])
@@ -102,6 +99,7 @@ theorem R1Row.backoff {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat
   have hy : r1Pos row' = r1Pos row := by
     show UInt32.ofNat row'.send.una.val = UInt32.ofNat row.send.una.val
     rw [una]
+  have run := rto_running inc.agreed (entries inc.log) (r1Pos row) hpos
   have calm : Calm inc.agreed (entries inc.log) (.timerExpired t :: es) := Calm.timer quiet
   have hpos1 : earliestRtoPosition inc.agreed (entries inc.log ++ [.timerExpired t]) =
       some (r1Pos row) := by

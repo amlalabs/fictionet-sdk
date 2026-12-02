@@ -286,6 +286,27 @@ theorem sameR1Stall_tail {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32} {j
     · rw [take_late tr es l (by omega)]
       exact ⟨(c.pos y pos _).1, (c.pos y pos _).2.trans clock⟩
 
+/-- The oldest RTO position is outstanding, or it is the first segment held with its clock. -/
+theorem rto_running (a : Agreed) (tr : List (Entry Msg)) (y : UInt32)
+    (hpos : earliestRtoPosition a tr = some y) :
+    outstanding (sndState a (proj tr)) y = true ∨
+      ∃ o, deferredRtoOrigin a tr = some o ∧ o.seq = y ∧
+        ordinaryRtoStallSince a tr y = some o.time := by
+  cases hout : earliestOutstanding a (proj tr) with
+  | some z =>
+    have hz : z = y := by
+      simp only [earliestRtoPosition, hout, Option.some_or] at hpos
+      exact Option.some.inj hpos
+    subst hz
+    exact Or.inl (TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding hout)
+  | none =>
+    simp only [earliestRtoPosition, hout, Option.none_or] at hpos
+    obtain ⟨o, ho, hseq⟩ := Option.map_eq_some_iff.mp hpos
+    refine Or.inr ⟨o, ho, hseq, ?_⟩
+    unfold ordinaryRtoStallSince
+    rw [ho]
+    simp [Option.filter, hseq]
+
 /-! ## The report of the stall -/
 
 /-- Entries that keep the stall keep its report, when each expiry among them that is in the
