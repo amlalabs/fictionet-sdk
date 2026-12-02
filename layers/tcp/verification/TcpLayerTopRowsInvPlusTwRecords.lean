@@ -701,8 +701,8 @@ theorem rowRecords_tw_preserved
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
   exact rowRecords_of_append_finAckOwed (iwRow := sorry)
-    (ltRow := fun i oldCredit =>
-      oldCredit.of_same (fun _ => h4t) (by rw [keeps.send_cold]) (TcpLayerTopRowIwCount.LtLogKept.rfl i))
+    (ltRow := fun oldCredit =>
+      oldCredit.of_same (fun _ => h4t) (by rw [keeps.send_cold]) (TcpLayerTopRowIwCount.LtLogKept.rfl _))
     (inc' := inc) (es := []) (rxtEq := by rw [keeps.send_cold])
     (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
     (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
