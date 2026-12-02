@@ -1726,7 +1726,7 @@ fn reg_time_wait_exact_far_boundary_holds_at_u64_max() {
         State::TimeWait,
         "a tick at FAR runs at FAR - 1, before the deadline"
     );
-    assert_eq!(a.rows[0].now, FAR - 1);
+    assert_eq!(a.clock, FAR - 1);
 }
 
 /// When `CLOSE` queued our FIN (`State::FinWait1`, `send.fin = Fin::Queued`,
