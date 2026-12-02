@@ -1,4 +1,4 @@
-//! lwIP 2.1.3 as a [`Stack`]: its raw callback API (`NO_SYS=1`) behind the
+//! lwIP as a [`Stack`]: its raw callback API (`NO_SYS=1`) behind the
 //! C shim in `lwip/shim.c`, frames handed over in memory.
 //!
 //! lwIP keeps its state in globals, many of them file statics `lwip_init`

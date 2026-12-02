@@ -1,13 +1,19 @@
-//! With the `lwip` feature: compiles lwIP 2.1.3's core (IPv4, IPv6, TCP,
+//! With the `lwip` feature: compiles lwIP's core (IPv4, IPv6, TCP,
 //! UDP, ARP, ND, DHCP, DNS, Ethernet) and the shim in `lwip/` into a shared
 //! library, which `src/lwip.rs` loads afresh for every host. `LWIP_SRC` names
 //! the lwIP release's top directory (the one with `src/`). Without the
-//! feature it does nothing.
+//! feature it does nothing. With `lwip-noassert` too, lwIP is built with
+//! `LWIP_NOASSERT` (its `LWIP_ASSERT` checks compiled out).
 //!
 //! With the `freertos` feature: compiles release 11.1.0 of the `FreeRTOS` kernel
 //! (`FREERTOS_KERNEL_SRC`), release 4.4.2 of `FreeRTOS-Plus-TCP` (`FREERTOS_TCP_SRC`, IPv4,
 //! IPv6, TCP, UDP, ARP, ND) and the port and shim in `freertos/` into a
 //! shared library, which `src/freertos.rs` loads afresh for every host.
+//!
+//! With the `gvisor` feature: builds `gvisor-peer/` (gVisor's netstack, the
+//! release its `go.mod` pins) with the installed Go toolchain into
+//! `OUT_DIR`; `src/gvisor.rs` runs one copy of it per host. Go's caches go
+//! under `GVISOR_PEER_CACHE`, or the target directory's `go/`.
 
 fn main() {
     println!("cargo:rerun-if-env-changed=LWIP_SRC");
@@ -19,6 +25,43 @@ fn main() {
     lwip::build();
     #[cfg(feature = "freertos")]
     freertos::build();
+    println!("cargo:rerun-if-env-changed=GVISOR_PEER_CACHE");
+    println!("cargo:rerun-if-changed=gvisor-peer");
+    #[cfg(feature = "gvisor")]
+    gvisor();
+}
+
+/// Builds the gVisor peer program.
+#[cfg(feature = "gvisor")]
+fn gvisor() {
+    use std::path::PathBuf;
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    // OUT_DIR is <target>/<profile>/build/<package>-<hash>/out.
+    let cache = std::env::var_os("GVISOR_PEER_CACHE").map_or_else(
+        || {
+            out.ancestors()
+                .nth(4)
+                .expect("OUT_DIR is inside the target directory")
+                .join("go")
+        },
+        PathBuf::from,
+    );
+    let here = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets it"));
+    let binary = out.join("gvisor-peer");
+    let status = std::process::Command::new("go")
+        .current_dir(here.join("gvisor-peer"))
+        .env("GOCACHE", cache.join("cache"))
+        .env("GOMODCACHE", cache.join("mod"))
+        .env("GOPATH", cache.join("path"))
+        .env("GOFLAGS", "-modcacherw")
+        .env("GOTOOLCHAIN", "local")
+        .args(["build", "-trimpath", "-o"])
+        .arg(&binary)
+        .arg(".")
+        .status()
+        .expect("the gvisor feature needs the go command on PATH");
+    assert!(status.success(), "building gvisor-peer failed");
+    println!("cargo:rustc-env=GVISOR_PEER_BINARY={}", binary.display());
 }
 
 /// Links `build`'s objects into a shared library (`lib<name>.so`, or
@@ -87,6 +130,7 @@ mod lwip {
         "core/tcp_out.c",
         "core/timeouts.c",
         "core/udp.c",
+        "core/ipv4/acd.c",
         "core/ipv4/autoip.c",
         "core/ipv4/dhcp.c",
         "core/ipv4/etharp.c",
@@ -109,7 +153,7 @@ mod lwip {
 
     pub fn build() {
         let Some(root) = std::env::var_os("LWIP_SRC").map(PathBuf::from) else {
-            panic!("the lwip feature needs LWIP_SRC: the lwIP 2.1.3 release's directory");
+            panic!("the lwip feature needs LWIP_SRC: the lwIP source tree (see README.md)");
         };
         let src = root.join("src");
         let mut build = cc::Build::new();
@@ -119,6 +163,9 @@ mod lwip {
             .file("lwip/shim.c")
             .opt_level(2)
             .warnings(false);
+        if cfg!(feature = "lwip-noassert") {
+            build.define("LWIP_NOASSERT", None);
+        }
         for file in FILES {
             build.file(src.join(file));
         }

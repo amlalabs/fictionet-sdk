@@ -1,4 +1,4 @@
-/* lwIP 2.1.3 as one difftest host: its raw callback API (NO_SYS=1) behind
+/* lwIP as one difftest host: its raw callback API (NO_SYS=1) behind
  * the calls `difftest/src/lwip.rs` makes, shaped like smoltcp's sockets so
  * the harness drives it as it drives the other stacks.
  *
@@ -117,6 +117,35 @@ static void drop_frames(void) {
 /* ---- the interface ---- */
 
 static struct netif the_netif;
+
+#ifdef LWIP_DIFFTEST_ASSERT_LOG
+/* Diagnosis only: what the shim was doing, for arch/cc.h's assertion line. */
+const char *lwip_difftest_where = "";
+static char where_buf[160];
+/* The how-many-th lwIP host of this process (the library is loaded afresh for each, so the
+ * count lives in the environment). */
+static int host_number;
+static void where(const char *what, struct tcp_pcb *pcb) {
+  const u8_t *a = (const u8_t *)&netif_ip4_addr(&the_netif)->addr;
+  if (pcb)
+    snprintf(where_buf, sizeof where_buf, "lwip-host#%d host %u.%u.%u.%u %s port %u -> %u",
+             host_number, a[0], a[1], a[2], a[3], what, pcb->local_port, pcb->remote_port);
+  else
+    snprintf(where_buf, sizeof where_buf, "lwip-host#%d host %u.%u.%u.%u %s", host_number, a[0],
+             a[1], a[2], a[3], what);
+  lwip_difftest_where = where_buf;
+}
+static void count_host(void) {
+  char buf[16];
+  const char *v = getenv("LWIP_DIFFTEST_HOSTS");
+  host_number = (v ? atoi(v) : 0) + 1;
+  snprintf(buf, sizeof buf, "%d", host_number);
+  setenv("LWIP_DIFFTEST_HOSTS", buf, 1);
+}
+#define WHERE(what, pcb) where(what, pcb)
+#else
+#define WHERE(what, pcb) ((void)0)
+#endif
 static u8_t the_mac[6];
 static u16_t the_mtu;
 
@@ -321,6 +350,9 @@ void lwip_difftest_host_new(const u8_t *mac, uint64_t seed, u16_t mtu,
                             const u8_t *v4, u8_t prefix4, const u8_t *router4,
                             const u8_t *v6) {
   ip4_addr_t addr, mask, gw;
+#ifdef LWIP_DIFFTEST_ASSERT_LOG
+  count_host();
+#endif
   lwip_init();
   ext_id = tcp_ext_arg_alloc_id();
   rand_state = seed;
@@ -358,11 +390,13 @@ void lwip_difftest_input(const u8_t *data, size_t len) {
   struct pbuf *p = pbuf_alloc(PBUF_RAW, (u16_t)len, PBUF_POOL);
   if (p == NULL) return;
   pbuf_take(p, data, (u16_t)len);
+  WHERE("input", NULL);
   if (the_netif.input(p, &the_netif) != ERR_OK) pbuf_free(p);
   close_listeners();
 }
 
 void lwip_difftest_timers(void) {
+  WHERE("timers", NULL);
   sys_check_timeouts();
   close_listeners();
 }
@@ -452,6 +486,7 @@ size_t lwip_difftest_tcp_send(int i, const u8_t *data, size_t len) {
   n = tcp_sndbuf(pcb);
   if (n > len) n = len;
   if (n > 0xffff) n = 0xffff;
+  WHERE("tcp_send", pcb);
   while (n > 0 && tcp_write(pcb, data, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK)
     n /= 2;
   if (n > 0) tcp_output(pcb);
