@@ -49,6 +49,8 @@ pub struct Settings {
     pub reboot_fallback: bool,
     pub transaction_identifiers: XidPolicy,
     pub retransmission_identifiers: XidPolicy,
+    pub lease_seconds_min: u32,
+    pub nak_backoff_milliseconds_max: u64,
 }
 
 /// Appends `bytes` to `values`, and names them.
@@ -106,6 +108,8 @@ impl Settings {
             reboot_fallback: self.reboot_fallback,
             transaction_identifiers: self.transaction_identifiers,
             retransmission_identifiers: self.retransmission_identifiers,
+            lease_seconds_min: self.lease_seconds_min,
+            nak_backoff_milliseconds_max: self.nak_backoff_milliseconds_max,
         };
         let scratch = std::vec![0; layout(&config).scratch_bytes];
         let arenas = Arenas {

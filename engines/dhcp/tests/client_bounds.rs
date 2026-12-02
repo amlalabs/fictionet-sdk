@@ -94,6 +94,7 @@ fn an_ack_resets_the_backoff() {
         let events = run.timeline(t1);
         let renewal = only(&events[0].1, SendType::Request);
         run.receive(nak(renewal.xid));
+        assert!(stopped(&run.drain(), MY_IP));
         let naked = run.now();
         let (moment, _) = next_discover(&mut run);
         assert!((naked + 1000..=naked + 10_000).contains(&moment));

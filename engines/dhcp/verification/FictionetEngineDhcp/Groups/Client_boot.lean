@@ -42,7 +42,8 @@ def Client.boot
   := do
   let self1 ←
     Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-      EntropyInst { self with last_xid := none } entropy 0#u64
+      EntropyInst { self with last_xid := none, nak_backoff_ms := 0#u64 }
+      entropy 0#u64
   match saved with
   | none => ok self1
   | some l =>

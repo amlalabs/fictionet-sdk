@@ -5,6 +5,7 @@ public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.lt_t
 public import FictionetEngineDhcp.Groups.deadline
 public import FictionetEngineDhcp.Groups.after
+public import FictionetEngineDhcp.Groups.lease_at_least
 public import FictionetEngineDhcp.Groups.Facts
 public import FictionetEngineDhcp.Groups.Times
 public import FictionetEngineDhcp.Groups.Memory
@@ -73,6 +74,7 @@ def Client.times
   match facts.lease_time with
   | none => ok none
   | some d =>
+    let duration ← lease_at_least d self.config.lease_seconds_min
     match facts.server_id with
     | none => ok none
     | some s =>
@@ -82,11 +84,11 @@ def Client.times
         let b1 ← usable yiaddr facts.mask
         if b1
         then
-          let rel_end ← deadline 0#u64 d
-          let o ← relative_timer d facts.renewal 1#u64 2#u64
-          let o1 ← relative_timer d facts.rebinding 7#u64 8#u64
-          let o2 ← relative_timer d none 1#u64 2#u64
-          let o3 ← relative_timer d none 7#u64 8#u64
+          let rel_end ← deadline 0#u64 duration
+          let o ← relative_timer duration facts.renewal 1#u64 2#u64
+          let o1 ← relative_timer duration facts.rebinding 7#u64 8#u64
+          let o2 ← relative_timer duration none 1#u64 2#u64
+          let o3 ← relative_timer duration none 7#u64 8#u64
           let (rel1, rel2) ← lease_timers o o1 o2 o3 rel_end
           let o4 ← after self.request_at rel1
           let o5 ← after self.request_at rel2
