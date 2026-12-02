@@ -984,7 +984,7 @@ private theorem recReads_openActiveNone_pair {Secret : Type} {cfgOf : Secret →
   have hopens : c.pair.localSocket.port = p1.localSocket.port ∧ c.pair.remoteSocket = p1.remoteSocket :=
     htok.2.2.2
   obtain ⟨net, hnet, -, htr⟩ := hoks c List.mem_cons_self
-  have hopenOk : OpenOk net (entries c.log) := htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hopenOk : OpenOk net (entries c.log) := htr.open_ok
   have hclog : entries c.log = [.user t (.openActive (some addr1) false none)] := by
     simp [Conn.log, hcar, ← hlog, evOpenActiveNone, p1, entries]
   rw [hclog] at hopenOk

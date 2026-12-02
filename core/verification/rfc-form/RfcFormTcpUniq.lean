@@ -2017,7 +2017,7 @@ theorem activeOpen_pair {Secret Message : Type}
     c.pair = ⟨⟨localAddress, localPort⟩, remote⟩ := by
   obtain ⟨net, networkRead, _, trace⟩ := correct
   have openOk : OpenOk net (entries c.log) :=
-    trace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    trace.open_ok
   have event : Entry.user t (.openActive (some localAddress) b route) ∈ entries c.log := by
     rw [call] at member
     obtain ⟨pre, post, eq⟩ := List.append_of_mem member
