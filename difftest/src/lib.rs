@@ -29,6 +29,8 @@ pub mod dnswire;
 pub mod dst;
 #[cfg(feature = "freertos")]
 pub mod freertos;
+#[cfg(feature = "gvisor")]
+pub mod gvisor;
 #[cfg(any(feature = "lwip", feature = "freertos"))]
 pub mod library;
 pub mod link;
@@ -81,6 +83,17 @@ pub mod ours {
         });
     }
 
+    /// Octets queued in SYN-RECEIVED that went with a connection returned
+    /// to LISTEN. This branch's socket does not report them.
+    const fn abandoned(_: &mut tcp::Socket<'_>) -> u64 {
+        0
+    }
+
+    /// This branch's stack takes one seed.
+    const fn seed_sources(config: &mut Config, seed: u64) {
+        config.random_seed = seed;
+    }
+
     const NAME: &str = "fictionet";
     include!("host.rs");
 }
@@ -91,6 +104,16 @@ pub mod smol {
 
     /// smoltcp here is built with no congestion controller to choose.
     const fn set_congestion(_: &mut tcp::Socket<'_>, _: crate::stack::Congestion) {}
+
+    /// smoltcp takes no data before ESTABLISHED, so none goes back to LISTEN.
+    const fn abandoned(_: &mut tcp::Socket<'_>) -> u64 {
+        0
+    }
+
+    /// smoltcp takes one seed.
+    const fn seed_sources(config: &mut Config, seed: u64) {
+        config.random_seed = seed;
+    }
 
     const NAME: &str = "smoltcp";
     include!("host.rs");

@@ -211,6 +211,13 @@ pub trait Stack {
     fn tcp_state(&self, socket: usize) -> TcpState;
     /// Octets queued and not yet acknowledged.
     fn tcp_send_queue(&self, socket: usize) -> usize;
+    /// Octets SEND queued that went, unsent, with a connection the stack
+    /// returned to LISTEN, since the last call (a stack that queues no data
+    /// before ESTABLISHED has none).
+    fn tcp_abandoned(&mut self, socket: usize) -> u64 {
+        let _ = socket;
+        0
+    }
     /// A UDP socket bound to `port`.
     fn udp_socket(&mut self, port: u16) -> usize;
     /// Queues a datagram.

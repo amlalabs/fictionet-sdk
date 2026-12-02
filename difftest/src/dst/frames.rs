@@ -111,20 +111,27 @@ pub struct Seg {
     pub window: u16,
     /// Payload.
     pub payload: Vec<u8>,
+    /// Option octets (padded with NOPs to a multiple of 4).
+    pub options: Vec<u8>,
 }
 
 /// The TCP octets of `seg` from `src` to `dst`, checksummed.
 #[must_use]
 pub fn tcp(src: IpAddr, dst: IpAddr, seg: &Seg) -> Vec<u8> {
-    let len = 20 + seg.payload.len();
+    let mut options = seg.options.clone();
+    while !options.len().is_multiple_of(4) {
+        options.push(1);
+    }
+    let len = 20 + options.len() + seg.payload.len();
     let mut t = Vec::with_capacity(len);
     t.extend_from_slice(&seg.sport.to_be_bytes());
     t.extend_from_slice(&seg.dport.to_be_bytes());
     t.extend_from_slice(&seg.seq.to_be_bytes());
     t.extend_from_slice(&seg.ack.to_be_bytes());
-    t.extend_from_slice(&[5 << 4, seg.flags]);
+    t.extend_from_slice(&[((5 + options.len() / 4) as u8) << 4, seg.flags]);
     t.extend_from_slice(&seg.window.to_be_bytes());
     t.extend_from_slice(&[0, 0, 0, 0]);
+    t.extend_from_slice(&options);
     t.extend_from_slice(&seg.payload);
     let check = !(sum(pseudo(src, dst, 6, len), &t) as u16);
     t[16..18].copy_from_slice(&check.to_be_bytes());

@@ -60,6 +60,8 @@ pub mod flag {
     pub const PSH: u8 = 0x08;
     /// ACK.
     pub const ACK: u8 = 0x10;
+    /// URG (RFC 9293 3.1).
+    pub const URG: u8 = 0x20;
     /// ECN-Echo (RFC 3168 section 6.1).
     pub const ECE: u8 = 0x40;
     /// Congestion Window Reduced (RFC 3168 section 6.1).

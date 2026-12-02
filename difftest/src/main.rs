@@ -3,7 +3,8 @@
 //! ```text
 //! difftest [--guest PATH] [--kernel PATH] [--sim-only | --linux-only]
 //!          [--part tcp|probes|send|configs|net|dst]... [--only NAME] [--seed N] [--seeds N]
-//!          [--shrink] [--path I,J,..] [--linux-every N] [--threads N]
+//!          [--shrink] [--path I,J,..] [--linux-every N] [--linux-jobs N]
+//!          [--linux-fresh] [--threads N]
 //!          [--tick-us N] [--one-frame-per-poll] [--out DIR] [--verbose]
 //! ```
 //!
@@ -36,6 +37,8 @@ struct Args {
     verbose: bool,
     shrink: bool,
     linux_every: u64,
+    linux_jobs: usize,
+    linux_fresh: bool,
     threads: usize,
     path: Vec<usize>,
 }
@@ -60,6 +63,8 @@ fn parse() -> Result<Args, String> {
         verbose: false,
         shrink: false,
         linux_every: 300,
+        linux_jobs: 1,
+        linux_fresh: false,
         threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
         path: Vec::new(),
     };
@@ -81,6 +86,8 @@ fn parse() -> Result<Args, String> {
             "--verbose" => args.verbose = true,
             "--shrink" => args.shrink = true,
             "--linux-every" => args.linux_every = number(&a, &value()?)?,
+            "--linux-jobs" => args.linux_jobs = number(&a, &value()?)?,
+            "--linux-fresh" => args.linux_fresh = true,
             "--threads" => args.threads = number(&a, &value()?)?,
             "--path" => {
                 args.path = value()?
@@ -136,6 +143,8 @@ fn run_dst(args: &Args, linux: Option<VmConfig>) -> bool {
         shrink: args.shrink,
         verbose: args.verbose,
         threads: args.threads,
+        linux_jobs: args.linux_jobs,
+        linux_fresh: args.linux_fresh,
         path: args.path.clone(),
     });
     print!("{text}");

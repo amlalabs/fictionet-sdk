@@ -26,7 +26,9 @@
 //! the clause checker (`CLAUSE_TRACE_DIR`), named
 //! `difftest.dst.<pairing>.seed<S>.<side>`.
 
+pub mod edge;
 pub mod frames;
+pub mod gaps;
 pub mod judge;
 pub mod plan;
 pub mod world;
@@ -61,6 +63,14 @@ pub struct DstOptions {
     pub verbose: bool,
     /// Worker threads.
     pub threads: usize,
+    /// Linux guests per stack under test, each in its own folder under
+    /// the guest's `dir` (its sockets, initramfs and console log are
+    /// there), the seeds dealt among them.
+    pub linux_jobs: usize,
+    /// A new guest for every Linux seed, so nothing a seed leaves in the
+    /// guest (sockets still retransmitting, reassembly queues, route
+    /// MTUs) reaches the next one.
+    pub linux_fresh: bool,
     /// For a replay of one seed: the shrink steps to take first.
     pub path: Vec<usize>,
 }
@@ -84,6 +94,8 @@ pub const fn stack_name(kind: Kind) -> &'static str {
         Kind::Lwip => "lwip",
         #[cfg(feature = "freertos")]
         Kind::Freertos => "freertos",
+        #[cfg(feature = "gvisor")]
+        Kind::Gvisor => "gvisor",
     }
 }
 
@@ -133,13 +145,27 @@ fn in_process_stacks() -> Vec<Kind> {
     let all = vec![Kind::Ours, Kind::Smol];
     #[cfg(feature = "lwip")]
     let all = [all, vec![Kind::Lwip]].concat();
+    #[cfg(feature = "gvisor")]
+    let all = [all, vec![Kind::Gvisor]].concat();
     all
 }
 
-/// The in-process peer seed `seed` draws.
+/// The in-process peer seed `seed` draws, or the one `DST_PEER` names
+/// (`ours`, `smol`, `lwip`, `gvisor`; a stack this build has), so one
+/// scenario can be replayed against every peer.
+///
+/// # Panics
+///
+/// When `DST_PEER` names a stack this build does not have.
 #[must_use]
 pub fn peer_of(seed: u64) -> Kind {
     let stacks = in_process_stacks();
+    if let Ok(name) = std::env::var("DST_PEER") {
+        return *stacks
+            .iter()
+            .find(|k| stack_name(**k) == name)
+            .unwrap_or_else(|| panic!("DST_PEER={name}: not a stack in this build"));
+    }
     let mut r = Rng::new(seed ^ 0x7e57_ab1e);
     let weights: Vec<u64> = stacks
         .iter()
@@ -215,6 +241,13 @@ fn quiet_panics() {
             .map(|m| (*m).to_owned())
             .or_else(|| payload.downcast_ref::<String>().cloned())
             .unwrap_or_default();
+        // DST_BACKTRACE=1: the place also names the frames that led to it
+        // (smoltcp's own panics name only the arithmetic that failed).
+        let place = if std::env::var_os("DST_BACKTRACE").is_some() {
+            format!("{place}\n{}", std::backtrace::Backtrace::force_capture())
+        } else {
+            place
+        };
         PANIC.with(|p| *p.borrow_mut() = Some((message, place)));
     }));
 }
@@ -229,6 +262,8 @@ fn guarded(p: Pairing, go: impl FnOnce() -> (world::Outcome, Judged)) -> (world:
     let (message, place) = PANIC.with(|q| q.borrow_mut().take()).unwrap_or_default();
     let stack = if place.contains("smoltcp") {
         "smol"
+    } else if place.contains("difftest/src/gvisor.rs") {
+        "gvisor"
     } else if place.contains("difftest/src") {
         "harness"
     } else {
@@ -265,9 +300,13 @@ pub fn run_sim(scenario: &Scenario, p: Pairing) -> (world::Outcome, Judged) {
     };
     guarded(p, || {
         label(p, scenario.seed, "subject");
-        let mut subject = p.subject.make(&subject_host(scenario.seed));
+        let mut subject_config = subject_host(scenario.seed);
+        subject_config.mtu = usize::from(scenario.mtu);
+        let mut subject = p.subject.make(&subject_config);
         label(p, scenario.seed, "peer");
-        let mut peer = world::SimPeer::new(peer_kind.make(&peer_host(scenario.seed ^ 0x55)));
+        let mut peer_config = peer_host(scenario.seed ^ 0x55);
+        peer_config.mtu = usize::from(scenario.mtu);
+        let mut peer = world::SimPeer::new(peer_kind.make(&peer_config));
         let out = world::run(scenario, subject.as_mut(), &mut peer);
         let judged = judge(scenario, &out);
         (out, judged)
@@ -752,6 +791,34 @@ fn print_run(out: &world::Outcome, j: &Judged, p: Pairing) -> String {
         if let Some((c, sp)) = j.classes.get(i) {
             let _ = writeln!(s, "    {c:?} spoilers {sp:?}");
         }
+        if let Some(e) = out.edge.get(i)
+            && (e.mss_written > 0
+                || e.urgent_marks != [0, 0]
+                || e.shift != [(None, None); 2]
+                || !e.renege_dropped.is_empty()
+                || e.time_wait_syn.is_some()
+                || !e.flood.is_empty()
+                || e.carried != (0, 0))
+        {
+            let _ = writeln!(s, "    round 11/12 middlebox {e:?}");
+        }
+    }
+    if !j.notes.is_empty() {
+        let _ = writeln!(s, "  notes {:?}", j.notes);
+    }
+    if let Ok(pat) = std::env::var("DST_DEBUG_DELIVERED") {
+        for e in &out.events {
+            if let Some(f) = crate::wire::parse(&e.frame) {
+                let line = crate::wire::summary(&f);
+                if line.contains(&pat) {
+                    let _ = writeln!(
+                        s,
+                        "  DBG {} {:?} sent={} {line}",
+                        e.time_us, e.direction, e.sent
+                    );
+                }
+            }
+        }
     }
     for (i, u) in out.udp.iter().enumerate() {
         let _ = writeln!(
@@ -877,8 +944,10 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
                     if let Ok(mut sum) = summary.lock() {
                         sum.add(seed, &runs, classified);
                         sum.seeds.0 += 1;
-                        sum.lwip_skipped +=
-                            u64::from(in_process_stacks().len() > 2 && v6_fragments(&s));
+                        sum.lwip_skipped += u64::from(
+                            in_process_stacks().iter().any(|k| stack_name(*k) == "lwip")
+                                && v6_fragments(&s),
+                        );
                     }
                 }
             });
@@ -907,31 +976,46 @@ fn linux_runs(summary: &mut Summary, o: &DstOptions, config: &VmConfig) {
         .filter(|s| s.is_multiple_of(o.linux_every))
         .collect();
     let results: Mutex<BTreeMap<u64, Vec<(Pairing, Judged)>>> = Mutex::new(BTreeMap::new());
-    let subjects = [Kind::Ours, Kind::Smol];
+    let jobs = o.linux_jobs.max(1);
     std::thread::scope(|scope| {
-        for subject in subjects {
-            let seeds = &seeds;
-            let results = &results;
-            scope.spawn(move || {
-                let mut c = config.clone();
-                c.dir = c.dir.join(format!("dst-{}", stack_name(subject)));
-                let Ok(mut vm) = Vm::boot(&c) else {
-                    return;
-                };
-                for seed in seeds {
-                    let s = generate(*seed, o.linux_every);
-                    let (_, j) = run_linux(&s, subject, &mut vm);
-                    if let Ok(mut r) = results.lock() {
-                        r.entry(*seed).or_default().push((
-                            Pairing {
-                                subject,
-                                peer: PeerKind::Linux,
-                            },
-                            j,
-                        ));
+        for subject in [Kind::Ours, Kind::Smol] {
+            for job in 0..jobs {
+                let seeds = &seeds;
+                let results = &results;
+                scope.spawn(move || {
+                    // Each guest has its own folder: guests sharing one
+                    // would take each other's sockets.
+                    let mut c = config.clone();
+                    c.dir = c.dir.join(if jobs == 1 {
+                        format!("dst-{}", stack_name(subject))
+                    } else {
+                        format!("dst-{}-{job}", stack_name(subject))
+                    });
+                    let mut vm = None;
+                    for seed in seeds.iter().skip(job).step_by(jobs) {
+                        if o.linux_fresh {
+                            vm = None;
+                        }
+                        if vm.is_none() {
+                            vm = Vm::boot(&c).ok();
+                        }
+                        let Some(guest) = vm.as_mut() else {
+                            return;
+                        };
+                        let s = generate(*seed, o.linux_every);
+                        let (_, j) = run_linux(&s, subject, guest);
+                        if let Ok(mut r) = results.lock() {
+                            r.entry(*seed).or_default().push((
+                                Pairing {
+                                    subject,
+                                    peer: PeerKind::Linux,
+                                },
+                                j,
+                            ));
+                        }
                     }
-                }
-            });
+                });
+            }
         }
     });
     for (seed, mut runs) in results.into_inner().unwrap_or_default() {

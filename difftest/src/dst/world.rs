@@ -7,14 +7,16 @@
 //! the stack under test runs its script; the peer's run their modes.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, fill, mismatch};
 
+use super::edge::{Edge, EdgeLog};
 use super::frames::{self, Piece, Seg};
 use super::plan::{
-    Act, Chaos, Conn, Event as NetEvent, Forge, Icmp, Net, Open, Rng, Scenario, Strip, Udp, When,
+    Act, Chaos, Conn, Event as NetEvent, Forge, Icmp, Net, Open, Rng, Scenario, Strip, TimeWaitSyn,
+    To, Udp, When, flood_port,
 };
 use crate::app::{App, Mode, Report, Role, Spec};
 use crate::link::Direction;
@@ -206,6 +208,9 @@ pub struct Outcome {
     pub busy_poll_at: Option<i64>,
     /// Whether the limit came first.
     pub timed_out: bool,
+    /// A connection that sent more than [`FRAME_CAP`] frames; the run
+    /// stopped there.
+    pub flood: Option<Flood>,
     /// Scenario time at the end (µs).
     pub elapsed: i64,
     /// MTU changes, by time.
@@ -214,6 +219,56 @@ pub struct Outcome {
     pub outages: Vec<(i64, i64)>,
     /// Whether the peer runs in real time (Linux).
     pub real_time: bool,
+    /// Per connection: what the round 11 middlebox did.
+    pub edge: Vec<EdgeLog>,
+    /// Round 14: the Neighbor Advertisements that answered the stack under
+    /// test's duplicate address detection: when, and for which address.
+    pub dad_answers: Vec<(i64, Ipv6Addr)>,
+}
+
+/// Frames one connection may send (both ends together) in one run.
+///
+/// The largest scenario moves about 5 MB through 64-octet buffers, some 80,000
+/// data segments; past this many frames the connection is in a loop (two
+/// ends answering each other's segments), and the run stops before its
+/// frame log exhausts memory.
+pub const FRAME_CAP: u64 = 1_000_000;
+
+/// A connection that reached [`FRAME_CAP`].
+#[derive(Debug, Clone, Copy)]
+pub struct Flood {
+    /// The connection.
+    pub conn: usize,
+    /// When it reached the cap (µs).
+    pub at: i64,
+    /// Frames the stack under test sent on it.
+    pub subject: u64,
+    /// Frames the peer sent on it.
+    pub peer: u64,
+}
+
+/// Counts a sent TCP frame against its connection; the connection's index
+/// once it reaches [`FRAME_CAP`].
+fn count_frame(
+    counts: &mut [(u64, u64)],
+    scenario: &Scenario,
+    direction: Direction,
+    frame: &[u8],
+) -> Option<usize> {
+    let (sport, dport, _) = tcp_ports(frame)?;
+    let port = if direction == Direction::Out {
+        sport
+    } else {
+        dport
+    };
+    let i = scenario.conns.iter().position(|c| c.subject_port == port)?;
+    let c = &mut counts[i];
+    if direction == Direction::Out {
+        c.0 += 1;
+    } else {
+        c.1 += 1;
+    }
+    (c.0 + c.1 >= FRAME_CAP).then_some(i)
 }
 
 /// The other end.
@@ -447,7 +502,7 @@ impl Peer for LinuxPeer<'_> {
             .conns
             .first()
             .is_some_and(|c| c.peer.tcp.timestamps);
-        let sysctls: [(&str, String); 14] = [
+        let sysctls: [(&str, String); 12] = [
             ("net/ipv4/tcp_timestamps", u8::from(timestamps).to_string()),
             ("net/ipv4/tcp_sack", "1".into()),
             ("net/ipv4/tcp_window_scaling", "1".into()),
@@ -456,9 +511,7 @@ impl Peer for LinuxPeer<'_> {
             ("net/ipv4/tcp_retries2", "15".into()),
             ("net/ipv4/tcp_ecn", "2".into()),
             ("net/ipv4/tcp_no_metrics_save", "1".into()),
-            ("net/ipv4/route/mtu_expires", "1".into()),
             ("net/ipv4/route/flush", "1".into()),
-            ("net/ipv6/route/mtu_expires", "1".into()),
             ("net/ipv6/route/flush", "1".into()),
             ("net/ipv4/icmp_ratelimit", "0".into()),
             ("net/ipv6/icmp/ratelimit", "0".into()),
@@ -622,6 +675,41 @@ struct Link {
     strips: Vec<(u16, u16, Direction, Strip)>,
     /// ICMP errors the link's router owes: (direction, frame).
     owed: Vec<(Direction, Vec<u8>)>,
+    /// Round 13: the peer's segments that lose their `TSopt` on the way
+    /// to the stack under test, per connection.
+    ts_strips: Vec<TsStrip>,
+}
+
+/// Round 13: `TSopt` taken off the first sending of every `every`-th
+/// segment the peer sends after its SYN (RFC 7323 3.2).
+#[derive(Debug, Clone)]
+struct TsStrip {
+    conn: usize,
+    ports: (u16, u16),
+    every: u32,
+    seen: u32,
+    sent: Vec<(u32, usize)>,
+    stripped: u32,
+}
+
+/// Writes NOPs over the `TSopt` of a segment that is no SYN or RST;
+/// gives whether there was one.
+fn strip_tsopt(frame: &mut [u8]) -> bool {
+    let Some(v) = frames::view(frames::ip_of(frame)) else {
+        return false;
+    };
+    let at = frames::ETH + v.header;
+    if frame.len() < at + 20 || frame[at + 13] & (flag::SYN | flag::RST) != 0 {
+        return false;
+    }
+    strip_options(
+        frame,
+        Strip {
+            timestamps: true,
+            wscale: false,
+            sack: false,
+        },
+    )
 }
 
 const fn index(d: Direction) -> usize {
@@ -631,7 +719,9 @@ const fn index(d: Direction) -> usize {
     }
 }
 
-const fn other(d: Direction) -> Direction {
+/// The other direction.
+#[must_use]
+pub const fn other(d: Direction) -> Direction {
     match d {
         Direction::Out => Direction::In,
         Direction::In => Direction::Out,
@@ -728,6 +818,7 @@ impl Link {
     }
 
     /// Puts `frame` on the link going `d` at `now`; gives whether it was lost.
+    #[allow(clippy::too_many_lines, reason = "each thing the link does, in order")]
     fn send(&mut self, d: Direction, now: i64, mut frame: Vec<u8>) -> bool {
         // Only a SYN without ACK: its receiver then sees no offer, and its
         // SYN,ACK offers nothing back (RFC 7323 2.2, 3.2; RFC 2018 2), so
@@ -743,6 +834,28 @@ impl Link {
                 .collect();
             for s in strips {
                 strip_options(&mut frame, s);
+            }
+        }
+        if d == Direction::In
+            && let Some((sport, dport, flags)) = tcp_ports(&frame)
+            && flags & (flag::SYN | flag::RST) == 0
+            && let Some(st) = self
+                .ts_strips
+                .iter_mut()
+                .find(|st| st.ports == (sport, dport))
+        {
+            let p = frames::ip_of(&frame);
+            let key = frames::view(p).map_or((0, 0), |v| {
+                let t = v.header;
+                let seq = u32::from_be_bytes([p[t + 4], p[t + 5], p[t + 6], p[t + 7]]);
+                (seq, p.len() - t)
+            });
+            if !st.sent.contains(&key) {
+                st.sent.push(key);
+                st.seen += 1;
+                if st.seen % st.every.max(1) == 0 && strip_tsopt(&mut frame) {
+                    st.stripped += 1;
+                }
             }
         }
         if tcp_ports(&frame).is_some() && self.out_now(now, d) {
@@ -933,6 +1046,10 @@ impl Apps<'_> {
         let seed = subject_send_seed(&self.scenario.conns[i], self.linux);
         let side = &mut self.sides[i];
         let Some(socket) = side.socket else { return };
+        // Octets the stack took and then dropped with a connection it
+        // returned to LISTEN were never sent: the application writes them
+        // again, to the listener's next connection.
+        side.tx = side.tx.saturating_sub(stack.tcp_abandoned(socket));
         if side.aborted_in.is_some() || side.closed_in.is_some() {
             return;
         }
@@ -1087,6 +1204,76 @@ impl Apps<'_> {
     }
 }
 
+/// The fragment identification of UDP item `i`'s datagram (IPv4 keeps
+/// its low 16 bits).
+#[must_use]
+pub const fn udp_fragment_id(scenario: &Scenario, i: usize) -> u32 {
+    (scenario.seed as u32) ^ (i as u32).wrapping_mul(0x9e37)
+}
+
+/// Round 14: where an inbound UDP datagram addressed `to` goes: its IP
+/// destination and its link destination.
+#[must_use]
+pub fn astray_dst(to: To, v6: bool) -> (IpAddr, [u8; 6]) {
+    match (to, v6) {
+        (To::Own, _) => (subject_ip(v6), SUBJECT_MAC),
+        (To::Other, false) => (IpAddr::from([10, 0, 0, 77]), SUBJECT_MAC),
+        (To::Other, true) => (IpAddr::from([0xfd00, 0, 0, 0, 0, 0, 0, 0x77]), SUBJECT_MAC),
+        (To::Broadcast, false) => (IpAddr::from([255, 255, 255, 255]), [0xff; 6]),
+        (To::Broadcast, true) => (
+            IpAddr::from([0xff02, 0, 0, 0, 0, 0, 0, 1]),
+            [0x33, 0x33, 0, 0, 0, 1],
+        ),
+        (To::Multicast, false) => (
+            IpAddr::from([239, 1, 2, 3]),
+            [0x01, 0x00, 0x5e, 0x01, 0x02, 0x03],
+        ),
+        (To::Multicast, true) => (
+            IpAddr::from([0xff1e, 0, 0, 0, 0, 0, 1, 2]),
+            [0x33, 0x33, 0, 1, 0, 2],
+        ),
+        (To::LinkBroadcast, _) => (subject_ip(v6), [0xff; 6]),
+    }
+}
+
+/// Round 14: the Neighbor Advertisement a node holding `target` sends.
+///
+/// It answers another node's duplicate address detection (RFC 4862 5.4.3,
+/// RFC 4861 7.2.4: to all-nodes, Override set, Solicited clear, hop limit
+/// 255, with its link-layer address).
+#[must_use]
+pub fn dad_answer(target: Ipv6Addr) -> Vec<u8> {
+    const HOLDER_MAC: [u8; 6] = [0x02, 0, 0, 0, 0, 0x99];
+    let src = IpAddr::from([0xfe80, 0, 0, 0, 0, 0, 0, 0x99]);
+    let dst = IpAddr::from([0xff02, 0, 0, 0, 0, 0, 0, 1]);
+    let mut body = target.octets().to_vec();
+    body.extend_from_slice(&[2, 1]);
+    body.extend_from_slice(&HOLDER_MAC);
+    let mut packet = frames::icmp_error(src, dst, (136, 0), 0x2000_0000, &body);
+    packet[7] = 255;
+    frames::ethernet(HOLDER_MAC, [0x33, 0x33, 0, 0, 0, 1], &packet)
+}
+
+/// The target of a duplicate address detection Neighbor Solicitation (from
+/// the unspecified address, RFC 4862 5.4.2) in `frame`.
+fn dad_target(frame: &[u8]) -> Option<Ipv6Addr> {
+    let f = wire::parse(frame)?;
+    let Packet::Ip(ip) = f.packet else {
+        return None;
+    };
+    let Transport::Icmp {
+        kind: 135, body, ..
+    } = ip.transport
+    else {
+        return None;
+    };
+    if ip.src != IpAddr::from(Ipv6Addr::UNSPECIFIED) {
+        return None;
+    }
+    let t: [u8; 16] = body.get(4..20)?.try_into().ok()?;
+    Some(Ipv6Addr::from(t))
+}
+
 fn ip_frame_for(to_subject: bool, packet: &[u8]) -> Vec<u8> {
     if to_subject {
         frames::ethernet(GUEST_MAC, SUBJECT_MAC, packet)
@@ -1109,6 +1296,7 @@ type UdpFrames = (Vec<(i64, Vec<u8>)>, Vec<u8>, Option<Vec<u8>>);
 fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
     let Udp::Inbound {
         v6,
+        to,
         size,
         checksum,
         fragments: plan,
@@ -1118,9 +1306,16 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
         return (Vec::new(), Vec::new(), None);
     };
     let (src, dst) = if to_subject {
-        (peer_ip(v6), subject_ip(v6))
+        (peer_ip(v6), astray_dst(to, v6).0)
     } else {
         (subject_ip(v6), peer_ip(v6))
+    };
+    let ip_frame_for = |to_subject: bool, packet: &[u8]| {
+        if to_subject {
+            frames::ethernet(GUEST_MAC, astray_dst(to, v6).1, packet)
+        } else {
+            ip_frame_for(false, packet)
+        }
     };
     let mut payload = vec![0u8; size];
     fill(udp_seed(scenario, i), 0, &mut payload);
@@ -1135,7 +1330,7 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
         let packet = frames::ip_packet(src, dst, 17, &datagram, frames::Ip4::default());
         return (vec![(0, ip_frame_for(to_subject, &packet))], payload, None);
     };
-    let id = (scenario.seed as u32) ^ (i as u32).wrapping_mul(0x9e37);
+    let id = udp_fragment_id(scenario, i);
     let mut pieces = frames::cut(&datagram, plan.size);
     let mut alternative = None;
     let mut overlap_at = None;
@@ -1245,7 +1440,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         order: 0,
         queues: [Vec::new(), Vec::new()],
         outages: Vec::new(),
-        mtu: 1500,
+        mtu: usize::from(scenario.mtu),
         strips: scenario
             .conns
             .iter()
@@ -1261,6 +1456,21 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             })
             .collect(),
         owed: Vec::new(),
+        ts_strips: scenario
+            .conns
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                c.extra.ts_strip.map(|every| TsStrip {
+                    conn: i,
+                    ports: (c.peer_port, c.subject_port),
+                    every: u32::from(every),
+                    seen: 0,
+                    sent: Vec::new(),
+                    stripped: 0,
+                })
+            })
+            .collect(),
     };
     if let Err(e) = peer.prepare(scenario) {
         for slot in &mut out.peer_error {
@@ -1277,6 +1487,15 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         .map(|c| !matches!(c.open, Open::SubjectListens | Open::Simultaneous))
         .collect();
     let mut events_done = vec![false; scenario.events.len()];
+    let mut edge = Edge::new(scenario);
+    // Round 11: the SYN to a side in TIME-WAIT (when due, whether sent),
+    // and the SYNs to a listener (how many sent).
+    let mut tw_due: Vec<Option<i64>> = vec![None; scenario.conns.len()];
+    let mut tw_sent = vec![false; scenario.conns.len()];
+    let mut flood_sent = vec![0usize; scenario.conns.len()];
+    // Frames sent per connection: (stack under test, peer).
+    let mut frame_counts = vec![(0_u64, 0_u64); scenario.conns.len()];
+    let mut flooded: Option<usize> = None;
     let mut pending_udp: Vec<(i64, usize, Vec<u8>, bool)> = Vec::new();
     let clock = Instant::now();
     let mut now: i64 = 0;
@@ -1339,6 +1558,37 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
                 .push((now, format!("udp item {i}: {}", summary(&f))));
             link.enqueue(d, now, f);
         }
+        // Round 11: SYNs to a side in TIME-WAIT, and to a listener.
+        for (i, c) in scenario.conns.iter().enumerate() {
+            if let Some(tw) = c.extra.time_wait_syn
+                && !tw_sent[i]
+            {
+                if tw_due[i].is_none() {
+                    tw_due[i] = time_wait_entered(&apps.sides[i], tw).map(|t| t + tw.after_us);
+                }
+                if tw_due[i].is_some_and(|t| now >= t) {
+                    tw_sent[i] = true;
+                    let state = apps.sides[i]
+                        .socket
+                        .map_or(TcpState::Closed, |k| subject.tcp_state(k));
+                    time_wait_syn(scenario, i, tw, now, state, &mut link, &mut out, &mut edge);
+                }
+            }
+            if let Some(f) = c.extra.syn_flood {
+                while flood_sent[i] < usize::from(f.count) && now >= flood_at(c, f, flood_sent[i]) {
+                    flood_syn(
+                        scenario,
+                        i,
+                        flood_sent[i],
+                        now,
+                        &mut link,
+                        &mut out,
+                        &mut edge,
+                    );
+                    flood_sent[i] += 1;
+                }
+            }
+        }
         // Peers' active opens.
         for (i, c) in scenario.conns.iter().enumerate() {
             if !peer_started[i] && now >= c.peer_at {
@@ -1349,21 +1599,30 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             }
         }
         // The peer.
-        for (frame, shown) in link.due(Direction::Out, now) {
+        for (mut frame, shown) in link.due(Direction::Out, now) {
             log_delivered(&mut out, now, Direction::Out, &frame, shown);
+            edge.inbound(Direction::Out, &mut frame);
             peer.deliver(&frame);
         }
         let mut sent = Vec::new();
         peer.advance(now, &mut sent);
-        for frame in sent {
+        for mut frame in sent {
+            let dropped = edge.outbound(Direction::In, now, &mut frame);
+            if let Some(i) = count_frame(&mut frame_counts, scenario, Direction::In, &frame) {
+                flooded.get_or_insert(i);
+            }
             log(&mut out, now, Direction::In, true, &frame);
-            let lost = link.send(Direction::In, now, frame);
+            let lost = dropped || link.send(Direction::In, now, frame);
             mark(&mut out, lost);
         }
         // The stack under test.
-        for (frame, shown) in link.due(Direction::In, now) {
+        for (mut frame, shown) in link.due(Direction::In, now) {
             log_delivered(&mut out, now, Direction::In, &frame, shown);
-            subject.receive(frame);
+            edge.inbound(Direction::In, &mut frame);
+            // Round 12: the network may carry it as more than one frame.
+            for f in edge.carry_in(now, frame) {
+                subject.receive(f);
+            }
         }
         let mut sent = Vec::new();
         subject.poll(now, &mut sent);
@@ -1375,9 +1634,21 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         }
         subject.poll(now, &mut sent);
         let quiet = sent.is_empty();
-        for frame in sent {
+        for mut frame in sent {
+            let dropped = edge.outbound(Direction::Out, now, &mut frame);
+            if let Some(i) = count_frame(&mut frame_counts, scenario, Direction::Out, &frame) {
+                flooded.get_or_insert(i);
+            }
             log(&mut out, now, Direction::Out, true, &frame);
-            let lost = link.send(Direction::Out, now, frame);
+            // Round 14: a duplicate address detection answered.
+            if scenario.dad_conflict
+                && let Some(target) = dad_target(&frame)
+                && !out.dad_answers.iter().any(|(_, a)| *a == target)
+            {
+                out.dad_answers.push((now, target));
+                link.owed.push((Direction::In, dad_answer(target)));
+            }
+            let lost = dropped || link.send(Direction::Out, now, frame);
             mark(&mut out, lost);
         }
         for (d, frame) in std::mem::take(&mut link.owed) {
@@ -1407,11 +1678,26 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             let sync = apps.sides[i].synchronized() || apps.sides[i].entered(TcpState::SynReceived);
             out.peer_ended[i] = peer.ended(i, sync);
             all &= out.peer_ended[i];
+            all &= tw_sent[i] || tw_due[i].is_none();
+            all &= scenario.conns[i]
+                .extra
+                .syn_flood
+                .is_none_or(|f| flood_sent[i] == usize::from(f.count));
         }
         if all && ended_at.is_none() {
             ended_at = Some(now);
         }
         if ended_at.is_some_and(|t| now - t >= 300_000) {
+            break;
+        }
+        if let Some(conn) = flooded {
+            let (subject, peer) = frame_counts[conn];
+            out.flood = Some(Flood {
+                conn,
+                at: now,
+                subject,
+                peer,
+            });
             break;
         }
         if now >= scenario.limit {
@@ -1446,6 +1732,21 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
                 .zip(&peer_started)
                 .filter(|(_, s)| !**s)
                 .map(|(c, _)| c.peer_at)
+                .min(),
+            tw_due
+                .iter()
+                .zip(&tw_sent)
+                .filter(|(_, s)| !**s)
+                .filter_map(|(t, _)| *t)
+                .min(),
+            scenario
+                .conns
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| {
+                    let f = c.extra.syn_flood?;
+                    (flood_sent[i] < usize::from(f.count)).then(|| flood_at(c, f, flood_sent[i]))
+                })
                 .min(),
         ]
         .into_iter()
@@ -1485,10 +1786,23 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         }
     }
     out.subject = apps.sides;
+    out.edge = edge.logs();
+    for st in &link.ts_strips {
+        if let Some(log) = out.edge.get_mut(st.conn) {
+            log.ts_stripped = st.stripped;
+        }
+    }
     out.elapsed = now;
     out.outages = link.outages.iter().map(|(s, e, _)| (*s, *e)).collect();
     out.port_unreachables(scenario);
     let mut monitor = Monitor::default();
+    for (c, log) in scenario.conns.iter().zip(&out.edge) {
+        for (at, seq, _) in log.overlap4.iter().chain(&log.overlap6) {
+            monitor
+                .may_drop
+                .push((*at, c.peer_port, c.subject_port, *seq));
+        }
+    }
     monitor.check(&out.events);
     out.flat_backoff = monitor.flat_backoff(subject_ip(false));
     out.flat_backoff
@@ -1709,6 +2023,7 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
                     seg.ack = snd_max.wrapping_add(100_000);
                     seg.flags = flag::ACK;
                 }
+                Forge::TimeWaitSyn(_) | Forge::FloodSyn(_) => return,
                 Forge::Replay(back) => {
                     let n = sender.frames.len();
                     let k = (back as usize).min(n);
@@ -1744,13 +2059,171 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
     }
 }
 
+/// When the side `tw` is toward entered TIME-WAIT, as the stack under
+/// test's states show it: its own TIME-WAIT, or the peer's (the stack under
+/// test went from LAST-ACK to CLOSED: its FIN was acknowledged after the
+/// peer's).
+fn time_wait_entered(side: &SubjectSide, tw: TimeWaitSyn) -> Option<i64> {
+    if tw.toward == Direction::In {
+        return side
+            .states
+            .iter()
+            .find(|(_, s)| *s == TcpState::TimeWait)
+            .map(|(t, _)| *t);
+    }
+    let p = side
+        .states
+        .iter()
+        .position(|(_, s)| *s == TcpState::LastAck)?;
+    side.states[p..]
+        .iter()
+        .find(|(_, s)| *s == TcpState::Closed)
+        .map(|(t, _)| *t)
+}
+
+/// SYN options: MSS, SACK-permitted, window scale 7, and a `TSopt` when
+/// `tsval` is given.
+fn syn_options(v6: bool, tsval: Option<u32>) -> Vec<u8> {
+    let mss: u16 = if v6 { 1220 } else { 1460 };
+    let mut o = vec![2, 4];
+    o.extend_from_slice(&mss.to_be_bytes());
+    o.extend_from_slice(&[1, 1, 4, 2, 1, 3, 3, 7]);
+    if let Some(v) = tsval {
+        o.extend_from_slice(&[1, 1, 8, 10]);
+        o.extend_from_slice(&v.to_be_bytes());
+        o.extend_from_slice(&[0, 0, 0, 0]);
+    }
+    o
+}
+
+/// Round 11: the SYN to the side in TIME-WAIT on connection `i`'s 4-tuple,
+/// as if from the other side reopening it ([`TimeWaitSyn`]).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the run's state it reads and writes"
+)]
+fn time_wait_syn(
+    scenario: &Scenario,
+    i: usize,
+    tw: TimeWaitSyn,
+    now: i64,
+    state: TcpState,
+    link: &mut Link,
+    out: &mut Outcome,
+    edge: &mut Edge,
+) {
+    let c = &scenario.conns[i];
+    let d = tw.toward;
+    let (sport, dport, src, dst) = if d == Direction::In {
+        (c.peer_port, c.subject_port, peer_ip(c.v6), subject_ip(c.v6))
+    } else {
+        (c.subject_port, c.peer_port, subject_ip(c.v6), peer_ip(c.v6))
+    };
+    let sender = wire_side(&out.events, d, sport, dport);
+    let Some(snd_max) = sender.snd_max else {
+        return;
+    };
+    let seq = if tw.higher {
+        snd_max.wrapping_add(tw.delta)
+    } else {
+        snd_max.wrapping_sub(tw.delta)
+    };
+    let last_ts = last_tsval(&sender.frames);
+    let tsval = if tw.timestamps {
+        last_ts.map(|v| v.wrapping_add(1000))
+    } else {
+        None
+    };
+    let seg = Seg {
+        sport,
+        dport,
+        seq,
+        flags: flag::SYN,
+        window: 65_535,
+        options: syn_options(c.v6, tsval),
+        ..Seg::default()
+    };
+    let t = frames::tcp(src, dst, &seg);
+    let packet = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
+    let frame = ip_frame_for(d == Direction::In, &packet);
+    out.injected_lines
+        .push((now, format!("time-wait syn conn {i}: {}", summary(&frame))));
+    out.injected.push(Injected {
+        at: now,
+        net: Net::Forge(i, d, Forge::TimeWaitSyn(tw.higher)),
+        receiver_synchronized: true,
+        replay_flags: None,
+        in_window: false,
+    });
+    edge.log_mut(i).time_wait_syn = Some((now, seq, tsval.is_some(), state));
+    link.enqueue(d, now, frame);
+}
+
+/// When the `k`-th SYN of connection `c`'s flood goes.
+fn flood_at(c: &Conn, f: super::plan::SynFlood, k: usize) -> i64 {
+    let first = (c.peer_at - f.lead_us).max(c.open_at + 1);
+    let span = (c.peer_at - first).max(0);
+    first + span * k as i64 / i64::from(f.count.max(1))
+}
+
+/// Round 11: the `k`-th SYN to connection `i`'s listener from another port
+/// of the peer's address ([`super::plan::SynFlood`]).
+fn flood_syn(
+    scenario: &Scenario,
+    i: usize,
+    k: usize,
+    now: i64,
+    link: &mut Link,
+    out: &mut Outcome,
+    edge: &mut Edge,
+) {
+    let c = &scenario.conns[i];
+    let (src, dst) = (peer_ip(c.v6), subject_ip(c.v6));
+    let sport = flood_port(i, k);
+    let seq = (link.rng.next() >> 32) as u32;
+    let tsval = c.tcp.timestamps.then(|| (link.rng.next() >> 32) as u32);
+    let seg = Seg {
+        sport,
+        dport: c.subject_port,
+        seq,
+        flags: flag::SYN,
+        window: 65_535,
+        options: syn_options(c.v6, tsval),
+        ..Seg::default()
+    };
+    let t = frames::tcp(src, dst, &seg);
+    let packet = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
+    let frame = ip_frame_for(true, &packet);
+    out.injected_lines
+        .push((now, format!("flood syn conn {i}: {}", summary(&frame))));
+    out.injected.push(Injected {
+        at: now,
+        net: Net::Forge(i, Direction::In, Forge::FloodSyn(sport)),
+        receiver_synchronized: false,
+        replay_flags: None,
+        in_window: false,
+    });
+    edge.log_mut(i).flood.push((now, sport, seq));
+    link.enqueue(Direction::In, now, frame);
+}
+
 /// Checks the octets of every data segment on the wire against the
 /// stream its sender's application wrote: a sender that puts other octets
 /// at a sequence number than the stream's.
+///
+/// A side's ISN is the one the other side acknowledged (ACK = ISN + 1): a
+/// SYN,ACK no one acknowledges, such as a listener's SYN cookie answering
+/// a forged SYN on the 4-tuple (RFC 4987 3.6: a new cookie for each SYN),
+/// does not move the stream (DST fan-out 2026-11-30, 13847687).
 #[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "the ISN each side acknowledged and the octets on it, together"
+)]
 pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
     let mut found = Vec::new();
     let mut isn: HashMap<(u16, u16), u32> = HashMap::new();
+    let mut offered: HashMap<(u16, u16), Vec<u32>> = HashMap::new();
     let mut sent_end: HashMap<(u16, u16), u32> = HashMap::new();
     for e in out.events.iter().filter(|e| e.sent) {
         let Some(f) = wire::parse(&e.frame) else {
@@ -1760,8 +2233,16 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
         let Transport::Tcp(t) = ip.transport else {
             continue;
         };
+        if t.has(flag::ACK) {
+            let back = (t.dport, t.sport);
+            let theirs = t.ack.wrapping_sub(1);
+            if offered.get(&back).is_some_and(|o| o.contains(&theirs)) {
+                isn.insert(back, theirs);
+                offered.remove(&back);
+            }
+        }
         if t.has(flag::SYN) {
-            isn.insert((t.sport, t.dport), t.seq);
+            offered.entry((t.sport, t.dport)).or_default().push(t.seq);
         }
         if t.payload.is_empty() || !t.checksum_ok {
             continue;
@@ -1817,4 +2298,195 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
         }
     }
     found
+}
+
+/// The last `TSval` among `frames` (a side's TCP segments as sent), a RST's
+/// left out: its `TSval` may be anything (Fictionet's is zero; RFC 7323 5.2
+/// does not check a RST's), and a `TSopt` "newer" than it need not be.
+fn last_tsval(frames: &[Vec<u8>]) -> Option<u32> {
+    frames
+        .iter()
+        .rev()
+        .find_map(|f| match wire::parse(f)?.packet {
+            Packet::Ip(ip) => match ip.transport {
+                Transport::Tcp(t) if !t.has(flag::RST) => t.options.timestamps.map(|(v, _)| v),
+                _ => None,
+            },
+            _ => None,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dad_solicitation_is_answered_by_a_valid_advertisement_for_its_target() {
+        let target: Ipv6Addr = "fd00::1".parse().unwrap();
+        // The stack under test's NS from the unspecified address to the
+        // solicited-node group (RFC 4862 5.4.2).
+        let ns = frames::icmp_error(
+            IpAddr::from(Ipv6Addr::UNSPECIFIED),
+            "ff02::1:ff00:1".parse().unwrap(),
+            (135, 0),
+            0,
+            &target.octets(),
+        );
+        let frame = frames::ethernet(SUBJECT_MAC, [0x33, 0x33, 0xff, 0, 0, 1], &ns);
+        assert_eq!(dad_target(&frame), Some(target));
+        let na = dad_answer(target);
+        let f = wire::parse(&na).expect("parses");
+        let Packet::Ip(ip) = f.packet else {
+            panic!("not IP")
+        };
+        assert_eq!(ip.ttl, 255, "ND hop limit (RFC 4861 7.1.2)");
+        let Transport::Icmp {
+            kind,
+            code,
+            body,
+            checksum_ok,
+        } = ip.transport
+        else {
+            panic!("not ICMPv6")
+        };
+        assert!(checksum_ok);
+        assert_eq!((kind, code), (136, 0));
+        assert_eq!(body[0] & 0x20, 0x20, "Override");
+        assert_eq!(body[0] & 0x40, 0, "not Solicited");
+        assert_eq!(&body[4..20], &target.octets());
+        // A solicitation from an assigned address is no DAD.
+        let ns2 = frames::icmp_error(
+            subject_ip(true),
+            "ff02::1:ff00:1".parse().unwrap(),
+            (135, 0),
+            0,
+            &target.octets(),
+        );
+        let frame = frames::ethernet(SUBJECT_MAC, [0x33, 0x33, 0xff, 0, 0, 1], &ns2);
+        assert_eq!(dad_target(&frame), None);
+    }
+
+    #[test]
+    fn astray_datagrams_go_to_their_ip_and_link_destinations() {
+        assert_eq!(astray_dst(To::Own, false), (subject_ip(false), SUBJECT_MAC));
+        assert_eq!(astray_dst(To::Other, true).1, SUBJECT_MAC);
+        assert_ne!(astray_dst(To::Other, true).0, subject_ip(true));
+        assert_eq!(
+            astray_dst(To::LinkBroadcast, false),
+            (subject_ip(false), [0xff; 6])
+        );
+        assert!(astray_dst(To::Multicast, true).0.is_multicast());
+        assert!(astray_dst(To::Multicast, false).0.is_multicast());
+    }
+
+    #[test]
+    fn the_time_wait_syns_tsval_follows_the_last_segment_that_is_no_reset() {
+        // Round 12, 12000891 and 12010004 (ours>ours): the side's RST,
+        // its last segment, carried TSval 0; a TSval 1000 above it was
+        // older than the side's last real one (RFC 6191 drops that SYN).
+        let src: IpAddr = "10.0.0.2".parse().unwrap();
+        let dst: IpAddr = "10.0.0.1".parse().unwrap();
+        let frame = |flags: u8, tsval: u32| {
+            let seg = Seg {
+                sport: 2,
+                dport: 1,
+                seq: 5,
+                flags,
+                options: [
+                    &[1, 1, 8, 10][..],
+                    &tsval.to_be_bytes(),
+                    &7u32.to_be_bytes(),
+                ]
+                .concat(),
+                ..Seg::default()
+            };
+            let t = frames::tcp(src, dst, &seg);
+            frames::ethernet(
+                [2; 6],
+                [1; 6],
+                &frames::ip_packet(src, dst, 6, &t, frames::Ip4::default()),
+            )
+        };
+        let sent = [frame(flag::ACK, 843_153_104), frame(flag::RST, 0)];
+        assert_eq!(last_tsval(&sent), Some(843_153_104));
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "the link and four segments")]
+    fn the_link_takes_tsopt_off_the_first_sending_of_every_nth_peer_segment() {
+        // Round 13: every 2nd segment the peer sends after its SYN loses
+        // its TSopt, the first time it goes only; a resend keeps it.
+        let mut link = Link {
+            chaos: Chaos {
+                delay_us: 0,
+                jitter_us: 0,
+                loss_ppm: 0,
+                dup_ppm: 0,
+                hold_ppm: 0,
+                hold_us: 0,
+                until: 0,
+            },
+            rng: Rng::new(1),
+            order: 0,
+            queues: [Vec::new(), Vec::new()],
+            outages: Vec::new(),
+            mtu: 1500,
+            strips: Vec::new(),
+            owed: Vec::new(),
+            ts_strips: vec![TsStrip {
+                conn: 0,
+                ports: (2, 1),
+                every: 2,
+                seen: 0,
+                sent: Vec::new(),
+                stripped: 0,
+            }],
+        };
+        let src: IpAddr = "10.0.0.2".parse().unwrap();
+        let dst: IpAddr = "10.0.0.1".parse().unwrap();
+        let mut options = vec![1, 1, 8, 10];
+        options.extend_from_slice(&[0, 0, 0, 9, 0, 0, 0, 4]);
+        for seq in [1, 101, 201, 101] {
+            let seg = Seg {
+                sport: 2,
+                dport: 1,
+                seq,
+                ack: 1,
+                flags: flag::ACK,
+                window: 100,
+                payload: vec![3; 100],
+                options: options.clone(),
+            };
+            let packet = frames::ip_packet(
+                src,
+                dst,
+                6,
+                &frames::tcp(src, dst, &seg),
+                frames::Ip4::default(),
+            );
+            assert!(!link.send(Direction::In, 0, frames::ethernet([2; 6], [1; 6], &packet)));
+        }
+        let stamped: Vec<(u32, bool)> = link
+            .due(Direction::In, 0)
+            .into_iter()
+            .map(|(f, _)| {
+                let Some(wire::Frame {
+                    packet: Packet::Ip(ip),
+                    ..
+                }) = wire::parse(&f)
+                else {
+                    panic!("an IP frame");
+                };
+                let Transport::Tcp(t) = ip.transport else {
+                    panic!("TCP");
+                };
+                (t.seq, t.options.timestamps.is_some())
+            })
+            .collect();
+        assert_eq!(
+            stamped,
+            vec![(1, true), (101, false), (201, true), (101, true)]
+        );
+        assert_eq!(link.ts_strips[0].stripped, 1);
+    }
 }

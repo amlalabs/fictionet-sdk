@@ -81,8 +81,15 @@ fn decompress(path: &Path) -> io::Result<Vec<u8>> {
 }
 
 /// The modules to load for `wanted`, dependencies first, from modules.dep.
+///
+/// A kernel passed with `--kernel` that has no `/lib/modules/<release>` on
+/// the host (one built with `virtio_net` and its dependencies =y, such as the
+/// latest-stable guest kernel) loads no modules.
 fn module_files(release: &str, wanted: &[&str]) -> io::Result<Vec<PathBuf>> {
     let root = PathBuf::from(format!("/lib/modules/{release}"));
+    if !root.exists() {
+        return Ok(Vec::new());
+    }
     let deps = fs::read_to_string(root.join("modules.dep"))?;
     let mut out: Vec<PathBuf> = Vec::new();
     for want in wanted {
@@ -182,11 +189,18 @@ fn initramfs(config: &VmConfig, release: &str) -> io::Result<Vec<u8>> {
 fn qemu_args(config: &VmConfig, dir: &Path) -> Vec<String> {
     let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
     let mac = GUEST_MAC.map(|b| format!("{b:02x}")).join(":");
+    // KVM when the host has it; otherwise QEMU's software emulation (TCG),
+    // for build servers without hardware virtualization.
+    let (machine, cpu) = if Path::new("/dev/kvm").exists() {
+        ("q35,accel=kvm", "host")
+    } else {
+        ("q35,accel=tcg", "max")
+    };
     let mut args: Vec<String> = [
         "-machine",
-        "q35,accel=kvm",
+        machine,
         "-cpu",
-        "host",
+        cpu,
         "-m",
         "512",
         "-smp",

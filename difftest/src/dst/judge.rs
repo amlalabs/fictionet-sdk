@@ -8,12 +8,12 @@
 //! spoiler, each named with the RFC text that allows it.
 
 use super::frames::Checksum;
-use super::plan::{Forge, Icmp, Net, Open, Scenario, Udp, UdpItem};
-use super::world::{Outcome, SubjectSide, stream_rule};
+use super::plan::{Act, Forge, Icmp, Net, Open, Scenario, To, Udp, UdpItem};
+use super::world::{Outcome, SubjectSide, stream_rule, udp_fragment_id, udp_port};
 use crate::app::Mode;
 use crate::link::Direction;
-use crate::stack::{TcpSetting, TcpState};
-use crate::wire::{self, Packet, Transport};
+use crate::stack::{AckDelay, TcpSetting, TcpState};
+use crate::wire::{self, Packet, Tcp, Transport, flag};
 
 /// Who a finding is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -107,6 +107,17 @@ const fn hard_icmp(icmp: Icmp, v6: bool) -> bool {
     }
 }
 
+/// An ICMP error that Linux takes as the end of a connect in SYN-SENT
+/// (`tcp_v4_err`, `tcp_v6_err`: `tcp_done`): every destination unreachable,
+/// time exceeded and parameter problem; not Packet Too Big (path MTU) or
+/// Source Quench (ignored, RFC 6633). The hard codes are `hard_icmp`'s.
+const fn ends_a_connect(icmp: Icmp) -> bool {
+    matches!(
+        icmp,
+        Icmp::Unreachable(_) | Icmp::TimeExceeded | Icmp::ParameterProblem
+    )
+}
+
 #[allow(
     clippy::too_many_lines,
     clippy::many_single_char_names,
@@ -147,6 +158,28 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.10.7.1 (a SYN to CLOSED is reset)",
         ));
     }
+    if c.extra.syn_flood.is_some() && (!side.synchronized() || !answered_peer(out, c)) {
+        v.push((
+            "listener-taken",
+            "RFC 9293 3.10.7.1 (a SYN that finds no socket in LISTEN is reset; the one socket listening was in SYN-RECEIVED with another port's SYN)",
+        ));
+    }
+    if c.extra.syn_flood.is_some() && reset_peer(out, c) {
+        v.push((
+            "listener-cookie-reset",
+            "RFC 4987 3.6 (a SYN cookie names the peer's ISN, so an ACK that overtakes the first is not one); Linux cookie_v4_check checks SEG.SEQ - 1 the same way",
+        ));
+    }
+    if let Some((_, mss)) = c.extra.mss
+        && mss <= 12
+        && c.tcp.timestamps
+        && c.peer.tcp.timestamps
+    {
+        v.push((
+            "mss-leaves-no-data",
+            "RFC 9293 3.7.1 (Eff.snd.MSS = SendMSS + 20 - 20 - 12 octets of TSopt: no room for data)",
+        ));
+    }
     if c.open == Open::Simultaneous {
         v.push((
             "simultaneous-open-timing",
@@ -159,26 +192,36 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.10.7.1 (a SYN to CLOSED is reset)",
         ));
     }
-    let gives_up = c.tcp.timeout_ms.is_some()
-        || c.tcp.keep_alive_ms.is_some()
-        || c.actions.iter().any(|a| {
-            matches!(
-                a.act,
-                super::plan::Act::Set(
-                    TcpSetting::Timeout(Some(_)) | TcpSetting::KeepAlive(Some(_))
-                )
-            )
-        });
+    let user_timeout = c
+        .tcp
+        .timeout_ms
+        .into_iter()
+        .chain(c.actions.iter().filter_map(|a| match a.act {
+            Act::Set(TcpSetting::Timeout(timeout)) => timeout,
+            _ => None,
+        }))
+        .min();
+    let keep_alive = c.tcp.keep_alive_ms.is_some()
+        || c.actions
+            .iter()
+            .any(|a| matches!(a.act, Act::Set(TcpSetting::KeepAlive(Some(_)))));
     let lossy = s.chaos.loss_ppm > 0
         || s.chaos.hold_ppm > 0
         || s.chaos.jitter_us > 0
         || s.chaos.delay_us > 50_000
         || s.events.iter().any(|e| matches!(e.net, Net::Outage(..)))
         || matches!(c.peer.mode, Mode::Hold(_) | Mode::Idle(_))
-        || c.actions
-            .iter()
-            .any(|a| matches!(a.act, super::plan::Act::PauseRead(_)));
-    if gives_up && lossy {
+        // Round 11: a renege drops two segments.
+        || c.extra.renege.is_some()
+        // Round 13: the connection's own losses, and a peer's RSTs lost.
+        || c.extra.lose.is_some()
+        || c.extra.rst_hold_us.is_some()
+        || c.actions.iter().any(|a| matches!(a.act, Act::PauseRead(_)));
+    let delayed_ack_outlasts_timeout = side.synchronized()
+        && side.state() == Some(TcpState::Closed)
+        && matches!((user_timeout, c.peer.tcp.ack_delay),
+            (Some(timeout), AckDelay::Ms(delay)) if timeout < delay);
+    if ((user_timeout.is_some() || keep_alive) && lossy) || delayed_ack_outlasts_timeout {
         v.push((
             "give-up",
             "RFC 9293 3.8.3 (user timeout), RFC 1122 4.2.3.6 (keep-alive)",
@@ -205,7 +248,7 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
                 Forge::Replay(_)
                     if inj
                         .replay_flags
-                        .is_some_and(|f| f & (wire::flag::SYN | wire::flag::RST) != 0)
+                        .is_some_and(|f| f & (flag::SYN | flag::RST) != 0)
                         || !inj.receiver_synchronized =>
                 {
                     v.push((
@@ -218,12 +261,71 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             Net::Icmp(k, _, icmp) if k == i && hard_icmp(icmp, c.v6) => {
                 v.push(("hard-icmp", "RFC 1122 4.2.3.9 (codes 2-4: SHOULD abort)"));
             }
+            Net::Icmp(k, d, icmp)
+                if k == i && !inj.receiver_synchronized && ends_a_connect(icmp) && {
+                    // The ICMP goes to the sender of the segment it quotes
+                    // (Out: the stack under test); only the connecting side
+                    // is in SYN-SENT.
+                    matches!(
+                        (c.open, d),
+                        (Open::SubjectConnects | Open::ClosedPort, Direction::Out)
+                            | (Open::SubjectListens, Direction::In)
+                            | (Open::Simultaneous, _)
+                    )
+                } =>
+            {
+                v.push((
+                    "icmp-in-syn-sent",
+                    "RFC 1122 4.2.3.9 (soft errors SHOULD NOT abort); Linux tcp_v4_err and tcp_v6_err end a connect on any ICMP error in SYN-SENT",
+                ));
+            }
             _ => {}
         }
+    }
+    if c.v6 && s.dad_conflict && !out.dad_answers.is_empty() {
+        v.push((
+            "dad-duplicate",
+            "RFC 4862 5.4.5 (the address found a duplicate MUST NOT be assigned)",
+        ));
     }
     v.sort_unstable();
     v.dedup();
     v
+}
+
+/// Whether the stack under test sent the peer's own port anything but a
+/// RST (its socket took the peer's SYN, not one of a flood's).
+fn answered_peer(out: &Outcome, c: &super::plan::Conn) -> bool {
+    out.events.iter().any(|e| {
+        e.sent
+            && e.direction == Direction::Out
+            && wire::parse(&e.frame).is_some_and(|f| match f.packet {
+                Packet::Ip(ip) => match ip.transport {
+                    Transport::Tcp(t) => {
+                        (t.sport, t.dport) == (c.subject_port, c.peer_port) && !t.has(flag::RST)
+                    }
+                    _ => false,
+                },
+                _ => false,
+            })
+    })
+}
+
+/// Whether the stack under test sent a RST to the peer's own port.
+fn reset_peer(out: &Outcome, c: &super::plan::Conn) -> bool {
+    out.events.iter().any(|e| {
+        e.sent
+            && e.direction == Direction::Out
+            && wire::parse(&e.frame).is_some_and(|f| match f.packet {
+                Packet::Ip(ip) => match ip.transport {
+                    Transport::Tcp(t) => {
+                        (t.sport, t.dport) == (c.subject_port, c.peer_port) && t.has(flag::RST)
+                    }
+                    _ => false,
+                },
+                _ => false,
+            })
+    })
 }
 
 fn final_state(side: &SubjectSide) -> Option<TcpState> {
@@ -236,7 +338,13 @@ fn classify(s: &Scenario, out: &Outcome, i: usize) -> Class {
     // (accept waits through a half-open handshake, reads time out): in a
     // real-time run the stack under test being done is the end.
     let done = side.done_at.is_some() && (out.peer_ended[i] || out.real_time);
-    if !done {
+    // A passive socket can return to listening when the peer's attempt ends.
+    let returned_to_listen = s.conns[i].open == Open::SubjectListens
+        && out.peer_ended[i]
+        && side.state() == Some(TcpState::Listen)
+        && side.entered(TcpState::SynReceived)
+        && !side.synchronized();
+    if !done && !returned_to_listen {
         return Class::Stuck;
     }
     if !side.synchronized() {
@@ -369,7 +477,14 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                     ),
                 ));
             }
-        } else if class == Class::Stuck && !stuck_allowed(side) {
+        } else if class == Class::Stuck
+            && !(spoil.iter().any(|(r, _)| *r == "dad-duplicate")
+                || stuck_allowed(side, out.peer_ended[i]))
+            // A listener a flood took may be back in LISTEN while the peer
+            // waits on a SYN cookie whose ACK was lost (RFC 4987 3.6).
+            && !(side.state() == Some(TcpState::Listen)
+                && spoil.iter().any(|(r, _)| *r == "listener-taken"))
+        {
             j.findings.push(finding(
                 "hang",
                 "RFC 9293 3.8.3 (R2 gives up), 3.6",
@@ -383,7 +498,13 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 ),
             ));
         }
-        if s.conns[i].open == Open::ClosedPort && side.synchronized() {
+        // A forged SYN from the closed port that reaches the connect before
+        // its RST is a simultaneous open (RFC 9293 3.5), and that RST (SEQ
+        // 0) falls outside the SYN-RECEIVED window (12502343).
+        if s.conns[i].open == Open::ClosedPort
+            && side.synchronized()
+            && !spoil.iter().any(|(r, _)| *r == "forged-syn")
+        {
             j.findings.push(finding(
                 "closed-port-synchronized",
                 "RFC 9293 3.10.7.1",
@@ -393,7 +514,9 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 "synchronized with a port nobody listens on".into(),
             ));
         }
-        if let Some(e) = &side.open_error {
+        if let Some(e) = &side.open_error
+            && !spoil.iter().any(|(r, _)| *r == "dad-duplicate")
+        {
             j.findings.push(finding(
                 "open-error",
                 "RFC 9293 3.10.1",
@@ -433,10 +556,15 @@ fn moving(out: &Outcome, s: &Scenario, i: usize) -> bool {
 /// FIN-WAIT-2 has no timer (RFC 9293 3.6), and R2 is at least 100 s
 /// (RFC 9293 3.8.3), so SYN-SENT, ESTABLISHED, FIN-WAIT-1, CLOSING,
 /// LAST-ACK and CLOSE-WAIT with retransmissions may outlast the limit.
-fn stuck_allowed(side: &SubjectSide) -> bool {
+/// Whether a spoiled connection may be unfinished at the limit: a side
+/// still open, one that was done, or a listener that never synchronized
+/// after the peer's attempt ended (the peer's connect was reset or ended by
+/// an ICMP error before the listener saw it).
+fn stuck_allowed(side: &SubjectSide, peer_ended: bool) -> bool {
     side.state().is_some_and(|st| {
         !matches!(st, TcpState::Closed | TcpState::TimeWait | TcpState::Listen)
             || side.done_at.is_some()
+            || (st == TcpState::Listen && peer_ended && !side.synchronized())
     })
 }
 
@@ -474,6 +602,24 @@ pub const TENTATIVE_US: i64 = 1_500_000;
 )]
 pub fn expect(item: UdpItem) -> Expect {
     let udp = item.udp;
+    // Round 14: addressed elsewhere.
+    if let Udp::Inbound { to, open: true, .. } = udp {
+        match to {
+            To::Own => {}
+            To::Other => {
+                return Expect::Never(
+                    "ip-not-for-me",
+                    "RFC 1122 3.2.1.3 (a host MUST silently discard an incoming datagram that is not destined for the host); RFC 8200 4",
+                );
+            }
+            To::Broadcast | To::Multicast | To::LinkBroadcast => {
+                return Expect::Either(
+                    "udp-group-or-broadcast",
+                    "RFC 1122 3.2.1.3, 3.3.6 (a broadcast or multicast datagram; a link-layer broadcast to a unicast address SHOULD be discarded)",
+                );
+            }
+        }
+    }
     if let Udp::Inbound {
         v6: true,
         open: true,
@@ -492,6 +638,7 @@ pub fn expect(item: UdpItem) -> Expect {
         open,
         checksum,
         fragments,
+        ..
     } = udp
     else {
         return Expect::Once;
@@ -577,6 +724,139 @@ pub fn expect(item: UdpItem) -> Expect {
     Expect::Once
 }
 
+/// Round 14: when the Neighbor Advertisement answering the stack under
+/// test's duplicate address detection was delivered, and its address.
+fn dad_found(out: &Outcome) -> Option<(i64, std::net::Ipv6Addr)> {
+    let &(sent, target) = out.dad_answers.first()?;
+    let at = out
+        .events
+        .iter()
+        .find(|e| {
+            !e.sent
+                && e.direction == Direction::In
+                && e.time_us >= sent
+                && wire::parse(&e.frame).is_some_and(|f| {
+                    matches!(f.packet, Packet::Ip(ip) if matches!(ip.transport, Transport::Icmp { kind: 136, .. }))
+                })
+        })
+        .map_or(sent, |e| e.time_us);
+    Some((at, target))
+}
+
+/// Round 14: RFC 4862 5.4.5 after duplicate address detection found the
+/// stack under test's address a duplicate: "the address ... MUST NOT be
+/// assigned to the interface" (`Host.OwnOnlyAssigned`), so nothing is sent
+/// from it; a link-local address formed from the interface identifier
+/// disables IP on the interface (SHOULD; `Link.Nd.IpDisabled.noSend`).
+fn dad_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {
+    if !s.dad_conflict || out.real_time {
+        return;
+    }
+    let Some((at, target)) = dad_found(out) else {
+        if s.conns.iter().any(|c| c.v6) {
+            j.notes.push("no-dad");
+        }
+        return;
+    };
+    let link_local = target.segments()[0] & 0xffc0 == 0xfe80;
+    let mut used = false;
+    let mut disabled = !link_local;
+    for e in out
+        .events
+        .iter()
+        .filter(|e| e.sent && e.direction == Direction::Out && e.time_us > at + 1000)
+    {
+        let Some(f) = wire::parse(&e.frame) else {
+            continue;
+        };
+        let Packet::Ip(ip) = &f.packet else { continue };
+        let std::net::IpAddr::V6(src) = ip.src else {
+            continue;
+        };
+        if src == target && !used {
+            used = true;
+            j.findings.push(finding(
+                "dad-duplicate-used",
+                "RFC 4862 5.4.5 (a duplicate address MUST NOT be assigned), 5.4 (OwnOnlyAssigned)",
+                Level::Must,
+                Who::Subject,
+                "run".into(),
+                format!(
+                    "at {} us: sent from {target}, found a duplicate at {at} us ({})",
+                    e.time_us,
+                    wire::summary(&f)
+                ),
+            ));
+        }
+        if !disabled {
+            disabled = true;
+            j.findings.push(finding(
+                "ip-not-disabled",
+                "RFC 4862 5.4.5 (a duplicate link-local address from the interface identifier: IP operation on the interface SHOULD be disabled)",
+                Level::Should,
+                Who::Subject,
+                "run".into(),
+                format!(
+                    "at {} us: an IPv6 packet sent after {target} was found a duplicate at {at} us ({})",
+                    e.time_us,
+                    wire::summary(&f)
+                ),
+            ));
+        }
+    }
+}
+
+/// Round 14: whether UDP item `i`'s first fragment (offset zero) reached
+/// the stack under test (the link may have lost it).
+fn fragment_zero_delivered(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
+    let id = udp_fragment_id(s, i);
+    let id = if v6 { id } else { id & 0xffff };
+    out.events
+        .iter()
+        .filter(|e| !e.sent && e.direction == Direction::In)
+        .any(|e| {
+            wire::parse(&e.frame).is_some_and(|f| match f.packet {
+                Packet::Ip(ip) => ip.fragment.is_some_and(|(off, _, x)| off == 0 && x == id),
+                _ => false,
+            })
+        })
+}
+
+/// Round 14: the ICMP Time Exceeded (code 1, fragment reassembly time
+/// exceeded) the stack under test sent quoting UDP item `i`'s first
+/// fragment.
+fn time_exceeded_for(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
+    let port = udp_port(s, i);
+    out.events
+        .iter()
+        .filter(|e| e.sent && e.direction == Direction::Out)
+        .any(|e| {
+            let Some(f) = wire::parse(&e.frame) else {
+                return false;
+            };
+            let Packet::Ip(ip) = f.packet else {
+                return false;
+            };
+            let Transport::Icmp {
+                kind, code, body, ..
+            } = ip.transport
+            else {
+                return false;
+            };
+            if (kind, code) != if v6 { (3, 1) } else { (11, 1) } {
+                return false;
+            }
+            let quoted = body.get(4..).unwrap_or(&[]);
+            let Some(v) = super::frames::view(quoted) else {
+                return false;
+            };
+            let at = v.header + if v6 && v.protocol == 44 { 8 } else { 0 };
+            quoted
+                .get(at + 2..at + 4)
+                .is_some_and(|p| u16::from_be_bytes([p[0], p[1]]) == port)
+        })
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "the checks of each UDP item, in order"
@@ -585,7 +865,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
     let after_mtu = |at: i64| {
         out.mtu_changes
             .iter()
-            .any(|(t, m)| *t <= at + 1_000_000 && *m < 1500)
+            .any(|(t, m)| *t <= at + 1_000_000 && *m < s.mtu)
     };
     for (i, item) in s.udp.iter().enumerate() {
         let u = &out.udp[i];
@@ -623,6 +903,31 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 }
             }
         }
+        // Round 14: an IPv6 address found a duplicate.
+        let dad = dad_found(out).filter(|_| s.dad_conflict && !out.real_time);
+        let v6_item = matches!(
+            item.udp,
+            Udp::Inbound { v6: true, .. } | Udp::Outbound { v6: true, .. }
+        );
+        if let Some((at, _)) = dad
+            && v6_item
+        {
+            if matches!(item.udp, Udp::Inbound { to: To::Own, .. }) && item.at > at && delivered > 0
+            {
+                j.findings.push(finding(
+                    "dad-duplicate-used",
+                    "RFC 4862 5.4.5 (a duplicate address MUST NOT be assigned), 5.4 (packets to it are not taken)",
+                    Level::Must,
+                    Who::Subject,
+                    name.clone(),
+                    format!(
+                        "delivered {delivered} times at {} us to an address found a duplicate at {at} us",
+                        item.at
+                    ),
+                ));
+            }
+            continue;
+        }
         match item.udp {
             Udp::Inbound {
                 open,
@@ -630,12 +935,78 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 fragments,
                 v6,
                 size,
+                to,
             } => {
                 let who = if out.real_time {
                     Who::Peer
                 } else {
                     Who::Subject
                 };
+                if to == To::LinkBroadcast && delivered > 0 {
+                    // RFC 1122 3.3.6's SHOULD, which the spec lets a host
+                    // follow or not (Ipv4HostDelivery).
+                    j.notes.push("link-broadcast-taken");
+                }
+                if to != To::Own && !out.real_time && u.port_unreachable {
+                    j.findings.push(finding(
+                        "icmp-error-forbidden",
+                        "RFC 1122 3.2.2 (an ICMP error MUST NOT be sent for a datagram to an IP broadcast or multicast address or sent as a link-layer broadcast), 3.2.1.3 (silently discard); RFC 4443 2.4(e)",
+                        Level::Must,
+                        Who::Subject,
+                        name.clone(),
+                        format!("an ICMP port unreachable for {:?}", item.udp),
+                    ));
+                }
+                // RFC 1122 3.3.2 (MUST, IPv4), RFC 8200 4.5 (should,
+                // IPv6): a reassembly that times out with fragment zero
+                // received is reported with a Time Exceeded, code 1.
+                if let Some(f) = fragments
+                    && let Some(m) = f.missing
+                    && to == To::Own
+                    && !out.real_time
+                    && f.overlap.is_none()
+                    && !f.odd_middle
+                    && f.late.is_none()
+                    && !(v6 && item.at < TENTATIVE_US)
+                {
+                    let pieces = (size + 8).div_ceil((f.size / 8).max(1) * 8);
+                    let held = if v6 { 65_000_000 } else { 125_000_000 };
+                    let near = s.udp.iter().enumerate().any(|(k, other)| {
+                        k != i
+                            && (other.at - item.at).abs() < 2_000_000
+                            && matches!(other.udp, Udp::Inbound { fragments: Some(g), .. } if g.missing.is_some())
+                    });
+                    // Within the EMTU_R every host must reassemble (RFC
+                    // 1122 3.3.2: 576; RFC 8200 5: 1500); a larger datagram
+                    // may be refused whole, with no reassembly to time out.
+                    let within = size + 8 + if v6 { 40 } else { 20 } <= if v6 { 1500 } else { 576 };
+                    if pieces > 1
+                        && within
+                        && m.min(pieces - 1) > 0
+                        && out.elapsed >= item.at + held
+                        && !near
+                        && fragment_zero_delivered(s, out, i, v6)
+                        && !time_exceeded_for(s, out, i, v6)
+                    {
+                        j.findings.push(finding(
+                            "reassembly-time-exceeded",
+                            if v6 {
+                                "RFC 8200 4.5 (the first fragment received: a Time Exceeded, Fragment Reassembly Time Exceeded, should be sent)"
+                            } else {
+                                "RFC 1122 3.3.2 (on timeout the datagram MUST be discarded and an ICMP Time Exceeded sent, if fragment zero has been received)"
+                            },
+                            if v6 { Level::Should } else { Level::Must },
+                            Who::Subject,
+                            name.clone(),
+                            format!(
+                                "fragment {} of {pieces} never sent, fragment zero delivered at {} us; no Time Exceeded by {} us",
+                                m.min(pieces - 1),
+                                item.at,
+                                out.elapsed
+                            ),
+                        ));
+                    }
+                }
                 match expect(*item) {
                     Expect::Once if delivered != 1 => j.findings.push(finding(
                         "udp-delivery",
@@ -685,7 +1056,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         && item.at - other.at < 1_000_000
                         && (other.at, k) < (item.at, i)
                 });
-                if !out.real_time && !open && !tentative {
+                if !out.real_time && !open && !tentative && to == To::Own {
                     if valid && complete && !limited && !u.port_unreachable && size + 48 <= 1500 {
                         j.findings.push(finding(
                             "port-unreachable",
@@ -711,7 +1082,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
             }
             Udp::Outbound { open, size, v6 } => {
                 let refused = u.refused.is_some();
-                let fits = size + 8 + if v6 { 40 } else { 20 } <= 1500;
+                let fits = size + 8 + if v6 { 40 } else { 20 } <= usize::from(s.mtu);
                 // Beyond 1500 octets in-process receivers need not
                 // reassemble (RFC 1122 3.3.2 EMTU_R, RFC 8200 5); Linux does.
                 let reassembled = fits || out.real_time;
@@ -872,7 +1243,7 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
 /// cumulative ACK at or inside the block): RFC 2018 8 allows it, and calls
 /// it "discouraged, but may be used if the receiver runs out of buffer
 /// space". Gives the senders that did.
-fn renege_rule(out: &Outcome, j: &mut Judged) -> Vec<Direction> {
+fn renege_rule(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> {
     let mut blocks: std::collections::HashMap<(u16, u16), Vec<(u32, u32)>> =
         std::collections::HashMap::new();
     let mut found = Vec::new();
@@ -884,7 +1255,20 @@ fn renege_rule(out: &Outcome, j: &mut Judged) -> Vec<Direction> {
         let Transport::Tcp(t) = ip.transport else {
             continue;
         };
-        if !t.has(wire::flag::ACK) || t.has(wire::flag::RST) || found.contains(&e.direction) {
+        if !t.has(flag::ACK) || t.has(flag::RST) || found.contains(&e.direction) {
+            continue;
+        }
+        // Round 11's renege is the middlebox's, judged by `renege_repair_rule`.
+        if s.conns.iter().any(|c| {
+            c.extra.renege.is_some_and(|r| {
+                let receiver = if r.toward == Direction::In {
+                    (c.subject_port, c.peer_port)
+                } else {
+                    (c.peer_port, c.subject_port)
+                };
+                receiver == (t.sport, t.dport)
+            })
+        }) {
             continue;
         }
         let held = blocks.entry((t.sport, t.dport)).or_default();
@@ -915,8 +1299,581 @@ fn renege_rule(out: &Outcome, j: &mut Judged) -> Vec<Direction> {
     found
 }
 
+/// The TCP segments of a run: (time, direction, sent, dropped, segment).
+fn segments(out: &Outcome) -> Vec<(i64, Direction, bool, bool, Tcp)> {
+    out.events
+        .iter()
+        .filter_map(|e| {
+            let f = wire::parse(&e.frame)?;
+            let Packet::Ip(ip) = f.packet else {
+                return None;
+            };
+            let Transport::Tcp(t) = ip.transport else {
+                return None;
+            };
+            Some((e.time_us, e.direction, e.sent, e.dropped, t))
+        })
+        .collect()
+}
+
+const fn who(d: Direction) -> Who {
+    match d {
+        Direction::Out => Who::Subject,
+        Direction::In => Who::Peer,
+    }
+}
+
+const fn rel(x: u32, base: u32) -> Option<u32> {
+    let r = x.wrapping_sub(base);
+    if r < 0x8000_0000 { Some(r) } else { None }
+}
+
+/// The ports of what the side sending going `d` on connection `c` sends.
+const fn ports(c: &super::plan::Conn, d: Direction) -> (u16, u16) {
+    match d {
+        Direction::Out => (c.subject_port, c.peer_port),
+        Direction::In => (c.peer_port, c.subject_port),
+    }
+}
+
+/// Round 11's rules, on what the middlebox and the network did
+/// (`Outcome::edge`). Gives the receivers of a renege (they owe no ACK for
+/// the data they never had).
+#[allow(clippy::too_many_lines, reason = "one block per round 11 behavior")]
+fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> {
+    let segs = segments(out);
+    let mut reneged = Vec::new();
+    for (i, c) in s.conns.iter().enumerate() {
+        let Some(log) = out.edge.get(i) else { continue };
+        let item = format!("conn {i}");
+        let spoiled = !spoilers(s, out, i).is_empty();
+        let class = classify(s, out, i);
+        let bad_end = matches!(class, Class::Stuck | Class::Broken);
+        // A SACK renege: the sender MUST resend the left edge (RFC 2018 8).
+        if let Some(rg) = c.extra.renege
+            && let [_, (a, b)] = log.renege_dropped[..]
+            && let Some(first) = log.renege_first_at
+        {
+            let (sender, receiver) = (rg.toward, super::world::other(rg.toward));
+            reneged.push(receiver);
+            let sp = ports(c, sender);
+            let shown = segs.iter().find(|(at, d, sent, _, t)| {
+                *sent
+                    && *d == receiver
+                    && *at >= first
+                    && (t.dport, t.sport) == sp
+                    && t.has(flag::ACK)
+                    && rel(t.ack, a).is_some()
+                    && rel(b, t.ack).is_some_and(|x| x > 0)
+            });
+            if let Some((shown_at, ..)) = shown {
+                j.notes.push("renege-shown");
+                let passed = segs.iter().any(|(_, d, sent, _, t)| {
+                    *sent
+                        && *d == receiver
+                        && (t.dport, t.sport) == sp
+                        && t.has(flag::ACK)
+                        && rel(t.ack, b).is_some()
+                });
+                let resent = segs.iter().any(|(at, d, sent, _, t)| {
+                    *sent
+                        && *d == sender
+                        && *at > first
+                        && (t.sport, t.dport) == sp
+                        && !t.payload.is_empty()
+                        && rel(a, t.seq).is_some()
+                        && rel(t.seq.wrapping_add(t.payload.len() as u32), a).is_some_and(|x| x > 0)
+                });
+                if !passed && !resent && !spoiled {
+                    j.findings.push(finding(
+                        "sack-renege-not-repaired",
+                        "RFC 2018 8 (the sender MUST retransmit the segment at the left edge of the window after a retransmit timeout, whether or not the SACK bit is on for that segment)",
+                        Level::Must,
+                        who(sender),
+                        item.clone(),
+                        format!(
+                            "the receiver SACKed {a}..{b} (never delivered) from {first} us and acknowledged only {a} at {shown_at} us; {a}..{b} was never sent again"
+                        ),
+                    ));
+                }
+            }
+        }
+        // A SYN to a side in TIME-WAIT.
+        if let Some(tw) = c.extra.time_wait_syn
+            && let Some((at, seq, newer, state)) = log.time_wait_syn
+            && (tw.toward == Direction::Out || state == TcpState::TimeWait)
+        {
+            let side = super::world::other(tw.toward);
+            let sp = ports(c, side);
+            let delivered_rst = |(_, d, sent, _, t): &(i64, Direction, bool, bool, Tcp)| {
+                !*sent && *d == tw.toward && (t.dport, t.sport) == sp && t.has(flag::RST)
+            };
+            // The SYN's delivery in the log: what was delivered before it
+            // came before it, at the same instant too (fan-out 2026-11-30,
+            // 13273896: the subject's RST and the SYN at one instant).
+            let syn_at = segs.iter().position(|(t_at, d, sent, _, t)| {
+                !*sent
+                    && *d == tw.toward
+                    && *t_at == at
+                    && (t.dport, t.sport) == sp
+                    && t.has(flag::SYN)
+                    && t.seq == seq
+            });
+            // A RST delivered to that side before the SYN ended its
+            // TIME-WAIT (RFC 9293 3.10.7.4); the SYN then finds CLOSED.
+            let reset = segs
+                .iter()
+                .enumerate()
+                .any(|(n, e)| delivered_rst(e) && (e.0 < at || syn_at.is_some_and(|k| n < k)));
+            // A RST delivered after the SYN ends TIME-WAIT too: what the
+            // side sends after it answers other segments, not the SYN
+            // (13401183, 13618637, 13675704: RSTs from CLOSED to held ACKs).
+            let first = syn_at.map_or(0, |k| k + 1);
+            let ended = syn_at.and_then(|k| {
+                segs.iter()
+                    .enumerate()
+                    .skip(k + 1)
+                    .find(|(_, e)| delivered_rst(e))
+                    .map(|(n, _)| n)
+            });
+            // An answer comes within a round trip of the link (both ways,
+            // with its jitter and hold) and 20 ms of processing.
+            let round_trip = 2 * (s.chaos.delay_us + s.chaos.jitter_us + s.chaos.hold_us) + 20_000;
+            let answer = segs
+                .iter()
+                .enumerate()
+                .skip(first)
+                .take_while(|(n, _)| ended.is_none_or(|m| *n < m))
+                .map(|(_, e)| e)
+                .find(|(t_at, d, sent, _, t)| {
+                    *sent
+                        && *d == side
+                        && *t_at >= at
+                        && *t_at <= at + round_trip
+                        && (t.sport, t.dport) == sp
+                });
+            let ended_early =
+                answer.is_none() && ended.is_some_and(|m| segs[m].0 <= at + round_trip);
+            match answer {
+                _ if reset || ended_early => j.notes.push("time-wait-ended-by-rst"),
+                Some((t_at, _, _, _, t)) if t.has(flag::SYN) => {
+                    if t.ack != seq.wrapping_add(1) {
+                        j.findings.push(finding(
+                            "time-wait-reopen-ack",
+                            "RFC 9293 3.10.7.2 (SYN,ACK: <ACK=SEG.SEQ+1>)",
+                            Level::Must,
+                            who(side),
+                            item.clone(),
+                            format!("SYN,ACK at {t_at} us acknowledges {} for a SYN of {seq}", t.ack),
+                        ));
+                    } else if !tw.higher && !newer {
+                        j.findings.push(finding(
+                            "time-wait-reopen-old",
+                            "RFC 1122 4.2.2.13 (a SYN may reopen TIME-WAIT only if its ISN is larger than the previous connection's last sequence number), RFC 6191 2 (or its timestamp is newer)",
+                            Level::Must,
+                            who(side),
+                            item.clone(),
+                            format!(
+                                "at {t_at} us: SYN,ACK to a SYN at {at} us with ISN {seq}, {} below the other side's last, without a newer TSopt",
+                                tw.delta
+                            ),
+                        ));
+                    } else {
+                        j.notes.push("time-wait-reopened");
+                    }
+                }
+                Some((t_at, _, _, _, t)) if t.has(flag::RST) => j.findings.push(finding(
+                    "time-wait-syn-reset",
+                    "RFC 9293 3.10.7.4 (TIME-WAIT: an unacceptable segment gets an ACK; a SYN gets the RFC 5961 4.2 challenge ACK)",
+                    Level::Should,
+                    who(side),
+                    item.clone(),
+                    format!("at {t_at} us: RST answering a SYN at {at} us in TIME-WAIT"),
+                )),
+                Some(_) => j.notes.push("time-wait-syn-acked"),
+                // RFC 6191 2: "Otherwise, silently drop the incoming SYN
+                // segment, thus leaving the previous incarnation of the
+                // connection in the TIME-WAIT state."
+                _ if !tw.higher && !newer => j.notes.push("time-wait-syn-dropped"),
+                _ => j.findings.push(finding(
+                    "time-wait-syn-unanswered",
+                    "RFC 9293 3.10.7.4 (an unacceptable segment: \"an acknowledgment should be sent in reply\"), RFC 5961 4.2; RFC 6191 2 drops only a SYN with an older ISN or timestamp",
+                    Level::Should,
+                    who(side),
+                    item.clone(),
+                    format!("nothing sent within {round_trip} us of a SYN at {at} us in TIME-WAIT"),
+                )),
+            }
+        }
+        // Urgent data is in the stream.
+        if let Some(p) = out.peer.get(i).and_then(Option::as_ref)
+            && let Some(side) = out.subject.get(i)
+        {
+            for (k, sender) in [Direction::Out, Direction::In].into_iter().enumerate() {
+                if log.urgent_marks[k] == 0 {
+                    continue;
+                }
+                let (rx, tx, fin) = if sender == Direction::Out {
+                    (p.rx, side.tx, p.err == "none")
+                } else {
+                    (side.rx, p.tx, side.fin)
+                };
+                if fin && rx < tx && !spoiled {
+                    j.findings.push(finding(
+                        "urgent-octets-lost",
+                        "RFC 9293 3.8.5 (the urgent mechanism is not out-of-band data: urgent octets are in the stream), RFC 6093 3 and 6, RFC 1122 4.2.2.4",
+                        Level::Must,
+                        who(super::world::other(sender)),
+                        item.clone(),
+                        format!(
+                            "{} urgent marks on what was sent: the receiving application read {rx} of {tx} octets and the FIN",
+                            log.urgent_marks[k]
+                        ),
+                    ));
+                }
+            }
+        }
+        // A RST that refuses a SYN to the listener's port.
+        if c.extra.syn_flood.is_some() {
+            let mut refused = false;
+            for (n, (at, d, sent, _, t)) in segs.iter().enumerate() {
+                if !*sent || *d != Direction::Out || t.sport != c.subject_port || !t.has(flag::RST)
+                {
+                    continue;
+                }
+                // The last frame on the 4-tuple before the RST: a SYN
+                // delivered to the stack under test, with nothing sent since.
+                let last = segs[..n].iter().rev().find(|(_, d2, sent2, _, u)| {
+                    ((!*sent2 && *d2 == Direction::In) || (*sent2 && *d2 == Direction::Out))
+                        && ((u.sport, u.dport) == (t.dport, t.sport)
+                            || (u.sport, u.dport) == (t.sport, t.dport))
+                });
+                let Some((_, Direction::In, false, _, u)) = last else {
+                    continue;
+                };
+                if !u.has(flag::SYN) || u.has(flag::ACK) {
+                    continue;
+                }
+                if t.dport == c.peer_port {
+                    refused = true;
+                }
+                // An ABORT in SYN-RECEIVED sends a RST of its own (RFC 9293
+                // 3.10.5: <SEQ=SND.NXT><CTL=RST>; smoltcp adds an ACK), even
+                // before its SYN,ACK.
+                let aborted = out
+                    .subject
+                    .get(i)
+                    .is_some_and(|side| side.aborted_in == Some(TcpState::SynReceived));
+                if aborted {
+                    continue;
+                }
+                if !t.has(flag::ACK) || t.ack != u.seq.wrapping_add(1) {
+                    j.findings.push(finding(
+                        "syn-reset-form",
+                        "RFC 9293 3.10.7.1 (a SYN finding no TCB: <SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>; the ACK is what the peer in SYN-SENT checks, 3.10.7.3)",
+                        Level::Must,
+                        Who::Subject,
+                        item.clone(),
+                        format!(
+                            "at {at} us: RST seq {} ack {} flags {:#04x} to port {} answering a SYN of {}",
+                            t.seq, t.ack, t.flags, t.dport, u.seq
+                        ),
+                    ));
+                    break;
+                }
+            }
+            if refused {
+                j.notes.push("listener-refused-peer");
+            }
+        }
+        // Sequence and timestamp wrap.
+        for (k, sender) in [Direction::Out, Direction::In].into_iter().enumerate() {
+            let (seq_moved, ts_moved) = log.shift[k];
+            if seq_moved.is_none() && ts_moved.is_none() {
+                continue;
+            }
+            let sp = ports(c, sender);
+            let mine = |t: &Tcp| (t.sport, t.dport) == sp;
+            let Some(isn) = segs
+                .iter()
+                .find(|(_, d, sent, _, t)| *sent && *d == sender && mine(t) && t.has(flag::SYN))
+                .map(|(.., t)| t.seq)
+            else {
+                continue;
+            };
+            // A receiver whose last ACK offered a zero window owes no ACK
+            // past it (RFC 9293 3.8.6).
+            let open_window = segs
+                .iter()
+                .rev()
+                .find(|(_, d, sent, _, t)| {
+                    *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK)
+                })
+                .is_some_and(|(.., t)| t.window > 0);
+            let max_ack = segs
+                .iter()
+                .filter(|(_, d, sent, _, t)| {
+                    *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK)
+                })
+                .filter_map(|(.., t)| rel(t.ack, isn))
+                .max()
+                .unwrap_or(0);
+            // The data delivered to the receiver while its last ACK offered
+            // an open window, and how far past the ISN it reaches with no
+            // hole. A zero-window probe the receiver drops is no data it
+            // owes an ACK for (RFC 9293 3.8.6.1; fan-out 2026-11-30,
+            // 13476935, 13653766).
+            let window_open_at = |n: usize| {
+                segs[..n]
+                    .iter()
+                    .rev()
+                    .find(|(_, d, sent, _, t)| {
+                        *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK)
+                    })
+                    .is_none_or(|(.., t)| t.window > 0)
+            };
+            let data: Vec<&Tcp> = segs
+                .iter()
+                .enumerate()
+                .filter(|(n, (_, d, sent, _, t))| {
+                    !*sent && *d == sender && mine(t) && !t.payload.is_empty() && window_open_at(*n)
+                })
+                .map(|(_, (.., t))| t)
+                .collect();
+            let mut ranges: Vec<(u32, u32)> = data
+                .iter()
+                .filter_map(|t| {
+                    let a = rel(t.seq, isn)?;
+                    Some((a, a.saturating_add(t.payload.len() as u32)))
+                })
+                .collect();
+            ranges.sort_unstable();
+            let mut cover = 1u32;
+            for (a, b) in ranges {
+                if a <= cover {
+                    cover = cover.max(b);
+                }
+            }
+            if seq_moved.is_some() {
+                let dist = 0u32.wrapping_sub(isn);
+                let crossed = cover > dist;
+                if crossed {
+                    j.notes.push("seq-wrap-crossed");
+                    if max_ack <= dist && bad_end && !spoiled && open_window {
+                        j.findings.push(finding(
+                            "seq-wrap-stall",
+                            "RFC 9293 3.4 (sequence numbers are compared modulo 2^32)",
+                            Level::Must,
+                            who(super::world::other(sender)),
+                            item.clone(),
+                            format!(
+                                "data past 2^32 (ISN {isn}, {dist} octets below it) was delivered, and no ACK ever passed 2^32 (the furthest {max_ack} past the ISN)"
+                            ),
+                        ));
+                    }
+                }
+            }
+            if ts_moved.is_some() {
+                let first_ts = data
+                    .iter()
+                    .find_map(|t| t.options.timestamps.map(|(v, _)| v));
+                let base = segs
+                    .iter()
+                    .find(|(_, d, sent, _, t)| {
+                        *sent && *d == sender && mine(t) && t.options.timestamps.is_some()
+                    })
+                    .and_then(|(.., t)| t.options.timestamps.map(|(v, _)| v))
+                    .or(first_ts);
+                if let Some(base) = base {
+                    let tdist = 0u32.wrapping_sub(base);
+                    let past = data.iter().find(|t| {
+                        t.options
+                            .timestamps
+                            .is_some_and(|(v, _)| rel(v, base).is_some_and(|x| x > tdist))
+                            && rel(t.seq, isn).is_some_and(|q| q < cover)
+                    });
+                    if let Some(t) = past {
+                        j.notes.push("ts-wrap-crossed");
+                        let q = rel(t.seq, isn).unwrap_or(0);
+                        if max_ack <= q && bad_end && !spoiled && open_window {
+                            j.findings.push(finding(
+                                "ts-wrap-stall",
+                                "RFC 7323 5.3 R1 (PAWS: timestamps are compared modulo 2^32)",
+                                Level::Must,
+                                who(super::world::other(sender)),
+                                item.clone(),
+                                format!(
+                                    "the sender's TSval wrapped past 2^32 (first {base}); data from {q} past the ISN with a wrapped TSval was delivered and never acknowledged"
+                                ),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    reneged
+}
+
+/// A connection that reached the frame cap. The run stopped there, so it is
+/// the run's only finding: the other rules would judge a cut run.
+/// Round 13: data the stack under test was handed in a form it must (or
+/// should) drop, that it took anyway: the peer's segment without `TSopt`
+/// once both SYNs carried one (RFC 7323 3.2, SHOULD; a note only, since
+/// the owner chose Linux's way and takes it), or an IPv6 datagram of
+/// overlapping fragments (RFC 5722 4, MUST). Taken means an ACK or a
+/// SACK block of the stack under test covering the data's first octet
+/// before any other copy of that octet reached it.
+#[allow(clippy::too_many_lines, reason = "both rules share the search")]
+fn round13_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {
+    let segs = segments(out);
+    let after = |a: u32, b: u32| (a.wrapping_sub(b) as i32) > 0;
+    for (i, c) in s.conns.iter().enumerate() {
+        let Some(log) = out.edge.get(i) else { continue };
+        let to_subject = |t: &Tcp| (t.sport, t.dport) == (c.peer_port, c.subject_port);
+        let from_subject = |t: &Tcp| (t.sport, t.dport) == (c.subject_port, c.peer_port);
+        let delivered =
+            |d: &Direction, sent: &bool, t: &Tcp| !*sent && *d == Direction::In && to_subject(t);
+        // (when, first octet, end, rule, RFC, level)
+        let mut drops: Vec<(i64, u32, u32, &'static str, &'static str, Level)> = Vec::new();
+        if c.extra.ts_strip.is_some() {
+            let syn_ts = |out_side: bool| {
+                segs.iter().any(|(_, d, sent, _, t)| {
+                    t.has(flag::SYN)
+                        && t.options.timestamps.is_some()
+                        && if out_side {
+                            *sent && *d == Direction::Out && from_subject(t)
+                        } else {
+                            delivered(d, sent, t)
+                        }
+                })
+            };
+            if syn_ts(true) && syn_ts(false) {
+                for (at, d, sent, _, t) in &segs {
+                    if delivered(d, sent, t)
+                        && !t.has(flag::SYN)
+                        && !t.has(flag::RST)
+                        && t.options.timestamps.is_none()
+                        && !t.payload.is_empty()
+                    {
+                        drops.push((
+                            *at,
+                            t.seq,
+                            t.seq.wrapping_add(t.payload.len() as u32),
+                            "ts-missing-taken",
+                            "RFC 7323 3.2 (a non-RST segment without TSopt once both SYNs carried one SHOULD be silently dropped)",
+                            Level::Should,
+                        ));
+                    }
+                }
+            }
+        }
+        for (at, a, b) in &log.overlap6 {
+            drops.push((
+                *at,
+                *a,
+                *b,
+                "fragment-overlap6-taken",
+                "RFC 5722 4 (an IPv6 datagram with overlapping fragments MUST be silently discarded)",
+                Level::Must,
+            ));
+        }
+        for (at, a, b, rule, rfc, level) in drops {
+            // Already had: an ACK before it covered the first octet.
+            let had = segs.iter().any(|(u, d, sent, _, t)| {
+                *sent
+                    && *d == Direction::Out
+                    && from_subject(t)
+                    && *u <= at
+                    && t.has(flag::ACK)
+                    && after(t.ack, a)
+            });
+            if had {
+                continue;
+            }
+            let covers =
+                |t: &Tcp| !after(t.seq, a) && after(t.seq.wrapping_add(t.payload.len() as u32), a);
+            let Some((u, ack)) = segs
+                .iter()
+                .find(|(u, d, sent, _, t)| {
+                    *sent
+                        && *d == Direction::Out
+                        && from_subject(t)
+                        && *u >= at
+                        && t.has(flag::ACK)
+                        && !t.has(flag::RST)
+                        && (after(t.ack, a)
+                            || t.options
+                                .sack
+                                .iter()
+                                .any(|(l, r)| !after(*l, a) && after(*r, a)))
+                })
+                .map(|(u, .., t)| (*u, t.ack))
+            else {
+                continue;
+            };
+            // Another copy of the octet that the stack under test may take.
+            // Deliveries at one instant with one sequence number are told
+            // apart by count: so many of them as the log carried in
+            // overlapping fragments, the rest whole (18102162).
+            let copy = if rule == "ts-missing-taken" {
+                segs.iter().any(|(v, d, sent, _, t)| {
+                    delivered(d, sent, t) && *v <= u && covers(t) && t.options.timestamps.is_some()
+                })
+            } else {
+                let mut keys: Vec<(i64, u32)> = segs
+                    .iter()
+                    .filter(|(v, d, sent, _, t)| delivered(d, sent, t) && *v <= u && covers(t))
+                    .map(|(v, .., t)| (*v, t.seq))
+                    .collect();
+                for (w, x, _) in &log.overlap6 {
+                    if let Some(k) = keys.iter().position(|key| *key == (*w, *x)) {
+                        keys.remove(k);
+                    }
+                }
+                !keys.is_empty()
+            };
+            if !copy && rule == "ts-missing-taken" {
+                // The owner's choice, as Linux: take it, and leave
+                // TS.Recent alone (deferred-work 2026-11-29).
+                j.notes.push(rule);
+            } else if !copy {
+                j.findings.push(finding(
+                    rule,
+                    rfc,
+                    level,
+                    Who::Subject,
+                    format!("conn {i}"),
+                    format!(
+                        "octets {a}..{b} delivered at {at} us only so; acknowledged (ACK {ack} or a SACK block) at {u} us"
+                    ),
+                ));
+            }
+        }
+    }
+}
+
+fn flood_rule(out: &Outcome) -> Option<Finding> {
+    let f = out.flood?;
+    Some(finding(
+        "frame-flood",
+        "the harness's rule: a connection sending past world::FRAME_CAP frames is in a loop",
+        Level::Must,
+        Who::Either,
+        format!("conn {}", f.conn),
+        format!(
+            "at {} us: {} frames on this connection ({} from the stack under test, {} from the peer); the run stopped",
+            f.at,
+            f.subject + f.peer,
+            f.subject,
+            f.peer
+        ),
+    ))
+}
+
 /// Judges one run.
 #[must_use]
+#[allow(clippy::too_many_lines, reason = "every rule of a run, in order")]
 pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     let mut j = Judged::default();
     if out.subject.is_empty() && !s.conns.is_empty() {
@@ -930,10 +1887,18 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
         ));
         return j;
     }
+    if let Some(f) = flood_rule(out) {
+        j.findings.push(f);
+        return j;
+    }
     tcp_checks(s, out, &mut j);
     udp_checks(s, out, &mut j);
     ptb_rule(out, &mut j);
-    let reneged = renege_rule(out, &mut j);
+    let mut reneged = renege_rule(s, out, &mut j);
+    reneged.extend(round11_rules(s, out, &mut j));
+    round13_rules(s, out, &mut j);
+    j.findings.extend(super::gaps::round14_rules(s, out));
+    dad_rules(s, out, &mut j);
     for v in &out.violations {
         // A receiver that dropped SACKed data owes no ACK for it.
         if v.rule == "ack-delay" && reneged.contains(&v.sender) {
@@ -987,4 +1952,1357 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
         }
     }
     j
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::edge::EdgeLog;
+    use super::super::plan::generate;
+    use super::super::world::Injected;
+    use super::*;
+
+    /// A default-profile scenario whose first connection is a passive open
+    /// with no spoiler of its own, and an outcome where the stack under
+    /// test stays in LISTEN and the peer's connect is over.
+    fn listener_left_listening() -> (Scenario, Outcome) {
+        for seed in 8_000_001..8_010_000 {
+            let s = generate(seed, 300);
+            if s.linux || s.conns.is_empty() || s.conns[0].open != Open::SubjectListens {
+                continue;
+            }
+            let n = s.conns.len();
+            let mut listening = SubjectSide::default();
+            listening.states = vec![(0, TcpState::Listen)];
+            let out = Outcome {
+                subject: vec![listening; n],
+                peer: vec![None; n],
+                peer_error: vec![None; n],
+                peer_ended: vec![true; n],
+                ..Outcome::default()
+            };
+            if spoilers(&s, &out, 0).is_empty() {
+                return (s, out);
+            }
+        }
+        unreachable!("no passive open without spoilers")
+    }
+
+    fn icmp(d: Direction, icmp: Icmp, receiver_synchronized: bool) -> Injected {
+        Injected {
+            at: 100,
+            net: Net::Icmp(0, d, icmp),
+            receiver_synchronized,
+            replay_flags: None,
+            in_window: false,
+        }
+    }
+
+    fn conn0_hang(s: &Scenario, out: &Outcome) -> bool {
+        judge(s, out)
+            .findings
+            .iter()
+            .any(|f| f.item == "conn 0" && matches!(f.rule, "hang" | "no-connection"))
+    }
+
+    #[test]
+    fn a_connect_ended_by_an_icmp_error_in_syn_sent_is_spoiled() {
+        // 8102302 (gVisor), 1405540 (Linux): the peer's SYN is lost and an
+        // injected ICMP net unreachable reaches the peer in SYN-SENT; it
+        // ends the connect, as Linux does for any ICMP error there
+        // (tcp_v4_err, tcp_v6_err: tcp_done in SYN-SENT), and the stack
+        // under test stays in LISTEN.
+        let (s, mut out) = listener_left_listening();
+        assert!(
+            conn0_hang(&s, &out),
+            "control: a listener left alone is a hang"
+        );
+        out.injected
+            .push(icmp(Direction::In, Icmp::Unreachable(0), false));
+        assert!(
+            spoilers(&s, &out, 0)
+                .iter()
+                .any(|(rule, _)| *rule == "icmp-in-syn-sent"),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
+        assert!(!conn0_hang(&s, &out), "{:?}", judge(&s, &out).findings);
+    }
+
+    #[test]
+    fn an_icmp_error_after_synchronizing_or_to_the_listener_spoils_nothing() {
+        let (s, mut out) = listener_left_listening();
+        out.injected
+            .push(icmp(Direction::In, Icmp::Unreachable(0), true));
+        out.injected
+            .push(icmp(Direction::Out, Icmp::TimeExceeded, false));
+        out.injected
+            .push(icmp(Direction::In, Icmp::SourceQuench, false));
+        out.injected
+            .push(icmp(Direction::In, Icmp::TooBig(1280), false));
+        assert!(
+            spoilers(&s, &out, 0).is_empty(),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
+        assert!(conn0_hang(&s, &out));
+    }
+
+    /// A one-connection scenario, the stack under test connecting, the
+    /// peer sinking, nothing else drawn.
+    fn plain() -> Scenario {
+        let mut s = generate(8_000_001, 0);
+        s.conns.truncate(1);
+        s.events.clear();
+        s.udp.clear();
+        s.chaos.loss_ppm = 0;
+        s.chaos.hold_ppm = 0;
+        s.chaos.jitter_us = 0;
+        s.chaos.delay_us = 100;
+        let c = &mut s.conns[0];
+        c.v6 = false;
+        c.open = Open::SubjectConnects;
+        c.peer.mode = Mode::Sink;
+        c.peer.close_rst = false;
+        c.actions.clear();
+        c.tcp.timeout_ms = None;
+        c.tcp.keep_alive_ms = None;
+        c.strip = None;
+        c.extra = super::super::plan::Extra::default();
+        s
+    }
+
+    /// A TCP frame going `d` (sent, or delivered) on conn 0's 4-tuple
+    /// (`back`: the other way round).
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::many_single_char_names,
+        reason = "every field of a test segment"
+    )]
+    fn ev(
+        s: &Scenario,
+        at: i64,
+        d: Direction,
+        sent: bool,
+        seq: u32,
+        ack: u32,
+        flags: u8,
+        len: usize,
+        sack: &[(u32, u32)],
+    ) -> crate::monitor::Event {
+        ev_port(s, at, d, sent, None, seq, ack, flags, len, sack)
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::many_single_char_names,
+        reason = "every field of a test segment"
+    )]
+    fn ev_port(
+        s: &Scenario,
+        at: i64,
+        d: Direction,
+        sent: bool,
+        remote: Option<u16>,
+        seq: u32,
+        ack: u32,
+        flags: u8,
+        len: usize,
+        sack: &[(u32, u32)],
+    ) -> crate::monitor::Event {
+        use crate::scenarios::{peer_ip, subject_ip};
+        let c = &s.conns[0];
+        let remote = remote.unwrap_or(c.peer_port);
+        let (src, dst, sport, dport) = if d == Direction::Out {
+            (subject_ip(false), peer_ip(false), c.subject_port, remote)
+        } else {
+            (peer_ip(false), subject_ip(false), remote, c.subject_port)
+        };
+        let mut options = Vec::new();
+        if !sack.is_empty() {
+            options.extend_from_slice(&[1, 1, 5, 2 + 8 * sack.len() as u8]);
+            for (a, b) in sack {
+                options.extend_from_slice(&a.to_be_bytes());
+                options.extend_from_slice(&b.to_be_bytes());
+            }
+        }
+        let seg = super::super::frames::Seg {
+            sport,
+            dport,
+            seq,
+            ack,
+            flags,
+            window: 60_000,
+            payload: vec![0; len],
+            options,
+        };
+        let t = super::super::frames::tcp(src, dst, &seg);
+        let p =
+            super::super::frames::ip_packet(src, dst, 6, &t, super::super::frames::Ip4::default());
+        crate::monitor::Event {
+            time_us: at,
+            direction: d,
+            sent,
+            frame: super::super::frames::ethernet([2; 6], [4; 6], &p),
+            dropped: false,
+        }
+    }
+
+    fn outcome(s: &Scenario, events: Vec<crate::monitor::Event>, log: EdgeLog) -> Outcome {
+        let mut side = SubjectSide::default();
+        side.states = vec![(0, TcpState::SynSent), (10, TcpState::Established)];
+        Outcome {
+            subject: vec![side; s.conns.len()],
+            peer: vec![None; s.conns.len()],
+            peer_error: vec![None; s.conns.len()],
+            peer_ended: vec![true; s.conns.len()],
+            events,
+            edge: vec![log],
+            ..Outcome::default()
+        }
+    }
+
+    fn rules(s: &Scenario, out: &Outcome) -> Vec<&'static str> {
+        judge(s, out).findings.iter().map(|f| f.rule).collect()
+    }
+
+    /// `plain()` with its connection gone and one UDP item.
+    fn udp_only(udp: Udp) -> (Scenario, Outcome) {
+        let mut s = plain();
+        s.conns.clear();
+        s.udp = vec![UdpItem { at: 2_000_000, udp }];
+        let out = Outcome {
+            udp: vec![super::super::world::UdpSide {
+                payload: vec![7; 8],
+                ..Default::default()
+            }],
+            elapsed: 200_000_000,
+            ..Outcome::default()
+        };
+        (s, out)
+    }
+
+    fn inbound(to: To, open: bool, fragments: Option<super::super::plan::Fragments>) -> Udp {
+        Udp::Inbound {
+            v6: false,
+            to,
+            size: 8,
+            open,
+            checksum: Checksum::Right,
+            fragments,
+        }
+    }
+
+    #[test]
+    fn a_datagram_for_another_host_taken_or_a_broadcast_answered_is_found() {
+        let (s, mut out) = udp_only(inbound(To::Other, true, None));
+        assert!(rules(&s, &out).is_empty(), "control: discarded");
+        out.udp[0].got.push(vec![7; 8]);
+        assert!(rules(&s, &out).contains(&"ip-not-for-me"));
+        for to in [To::Broadcast, To::Multicast, To::LinkBroadcast, To::Other] {
+            let (s, mut out) = udp_only(inbound(to, false, None));
+            assert!(
+                rules(&s, &out).is_empty(),
+                "{to:?}: no port unreachable owed"
+            );
+            out.udp[0].port_unreachable = true;
+            assert!(rules(&s, &out).contains(&"icmp-error-forbidden"), "{to:?}");
+        }
+        let (s, mut out) = udp_only(inbound(To::Broadcast, true, None));
+        out.udp[0].got.push(vec![7; 8]);
+        assert!(rules(&s, &out).is_empty(), "a broadcast may be taken");
+    }
+
+    #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the datagram, its first fragment and the report"
+    )]
+    fn a_reassembly_timed_out_after_fragment_zero_without_time_exceeded_is_found() {
+        use crate::scenarios::{peer_ip, subject_ip};
+        let f = super::super::plan::Fragments {
+            size: 256,
+            order: 0,
+            duplicate: None,
+            missing: Some(2),
+            overlap: None,
+            late: None,
+            odd_middle: false,
+        };
+        let mut udp = inbound(To::Own, true, Some(f));
+        if let Udp::Inbound { size, .. } = &mut udp {
+            *size = 500;
+        }
+        let (s, mut out) = udp_only(udp);
+        assert!(
+            rules(&s, &out).is_empty(),
+            "control: fragment zero never reached the stack under test"
+        );
+        let port = udp_port(&s, 0);
+        let datagram = super::super::frames::udp(
+            (peer_ip(false), 9),
+            (subject_ip(false), port),
+            &[0; 500],
+            Checksum::Right,
+        );
+        let first = super::super::frames::fragments(
+            peer_ip(false),
+            subject_ip(false),
+            17,
+            udp_fragment_id(&s, 0),
+            &super::super::frames::cut(&datagram, 256),
+        )
+        .remove(0);
+        out.events.push(crate::monitor::Event {
+            time_us: 2_000_100,
+            direction: Direction::In,
+            sent: false,
+            frame: super::super::frames::ethernet([4; 6], [2; 6], &first),
+            dropped: false,
+        });
+        assert!(rules(&s, &out).contains(&"reassembly-time-exceeded"));
+        // Control: beyond the 576 octets every IPv4 host reassembles, a
+        // host may refuse the datagram before reassembly starts.
+        let mut big = s.clone();
+        if let Udp::Inbound { size, .. } = &mut big.udp[0].udp {
+            *size = 1000;
+        }
+        assert!(rules(&big, &out).is_empty(), "control: beyond EMTU_R");
+        let quoted = super::super::frames::ip_packet(
+            peer_ip(false),
+            subject_ip(false),
+            17,
+            &super::super::frames::udp(
+                (peer_ip(false), 9),
+                (subject_ip(false), port),
+                &[0; 248],
+                Checksum::Right,
+            ),
+            super::super::frames::Ip4::default(),
+        );
+        let te = super::super::frames::icmp_error(
+            subject_ip(false),
+            peer_ip(false),
+            (11, 1),
+            0,
+            &quoted,
+        );
+        out.events.push(crate::monitor::Event {
+            time_us: 32_000_000,
+            direction: Direction::Out,
+            sent: true,
+            frame: super::super::frames::ethernet([2; 6], [4; 6], &te),
+            dropped: false,
+        });
+        assert!(rules(&s, &out).is_empty(), "control: Time Exceeded sent");
+        out.events.pop();
+        out.elapsed = 100_000_000;
+        assert!(
+            rules(&s, &out).is_empty(),
+            "control: the run ended before 120 s"
+        );
+    }
+
+    #[test]
+    fn sending_from_an_address_found_a_duplicate_is_found() {
+        use crate::scenarios::{peer_ip, subject_ip};
+        let mut s = plain();
+        s.conns[0].v6 = true;
+        s.dad_conflict = true;
+        let target = match subject_ip(true) {
+            std::net::IpAddr::V6(a) => a,
+            std::net::IpAddr::V4(_) => unreachable!(),
+        };
+        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        out.dad_answers = vec![(1000, target)];
+        let syn = super::super::frames::tcp(
+            subject_ip(true),
+            peer_ip(true),
+            &super::super::frames::Seg {
+                sport: s.conns[0].subject_port,
+                dport: s.conns[0].peer_port,
+                flags: flag::SYN,
+                window: 1000,
+                ..Default::default()
+            },
+        );
+        let p = super::super::frames::ip_packet(
+            subject_ip(true),
+            peer_ip(true),
+            6,
+            &syn,
+            super::super::frames::Ip4::default(),
+        );
+        assert!(
+            !rules(&s, &out).contains(&"dad-duplicate-used"),
+            "control: nothing sent"
+        );
+        out.events.push(crate::monitor::Event {
+            time_us: 5000,
+            direction: Direction::Out,
+            sent: true,
+            frame: super::super::frames::ethernet([2; 6], [4; 6], &p),
+            dropped: false,
+        });
+        assert!(rules(&s, &out).contains(&"dad-duplicate-used"));
+    }
+
+    #[test]
+    fn a_renege_the_sender_never_repairs_is_its_finding_not_the_receivers() {
+        let mut s = plain();
+        s.conns[0].extra.renege = Some(super::super::plan::Renege {
+            toward: Direction::In,
+            nth: 2,
+        });
+        let log = EdgeLog {
+            renege_dropped: vec![(1000, 1100), (1100, 1200)],
+            renege_widened: 1,
+            renege_first_at: Some(20),
+            ..EdgeLog::default()
+        };
+        let a = flag::ACK;
+        let mut events = vec![
+            ev(&s, 20, Direction::Out, true, 1, 1000, a, 0, &[(1100, 1300)]),
+            ev(&s, 30, Direction::In, true, 1000, 1, a, 100, &[]),
+            ev(&s, 31, Direction::Out, true, 1, 1100, a, 0, &[(1200, 1300)]),
+        ];
+        let found = rules(&s, &outcome(&s, events.clone(), log.clone()));
+        assert!(found.contains(&"sack-renege-not-repaired"), "{found:?}");
+        assert!(!found.contains(&"sack-renege"), "{found:?}");
+        // The sender resends the left edge: repaired.
+        events.push(ev(&s, 500, Direction::In, true, 1100, 1, a, 100, &[]));
+        let found = rules(&s, &outcome(&s, events, log));
+        assert!(!found.contains(&"sack-renege-not-repaired"), "{found:?}");
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "each answer to a SYN in TIME-WAIT")]
+    fn a_syn_with_an_older_isn_must_not_reopen_time_wait() {
+        let mut s = plain();
+        s.conns[0].extra.time_wait_syn = Some(super::super::plan::TimeWaitSyn {
+            toward: Direction::In,
+            higher: false,
+            delta: 100,
+            timestamps: false,
+            after_us: 1,
+        });
+        let log = EdgeLog {
+            time_wait_syn: Some((100, 500, false, TcpState::TimeWait)),
+            ..EdgeLog::default()
+        };
+        let reply = |flags, ack| {
+            let events = vec![ev(&s, 100, Direction::Out, true, 9000, ack, flags, 0, &[])];
+            rules(&s, &outcome(&s, events, log.clone()))
+        };
+        assert!(reply(flag::SYN | flag::ACK, 501).contains(&"time-wait-reopen-old"));
+        assert!(reply(flag::RST, 0).contains(&"time-wait-syn-reset"));
+        // 11002575 (smol>smol): a RST 275 ms after the SYN, past any round
+        // trip, answers something else.
+        let late = vec![ev(
+            &s,
+            275_100,
+            Direction::Out,
+            true,
+            9000,
+            0,
+            flag::RST,
+            0,
+            &[],
+        )];
+        let found = rules(&s, &outcome(&s, late, log.clone()));
+        assert!(!found.contains(&"time-wait-syn-reset"), "{found:?}");
+        let acked = reply(flag::ACK, 3000);
+        assert!(
+            !acked.iter().any(|r| r.starts_with("time-wait")),
+            "{acked:?}"
+        );
+        // RFC 6191 2: an old SYN is silently dropped; a new one that
+        // reopens nothing gets the ACK of RFC 9293 3.10.7.4.
+        let none = rules(&s, &outcome(&s, Vec::new(), log.clone()));
+        assert!(!none.contains(&"time-wait-syn-unanswered"), "{none:?}");
+        if let Some(tw) = &mut s.conns[0].extra.time_wait_syn {
+            tw.higher = true;
+        }
+        let none = rules(&s, &outcome(&s, Vec::new(), log.clone()));
+        assert!(none.contains(&"time-wait-syn-unanswered"), "{none:?}");
+        // 11000094 (gvisor>ours): the peer's TIME-WAIT was ended by the
+        // subject's RST before the SYN (RFC 9293 3.10.7.4), so the peer's
+        // RST,ACK answers a SYN in CLOSED (3.10.7.1).
+        let mut s = s.clone();
+        if let Some(tw) = &mut s.conns[0].extra.time_wait_syn {
+            tw.toward = Direction::Out;
+        }
+        let log = EdgeLog {
+            time_wait_syn: Some((100, 500, false, TcpState::Closed)),
+            ..EdgeLog::default()
+        };
+        let events = vec![
+            ev(&s, 50, Direction::Out, true, 400, 0, flag::RST, 0, &[]),
+            ev(&s, 51, Direction::Out, false, 400, 0, flag::RST, 0, &[]),
+            ev(
+                &s,
+                100,
+                Direction::In,
+                true,
+                0,
+                501,
+                flag::RST | flag::ACK,
+                0,
+                &[],
+            ),
+        ];
+        let found = rules(&s, &outcome(&s, events, log));
+        assert!(
+            !found.iter().any(|r| r.starts_with("time-wait")),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn urgent_octets_left_out_of_the_stream_are_the_receivers() {
+        let mut s = plain();
+        s.conns[0].extra.urgent[0] = Some(super::super::plan::Urgent {
+            every: 1,
+            pointer: super::super::plan::UrgentPointer::End,
+        });
+        let log = EdgeLog {
+            urgent_marks: [2, 0],
+            ..EdgeLog::default()
+        };
+        let mut out = outcome(&s, Vec::new(), log);
+        out.subject[0].tx = 1000;
+        out.peer[0] = Some(crate::app::Report {
+            rx: 998,
+            tx: 0,
+            bad: None,
+            err: "none".into(),
+        });
+        let j = judge(&s, &out);
+        let f = j.findings.iter().find(|f| f.rule == "urgent-octets-lost");
+        assert!(f.is_some_and(|f| f.who == Who::Peer), "{:?}", j.findings);
+        // 11003058: a peer that aborts (Mode::Rst, err "none") read nothing.
+        s.conns[0].peer.mode = Mode::Rst;
+        let j = judge(&s, &out);
+        assert!(
+            !j.findings.iter().any(|f| f.rule == "urgent-octets-lost"),
+            "{:?}",
+            j.findings
+        );
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "the RST forms and the ABORT cases")]
+    fn a_reset_refusing_a_syn_to_a_taken_listener_has_the_rfc_form() {
+        let mut s = plain();
+        s.conns[0].open = Open::SubjectListens;
+        s.conns[0].peer_at = s.conns[0].open_at + 5000;
+        s.conns[0].extra.syn_flood = Some(super::super::plan::SynFlood {
+            count: 2,
+            lead_us: 100,
+        });
+        let log = EdgeLog {
+            flood: vec![(0, 60_001, 77)],
+            ..EdgeLog::default()
+        };
+        let syn = ev_port(
+            &s,
+            0,
+            Direction::In,
+            false,
+            Some(60_001),
+            77,
+            0,
+            flag::SYN,
+            0,
+            &[],
+        );
+        let rst = |flags, seq, ack| {
+            let r = ev_port(
+                &s,
+                0,
+                Direction::Out,
+                true,
+                Some(60_001),
+                seq,
+                ack,
+                flags,
+                0,
+                &[],
+            );
+            rules(&s, &outcome(&s, vec![syn.clone(), r], log.clone()))
+        };
+        assert!(rst(flag::RST, 0, 0).contains(&"syn-reset-form"));
+        // 11000290 (smol>ours): a half-open row the stack ends itself sends
+        // <SEQ=SND.NXT><ACK=SYN+1>; the peer in SYN-SENT checks only the ACK
+        // (RFC 9293 3.10.7.3), so the sequence number is not judged.
+        assert!(!rst(flag::RST | flag::ACK, 5, 78).contains(&"syn-reset-form"));
+        assert!(rst(flag::RST | flag::ACK, 0, 79).contains(&"syn-reset-form"));
+        assert!(!rst(flag::RST | flag::ACK, 0, 78).contains(&"syn-reset-form"));
+        // 10000186: an ABORT in SYN-RECEIVED after the SYN,ACK sends
+        // <SEQ=SND.NXT><CTL=RST> (RFC 9293 3.10.5): not an answer to the SYN.
+        let syn_ack = ev_port(
+            &s,
+            0,
+            Direction::Out,
+            true,
+            Some(60_001),
+            9,
+            78,
+            flag::SYN | flag::ACK,
+            0,
+            &[],
+        );
+        let abort = ev_port(
+            &s,
+            1,
+            Direction::Out,
+            true,
+            Some(60_001),
+            10,
+            0,
+            flag::RST,
+            0,
+            &[],
+        );
+        let found = rules(
+            &s,
+            &outcome(&s, vec![syn.clone(), syn_ack, abort.clone()], log.clone()),
+        );
+        assert!(!found.contains(&"syn-reset-form"), "{found:?}");
+        // 11001182: the SYN,ACK waited for the neighbour's address when the
+        // ABORT came; the RST <SEQ=SND.NXT><CTL=RST> went out alone.
+        let mut out = outcome(&s, vec![syn.clone(), abort], log);
+        out.subject[0].aborted_in = Some(TcpState::SynReceived);
+        let found = rules(&s, &out);
+        assert!(!found.contains(&"syn-reset-form"), "{found:?}");
+        // smoltcp's ABORT RST carries an ACK (11000551, smol>ours).
+        let abort_ack = ev_port(
+            &s,
+            1,
+            Direction::Out,
+            true,
+            Some(60_001),
+            10,
+            78,
+            flag::RST | flag::ACK,
+            0,
+            &[],
+        );
+        let mut out = outcome(&s, vec![syn.clone(), abort_ack], EdgeLog::default());
+        out.subject[0].aborted_in = Some(TcpState::SynReceived);
+        out.edge[0].flood = vec![(0, 60_001, 77)];
+        let found = rules(&s, &out);
+        assert!(!found.contains(&"syn-reset-form"), "{found:?}");
+    }
+
+    #[test]
+    fn a_listener_a_flood_syn_took_is_spoiled_even_when_it_synchronized() {
+        // 11000227 (ours>gvisor): the one socket listening took a flood SYN,
+        // its application closed it in SYN-RECEIVED (FIN-WAIT-1, RFC 9293
+        // 3.10.4), and the peer's own SYN was reset.
+        let mut s = plain();
+        s.conns[0].open = Open::SubjectListens;
+        s.conns[0].peer_at = s.conns[0].open_at + 5000;
+        s.conns[0].extra.syn_flood = Some(super::super::plan::SynFlood {
+            count: 2,
+            lead_us: 100,
+        });
+        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        out.subject[0].states = vec![
+            (0, TcpState::Listen),
+            (1, TcpState::SynReceived),
+            (2, TcpState::FinWait1),
+            (3, TcpState::Closed),
+        ];
+        assert!(
+            spoilers(&s, &out, 0)
+                .iter()
+                .any(|(r, _)| *r == "listener-taken"),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
+        // Once it answered the peer's port, the connection is the peer's.
+        out.events = vec![ev(
+            &s,
+            1,
+            Direction::Out,
+            true,
+            9,
+            78,
+            flag::SYN | flag::ACK,
+            0,
+            &[],
+        )];
+        assert!(
+            !spoilers(&s, &out, 0)
+                .iter()
+                .any(|(r, _)| *r == "listener-taken")
+        );
+    }
+
+    #[test]
+    fn a_cookie_handshake_reset_for_a_reordered_segment_is_spoiled() {
+        // 11007075 (ours>gvisor): the peer's SYN got a cookie, its FIN,ACK
+        // overtook its first ACK, and the listener reset it (the cookie
+        // checks SEG.SEQ - 1; Linux's cookie_v4_check too).
+        let mut s = plain();
+        s.conns[0].open = Open::SubjectListens;
+        s.conns[0].peer_at = s.conns[0].open_at + 5000;
+        s.conns[0].extra.syn_flood = Some(super::super::plan::SynFlood {
+            count: 2,
+            lead_us: 100,
+        });
+        let events = vec![
+            ev(
+                &s,
+                1,
+                Direction::Out,
+                true,
+                9,
+                78,
+                flag::SYN | flag::ACK,
+                0,
+                &[],
+            ),
+            ev(&s, 2, Direction::Out, true, 10, 0, flag::RST, 0, &[]),
+            ev(&s, 3, Direction::Out, true, 10, 78, flag::ACK, 100, &[]),
+        ];
+        let out = outcome(&s, events, EdgeLog::default());
+        assert!(
+            spoilers(&s, &out, 0)
+                .iter()
+                .any(|(r, _)| *r == "listener-cookie-reset"),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
+    }
+
+    #[test]
+    fn a_listener_back_in_listen_after_a_lost_cookie_ack_is_no_hang() {
+        // 1408947 (Linux batch, ours>ours): the peer's SYN got a SYN cookie
+        // while the one socket was in SYN-RECEIVED with a flood SYN, its ACK
+        // was lost, and the listener stays in LISTEN while the peer, a sink,
+        // waits in ESTABLISHED (RFC 4987 3.6: the cookie keeps no state).
+        let mut s = plain();
+        s.conns[0].open = Open::SubjectListens;
+        s.conns[0].peer_at = s.conns[0].open_at + 5000;
+        s.conns[0].extra.syn_flood = Some(super::super::plan::SynFlood {
+            count: 2,
+            lead_us: 100,
+        });
+        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        out.subject[0].states = vec![
+            (0, TcpState::Listen),
+            (1, TcpState::SynReceived),
+            (2, TcpState::Listen),
+        ];
+        out.peer_ended[0] = false;
+        let found = rules(&s, &out);
+        assert!(!found.contains(&"hang"), "{found:?}");
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "the wire of one wrapped connection")]
+    fn data_past_two_to_the_32_never_acknowledged_is_a_wrap_stall() {
+        let mut s = plain();
+        s.conns[0].extra.wrap[0] = Some(super::super::plan::Wrap {
+            seq_before: Some(100),
+            ts_before: None,
+        });
+        let isn = 0u32.wrapping_sub(100);
+        let log = EdgeLog {
+            shift: [(Some(7), None), (None, None)],
+            ..EdgeLog::default()
+        };
+        let a = flag::ACK;
+        let mut events = vec![
+            ev(&s, 0, Direction::Out, true, isn, 0, flag::SYN, 0, &[]),
+            ev(
+                &s,
+                1,
+                Direction::In,
+                true,
+                5,
+                isn.wrapping_add(1),
+                flag::SYN | a,
+                0,
+                &[],
+            ),
+            ev(
+                &s,
+                10,
+                Direction::Out,
+                true,
+                isn.wrapping_add(1),
+                6,
+                a,
+                50,
+                &[],
+            ),
+            ev(
+                &s,
+                10,
+                Direction::Out,
+                true,
+                isn.wrapping_add(51),
+                6,
+                a,
+                150,
+                &[],
+            ),
+            ev(
+                &s,
+                11,
+                Direction::Out,
+                false,
+                isn.wrapping_add(51),
+                6,
+                a,
+                150,
+                &[],
+            ),
+            ev(
+                &s,
+                11,
+                Direction::In,
+                true,
+                6,
+                isn.wrapping_add(1),
+                a,
+                0,
+                &[],
+            ),
+        ];
+        // 10000576: the segments before 2^32 never arrived (refused by the
+        // link), so nothing past it could be acknowledged.
+        let found = rules(&s, &outcome(&s, events.clone(), log.clone()));
+        assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+        events.insert(
+            4,
+            ev(
+                &s,
+                11,
+                Direction::Out,
+                false,
+                isn.wrapping_add(1),
+                6,
+                a,
+                50,
+                &[],
+            ),
+        );
+        let found = rules(&s, &outcome(&s, events.clone(), log.clone()));
+        assert!(found.contains(&"seq-wrap-stall"), "{found:?}");
+        // 11007133 (gvisor>ours): a receiver offering a zero window owes
+        // no ACK past it (RFC 9293 3.8.6).
+        let mut closed = events.clone();
+        let last = closed.len() - 1;
+        let f = &mut closed[last].frame;
+        let t = super::super::frames::ETH + 20;
+        super::super::edge::patch(f, t, t + 16, t + 14, &[0, 0]);
+        let found = rules(&s, &outcome(&s, closed, log.clone()));
+        assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+        events.push(ev(
+            &s,
+            12,
+            Direction::In,
+            true,
+            6,
+            isn.wrapping_add(201),
+            a,
+            0,
+            &[],
+        ));
+        let found = rules(&s, &outcome(&s, events, log));
+        assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+    }
+
+    #[test]
+    fn a_closed_port_connect_crossed_by_a_forged_syn_may_synchronize() {
+        // Round 12, 12502343 (ours>ours, stress): the stack under test's SYN
+        // goes to a closed port; a forged SYN from that port reaches it
+        // before the RST (a simultaneous open, RFC 9293 3.5); the RST (SEQ
+        // 0) is outside the SYN-RECEIVED window and dropped, and a CLOSE
+        // takes it to FIN-WAIT-1.
+        let mut s = plain();
+        s.conns[0].open = Open::ClosedPort;
+        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        out.subject[0].states = vec![
+            (0, TcpState::SynSent),
+            (1_726, TcpState::SynReceived),
+            (2_007, TcpState::FinWait1),
+            (1_002_231, TcpState::Closed),
+        ];
+        assert!(rules(&s, &out).contains(&"closed-port-synchronized"));
+        out.injected.push(Injected {
+            at: 1_726,
+            net: Net::Forge(0, Direction::In, Forge::Syn),
+            receiver_synchronized: false,
+            replay_flags: None,
+            in_window: false,
+        });
+        let found = rules(&s, &out);
+        assert!(!found.contains(&"closed-port-synchronized"), "{found:?}");
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "the wire of one wrapped connection")]
+    fn a_probe_into_a_shut_window_is_no_data_a_wrap_stall_needs() {
+        // Round 12, 12019325 (ours>smol): the receiver's window was zero;
+        // the sender's one-octet probes (their TSval past 2^32) were
+        // answered with ACKs of zero window, as RFC 9293 3.8.6.1 has it;
+        // the octet is not data the receiver took.
+        let mut s = plain();
+        s.conns[0].extra.wrap[0] = Some(super::super::plan::Wrap {
+            seq_before: Some(1),
+            ts_before: None,
+        });
+        let isn = 0u32.wrapping_sub(1);
+        let log = EdgeLog {
+            shift: [(Some(7), None), (None, None)],
+            ..EdgeLog::default()
+        };
+        let a = flag::ACK;
+        let shut = |mut e: crate::monitor::Event| {
+            let t = super::super::frames::ETH + 20;
+            super::super::edge::patch(&mut e.frame, t, t + 16, t + 14, &[0, 0]);
+            e
+        };
+        let syn_ack = ev(
+            &s,
+            1,
+            Direction::In,
+            true,
+            5,
+            isn.wrapping_add(1),
+            flag::SYN | a,
+            0,
+            &[],
+        );
+        let events = vec![
+            ev(&s, 0, Direction::Out, true, isn, 0, flag::SYN, 0, &[]),
+            syn_ack,
+            shut(ev(
+                &s,
+                5,
+                Direction::In,
+                true,
+                6,
+                isn.wrapping_add(1),
+                a,
+                0,
+                &[],
+            )),
+            ev(
+                &s,
+                10,
+                Direction::Out,
+                true,
+                isn.wrapping_add(1),
+                6,
+                a,
+                1,
+                &[],
+            ),
+            ev(
+                &s,
+                11,
+                Direction::Out,
+                false,
+                isn.wrapping_add(1),
+                6,
+                a,
+                1,
+                &[],
+            ),
+            shut(ev(
+                &s,
+                11,
+                Direction::In,
+                true,
+                6,
+                isn.wrapping_add(1),
+                a,
+                0,
+                &[],
+            )),
+            ev(
+                &s,
+                20,
+                Direction::In,
+                true,
+                6,
+                isn.wrapping_add(1),
+                a,
+                0,
+                &[],
+            ),
+        ];
+        let found = rules(&s, &outcome(&s, events, log));
+        assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+    }
+
+    #[test]
+    fn the_segments_a_renege_drops_are_losses_a_user_timeout_may_give_up_on() {
+        // 10000484: the renege's drop, then a user timeout of 756 ms
+        // before the first RTO (1 s, RFC 6298 2.4).
+        let mut s = plain();
+        s.conns[0].tcp.timeout_ms = Some(756);
+        s.conns[0].extra.renege = Some(super::super::plan::Renege {
+            toward: Direction::Out,
+            nth: 3,
+        });
+        let out = outcome(&s, Vec::new(), EdgeLog::default());
+        assert!(
+            spoilers(&s, &out, 0).iter().any(|(r, _)| *r == "give-up"),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
+    }
+
+    #[test]
+    fn a_syn_ack_no_one_acknowledges_does_not_move_the_stream() {
+        // Fan-out 2026-11-30, 13847687 (and 13077543, 13456506, 13651213):
+        // a listener answers a forged SYN on the peer's 4-tuple with a new
+        // SYN cookie (RFC 4987 3.6) below the stream's next octet; the peer
+        // never acknowledges it, and the stack under test keeps sending the
+        // stream from the ISN the peer did acknowledge.
+        use super::super::frames::{Ip4, Seg, ethernet, ip_packet, tcp};
+        use crate::scenarios::{peer_ip, subject_ip};
+        use crate::wire::flag;
+        let s = plain();
+        let seed = super::super::world::subject_send_seed(&s.conns[0], false);
+        let (isn, peer_isn) = (1_000_u32, 50_000_u32);
+        let ack = peer_isn.wrapping_add(1);
+        let data = |at: i64, offset: u32, len: usize, wrong: bool| {
+            let mut payload = vec![0; len];
+            fictionet_difftest_guest::fill(seed, u64::from(offset), &mut payload);
+            if wrong {
+                payload[0] ^= 0xff;
+            }
+            let seg = Seg {
+                sport: s.conns[0].subject_port,
+                dport: s.conns[0].peer_port,
+                seq: isn.wrapping_add(1 + offset),
+                ack,
+                flags: flag::ACK | flag::PSH,
+                window: 60_000,
+                payload,
+                options: Vec::new(),
+            };
+            let (src, dst) = (subject_ip(false), peer_ip(false));
+            let p = ip_packet(src, dst, 6, &tcp(src, dst, &seg), Ip4::default());
+            crate::monitor::Event {
+                time_us: at,
+                direction: Direction::Out,
+                sent: true,
+                frame: ethernet([2; 6], [4; 6], &p),
+                dropped: false,
+            }
+        };
+        let syn_ack = flag::SYN | flag::ACK;
+        let mut events = vec![
+            ev(&s, 0, Direction::Out, true, isn, 0, flag::SYN, 0, &[]),
+            ev(
+                &s,
+                5,
+                Direction::In,
+                true,
+                peer_isn,
+                isn + 1,
+                syn_ack,
+                0,
+                &[],
+            ),
+            ev(
+                &s,
+                10,
+                Direction::Out,
+                true,
+                isn + 1,
+                ack,
+                flag::ACK,
+                0,
+                &[],
+            ),
+            data(20, 0, 100, false),
+            // A SYN,ACK with another ISN, 30 octets below the next one,
+            // answering a SYN the peer never sent.
+            ev(&s, 30, Direction::Out, true, isn + 70, 7, syn_ack, 0, &[]),
+            data(40, 100, 100, false),
+        ];
+        let stream = |events: &[crate::monitor::Event]| {
+            let out = outcome(&s, events.to_vec(), EdgeLog::default());
+            stream_rule(&s, &out)
+        };
+        assert!(stream(&events).is_empty(), "{:?}", stream(&events));
+        // Control: a wrong octet after it is still found.
+        events.push(data(50, 200, 10, true));
+        let found = stream(&events);
+        assert!(found.iter().any(|v| v.rule == "stream-octets"), "{found:?}");
+    }
+
+    #[test]
+    fn a_rst_after_time_wait_ended_by_a_rst_answers_no_syn() {
+        // Fan-out 2026-11-30, 13401183, 13618637, 13675704: the SYN reaches
+        // TIME-WAIT, the peer's RST ends it, and the stack under test resets
+        // a held ACK from CLOSED (RST <SEQ=SEG.ACK>); 13273896, 13444989:
+        // the RST and the SYN delivered at one instant, the RST first.
+        let mut s = plain();
+        s.conns[0].extra.time_wait_syn = Some(super::super::plan::TimeWaitSyn {
+            toward: Direction::In,
+            higher: true,
+            delta: 1,
+            timestamps: false,
+            after_us: 1,
+        });
+        let log = EdgeLog {
+            time_wait_syn: Some((100, 500, false, TcpState::TimeWait)),
+            ..EdgeLog::default()
+        };
+        let syn = ev(&s, 100, Direction::In, false, 500, 0, flag::SYN, 0, &[]);
+        let rst_in = |at| ev(&s, at, Direction::In, false, 400, 0, flag::RST, 0, &[]);
+        let rst_out = ev(&s, 5_000, Direction::Out, true, 9000, 0, flag::RST, 0, &[]);
+        let found = |events: Vec<crate::monitor::Event>| {
+            let out = outcome(&s, events, log.clone());
+            let j = judge(&s, &out);
+            (
+                j.findings.iter().map(|f| f.rule).collect::<Vec<_>>(),
+                j.notes.clone(),
+            )
+        };
+        // Control: with no RST to it, the RST answers the SYN.
+        let (rules_, _) = found(vec![syn.clone(), rst_out.clone()]);
+        assert!(rules_.contains(&"time-wait-syn-reset"), "{rules_:?}");
+        // The peer's RST delivered after the SYN, before the reply.
+        let (rules_, notes) = found(vec![syn.clone(), rst_in(600), rst_out.clone()]);
+        assert!(
+            !rules_.iter().any(|r| r.starts_with("time-wait")),
+            "{rules_:?}"
+        );
+        assert!(notes.contains(&"time-wait-ended-by-rst"), "{notes:?}");
+        // The peer's RST delivered at the SYN's instant, before it.
+        let (rules_, notes) = found(vec![rst_in(100), syn, rst_out]);
+        assert!(
+            !rules_.iter().any(|r| r.starts_with("time-wait")),
+            "{rules_:?}"
+        );
+        assert!(notes.contains(&"time-wait-ended-by-rst"), "{notes:?}");
+    }
+
+    #[test]
+    #[allow(
+        clippy::too_many_lines,
+        clippy::many_single_char_names,
+        reason = "the wire of one wrapped connection"
+    )]
+    fn a_zero_window_probe_with_a_wrapped_tsval_is_no_wrap_stall() {
+        // Fan-out 2026-11-30, 13476935 and 13653766 (ours>smol): the
+        // receiver's window is 0, smoltcp's 1-octet probes carry a wrapped
+        // TSval and are dropped (RFC 9293 3.8.6.1); the window opens and
+        // smoltcp's full segments never pass the link (SM-B2).
+        use super::super::frames::{Ip4, Seg, ethernet, ip_packet, tcp};
+        use crate::scenarios::{peer_ip, subject_ip};
+        let mut s = plain();
+        s.conns[0].extra.wrap[1] = Some(super::super::plan::Wrap {
+            seq_before: None,
+            ts_before: Some(256),
+        });
+        let log = EdgeLog {
+            shift: [(None, None), (None, Some(7))],
+            ..EdgeLog::default()
+        };
+        let base = 0u32.wrapping_sub(256);
+        let c = &s.conns[0];
+        let seg = |at: i64,
+                   d: Direction,
+                   sent: bool,
+                   seq: u32,
+                   ack: u32,
+                   flags: u8,
+                   len: usize,
+                   window: u16,
+                   ts: u32| {
+            let (src, dst, sport, dport) = if d == Direction::Out {
+                (
+                    subject_ip(false),
+                    peer_ip(false),
+                    c.subject_port,
+                    c.peer_port,
+                )
+            } else {
+                (
+                    peer_ip(false),
+                    subject_ip(false),
+                    c.peer_port,
+                    c.subject_port,
+                )
+            };
+            let mut options = vec![1, 1, 8, 10];
+            options.extend_from_slice(&ts.to_be_bytes());
+            options.extend_from_slice(&0u32.to_be_bytes());
+            let seg = Seg {
+                sport,
+                dport,
+                seq,
+                ack,
+                flags,
+                window,
+                payload: vec![0; len],
+                options,
+            };
+            let p = ip_packet(src, dst, 6, &tcp(src, dst, &seg), Ip4::default());
+            crate::monitor::Event {
+                time_us: at,
+                direction: d,
+                sent,
+                frame: ethernet([2; 6], [4; 6], &p),
+                dropped: false,
+            }
+        };
+        let (a, i, o) = (flag::ACK, Direction::In, Direction::Out);
+        let wire = |probe_window: u16| {
+            vec![
+                seg(0, i, true, 5, 0, flag::SYN, 0, 60_000, base),
+                seg(1, o, true, 1000, 6, flag::SYN | a, 0, 60_000, 1),
+                seg(2, i, true, 6, 1001, a, 100, 60_000, base),
+                seg(3, i, false, 6, 1001, a, 100, 60_000, base),
+                seg(4, o, true, 1001, 106, a, 0, probe_window, 2),
+                seg(5, i, true, 106, 1001, a, 1, 60_000, 10),
+                seg(6, i, false, 106, 1001, a, 1, 60_000, 10),
+                seg(7, o, true, 1001, 106, a, 0, probe_window, 3),
+                seg(8, o, true, 1001, 106, a, 0, 7_582, 4),
+            ]
+        };
+        let found = rules(&s, &outcome(&s, wire(0), log.clone()));
+        assert!(!found.contains(&"ts-wrap-stall"), "{found:?}");
+        // Control: the same octet in an open window is owed an ACK.
+        let found = rules(&s, &outcome(&s, wire(7_582), log));
+        assert!(found.contains(&"ts-wrap-stall"), "{found:?}");
+    }
+
+    /// `ev` with a `TSopt` (`TSval`, `TSecr`).
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::many_single_char_names,
+        reason = "every field of a test segment"
+    )]
+    fn ev_ts(
+        s: &Scenario,
+        at: i64,
+        d: Direction,
+        sent: bool,
+        seq: u32,
+        ack: u32,
+        flags: u8,
+        len: usize,
+        ts: (u32, u32),
+    ) -> crate::monitor::Event {
+        let mut e = ev(s, at, d, sent, seq, ack, flags, len, &[]);
+        let f = wire::parse(&e.frame).unwrap();
+        let Packet::Ip(ip) = f.packet else { panic!() };
+        let Transport::Tcp(t) = ip.transport else {
+            panic!()
+        };
+        let mut options = vec![1, 1, 8, 10];
+        options.extend_from_slice(&ts.0.to_be_bytes());
+        options.extend_from_slice(&ts.1.to_be_bytes());
+        let seg = super::super::frames::Seg {
+            sport: t.sport,
+            dport: t.dport,
+            seq,
+            ack,
+            flags,
+            window: 60_000,
+            payload: vec![0; len],
+            options,
+        };
+        let tcp = super::super::frames::tcp(ip.src, ip.dst, &seg);
+        let p = super::super::frames::ip_packet(
+            ip.src,
+            ip.dst,
+            6,
+            &tcp,
+            super::super::frames::Ip4::default(),
+        );
+        e.frame = super::super::frames::ethernet([2; 6], [4; 6], &p);
+        e
+    }
+
+    #[test]
+    fn data_taken_without_its_tsopt_or_from_overlapping_ipv6_fragments_is_found() {
+        // Round 13: the peer's 100 octets at 1001 reach the stack under
+        // test without TSopt (the link took it off); the stack
+        // acknowledges them with no other copy: RFC 7323 3.2 says drop.
+        let mut s = plain();
+        s.conns[0].extra.ts_strip = Some(2);
+        let (o, i, a, sa) = (
+            Direction::Out,
+            Direction::In,
+            flag::ACK,
+            flag::SYN | flag::ACK,
+        );
+        let handshake = |s: &Scenario| {
+            vec![
+                ev_ts(s, 0, o, true, 99, 0, flag::SYN, 0, (1, 0)),
+                ev_ts(s, 1, i, false, 1000, 100, sa, 0, (5, 1)),
+                ev_ts(s, 2, o, true, 100, 1001, a, 0, (2, 5)),
+            ]
+        };
+        let stripped = ev(&s, 10, i, false, 1001, 100, a, 100, &[]);
+        let mut events = handshake(&s);
+        events.push(stripped.clone());
+        events.push(ev_ts(&s, 20, o, true, 100, 1101, a, 0, (3, 5)));
+        let out = outcome(&s, events, EdgeLog::default());
+        // Taking it is the owner's choice (Linux's; deferred-work
+        // 2026-11-29: "missing TSopt after agreement: accept, don't update
+        // TS.Recent"): a note, no finding (smoke seed 18999008).
+        assert!(
+            !rules(&s, &out).contains(&"ts-missing-taken"),
+            "{:?}",
+            rules(&s, &out)
+        );
+        assert!(judge(&s, &out).notes.contains(&"ts-missing-taken"));
+        // Control: a copy with TSopt arrived first.
+        let mut events = handshake(&s);
+        events.push(stripped);
+        events.push(ev_ts(&s, 15, i, false, 1001, 100, a, 100, (6, 2)));
+        events.push(ev_ts(&s, 20, o, true, 100, 1101, a, 0, (3, 6)));
+        let out = outcome(&s, events, EdgeLog::default());
+        assert!(!judge(&s, &out).notes.contains(&"ts-missing-taken"));
+        // An IPv6 datagram of overlapping fragments (the log shows the
+        // segment whole), acknowledged: RFC 5722 4 says discard it.
+        let mut s = plain();
+        s.conns[0].extra.ts_strip = None;
+        let log = EdgeLog {
+            overlap6: vec![(10, 1001, 1101)],
+            ..EdgeLog::default()
+        };
+        let events = vec![
+            ev(&s, 0, o, true, 99, 0, flag::SYN, 0, &[]),
+            ev(&s, 1, i, false, 1000, 100, sa, 0, &[]),
+            ev(&s, 2, o, true, 100, 1001, a, 0, &[]),
+            ev(&s, 10, i, false, 1001, 100, a, 100, &[]),
+            ev(&s, 20, o, true, 100, 1101, a, 0, &[]),
+        ];
+        let out = outcome(&s, events.clone(), log.clone());
+        assert!(
+            rules(&s, &out).contains(&"fragment-overlap6-taken"),
+            "{:?}",
+            rules(&s, &out)
+        );
+        let out = outcome(&s, events.clone(), EdgeLog::default());
+        assert!(!rules(&s, &out).contains(&"fragment-overlap6-taken"));
+        // 18102162 (ours>gvisor): the peer sent the segment twice at one
+        // instant; the first copy went as overlapping fragments, the second
+        // whole (each segment is carried so once), both delivered at one
+        // instant. The whole copy is the one taken.
+        let mut twice = events;
+        twice.insert(4, ev(&s, 10, i, false, 1001, 100, a, 100, &[]));
+        let out = outcome(&s, twice, log);
+        assert!(
+            !rules(&s, &out).contains(&"fragment-overlap6-taken"),
+            "{:?}",
+            rules(&s, &out)
+        );
+    }
 }
