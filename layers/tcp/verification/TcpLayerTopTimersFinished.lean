@@ -19,11 +19,12 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
-open TcpLayerTopTimersWake (Hot planOf walk MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
+open TcpLayerTopTimersWake (Hot planOf MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
 open TcpLayerTopTimersChosen (earliest_spec effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
 open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec
-  earliest_deferred_loop_spec dwalk dwalkEnd)
+  earliest_deferred_loop_spec dwalkEnd)
+open TcpLayerHostWalks (walk dwalk)
 open TcpLayerTopTimersProgress (choose_len_facts prepare_none_inv)
 open TcpLayerTopTimersQuiet (prepare_none_quiet)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)

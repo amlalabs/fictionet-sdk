@@ -1,6 +1,7 @@
 import RfcFormTcpCalls
 import TcpLayerCalls
 import TcpLayerTier1
+import TcpLayerHostWalks
 
 /-! # The TCP layer in the call form
 
@@ -1235,8 +1236,7 @@ private theorem earliest_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
-      Tcp.earliest_loop mem s.rows s.owed s.owed_start s.owed_len s.key s.turn s.prepared s.built
-        s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock s.link_mtu n seq.FAR at' =
+      TcpLayerHostWalks.walk mem s n seq.FAR at' =
           ok seq.FAR
   | 0, at', hk => by
     unfold Tcp.earliest_loop
@@ -1432,9 +1432,7 @@ private theorem earliest_deferred_loop_closed {M Bf Rn Rw Ow : Type} {mem : memo
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
     (hpos : s.owed_len > 0#usize) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
-      Tcp.earliest_deferred_loop mem fm1 s.rows s.owed s.owed_start s.owed_len s.key s.turn
-        s.prepared s.built s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock
-        s.link_mtu false floor n seq.FAR at' = ok fm1
+      TcpLayerHostWalks.dwalk mem s fm1 false floor n seq.FAR at' = ok fm1
   | 0, at', hk => by
     unfold Tcp.earliest_deferred_loop
     have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
@@ -1491,7 +1489,7 @@ private theorem earliest_deferred_closed {M Bf Rn Rw Ow : Type} {mem : memory.Me
     have hbne : (s.clock != s.deferred_at) = false := by simp [hclk]
     simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false, hbne, Bool.false_eq_true, ↓reduceIte]
     have heq := earliest_deferred_loop_closed hRows fm1 s fl n hcl hpos n.val 0#usize (by simp)
-    simpa [hdm] using heq
+    simpa [hdm, TcpLayerHostWalks.dwalk] using heq
   · refine ⟨0#u64, ?_⟩
     have hbne : (s.clock != s.deferred_at) = true := by simp [hclk]
     simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false, hbne, ↓reduceIte]
@@ -3251,7 +3249,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
           unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
           simp only [hpos, hdef0, hm0, lift, bind_ok, decide_false, Bool.false_and,
             bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcl.1]
-          simpa [hdef0] using earliest_loop_closed hRows' s n hcl n.val 0#usize (by simp)
+          simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' s n hcl n.val 0#usize (by simp)
         exact ⟨seq.FAR, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
     · -- progress
       refine ⟨fun _ => 0, fun s => s.owed_len.val, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -3304,7 +3302,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
             unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
             simp only [hnotpos, hdef0, hm0, lift, bind_ok, decide_false, Bool.false_and,
               bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcl'.1]
-            simpa [hdef0] using earliest_loop_closed hRows' { s with rows := t', prepared := .Nothing }
+            simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' { s with rows := t', prepared := .Nothing }
               n hcl' n.val 0#usize (by simp)
           have hw0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
               mem { s with rows := t', prepared := .Nothing } = ok w := hwake

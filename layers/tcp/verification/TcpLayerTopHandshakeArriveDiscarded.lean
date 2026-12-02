@@ -195,19 +195,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                 else
                   let t := back (some { row with incarnation.state := st_v, incarnation.idle := i17, incarnation.send := { row.send with fin := f } })
                   Tcp.take_general mem
-                    { rows := t,
-                      owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed,
-                      owed_start := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_start,
-                      owed_len := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_len,
-                      key := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).key,
-                      turn := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).turn,
-                      prepared := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).prepared,
-                      built := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).built,
-                      reports_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).reports_owed,
-                      advice_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).advice_owed,
-                      deferred_mask := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_mask,
-                      deferred_at := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_at,
-                      clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock, link_mtu := s.link_mtu }
+                    { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := t, link_mtu := s.link_mtu }
                     net bytes syns false eff) =
               ok (.Dropped, { s1 with rows := back (some row) }) := by
           rintro st_v m_fin m_idl A hst_e ⟨b1, hm_fin⟩ ⟨b2, hm_idl⟩
@@ -222,19 +210,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
             row.state = st_v → row.send.fin = fin_v → row.idle = idl_v →
             ∃ s_out,
               Tcp.take_general mem
-                { rows := back (some { row with incarnation.state := st_v, incarnation.idle := idl_v, incarnation.send := { row.send with fin := fin_v } }),
-                  owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed,
-                  owed_start := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_start,
-                  owed_len := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_len,
-                  key := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).key,
-                  turn := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).turn,
-                  prepared := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).prepared,
-                  built := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).built,
-                  reports_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).reports_owed,
-                  advice_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).advice_owed,
-                  deferred_mask := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_mask,
-                  deferred_at := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_at,
-                  clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock, link_mtu := s.link_mtu }
+                { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := back (some { row with incarnation.state := st_v, incarnation.idle := idl_v, incarnation.send := { row.send with fin := fin_v } }), link_mtu := s.link_mtu }
                 net bytes syns false eff = ok (.Dropped, s_out) ∧
               (TcpRowsEquiv mem s_out s1 ∨
                 ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)

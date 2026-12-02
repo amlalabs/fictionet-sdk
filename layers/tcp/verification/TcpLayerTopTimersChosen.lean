@@ -419,8 +419,8 @@ every row from `FAR`. -/
 theorem earliest_spec (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (howed : s.owed_len = 0#usize) (hdef : s.deferred_mask = 0#u8)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n) :
-    Tcp.earliest mem s = TcpLayerTopTimersWake.walk mem s n seq.FAR 0#usize := by
-  unfold Tcp.earliest TcpLayerTopTimersWake.walk
+    Tcp.earliest mem s = TcpLayerHostWalks.walk mem s n seq.FAR 0#usize := by
+  unfold Tcp.earliest TcpLayerHostWalks.walk
   simp only [howed, hdef, hcnt, lift, bind_ok]
   simp
 
