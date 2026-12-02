@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecovery
+import TcpLayerTopRowRecoveryRound
 import TcpLayerTopTimersTickRtoShape
 
 /-! # `RowRecovery` after a retransmission timeout (`RowRecovery.of_rto`)
@@ -18,6 +19,22 @@ open TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerTopRowRecovery
+
+/-- A retransmission timeout ends every open recovery round. -/
+theorem specRound_of_rto {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)}
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
+    (quiet : ∀ e ∈ es, Quiet e) : SpecRound row inc' := by
+  intro _ _ episode _
+  have noEpisode := lossEpisode_fst_snoc_timer inc.agreed (entries inc.log) t
+  have tail := append_quiet_of_snoc (lossEpisode inc.agreed)
+    (lossEpisode_snoc_quiet inc.agreed) (entries inc.log ++ [.timerExpired t]) es quiet
+  have history : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
+    rw [log]
+    simp
+  rw [agreed, history, tail, noEpisode] at episode
+  cases episode
 
 /-- **A retransmission timeout with data outstanding**, as `RowRecovery.backoff`, with the
 resend owed after the backoff read from `BackoffHostFields` (`resend_none`: no `Lost` resend). -/
