@@ -800,7 +800,7 @@ theorem call_close_records
                 rw [hr1_eq']
                 rcases hearly with hst | hst
                 · exact ((hrows.pre_sync_clean nm.row r hslI).2.1 hst).2.2.2
-                · exact (hwfI.connected (by simp [HasFourTuple, hst])).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                · exact (hwfI.connected (by simp [HasFourTuple, hst])).receive_bounds.window_limit
               · exact hrows.pre_sync_clean j r' hsl0
             send_max_le_buf := fun j r' hsl hft => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -1385,7 +1385,7 @@ theorem call_close_records
                 rw [hr1_eq']
                 rcases hearly with hst | hst
                 · exact ((hrows.pre_sync_clean nm.row r hslI).2.1 hst).2.2.2
-                · exact (hwfI.connected (by simp [HasFourTuple, hst])).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                · exact (hwfI.connected (by simp [HasFourTuple, hst])).receive_bounds.window_limit
               · exact hrows.pre_sync_clean j r' hsl0
             send_max_le_buf := fun j r' hsl hft => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

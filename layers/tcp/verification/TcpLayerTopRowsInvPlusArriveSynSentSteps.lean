@@ -1264,7 +1264,7 @@ theorem synSent_reset_step_records
         pre_sync_clean := by
           refine ⟨fun _ => ?_, fun h0 => conn.State.noConfusion h0, fun h0 => conn.State.noConfusion h0⟩
           have hfw := hwf0.connected hft
-          exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          exact hfw.receive_bounds.window_limit
         send_max_le_buf := fun hf => hf.elim
         reopen_no_syn_data := fun y m0 hcar => hRows.reopen_no_syn_data _ hmatch0.in_names inc hinc_mem y m0 hcar
         listen_start_clean := fun hnl => False.elim (hnoListen2 hnl)

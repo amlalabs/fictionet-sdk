@@ -1133,7 +1133,7 @@ theorem arrive_nonProcess_step_records
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
-      hflt_row hft_wf0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrn hack_mono
+      hflt_row hft_wf0.receive_bounds.window_limit hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, hne_st.2.2.2.2⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

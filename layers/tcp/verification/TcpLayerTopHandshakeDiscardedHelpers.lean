@@ -679,7 +679,7 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
               hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1, hwf.2.2.2.2.2.2.1,
               by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact hwf.2.2.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+              hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1, hwf.closed,
               (fun hl => by
                 obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hl
                 exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩),

@@ -4171,7 +4171,7 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
       (r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
     intro hzero i r hi hr
     by_cases hcl_st : r.incarnation.state = .Closed
-    · exact ((hRows.slot_wf i r ⟨count, hcnt, hi, hr⟩).2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl_st).2.2
+    · exact ((hRows.slot_wf i r ⟨count, hcnt, hi, hr⟩).closed hcl_st).2.2
     · by_contra hne
       exact hRel.host_queue.deferred_rows_sync ⟨i, r, ⟨count, hcnt, hi, hr⟩, hcl_st, hne⟩ hzero
   intro j row hslot hnotdef

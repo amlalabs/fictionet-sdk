@@ -2261,7 +2261,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · refine ⟨fun _ => ?_, (fun h0 => by rw [hrst.state] at h0; cases h0), (fun h0 => by rw [hrst.state] at h0; cases h0)⟩
           rw [hrst.recv_edge, hrst.recv_next]
-          exact (hwf0.connected h4t).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          exact (hwf0.connected h4t).receive_bounds.window_limit
         · exact hRows.pre_sync_clean j r' hsl0
       send_max_le_buf := fun j r' hsl' hft => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
