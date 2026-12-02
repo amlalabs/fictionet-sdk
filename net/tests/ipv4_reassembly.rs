@@ -251,8 +251,10 @@ fn fragment_with_id(id: u16, offset: usize, more: bool, data: &[u8]) -> Vec<u8> 
 /// 3.2 reassembles per buffer identifier (source, destination, protocol,
 /// identification), and RFC 1122 3.3.2 has the host reassemble datagrams up
 /// to `EMTU_R` (576 at least): one datagram's fragments decide whether it is
-/// delivered (`Ipv4ReassemblyContract.delivers_576`). Linux evicts the
-/// oldest queues when reassembly is full (`inet_frag_kill` on its LRU).
+/// delivered (`Ipv4ReassemblyContract.delivers_576`). Linux evicts nothing
+/// since 4.17: a fragment is dropped while reassembly holds more than
+/// `ipfrag_high_thresh` (4 MiB per namespace), so a dozen waiting
+/// datagrams leave room for a whole one.
 #[test]
 fn a_complete_datagram_is_reassembled_while_others_wait_for_a_fragment() {
     for waiting in [3u16, 13, 40] {

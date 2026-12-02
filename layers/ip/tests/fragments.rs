@@ -924,28 +924,33 @@ fn reassembly_is_bounded_by_the_octets_held_not_by_the_datagrams() {
 }
 
 #[test]
-fn over_the_memory_bound_the_oldest_partial_datagrams_give_way() {
-    // DST round 13 (N28): a datagram's own fragments decide whether it is
-    // delivered (RFC 791 section 3.2, per buffer identifier; RFC 1122
-    // section 3.3.2 up to EMTU_R): with reassembly full of partial
-    // datagrams, the oldest give way to a new one, as Linux's
-    // `inet_frag_kill` on its LRU.
+fn over_the_memory_bound_new_fragments_are_dropped_and_nothing_is_evicted() {
+    // Linux since 4.17: while over ipfrag_high_thresh a fragment is dropped;
+    // no partial datagram is evicted for it. They end at their timeout.
     let mut l = ip();
     small_starts(&mut l, 1000, 1000, 0);
-    let gathering = |l: &Layer4| {
+    let held = l
+        .reasm
+        .slots
+        .iter()
+        .filter(|s| s.phase == Phase::Gathering)
+        .count();
+    assert!(held > 0);
+    assert!(
+        !whole_datagram(&mut l, 7, 10),
+        "dropped while over the bound"
+    );
+    assert_eq!(
         l.reasm
             .slots
             .iter()
             .filter(|s| s.phase == Phase::Gathering)
-            .count()
-    };
-    let held = gathering(&l);
-    assert!(held > 0);
-    assert!(
-        whole_datagram(&mut l, 7, 10),
-        "a whole datagram is reassembled over the bound"
+            .count(),
+        held,
+        "nothing evicted"
     );
-    assert!(gathering(&l) <= held, "no more held than the bound");
+    let _ = drain(&mut l, 30_000);
+    assert!(whole_datagram(&mut l, 8, 30_001), "room after the timeout");
 }
 
 #[test]
