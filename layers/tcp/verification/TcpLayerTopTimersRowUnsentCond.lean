@@ -1746,7 +1746,7 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
              rw [mode] at next
              exact small (.inr ⟨next, synAck⟩)),
    ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
-   ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist,
+   ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist, h.2.2.2.sack_crossed,
     fun four hf hmax => by
       cases hr : after.incarnation.congestion.recovery with
       | Timeout =>
