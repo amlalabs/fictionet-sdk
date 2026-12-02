@@ -177,7 +177,7 @@ theorem fw1_kept_quiet_procRowOk
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none u none false) rs ∧
     ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
-    TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
+    TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) ∧ c'.send.una = c.send.una := by
   subst hbts
   intro x rs u es rest
   obtain ⟨hfw1, hiu, htext⟩ := hslice
@@ -676,7 +676,7 @@ theorem fw1_kept_quiet_procRowOk
     ⟨by rw [hearly0]; exact Nat.zero_le _,
       by simp [TcpLayerSackInv.boardOf, hearly0, TcpProtoSpec.SackRecovery.Apart],
       fun _ hx => by simp [TcpLayerSackInv.boardOf, hearly0] at hx⟩
-  refine ⟨?_, hrtoEst'⟩
+  refine ⟨?_, hrtoEst', k_una⟩
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
     (Or.inr (Or.inl hcl_st)) hack_owed' howes' hcms' hclose hring' hearly_cap hearly_runs hirs' hedge'
     (by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega)
@@ -799,14 +799,16 @@ theorem otherGoKeptJoinFw1NonAdv_kept : OtherGoKeptStepOf
       · simp only [ht, ↓reduceIte, reduceCtorEq] at hn
     unfold rowPendingReports; rw [hrep']; exact ⟨rfl, rfl⟩
   obtain ⟨hurgN_ok, hurgN_new⟩ := hlog none
-  obtain ⟨hcl', hstep, hok, hestR⟩ := fw1_kept_quiet_procRowOk (s' := s') hrel hR hRows hNB hDue
+  obtain ⟨hcl', hstep, hok, hestR, kuna⟩ := fw1_kept_quiet_procRowOk (s' := s') hrel hR hRows hNB hDue
     hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
     hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hbts hslice hnadv hrep hsackArg hclk hurgN_ok
     hurgN_new hreactN
   obtain ⟨hurg_ok, hurg_new⟩ := hlog (sampOf c sg.stamps ack tv)
   subst hbts
   exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _, u,
-    other_go_procOut_of_procRowOk [] u none false
+    other_go_procOut_of_procRowOk (hloss :=
+      fun t y h => TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction_loss_una
+        c c2 c' ack sg c.now.val t y kuna h) [] u none false
       (TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val)
       hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg rfl hrep hdisc hce hce_back
       hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hingress hact hgo hrun hlift htv

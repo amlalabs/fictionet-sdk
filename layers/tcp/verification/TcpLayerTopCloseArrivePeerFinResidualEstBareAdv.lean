@@ -170,7 +170,8 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed)
         rs ∧
-      ProcRowOk mem laws config key s' l' at_ c' inc' ∧ TcpLayerTopRowRecovery.RtoEst c' inc' := by
+      ProcRowOk mem laws config key s' l' at_ c' inc' ∧ TcpLayerTopRowRecovery.RtoEst c' inc' ∧
+      (∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) := by
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
@@ -193,7 +194,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       have h0 := peerFin_adv_entry_epoch hR hcs_nm hmatch0 env (open_data_state6 hopen) hiu' hgo hlift hA hE
       rw [← hcc, hact] at h0
       cases h0)
-  generalize pinReaction c c2 c' ack sg c.now.val = rs at hstep hcong' hrs hrs_nortt hpin hpinE hsingle0
+  generalize lossReactions : pinReaction c c2 c' ack sg c.now.val = rs at hstep hcong' hrs hrs_nortt hpin hpinE hsingle0
   generalize pinCwndRed c c2 ack sg = emitCwndRed at hreact hstep hcong' hpin hpinE hsingle0
   generalize pinCong c c2 c' ack = optCong at hreact hstep hcong' hpin hpinE hsingle0
   refine ⟨optCong, emitCwndRed, rs, hreact, hrs, hstep, ?_⟩
@@ -614,7 +615,8 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     (fun hui _ => by
       rcases (hRows.syn_una_iss_sync at_ c hslot (by rw [hest]; trivial)).2 hui with s | s | s | s <;>
         rw [hest] at s <;> cases s)
-  refine ⟨?_, hrtoEst'⟩
+  refine ⟨?_, hrtoEst',
+    (fun t y h => pinReaction_loss_una c c2 c' ack sg c.now.val t y (by rwa [lossReactions]))⟩
   exact peerFin_procRowOk_of_match hR hRows hNB hslot hopen hcs_nm hmatch0 env hgo htk hrs hgen
     hst'3 hack_owed' howes' hcms' hrep' hring_in
     hearly_cap_in hearly_runs_in hirs_in hedge_in hnext_ge_in
