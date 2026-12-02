@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusArriveSynRecvDueR2
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
 
 /-! # Route 10: the R2 return of a passive SYN-RECEIVED row to LISTEN, carried
@@ -108,7 +109,7 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
         (prepareTotal now H)
     have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-      unfold Tcp.step_clock; simp [hs0_clk_eq]
+      rw [TcpLayerStepClock.step_clock_eq]; simp [hs0_clk_eq]
     obtain ⟨cs1, _, rowsPlus1, hNb1, _⟩ := hPlus_after.witness
     have hRel_after := hPlus_after.toRel
     have hfind_after := find_for_after_return_listen steppedReads s0Rows rowsPlus1.1 hframe

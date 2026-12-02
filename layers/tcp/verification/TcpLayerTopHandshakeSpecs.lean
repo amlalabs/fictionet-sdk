@@ -1,4 +1,5 @@
 import TcpLayerTopAssembly
+import TcpLayerStepClock
 import TcpLayerDispatch
 
 /-! # Phase 1 (`Handshake`) per-function `*_spec` lemmas and no-op steppers
@@ -106,7 +107,7 @@ theorem step_clock_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw O
     ∃ eff : U64, Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
       eff.val = max s.clock.val now.val ∧
       s.clock.val ≤ eff.val ∧ now.val ≤ eff.val := by
-  unfold Tcp.step_clock
+  rw [TcpLayerStepClock.step_clock_eq]
   by_cases hgt : now > s.clock
   · simp only [hgt, ↓reduceIte]
     have hgtv : s.clock.val < now.val := hgt

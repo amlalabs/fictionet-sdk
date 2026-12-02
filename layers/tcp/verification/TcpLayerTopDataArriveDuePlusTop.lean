@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataArriveDueClose
@@ -136,7 +137,7 @@ theorem dataDue_plus_of_residuals
     have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows }
         net bytes sy ce (effNow s now) =
         Tcp.take_general mem start net bytes sy ce now := by
-      unfold Tcp.take_general Tcp.step_clock
+      unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_eq]
       by_cases later : now > s.clock
       · have notLater : ¬ now > now := Nat.lt_irrefl _
         simp only [effNow, later, ↓reduceIte, notLater, start, bind_ok, uncurry_apply_pair]

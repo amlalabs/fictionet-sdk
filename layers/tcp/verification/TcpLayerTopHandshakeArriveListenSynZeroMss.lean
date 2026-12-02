@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeListenSynTrace
+import TcpLayerStepClock
 import TcpLayerCalls
 import TcpLayerTopTimersEmitRow
 import TcpLayerDispatch
@@ -335,7 +336,7 @@ theorem take_listen_room
   have sameClock : ({ start with clock := eff } : Tcp M Bf Rn Rw Ow) = start := by
     rw [← startClock]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := raw.2.2.2.1

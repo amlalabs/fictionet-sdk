@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveDueKeep
+import TcpLayerStepClock
 import TcpLayerTopOpenGoSettle
 import TcpLayerTopDataGeneralPredictedStep
 import TcpLayerTopCloseArrivePeerFinDue
@@ -172,7 +173,7 @@ theorem take_general_open_fixed_row {M Bf Rn Rw Ow : Type}
       (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j) := by
   have hclk : Tcp.step_clock mem base effective = ok (effective, { base with clock := effective }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     by_cases hgt : effective > base.clock
     · simp only [hgt, ↓reduceIte]
     · have hnotlt : ¬ (base.clock.val < effective.val) := hgt
@@ -247,7 +248,7 @@ theorem take_general_open_fixed_closed {M Bf Rn Rw Ow : Type}
       (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j) := by
   have hclk : Tcp.step_clock mem base effective = ok (effective, { base with clock := effective }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     by_cases hgt : effective > base.clock
     · simp only [hgt, ↓reduceIte]
     · have hnotlt : ¬ (base.clock.val < effective.val) := hgt
@@ -1434,7 +1435,7 @@ theorem lastAck_fin_acked_due_closed
     have hkey : s1b.key = s.key := by rw [hs2]; rfl
     rw [hkey, hrow, hroute]; exact hrun
   have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     have hng : ¬ (now1 > s1.clock) := Nat.lt_irrefl _
     simp only [hng, ↓reduceIte]; rfl
   have hfind1 : Tcp.find_for mem { s1 with clock := now1 } net decoded.fields.source_port

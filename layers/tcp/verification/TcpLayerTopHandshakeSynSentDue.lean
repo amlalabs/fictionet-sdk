@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentFolded
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveTwLeaves
 import TcpLayerTopTimersTickRtoOk
 import TcpLayerTopDataGeneralDefs
@@ -652,7 +653,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
   obtain ⟨after1, htick1, hobs1⟩ := htick_after0
   have hafter0_clk : Tcp.step_clock mem after0 eff = ok (eff, after0) := by
     have hc0 : after0.clock = eff := hobs.2.2.2.2.2.2.2.2.2.2.2.1.trans hafter_clk
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     simp [hc0]
   have hfind0 : Tcp.find_for mem after0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) := by
@@ -1217,7 +1218,7 @@ theorem arrive_take_unicast_inv {M Bf Rn Rw Ow : Type}
         exact hnotEst)
       hrec_raw hseg_hdr
   have hstep_self : Tcp.step_clock mem after eff = ok (eff, after) := by
-    unfold Tcp.step_clock; simp [hclk]
+    rw [TcpLayerStepClock.step_clock_eq]; simp [hclk]
   rw [hstep_self] at hstep'
   obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstep')
   have hclkEq : ({ after with clock := eff } : Tcp M Bf Rn Rw Ow) = after := by
@@ -1919,9 +1920,9 @@ theorem finish_synSent_due_closed_case {M Bf Rn Rw Ow : Type}
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) := by
-    unfold Tcp.step_clock; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_eq]; simp [hs0_clk_eq]
   have hs0_clk_now : Tcp.step_clock mem s0 now = ok (eff, s0) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     have hng : ¬ now > s0.clock := by rw [hs0_clk_eq]; exact Nat.not_lt.mpr hnow_le
     split
     · rename_i hgt; exact absurd hgt hng
@@ -2056,7 +2057,7 @@ theorem finish_synSent_due_closed_case {M Bf Rn Rw Ow : Type}
             full (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact same))
           omega
         have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) := by
-          unfold Tcp.step_clock; simp [hafter_clk]
+          rw [TcpLayerStepClock.step_clock_eq]; simp [hafter_clk]
         have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk stepAfter hdec hseg
           hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
@@ -2943,7 +2944,7 @@ theorem arrive_synSent_due_sent {M Bf Rn Rw Ow : Type}
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
   have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    unfold Tcp.step_clock; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_eq]; simp [hs0_clk_eq]
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=

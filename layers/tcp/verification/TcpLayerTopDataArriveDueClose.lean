@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveDue
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveOpenDueClose
 
 /-! # Phase 2: a data arrival whose due tick closes the open row
@@ -53,13 +54,13 @@ theorem take_with_ce_due_to_general_received {M Bf Rn Rw Ow : Type}
         Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 := by
   intro now1 sClk
   have hsc : Tcp.step_clock mem s now = ok (now1, sClk) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     by_cases hgt : now > s.clock <;> simp [now1, sClk, hgt]
   have htg_idem : ∀ rows', SameRows mem rows' s.rows →
       Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 =
       Tcp.take_general mem { s with rows := rows' } net bytes syns ce now := by
     intro rows' _
-    unfold Tcp.take_general Tcp.step_clock
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_eq]
     by_cases hgt : now > s.clock
     · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
       simp [now1, sClk, hgt, hnot]
@@ -170,7 +171,7 @@ theorem data_due_public_take_general {M Bf Rn Rw Ow : Type}
   intro r after run
   have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
       (effNow s now) = Tcp.take_general mem start net bytes sy ce now := by
-    unfold Tcp.take_general Tcp.step_clock
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_eq]
     by_cases later : now > s.clock
     · have notLater : ¬ now > now := Nat.lt_irrefl _
       simp only [effNow, later, ↓reduceIte, notLater, start, bind_ok, uncurry_apply_pair]

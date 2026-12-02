@@ -1,4 +1,5 @@
 import TcpLayerTopCloseSpec
+import TcpLayerStepClock
 
 /-! # `Tcp::pull_report` and `Takes::pull` (Phase 3)
 
@@ -248,7 +249,7 @@ theorem step_clock_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     Tcp.step_clock mem s now =
       ok (if s.clock.val < now.val then now else s.clock,
         if s.clock.val < now.val then { s with clock := now } else s) := by
-  unfold Tcp.step_clock
+  rw [TcpLayerStepClock.step_clock_eq]
   by_cases h : s.clock.val < now.val
   · have h' : now > s.clock := h
     simp [h, h']

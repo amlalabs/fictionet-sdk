@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArrivalRoute
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveLastAckFinish
 import TcpLayerTopCloseArriveClosingHost
 import TcpLayerTopCloseArriveFinAckRfc
@@ -312,7 +313,7 @@ theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
   intro useWith sack sack_len ce' reply run r
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hclk0 : Tcp.step_clock mem s0 now1 = ok (now1, { s0 with clock := now1 }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     have hng : ¬ (now1 > s0.clock) := Nat.lt_irrefl _
     simp only [hng, ↓reduceIte]
     rfl

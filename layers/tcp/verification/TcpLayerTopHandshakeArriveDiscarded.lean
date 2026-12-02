@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeDiscardedHelpers
+import TcpLayerStepClock
 import TcpLayerCalls
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
@@ -58,7 +59,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have htg_drop : ∀ s0 : Tcp M Bf Rn Rw Ow, s0.clock = eff →
       Tcp.take_general mem s0 net bytes syns false eff = ok (.Dropped, s0) := fun s0 hcs0 => by
-    unfold Tcp.take_general Tcp.step_clock
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_eq]
     have hnl : ¬ (eff > s0.clock) := by rw [hcs0]; intro h; exact Nat.lt_irrefl _ h
     simp only [hnl, ↓reduceIte, bind_ok, uncurry_apply_pair, hdec]
   have hspec_err : ∃ e, TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .error e := by

@@ -1,4 +1,5 @@
 import TcpLayerTopOpenGoSettle
+import TcpLayerStepClock
 import TcpLayerTopPhases
 import TcpLayerTopCloseArrivePeerFin
 import TcpLayerTopDataGeneralPredictedStep
@@ -1013,7 +1014,7 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
     rw [hrow]; exact hopen_with
   -- `Tcp.take_general` clock & lookup setup on `base`
   have hclk_step : Tcp.step_clock mem base effective = ok (now1, { base with clock := now1 }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     dsimp only [now1, arrivalClock]
     split <;> rfl
   have hfind1 : Tcp.find_for mem { base with clock := now1 } net decoded.fields.source_port

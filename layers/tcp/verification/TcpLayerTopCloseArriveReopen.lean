@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseReceiveState
 import TcpLayerTopDataGeneralEnvTraceSyn
@@ -335,7 +336,7 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
     simp [s1, hnot]
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
@@ -471,7 +472,7 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
           mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row1 := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
     simp [s1, hnot]
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
@@ -660,7 +661,7 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
           ok (.Row slot, after)) := by
   let started : Tcp M Bf Rn Rw Ow := { s with clock := now, rows := rows }
   have clock : Tcp.step_clock mem started now = ok (now, started) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     have sameTime : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
     simp [started, sameTime]
   have selected : Tcp.find_for mem started net decoded.fields.source_port decoded.fields.destination_port =
