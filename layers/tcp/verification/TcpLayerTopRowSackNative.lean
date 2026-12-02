@@ -642,6 +642,35 @@ theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Con
     · rw [← hlimv]
       simpa only [h0, List.drop_zero] using witness
 
+/-- An incoming block with a hole above the dropped marker cannot be contained
+in any reported block. The marker also accounts for blocks crossed by SND.UNA. -/
+theorem sack_hole_is_new {una maxSeq dropped : Nat} {board : List (Nat × Nat)}
+    {a : Agreed} {tr : List (Entry Msg)} {block : SackBlock} {p : Nat}
+    (span : maxSeq - una < 2147483648)
+    (history : HistOk una maxSeq dropped board (sackedBlocksSinceRto a tr))
+    (crossed : CrossedSackCovered una dropped (sackedBlocksSinceRto a tr))
+    (valid : specValid una maxSeq block = true)
+    (start : una + seqOff una block.left ≤ p) (stop : p < una + seqOff una block.right)
+    (aboveMarker : dropped ≤ p) (absent : ¬ inBoard board p) :
+    ((sackedBlocksSinceRto a tr).any (fun prior => SackBlock.within block prior)) = false := by
+  apply List.any_eq_false.mpr
+  intro prior member
+  cases contained : SackBlock.within block prior
+  · decide
+  · obtain ⟨_, bound⟩ := history.right prior member
+    have priorRight : seqOff una prior.right < 2147483648 := Nat.lt_of_le_of_lt bound span
+    have blockRight : seqOff una block.right < 2147483648 := by
+      simp only [specValid, Bool.and_eq_true] at valid
+      exact (TcpLayerTopRowSackMerge.lt32_base_iff una block.right).mp valid.1.2 |>.2
+    obtain ⟨right, left⟩ := sackWithin_offsets una block prior (by omega) blockRight priorRight
+      (sackedBlocksSinceRto_narrow a tr prior member) contained
+    by_cases normal : 0 < seqOff una prior.left ∧ seqOff una prior.left < seqOff una prior.right
+    · rcases history.hist prior member normal.1 normal.2 with present | trimmed
+      · exact (absent (present p (by have := left normal.2; omega) (by omega))).elim
+      · omega
+    · have := crossed prior member normal
+      omega
+
 /-- **The spec's history across a processed ACK at SND.UNA.** With SND.UNA
 unchanged, every block of the history ends in `(SND.UNA, SND.MAX]`, so the
 final filter of `sackHistStep` keeps all of them; the history gains the blocks
