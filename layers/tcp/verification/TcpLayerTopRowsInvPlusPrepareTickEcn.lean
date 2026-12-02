@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwFrames
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopRowRecoveryFrame
@@ -28,7 +29,6 @@ import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopTimersFinished
 import TcpLayerTopPhases
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the row tick that releases the ECN hold -/
 
@@ -160,6 +160,14 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     rw [hrow1, hr2eq]
     refine h.trans ?_
     rw [hrI]
+  have hiwRow : (row1.cold_mask.val &&& conn.COLD_IW.val) =
+      (row.cold_mask.val &&& conn.COLD_IW.val) := by
+    have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hm
+    obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    rw [hrow1, hr2eq]
+    refine h.trans ?_
+    rw [hrI]
+  obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   have hI_fields :
       rowI.state = row.state ∧ rowI.reopen = row.reopen ∧ rowI.now = now ∧
       rowI.send = row.send ∧ rowI.congestion = row.congestion ∧
@@ -300,8 +308,15 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       · -- `RowRecovery row1 inc'`
         refine
           TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [g_send, huna_max]))
-          { iw_count := sorry
-            lt_credit := sorry
+          { iw_count := by
+              iw_same hrec0.iw_count [hiwRow, hrow1, hr2eq, hrI]
+                (TcpLayerTopRowRecovery.iwLogKept_append_silent hinc'_ag hinc'_ent
+                  (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))
+            lt_credit := TcpLayerTopRowIwFrames.ltCredit_of_idle hrec0.lt_credit hrec0.dup_idle (fun hf => g_st ▸ hf)
+              huna_max (by rw [g_sc])
+              (TcpLayerTopRowIwFrames.est_of_append_silent hinc'_ag hinc'_ent
+                (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))
+              (fun t e => t (g_st.trans e))
             newreno_sync := fun _ hsyn => by
               rw [g_send, g_cong]
               rw [g_send] at hsyn
