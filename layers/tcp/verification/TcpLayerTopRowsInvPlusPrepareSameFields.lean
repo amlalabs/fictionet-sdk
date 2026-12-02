@@ -100,7 +100,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hresend : r1.incarnation.resend = r0.incarnation.resend ∨ r1.incarnation.resend = .No := by
       first | exact Or.inl rfl | exact Or.inr rfl)
     (hlim : (r0.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (r1.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
+      (r1.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
+    (hroundResend : r1.incarnation.resend = r0.incarnation.resend := by rfl) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -159,6 +160,11 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           (by rw [hstate]) (by rw [hsend]) (by rw [hsend]) (by rw [hcong]) (by rw [hcong])
           (by rw [hcong]) (by rw [hag]) hresend (by rw [hscold]) (by rw [hscold]) (by rw [hscold])
           (by rw [hscold]) (fun _ _ he => ⟨he, id⟩) hlim
+    case spec_round =>
+      exact TcpLayerTopRowRecovery.specRound_append_kept (es := []) hrec0.spec_round hft.mp
+        (by rw [hcong]) (by rw [hcong]) (by rw [hsend])
+        (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [hscold]; simp) hroundResend
+        rfl (List.append_nil _).symm id id (by simp)
     case go_back =>
       exact hrec0.go_back.of_same hft.mp hsend rfl [] (List.append_nil _).symm (by simp)
     case go_back_pending =>

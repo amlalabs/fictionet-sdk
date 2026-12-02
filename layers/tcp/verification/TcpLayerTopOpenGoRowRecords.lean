@@ -4422,7 +4422,8 @@ theorem go_spec_round
   have afterAck := ack_spec_round hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
     old kept.cong rep sackArg segment flags.2.1 flags.2.2
   exact TcpLayerTopRowRecovery.specRound_append_kept (es := []) afterAck (fun _ => four)
-    (by rw [kept.cong]) (by rw [kept.cong]) (by rw [kept.send]) kept.cold resend
+    (by rw [kept.cong]) (by rw [kept.cong]) (by rw [kept.send])
+    (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [kept.cold]; simp) resend
     rfl (List.append_nil _).symm id id (fun _ impossible => nomatch impossible)
 
 end Go

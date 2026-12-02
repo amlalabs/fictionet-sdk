@@ -88,6 +88,14 @@ def SpecRound {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
         row.send_cold.ep_seg_budget.val row.send.una.val (row.incarnation.resend = .First)
         (row.send_cold.ep_partial = .NotYet))
 
+/-- The send-side fields read by the recovery-round invariant. -/
+def RoundColdKept {Bf Rn : Type} (row after : conn.Conn Bf Rn) : Prop :=
+  after.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent ∧
+  after.send_cold.ep_round_until = row.send_cold.ep_round_until ∧
+  after.send_cold.ep_last_seq = row.send_cold.ep_last_seq ∧
+  after.send_cold.ep_partial = row.send_cold.ep_partial ∧
+  after.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget
+
 /-! ## The log side -/
 
 section Log
@@ -481,7 +489,7 @@ theorem specRound_append_kept {Bf Rn : Type} {row after : conn.Conn Bf Rn}
     (recovery : after.congestion.recovery = row.congestion.recovery)
     (repair : after.congestion.repair = row.congestion.repair)
     (una : after.send.una = row.send.una)
-    (cold : after.send_cold = row.send_cold)
+    (cold : RoundColdKept row after)
     (resend : after.incarnation.resend = row.incarnation.resend)
     (agreement : next.agreed = inc.agreed)
     (history : entries next.log = entries inc.log ++ es)
@@ -494,7 +502,8 @@ theorem specRound_append_kept {Bf Rn : Type} {row after : conn.Conn Bf Rn}
   intro four establishedNow episode fast
   obtain ⟨sack, partialRounds⟩ := prior (fourBefore four) (establishedBefore establishedNow)
     (episodeBefore episode) (recovery ▸ fast)
-  rw [repair, una, cold, resend, agreement, history]
+  obtain ⟨sent, deadline, last, phase, budget⟩ := cold
+  rw [repair, una, sent, deadline, last, phase, budget, resend, agreement, history]
   refine ⟨fun h => (sack h).append_quiet noSends (Nat.le_refl _) (Nat.le_refl _) id, ?_⟩
   intro h
   obtain ⟨notLost, firstOwed, rounds⟩ := partialRounds h

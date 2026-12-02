@@ -3330,7 +3330,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             hframe.recover hframe.repair (by rw [hframe.agreed]) (by rw [hframe.eq])
             (by rw [hframe.send_cold]) (by rw [hframe.send_cold]) (by rw [hframe.send_cold])
             (by rw [hframe.send_cold]) hagr' hent' hquiet_rec (fun h => by rw [hframe.eq]; exact h))
-          (by rw [hframe.send]) (by rw [hframe.send_cold]) (by rw [hframe.eq]),
+          (by rw [hframe.send]) (by rw [hframe.send_cold]) (by rw [hframe.eq])
+          (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [hframe.send_cold]; simp)
+          hframe.repair,
         (by
           -- An idle restart changes only the congestion state and appends a quiet entry.
           refine TcpLayerTopRowReads.RowReads.frame hOldRec.2.1 idleRestartChangedParts

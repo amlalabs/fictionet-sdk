@@ -151,10 +151,12 @@ structure SendColdKept {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   prev_loss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end
   largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment
   resent : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end
+  round_until : row'.send_cold.ep_round_until = row.send_cold.ep_round_until
+  round_last : row'.send_cold.ep_last_seq = row.send_cold.ep_last_seq
 
 theorem SendColdKept.of_eq {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (h : row'.send_cold = row.send_cold) : SendColdKept row row' :=
-  ⟨by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h]⟩
+  ⟨by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h]⟩
 
 /-- A quiet entry adds no arrival to the log. -/
 theorem rxs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : TcpLayerTopRowRecovery.Quiet e) :
@@ -321,6 +323,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
         (by rw [congestion]) (by rw [agreedRow]) resendEq creditEq
         budgetEq sentEq partialEq agreed log quiet limitedEq)
       (by rw [send]) rxtEq resendEq
+      ⟨sentEq, sendCold.round_until, sendCold.round_last, partialEq, budgetEq⟩ (by rw [congestion])
   · refine TcpLayerTopRowReads.RowReads.frame reads ([.timersAck, .recvUnack, .recvColdUrgent, .opened, .ackOwed, .sendBuffer, .timersRetransmit, .rtt, .sendColdLoss] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [state, send, congestion, retrans, sendCold.crossing, agreedRow, ka, probes, answered, recvNext, recvEdge, recvIrs, fromTw, lastAck, offer, tsBytes, tsBytesAt, earlyFin, recvFin])
       ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd])
@@ -475,7 +478,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
     (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep) :
     RowRecords lwE row' inc' :=
-  rowRecords_of_append_finAckOwed (rxtEq := rxtEq) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq)
+  rowRecords_of_append_finAckOwed (rxtEq := rxtEq) (resendEq := resendEq) (creditEq := creditEq)
+    (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq)
     (unheld := fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o state hold)
     (synTimers := fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o state ackTimer persist probes) h state send congestion retrans sendCold agreedRow ends ka
     probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnUnsampled

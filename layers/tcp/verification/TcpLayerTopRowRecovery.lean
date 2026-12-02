@@ -1918,7 +1918,7 @@ theorem specRound_append_quiet {Bf Rn : Type} {row after : conn.Conn Bf Rn}
     (recovery : after.congestion.recovery = row.congestion.recovery)
     (repair : after.congestion.repair = row.congestion.repair)
     (una : after.send.una = row.send.una)
-    (cold : after.send_cold = row.send_cold)
+    (cold : RoundColdKept row after)
     (resend : after.incarnation.resend = row.incarnation.resend)
     (agreement : next.agreed = inc.agreed)
     (history : entries next.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
@@ -1940,7 +1940,7 @@ theorem specRound_lowerDeferred {Bf Rn : Type} {row after : conn.Conn Bf Rn}
     (recovery : after.congestion.recovery = row.congestion.recovery)
     (repair : after.congestion.repair = row.congestion.repair)
     (una : after.send.una = row.send.una)
-    (cold : after.send_cold = row.send_cold)
+    (cold : RoundColdKept row after)
     (resend : after.incarnation.resend = row.incarnation.resend)
     (agreement : next.agreed = inc.agreed)
     (history : entries next.log = entries inc.log ++ [.lowerDeferred t y syn]) :
@@ -1989,7 +1989,8 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (fin : row'.send.fin = row.send.fin := by rr_keep)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
-    (roundCold : row'.send_cold = row.send_cold := by rr_keep)
+    (roundCold : RoundColdKept row row' := by
+      exact ⟨by rr_keep, by rr_keep, by rr_keep, by rr_keep, by rr_keep⟩)
     (repair : row'.congestion.repair = row.congestion.repair := by rr_keep) :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
@@ -3184,7 +3185,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (fastGate : FastGate row inc → FastGate row' inc')
     (next : row'.send.next = row.send.next)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
-    (roundCold : row'.send_cold = row.send_cold := by rr_keep)
+    (roundCold : RoundColdKept row row' := by
+      exact ⟨by rr_keep, by rr_keep, by rr_keep, by rr_keep, by rr_keep⟩)
     (repair : row'.congestion.repair = row.congestion.repair := by rr_keep) :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
@@ -3816,7 +3818,8 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (fin : row'.send.fin = row.send.fin := by rr_keep)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
-    (roundCold : row'.send_cold = row.send_cold := by rr_keep)
+    (roundCold : RoundColdKept row row' := by
+      exact ⟨by rr_keep, by rr_keep, by rr_keep, by rr_keep, by rr_keep⟩)
     (repair : row'.congestion.repair = row.congestion.repair := by rr_keep)
     (lossRounds : (∃ t y, Entry.lossDetected t y ∈ es) → SpecRound row' inc') :
     RowRecovery row' inc' := by
@@ -3954,7 +3957,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       Nat.le_of_eq (by rw [send]), by rw [send], Nat.le_of_eq (by rw [send])⟩) rfl [] (by simp)
       (by simp) id, rxtHigh, lostFast,
     specRound_append_kept (es := []) h.spec_round four
-      (by rw [cong]) (by rw [cong]) (by rw [send]) cold resend
+      (by rw [cong]) (by rw [cong]) (by rw [send]) (by unfold RoundColdKept; rw [cold]; simp) resend
       rfl (List.append_nil _).symm id id (fun _ impossible => nomatch impossible)⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)

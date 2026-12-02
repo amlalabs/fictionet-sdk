@@ -180,7 +180,8 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc')
     (next : row'.send.next = row.send.next)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
-    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep) :
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (roundCold : TcpLayerTopRowRecovery.RoundColdKept row row') :
     TcpLayerTopRowRecovery.RowRecovery row' inc' := by
   obtain ⟨four0, _, _, ss', _, _⟩ := finQueued_facts sync state
   have four : HasFourTuple row'.state → HasFourTuple row.state := fun _ => four0
@@ -207,7 +208,12 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
         simpa [ourSyns, txs, List.filterMap_append, Event.tx?] using hs),
     (h.rxt_high.of_step four una (Nat.le_of_eq (by rw [smax]))
       (fun p hp => by rw [finNone] at hp; cases hp) rxt).append_nosent agreed _ log (by simp),
-    h.lost_owed.of_same four una smax resend (by rw [congestion])⟩
+    h.lost_owed.of_same four una smax resend (by rw [congestion]),
+    TcpLayerTopRowRecovery.specRound_append_kept h.spec_round four
+      (by rw [congestion]) (by rw [congestion]) una roundCold resend agreed log
+      (fun he => by rwa [hproto, agreed, established_snoc_closeRequested] at he)
+      (fun hep => by rwa [agreed, log, lossEpisode_snoc_close] at hep)
+      (by simp)⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
@@ -595,6 +601,7 @@ theorem rowRecords_snoc_close
           change established inc'.agreed (proj (entries inc'.log)) = true at he
           rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at he
           exact he) limitedBit) sendNext (by rw [sendCold]) resend
+      (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [sendCold]; simp)
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
