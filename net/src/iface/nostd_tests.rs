@@ -1366,6 +1366,8 @@ fn caller_arenas_support_more_addresses_and_groups_than_the_inline_interface() {
             0x0a00_0006
         ]
     );
+}
+
 /// A TCP socket on `rx` and `tx`. Without `alloc` its three run tables are
 /// four places each of `runs`, the test's own choice.
 fn tcp_socket<'a>(

@@ -14,6 +14,7 @@ struct Heap;
 impl Memory for Heap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
@@ -35,6 +36,7 @@ fn made_with_runs(
     receive_bytes: usize,
     send_bytes: usize,
     runs: usize,
+    early_runs: fictionet_layer_tcp::EARLY_RUNS,
     seed: u32,
 ) -> Host {
     let config = Config {
@@ -50,7 +52,7 @@ fn made_with_runs(
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
