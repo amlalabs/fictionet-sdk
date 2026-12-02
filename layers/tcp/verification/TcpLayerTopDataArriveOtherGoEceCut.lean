@@ -232,7 +232,7 @@ theorem est_adv_cut_bound
     unfold eceBlock at hb
     rw [← ece_bit]
     exact ((Bool.and_eq_true _ _).mp hb).2
-  obtain ⟨ce, bE, aE, -, -, -, beforeCong, -, -, -, -, -, tail, branch, -, -, cut⟩ :=
+  obtain ⟨ce, bE, aE, -, -, -, beforeCong, -, -, -, -, -, tail, branch, -, -, cut, _⟩ :=
     TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) env.sacked hlim
       env.cong notSynReceived notTimeWait env.next_lim env.send_shift hgo hlift hadv hle hnf hon
       hece
