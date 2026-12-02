@@ -1235,7 +1235,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, clocks.una_since,
+            clocks.keep_alive_from, clocks.una_since,
             clocks.outstanding_since, clocks.last_heard,
             hRows.tx_checksum_mtu hs hft0, hRows.congestion_wf hs hft0,
             hRows.fin_send_buffer hs hft0,
