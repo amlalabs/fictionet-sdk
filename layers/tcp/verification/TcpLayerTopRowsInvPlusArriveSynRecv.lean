@@ -284,6 +284,16 @@ theorem rowRecovery_synRecv_nonProc
           exact he) (fun hb => by
           change (cm.val &&& conn.COLD_LIMITED.val) ≠ 0
           rw [hlim]; exact hb)
+  case spec_round =>
+    exact TcpLayerTopRowRecovery.specRound_append_kept old.spec_round id rfl rfl rfl
+      ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl hag hlog
+      (fun he => by
+        rw [hag, hproto, TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne] at he
+        exact he)
+      (fun hep => by
+        rw [hag, hlog, TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ x m hno_ack] at hep
+        exact hep)
+      (by simp)
   case go_back =>
     exact TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _ hlog (by simp)
   case go_back_pending =>
@@ -650,6 +660,10 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     case fast_gate =>
       exact hrec1.1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         (fun _ _ he => by rw [hest2] at he; cases he)
+    case spec_round =>
+      intro _ he _ _
+      rw [hest2] at he
+      cases he
     case go_back =>
       exact TcpLayerTopRowRecovery.GoBackCover.of_same hrec1.1.go_back id rfl hag2 _ hent2
         (by simp)

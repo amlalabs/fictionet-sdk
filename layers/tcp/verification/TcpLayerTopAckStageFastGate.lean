@@ -96,9 +96,10 @@ theorem fast_of_selected {row selected : conn.Conn B E} {m : U64}
 
 /-- **The gate's row clauses across the ACK stage.** -/
 theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
-    {seg : arrive.Seg} {ack : U64} {sack_len : U8}
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before row seg ack
-      sack_len)
+      sack sack_len)
     (old : GateRow before)
     (unaPos : 0 < before.send.una.val)
     (unaMax : before.send.una.val ≤ before.send.max.val)
@@ -188,7 +189,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         have aFast : selected.congestion.recovery = .Fast := rowRec.symm.trans rf
         obtain ⟨bFast, notOver⟩ := advFast adv rf (rowRecover.trans aRecover)
         have fa := faA (pRec.trans bFast) (by rw [pRecover]; exact Nat.not_lt.mpr notOver) aFast
-        obtain ⟨fa1, fa2, fa3, fa4⟩ := fa
+        obtain ⟨fa1, fa2, fa3, fa4⟩ := fa.1
         obtain ⟨bNext, bCredit, bBudget, bLost, bFirst⟩ := oldF bFast
         refine fast_of_selected rRes rCold rNext rowCong rowMax ⟨aNextMax bNext, ?_, ?_, ?_, ?_⟩
         · rcases cbA with ⟨e, -⟩ | e
@@ -211,7 +212,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
               rw [fa1, pBudget]
               rcases fa2 with e | e
               · rw [e]
-                rcases pSent with e' | e'
+                rcases pSent.1 with e' | e'
                 · rw [e']; exact lt
                 · rw [e']; exact Nat.lt_of_le_of_lt (Nat.zero_le _) lt
               · rw [e]; exact Nat.lt_of_le_of_lt (Nat.zero_le _) lt
@@ -245,7 +246,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         exact ⟨d1, d2 pL, d3, d4⟩
       · have e := (dupRun adv).2 test
         subst e
-        exact ⟨rfl, pL, fun _ => ⟨rfl, rfl, CB.refl _, Or.inl rfl, Iff.rfl, fun l => Or.inr l⟩,
+        exact ⟨rfl, pL, fun _ => ⟨rfl, rfl, CB.refl _, Or.inl rfl, Iff.rfl, fun l => Or.inr l, ⟨rfl, rfl⟩, rfl, fun _ => rfl⟩,
           fun nf f => absurd f nf⟩
     obtain ⟨aNext, aL, aDup, aEnt⟩ := dupFacts
     have aNext' : acked.send.next = before.send.next := aNext.trans pNext
@@ -300,12 +301,12 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           · exact same
           · rw [aRec] at none; cases none
         subst same
-        obtain ⟨d1, d2, d3, d4, d5, d6⟩ := aDup pFast
+        obtain ⟨d1, d2, d3, d4, d5, d6, _, _, _⟩ := aDup pFast
         obtain ⟨bNext, bCredit, bBudget, bLost, bFirst⟩ := oldF bFast
         have sentLe : selected.send_cold.ep_seg_sent.val ≤ before.send_cold.ep_seg_sent.val := by
-          rcases d4 with e | e
+          rcases d4 with e | ⟨e, _⟩
           · rw [e]
-            rcases pSent with e' | e'
+            rcases pSent.1 with e' | e'
             · rw [e']
             · rw [e']; exact Nat.zero_le _
           · rw [e]; exact Nat.zero_le _

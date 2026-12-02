@@ -1177,12 +1177,13 @@ private theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     obtain ⟨o, ho, h⟩ := bind_ok_inv h
     exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN, arrive.ACK]; decide) hIssUna hUnaNext (segment_or_nothing_eq h ▸ ho)
   · obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    let source : conn.Conn B E := { row with incarnation.resend := r }
     split at h
-    · exact plan_new_una_le_or_quiet bR bM eR eM _ plan hUnaNext h
+    · exact plan_new_una_le_or_quiet bR bM eR eM source plan hUnaNext h
     · unfold output.Conn.plan_owed at h
       obtain ⟨o, ho, h⟩ := bind_ok_inv h
       cases o with
-      | none => exact plan_new_una_le_or_quiet bR bM eR eM _ plan hUnaNext h
+      | none => exact plan_new_una_le_or_quiet bR bM eR eM source plan hUnaNext h
       | some p =>
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
@@ -1386,6 +1387,39 @@ theorem plan_segment_quiet (lwE : PoolProofs.Lawful eR eM)
     · omega
     · exact h hsf
   · exact h
+
+/-- A prepared segment that uses no sequence space while data remains in flight is the owed ACK. -/
+theorem prepared_owed_ack_of_empty_with_flight (lwE : PoolProofs.Lawful eR eM)
+    {row : conn.Conn B E} {built : output.Built} {len : Usize}
+    (ready : TcpLayerTopTimersBurstHost.PreparedRowReady bR bM eR eM row built len)
+    (unaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (flight : row.incarnation.send.una.val < row.incarnation.send.max.val)
+    (text : built.plan.text = 0#u64)
+    (noControl : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    built.plan.flags = arrive.ACK ∧ built.plan.seq = row.incarnation.send.max ∧
+      row.incarnation.ack_owed = true := by
+  rcases ready.planner_source with ⟨source, frame, -, run⟩ | ⟨_, flags, sequence, owed⟩
+  · have send : source.incarnation.send = row.incarnation.send := by
+      have same := congrArg (fun r : conn.Conn B E => r.incarnation.send) frame
+      exact same
+    have ackOwed : source.incarnation.ack_owed = row.incarnation.ack_owed := by
+      have same := congrArg (fun r : conn.Conn B E => r.incarnation.ack_owed) frame
+      exact same
+    have issUnaSource : source.incarnation.send.iss.val ≤ source.incarnation.send.una.val := by
+      rw [send]; exact ready.iss_una
+    have unaNextSource : source.incarnation.send.una.val ≤ source.incarnation.send.next.val := by
+      rw [send]; exact unaNext
+    have nextMaxSource : source.incarnation.send.next.val ≤ source.incarnation.send.max.val := by
+      rw [send]; exact ready.next_max
+    rcases plan_segment_una_le_or_quiet bR bM eR eM lwE source built.plan
+      issUnaSource unaNextSource nextMaxSource run with occupied | ⟨_, ⟨sequence, owed⟩ | ⟨_, idle⟩, flags⟩
+    · rcases occupied.2.2 with positive | control
+      · rw [text] at positive; exact (Nat.lt_irrefl 0 positive).elim
+      · exact (control noControl).elim
+    · exact ⟨flags, sequence.trans (congrArg conn.Sending.max send), ackOwed ▸ owed⟩
+    · rw [send] at idle
+      exact (Nat.ne_of_lt flight (congrArg UScalar.val idle.symm)).elim
+  · exact ⟨flags, sequence, owed⟩
 
 end Helpers
 

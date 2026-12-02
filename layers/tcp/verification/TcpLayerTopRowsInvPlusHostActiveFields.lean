@@ -241,6 +241,11 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
           change row'.send_cold.limited_credit = 0#u8; exact hr'_lc))
         (by change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; nofun)
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hent]; rfl)
+      spec_round := by
+        intro _ _ _ fast
+        change row'.congestion.recovery = .Fast at fast
+        rw [hr'_recovery] at fast
+        cases fast
       resent_sync := TcpLayerTopRowRecovery.ResentSync.of_fresh (Nat.le_of_eq (by
           change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
         (by change row'.send_cold.timer_resent_end.val = 0; rw [hr'_tre]; rfl)

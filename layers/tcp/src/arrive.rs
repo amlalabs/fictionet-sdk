@@ -740,8 +740,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// send (`ep_min_until`) also keeps an ACK that comes sooner, such as one
     /// of a resend's original transmission, from ending the round. With SACK,
     /// when those segments were lost, the ACKs of earlier ones still arrive,
-    /// and the round ends at the first at or after `ep_round_until`: each
-    /// segment's send time plus the smoothed RTT as it stood when it went.
+    /// and the round ends at the first at or after a finite `ep_round_until`:
+    /// each segment's send time plus the smoothed RTT as it stood when it went.
+    /// A saturated deadline can still end the round through ACK coverage.
     /// Without SACK the
     /// repairs follow partial ACKs, each of which acknowledges the repair
     /// before it, the round's last segment.
@@ -751,6 +752,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let cold = &self.incarnation.send_cold;
         let acked = covered & (self.now >= cold.ep_min_until);
         let timed = matches!(self.incarnation.congestion.repair, Repair::Sack)
+            & (cold.ep_round_until < FAR)
             & (self.now >= cold.ep_round_until);
         if acked | timed {
             self.incarnation.send_cold.ep_seg_sent = 0;
@@ -2556,8 +2558,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 }
 
 #[cfg(test)]
-mod r2_clock_tests {
+mod clock_tests {
     use crate::assemble::Run;
+    use crate::congestion::Repair;
     use crate::conn::{Answered, Conn, R1_RETRANSMISSIONS, Resend};
     use crate::seq::FAR;
 
@@ -2594,5 +2597,19 @@ mod r2_clock_tests {
         let mut row = past_r1(FAR, 0);
         assert!(row.check_retrans_r1_r2(FAR));
         assert!(matches!(row.incarnation.resend, Resend::First));
+    }
+    #[test]
+    fn saturated_round_waits_for_ack_coverage() {
+        let mut row: Conn<[u8; 0], [Run; 0]> = Conn::closed([], [], [], []);
+        row.incarnation.congestion.repair = Repair::Sack;
+        row.incarnation.send_cold.ep_seg_sent = 1;
+        row.incarnation.send_cold.ep_round_until = FAR;
+        row.now = FAR;
+
+        row.ep_round_check(false);
+        assert_eq!(row.incarnation.send_cold.ep_seg_sent, 1);
+
+        row.ep_round_check(true);
+        assert_eq!(row.incarnation.send_cold.ep_seg_sent, 0);
     }
 }
