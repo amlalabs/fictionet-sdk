@@ -191,7 +191,10 @@ fn r1_reached_while_held_then_duplicate_acks() {
     for d in 1..=3 {
         let _ = a.take(&peer_net, &dup_ack, Syns::Taken, t + d);
     }
-    assert!(t + 3 < expiry, "no expiry between the wire send and the duplicates");
+    assert!(
+        t + 3 < expiry,
+        "no expiry between the wire send and the duplicates"
+    );
     assert_eq!(a.rows[0].incarnation.send.una, una);
     while let Some((n, _)) = a.pull(&mut buf, t + 3) {
         assert_ne!(
@@ -277,7 +280,10 @@ fn r1_reached_while_held_then_sack_loss() {
         c.recover,
         una
     );
-    assert!(t + 2 < expiry, "no expiry between the wire send and the duplicates");
+    assert!(
+        t + 2 < expiry,
+        "no expiry between the wire send and the duplicates"
+    );
     assert_eq!(a.rows[0].incarnation.send.una, una);
     while let Some((n, _)) = a.pull(&mut out, t + 2) {
         assert_ne!(
