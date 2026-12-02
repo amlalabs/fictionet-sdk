@@ -4323,6 +4323,7 @@ omit hNB hDue hrun in
 theorem ack_recovery (k : TailKeep c2 c')
     (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
     (ackFlag : arv.segment.header.flags.ack = true)
+    (rounds : TcpLayerTopRowRecovery.SpecRound c2 inc')
     (hfar : c.now = seq.FAR →
       (c.send.una.val < c.send.max.val ∨ c.retrans.first_handoff = .Deferred) →
       c.timers.retransmit = seq.FAR) :
@@ -4340,7 +4341,7 @@ theorem ack_recovery (k : TailKeep c2 c')
     ack_goBackPending hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
     ack_rxtHigh hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
       ackFlag,
-    ack_lostFast hR hRows hslot hst hcs hm hrec henv hack x hx segment ackFlag⟩
+    ack_lostFast hR hRows hslot hst hcs hm hrec henv hack x hx segment ackFlag, rounds⟩
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/
@@ -4363,7 +4364,9 @@ theorem go_records
   obtain ⟨k, hsacked, four2, rec, f', ss', sr', htmr⟩ := tail hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := ⟨f', ss', sr'⟩
   have hrc : RowRecovery c' inc' := rec inc' (ack_recovery hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
-      k hseg hflags.2.1 hflags.2.2 hfar)
+      k hseg hflags.2.1 hflags.2.2
+      (ack_spec_round hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
+        hrec.1.spec_round k.cong hrepD hsackD hseg hflags.2.1 hflags.2.2) hfar)
   have gk := go_keeps hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes k
   have hrfs := go_recvFinState hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have hfa := go_finAckOwed hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
@@ -4418,7 +4421,7 @@ theorem go_spec_round
   have resend := tail_resend hRows hslot hst hm hrec henv hack hrun segment flags verdict action bytesFit
   have afterAck := ack_spec_round hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
     old kept.cong rep sackArg segment flags.2.1 flags.2.2
-  exact TcpLayerTopRoundArrive.specRound_append_kept (es := []) afterAck (fun _ => four)
+  exact TcpLayerTopRowRecovery.specRound_append_kept (es := []) afterAck (fun _ => four)
     (by rw [kept.cong]) (by rw [kept.cong]) (by rw [kept.send]) kept.cold resend
     rfl (List.append_nil _).symm id id (fun _ impossible => nomatch impossible)
 

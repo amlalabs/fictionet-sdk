@@ -5,6 +5,7 @@ import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeSynRecvRstObsEnd
 import TcpLayerTopRowRecoveryFastGateFrames
 import TcpLayerTopRowRecoveryRetx
+import TcpLayerTopRowRecoveryRound
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 
@@ -805,6 +806,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   go_back_pending : GoBackPending row inc
   rxt_high : RxtHigh row inc
   lost_owed : LostFast row
+  spec_round : SpecRound row inc
 
 /-! ## `flight_cover` producers -/
 
@@ -1908,6 +1910,57 @@ theorem GoBackPending.of_send_timer {Bf Rn : Type} {row row' : conn.Conn Bf Rn} 
   · simp at he; subst he; cases hs
   · exact (quiet e he).not_sent s n hs
 
+/-- Quiet entries preserve the active episode and the row's open recovery rounds. -/
+theorem specRound_append_quiet {Bf Rn : Type} {row after : conn.Conn Bf Rn}
+    {inc next : Inc Msg} {es : List (Entry Msg)}
+    (prior : SpecRound row inc)
+    (fourBefore : HasFourTuple after.state → HasFourTuple row.state)
+    (recovery : after.congestion.recovery = row.congestion.recovery)
+    (repair : after.congestion.repair = row.congestion.repair)
+    (una : after.send.una = row.send.una)
+    (cold : after.send_cold = row.send_cold)
+    (resend : after.incarnation.resend = row.incarnation.resend)
+    (agreement : next.agreed = inc.agreed)
+    (history : entries next.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
+    SpecRound after next := by
+  refine specRound_append_kept prior fourBefore recovery repair una cold resend agreement history
+    ?_ ?_ (fun e member => (quiet e member).not_sent)
+  · intro newEstablished
+    change established next.agreed (proj (entries next.log)) = true at newEstablished
+    rwa [agreement, history, established_append_quiet inc.agreed (entries inc.log) es quiet] at newEstablished
+  · intro episode
+    rwa [agreement, history, append_quiet_of_snoc (lossEpisode inc.agreed)
+      (lossEpisode_snoc_quiet inc.agreed) (entries inc.log) es quiet] at episode
+
+/-- Refusing a first hand-off adds no send and keeps the episode's open rounds. -/
+theorem specRound_lowerDeferred {Bf Rn : Type} {row after : conn.Conn Bf Rn}
+    {inc next : Inc Msg} {t : Nat} {y : UInt32} {syn : Bool}
+    (prior : SpecRound row inc)
+    (fourBefore : HasFourTuple after.state → HasFourTuple row.state)
+    (recovery : after.congestion.recovery = row.congestion.recovery)
+    (repair : after.congestion.repair = row.congestion.repair)
+    (una : after.send.una = row.send.una)
+    (cold : after.send_cold = row.send_cold)
+    (resend : after.incarnation.resend = row.incarnation.resend)
+    (agreement : next.agreed = inc.agreed)
+    (history : entries next.log = entries inc.log ++ [.lowerDeferred t y syn]) :
+    SpecRound after next := by
+  refine specRound_append_kept prior fourBefore recovery repair una cold resend agreement history
+    ?_ ?_ ?_
+  · intro newEstablished
+    change established next.agreed (proj (entries next.log)) = true at newEstablished
+    rw [agreement, history] at newEstablished
+    change established inc.agreed (proj (entries inc.log)) = true
+    unfold proj at newEstablished ⊢
+    rw [List.filterMap_append] at newEstablished
+    simpa only [List.filterMap_cons, Entry.event?, List.filterMap_nil, List.append_nil] using newEstablished
+  · intro episode
+    rwa [agreement, history, lossEpisode_snoc_lowerDeferred] at episode
+  · intro e member tx more
+    obtain rfl := List.mem_singleton.mp member
+    intro impossible
+    cases impossible
+
 /-- **The quiet frame.** A step that keeps the row fields the record reads
 and appends only quiet entries to the incarnation's log keeps the record. -/
 theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -1935,7 +1988,9 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (fastGate : FastGate row inc → FastGate row' inc')
     (fin : row'.send.fin = row.send.fin := by rr_keep)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
-    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep) :
+    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
+    (roundCold : row'.send_cold = row.send_cold := by rr_keep)
+    (repair : row'.congestion.repair = row.congestion.repair := by rr_keep) :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
@@ -1957,7 +2012,8 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (h.rxt_high.of_step four una (Nat.le_of_eq (by rw [smax]))
       (fun p hp => by rw [fin]; exact hp) rxt).append_nosent agreed es
       log (fun e he => (quiet e he).not_sent),
-    h.lost_owed.of_same four una smax resend recovery⟩
+    h.lost_owed.of_same four una smax resend recovery,
+    specRound_append_quiet h.spec_round four recovery repair una roundCold resend agreed log quiet⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover, recovery]
@@ -2001,6 +2057,22 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     rw [hs] at hsyns
     rw [recovery]
     exact h.syn_resent_timeout (synSent hst) hsyns
+
+/-- A retransmission timeout ends every open recovery round. -/
+theorem specRound_of_rto {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)}
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
+    (quiet : ∀ e ∈ es, Quiet e) : SpecRound row inc' := by
+  intro _ _ episode _
+  have noEpisode := lossEpisode_fst_snoc_timer inc.agreed (entries inc.log) t
+  have tail := append_quiet_of_snoc (lossEpisode inc.agreed)
+    (lossEpisode_snoc_quiet inc.agreed) (entries inc.log ++ [.timerExpired t]) es quiet
+  have history : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
+    rw [log]
+    simp
+  rw [agreed, history, tail, noEpisode] at episode
+  cases episode
 
 /-- **A retransmission timeout with data outstanding.** The native backoff
 (`congestion::timeout` / `cubic_timeout`) sets `recover` to SND.MAX - 1 and
@@ -2048,7 +2120,7 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     RxtHigh.of_noEp (by
       rw [agreed, hlog, append_quiet_of_snoc _ (lossEpisode_snoc_quiet inc.agreed) _ _ quiet]
       exact lossEpisode_fst_snoc_timer _ _ _),
-    LostFast.of_not_lost notLost⟩
+    LostFast.of_not_lost notLost, specRound_of_rto agreed log quiet⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -2151,6 +2223,7 @@ structure IdleFields {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pr
   resent_sync : ResentSync row inc
   dup_idle : DupIdle row inc
   fast_gate : FastGate row inc
+  spec_round : SpecRound row inc
 
 /-- **A row with nothing outstanding** (SND.MAX at or below SND.UNA). Every clause about the
 outstanding range holds with nothing in it: the RTO origin, the flight cover, the go-back
@@ -2164,7 +2237,7 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (Nat.lt_irrefl _), h.rto_sync, h.handoff_sync, h.syn_resent_timeout, h.karn_unsampled,
     h.rto_est_sync, h.last_send_sync, h.deferred_origin, h.una_since_far, flightCover_of_idle idle,
     h.resent_sync, h.dup_idle, h.fast_gate, GoBackCover.of_idle idle, GoBackPending.of_idle idle,
-    RxtHigh.of_idle idle, LostFast.of_idle idle⟩
+    RxtHigh.of_idle idle, LostFast.of_idle idle, h.spec_round⟩
 
 /-- **A row before its SYN is sent.** No Limited Transmit octets, nothing
 outstanding, no first segment held below TCP: a fresh OPEN, a LISTEN row. -/
@@ -2178,7 +2251,7 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
     (karnUnsampled : KarnUnsampled row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
     (origin : DeferredOriginRowInv row inc)
     (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc)
-    (fast : FastGate row inc) :
+    (fast : FastGate row inc) (rounds : SpecRound row inc) :
     RowRecovery row inc :=
   RowRecovery.of_idle idle
     { newreno_sync := fun _ syn => by omega
@@ -2195,7 +2268,8 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
       una_since_far := sinceFar
       resent_sync := resent
       dup_idle := dup
-      fast_gate := fast }
+      fast_gate := fast
+      spec_round := rounds }
 
 /-! ## A received segment -/
 
@@ -3109,7 +3183,9 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (fastGate : FastGate row inc → FastGate row' inc')
     (next : row'.send.next = row.send.next)
-    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep) :
+    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
+    (roundCold : row'.send_cold = row.send_cold := by rr_keep)
+    (repair : row'.congestion.repair = row.congestion.repair := by rr_keep) :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -3132,7 +3208,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
         Nat.le_of_eq (by rw [smax]), iss, Nat.le_of_eq (by rw [una])⟩) agreed _ log (by simp)
       (fun hs => by rw [hp]; exact hs),
     RxtHigh.of_idle (Nat.le_of_eq (by rw [una, smax, idle])),
-    h.lost_owed.of_same four una smax resend recovery⟩
+    h.lost_owed.of_same four una smax resend recovery,
+    specRound_lowerDeferred h.spec_round four recovery repair una roundCold resend agreed log⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -3738,7 +3815,10 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (fastGate : FastGate row inc → FastGate row' inc')
     (fin : row'.send.fin = row.send.fin := by rr_keep)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
-    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep) :
+    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
+    (roundCold : row'.send_cold = row.send_cold := by rr_keep)
+    (repair : row'.congestion.repair = row.congestion.repair := by rr_keep)
+    (lossRounds : (∃ t y, Entry.lossDetected t y ∈ es) → SpecRound row' inc') :
     RowRecovery row' inc' := by
   by_cases hl : ∃ t y, Entry.lossDetected t y ∈ es
   · obtain ⟨hnew, hlim, hres⟩ := loss hl
@@ -3768,7 +3848,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
           rcases react e he with q | ⟨t, y, rfl⟩
           · exact q.not_sent z n hs
           · cases hs),
-      h.lost_owed.of_same four una smax resend recovery⟩
+      h.lost_owed.of_same four una smax resend recovery, lossRounds hl⟩
     · intro hf hflight
       rw [una, smax] at hflight
       obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight
@@ -3804,7 +3884,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       exact h.syn_resent_timeout (synSent hst) hsyns
   · exact h.append_quiet four iss una smax next recover limited since count handoff agreed log
       (quiet_of_reaction react hl) synSent recovery karnUnsampled rtoEst lastSend origin
-      sinceFar flightCover resentEnd fastGate fin rxt resend
+      sinceFar flightCover resentEnd fastGate fin rxt resend roundCold repair
 
 /-- The row parts the recovery record reads that the receive tail of a
 processed arrival keeps (`heard`, `note_timestamp`, the ECN echo, `arrive_text`,
@@ -3872,7 +3952,10 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     h.go_back.of_same four send rfl [] (by simp) (by simp),
     h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [send]),
       Nat.le_of_eq (by rw [send]), by rw [send], Nat.le_of_eq (by rw [send])⟩) rfl [] (by simp)
-      (by simp) id, rxtHigh, lostFast⟩
+      (by simp) id, rxtHigh, lostFast,
+    specRound_append_kept (es := []) h.spec_round four
+      (by rw [cong]) (by rw [cong]) (by rw [send]) cold resend
+      rfl (List.append_nil _).symm id id (fun _ impossible => nomatch impossible)⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)
   · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)

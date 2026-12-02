@@ -472,4 +472,32 @@ theorem recoveryRoundOk_snoc_of_rounds {b : Nat}
 
 end Log
 
+/-- Unchanged round fields preserve the bound when the log adds entries without sends,
+including a transition between states that both have a four-tuple. -/
+theorem specRound_append_kept {Bf Rn : Type} {row after : conn.Conn Bf Rn}
+    {inc next : Inc Msg} {es : List (Entry Msg)}
+    (prior : SpecRound row inc)
+    (fourBefore : HasFourTuple after.state → HasFourTuple row.state)
+    (recovery : after.congestion.recovery = row.congestion.recovery)
+    (repair : after.congestion.repair = row.congestion.repair)
+    (una : after.send.una = row.send.una)
+    (cold : after.send_cold = row.send_cold)
+    (resend : after.incarnation.resend = row.incarnation.resend)
+    (agreement : next.agreed = inc.agreed)
+    (history : entries next.log = entries inc.log ++ es)
+    (establishedBefore : established next.agreed next.proto = true →
+      established inc.agreed inc.proto = true)
+    (episodeBefore : (lossEpisode next.agreed (entries next.log)).1.isSome = true →
+      (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)
+    (noSends : ∀ e ∈ es, ∀ tx m, e ≠ .sent tx m) :
+    SpecRound after next := by
+  intro four establishedNow episode fast
+  obtain ⟨sack, partialRounds⟩ := prior (fourBefore four) (establishedBefore establishedNow)
+    (episodeBefore episode) (recovery ▸ fast)
+  rw [repair, una, cold, resend, agreement, history]
+  refine ⟨fun h => (sack h).append_quiet noSends (Nat.le_refl _) (Nat.le_refl _) id, ?_⟩
+  intro h
+  obtain ⟨notLost, firstOwed, rounds⟩ := partialRounds h
+  exact ⟨notLost, firstOwed, rounds.append_quiet noSends (Nat.le_refl _) id id (Nat.le_refl _)⟩
+
 end TcpLayerTopRowRecovery
