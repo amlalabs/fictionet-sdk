@@ -435,3 +435,243 @@ fn r1_reached_for_the_syn_then_a_crossing_syn() {
         "the first SYN,ACK is not a transmission of the SYN: no new negative advice"
     );
 }
+
+/// The zero window ends an R1 stall only once our SYN is acknowledged
+/// (`sameDeferredSynStall`, `zeroWindowRegime`). R1 is reached and reported while
+/// the link holds our SYN; the SYN goes, the peer's SYN crosses it, and CLOSE
+/// takes the row to FIN-WAIT-1 with our SYN still unacknowledged. A processed ACK
+/// of ISS with a zero window then keeps the stall: the R1 mark and the count stay,
+/// and the next expiry sends no second report.
+#[test]
+fn r1_held_syn_report_kept_across_a_zero_window_ack_before_syn_acked() {
+    use fictionet_core::layer::{Pulled, Takes};
+    use fictionet_interface_streams::Notice;
+    use fictionet_interface_streams::tcp::TcpReport;
+    let mut a = make_host(1, RESETS, 69);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19035,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.prepare(100).expect("the SYN offered");
+    a.deferred(100);
+    let iss = a.rows[0].incarnation.send.iss;
+    let mut reports = 0;
+    for k in 1..=fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        let at = a.rows[0].incarnation.timers.retransmit;
+        a.prepare(at).expect("held SYN offered again");
+        a.deferred(at);
+        assert_eq!(a.rows[0].incarnation.retrans.retransmissions, k);
+        let now = a.rows[0].now;
+        while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, now) {
+            if matches!(ev.report, TcpReport::ExcessiveRetransmission) {
+                reports += 1;
+            }
+        }
+    }
+    assert_eq!(reports, 1, "R1 reported once while the SYN was held");
+    assert!(
+        a.rows[0].incarnation.retrans.r1_advised,
+        "the R1 mark is set"
+    );
+    let _ = a.take_negative_advice();
+    a.unblocked();
+    let mut buf = [0u8; 256];
+    let t = a.rows[0].now;
+    let (n, _) = a.pull(&mut buf, t).expect("the SYN on the wire");
+    assert_eq!(seq_of(&buf[..n]), wire(iss));
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let syn = build_seg(
+        &peer_net,
+        80,
+        19035,
+        7000,
+        0,
+        fictionet_layer_tcp::SYN,
+        1000,
+        &[],
+    );
+    let _ = a.take(&peer_net, &syn, Syns::Taken, t + 1);
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+    while a.pull(&mut buf, t + 1).is_some() {}
+    a.rows[0].close().expect("close");
+    while a.pull(&mut buf, t + 1).is_some() {}
+    assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
+    assert_eq!(
+        a.rows[0].incarnation.send.una, iss,
+        "our SYN is not acknowledged"
+    );
+    let count = a.rows[0].incarnation.retrans.retransmissions;
+    let zero = build_seg(&peer_net, 80, 19035, 7001, wire(iss), ACK, 0, &[]);
+    let _ = a.take(&peer_net, &zero, Syns::Taken, t + 2);
+    assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
+    assert_eq!(a.rows[0].incarnation.send.una, iss);
+    assert_eq!(
+        a.rows[0].incarnation.send.window, 0,
+        "the zero window was taken"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.retrans.retransmissions, count,
+        "the count stays: no zero-window regime before our SYN is acknowledged"
+    );
+    assert!(
+        a.rows[0].incarnation.retrans.r1_advised,
+        "the R1 mark stays"
+    );
+    let expiry = a.rows[0].incarnation.timers.retransmit;
+    a.tick(expiry);
+    let mut later = 0;
+    while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, expiry) {
+        if matches!(ev.report, TcpReport::ExcessiveRetransmission) {
+            later += 1;
+        }
+    }
+    assert_eq!(
+        a.rows[0].incarnation.retrans.retransmissions,
+        count + 1,
+        "the expiry counts on in the same stall"
+    );
+    assert_eq!(
+        later, 0,
+        "one report for the stall, made while the SYN was held"
+    );
+}
+
+/// The zero window that ends an R1 stall is the usable one (`zeroWindowRegime`),
+/// not the window the peer last advertised. A repacketized segment that starts
+/// before the last window update acknowledges new data without updating the
+/// window: the usable window drops to zero while the advertised one stays open.
+/// Probes then reach R1 and are reported. A duplicate ACK in that state answers
+/// the probes: the count restarts and the R1 mark clears, so the stall ended.
+#[test]
+fn r1_stall_ends_at_an_ack_while_the_usable_window_is_zero() {
+    use fictionet_core::layer::{Pulled, Takes};
+    use fictionet_interface_streams::Notice;
+    use fictionet_interface_streams::tcp::TcpReport;
+    let mut a = make_host(1, RESETS, 71);
+    let mut b = make_host(1, RESETS, 72);
+    establish_pair(&mut a, &mut b, 0, 19036, 80, 100);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let shift = a.rows[0].incarnation.agreed.send_shift;
+    let raw: u16 = 20;
+    let open = (raw as u64) << shift;
+    let n0 = a.rows[0].incarnation.recv.next;
+    let u0 = a.rows[0].incarnation.send.una;
+    let mut buf = [0u8; 1600];
+    // The peer sends ten octets, then shrinks its window to `open` octets.
+    let data = build_seg(
+        &peer_net,
+        80,
+        19036,
+        wire(n0),
+        wire(u0),
+        ACK,
+        1000,
+        &[5u8; 10],
+    );
+    let _ = a.take(&peer_net, &data, Syns::Taken, 101);
+    while a.pull(&mut buf, 101).is_some() {}
+    assert_eq!(a.rows[0].incarnation.recv.next, n0 + 10);
+    let shrink = build_seg(&peer_net, 80, 19036, wire(n0 + 10), wire(u0), ACK, raw, &[]);
+    let _ = a.take(&peer_net, &shrink, Syns::Taken, 102);
+    assert_eq!(a.rows[0].incarnation.send.window, open);
+    assert_eq!(a.rows[0].incarnation.send.wl1, n0 + 10);
+    // We fill the window and keep more queued.
+    let _ = a.rows[0]
+        .send(&vec![1u8; open as usize + 100])
+        .expect("send");
+    // The sender's silly-window avoidance holds the small window until its override.
+    let mut t = 103;
+    while a.pull(&mut buf, t).is_some() {}
+    let mut waits = 0;
+    while a.rows[0].incarnation.send.max < u0 + open {
+        waits += 1;
+        assert!(waits < 16, "the window fills");
+        t = a.rows[0].incarnation.timers.wake.max(t + 1);
+        a.tick(t);
+        while a.pull(&mut buf, t).is_some() {}
+    }
+    assert_eq!(a.rows[0].incarnation.send.max, u0 + open);
+    // A repacketized segment from before the window update acknowledges it all.
+    let repack = build_seg(
+        &peer_net,
+        80,
+        19036,
+        wire(n0 + 5),
+        wire(u0 + open),
+        ACK,
+        raw,
+        &[5u8; 10],
+    );
+    let _ = a.take(&peer_net, &repack, Syns::Taken, t + 1);
+    assert_eq!(a.rows[0].incarnation.send.una, u0 + open);
+    assert_eq!(
+        a.rows[0].incarnation.send.wl1,
+        n0 + 10,
+        "the window was not updated"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.send.window, 0,
+        "the usable window is zero"
+    );
+    while a.pull(&mut buf, t + 1).is_some() {}
+    // Probes into the zero window time out until R1 is reached and reported.
+    let mut now = t + 1;
+    let mut reports = 0;
+    let mut steps = 0;
+    while a.rows[0].incarnation.retrans.retransmissions < fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        steps += 1;
+        assert!(steps < 64, "probes reach R1");
+        now = a.rows[0].incarnation.timers.wake.max(now + 1);
+        a.tick(now);
+        while a.pull(&mut buf, now).is_some() {}
+        while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, now) {
+            if matches!(ev.report, TcpReport::ExcessiveRetransmission) {
+                reports += 1;
+            }
+        }
+        let _ = a.take_negative_advice();
+    }
+    assert_eq!(reports, 1, "R1 reported for the probe stall");
+    assert!(a.rows[0].incarnation.retrans.r1_advised);
+    let una = a.rows[0].incarnation.send.una;
+    assert!(
+        una < a.rows[0].incarnation.send.max,
+        "the probe is outstanding"
+    );
+    // A duplicate ACK, newer than the last update, with the same open window.
+    let dup = build_seg(
+        &peer_net,
+        80,
+        19036,
+        wire(n0 + 15),
+        wire(una),
+        ACK,
+        raw,
+        &[],
+    );
+    let _ = a.take(&peer_net, &dup, Syns::Taken, now + 1);
+    assert_eq!(a.rows[0].incarnation.send.una, una, "the ACK moves nothing");
+    assert_eq!(
+        a.rows[0].incarnation.retrans.retransmissions, 0,
+        "the stall ended: the count restarts"
+    );
+    assert!(
+        !a.rows[0].incarnation.retrans.r1_advised,
+        "the stall ended: the R1 mark clears"
+    );
+}
