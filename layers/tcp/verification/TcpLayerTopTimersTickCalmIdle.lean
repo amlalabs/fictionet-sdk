@@ -241,12 +241,15 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   rcases hk with rfl | ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut, hit, hwt⟩
   · exact h
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
+  have keepAliveFrom (four : HasFourTuple row.state) : row.keep_alive_from.val ≤ row.now.val := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bound, _⟩ := hfr four
+    exact bound
   have hkf : HasFourTuple row.state → r1.keep_alive_from.val ≤ row.now.val := by
     intro hf
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a21, _⟩ := hfr hf
+    have bound := keepAliveFrom hf
     rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
-    · exact a21
-    · exact a21
+    · exact bound
+    · exact bound
     · exact Nat.le_of_eq (congrArg UScalar.val hnow.symm)
   have hown : r1.keep_alive_ms = seq.FAR → r1.keep_alive_owed = conn.KeepAlive.No := by
     intro hms
@@ -265,7 +268,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
           incarnation.timers := { r1.timers with idle := it, wake := wt },
           incarnation.keep_alive_at := ka,
           incarnation.user_timeout_at := ut } inc := fun inc hm =>
-    rmi_idle_kept hm (Nat.le_of_eq (congrArg UScalar.val hnow)) (fun hf => (hfr hf).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+    rmi_idle_kept hm (Nat.le_of_eq (congrArg UScalar.val hnow)) keepAliveFrom
       (Or.inr ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut, hit, hwt⟩)
   have hft_bounds : HasFourTuple r1.state →
       r1.send.iss.val ≤ r1.send.una.val ∧

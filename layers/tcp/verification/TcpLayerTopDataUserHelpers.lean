@@ -1988,7 +1988,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, clocks.una_since,
+            clocks.keep_alive_from, clocks.una_since,
             clocks.outstanding_since, clocks.last_heard,
             hrows.tx_checksum_mtu hs hft, hrows.congestion_wf hs hft,
             hrows.fin_send_buffer hs hft,

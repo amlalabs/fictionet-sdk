@@ -191,7 +191,8 @@ theorem take_listener_zero_mss_with_room
       atClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
     rw [acceptedRun] at run'
     rw [TcpLayerArrive.ok_inj run']
-    exact facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, empty, _⟩ := facts
+    exact empty
   obtain ⟨listener, returned, state, keepSettings, keepClock, keepGen, keepBound, keepReports,
       keepEnds, _, listenerWake, cold, _, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=
     listen_zero_mss_readback bR bM eR eM atClock accepted clocked.key decoded.options.mss
