@@ -996,6 +996,7 @@ lean_lib LayerTcp where
     `TcpLayerTopRowRecoveryR1Sent,
     `TcpLayerTopRowRecoveryR1Rx,
     `TcpLayerTopRowRecoveryR1Tick,
+    `TcpLayerTopRowRecoveryR1Agreed,
     `TcpLayerTopAckStageGate,
     `TcpLayerTopAckStageFastGate, `TcpLayerTopAckStageRetx, `TcpLayerTopAckStageFirst,
     `TcpLayerTopRowRecoveryAckGate,
