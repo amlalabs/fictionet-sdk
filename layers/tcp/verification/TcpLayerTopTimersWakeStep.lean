@@ -19,7 +19,8 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
-open TcpLayerTopTimersWake (Hot planOf lessWake walk HotIn MinIn walkEnd far_val
+open TcpLayerHostWalks (walk dwalk)
+open TcpLayerTopTimersWake (Hot planOf lessWake HotIn MinIn walkEnd far_val
   earliest_loop_spec near_max_loop_spec)
 open TcpLayerTopTimersChosen (earliest_spec)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing)
@@ -54,13 +55,6 @@ def NonDefLeIn (s : Tcp M Bf Rn Rw Ow) (hasDef : Bool) (count at_ : Usize) (wake
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
     ¬ isDefRow hasDef row →
     m.val ≤ row.incarnation.timers.wake.val)
-
-/-- Shorthand for `Tcp.earliest_deferred_loop` on host `s`. -/
-abbrev dwalk (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool)
-    (floor : U64) (count : Usize) (wake : U64) (at_ : Usize) : Result U64 :=
-  Tcp.earliest_deferred_loop mem far1 s.rows s.owed s.owed_start s.owed_len s.key
-    s.turn s.prepared s.built s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock
-    s.link_mtu hasDef floor count wake at_
 
 /-- How `earliest_deferred_loop` finishes at `at_ ≥ count`. -/
 def dwalkEnd (s : Tcp M Bf Rn Rw Ow) (far1 m : U64) : Result U64 :=

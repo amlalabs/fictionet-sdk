@@ -1,4 +1,5 @@
 import TcpLayerScoreboard
+import TcpLayerHostWalks
 import StorageLaws
 
 /-! # Phase 4: the host's wake (`Tcp::earliest`)
@@ -21,6 +22,7 @@ Proves, per function:
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
+open TcpLayerHostWalks (walk)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -59,11 +61,6 @@ theorem lessWake_le (row : conn.Conn Bf Rn) (wake : U64) :
   · rename_i h
     have h' : ¬ row.incarnation.timers.wake.val < wake.val := h
     exact ⟨le_refl _, by omega, Or.inl rfl⟩
-
-/-- The row walk of `Tcp::earliest` over the host `s`'s rows. -/
-abbrev walk (s : Tcp M Bf Rn Rw Ow) (count : Usize) (wake : U64) (at_ : Usize) : Result U64 :=
-  Tcp.earliest_loop mem s.rows s.owed s.owed_start s.owed_len s.key s.turn s.prepared s.built
-    s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock s.link_mtu count wake at_
 
 theorem reset_with_self (row : conn.Conn Bf Rn) :
     ({ row with reset := row.reset } : conn.Conn Bf Rn) = row := rfl
@@ -189,13 +186,6 @@ def walkEnd (s : Tcp M Bf Rn Rw Ow) (m : U64) : Result U64 :=
 
 theorem far_val : seq.FAR.val = 18446744073709551615 := by
   simp [seq.FAR, core.num.U64.MAX, U64.rMax]
-
-theorem tcp_eta (s : Tcp M Bf Rn Rw Ow) :
-    ({ rows := s.rows, owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
-       key := s.key, turn := s.turn, prepared := s.prepared, built := s.built,
-       reports_owed := s.reports_owed, advice_owed := s.advice_owed,
-       deferred_mask := s.deferred_mask,
-       deferred_at := s.deferred_at, clock := s.clock, link_mtu := s.link_mtu } : Tcp M Bf Rn Rw Ow) = s := rfl
 
 theorem far_half : ∃ h : U64, seq.FAR / 2#u64 = ok h ∧ h.val = seq.FAR.val / 2 := by
   obtain ⟨h, hh, hhv⟩ := UScalar.div_spec (x := seq.FAR) (y := 2#u64) (by simp)

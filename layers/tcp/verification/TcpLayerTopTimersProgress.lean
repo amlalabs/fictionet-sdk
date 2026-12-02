@@ -32,7 +32,8 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersWake (Hot planOf walk MinIn far_val earliest_loop_spec)
+open TcpLayerHostWalks (walk)
+open TcpLayerTopTimersWake (Hot planOf MinIn far_val earliest_loop_spec)
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock earliest_spec)
 open TcpLayerTopTimersPlan (pull_ne_taken pull_clock_le)
 open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec)
@@ -3179,7 +3180,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
         rcases hloop with ⟨hhot, _⟩ | ⟨_, m0, _, hm_fl, hend⟩
         · obtain ⟨j, row, p, _, hj, hr, hnd, hp, hhot'⟩ := hhot
           exact (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).1 hhot'
-        · change TcpLayerTopTimersWakeStep.dwalk mem s' far1
+        · change TcpLayerHostWalks.dwalk mem s' far1
             ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor count seq.FAR 0#usize = ok 0#u64 at hw1
           rw [hend] at hw1
           have hm0_pos : 0 < m0.val := by
