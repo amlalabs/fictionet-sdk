@@ -25,7 +25,6 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-set_option maxHeartbeats 400000 in
 open TcpLayerTopCloseArriveUnaSpec (DuplicateFirstGuard) in
 /-- The congestion state the ACK check leaves on an ESTABLISHED, FIN-WAIT-1,
 FIN-WAIT-2, CLOSE-WAIT, CLOSING or LAST-ACK row whose SEG.ACK (lifted to `a`) does not pass SND.UNA: the same

@@ -1469,7 +1469,6 @@ theorem adv_open_epoch (lwE : PoolProofs.Lawful eR eM)
       obtain ⟨count, call⟩ := cubic isCubic
       exact Or.inr (Or.inr ⟨acked, isCubic, count, by rw [actual]; exact call⟩)
 
-set_option maxHeartbeats 400000 in
 /-- The advancing ACK whose ECN-Echo is taken (ECN agreed, ECE set): first
 `handle_ece` (RFC 3168 section 6.1.2), whose congestion state `ce` keeps SMSS
 and `recover` and raises neither cwnd nor ssthresh, then the cold path of

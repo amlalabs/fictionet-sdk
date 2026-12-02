@@ -484,11 +484,6 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
             hsynSent (congrArg UScalar.val huna)),
       TcpLayerTopRowRecovery.specRound_of_rto (t := now.val) (es := []) hagreed hentries
         (fun _ impossible => nomatch impossible),
-      fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq (by rw [hsend, huna]))
-        (by rw [hretrans]; exact hnoHandoff)
-        (by change earliestOutstanding afterInc.agreed afterInc.proto = none
-            rw [hagreed, hproto]; exact heo)
-        (by rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]; exact hdro),
       (by
         obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
         have hiwRow : (row1.cold_mask.val &&& conn.COLD_IW.val) =
@@ -503,7 +498,12 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (by rw [hsc])
         (TcpLayerTopRowIwFrames.est_of_append_silent hagreed hentries
           (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))
-        (fun t e => t (hstate.trans e))⟩
+        (fun t e => t (hstate.trans e)),
+      fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq (by rw [hsend, huna]))
+        (by rw [hretrans]; exact hnoHandoff)
+        (by change earliestOutstanding afterInc.agreed afterInc.proto = none
+            rw [hagreed, hproto]; exact heo)
+        (by rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]; exact hdro)⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hdro]

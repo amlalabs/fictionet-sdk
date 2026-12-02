@@ -124,7 +124,7 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
       by_cases hold : ack.val < c.send.una.val
       · exact oldRound hold
       · have hackEq : ack = c.send.una := UScalar.eq_of_val_eq (by omega)
-        exact sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
+        exact sameRound.1 hackEq hrecKept (hmatch0.repair_sack_sync hft)
     subst hbts
     obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc

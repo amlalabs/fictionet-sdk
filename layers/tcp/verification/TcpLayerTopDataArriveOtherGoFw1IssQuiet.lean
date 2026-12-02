@@ -92,7 +92,7 @@ theorem otherGoFw1IssQuietStep_holds : OtherGoFw1IssQuietStep := by
   have hsent : TcpLayerTopDataGeneralGoReactCong.SackRoundRead c c2 := by
     rcases Nat.lt_or_eq_of_le hle_ack with hold | heq
     · exact oldRound hold
-    · exact sameRound (UScalar.eq_of_val_eq heq) hrecKept (hmatch0.repair_sack_sync hft)
+    · exact sameRound.1 (UScalar.eq_of_val_eq heq) hrecKept (hmatch0.repair_sack_sync hft)
   -- SND.UNA = ISS: no ECN-Echo cut (`handle_ece`'s guard, RFC 3168 section 6.1.1)
   have hncut : ¬ eceCut c sg := TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss huiv
   subst hbts
