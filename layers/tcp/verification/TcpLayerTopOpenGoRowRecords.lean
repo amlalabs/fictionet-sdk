@@ -3047,6 +3047,16 @@ theorem go_cwndLe (k : TailKeep c2 c') : CwndLeLargest c' := by
   rw [k.cong]
   exact ack_cwndLe hR hRows hslot hst hcs hm hrec henv hack (hrec.2.1.cwnd_le_largest hst.four)
 
+omit hrel hR hRows hNB hDue hslot hcs hm henv hrun hout x hx es hlog hes in
+/-- An open-state arrival keeps the probe marker while SND.UNA can advance. -/
+theorem go_probe_order (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
+    c'.retrans.probe_at = seq.FAR ∨
+      c'.send.iss.val < c'.send.una.val ∧ c'.retrans.probe_at.val ≤ c'.send.una.val := by
+  have probe : c'.retrans.probe_at = c.retrans.probe_at := by
+    rw [k.retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hack
+  exact probeOrd_of_una_up (hrec.2.1.cwnd_floor hst.four).2.2 gk.iss probe gk.una_le
+
 omit hrel hR hRows hNB hDue hslot hcs hm hrun hout x hx es hlog hes in
 /-- `RowReads.fin_past_iss` of the final row: the ACK stage keeps our FIN (`ack_fin`) and SND.MAX
 (`ack_stage`), the step keeps ISS (`GoKeeps.iss`) and the tail the send state (`TailKeep`). -/
