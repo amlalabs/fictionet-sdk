@@ -450,10 +450,8 @@ private theorem sat_add_val (a b : U64) :
   rw [core.num.U64.saturating_add_val_eq, u64_max_val]
 
 /-- **The round's end after a fast-recovery send, against the log's smoothed RTT.** For a send
-that occupies sequence space in fast recovery, `ep_round_until` after the send is at least the
-clock plus the log's smoothed RTT (the initial RTO before any sample), at least 1 ms. The clock
-must leave room below `u64::MAX` for the initial RTO (`hnow`) and for the estimator's rounded
-smoothed RTT (`hest`); the RTO is at least the initial 1000 ms (`hrto`). -/
+that occupies sequence space in fast recovery, a finite `ep_round_until` covers the
+log's smoothed RTT, or the initial RTO before the first sample. -/
 theorem sent_round_until {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -470,9 +468,7 @@ theorem sent_round_until {B E : Type}
           else 0))
     (occ : built.plan.seq.val < e1)
     (hrto : 1000 ≤ old.incarnation.rtt.rto.val)
-    (hnow : now.val + 1000 ≤ 18446744073709551615)
-    (hest : ∀ e, old.incarnation.rtt.estimate = some e →
-      now.val + (e.smoothed.upper.val + 65535) / 65536 ≤ 18446744073709551615) :
+    (finite : sent.incarnation.send_cold.ep_round_until.val < seq.FAR.val) :
     (now.val : Rat) +
         max 1 (((rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate.map
           Prod.fst).getD tcpEndpointConfig.rto.initial) ≤
@@ -483,11 +479,14 @@ theorem sent_round_until {B E : Type}
       max old.incarnation.send_cold.ep_round_until.val
         (min 18446744073709551615 (now.val + max rr.val 1)) := by
     rw [hu, roundMax_val, sat_add_val, roundMax_val]; rfl
-  -- a lower bound `L` on the round RTT that fits below `u64::MAX` after the clock
-  have key : ∀ L : Nat, L ≤ max rr.val 1 → now.val + L ≤ 18446744073709551615 →
-      now.val + L ≤ sent.incarnation.send_cold.ep_round_until.val := by
-    intro L h1 h2
-    rw [huv]; omega
+  have fits : now.val + max rr.val 1 < 18446744073709551615 := by
+    change sent.incarnation.send_cold.ep_round_until.val < 18446744073709551615 at finite
+    rw [huv] at finite
+    omega
+  have key (delay : Nat) (lower : delay ≤ max rr.val 1) :
+      now.val + delay ≤ sent.incarnation.send_cold.ep_round_until.val := by
+    rw [huv]
+    omega
   have hc := est four
   change RttSpec.Precision.ContainsEstimate
     (RttProofs.tcp old.incarnation.rtt).estimate _ at hc
@@ -505,7 +504,7 @@ theorem sent_round_until {B E : Type}
       simp [RttSpec.Precision.ContainsEstimate] at hc
     | none =>
       have hr := hnone hne
-      have hk := key 1000 (by omega) hnow
+      have hk := key 1000 (by omega)
       simp only [Option.map_none, Option.getD_none, hinit]
       have hk' : ((now.val + 1000 : Nat) : Rat) ≤
           (sent.incarnation.send_cold.ep_round_until.val : Rat) := by exact_mod_cast hk
@@ -525,10 +524,9 @@ theorem sent_round_until {B E : Type}
       have hcm : (65536 : Rat) * m ≤ (e.smoothed.upper.val : Rat) := by
         have := hc.1.2
         simpa [RttProofs.estimate, RttProofs.interval, RttSpec.Precision.scale] using this
-      have hroom := hest e hne
       have hrr := hsome e hne (by omega)
       have hq : e.smoothed.upper.val ≤ rr.val * 65536 := by rw [hrr]; omega
-      have hk := key (max rr.val 1) (Nat.le_refl _) (by rw [hrr]; omega)
+      have hk := key (max rr.val 1) (Nat.le_refl _)
       have hk' : ((now.val + max rr.val 1 : Nat) : Rat) ≤
           (sent.incarnation.send_cold.ep_round_until.val : Rat) := by exact_mod_cast hk
       have hqr : (e.smoothed.upper.val : Rat) ≤ (rr.val : Rat) * 65536 := by exact_mod_cast hq

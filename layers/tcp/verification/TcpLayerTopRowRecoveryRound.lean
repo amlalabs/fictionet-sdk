@@ -57,11 +57,12 @@ def OpenRound (a : Agreed) (tr : List (Entry Msg)) (i : Nat) (s : Tx) : Prop :=
     lossEpisodeStart a (tr.take i) = lossEpisodeStart a tr ∧
     SpecOpen a tr tcpEndpointConfig.rto i
 
-/-- The open rounds with SACK repair. -/
+/-- The open rounds with SACK repair. A saturated deadline can end only through coverage. -/
 def SackRounds (a : Agreed) (tr : List (Entry Msg)) (n until_ una last : Nat) : Prop :=
   ∀ i s, OpenRound a tr i s →
     specCount a tr i ≤ n ∧ sackAgreed (proj (tr.take i)) = true ∧
-      (s.t : Rat) + roundTripAt a tr i ≤ (until_ : Rat) ∧ una ≤ last
+      (until_ < seq.FAR.val → (s.t : Rat) + roundTripAt a tr i ≤ (until_ : Rat)) ∧
+      una ≤ last
 
 /-- The open rounds without SACK. -/
 def PartialRounds (a : Agreed) (tr : List (Entry Msg)) (n b una : Nat) (first notYet : Prop) :
@@ -176,7 +177,8 @@ theorem SackRounds.append_quiet {n n' u u' una una' last last' : Nat}
   · rw [List.take_append_of_le_length (Nat.le_of_lt hit)]; exact sk
   · rw [roundTripAt_append (Nat.le_of_lt hit)]
     have : (u : Rat) ≤ (u' : Rat) := by exact_mod_cast hu
-    exact le_trans t this
+    intro finite
+    exact le_trans (t (Nat.lt_of_le_of_lt hu finite)) this
 
 /-- With SACK repair, when every round open before has ended. -/
 theorem SackRounds.of_closed {n u una last : Nat} (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
@@ -296,7 +298,8 @@ theorem SackRounds.snoc_sent {n n' u u' una last last' : Nat}
     (hcnt : streamSend a (proj tr) x.seg = true → 0 < x.seg.segLen →
       (lossEpisode a tr).1.isSome = true →
       n + 1 ≤ n' ∧ sackAgreed (proj tr) = true ∧
-        (x.t : Rat) + roundTripAt a tr tr.length ≤ (u' : Rat) ∧ una ≤ last') :
+        (u' < seq.FAR.val → (x.t : Rat) + roundTripAt a tr tr.length ≤ (u' : Rat)) ∧
+        una ≤ last') :
     SackRounds a (tr ++ [.sent x m]) n' u' una last' := by
   intro i s ho
   have hile := ho.le_of_snoc
@@ -315,7 +318,8 @@ theorem SackRounds.snoc_sent {n n' u u' una last last' : Nat}
     · rw [List.take_append_of_le_length hile]; exact sk
     · rw [roundTripAt_append hile]
       have : (u : Rat) ≤ (u' : Rat) := by exact_mod_cast hu
-      exact le_trans t this
+      intro finite
+      exact le_trans (t (Nat.lt_of_le_of_lt hu finite)) this
   · obtain ⟨rfl, hs, hlen, hep⟩ := ho.of_snoc_sent_last
     obtain ⟨c, sk, t, l⟩ := hcnt hs hlen hep
     refine ⟨?_, ?_, ?_, l⟩

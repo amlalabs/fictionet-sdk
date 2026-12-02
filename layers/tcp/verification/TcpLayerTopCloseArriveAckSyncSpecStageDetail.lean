@@ -536,7 +536,7 @@ theorem arrive_ack_with_sack_stage_spec
     ∃ (step : arrive.Step) (c' r : conn.Conn B E),
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       arrive.Conn.after_ack iR iM eR eM r = ok (step, c') ∧
-      AckSackStage iR iM eR eM lwE c r seg ack sack_len ∧ AckStall c c' ack ∧
+      AckSackStage iR iM eR eM lwE c r seg ack sack sack_len ∧ AckStall c c' ack ∧
       c'.send.iss = c.send.iss ∧
       c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
       c'.send.max = c.send.max ∧ c'.congestion = r.congestion ∧ c'.ecn = r.ecn := by
@@ -582,7 +582,7 @@ theorem arrive_ack_with_sack_stage_spec
     obtain ⟨_, _, _, _, finalIss, finalUna, finalMax, finalCongestion, finalEcn⟩ :=
       after_ack_sender_frame iR iM eR eM r after
     obtain ⟨_, _, bitEq⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ hrefresh
-    have stage' : AckSackStage iR iM eR eM lwE c r seg ack sack_len := by
+    have stage' : AckSackStage iR iM eR eM lwE c r seg ack sack sack_len := by
       unfold AckSackStage at stage ⊢
       dsimp only at stage ⊢
       obtain ⟨p1, p2, p3, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16,
