@@ -188,7 +188,12 @@ theorem rowRecords_open_ecn_release
       (old.1.handoff_sync hft huna).2 noHandoff
     have hrec1 : RowRecovery row1 inc' :=
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
-      { iw_count := by
+      { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
+          (by rw [hret1]; exact noHandoff)
+          (by change earliestOutstanding inc'.agreed inc'.proto = none
+              rw [hagreed, hproto]; exact heo)
+          (by rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]; exact hdro)
+        iw_count := by
           iw_same old.1.iw_count [hiwRow, hrow1, hr2eq, hrI]
             (TcpLayerTopRowRecovery.iwLogKept_append_silent hagreed hentries
               (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))

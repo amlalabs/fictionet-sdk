@@ -290,8 +290,13 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       stall_append tcpEndpointConfig inc.agreed y t es (entries inc.log)
         (fun _ member => stallQuiet_of_backoff member) outstandingY
     exact ⟨stall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
-        (entries inc.log) (fun _ member => stallQuiet_of_backoff member) outstandingY, fun k same =>
-      sameStall_append inc.agreed _ es y k (fun _ member => backoff_nonTxRx member) same⟩
+        (entries inc.log) (fun _ member => stallQuiet_of_backoff member) outstandingY, fun k same => by
+      have shape := TcpLayerTopRowRecovery.backoff_shape t cong cr na rep
+      have calm : TcpLayerTopRowRecovery.Calm inc.agreed (entries inc.log) es := by
+        show TcpLayerTopRowRecovery.Calm _ _ (TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep)
+        rw [shape]
+        exact TcpLayerTopRowRecovery.Calm.timer (TcpLayerTopRowRecovery.backoffTail_quiet t cong cr na rep)
+      exact TcpLayerTopRowRecovery.sameR1Stall_append_calm calm same⟩
   case pfx => exact ⟨es, rfl⟩
   case pathRoom =>
     intro old e member time mtu kind
@@ -746,10 +751,14 @@ theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
   rw [reportsKept] at enabled
   by_cases earlier : r.retrans.r1_advised = true
   · obtain ⟨k, time, same, reached, atReport⟩ := oldReport earlier enabled
-    exact ⟨k, time, sameStall_append inc.agreed _ _ y k
-      (fun _ mem => backoff_nonTxRx mem) same,
-      by rwa [List.take_append_of_le_length (Nat.le_of_lt same.1)],
-      by rwa [List.getElem?_append_left same.1]⟩
+    have hkl : k < (entries inc.log).length := same.elim (·.1) (·.1)
+    have calm : TcpLayerTopRowRecovery.Calm inc.agreed (entries inc.log) es := by
+      show TcpLayerTopRowRecovery.Calm _ _ (rtoBackoffEntries t cong cr na rep)
+      rw [TcpLayerTopRowRecovery.backoff_shape]
+      exact TcpLayerTopRowRecovery.Calm.timer (TcpLayerTopRowRecovery.backoffTail_quiet t cong cr na rep)
+    exact ⟨k, time, TcpLayerTopRowRecovery.sameR1Stall_append_calm calm same,
+      by rwa [List.take_append_of_le_length (Nat.le_of_lt hkl)],
+      by rwa [List.getElem?_append_left hkl]⟩
   · have due := (advice.mp advised).resolve_left earlier
     have r1Hit : rtoR1Hit r now = true := (rtoR1Hit_iff r now).mpr due
     have switch := hrm.settings_sync.2.2.2.2.2.2.1
@@ -765,7 +774,7 @@ theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
       r1Hit).2.1
     obtain ⟨k, same, reached, atReport⟩ := report_stall_after_expiry tcpEndpointConfig
       inc.agreed (entries inc.log) y t cong cr na out hit
-    exact ⟨k, t, same, reached, atReport⟩
+    exact ⟨k, t, Or.inl same, reached, atReport⟩
 
 /-- FlightSize (RFC 5681 §2) of the protocol log is SND.MAX - SND.UNA of the row. -/
 theorem flightSize_of_row (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)

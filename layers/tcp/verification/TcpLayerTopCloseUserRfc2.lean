@@ -283,19 +283,19 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
     exact ⟨k, hik, by rwa [hre_eq j hjpre], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
   -- R1Ok
-  · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
+  · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
     by_cases hjlt : j < tr.length
     · have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr _ (by omega)] at hss1
-      rw [take_snoc_le tr _ (by omega)] at hss2 hreach hpa
+      rw [take_snoc_le tr _ (by omega)] at hss2 hnsa hreach hpa
       have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
           streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
         fun k hik hkj w o hk hsw =>
           hmid k hik hkj w o (by rwa [getElem?_snoc_lt (by omega)])
             (by rwa [take_snoc_le tr _ (by omega)])
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ :=
-        hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
+        hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt (by omega)]⟩, r1Report_of_take_eq (take_snoc_le tr _ (Nat.le_of_lt hjlt)).symm hrep⟩
     · have hjeq : j = tr.length := by
         have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega

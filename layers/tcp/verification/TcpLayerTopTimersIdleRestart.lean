@@ -2424,7 +2424,8 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       inc.agreed y t es (entries inc.log) hstall_q hout
     exact ⟨hstall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
         (entries inc.log) hstall_q hout, fun k hss =>
-      TcpLayerTopTimersTickRtoRmiLog.sameStall_append inc.agreed _ es y k hquiet hss⟩
+      TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet inc.agreed _ es y k hstall_q hout
+        hss⟩
   case pfx => exact ⟨es, rfl⟩
   case ecnF =>
     intro Bf Rn bR bM eR eM lwB lwE rw h hft
@@ -3345,7 +3346,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.send_cold]) hagr' hent' hquiet_rec (fun h => by rw [hframe.eq]; exact h))
           (by rw [hframe.send]) (by rw [hframe.send_cold]) (by rw [hframe.eq])
           (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [hframe.send_cold]; simp)
-          hframe.repair,
+          hframe.repair
+          (fun _ a s => by rw [hframe.retrans] at a; rw [hframe.settings] at s; exact ⟨a, s⟩)
+          (by rw [hframe.send]) (by rw [hframe.retrans]) (by rw [hframe.eq]),
         (by
           -- An idle restart changes only the congestion state and appends a quiet entry.
           refine TcpLayerTopRowReads.RowReads.frame hOldRec.2.1 idleRestartChangedParts

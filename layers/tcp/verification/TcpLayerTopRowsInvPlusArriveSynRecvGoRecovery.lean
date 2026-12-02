@@ -443,8 +443,16 @@ theorem goRowRecovery : GoRowRecovery := by
       exact Nat.zero_le _
     · rw [lostBefore] at lost
       exact ⟨window lost, by rw [cg.recovery_none]; intro impossible; cases impossible⟩
+  have flightNew : earliestOutstanding inc'.agreed (proj (entries inc'.log)) = none := by
+    unfold earliestOutstanding
+    rw [hag, hlog', TcpLayerTopOpenGoRowRecords.sndState_append_reaction _ _ _ react,
+      TcpLayerTopRowRecovery.proj_snoc_received]
+    unfold earliestOutstanding at outAfter
+    exact outAfter
   refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq hidleV.symm)
-    { iw_count := initialCount
+    { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq hidleV.symm) hnone'
+        flightNew originNone
+      iw_count := initialCount
       lt_credit := TcpLayerTopRowIwCount.LtCredit.of_zero creditZero
       newreno_sync := hnr, limited_sync := hlim, rto_sync := hrto,
       handoff_sync := fun _ _ => ⟨fun hd => (by rw [hnone'] at hd; cases hd), fun _ => originNone⟩,

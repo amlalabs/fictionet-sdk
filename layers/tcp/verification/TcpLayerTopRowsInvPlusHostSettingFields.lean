@@ -232,7 +232,9 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         (TcpLayerTopRowIwCount.IwLogKept.rfl _) (fun t => by rw [hpres.state] at t; exact t))
       (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun hf => hpres.state ▸ hf)
         (by rw [hsc]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) (fun t => by rw [hpres.state] at t; exact t))
-      (fun hf => hpres.state ▸ hf)
+      (advisedKept := fun _ a s => ⟨hpres.retrans_r1_adv a, hstep.r1_adv_reports a s⟩)
+      (window := by rw [hpres.send]) (probeSince := hstep.retrans_probe)
+      (answered := hstep.probe_ans_eq) (fun hf => hpres.state ▸ hf)
       (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
       (by rw [hpres.congestion]) (by rw [hsc])
       hkept.retry_since hpres.retrans_count hkept.first_handoff

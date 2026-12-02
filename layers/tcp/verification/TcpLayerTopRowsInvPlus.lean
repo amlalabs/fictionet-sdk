@@ -128,6 +128,17 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   fast_gate : (sv.send.next ≠ sv.send.max → sv.congestion.recover.val + 1 = sv.send.max.val) ∧
     (sv.agreed.sack = .On → sv.congestion.repair = .Sack) ∧
     (sv.send_cold.limited_credit ≠ 0#u8 → (sv.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0)
+  /-- The R1 advice clause of the TIME-WAIT row (`R1Row.advice`, RFC 9293 section 3.8.3 (b))
+  against its log. -/
+  r1_advice : sv.send.next = sv.send.una →
+    3 ≤ retransmissionTimeouts prev.agreed (entries prev.log.dropLast)
+      (UInt32.ofNat sv.send.una.val) →
+    probesAnswered prev.agreed (proj (entries prev.log.dropLast)) = false →
+    TcpLayerTopRowRecovery.AdviceSince prev.agreed (entries prev.log.dropLast)
+      (UInt32.ofNat sv.send.una.val)
+  /-- The R1 report clause of the TIME-WAIT row (`R1Row.report`) against its log. -/
+  r1_report : TcpLayerTopRowRecovery.ReportInStall prev.agreed (entries prev.log.dropLast)
+    (UInt32.ofNat sv.send.una.val)
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

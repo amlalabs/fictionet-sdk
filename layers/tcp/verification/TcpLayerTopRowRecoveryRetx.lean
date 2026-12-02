@@ -159,7 +159,12 @@ theorem lossEpisode_fst_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat
 /-- A row part kept by a step whose new row is written as the old one with other fields
 changed, or given by an equation in context. -/
 macro "rr_keep" : tactic =>
-  `(tactic| first | rfl | assumption | (subst_vars; rfl))
+  `(tactic| first | rfl | assumption | (subst_vars; rfl) | (simp only [*]))
+
+/-- The R1 reported mark and the report switch kept by a step whose new row is written as the
+old one with other fields changed, or with equations in context. -/
+macro "rr_adv" : tactic =>
+  `(tactic| first | exact fun _ a s => ⟨a, s⟩ | (intro _ a s; simp only [*] at a s; exact ⟨a, s⟩))
 
 /-! ## Frames -/
 

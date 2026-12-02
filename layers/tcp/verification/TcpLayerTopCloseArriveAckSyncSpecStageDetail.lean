@@ -544,8 +544,9 @@ theorem arrive_ack_with_sack_stage_spec
       (after : arrive.Conn.after_ack iR iM eR eM row = ok (step, final))
       (stall : AckStall before row ack) : AckStall before final ack := by
     obtain ⟨_, window, time, count, _⟩ := after_ack_sender_frame iR iM eR eM row after
+    have r1 := after_ack_r1_frame iR iM eR eM row after
     unfold AckStall
-    rw [window, time, count]
+    rw [window, time, count, r1]
     exact stall
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window

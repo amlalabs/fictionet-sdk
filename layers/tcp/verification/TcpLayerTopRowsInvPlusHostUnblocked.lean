@@ -45,16 +45,19 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     LastRecords lwE { row with owes := o, incarnation.cold_mask := c, reports := rep } L :=
   ⟨fun inc hlast =>
     let ⟨h1, h2, h3, h4⟩ := h.last inc hlast
-    ⟨TcpLayerTopRowRecovery.rowRecovery_frame h1 [.limitedBit, .iwBit] (by rr_parts_by [])
-        TcpLayerTopRowRecovery.RFld.all
-        (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f) (by
-          rr_fields
-          case fast_gate =>
-            exact h1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-              (fun _ _ he => ⟨he, id⟩) limited
-          case iw_count =>
-            exact h1.iw_count.of_same id rfl rfl rfl rfl rfl iw rfl rfl rfl rfl
-              (TcpLayerTopRowIwCount.IwLogKept.rfl inc)),
+    ⟨{ h1 with
+          deferred_origin := fun f => { h1.deferred_origin f with },
+          flight_cover := TcpLayerTopRowRecovery.flightCover_of_same h1.flight_cover id rfl rfl rfl
+            ⟨[], (List.append_nil _).symm⟩
+          fast_gate := h1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            (fun _ _ he => ⟨he, id⟩) limited
+          dup_idle := h1.dup_idle
+          go_back := h1.go_back
+          go_back_pending := h1.go_back_pending
+          resent_sync := h1.resent_sync.of_same id rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl)
+          iw_count := h1.iw_count.of_same id rfl rfl rfl rfl rfl iw rfl rfl rfl rfl
+            (TcpLayerTopRowIwCount.IwLogKept.rfl inc)
+          r1 := h1.r1.of_same },
       -- `owes`, the cold mask and the reports are read by no row read.
       TcpLayerTopRowReads.RowReads.frame h2 [] (by parts_same) [] (by xparts_same)
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)

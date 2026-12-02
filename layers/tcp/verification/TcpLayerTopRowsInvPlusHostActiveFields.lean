@@ -208,7 +208,11 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   have hrec : TcpLayerTopRowRecovery.RowRecovery row_ts inc :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by
         change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
-    { newreno_sync := fun _ hlt => by
+    { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle
+        (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
+        (by change row'.retrans.first_handoff = _; exact hr'_fh)
+        (by rw [hent]; rfl) (by rw [hent]; rfl)
+      newreno_sync := fun _ hlt => by
         change row'.send.iss.val < row'.send.max.val at hlt
         rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
       limited_sync := fun _ hest => by rw [hproto] at hest; simp [established, peerSyn, rxs] at hest

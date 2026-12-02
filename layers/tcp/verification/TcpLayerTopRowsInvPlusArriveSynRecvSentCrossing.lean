@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryR1Agreed
 import TcpLayerTopRowsInvPlusArriveSynRecvArms
 import TcpLayerTopHandshakeSynRecvCrossingStep
 import TcpLayerTopAgreedSameCongFns
@@ -125,7 +126,8 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
   have hl : ({ inc with agreed := a' } : Inc Msg).log = inc.log := rfl
   have hp : ({ inc with agreed := a' } : Inc Msg).proto = inc.proto := rfl
   refine
-    { iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (e_est.trans hnest)
+    { r1 := old.r1.agreed_same hS
+      iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (e_est.trans hnest)
       lt_credit := TcpLayerTopRowIwCount.LtCredit.of_not_est (e_est.trans hnest)
       newreno_sync := by simpa only [hl, hp, e_nr] using old.newreno_sync
       limited_sync := by simpa only [hl, hp, e_est, e_le, e_dup, e_lim] using old.limited_sync

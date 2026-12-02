@@ -114,6 +114,11 @@ theorem rowRecords_open_calm_tick
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have setEq0 : row1.settings = row.settings := by
+    subst hrow1
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have resEq0 : row1.incarnation.resend = row.incarnation.resend := by
     subst hrow1
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
@@ -153,8 +158,12 @@ theorem rowRecords_open_calm_tick
         (iwRow := fun h => by
           iw_same h [stEq, sendEq, cgEq, scEq, maskEq0, bufEq0] (TcpLayerTopRowIwCount.IwLogKept.rfl _))
         (ltRow := fun h => by
-          lt_same h [stEq, scEq] (TcpLayerTopRowIwCount.LtLogKept.rfl _)) (roundCold := by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [scEq]; simp)
-        (repair := congrArg (·.repair) cgEq) (es := []) (fin := congrArg (·.fin) sendEq)
+          lt_same h [stEq, scEq] (TcpLayerTopRowIwCount.LtLogKept.rfl _))
+        (es := []) (fin := congrArg (·.fin) sendEq)
+        (roundCold := by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [scEq]; simp)
+        (repair := congrArg (·.repair) cgEq)
+        (advisedKept := fun _ a s => ⟨by rw [retEq] at a; exact a, by rw [setEq0] at s; exact s⟩)
+        (window := by rw [sendEq]) (probeSince := by rw [retEq])
         (rxt := congrArg (·.rxt) scEq) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq
         (congrArg (·.next) sendEq) recEq
         limEq (congrArg (·.retry_since) retEq) (congrArg (·.retransmissions) retEq)

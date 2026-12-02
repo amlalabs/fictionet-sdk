@@ -113,23 +113,6 @@ theorem agreed_sack_after_emit {Bf Rn : Type}
     · simp [hs, hsyn_sack hs hon]
   · simp [himp hon h0]
 
-/-- A sent segment leaves the effective window as it was (`sndStep` on `.sent` moves only ISS,
-SND.UNA of a first SYN and SND.NXT), so whether it is zero is kept. -/
-private theorem adoptedZero_snoc_sent (a : Agreed) (p : List Event) (x : Tx) :
-    adoptedZero a (p ++ [.sent x]) = adoptedZero a p := by
-  unfold adoptedZero effectiveWindow
-  rw [TcpLayerTopTimersSendRfc.sndState_snoc_sent]
-  unfold sndStep
-  dsimp only
-  split
-  · rfl
-  · cases (sndState a p).iss with
-    | none =>
-      by_cases hs : x.seg.isSyn = true
-      · simp only [hs, ↓reduceIte]; cases (sndState a p).wnd <;> rfl
-      · simp only [hs, ↓reduceIte, Bool.false_eq_true]
-    | some _ => rfl
-
 /-- The keep-alive facts `keepAliveForm` reads: SYN acknowledged, SND.UNA = SND.NXT, and
 SEG.SEQ = SND.NXT - 1. -/
 private theorem keepAliveForm_facts {st : SndState} {sg : Segment}
@@ -1538,7 +1521,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
         simp [hiu']
     refine TcpLayerTopTimersRowEmitActive.alive_sync_after_emit hft hrm0 hcore
       (by rw [hxt, hnow']) ⟨fun hkf => ?_, fun hkf => ?_⟩ hcore.last_heard_eq ?_
-      (adoptedZero_snoc_sent _ _ _) ?_ ⟨fun hkf => ?_, fun hkf => ?_⟩
+      (TcpLayerTopTimersRowEmitActive.adoptedZero_snoc_sent _ _ _) ?_ ⟨fun hkf => ?_, fun hkf => ?_⟩
     · have hn := hiff.mp hkf
       refine ⟨?_, fun hon => ?_⟩
       · show row'.incarnation.probes_unanswered.val ≤ row.incarnation.probes_unanswered.val + 1

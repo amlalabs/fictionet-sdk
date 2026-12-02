@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryR1Sent
 import TcpLayerTopRowsInvPlusArrive
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowsInvPlusFolds
@@ -266,6 +267,28 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       TcpLayerTopHandshakeSynRecvRstObs.established_snoc_quiet inc.agreed _ tx hq,
       TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne]
     unfold established; simp [hpeer]
+  have hord1 : ∀ y, earliestRtoPosition inc.agreed (entries inc.log) = some y →
+      ordinaryRtoStallSince inc.agreed (entries inc.log ++ [.received x m]) y =
+        ordinaryRtoStallSince inc.agreed (entries inc.log) y := by
+    intro y hpos
+    unfold ordinaryRtoStallSince
+    dsimp only
+    rw [hdef1]
+    cases hd : ((deferredRtoOrigin inc.agreed (entries inc.log)).filter (fun o => o.seq == y)).map (·.time) with
+    | some _ => rfl
+    | none =>
+      cases hout : earliestOutstanding inc.agreed (proj (entries inc.log)) with
+      | some z =>
+        have hzy : z = y := by
+          simp only [earliestRtoPosition, hout, Option.some_or] at hpos
+          exact Option.some.inj hpos
+        subst hzy
+        exact stalledSince_snoc_np hne inc.agreed (entries inc.log) m z
+          (TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding hout)
+      | none =>
+        simp only [earliestRtoPosition, hout, Option.none_or] at hpos
+        obtain ⟨o, ho, hseq⟩ := Option.map_eq_some_iff.mp hpos
+        simp [ho, Option.filter, hseq] at hd
   let incMid : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
   have hlogMid : entries incMid.log = entries inc.log ++ [.received x m] := by
     change entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
@@ -280,6 +303,58 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit] (by rr_parts_by [])
     [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_rst hag _ (by rw [hlog, List.append_assoc]) (fun e he s n hs => by simp only [List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff, or_false] at he; rcases he with rfl | rfl <;> cases hs; exact hq.rst)) ?_
   rr_fields
+  case r1 =>
+    have r1Mid : TcpLayerTopRowRecovery.R1Row { row with now := eff, owes := ow } incMid :=
+      old.r1.append_calm id rfl rfl rfl rfl rfl rfl rfl rfl rfl id rfl hlogMid
+        (TcpLayerTopRowRecovery.Calm.single
+          (by rw [TcpLayerTopRowRecovery.proj_snoc_received]; exact hsnd1)
+          (fun x' m' h hp => by cases h; exact hne hp.2) hdef1
+          (fun y hy => ⟨by rw [hpos1]; exact hy, hord1 y hy⟩))
+        (by simp) (by simp)
+        (fun pa => by
+          change probesAnswered inc.agreed (proj (entries incMid.log)) = false at pa
+          rw [hlogMid, TcpLayerTopRowRecovery.proj_snoc_received,
+            TcpLayerTopDataArriveRfcCore.probesAnswered_snoc_nonProcess _ _ _ hne] at pa
+          exact pa)
+        (fun s => by
+          change (peerSyn (proj (entries incMid.log))).isSome = true
+          rw [hlogMid, TcpLayerTopRowRecovery.proj_snoc_received,
+            TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
+          exact s)
+        (by
+          change ourSyns (proj (entries incMid.log)) = _
+          rw [hlogMid, TcpLayerTopRowRecovery.proj_snoc_received,
+            TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
+          rfl)
+    exact r1Mid.snoc_sent_keep id rfl rfl rfl rfl rfl rfl rfl rfl rfl id hag
+      (by rw [hlog, hlogMid])
+      (fun hs => by
+        rw [TcpLayerTopHandshakeSynRecvRstObs.streamSend_quiet inc.agreed tx hq] at hs
+        cases hs)
+      (TcpLayerTopRowRecovery.Calm.single
+        (by rw [hlogMid, TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
+          TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed _ tx hq])
+        (fun x' m' h => by cases h)
+        (by rw [hlogMid]; exact hdef2.trans hdef1.symm)
+        (fun y hy => by
+          rw [hlogMid] at hy ⊢
+          rw [hpos1] at hy
+          exact ⟨hpos2.trans hy, (hord2 y hy).trans (hord1 y hy).symm⟩))
+      (fun pa => by
+        rw [hag, hproto, TcpLayerTopHandshakeSynRecvRstObs.probesAnswered_snoc_quiet _ _ tx hq] at pa
+        change probesAnswered inc.agreed (proj (entries incMid.log)) = false
+        rw [hlogMid, TcpLayerTopRowRecovery.proj_snoc_received]
+        exact pa)
+      (fun s => by
+        change (peerSyn (proj (entries incMid.log))).isSome = true at s
+        rw [hlogMid, TcpLayerTopRowRecovery.proj_snoc_received] at s
+        rw [hproto, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
+        exact s)
+      (by
+        rw [hproto, TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet _ tx hq]
+        change _ = ourSyns (proj (entries incMid.log))
+        rw [hlogMid, TcpLayerTopRowRecovery.proj_snoc_received]
+        rfl)
   case newreno_sync =>
     exact fun hf hsyn => by
         rw [hag, hlog, newRenoRecoveryEnd_snoc_sent _ _ _ _ hq,
