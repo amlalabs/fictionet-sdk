@@ -92,11 +92,22 @@ def R1Advised (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
       (thresholds tcpEndpointConfig inc.agreed ((entries inc.log).take k) (r1Pos row)).1 = true ∧
     (entries inc.log)[k]? = some (.report t .excessiveRetransmission)
 
+/-- (e) No timeout is counted for a running stall whose zero-window probe clock is off or
+whose probes were answered (`retransmit_timeout` counts neither; the acknowledgment that
+stopped the clock or answered the probes restarted the count). -/
+def R1Clock (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state →
+  (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
+  row.send.una ≠ row.send.iss → row.send.window = 0#u64 →
+  (row.retrans.probe_since = seq.FAR ∨ row.probe_answered = .Yes) →
+  row.retrans.retransmissions.val = 0
+
 /-- The R1 facts of a row. -/
 structure R1Row (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   guard : R1Guard row inc
   advice : R1Advice row inc
   report : R1Report row inc
   advised : R1Advised row inc
+  clock : R1Clock row
 
 end TcpLayerTopRowRecovery
