@@ -166,7 +166,7 @@ fn ack_from_b(a: &Host, ack: u64) -> Vec<u8> {
 
 fn cong(a: &Host) -> (u64, u64, Recovery) {
     let g = &a.rows[0].incarnation.congestion;
-    (u64::from(g.cwnd), u64::from(g.ssthresh), g.recovery)
+    (g.cwnd, g.ssthresh, g.recovery)
 }
 
 #[test]
@@ -204,10 +204,7 @@ fn class_a_advancing_ack_cuts_nothing() {
     assert_eq!(r.state, State::Closing);
     assert_eq!(r.send.una, una + 1460);
     assert_eq!(r.congestion.recovery, Recovery::None);
-    assert!(
-        u64::from(r.congestion.cwnd) >= cwnd,
-        "cwnd cut on an advancing ACK"
-    );
+    assert!(r.congestion.cwnd >= cwnd, "cwnd cut on an advancing ACK");
 }
 
 #[test]
@@ -264,17 +261,17 @@ fn class_a_cubic_advancing_ack_grows_at_most_one_smss() {
     let (mut a, _b, _segs, t) = closing_pair();
     a.rows[0].set_congestion_control(Algorithm::Cubic);
     let (cwnd, ssthresh, _) = cong(&a);
-    let mss = u64::from(a.rows[0].incarnation.congestion.mss);
+    let mss = a.rows[0].incarnation.congestion.mss;
     let una = a.rows[0].incarnation.send.una;
     let adv = ack_from_b(&a, una + 1460);
     let _ = a.take(&B_TO_A, &adv, Syns::Taken, t);
     let r = &a.rows[0].incarnation;
     assert_eq!(r.state, State::Closing);
     assert_eq!(r.congestion.recovery, Recovery::None);
-    let after = u64::from(r.congestion.cwnd);
+    let after = r.congestion.cwnd;
     assert!(after >= cwnd, "cwnd cut on an advancing ACK");
     assert!(after <= cwnd + mss, "cwnd grew by more than one SMSS");
-    assert_eq!(u64::from(r.congestion.ssthresh), ssthresh);
+    assert_eq!(r.congestion.ssthresh, ssthresh);
 }
 
 /// Witness for the scaffold's `classA_cubic_cw_bound_ca` (CLOSING, CUBIC,
