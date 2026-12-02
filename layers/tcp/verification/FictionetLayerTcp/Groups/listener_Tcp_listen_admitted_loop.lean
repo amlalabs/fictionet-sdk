@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetLayerTcp.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.SynOptions
@@ -91,26 +89,27 @@ def listener.Tcp.find_admitted_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
   (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed Clause0_Listeners)
+  Clause0_Owed Clause0_Listeners) (destination_port : Std.U16)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
   Clause0_Listeners) (network : fictionet_proto_tcp.segment.Network)
-  (source_port : Std.U16) (destination_port : Std.U16) :
+  (source_port : Std.U16) :
   Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed Clause0_Listeners))
   := do
   let (o, self1) ←
     Tcp.find_for memoryMemoryInst self network source_port destination_port
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let b ← listener.Tcp.row_listens memoryMemoryInst self1 val
+  match o with
+  | none => ok (none, self1)
+  | some «at» =>
+    let b ← listener.Tcp.row_listens memoryMemoryInst self1 «at»
     if b
     then
-      let b1 ← listener.Tcp.listen_admitted memoryMemoryInst self1 val
+      let b1 ← listener.Tcp.listen_admitted memoryMemoryInst self1 «at»
       if b1
-      then ok (some val, self1)
+      then ok (o, self1)
       else
-        let (r, self2) ← listener.Tcp.admit_listen memoryMemoryInst self1 val
+        let (r, self2) ←
+          listener.Tcp.admit_listen memoryMemoryInst self1 «at»
         let (self3, b2) ←
           match r with
           | core.result.Result.Ok _ => ok (self2, false)
@@ -130,36 +129,23 @@ def listener.Tcp.find_admitted_loop
         then
           let (o1, row_mut_back) ←
             memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
-              self3.rows val
-          let (cf1, branch_back) ←
-            core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let val2 ←
+              self3.rows «at»
+          match o1 with
+          | none =>
+            let t := row_mut_back none
+            ok (none, { self3 with rows := t })
+          | some row =>
+            let row1 ←
               arrive.Conn.close_row
                 memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst val1
-            let o2 :=
-              branch_back (core.ops.control_flow.ControlFlow.Continue val2)
-            let t := row_mut_back o2
-            listener.Tcp.find_admitted_loop memoryMemoryInst
-              { self3 with rows := t } network source_port destination_port
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let o2 ←
-              core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                Std.Usize residual
-            let o3 := branch_back cf1
-            let t := row_mut_back o3
-            ok (o2, { self3 with rows := t })
-        else ok (some val, self3)
-    else ok (some val, self1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        Std.Usize residual
-    ok (o1, self1)
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+            let t := row_mut_back (some row1)
+            listener.Tcp.find_admitted_loop memoryMemoryInst destination_port
+              { self3 with rows := t } network source_port
+        else ok (o, self3)
+    else ok (o, self1)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::listener::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::find_admitted]:
@@ -176,7 +162,7 @@ def listener.Tcp.find_admitted
   Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed Clause0_Listeners))
   := do
-  listener.Tcp.find_admitted_loop memoryMemoryInst self network source_port
-    destination_port
+  listener.Tcp.find_admitted_loop memoryMemoryInst destination_port self
+    network source_port
 
 end fictionet_layer_tcp

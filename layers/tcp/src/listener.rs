@@ -202,14 +202,18 @@ impl<M: Memory> Tcp<M> {
         destination_port: u16,
     ) -> Option<usize> {
         loop {
-            let at = self.find_for(network, source_port, destination_port)?;
+            let Some(at) = self.find_for(network, source_port, destination_port) else {
+                return None;
+            };
             if !self.row_listens(at)
                 || self.listen_admitted(at)
                 || !matches!(self.admit_listen(at), Err(CallError::PortInUse))
             {
                 return Some(at);
             }
-            let row = self.rows.row_mut(at)?;
+            let Some(row) = self.rows.row_mut(at) else {
+                return None;
+            };
             row.close_row();
         }
     }
