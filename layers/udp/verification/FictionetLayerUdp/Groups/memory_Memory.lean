@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.BootstrapMode
@@ -23,6 +23,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- Trait declaration: [fictionet_layer_udp::memory::Memory]
     Source: 'layers/udp/src/memory.rs'
@@ -40,8 +43,7 @@ structure memory.Memory (Self : Type _) (Self_Meta : Type _) (Self_Payload :
     (Slice Std.U8)
   fictionet_corelayerRowsSelf_RowsSocketInst : fictionet_core.layer.Rows
     Self_Rows (Socket Self_Meta Self_Payload)
-  coreconvertAsRefSelf_AddressesAddressesInst : core.convert.AsRef
-    Self_Addresses memory.Addresses
+  AddressListInst : memory.AddressList Self_Addresses
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::BootstrapMode<M>}::configured]:
     Source: 'layers/udp/src/lib.rs'

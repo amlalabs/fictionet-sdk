@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.checksum_Crc
 public import FictionetCodec.Groups.checksum_entry
 public import FictionetProtoLink.Groups.ethernet_Error
 public import FictionetProtoLink.Groups.ethernet_Payload
-public import FictionetProtoLink.Groups.ethernet_payload
+public import FictionetProtoLink.Groups.ethernet_decode_with_limit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

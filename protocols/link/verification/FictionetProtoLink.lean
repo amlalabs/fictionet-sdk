@@ -14,6 +14,8 @@ public import FictionetProtoLink.Groups.ethernet_Payload
 public import FictionetProtoLink.Groups.ethernet_header
 public import FictionetProtoLink.Groups.ethernet_tag
 public import FictionetProtoLink.Groups.ethernet_payload
+public import FictionetProtoLink.Groups.ethernet_ENVELOPE_CAPACITY
+public import FictionetProtoLink.Groups.ethernet_decode_with_limit
 public import FictionetProtoLink.Groups.ethernet_FrameEmitter
 public import FictionetProtoLink.Groups.ethernet_PAD
 public import FictionetProtoLink.Groups.ethernet_Encoding

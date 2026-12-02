@@ -24,6 +24,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::Layout]
     Source: 'layers/tcp/src/memory.rs'
@@ -34,6 +37,7 @@ structure memory.Layout where
   send_bytes : Std.Usize
   buffer_bytes : Std.Usize
   runs : Std.Usize
+  early : Std.Usize
   run_places : Std.Usize
   owed : Std.Usize
 
@@ -81,7 +85,7 @@ def memory.buffers_fit_loop
           let i3 ←
             assemble.Runs.capacity coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst row.early
-          if i3 < layout.runs
+          if i3 < layout.early
           then ok false
           else
             let i4 ←

@@ -27,6 +27,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::user_timeout_deadline]:
     Source: 'layers/tcp/src/alive.rs' -/
@@ -122,15 +125,19 @@ def alive.Conn.arm_idle
         if self.incarnation.probes_unanswered > 0#u8
         then
           do
+          let by_heard ←
+            lift (core.num.U64.saturating_add self.incarnation.last_heard
+              self.settings.keep_alive_ms)
           let i ←
             conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               { self with incarnation := { self.incarnation with state := s } }
-          let i1 ←
+          let i1 ← seq.max64 self.settings.keep_alive_intvl_ms i
+          let by_probe ←
             lift (core.num.U64.saturating_add self.incarnation.keep_alive_from
-              i)
-          seq.max64 by_idle i1
+              i1)
+          seq.max64 by_heard by_probe
         else ok by_idle
       if self.incarnation.last_keep_alive = seq.FAR
       then ok keep_alive1

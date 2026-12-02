@@ -11,19 +11,20 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_ecn
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetProtoIp.Groups.ipv6_rejoin
-public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_UNKNOWN
 public import FictionetLayerIp.Groups.reasm_HEAD
-public import FictionetLayerIp.Groups.reasm_Reassembly_base
+public import FictionetLayerIp.Groups.reasm_UNKNOWN
+public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
-public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
+public import FictionetLayerIp.Groups.reasm_Reassembly_next_page
+public import FictionetLayerIp.Groups.reasm_Reassembly_page_index
 public import FictionetLayerIp.Groups.v6_transport
 public import FictionetLayerIp.Groups.v6_Problem
 public import FictionetLayerIp.Groups.v6_echo
 public import FictionetLayerIp.Groups.v6_problem_of
 public import FictionetLayerIp.Groups.reasm_ecn_of
-public import FictionetLayerIp.Groups.reasm_Reassembly_hold
+public import FictionetLayerIp.Groups.reasm_Reassembly_hold_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,48 +41,61 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::unit_mut]:
+/-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::unit_mut]:
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Reassembly.unit_mut
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes) («at» : Std.Usize) :
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) («at» : Std.Usize) :
   Result ((Slice Std.U8) × (Slice Std.U8 → reasm.Reassembly M
     Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+    Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6))
   := do
-  let s ←
-    memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots
-  let slot ← Slice.index_usize s «at»
-  let base ← reasm.Reassembly.base memoryMemoryInst self «at»
-  let length ←
-    if slot.total = reasm.UNKNOWN
-    then ok slot.reach
-    else ok slot.total
-  let (s1, as_mut_back) ←
+  let («from», «to») ←
+    if self.assembled = «at»
+    then
+      do
+      let s ←
+        memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
+          self.slots
+      let slot ← Slice.index_usize s «at»
+      let length ←
+        if slot.total = reasm.UNKNOWN
+        then ok slot.reach
+        else ok slot.total
+      let i ← reasm.HEAD - slot.head
+      let i1 ← reasm.HEAD + length
+      ok (i, i1)
+    else ok (0#usize, 0#usize)
+  let (s, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut
       self.memory
-  let i ← base + reasm.HEAD
-  let i1 ← i - slot.head
-  let i2 ← i + length
-  let (s2, index_mut_back) ←
+  let (s1, index_mut_back) ←
     core.slice.index.Slice.index_mut
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s1
-      { start := i1, «end» := i2 }
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
+      { start := «from», «end» := «to» }
   let back :=
-    fun s3 =>
-      let s4 := index_mut_back s3
-      let t := as_mut_back s4
+    fun s2 =>
+      let s3 := index_mut_back s2
+      let t := as_mut_back s3
       { self with memory := t }
-  ok (s2, back)
+  ok (s1, back)
 
 /-- [fictionet_layer_ip::v6::reassembled]:
     Source: 'layers/ip/src/v6.rs' -/
@@ -89,43 +103,49 @@ def v6.reassembled
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64) («at» : Std.Usize) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (now : Std.U64) («at» : Std.Usize) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6))
   := do
-  let slot ← reasm.Reassembly.slot memoryMemoryInst ip.reasm «at»
+  let r ← reasm.Reassembly.assemble memoryMemoryInst ip.reasm «at»
+  let slot ← reasm.Reassembly.slot memoryMemoryInst r «at»
   let (unit, unit_mut_back) ←
-    reasm.Reassembly.unit_mut memoryMemoryInst ip.reasm «at»
+    reasm.Reassembly.unit_mut memoryMemoryInst r «at»
   let i ← fictionet_proto_ip.ipv6.ecn unit
   let code ← reasm.ecn_of slot.ecn i
   let (b, unit1) ←
     fictionet_proto_ip.ipv6.rejoin unit slot.field slot.next code
   if b
   then
-    let r := unit_mut_back unit1
-    let s ← reasm.Reassembly.unit memoryMemoryInst r «at»
+    let r1 := unit_mut_back unit1
+    let s ← reasm.Reassembly.unit memoryMemoryInst r1 «at»
     let o ← v6.held slot.cast s
     let b1 := core.option.Option.is_some o
     if b1
     then
-      let r1 ← reasm.Reassembly.hold memoryMemoryInst r «at»
-      ok (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
+      let r2 ← reasm.Reassembly.hold memoryMemoryInst r1 «at»
+      ok (fictionet_core.layer.Arrival.Held, { ip with reasm := r2 })
     else
-      let r1 ←
+      let r2 ←
         fictionet_proto_ip.ipv6.decode
           fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
           s
       let h ←
-        match r1 with
+        match r2 with
         | core.result.Result.Ok h1 =>
           match h1.tail with
           | fictionet_proto_ip.ipv6.Tail.Upper i1 icmp_at =>
@@ -143,11 +163,11 @@ def v6.reassembled
           | none => ok ip.host
           | some problem =>
             v6.parameter memoryMemoryInst ip.host now slot.cast s problem
-      let r2 ← reasm.Reassembly.free memoryMemoryInst r «at»
-      ok (fictionet_core.layer.Arrival.Done, { host := h, reasm := r2 })
+      let r3 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
+      ok (fictionet_core.layer.Arrival.Done, { host := h, reasm := r3 })
   else
-    let r := unit_mut_back unit1
-    let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
-    ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r1 })
+    let r1 := unit_mut_back unit1
+    let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
+    ok (fictionet_core.layer.Arrival.Done, { ip with reasm := r2 })
 
 end fictionet_layer_ip

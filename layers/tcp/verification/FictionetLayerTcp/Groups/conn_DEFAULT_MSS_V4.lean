@@ -2,13 +2,16 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
+public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
-public import FictionetLayerTcp.Groups.conn_MSS_V4
+public import FictionetLayerTcp.Groups.arrive_Conn_receive_mss
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
+public import FictionetLayerTcp.Groups.conn_MIN_SEND_MSS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,6 +28,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::DEFAULT_MSS_V4]
@@ -73,22 +79,33 @@ def arrive.Conn.send_mss_for
   let options ← if b && stamps
                   then ok arrive.TIMESTAMPS_LEN
                   else ok 0#u64
-  let i ←
-    arrive.Conn.receive_mss coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                ends := { self.incarnation.ends with network := n }
-            }
-      }
-  let i1 ← seq.min64 peer i
-  let i2 ← seq.min64 i1 self.incarnation.send_cold.path_mss
-  seq.sub0 i2 options
+  if peer = 0#u64
+  then ok 0#u64
+  else
+    let path ←
+      if v6
+      then
+        if self.incarnation.send_cold.path_mss = seq.FAR
+        then ok conn.DEFAULT_MSS_V6
+        else ok self.incarnation.send_cold.path_mss
+      else ok self.incarnation.send_cold.path_mss
+    let i ← seq.max64 peer conn.MIN_SEND_MSS
+    let i1 ←
+      arrive.Conn.receive_mss coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  ends := { self.incarnation.ends with network := n }
+              }
+        }
+    let i2 ← seq.min64 i i1
+    let i3 ← seq.min64 i2 path
+    seq.sub0 i3 options
 
 end fictionet_layer_tcp

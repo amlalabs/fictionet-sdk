@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Echo
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv6_Tail
-public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_payload_max6
+public import FictionetLayerIp.Groups.Host_pmtu6_entries
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
 public import FictionetLayerIp.Groups.v6_too_big
@@ -27,6 +27,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::echo]:
     Source: 'layers/ip/src/v6.rs' -/
@@ -34,17 +37,21 @@ def v6.echo
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (h : fictionet_proto_ip.ipv6.Packet)
-  («at» : Std.Usize) (request : fictionet_proto_ip.icmp.Echo)
-  (p : Slice Std.U8) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize)
+  (request : fictionet_proto_ip.icmp.Echo) (p : Slice Std.U8) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6)
   := do
   if (h.source = 0#u128) || (h.source = 1#u128)
   then ok host
@@ -68,16 +75,21 @@ def v6.echo_whole
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64) (h : fictionet_proto_ip.ipv6.Packet)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (now : Std.U64) (h : fictionet_proto_ip.ipv6.Packet)
   («at» : Std.Usize) (d : Slice Std.U8) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6)
   := do
   let o ← v6.message_of h «at» d
   match o with

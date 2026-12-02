@@ -5,8 +5,8 @@ public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.addresses_of
+public import FictionetLayerTcp.Groups.Syns
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,6 +22,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::syn_source_unspecified]:

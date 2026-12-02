@@ -18,32 +18,45 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::find_run_covering]: loop 0:
     Source: 'layers/tcp/src/output.rs' -/
 @[rust_loop]
 def output.find_run_covering_loop
-  (rows : Slice assemble.Run) (len : Std.Usize) (pos : Std.U64) (j : Std.Usize)
+  (rows : Slice assemble.Run) (pos : Std.U64) (lo : Std.Usize) (hi : Std.Usize)
   :
   Result Std.Usize
   := do
-  if j < len
+  if lo < hi
   then
-    let run ← Slice.index_usize rows j
-    if (run.start <= pos) && (pos < run.end)
-    then ok j
-    else let j1 ← j + 1#usize
-         output.find_run_covering_loop rows len pos j1
-  else ok len
+    let i ← hi - lo
+    let i1 ← i / 2#usize
+    let mid ← lo + i1
+    let r ← Slice.index_usize rows mid
+    if r.end > pos
+    then output.find_run_covering_loop rows pos lo mid
+    else
+      let lo1 ← mid + 1#usize
+      output.find_run_covering_loop rows pos lo1 hi
+  else ok lo
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::output::find_run_covering]:
     Source: 'layers/tcp/src/output.rs' -/
-@[reducible]
 def output.find_run_covering
   (rows : Slice assemble.Run) (len : Std.Usize) (pos : Std.U64) :
   Result Std.Usize
   := do
-  output.find_run_covering_loop rows len pos 0#usize
+  let lo ← output.find_run_covering_loop rows pos 0#usize len
+  if lo < len
+  then
+    let r ← Slice.index_usize rows lo
+    if r.start <= pos
+    then ok lo
+    else ok len
+  else ok len
 
 end fictionet_layer_tcp

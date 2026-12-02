@@ -12,11 +12,12 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.SynOptions
+public import FictionetLayerTcp.Groups.Cookies
+public import FictionetLayerTcp.Groups.bounds_equal
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_plateau_below
 public import FictionetLayerTcp.Groups.icmp_Conn_hard_icmp_close
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.quoted_ends_loop
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.Tcp_connection_loop
@@ -35,6 +36,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::bounds_overlap]:
@@ -67,7 +71,10 @@ def row_listen_conflicts
   else
     match row.incarnation.state with
     | conn.State.Closed => ok false
-    | conn.State.Listen => bounds_overlap row.bound bound
+    | conn.State.Listen =>
+      let b ← bounds_overlap row.bound bound
+      let b1 ← bounds_equal row.bound bound
+      ok (b && (¬ b1))
     | conn.State.SynSent => ok false
     | conn.State.SynReceived => ok false
     | conn.State.Established => ok false
@@ -78,15 +85,15 @@ def row_listen_conflicts
     | conn.State.LastAck => ok false
     | conn.State.TimeWait => ok false
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::has_listen_conflict]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::has_listen_conflict]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/
 @[rust_loop]
 def Tcp.has_listen_conflict_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  («at» : Std.Usize) (port : Std.U16) (bound : conn.Bound)
-  (count : Std.Usize) (j : Std.Usize) :
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners) (t : Clause0_Rows) («at» : Std.Usize)
+  (port : Std.U16) (bound : conn.Bound) (count : Std.Usize) (j : Std.Usize) :
   Result Bool
   := do
   if j < count
@@ -115,14 +122,16 @@ def Tcp.has_listen_conflict_loop
   else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::has_listen_conflict]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::has_listen_conflict]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.has_listen_conflict
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (port : Std.U16) (bound : conn.Bound) :
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) («at» : Std.Usize) (port : Std.U16) (bound : conn.Bound)
+  :
   Result Bool
   := do
   let count ←
@@ -130,16 +139,17 @@ def Tcp.has_listen_conflict
   Tcp.has_listen_conflict_loop memoryMemoryInst self.rows «at» port bound
     count 0#usize
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::settle_listen]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::settle_listen]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.settle_listen
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) :
-  Result (Bool × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-    Clause0_Owed))
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) («at» : Std.Usize) :
+  Result (Bool × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+    Clause0_Listeners))
   := do
   let o ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
@@ -169,16 +179,19 @@ def Tcp.settle_listen
         ok (true, { self with rows := t })
     else ok (false, self)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::report]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::report]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.report
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (e : fictionet_interface_datagrams.Errored (Slice Std.U8)) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) (e : fictionet_interface_datagrams.Errored (Slice Std.U8))
+  :
+  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+    Clause0_Listeners)
   := do
   if e.protocol != 6#u8
   then ok self

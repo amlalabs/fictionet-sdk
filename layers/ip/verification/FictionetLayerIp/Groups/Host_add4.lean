@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,35 +20,45 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::add4]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::add4]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.add4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (cidr : Cidr4) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (cidr : Cidr4) :
   Result (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes))
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6))
   := do
   let (places, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut
       self.v4
   let i := Slice.len places
-  if self.v4_len >= i
+  let (i1, _) := self.address_limits
+  let i2 ← lift (core.cmp.impls.OrdUsize.min i i1)
+  if self.v4_len >= i2
   then let t := as_mut_back places
        ok (false, { self with v4 := t })
   else
     let places1 ← Slice.update places self.v4_len cidr
-    let i1 ← self.v4_len + 1#usize
+    let i3 ← self.v4_len + 1#usize
     let t := as_mut_back places1
-    ok (true, { self with v4 := t, v4_len := i1 })
+    ok (true, { self with v4 := t, v4_len := i3 })
 
 end fictionet_layer_ip

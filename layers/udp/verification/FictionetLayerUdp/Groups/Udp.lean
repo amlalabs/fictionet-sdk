@@ -19,6 +19,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::Udp]
     Source: 'layers/udp/src/lib.rs'
@@ -35,8 +38,8 @@ structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
   size6_max : Std.Usize
   send_error : Option fictionet_interface_datagrams.SendRefusal
   send_error_at : Std.Usize
-  ephemeral_seed : Std.U32
-  ephemeral_binds : Std.U32
+  ephemeral_key : Array Std.U8 32#usize
+  ephemeral_binds : Std.U64
   deferred_at : Std.U64
   bootstrap : BootstrapMode M
 

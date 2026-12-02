@@ -2,22 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
-public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.routes_Route6
-public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_pull
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_Router6
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.link_notice_is_unreachable
 public import FictionetStack.Groups.deliver_link_up_notice
@@ -38,64 +27,106 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::drain_link_up]: loop 0:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::drain_link_up]: loop 0:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Stack.drain_link_up_loop
-  (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-  8#usize))
-  (i : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
-  (b : Bool) (now : Std.U64) (done1 : Bool) :
-  Result ((fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-    Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-    fictionet_layer_link.nd.Own 4#usize) (Array
-    fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-    fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-    8#usize)) × (fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-    fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) ×
-    Bool)
+  {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
+  Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots
+  : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
+  Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (l : fictionet_layer_link.Link L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (i : fictionet_layer_ip.Ip A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (b : Bool) (now : Std.U64) (done1 : Bool) :
+  Result ((fictionet_layer_link.Link L Clause1_Addresses Clause1_Neighbours
+    Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+    Clause1_Owed Clause1_OwedUp) × (fictionet_layer_ip.Ip A Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6) × Bool)
   := do
   if done1
   then ok (l, i, b)
   else
     let (p, l1) ←
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-        l now
+        fictionet_layer_linkmemoryMemoryInst l now
     match p with
     | fictionet_core.layer.Pulled.Up record =>
       let b1 ← link_notice_is_unreachable record
-      let (is_done, i1) ← deliver_link_up_notice i now record
+      let (is_done, i1) ←
+        deliver_link_up_notice fictionet_layer_ipmemoryMemoryInst i now record
       massert is_done
-      Stack.drain_link_up_loop l1 i1 (b || b1) now done1
+      Stack.drain_link_up_loop fictionet_layer_ipmemoryMemoryInst
+        fictionet_layer_linkmemoryMemoryInst l1 i1 (b || b1) now done1
     | fictionet_core.layer.Pulled.Taken =>
-      Stack.drain_link_up_loop l1 i b now true
+      Stack.drain_link_up_loop fictionet_layer_ipmemoryMemoryInst
+        fictionet_layer_linkmemoryMemoryInst l1 i b now true
     | fictionet_core.layer.Pulled.Nothing =>
-      Stack.drain_link_up_loop l1 i b now true
+      Stack.drain_link_up_loop fictionet_layer_ipmemoryMemoryInst
+        fictionet_layer_linkmemoryMemoryInst l1 i b now true
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::drain_link_up]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::drain_link_up]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.drain_link_up (self : Stack) : Result Stack := do
+def Stack.drain_link_up
+  {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
+  Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots
+  : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
+  Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+  Clause1_OwedUp) :
+  Result (Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+    Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+    Clause1_OwedUp)
+  := do
   let (l, i, b) ←
-    Stack.drain_link_up_loop self.link self.ip self.link_failed self.last_now
-      false
-  Stack.sync_link_due { self with link := l, ip := i, link_failed := b }
+    Stack.drain_link_up_loop fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst self.link self.ip self.link_failed
+      self.last_now false
+  Stack.sync_link_due fictionet_layer_ipmemoryMemoryInst
+    fictionet_layer_linkmemoryMemoryInst
+    { self with link := l, ip := i, link_failed := b }
 
 end fictionet_stack

@@ -2,25 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unsent
-public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.routes_Route6
-public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
-public import FictionetLayerLink.Groups.nd_Router6
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_IpOnlyPlan
@@ -40,59 +29,67 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_ip]: loop 0:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_ip]: loop 0:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 @[rust_loop]
 def tx.Stack.prepare_ip_loop
-  (now : Std.U64)
-  (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-  8#usize))
-  (ip : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
-  (result : Option tx.IpStep) (done1 : Bool) :
-  Result ((fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-    Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-    fictionet_layer_link.nd.Own 4#usize) (Array
-    fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-    fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-    8#usize)) × (fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-    fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) ×
-    (Option tx.IpStep))
+  {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
+  Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots
+  : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
+  Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (now : Std.U64)
+  (link : fictionet_layer_link.Link L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (ip : fictionet_layer_ip.Ip A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (result : Option tx.IpStep) (done1 : Bool) :
+  Result ((fictionet_layer_link.Link L Clause1_Addresses Clause1_Neighbours
+    Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+    Clause1_Owed Clause1_OwedUp) × (fictionet_layer_ip.Ip A Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6) × (Option tx.IpStep))
   := do
   if done1
   then ok (link, ip, result)
   else
     let (o, ip1) ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-        ip now
+        fictionet_layer_ipmemoryMemoryInst ip now
     match o with
-    | none => tx.Stack.prepare_ip_loop now link ip1 result true
+    | none =>
+      tx.Stack.prepare_ip_loop fictionet_layer_ipmemoryMemoryInst
+        fictionet_layer_linkmemoryMemoryInst now link ip1 result true
     | some unit =>
       let s ←
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-          link unit.requested
+          fictionet_layer_linkmemoryMemoryInst link unit.requested
       match s with
       | fictionet_core.layer.Sending.Now link_hdr =>
         let total ← link_hdr.len + unit.len
         if total < link_hdr.least
         then
-          tx.Stack.prepare_ip_loop now link ip1 (some (tx.IpStep.Emit
+          tx.Stack.prepare_ip_loop fictionet_layer_ipmemoryMemoryInst
+            fictionet_layer_linkmemoryMemoryInst now link ip1 (some
+            (tx.IpStep.Emit
             {
               link_len := link_hdr.len,
               total,
@@ -100,7 +97,9 @@ def tx.Stack.prepare_ip_loop
               request := unit.requested
             })) true
         else
-          tx.Stack.prepare_ip_loop now link ip1 (some (tx.IpStep.Emit
+          tx.Stack.prepare_ip_loop fictionet_layer_ipmemoryMemoryInst
+            fictionet_layer_linkmemoryMemoryInst now link ip1 (some
+            (tx.IpStep.Emit
             {
               link_len := link_hdr.len,
               total,
@@ -110,25 +109,58 @@ def tx.Stack.prepare_ip_loop
       | fictionet_core.layer.Sending.Later =>
         let link1 ←
           fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-            link now unit.requested
-        tx.Stack.prepare_ip_loop now link1 ip1 (some tx.IpStep.DrainLink) true
+            fictionet_layer_linkmemoryMemoryInst link now unit.requested
+        tx.Stack.prepare_ip_loop fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst now link1 ip1 (some
+          tx.IpStep.DrainLink) true
       | fictionet_core.layer.Sending.Never why =>
         let ip2 ←
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-            ip1 now why
-        tx.Stack.prepare_ip_loop now link ip2 result done1
+            fictionet_layer_ipmemoryMemoryInst ip1 now why
+        tx.Stack.prepare_ip_loop fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst now link ip2 result done1
 partial_fixpoint
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_ip]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_ip]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_ip
-  (self : Stack) : Result ((Option tx.IpStep) × Stack) := do
+  {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
+  Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots
+  : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
+  Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+  Clause1_OwedUp) :
+  Result ((Option tx.IpStep) × (Stack A L Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6 Clause1_Addresses
+    Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp))
+  := do
   let (link, ip, result) ←
-    tx.Stack.prepare_ip_loop self.last_now self.link self.ip none false
-  let self1 ← Stack.sync_link_due { self with link, ip }
+    tx.Stack.prepare_ip_loop fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst self.last_now self.link self.ip none
+      false
+  let self1 ←
+    Stack.sync_link_due fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst { self with link, ip }
   ok (result, self1)
 
 end fictionet_stack

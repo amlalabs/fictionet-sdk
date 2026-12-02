@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.routes_Route4
@@ -23,6 +25,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
 /-- [fictionet_stack::IpArena]
     Source: 'stack/src/lib.rs'
@@ -30,17 +35,19 @@ namespace fictionet_stack
 @[reducible]
 def IpArena := Unit
 
-/-- Trait implementation: [fictionet_stack::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 4usize], [u8; 7280usize], [fictionet_layer_ip::icmp::Message; 2usize], [u8; 3000usize]> for fictionet_stack::IpArena}]
+/-- Trait implementation: [fictionet_stack::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 12usize], [u8; 8592usize], [fictionet_layer_ip::icmp::Message; 3usize], [u8; 4500usize], [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize], [u32; 8usize], [u128; 8usize]> for fictionet_stack::IpArena}]
     Source: 'stack/src/lib.rs' -/
 @[reducible]
 def
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot12ArrayU88592ArrayMessage3ArrayU84500ArrayPathMtu461ArrayPmtu661ArrayU328ArrayU1288
   : fictionet_layer_ip.memory.Memory IpArena (Array fictionet_layer_ip.Cidr4
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) := {
+  fictionet_layer_ip.reasm.Slot 12#usize) (Array Std.U8 8592#usize) (Array
+  fictionet_layer_ip.icmp.Message 3#usize) (Array Std.U8 4500#usize) (Array
+  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+  61#usize) (Array Std.U32 8#usize) (Array Std.U128 8#usize) := {
   coreconvertAsRefSelf_Addresses4SliceCidr4Inst :=
     Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.Cidr4 4#usize
   coreconvertAsMutSelf_Addresses4SliceCidr4Inst :=
@@ -58,21 +65,37 @@ def
   coreconvertAsMutSelf_Routes6SliceRoute6Inst :=
     Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.routes.Route6 8#usize
   coreconvertAsRefSelf_SlotsSliceSlotInst := Array.Insts.CoreConvertAsRefSlice
-    fictionet_layer_ip.reasm.Slot 4#usize
+    fictionet_layer_ip.reasm.Slot 12#usize
   coreconvertAsMutSelf_SlotsSliceSlotInst := Array.Insts.CoreConvertAsMutSlice
-    fictionet_layer_ip.reasm.Slot 4#usize
+    fictionet_layer_ip.reasm.Slot 12#usize
   coreconvertAsRefSelf_ReassemblySliceU8Inst :=
-    Array.Insts.CoreConvertAsRefSlice Std.U8 7280#usize
+    Array.Insts.CoreConvertAsRefSlice Std.U8 8592#usize
   coreconvertAsMutSelf_ReassemblySliceU8Inst :=
-    Array.Insts.CoreConvertAsMutSlice Std.U8 7280#usize
+    Array.Insts.CoreConvertAsMutSlice Std.U8 8592#usize
   coreconvertAsRefSelf_MessagesSliceMessageInst :=
-    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.icmp.Message 2#usize
+    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.icmp.Message 3#usize
   coreconvertAsMutSelf_MessagesSliceMessageInst :=
-    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.icmp.Message 2#usize
+    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.icmp.Message 3#usize
   coreconvertAsRefSelf_MessageBytesSliceU8Inst :=
-    Array.Insts.CoreConvertAsRefSlice Std.U8 3000#usize
+    Array.Insts.CoreConvertAsRefSlice Std.U8 4500#usize
   coreconvertAsMutSelf_MessageBytesSliceU8Inst :=
-    Array.Insts.CoreConvertAsMutSlice Std.U8 3000#usize
+    Array.Insts.CoreConvertAsMutSlice Std.U8 4500#usize
+  coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst :=
+    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.PathMtu4 61#usize
+  coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst :=
+    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.PathMtu4 61#usize
+  coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst :=
+    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.Pmtu6 61#usize
+  coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst :=
+    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.Pmtu6 61#usize
+  coreconvertAsRefSelf_Groups4SliceU32Inst := Array.Insts.CoreConvertAsRefSlice
+    Std.U32 8#usize
+  coreconvertAsMutSelf_Groups4SliceU32Inst := Array.Insts.CoreConvertAsMutSlice
+    Std.U32 8#usize
+  coreconvertAsRefSelf_Groups6SliceU128Inst :=
+    Array.Insts.CoreConvertAsRefSlice Std.U128 8#usize
+  coreconvertAsMutSelf_Groups6SliceU128Inst :=
+    Array.Insts.CoreConvertAsMutSlice Std.U128 8#usize
 }
 
 end fictionet_stack

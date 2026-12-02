@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.SendProgress
 public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.total
 @[expose] public section
@@ -20,6 +20,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::put]:

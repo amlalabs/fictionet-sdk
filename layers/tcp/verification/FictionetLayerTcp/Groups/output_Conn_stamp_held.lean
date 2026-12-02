@@ -5,10 +5,6 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
-public import FictionetLayerTcp.Groups.output_Conn_plan_ack
-public import FictionetLayerTcp.Groups.output_Planned
-public import FictionetLayerTcp.Groups.output_segment_or_nothing
-public import FictionetLayerTcp.Groups.output_Conn_data_mss
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,6 +20,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::stamp_held]:
@@ -41,40 +40,5 @@ def output.Conn.stamp_held
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
   ok ((p.text > 0#u64) && (p.text > i))
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_owed]:
-    Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.plan_owed
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result output.Planned
-  := do
-  let o ←
-    output.Conn.plan_resend coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  match o with
-  | none =>
-    output.Conn.plan_new coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  | some p =>
-    let b ←
-      output.Conn.stamp_held coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self p
-    if b
-    then
-      let o1 ←
-        output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self
-      match o1 with
-      | none => ok output.Planned.Held
-      | some a => ok (output.Planned.Segment a)
-    else ok (output.Planned.Segment p)
 
 end fictionet_layer_tcp

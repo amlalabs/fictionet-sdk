@@ -2,19 +2,24 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetProtoIp.Groups.ipv4_HEADER_MIN
+public import FictionetProtoIp.Groups.ipv6_HEADER
+public import FictionetProtoTcp.Groups.segment_FIXED_LEN
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.congestion_initial_window_segments
+public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
+public import FictionetLayerTcp.Groups.flight_Flight_group
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
-public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,6 +36,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::plateau_below]:
@@ -58,7 +66,7 @@ def icmp.plateau_below (mtu : Std.U64) : Result Std.U32 := do
               then ok 508#u32
               else if mtu > 296#u64
                    then ok 296#u32
-                   else ok icmp.MTU_MIN_V4
+                   else icmp.MTU_MIN_V4
 
 /-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::path_mtu]:
     Source: 'layers/tcp/src/icmp.rs' -/
@@ -68,7 +76,8 @@ def icmp.Conn.path_mtu
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (mtu : Std.U32)
-  (quoted_total_len : Std.U16) (quoted_ihl_bytes : Std.U16) :
+  (quoted_total_len : Std.U16) (quoted_ihl_bytes : Std.U16) (from_icmp : Bool)
+  :
   Result (conn.Conn B E)
   := do
   let (n, v6) ←
@@ -79,8 +88,15 @@ def icmp.Conn.path_mtu
       ok (self.incarnation.ends.network, true)
   let (ip, floor) ←
     if v6
-    then ok (40#u64, icmp.MTU_MIN_V6)
-    else ok (20#u64, icmp.MTU_MIN_V4)
+    then
+      do
+      let i ← lift (UScalar.cast .U64 fictionet_proto_ip.ipv6.HEADER)
+      ok (i, icmp.MTU_MIN_V6)
+    else
+      do
+      let i ← lift (UScalar.cast .U64 fictionet_proto_ip.ipv4.HEADER_MIN)
+      let i1 ← icmp.MTU_MIN_V4
+      ok (i, i1)
   let (s, options) ←
     match self.incarnation.agreed.stamps with
     | conn.Stamps.Off => ok (conn.Stamps.Off, 0#u64)
@@ -102,7 +118,30 @@ def icmp.Conn.path_mtu
               }
         }
     else
-      if mtu < floor
+      let (f, room) ←
+        if from_icmp
+        then
+          if v6
+          then
+            do
+            let room1 ← lift (core.convert.num.FromU64U32.from mtu)
+            ok (self.flight, room1)
+          else
+            do
+            let i ← lift (core.convert.num.FromU64U32.from mtu)
+            let i1 ←
+              lift (core.convert.num.FromU64U16.from
+                self.flight.ipv4_path_mtu_floor)
+            let room1 ← seq.max64 i i1
+            ok (self.flight, room1)
+        else
+          do
+          let room1 ← lift (core.convert.num.FromU64U32.from mtu)
+          ok (self.flight, room1)
+      let i ← lift (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN)
+      let header_len ← ip + i
+      let i1 ← header_len + options
+      if room <= i1
       then
         ok
           {
@@ -114,104 +153,76 @@ def icmp.Conn.path_mtu
                     with
                     ends := { self.incarnation.ends with network := n },
                     agreed := { self.incarnation.agreed with stamps := s }
-                }
+                },
+              flight := f
           }
       else
-        let room ← lift (core.convert.num.FromU64U32.from mtu)
-        let i ← ip + 20#u64
-        let i1 ← i + options
-        if room <= i1
+        let raw_mss ← room - header_len
+        let i2 ←
+          if raw_mss < self.incarnation.send_cold.path_mss
+          then ok raw_mss
+          else ok self.incarnation.send_cold.path_mss
+        let mss ← raw_mss - options
+        let (i3, b) ←
+          if mss < self.incarnation.agreed.send_mss
+          then ok (mss, true)
+          else ok (self.incarnation.agreed.send_mss, self.owes)
+        if mss < self.incarnation.congestion.mss
         then
-          ok
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      ends := { self.incarnation.ends with network := n },
-                      agreed := { self.incarnation.agreed with stamps := s }
-                  }
-            }
-        else
-          let i2 ← room - ip
-          let raw_mss ← i2 - 20#u64
-          let i3 ←
-            if raw_mss < self.incarnation.send_cold.path_mss
-            then ok raw_mss
-            else ok self.incarnation.send_cold.path_mss
-          let mss ← raw_mss - options
-          let (i4, b) ←
-            if mss < self.incarnation.agreed.send_mss
-            then ok (mss, true)
-            else ok (self.incarnation.agreed.send_mss, self.owes)
-          if mss < self.incarnation.congestion.mss
-          then
-            let (s1, b1) ←
-              match self.incarnation.state with
-              | conn.State.Closed => ok (conn.State.Closed, false)
-              | conn.State.Listen => ok (conn.State.Listen, false)
-              | conn.State.SynSent => ok (conn.State.SynSent, false)
-              | conn.State.SynReceived => ok (conn.State.SynReceived, true)
-              | conn.State.Established => ok (conn.State.Established, false)
-              | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-              | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-              | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-              | conn.State.Closing => ok (conn.State.Closing, false)
-              | conn.State.LastAck => ok (conn.State.LastAck, false)
-              | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+          let (s1, b1) ←
+            match self.incarnation.state with
+            | conn.State.Closed => ok (conn.State.Closed, false)
+            | conn.State.Listen => ok (conn.State.Listen, false)
+            | conn.State.SynSent => ok (conn.State.SynSent, false)
+            | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+            | conn.State.Established => ok (conn.State.Established, false)
+            | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+            | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+            | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+            | conn.State.Closing => ok (conn.State.Closing, false)
+            | conn.State.LastAck => ok (conn.State.LastAck, false)
+            | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+          let c ←
             if b1 || (self.incarnation.send.una = self.incarnation.send.iss)
             then
-              let c ←
-                congestion.Congestion.lowered_before_data
-                  self.incarnation.congestion mss
-              ok
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          state := s1,
-                          ends := { self.incarnation.ends with network := n },
-                          agreed :=
-                            {
-                              self.incarnation.agreed
-                                with
-                                send_mss := i4, stamps := s
-                            },
-                          congestion := c,
-                          send_cold :=
-                            { self.incarnation.send_cold with path_mss := i3 }
-                      },
-                    owes := b
-                }
-            else
-              ok
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          state := s1,
-                          ends := { self.incarnation.ends with network := n },
-                          agreed :=
-                            {
-                              self.incarnation.agreed
-                                with
-                                send_mss := i4, stamps := s
-                            },
-                          congestion :=
-                            { self.incarnation.congestion with mss },
-                          send_cold :=
-                            { self.incarnation.send_cold with path_mss := i3 }
-                      },
-                    owes := b
-                }
+              congestion.Congestion.lowered_before_data
+                self.incarnation.congestion mss
+            else ok { self.incarnation.congestion with mss }
+          let i4 ←
+            lift (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
+          if self.incarnation.send.una = i4
+          then
+            let i5 ← lift (core.convert.num.FromU128U64.from c.cwnd)
+            let i6 ← lift (core.convert.num.FromU128U64.from mss)
+            let i7 ← i5 * i6
+            let i8 ←
+              lift (core.convert.num.FromU128U64.from
+                self.incarnation.congestion.mss)
+            let i9 ← i7 / i8
+            let i10 ← lift (UScalar.cast .U64 i9)
+            ok
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        state := s1,
+                        ends := { self.incarnation.ends with network := n },
+                        agreed :=
+                          {
+                            self.incarnation.agreed
+                              with
+                              send_mss := i3, stamps := s
+                          },
+                        congestion := { c with cwnd := i10 },
+                        send_cold :=
+                          { self.incarnation.send_cold with path_mss := i2 }
+                    },
+                  owes := b,
+                  flight := f
+              }
           else
             ok
               {
@@ -221,18 +232,43 @@ def icmp.Conn.path_mtu
                     {
                       self.incarnation
                         with
+                        state := s1,
                         ends := { self.incarnation.ends with network := n },
                         agreed :=
                           {
                             self.incarnation.agreed
                               with
-                              send_mss := i4, stamps := s
+                              send_mss := i3, stamps := s
                           },
+                        congestion := c,
                         send_cold :=
-                          { self.incarnation.send_cold with path_mss := i3 }
+                          { self.incarnation.send_cold with path_mss := i2 }
                     },
-                  owes := b
+                  owes := b,
+                  flight := f
               }
+        else
+          ok
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      ends := { self.incarnation.ends with network := n },
+                      agreed :=
+                        {
+                          self.incarnation.agreed
+                            with
+                            send_mss := i3, stamps := s
+                        },
+                      send_cold :=
+                        { self.incarnation.send_cold with path_mss := i2 }
+                  },
+                owes := b,
+                flight := f
+            }
   else
     if mtu = 0#u32
     then
@@ -255,15 +291,17 @@ def icmp.Conn.path_mtu
           lift (core.num.U64.saturating_add self.incarnation.agreed.send_mss
             options)
         let cur_raw ← seq.min64 self.incarnation.send_cold.path_mss i
-        let i1 ← ip + 20#u64
-        let cur_pmtu ← lift (core.num.U64.saturating_add cur_raw i1)
+        let i1 ←
+          lift (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN)
+        let i2 ← ip + i1
+        let cur_pmtu ← lift (core.num.U64.saturating_add cur_raw i2)
         let total ← lift (core.convert.num.FromU64U16.from quoted_total_len)
         let corrected ←
           if total >= cur_pmtu
           then
             do
-            let i2 ← lift (core.convert.num.FromU64U16.from quoted_ihl_bytes)
-            ok (core.num.U64.saturating_sub total i2)
+            let i3 ← lift (core.convert.num.FromU64U16.from quoted_ihl_bytes)
+            ok (core.num.U64.saturating_sub total i3)
           else ok total
         let reported ← icmp.plateau_below corrected
         if reported < floor
@@ -281,9 +319,31 @@ def icmp.Conn.path_mtu
                   }
             }
         else
-          let room ← lift (core.convert.num.FromU64U32.from reported)
-          let i2 ← i1 + options
-          if room <= i2
+          let (f, room) ←
+            if from_icmp
+            then
+              if v6
+              then
+                do
+                let room1 ← lift (core.convert.num.FromU64U32.from reported)
+                ok (self.flight, room1)
+              else
+                do
+                let i3 ← lift (core.convert.num.FromU64U32.from reported)
+                let i4 ←
+                  lift (core.convert.num.FromU64U16.from
+                    self.flight.ipv4_path_mtu_floor)
+                let room1 ← seq.max64 i3 i4
+                ok (self.flight, room1)
+            else
+              do
+              let room1 ← lift (core.convert.num.FromU64U32.from reported)
+              ok (self.flight, room1)
+          let i3 ←
+            lift (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN)
+          let header_len ← ip + i3
+          let i4 ← header_len + options
+          if room <= i4
           then
             ok
               {
@@ -295,17 +355,17 @@ def icmp.Conn.path_mtu
                         with
                         ends := { self.incarnation.ends with network := n },
                         agreed := { self.incarnation.agreed with stamps := s }
-                    }
+                    },
+                  flight := f
               }
           else
-            let i3 ← room - ip
-            let raw_mss ← i3 - 20#u64
-            let i4 ←
+            let raw_mss ← room - header_len
+            let i5 ←
               if raw_mss < self.incarnation.send_cold.path_mss
               then ok raw_mss
               else ok self.incarnation.send_cold.path_mss
             let mss ← raw_mss - options
-            let (i5, b) ←
+            let (i6, b) ←
               if mss < self.incarnation.agreed.send_mss
               then ok (mss, true)
               else ok (self.incarnation.agreed.send_mss, self.owes)
@@ -324,11 +384,26 @@ def icmp.Conn.path_mtu
                 | conn.State.Closing => ok (conn.State.Closing, false)
                 | conn.State.LastAck => ok (conn.State.LastAck, false)
                 | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-              if b1 || (self.incarnation.send.una = self.incarnation.send.iss)
-              then
-                let c ←
+              let c ←
+                if b1 || (self.incarnation.send.una =
+                  self.incarnation.send.iss)
+                then
                   congestion.Congestion.lowered_before_data
                     self.incarnation.congestion mss
+                else ok { self.incarnation.congestion with mss }
+              let i7 ←
+                lift (core.num.U64.saturating_add self.incarnation.send.iss
+                  1#u64)
+              if self.incarnation.send.una = i7
+              then
+                let i8 ← lift (core.convert.num.FromU128U64.from c.cwnd)
+                let i9 ← lift (core.convert.num.FromU128U64.from mss)
+                let i10 ← i8 * i9
+                let i11 ←
+                  lift (core.convert.num.FromU128U64.from
+                    self.incarnation.congestion.mss)
+                let i12 ← i10 / i11
+                let i13 ← lift (UScalar.cast .U64 i12)
                 ok
                   {
                     self
@@ -343,14 +418,15 @@ def icmp.Conn.path_mtu
                               {
                                 self.incarnation.agreed
                                   with
-                                  send_mss := i5, stamps := s
+                                  send_mss := i6, stamps := s
                               },
-                            congestion := c,
+                            congestion := { c with cwnd := i13 },
                             send_cold :=
-                              { self.incarnation.send_cold with path_mss := i4
+                              { self.incarnation.send_cold with path_mss := i5
                               }
                         },
-                      owes := b
+                      owes := b,
+                      flight := f
                   }
               else
                 ok
@@ -367,15 +443,15 @@ def icmp.Conn.path_mtu
                               {
                                 self.incarnation.agreed
                                   with
-                                  send_mss := i5, stamps := s
+                                  send_mss := i6, stamps := s
                               },
-                            congestion :=
-                              { self.incarnation.congestion with mss },
+                            congestion := c,
                             send_cold :=
-                              { self.incarnation.send_cold with path_mss := i4
+                              { self.incarnation.send_cold with path_mss := i5
                               }
                         },
-                      owes := b
+                      owes := b,
+                      flight := f
                   }
             else
               ok
@@ -391,12 +467,13 @@ def icmp.Conn.path_mtu
                             {
                               self.incarnation.agreed
                                 with
-                                send_mss := i5, stamps := s
+                                send_mss := i6, stamps := s
                             },
                           send_cold :=
-                            { self.incarnation.send_cold with path_mss := i4 }
+                            { self.incarnation.send_cold with path_mss := i5 }
                       },
-                    owes := b
+                    owes := b,
+                    flight := f
                 }
     else
       if mtu < floor
@@ -414,9 +491,30 @@ def icmp.Conn.path_mtu
                 }
           }
       else
-        let room ← lift (core.convert.num.FromU64U32.from mtu)
-        let i ← ip + 20#u64
-        let i1 ← i + options
+        let (f, room) ←
+          if from_icmp
+          then
+            if v6
+            then
+              do
+              let room1 ← lift (core.convert.num.FromU64U32.from mtu)
+              ok (self.flight, room1)
+            else
+              do
+              let i ← lift (core.convert.num.FromU64U32.from mtu)
+              let i1 ←
+                lift (core.convert.num.FromU64U16.from
+                  self.flight.ipv4_path_mtu_floor)
+              let room1 ← seq.max64 i i1
+              ok (self.flight, room1)
+          else
+            do
+            let room1 ← lift (core.convert.num.FromU64U32.from mtu)
+            ok (self.flight, room1)
+        let i ←
+          lift (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN)
+        let header_len ← ip + i
+        let i1 ← header_len + options
         if room <= i1
         then
           ok
@@ -429,17 +527,17 @@ def icmp.Conn.path_mtu
                       with
                       ends := { self.incarnation.ends with network := n },
                       agreed := { self.incarnation.agreed with stamps := s }
-                  }
+                  },
+                flight := f
             }
         else
-          let i2 ← room - ip
-          let raw_mss ← i2 - 20#u64
-          let i3 ←
+          let raw_mss ← room - header_len
+          let i2 ←
             if raw_mss < self.incarnation.send_cold.path_mss
             then ok raw_mss
             else ok self.incarnation.send_cold.path_mss
           let mss ← raw_mss - options
-          let (i4, b) ←
+          let (i3, b) ←
             if mss < self.incarnation.agreed.send_mss
             then ok (mss, true)
             else ok (self.incarnation.agreed.send_mss, self.owes)
@@ -458,11 +556,25 @@ def icmp.Conn.path_mtu
               | conn.State.Closing => ok (conn.State.Closing, false)
               | conn.State.LastAck => ok (conn.State.LastAck, false)
               | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-            if b1 || (self.incarnation.send.una = self.incarnation.send.iss)
-            then
-              let c ←
+            let c ←
+              if b1 || (self.incarnation.send.una = self.incarnation.send.iss)
+              then
                 congestion.Congestion.lowered_before_data
                   self.incarnation.congestion mss
+              else ok { self.incarnation.congestion with mss }
+            let i4 ←
+              lift (core.num.U64.saturating_add self.incarnation.send.iss
+                1#u64)
+            if self.incarnation.send.una = i4
+            then
+              let i5 ← lift (core.convert.num.FromU128U64.from c.cwnd)
+              let i6 ← lift (core.convert.num.FromU128U64.from mss)
+              let i7 ← i5 * i6
+              let i8 ←
+                lift (core.convert.num.FromU128U64.from
+                  self.incarnation.congestion.mss)
+              let i9 ← i7 / i8
+              let i10 ← lift (UScalar.cast .U64 i9)
               ok
                 {
                   self
@@ -477,13 +589,14 @@ def icmp.Conn.path_mtu
                             {
                               self.incarnation.agreed
                                 with
-                                send_mss := i4, stamps := s
+                                send_mss := i3, stamps := s
                             },
-                          congestion := c,
+                          congestion := { c with cwnd := i10 },
                           send_cold :=
-                            { self.incarnation.send_cold with path_mss := i3 }
+                            { self.incarnation.send_cold with path_mss := i2 }
                       },
-                    owes := b
+                    owes := b,
+                    flight := f
                 }
             else
               ok
@@ -500,14 +613,14 @@ def icmp.Conn.path_mtu
                             {
                               self.incarnation.agreed
                                 with
-                                send_mss := i4, stamps := s
+                                send_mss := i3, stamps := s
                             },
-                          congestion :=
-                            { self.incarnation.congestion with mss },
+                          congestion := c,
                           send_cold :=
-                            { self.incarnation.send_cold with path_mss := i3 }
+                            { self.incarnation.send_cold with path_mss := i2 }
                       },
-                    owes := b
+                    owes := b,
+                    flight := f
                 }
           else
             ok
@@ -523,12 +636,13 @@ def icmp.Conn.path_mtu
                           {
                             self.incarnation.agreed
                               with
-                              send_mss := i4, stamps := s
+                              send_mss := i3, stamps := s
                           },
                         send_cold :=
-                          { self.incarnation.send_cold with path_mss := i3 }
+                          { self.incarnation.send_cold with path_mss := i2 }
                     },
-                  owes := b
+                  owes := b,
+                  flight := f
               }
 
 /-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::icmp_error_with_quote]:
@@ -599,39 +713,17 @@ def icmp.Conn.icmp_error_with_quote
             icmp.Conn.path_mtu coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self mtu quoted_total_len
-              quoted_ihl_bytes
-          if self1.incarnation.congestion.mss < self.incarnation.congestion.mss
+              quoted_ihl_bytes true
+          if (self1.incarnation.agreed.send_mss <
+            self.incarnation.agreed.send_mss) && (self1.incarnation.send.iss <
+            self1.incarnation.send.una)
           then
-            let i ←
-              lift (core.num.U64.saturating_add self1.incarnation.send.iss
-                1#u64)
-            if self1.incarnation.send.una = i
-            then
-              let i1 ←
-                lift (core.convert.num.FromU128U64.from
-                  self1.incarnation.congestion.cwnd)
-              let i2 ←
-                lift (core.convert.num.FromU128U64.from
-                  self1.incarnation.congestion.mss)
-              let i3 ← i1 * i2
-              let i4 ←
-                lift (core.convert.num.FromU128U64.from
-                  self.incarnation.congestion.mss)
-              let i5 ← i3 / i4
-              let i6 ← lift (UScalar.cast .U64 i5)
-              ok (icmp.Effect.Kept,
-                {
-                  self1
-                    with
-                    incarnation :=
-                      {
-                        self1.incarnation
-                          with
-                          congestion :=
-                            { self1.incarnation.congestion with cwnd := i6 }
-                      }
-                })
-            else ok (icmp.Effect.Kept, self1)
+            let f ←
+              flight.Flight.begin_retry coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self1.flight
+                self1.incarnation.send.una self1.incarnation.send.max
+                self1.incarnation.agreed.send_mss
+            ok (icmp.Effect.Kept, { self1 with owes := true, flight := f })
           else ok (icmp.Effect.Kept, self1)
         | icmp.Reading.Hard =>
           let (s, abort) ←

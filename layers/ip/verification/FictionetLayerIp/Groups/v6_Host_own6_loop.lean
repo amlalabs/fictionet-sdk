@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.v6_HEADER
+public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host_next_hop6
@@ -30,8 +30,11 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::own6]: loop 0:
+/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::own6]: loop 0:
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 @[rust_loop]
@@ -50,19 +53,23 @@ def v6.Host.own6_loop
   else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::own6]:
+/-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::own6]:
     Source: 'layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.Host.own6
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (address : Std.U128) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (address : Std.U128) :
   Result Bool
   := do
   let addresses ←
@@ -76,17 +83,22 @@ def v6.report
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (now : Std.U64)
   (cast : fictionet_interface_packets.LinkCast)
   (invoking : Array (Slice Std.U8) 3#usize) (report : v6.Report6) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6)
   := do
   let s ← Array.index_usize invoking 0#usize
   let o ← fictionet_proto_ip.ipv6.fixed s
@@ -114,7 +126,9 @@ def v6.report
               if host.icmp.len >= host.icmp.count
               then ok host
               else
-                let (b4, l) ← icmp.Limit.take host.limit now
+                let (b4, l) ←
+                  icmp.Limit.take_with_rate host.limit now
+                    host.config.icmp_error_rate
                 if b4
                 then
                   let i ← v6.MTU_MIN - v6.HEADER
@@ -149,7 +163,9 @@ def v6.report
                 if host.icmp.len >= host.icmp.count
                 then ok host
                 else
-                  let (b4, l) ← icmp.Limit.take host.limit now
+                  let (b4, l) ←
+                    icmp.Limit.take_with_rate host.limit now
+                      host.config.icmp_error_rate
                   if b4
                   then
                     let i ← v6.MTU_MIN - v6.HEADER
@@ -185,7 +201,9 @@ def v6.report
               if host.icmp.len >= host.icmp.count
               then ok host
               else
-                let (b4, l) ← icmp.Limit.take host.limit now
+                let (b4, l) ←
+                  icmp.Limit.take_with_rate host.limit now
+                    host.config.icmp_error_rate
                 if b4
                 then
                   let i ← v6.MTU_MIN - v6.HEADER
@@ -220,7 +238,9 @@ def v6.report
                 if host.icmp.len >= host.icmp.count
                 then ok host
                 else
-                  let (b4, l) ← icmp.Limit.take host.limit now
+                  let (b4, l) ←
+                    icmp.Limit.take_with_rate host.limit now
+                      host.config.icmp_error_rate
                   if b4
                   then
                     let i ← v6.MTU_MIN - v6.HEADER
@@ -256,7 +276,9 @@ def v6.report
               if host.icmp.len >= host.icmp.count
               then ok host
               else
-                let (b4, l) ← icmp.Limit.take host.limit now
+                let (b4, l) ←
+                  icmp.Limit.take_with_rate host.limit now
+                    host.config.icmp_error_rate
                 if b4
                 then
                   let i ← v6.MTU_MIN - v6.HEADER
@@ -291,7 +313,9 @@ def v6.report
                 if host.icmp.len >= host.icmp.count
                 then ok host
                 else
-                  let (b4, l) ← icmp.Limit.take host.limit now
+                  let (b4, l) ←
+                    icmp.Limit.take_with_rate host.limit now
+                      host.config.icmp_error_rate
                   if b4
                   then
                     let i ← v6.MTU_MIN - v6.HEADER

@@ -123,30 +123,4 @@ def ipv6.fragment_at
           identification := i8
         })
 
-/-- [fictionet_proto_ip::ipv6::fragment_octets]:
-    Source: 'protocols/ip/src/ipv6.rs'
-    Visibility: public -/
-def ipv6.fragment_octets
-  (fragment : ipv6.Fragment) : Result (Array Std.U8 8#usize) := do
-  let more ← if fragment.more
-               then ok 1#u16
-               else ok 0#u16
-  let i ← lift (fragment.offset &&& 8191#u16)
-  let i1 ← i <<< 3#i32
-  let word ← lift (i1 ||| more)
-  let i2 ← word >>> 8#i32
-  let i3 ← lift (UScalar.cast .U8 i2)
-  let i4 ← lift (UScalar.cast .U8 word)
-  let i5 ← fragment.identification >>> 24#i32
-  let i6 ← lift (UScalar.cast .U8 i5)
-  let i7 ← fragment.identification >>> 16#i32
-  let i8 ← lift (UScalar.cast .U8 i7)
-  let i9 ← fragment.identification >>> 8#i32
-  let i10 ← lift (UScalar.cast .U8 i9)
-  let i11 ← lift (UScalar.cast .U8 fragment.identification)
-  ok
-    (Array.make 8#usize [
-      fragment.next_header, 0#u8, i3, i4, i6, i8, i10, i11
-      ])
-
 end fictionet_proto_ip

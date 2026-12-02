@@ -65,6 +65,8 @@ public import FictionetProtoIp.Groups.ip_extension_length_field
 public import FictionetProtoIp.Groups.ip_check_padding_loop
 public import FictionetProtoIp.Groups.ip_PutExtension_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetProtoIp.Groups.ipv4_HEADER_MIN
+public import FictionetProtoIp.Groups.ipv4_FRAGMENT_OFFSET_UNIT
+public import FictionetProtoIp.Groups.ipv4_MIN_FORWARD_MTU
 public import FictionetProtoIp.Groups.ipv4_HEADER_MAX
 public import FictionetProtoIp.Groups.ipv4_TOTAL_MAX
 public import FictionetProtoIp.Groups.ipv4_Error
@@ -119,6 +121,9 @@ public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetProtoIp.Groups.ipv6_ecn
 public import FictionetProtoIp.Groups.ipv6_Fragment
+public import FictionetProtoIp.Groups.ipv6_FRAGMENT_HEADER_LEN
+public import FictionetProtoIp.Groups.ipv6_FRAGMENT_OFFSET_UNIT
+public import FictionetProtoIp.Groups.ipv6_fragment_octets
 public import FictionetProtoIp.Groups.ipv6_rejoin
 public import FictionetProtoIp.Groups.ipv6_PACKET_PAYLOAD_MAX
 public import FictionetProtoIp.Groups.ipv6_EXTENSION_MAX

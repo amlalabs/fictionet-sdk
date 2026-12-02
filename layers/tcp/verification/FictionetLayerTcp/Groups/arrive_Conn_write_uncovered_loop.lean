@@ -18,7 +18,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_fin_room
 public import FictionetLayerTcp.Groups.assemble_reached_loop
 public import FictionetLayerTcp.Groups.ring_Ring_write_at
 public import FictionetLayerTcp.Groups.assemble_first_from_loop
-public import FictionetLayerTcp.Groups.arrive_Conn_evict_highest_run
+public import FictionetLayerTcp.Groups.assemble_insert_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_record_sack_recent_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,6 +35,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::write_uncovered]: loop 0:
@@ -209,91 +212,58 @@ def arrive.Conn.hold_early
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst { self1 with recv_buffer := r1 }
     else
-      let i4 ← «at» + count_usize
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
-          { start := «at», «end» := i4 }
-      let self1 ←
-        arrive.Conn.write_uncovered coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          { self with incarnation := { self.incarnation with ack_owed := true }
-          } position s
-      let i5 ← position + count
-      let (o, r) ←
-        assemble.Runs.add_at coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1.early position i5
-      let (i6, o1, s1, b, b1, i7, b2, r1, i8, r2, rs, r3, r4, r5, r6, added)
-        ←
-        match o with
-        | none =>
-          do
-          let self2 ←
-            arrive.Conn.evict_highest_run coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst { self1 with early := r }
-          let (added1, r7) ←
-            assemble.Runs.add_at coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self2.early position i5
-          ok (self2.incarnation, self2.recovery_exit, self2.settings,
-            self2.owes, self2.changed, self2.now, self2.bound, self2.reset,
-            self2.generation, self2.reports, self2.reopen, self2.sacked,
-            self2.send_buffer, self2.recv_buffer, r7, added1)
-        | some _ =>
-          ok (self1.incarnation, self1.recovery_exit, self1.settings,
-            self1.owes, self1.changed, self1.now, self1.bound, self1.reset,
-            self1.generation, self1.reports, self1.reopen, self1.sacked,
-            self1.send_buffer, self1.recv_buffer, r, o)
-      match added with
-      | none =>
-        ok
-          {
-            incarnation := i6,
-            recovery_exit := o1,
-            settings := s1,
-            owes := b,
-            changed := b1,
-            now := i7,
-            bound := b2,
-            reset := r1,
-            generation := i8,
-            reports := r2,
-            reopen := rs,
-            sacked := r3,
-            send_buffer := r4,
-            recv_buffer := r5,
-            early := r6
-          }
-      | some idx =>
-        let s2 ← coreconvertAsRefESliceRunInst.as_ref r6.rows
-        let run ← Slice.index_usize s2 idx
-        let self2 ←
-          arrive.Conn.record_sack_recent coreconvertAsRefBSliceU8Inst
+      let i4 ← position + count
+      let b ←
+        assemble.Runs.fits coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self.early position i4
+      if b
+      then
+        let i5 ← «at» + count_usize
+        let s ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
+            { start := «at», «end» := i5 }
+        let self1 ←
+          arrive.Conn.write_uncovered coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             {
-              incarnation :=
-                { i6 with recv_cold := { i6.recv_cold with early_last := idx }
-                },
-              recovery_exit := o1,
-              settings := s1,
-              owes := b,
-              changed := b1,
-              now := i7,
-              bound := b2,
-              reset := r1,
-              generation := i8,
-              reports := r2,
-              reopen := rs,
-              sacked := r3,
-              send_buffer := r4,
-              recv_buffer := r5,
-              early := r6
-            } run.start run.end
-        conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self2
+              self
+                with
+                incarnation := { self.incarnation with ack_owed := true }
+            } position s
+        let (o, r) ←
+          assemble.Runs.add_at coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1.early position i4
+        match o with
+        | none => ok { self1 with early := r }
+        | some idx =>
+          let s1 ← coreconvertAsRefESliceRunInst.as_ref r.rows
+          let run ← Slice.index_usize s1 idx
+          let self2 ←
+            arrive.Conn.record_sack_recent coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self1
+                  with
+                  incarnation :=
+                    {
+                      self1.incarnation
+                        with
+                        recv_cold :=
+                          { self1.incarnation.recv_cold with early_last := idx
+                          }
+                    },
+                  early := r
+              } run.start run.end
+          conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self2
+      else
+        ok
+          { self with incarnation := { self.incarnation with ack_owed := true }
+          }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::take_text]:
     Source: 'layers/tcp/src/arrive.rs' -/

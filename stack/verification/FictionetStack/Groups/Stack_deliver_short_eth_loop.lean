@@ -5,15 +5,18 @@ public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.ToIp
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_refused
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.arrive_ip
-public import FictionetLayerLink.Groups.memory_Arrays
+public import FictionetLayerLink.Groups.cast_of
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.Stack_drain_link_up_loop
+public import FictionetStack.Groups.Stack_receive_limit
 public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.is_complete_short_eth
 public import FictionetStack.Groups.Stack_deliver_held
@@ -33,8 +36,11 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_short_eth]: loop 0:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::deliver_short_eth]: loop 0:
     Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.deliver_short_eth_loop
@@ -51,22 +57,44 @@ def Stack.deliver_short_eth_loop
   else ok padded
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_short_eth]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::deliver_short_eth]:
     Source: 'stack/src/lib.rs' -/
 def Stack.deliver_short_eth
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {A : Type _} {L : Type _} {U : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (UpperInst : Upper U)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+  Clause1_OwedUp) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+    Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+    Clause1_OwedUp) × U)
   := do
   let padded := Array.repeat 60#usize 0#u8
   let padded1 ← Stack.deliver_short_eth_loop frame padded 0#usize
-  let s ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeFullSlice Std.U8)) padded1 ()
+  let i := Slice.len frame
   let (a, link) ←
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-      self.link self.last_now { bytes := s }
+    fictionet_layer_link.Link.arrive_padded_ethernet
+      fictionet_layer_linkmemoryMemoryInst self.link self.last_now padded1 i
   let (upper1, link1, ip) ←
     match a with
     | fictionet_core.layer.Arrival.Done =>
@@ -76,54 +104,135 @@ def Stack.deliver_short_eth
     | fictionet_core.layer.Arrival.Up packet =>
       do
       let (o, ip1, upper2) ←
-        deliver_ip_packet UpperInst self.ip upper self.last_now packet
+        deliver_ip_packet UpperInst fictionet_layer_ipmemoryMemoryInst 
+          self.ip upper self.last_now packet
       let l ←
         match o with
         | none => ok link
         | some why =>
           fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-            link self.last_now why
+            fictionet_layer_linkmemoryMemoryInst link self.last_now why
       ok (upper2, l, ip1)
     | fictionet_core.layer.Arrival.Held =>
       do
       let (link2, ip1, upper2) ←
-        Stack.deliver_held UpperInst link self.ip upper self.last_now
+        Stack.deliver_held fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst UpperInst link self.ip upper
+          self.last_now
       ok (upper2, link2, ip1)
     | fictionet_core.layer.Arrival.Refused _ => ok (upper, link, self.ip)
   let self1 ←
     if link1.owed_up_len > 0#usize
-    then Stack.drain_link_up { self with link := link1, ip }
+    then
+      Stack.drain_link_up fictionet_layer_ipmemoryMemoryInst
+        fictionet_layer_linkmemoryMemoryInst { self with link := link1, ip }
     else ok { self with link := link1, ip }
-  let self2 ← Stack.sync_link_due self1
+  let self2 ←
+    Stack.sync_link_due fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst self1
   ok (self2, upper1)
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_frame]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::deliver_frame]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {A : Type _} {L : Type _} {U : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (UpperInst : Upper U)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+  Clause1_OwedUp) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+    Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+    Clause1_OwedUp) × U)
   := do
-  let (m, b) ←
-    match self.link.medium with
-    | fictionet_layer_link.Medium.Ethernet =>
-      ok (fictionet_layer_link.Medium.Ethernet, true)
-    | fictionet_layer_link.Medium.Ip =>
-      ok (fictionet_layer_link.Medium.Ip, false)
-  if b
-  then
-    let b1 ← is_complete_short_eth frame
-    if b1
+  let i := Slice.len frame
+  let i1 ←
+    Stack.receive_limit fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst self
+  if i > i1
+  then ok (self, upper)
+  else
+    let (m, b) ←
+      match self.link.medium with
+      | fictionet_layer_link.Medium.Ethernet =>
+        ok (fictionet_layer_link.Medium.Ethernet, true)
+      | fictionet_layer_link.Medium.Ip =>
+        ok (fictionet_layer_link.Medium.Ip, false)
+    if b
     then
-      Stack.deliver_short_eth UpperInst
-        { self with link := { self.link with medium := m } } upper frame
+      let b1 ← is_complete_short_eth frame
+      if b1
+      then
+        Stack.deliver_short_eth fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst UpperInst
+          { self with link := { self.link with medium := m } } upper frame
+      else
+        let (a, link) ←
+          fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
+            fictionet_layer_linkmemoryMemoryInst { self.link with medium := m }
+            self.last_now { bytes := frame }
+        let (upper1, link1, ip) ←
+          match a with
+          | fictionet_core.layer.Arrival.Done =>
+            do
+            let upper2 ← UpperInst.link_resolved upper
+            ok (upper2, link, self.ip)
+          | fictionet_core.layer.Arrival.Up packet =>
+            do
+            let (o, ip1, upper2) ←
+              deliver_ip_packet UpperInst fictionet_layer_ipmemoryMemoryInst
+                self.ip upper self.last_now packet
+            let l ←
+              match o with
+              | none => ok link
+              | some why =>
+                fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
+                  fictionet_layer_linkmemoryMemoryInst link self.last_now why
+            ok (upper2, l, ip1)
+          | fictionet_core.layer.Arrival.Held =>
+            do
+            let (link2, ip1, upper2) ←
+              Stack.deliver_held fictionet_layer_ipmemoryMemoryInst
+                fictionet_layer_linkmemoryMemoryInst UpperInst link self.ip
+                upper self.last_now
+            ok (upper2, link2, ip1)
+          | fictionet_core.layer.Arrival.Refused _ => ok (upper, link, self.ip)
+        let self1 ←
+          if link1.owed_up_len > 0#usize
+          then
+            Stack.drain_link_up fictionet_layer_ipmemoryMemoryInst
+              fictionet_layer_linkmemoryMemoryInst
+              { self with link := link1, ip }
+          else ok { self with link := link1, ip }
+        let self2 ←
+          Stack.sync_link_due fictionet_layer_ipmemoryMemoryInst
+            fictionet_layer_linkmemoryMemoryInst self1
+        ok (self2, upper1)
     else
       let (a, link) ←
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-          { self.link with medium := m } self.last_now { bytes := frame }
+          fictionet_layer_linkmemoryMemoryInst { self.link with medium := m }
+          self.last_now { bytes := frame }
       let (upper1, link1, ip) ←
         match a with
         | fictionet_core.layer.Arrival.Done =>
@@ -133,158 +242,224 @@ def Stack.deliver_frame
         | fictionet_core.layer.Arrival.Up packet =>
           do
           let (o, ip1, upper2) ←
-            deliver_ip_packet UpperInst self.ip upper self.last_now packet
+            deliver_ip_packet UpperInst fictionet_layer_ipmemoryMemoryInst
+              self.ip upper self.last_now packet
           let l ←
             match o with
             | none => ok link
             | some why =>
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
-                fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-                link self.last_now why
+                fictionet_layer_linkmemoryMemoryInst link self.last_now why
           ok (upper2, l, ip1)
         | fictionet_core.layer.Arrival.Held =>
           do
           let (link2, ip1, upper2) ←
-            Stack.deliver_held UpperInst link self.ip upper self.last_now
+            Stack.deliver_held fictionet_layer_ipmemoryMemoryInst
+              fictionet_layer_linkmemoryMemoryInst UpperInst link self.ip upper
+              self.last_now
           ok (upper2, link2, ip1)
         | fictionet_core.layer.Arrival.Refused _ => ok (upper, link, self.ip)
       let self1 ←
         if link1.owed_up_len > 0#usize
-        then Stack.drain_link_up { self with link := link1, ip }
+        then
+          Stack.drain_link_up fictionet_layer_ipmemoryMemoryInst
+            fictionet_layer_linkmemoryMemoryInst
+            { self with link := link1, ip }
         else ok { self with link := link1, ip }
-      let self2 ← Stack.sync_link_due self1
+      let self2 ←
+        Stack.sync_link_due fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst self1
       ok (self2, upper1)
-  else
-    let (a, link) ←
-      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-        { self.link with medium := m } self.last_now { bytes := frame }
-    let (upper1, link1, ip) ←
-      match a with
-      | fictionet_core.layer.Arrival.Done =>
-        do
-        let upper2 ← UpperInst.link_resolved upper
-        ok (upper2, link, self.ip)
-      | fictionet_core.layer.Arrival.Up packet =>
-        do
-        let (o, ip1, upper2) ←
-          deliver_ip_packet UpperInst self.ip upper self.last_now packet
-        let l ←
-          match o with
-          | none => ok link
-          | some why =>
-            fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
-              fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-              link self.last_now why
-        ok (upper2, l, ip1)
-      | fictionet_core.layer.Arrival.Held =>
-        do
-        let (link2, ip1, upper2) ←
-          Stack.deliver_held UpperInst link self.ip upper self.last_now
-        ok (upper2, link2, ip1)
-      | fictionet_core.layer.Arrival.Refused _ => ok (upper, link, self.ip)
-    let self1 ←
-      if link1.owed_up_len > 0#usize
-      then Stack.drain_link_up { self with link := link1, ip }
-      else ok { self with link := link1, ip }
-    let self2 ← Stack.sync_link_due self1
-    ok (self2, upper1)
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_frame_slow]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::deliver_frame_slow]:
     Source: 'stack/src/lib.rs' -/
 def Stack.deliver_frame_slow
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {A : Type _} {L : Type _} {U : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (UpperInst : Upper U)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+  Clause1_OwedUp) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+    Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+    Clause1_OwedUp) × U)
   := do
-  Stack.deliver_frame UpperInst self upper frame
+  Stack.deliver_frame fictionet_layer_ipmemoryMemoryInst
+    fictionet_layer_linkmemoryMemoryInst UpperInst self upper frame
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_frame_ip]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::deliver_frame_ip]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame_ip
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {A : Type _} {L : Type _} {U : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (UpperInst : Upper U)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+  Clause1_OwedUp) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+    Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+    Clause1_OwedUp) × U)
   := do
   let b ← core.slice.Slice.is_empty frame
   if b
   then ok (self, upper)
   else
-    let i ← Slice.index_usize frame 0#usize
-    let ver ← i >>> 4#i32
-    if ver = 4#u8
+    let i := Slice.len frame
+    let i1 ←
+      Stack.receive_limit fictionet_layer_ipmemoryMemoryInst
+        fictionet_layer_linkmemoryMemoryInst self
+    if i <= i1
     then
-      let (o, i1, upper1) ←
-        deliver_ip_packet UpperInst self.ip upper self.last_now
-          (fictionet_interface_packets.ToIp.Packet
-          (fictionet_interface_packets.IpInput.Ipv4 frame
-          fictionet_interface_packets.LinkCast.Unicast))
-      match o with
-      | none => ok ({ self with ip := i1 }, upper1)
-      | some why =>
-        let l ←
-          fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-            self.link self.last_now why
-        ok ({ self with link := l, ip := i1 }, upper1)
-    else
-      if ver = 6#u8
-      then Stack.deliver_frame_slow UpperInst self upper frame
-      else ok (self, upper)
+      let i2 ← Slice.index_usize frame 0#usize
+      let ver ← i2 >>> 4#i32
+      if ver = 4#u8
+      then
+        let (o, i3, upper1) ←
+          deliver_ip_packet UpperInst fictionet_layer_ipmemoryMemoryInst
+            self.ip upper self.last_now
+            (fictionet_interface_packets.ToIp.Packet
+            (fictionet_interface_packets.IpInput.Ipv4 frame
+            fictionet_interface_packets.LinkCast.Unicast))
+        match o with
+        | none => ok ({ self with ip := i3 }, upper1)
+        | some why =>
+          let l ←
+            fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
+              fictionet_layer_linkmemoryMemoryInst self.link self.last_now why
+          ok ({ self with link := l, ip := i3 }, upper1)
+      else
+        if ver = 6#u8
+        then
+          Stack.deliver_frame_slow fictionet_layer_ipmemoryMemoryInst
+            fictionet_layer_linkmemoryMemoryInst UpperInst self upper frame
+        else ok (self, upper)
+    else ok (self, upper)
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_frame_eth]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::deliver_frame_eth]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame_eth
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {A : Type _} {L : Type _} {U : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (UpperInst : Upper U)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+  Clause1_OwedUp) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+    Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+    Clause1_OwedUp) × U)
   := do
   let i := Slice.len frame
   if i >= fictionet_layer_link.HEADER
   then
     let i1 := Slice.len frame
-    if i1 <= 1996#usize
+    let i2 ←
+      Stack.receive_limit fictionet_layer_ipmemoryMemoryInst
+        fictionet_layer_linkmemoryMemoryInst self
+    if i1 <= i2
     then
-      let i2 ← Slice.index_usize frame 12#usize
-      let i3 ← Slice.index_usize frame 13#usize
-      let i4 ← Slice.index_usize frame 0#usize
-      let i5 ← lift (i4 &&& 1#u8)
-      let i6 ← Array.index_usize self.link.address 0#usize
-      let i7 ← Slice.index_usize frame 1#usize
-      let i8 ← Array.index_usize self.link.address 1#usize
-      let i9 ← Slice.index_usize frame 2#usize
-      let i10 ← Array.index_usize self.link.address 2#usize
-      let i11 ← Slice.index_usize frame 3#usize
-      let i12 ← Array.index_usize self.link.address 3#usize
-      let i13 ← Slice.index_usize frame 4#usize
-      let i14 ← Array.index_usize self.link.address 4#usize
-      let i15 ← Slice.index_usize frame 5#usize
-      let i16 ← Array.index_usize self.link.address 5#usize
-      if ((((((((i2 = 8#u8) && (i3 = 0#u8)) && (i5 = 0#u8)) && (i4 = i6)) &&
-        (i7 = i8)) && (i9 = i10)) && (i11 = i12)) && (i13 = i14)) && (i15 =
-        i16)
+      let i3 ← Slice.index_usize frame 12#usize
+      let i4 ← Slice.index_usize frame 13#usize
+      let i5 ← Slice.index_usize frame 0#usize
+      let i6 ← lift (i5 &&& 1#u8)
+      let i7 ← Array.index_usize self.link.address 0#usize
+      let i8 ← Slice.index_usize frame 1#usize
+      let i9 ← Array.index_usize self.link.address 1#usize
+      let i10 ← Slice.index_usize frame 2#usize
+      let i11 ← Array.index_usize self.link.address 2#usize
+      let i12 ← Slice.index_usize frame 3#usize
+      let i13 ← Array.index_usize self.link.address 3#usize
+      let i14 ← Slice.index_usize frame 4#usize
+      let i15 ← Array.index_usize self.link.address 4#usize
+      let i16 ← Slice.index_usize frame 5#usize
+      let i17 ← Array.index_usize self.link.address 5#usize
+      if ((((((((i3 = 8#u8) && (i4 = 0#u8)) && (i6 = 0#u8)) && (i5 = i7)) &&
+        (i8 = i9)) && (i10 = i11)) && (i12 = i13)) && (i14 = i15)) && (i16 =
+        i17)
       then
         let s ←
           core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) frame
             { start := fictionet_layer_link.HEADER }
-        let (o, i17, upper1) ←
-          deliver_ip_packet UpperInst self.ip upper self.last_now
+        let (o, i18, upper1) ←
+          deliver_ip_packet UpperInst fictionet_layer_ipmemoryMemoryInst
+            self.ip upper self.last_now
             (fictionet_interface_packets.ToIp.Packet
             (fictionet_interface_packets.IpInput.Ipv4 s
             fictionet_interface_packets.LinkCast.Unicast))
         match o with
-        | none => ok ({ self with ip := i17 }, upper1)
+        | none => ok ({ self with ip := i18 }, upper1)
         | some why =>
           let l ←
             fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
-              fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-              self.link self.last_now why
-          ok ({ self with link := l, ip := i17 }, upper1)
-      else Stack.deliver_frame_slow UpperInst self upper frame
-    else Stack.deliver_frame_slow UpperInst self upper frame
-  else Stack.deliver_frame_slow UpperInst self upper frame
+              fictionet_layer_linkmemoryMemoryInst self.link self.last_now why
+          ok ({ self with link := l, ip := i18 }, upper1)
+      else
+        Stack.deliver_frame_slow fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst UpperInst self upper frame
+    else
+      Stack.deliver_frame_slow fictionet_layer_ipmemoryMemoryInst
+        fictionet_layer_linkmemoryMemoryInst UpperInst self upper frame
+  else
+    Stack.deliver_frame_slow fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst UpperInst self upper frame
 
 end fictionet_stack

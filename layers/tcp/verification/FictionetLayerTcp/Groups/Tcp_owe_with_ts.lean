@@ -5,9 +5,10 @@ public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
-public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.SynOptions
+public import FictionetLayerTcp.Groups.Cookies
+public import FictionetLayerTcp.Groups.SynOptions_NONE
+public import FictionetLayerTcp.Groups.owed_outgoing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,18 +25,23 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::owe_with_ts]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::owe_with_ts]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.owe_with_ts
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (ends : conn.Ends) (reply : arrive.Reply) (tos : Std.U8)
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) (ends : conn.Ends) (reply : arrive.Reply) (tos : Std.U8)
   (hop_limit : Option Std.U8) (ts_present : Bool) (ts_val : Std.U32)
   (ts_ecr : Std.U32) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+    Clause0_Listeners)
   := do
   let (places, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed
@@ -64,7 +70,8 @@ def Tcp.owe_with_ts
              hop_limit,
              ts_present,
              ts_val,
-             ts_ecr
+             ts_ecr,
+             syn := SynOptions.NONE
            } : Owed)
       let i ← self.owed_len + 1#usize
       let t := as_mut_back places1
@@ -86,7 +93,8 @@ def Tcp.owe_with_ts
              hop_limit,
              ts_present,
              ts_val,
-             ts_ecr
+             ts_ecr,
+             syn := SynOptions.NONE
            } : Owed)
       let i1 ← self.owed_len + 1#usize
       let t := as_mut_back places1

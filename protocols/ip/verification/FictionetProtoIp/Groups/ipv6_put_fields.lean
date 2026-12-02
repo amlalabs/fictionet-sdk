@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ip_Extension
 public import FictionetProtoIp.Groups.ipv6_HEADER
-public import FictionetProtoIp.Groups.ipv6_Fragment
+public import FictionetProtoIp.Groups.ipv6_fragment_octets
 public import FictionetProtoIp.Groups.ipv6_Shape
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

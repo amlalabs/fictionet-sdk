@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.SendProgress
 public import FictionetLayerUdp.Groups.wrap_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,6 +19,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::pop]:
@@ -37,12 +40,18 @@ def Queue.pop
   else
     let i ← self.len - 1#usize
     if i = 0#usize
-    then ok { self with start := 0#usize, len := i, tail := 0#usize }
+    then
+      ok
+        {
+          self
+            with
+            start := 0#usize, len := i, tail := 0#usize, fragment := none
+        }
     else
       let s ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
       let entries := Slice.len s
       let i1 ← self.start + 1#usize
       let i2 ← wrap_slot i1 entries
-      ok { self with start := i2, len := i }
+      ok { self with start := i2, len := i, fragment := none }
 
 end fictionet_layer_udp

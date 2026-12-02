@@ -6,13 +6,11 @@ public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
-public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Icmp_place
 public import FictionetLayerIp.Groups.icmp_Icmp_move_message_loop
 public import FictionetLayerIp.Groups.icmp_Limit
-public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask6
 public import FictionetLayerIp.Groups.Acquiring
@@ -33,6 +31,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::lookup6]: loop 0:
@@ -87,7 +88,7 @@ def routes.lookup6
   then ok (some best_gw)
   else ok none
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop6_at]: loop 0:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::next_hop6_at]: loop 0:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
@@ -95,12 +96,14 @@ def Host.next_hop6_at_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (c : Config) (i : Std.Usize) (i1 : Std.Usize) (t : Clause0_Routes6)
-  (destination : Std.U128) (now : Std.U64) (addresses : Slice Cidr6)
-  («at» : Std.Usize) :
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (c : Config) (i : Std.Usize)
+  (i1 : Std.Usize) (t : Clause0_Routes6) (destination : Std.U128)
+  (now : Std.U64) (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result (Option fictionet_core.addresses.Address)
   := do
   if «at» < i
@@ -138,19 +141,23 @@ def Host.next_hop6_at_loop
            ok (some a)
 partial_fixpoint
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop6_at]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::next_hop6_at]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.next_hop6_at
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (destination : Std.U128) (now : Std.U64) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (destination : Std.U128) (now : Std.U64) :
   Result (Option fictionet_core.addresses.Address)
   := do
   let i ← destination >>> 120#i32
@@ -169,18 +176,22 @@ def Host.next_hop6_at
       Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
         self.routes6_len self.routes6 destination now addresses 0#usize
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::revalidated_owed_hop]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::revalidated_owed_hop]:
     Source: 'layers/ip/src/lib.rs' -/
 def Host.revalidated_owed_hop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) («at» : Std.Usize)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) («at» : Std.Usize)
   (old : fictionet_core.addresses.Address) (now : Std.U64) :
   Result (Option fictionet_core.addresses.Address)
   := do
@@ -208,7 +219,7 @@ def Host.revalidated_owed_hop
         then Host.next_hop6_at memoryMemoryInst self header.destination now
         else ok none
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::revalidate_owed6]: loop 0:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::revalidate_owed6]: loop 0:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
@@ -216,33 +227,37 @@ def Host.revalidate_owed6_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
-  (t1 : Clause0_Addresses6) (i1 : Std.Usize)
-  (p : (Std.U32 × (Option Std.U32)))
-  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
-  (l1 : icmp.Limit)
-  (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (c : Config) (t : Clause0_Addresses4)
+  (i : Std.Usize) (t1 : Clause0_Addresses6) (i1 : Std.Usize)
+  (p : (Std.Usize × Std.Usize)) (p1 : (Std.U32 × (Option Std.U32)))
+  (i2 : Std.U32) (t2 : (Std.U128 × Std.U128 × (Option Std.U128)))
+  (l : icmp.Limit) (l1 : icmp.Limit)
+  (i3 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize)
-  (i4 : Std.Usize) (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64)
-  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
-  (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
-  (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Acquiring)
-  (a4 : Array PathMtu4 61#usize) (now : Std.U64) (kept : Std.Usize)
-  (index : Std.Usize) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (p2 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
+  (i5 : Std.Usize) (p3 : (Std.Usize × Std.Usize)) (i6 : Std.U64)
+  (i7 : Std.U64) (i8 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
+  (i9 : Std.U64) (i10 : Std.U32) (i11 : Std.U32) (i12 : Std.U8) (b : Bool)
+  (i13 : Std.U32) (i14 : Std.Usize) (i15 : Std.Usize) (t5 : Clause0_Groups4)
+  (p4 : (Std.Usize × Std.Usize)) (t6 : Clause0_Groups6)
+  (t7 : Clause0_PathMtu6) (p5 : (Std.Usize × Std.Usize)) (p6 : (Bool × Bool))
+  (i16 : Std.U32) (a : Acquiring) (t8 : Clause0_PathMtu4) (now : Std.U64)
+  (kept : Std.Usize) (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
   := do
-  if index < i2.len
+  if index < i3.len
   then
-    let «from» ← icmp.Icmp.place memoryMemoryInst i2 index
+    let «from» ← icmp.Icmp.place memoryMemoryInst i3 index
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
-        i2.queue
+        i3.queue
     let message ← Slice.index_usize s «from»
     let hop ←
       Host.revalidated_owed_hop memoryMemoryInst
@@ -252,86 +267,99 @@ def Host.revalidate_owed6_loop
           v4_len := i,
           v6 := t1,
           v6_len := i1,
-          last4 := p,
+          address_limits := p,
+          last4 := p1,
+          last4_source := i2,
           last6 := t2,
           limit := l,
           limit4 := l1,
-          icmp := i2,
-          payload_max := p1,
-          routes4_len := i3,
-          routes6_len := i4,
-          now := i5,
-          last4_until := i6,
-          last6_until := i7,
+          icmp := i3,
+          payload_max := p2,
+          routes4_len := i4,
+          routes6_len := i5,
+          route_limits := p3,
+          now := i6,
+          last4_until := i7,
+          last6_until := i8,
           routes4 := t3,
           routes6 := t4,
-          want_wake := i8,
-          redirect4_src := i9,
-          redirect4_dst := i10,
-          redirect4_tos := i11,
+          want_wake := i9,
+          redirect4_src := i10,
+          redirect4_dst := i11,
+          redirect4_tos := i12,
           redirect4_set := b,
-          redirect4_gw := i12,
-          groups4_len := i13,
-          groups6_len := i14,
-          groups4 := a,
-          groups6 := a1,
-          pmtu6 := a2,
-          link_mtu6 := i15,
-          acquiring4 := a3,
-          pmtu4 := a4
+          redirect4_gw := i13,
+          groups4_len := i14,
+          groups6_len := i15,
+          groups4 := t5,
+          multicast_groups := p4,
+          groups6 := t6,
+          pmtu6 := t7,
+          path_mtu_entries := p5,
+          learned_pmtu := p6,
+          link_mtu6 := i16,
+          acquiring4 := a,
+          pmtu4 := t8
         } «from» message.hop now
     match hop with
     | none =>
       let index1 ← index + 1#usize
-      Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1
-        i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 a4 now
-        kept index1
+      Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p p1 i2 t2 l l1
+        i3 p2 i4 i5 p3 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 t5 p4 t6 t7
+        p5 p6 i16 a t8 now kept index1
     | some hop1 =>
-      let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
-      let i16 ←
+      let «to» ← icmp.Icmp.place memoryMemoryInst i3 kept
+      let i17 ←
         if kept != index
-        then icmp.Icmp.move_message memoryMemoryInst i2 «from» «to»
-        else ok i2
+        then icmp.Icmp.move_message memoryMemoryInst i3 «from» «to»
+        else ok i3
       let (s1, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
-          i16.queue
+          i17.queue
       let (m, index_mut_back) ← Slice.index_mut_usize s1 «to»
       let kept1 ← kept + 1#usize
       let index1 ← index + 1#usize
       let s2 := index_mut_back { m with hop := hop1 }
-      let t5 := as_mut_back s2
-      Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1
-        { i16 with queue := t5 } p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12
-        i13 i14 a a1 a2 i15 a3 a4 now kept1 index1
-  else ok (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
+      let t9 := as_mut_back s2
+      Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p p1 i2 t2 l l1
+        { i17 with queue := t9 } p2 i4 i5 p3 i6 i7 i8 t3 t4 i9 i10 i11 i12 b
+        i13 i14 i15 t5 p4 t6 t7 p5 p6 i16 a t8 now kept1 index1
+  else ok (i3.queue, i3.bytes, i3.count, i3.size, i3.start, kept)
 partial_fixpoint
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::revalidate_owed6]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::revalidate_owed6]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.revalidate_owed6
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (now : Std.U64) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6)
   := do
   let now1 ← lift (core.cmp.impls.OrdU64.max now self.now)
   let (t, t1, i, i1, i2, kept) ←
     Host.revalidate_owed6_loop memoryMemoryInst self.config self.v4 self.v4_len
-      self.v6 self.v6_len self.last4 self.last6 self.limit self.limit4
-      self.icmp self.payload_max self.routes4_len self.routes6_len self.now
+      self.v6 self.v6_len self.address_limits self.last4 self.last4_source
+      self.last6 self.limit self.limit4 self.icmp self.payload_max
+      self.routes4_len self.routes6_len self.route_limits self.now
       self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 self.acquiring4
+      self.groups4 self.multicast_groups self.groups6 self.pmtu6
+      self.path_mtu_entries self.learned_pmtu self.link_mtu6 self.acquiring4
       self.pmtu4 now1 0#usize 0#usize
   ok
     {

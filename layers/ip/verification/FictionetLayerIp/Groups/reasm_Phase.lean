@@ -19,6 +19,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::Phase]
     Source: 'layers/ip/src/reasm.rs'
@@ -48,5 +51,7 @@ structure reasm.Slot where
   next : Std.U8
   field : Std.Usize
   zero_quote : Array Std.U8 8#usize
+  pages : Std.U16
+  headers : Array Std.U8 128#usize
 
 end fictionet_layer_ip

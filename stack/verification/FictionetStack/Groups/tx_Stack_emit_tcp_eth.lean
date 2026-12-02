@@ -2,14 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
+public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.SourceFragment
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_wrapping6_loop
-public import FictionetLayerLink.Groups.memory_Arrays
+public import FictionetLayerTcp.Groups.Cookies
+public import FictionetLayerTcp.Groups.SynOptions
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
-public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_EthPlan
@@ -30,19 +30,49 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::emit_tcp_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::emit_tcp_eth]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_tcp_eth
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (self : Stack)
-  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (plan : tx.EthPlan) (out : Slice Std.U8) :
-  Result (Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs
-    Clause0_Rows Clause0_Owed) × (Slice Std.U8))
+  {A : Type _} {L : Type _} {M : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} {Clause2_Buffer : Type _} {Clause2_Runs :
+  Type _} {Clause2_Rows : Type _} {Clause2_Owed : Type _} {Clause2_Listeners :
+  Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory L Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (fictionet_layer_tcpmemoryMemoryInst :
+  fictionet_layer_tcp.memory.Memory M Clause2_Buffer Clause2_Runs Clause2_Rows
+  Clause2_Owed Clause2_Listeners)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+  Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+  Clause1_OwedUp)
+  (tcp : fictionet_layer_tcp.Tcp M Clause2_Buffer Clause2_Runs Clause2_Rows
+  Clause2_Owed Clause2_Listeners) (plan : tx.EthPlan) (out : Slice Std.U8) :
+  Result ((Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause1_Addresses Clause1_Neighbours Clause1_Own
+    Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6 Clause1_Owed
+    Clause1_OwedUp) × (fictionet_layer_tcp.Tcp M Clause2_Buffer Clause2_Runs
+    Clause2_Rows Clause2_Owed Clause2_Listeners) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if (((fictionet_layer_link.HEADER <= plan.hdr_len) && (plan.hdr_len <=
@@ -66,8 +96,8 @@ def tx.Stack.emit_tcp_eth
         { start := fictionet_layer_link.HEADER, «end» := plan.total }
     let (i1, s3) ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-        self.ip self.last_now plan.ip_request s2
+        fictionet_layer_ipmemoryMemoryInst self.ip self.last_now
+        plan.ip_request s2
     let (self1, out3) ←
       match plan.link_request.next_hop with
       | fictionet_core.addresses.Address.V4 _ =>
@@ -104,9 +134,12 @@ def tx.Stack.emit_tcp_eth
             { «end» := plan.total }
         let (l, s5) ←
           fictionet_layer_link.Link.wrap_resolved
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-            self.link self.last_now plan.link_request plan.mac s4
-        let self2 ← Stack.sync_link_due { self with link := l, ip := i1 }
+            fictionet_layer_linkmemoryMemoryInst self.link self.last_now
+            plan.link_request plan.mac s4
+        let self2 ←
+          Stack.sync_link_due fictionet_layer_ipmemoryMemoryInst
+            fictionet_layer_linkmemoryMemoryInst
+            { self with link := l, ip := i1 }
         let out5 := index_mut_back3 s5
         ok (self2, out5)
     let i2 := Slice.len out3
@@ -124,8 +157,9 @@ def tx.Stack.emit_tcp_eth
     if tcp1.advice_owed
     then
       let (self2, tcp2) ←
-        tx.Stack.drain_tcp_advice fictionet_layer_tcpmemoryMemoryInst self1
-          tcp1
+        tx.Stack.drain_tcp_advice fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_tcpmemoryMemoryInst self1 tcp1
       let out5 := index_mut_back out4
       ok (self2, tcp2, out5)
     else let out5 := index_mut_back out4

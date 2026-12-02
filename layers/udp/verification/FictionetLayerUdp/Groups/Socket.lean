@@ -7,8 +7,8 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.BindRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.Queue
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.SendProgress
+public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.Bootstrap
 @[expose] public section
@@ -26,6 +26,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::Socket]
@@ -102,12 +105,13 @@ def Socket.bind
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def Socket.check_source
-  {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
+  {M : Type _} {P : Type _} {T2 : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
   core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
-  core.convert.AsMut P (Slice Std.U8)) (self : Socket M P) (source4 : Std.U32)
-  (source6 : Std.U128) (addresses : memory.Addresses) :
+  core.convert.AsMut P (Slice Std.U8)) (memoryAddressListInst :
+  memory.AddressList T2) (self : Socket M P) (source4 : Std.U32)
+  (source6 : Std.U128) (addresses : T2) :
   Result (Socket M P)
   := do
   let (o, checked4, checked6) ←
@@ -116,11 +120,12 @@ def Socket.check_source
       do
       let a := Array.repeat 4#usize 0#u8
       let sc ←
-        check source4 source6 addresses (fictionet_core.addresses.Address.V4 a)
+        check memoryAddressListInst source4 source6 addresses
+          (fictionet_core.addresses.Address.V4 a)
       let a1 := Array.repeat 16#usize 0#u8
       let sc1 ←
-        check source4 source6 addresses (fictionet_core.addresses.Address.V6
-          a1)
+        check memoryAddressListInst source4 source6 addresses
+          (fictionet_core.addresses.Address.V6 a1)
       ok (none, sc, sc1)
     | some a =>
       do
@@ -128,17 +133,18 @@ def Socket.check_source
         match a with
         | fictionet_core.addresses.Address.V4 _ =>
           do
-          let sc2 ← check source4 source6 addresses a
+          let sc2 ← check memoryAddressListInst source4 source6 addresses a
           ok (sc2, SourceCheck.Unchecked)
         | fictionet_core.addresses.Address.V6 _ =>
           do
-          let sc2 ← check source4 source6 addresses a
+          let sc2 ← check memoryAddressListInst source4 source6 addresses a
           ok (SourceCheck.Unchecked, sc2)
       ok (self.address, sc, sc1)
   let q ←
     Queue.check_sources coreconvertAsRefMSliceMetaInst
       coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
-      coreconvertAsMutPSliceU8Inst self.tx source4 source6 addresses
+      coreconvertAsMutPSliceU8Inst memoryAddressListInst self.tx source4
+      source6 addresses
   ok { self with address := o, checked4, checked6, tx := q }
 
 end fictionet_layer_udp

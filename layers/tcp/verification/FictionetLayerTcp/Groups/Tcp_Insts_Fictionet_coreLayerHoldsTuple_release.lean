@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Holds
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.SynOptions
+public import FictionetLayerTcp.Groups.Cookies
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,28 +20,34 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::release]:
+/-- [fictionet_layer_tcp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::release]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.Insts.Fictionet_coreLayerHoldsTuple.release
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (_now : Std.U64) (_refused : Option Unit) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) (_now : Std.U64) (_refused : Option Unit) :
+  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+    Clause0_Listeners)
   := do
   ok self
 
-/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
+/-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}]
     Source: 'layers/tcp/src/lib.rs' -/
 @[reducible]
 def Tcp.Insts.Fictionet_coreLayerHoldsTuple {M : Type _} {Clause0_Buffer :
   Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs
-  Clause0_Rows Clause0_Owed) : fictionet_core.layer.Holds (Tcp M Clause0_Buffer
-  Clause0_Runs Clause0_Rows Clause0_Owed) Unit := {
+  Type _} {Clause0_Listeners : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed Clause0_Listeners) :
+  fictionet_core.layer.Holds (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners) Unit := {
   release := Tcp.Insts.Fictionet_coreLayerHoldsTuple.release memoryMemoryInst
 }
 

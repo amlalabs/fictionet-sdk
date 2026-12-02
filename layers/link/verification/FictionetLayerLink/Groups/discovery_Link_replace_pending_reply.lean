@@ -7,7 +7,7 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.ndwire_Envelope
-public import FictionetLayerLink.Groups.ndwire_read_loop
+public import FictionetLayerLink.Groups.ndwire_read_with_mtu_loop
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
 public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ndwire_LinkOption
@@ -16,6 +16,7 @@ public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Queued
@@ -55,20 +56,25 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::replace_pending_reply]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::replace_pending_reply]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.replace_pending_reply
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (source : Std.U128)
-  (learned : Option nd.Entry) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (source : Std.U128) (learned : Option nd.Entry) :
   Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp))
   := do
   if source = 0#u128
   then ok (false, self)
@@ -118,20 +124,22 @@ def discovery.Link.replace_pending_reply
             let i2 := Slice.len s
             ok (self1.owed_len < i2, self1)
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::admit_solicited]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::admit_solicited]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.admit_solicited
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (source : Std.U128) (slla : Option (Array Std.U8 6#usize)) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) (source : Std.U128)
+  (slla : Option (Array Std.U8 6#usize)) :
   Result ((Option (Bool × (Option nd.Entry))) × (Link M Clause0_Addresses
     Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Owed))
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
@@ -159,20 +167,22 @@ def discovery.Link.admit_solicited
       else ok (none, self3)
   else ok (some (self1.owed_len = i1, after1), self1)
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::solicited]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::solicited]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.solicited
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (envelope : ndwire.Envelope) (target : Std.U128)
-  (slla : Option (Array Std.U8 6#usize)) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) (envelope : ndwire.Envelope)
+  (target : Std.U128) (slla : Option (Array Std.U8 6#usize)) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let «at» ← nd.Nd.own_place memoryMemoryInst self.nd target
   if «at» = self.nd.own_len
@@ -298,20 +308,23 @@ def discovery.Link.solicited
             ok self4
       else ok self
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::discovery]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::discovery]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.discovery
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (_from : Array Std.U8 6#usize) (p : Slice Std.U8) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) (_from : Array Std.U8 6#usize)
+  (p : Slice Std.U8) :
   Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp))
   := do
   let o ← ndwire.envelope p
   match o with
@@ -327,14 +340,17 @@ def discovery.Link.discovery
     then ok (true, self1)
     else
       let s ← nd.Nd.owned memoryMemoryInst self1.nd
-      let s1 ← lift (Array.to_slice self1.nd.dests)
+      let s1 ←
+        memoryMemoryInst.coreconvertAsRefSelf_Destinations6SliceDest6Inst.as_ref
+          self1.nd.dests
       let s2 ←
         memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
           self1.nd.cache
       let s3 ←
         memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
           self1.nd.routers
-      let o1 ← ndwire.read p envelope s s1 s2 s3
+      let i ← lift (core.cmp.impls.OrdU32.max self1.device_mtu MTU)
+      let o1 ← ndwire.read_with_mtu p envelope s s1 s2 s3 i
       match o1 with
       | none => ok (true, self1)
       | some read =>

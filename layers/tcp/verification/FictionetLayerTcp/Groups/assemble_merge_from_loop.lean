@@ -20,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::merge_from]: loop 0:
     Source: 'layers/tcp/src/assemble.rs' -/
@@ -32,18 +35,15 @@ def assemble.merge_from_loop
   if j < len
   then
     let run ← Slice.index_usize rows j
-    let (hi1, gone1) ←
-      if run.start <= hi
-      then
-        do
-        let hi2 ← if run.end > hi
-                    then ok run.end
-                    else ok hi
-        let gone2 ← gone + 1#usize
-        ok (hi2, gone2)
-      else ok (hi, gone)
-    let j1 ← j + 1#usize
-    assemble.merge_from_loop rows len hi1 gone1 j1
+    if run.start > hi
+    then ok (hi, gone)
+    else
+      let hi1 ← if run.end > hi
+                  then ok run.end
+                  else ok hi
+      let gone1 ← gone + 1#usize
+      let j1 ← j + 1#usize
+      assemble.merge_from_loop rows len hi1 gone1 j1
   else ok (hi, gone)
 partial_fixpoint
 

@@ -2,15 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.conn_Reset
-public import FictionetLayerTcp.Groups.conn_Bound
-public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
-public import FictionetLayerTcp.Groups.assemble_Runs_new
-public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ring::{fictionet_layer_tcp::ring::Ring<B>}::new]:
     Source: 'layers/tcp/src/ring.rs'
@@ -38,46 +32,5 @@ def ring.Ring.new
   Result (ring.Ring B)
   := do
   ok { storage, start := 0#usize, len := 0#usize }
-
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::closed]:
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-def conn.Conn.closed
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (rx : B) (tx : B) (early : E) (sacked : E) :
-  Result (conn.Conn B E)
-  := do
-  let r ←
-    ring.Ring.new coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst tx
-  let r1 ←
-    ring.Ring.new coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst rx
-  let r2 ←
-    assemble.Runs.new coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst early
-  let r3 ←
-    assemble.Runs.new coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst sacked
-  let i ← conn.Incarnation.EMPTY
-  ok
-    {
-      incarnation := i,
-      recovery_exit := none,
-      settings := conn.Settings.DEFAULT,
-      owes := false,
-      changed := false,
-      now := 0#u64,
-      bound := conn.Bound.Any,
-      reset := conn.Reset.None,
-      generation := 0#u64,
-      reports := conn.Reports.EMPTY,
-      reopen := conn.ReopenState.NONE,
-      sacked := r3,
-      send_buffer := r,
-      recv_buffer := r1,
-      early := r2
-    }
 
 end fictionet_layer_tcp

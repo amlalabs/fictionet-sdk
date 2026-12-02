@@ -16,11 +16,11 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.arrive_Conn_observe_rtt
+public import FictionetLayerTcp.Groups.arrive_Conn_echo_since_una
 public import FictionetLayerTcp.Groups.seq_lt32
-public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general
 public import FictionetLayerTcp.Groups.ends_of
+public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
@@ -40,6 +40,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seat_syn_iss]:
@@ -85,7 +88,7 @@ def arrive_row_with
   (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
   (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
   (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
-  (now : Std.U64) :
+  (tw_offers : Bool) (now : Std.U64) (mtu : Std.U32) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
   let i ← if now > row.now
@@ -107,7 +110,7 @@ def arrive_row_with
     listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 key
       decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends now
+      decoded.options.sack_permitted seg ends now mtu
   | conn.State.SynSent =>
     let b1 ←
       user.Conn.syn_unsent coreconvertAsRefBSliceU8Inst
@@ -129,40 +132,33 @@ def arrive_row_with
       decoded.options.window_scale decoded.options.sack_permitted seg bytes
       row2.incarnation.agreed.receive_shift
   | conn.State.SynReceived =>
-    let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
   | conn.State.Established =>
-    let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
   | conn.State.FinWait1 =>
-    let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
   | conn.State.FinWait2 =>
-    let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
   | conn.State.CloseWait =>
-    let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
   | conn.State.Closing =>
-    let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
   | conn.State.LastAck =>
-    let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+      coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
   | conn.State.TimeWait =>
     if (now = seq.FAR) && row1.incarnation.tw_at_far
     then
@@ -173,9 +169,8 @@ def arrive_row_with
       let r ← arrive.reset_for seg
       ok (r, row2)
     else
-      let ends ← ends_of network source_port destination_port
       arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+        coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
 
 end fictionet_layer_tcp

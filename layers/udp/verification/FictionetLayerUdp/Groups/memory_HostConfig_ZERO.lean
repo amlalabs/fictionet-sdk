@@ -18,18 +18,22 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{fictionet_layer_udp::memory::HostConfig}::ZERO]
     Source: 'layers/udp/src/memory.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def memory.HostConfig.ZERO : memory.HostConfig :=
+  let a := Array.repeat 32#usize 0#u8
   {
     source4 := 0#u32,
     source6 := 0#u128,
     size4_max := 0#usize,
     size6_max := 0#usize,
-    ephemeral_seed := 0#u32
+    ephemeral_key := a
   }
 
 end fictionet_layer_udp

@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.arrive_Conn_closed_by_user
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,6 +25,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::hard_icmp_close]:
     Source: 'layers/tcp/src/icmp.rs' -/
@@ -36,14 +39,19 @@ def icmp.Conn.hard_icmp_close
   assemble.Run)) (self : conn.Conn B E) :
   Result (Bool × (conn.Conn B E))
   := do
-  let (o, passive) ←
+  let (o, b) ←
     match self.incarnation.opened with
     | conn.Opened.Active => ok (conn.Opened.Active, false)
     | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+  let b1 ←
+    arrive.Conn.closed_by_user coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with opened := o } }
   let self1 ←
-    if passive
+    if b && (¬ b1)
     then
-      arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+      arrive.Conn.passive_back_to_listen coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         { self with incarnation := { self.incarnation with opened := o } }
@@ -68,6 +76,6 @@ def icmp.Conn.hard_icmp_close
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self1
-  ok (passive, self2)
+  ok (b && (¬ b1), self2)
 
 end fictionet_layer_tcp

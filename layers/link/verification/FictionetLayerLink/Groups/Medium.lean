@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.OwedUp
+public import FictionetLayerLink.Groups.NeighbourHint
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::Medium]
     Source: 'layers/link/src/lib.rs'
@@ -34,22 +37,32 @@ inductive Medium where
     Visibility: public -/
 structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)
-  (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) where
+  (Clause0_Routers6 : Type _) (Clause0_Destinations6 : Type _) (Clause0_Owed :
+  Type _) (Clause0_OwedUp : Type _) where
   medium : Medium
+  device_mtu : Std.U32
+  receive_limit : Std.Usize
   address : Array Std.U8 6#usize
   addresses : Clause0_Addresses
   addresses_len : Std.Usize
-  ipv4_broadcasts : Array Std.U32 5#usize
+  ipv4_broadcasts : Clause0_Addresses
+  broadcasts_capacity : Std.Usize
+  broadcasts_len : Std.Usize
   neighbours : Clause0_Neighbours
+  neighbours_used : Std.Usize
+  neighbour_hint : NeighbourHint
   keep_ms : Std.U64
+  unreachable_ms : Std.U64
   nd : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp
   owed : Clause0_Owed
   owed_start : Std.Usize
   owed_len : Std.Usize
-  owed_up : Array OwedUp 32#usize
+  owed_up : Clause0_OwedUp
   owed_up_start : Std.Usize
   owed_up_len : Std.Usize
+  upward_notices : Std.Usize
   now : Std.U64
   due : Std.U64
   unheld_since : When

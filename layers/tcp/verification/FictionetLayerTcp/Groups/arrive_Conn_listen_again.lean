@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
+public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 @[expose] public section
@@ -29,6 +30,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::listen_again]:
     Source: 'layers/tcp/src/arrive.rs'
@@ -41,6 +45,7 @@ def arrive.Conn.listen_again
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
+  let f ← flight.Flight.clear self.flight
   let r ←
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send_buffer
@@ -80,6 +85,7 @@ def arrive.Conn.listen_again
           },
         recovery_exit := none,
         reopen := conn.ReopenState.NONE,
+        flight := f,
         send_buffer := r,
         recv_buffer := r1,
         early := r2

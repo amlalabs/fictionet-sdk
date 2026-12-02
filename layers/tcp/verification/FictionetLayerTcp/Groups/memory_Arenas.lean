@@ -17,12 +17,16 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::Arenas]
     Source: 'layers/tcp/src/memory.rs'
     Visibility: public -/
 structure memory.Arenas (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs :
-  Type _) (Clause0_Rows : Type _) (Clause0_Owed : Type _) where
+  Type _) (Clause0_Rows : Type _) (Clause0_Owed : Type _) (Clause0_Listeners :
+  Type _) where
   rows : Clause0_Rows
   owed : Clause0_Owed
 

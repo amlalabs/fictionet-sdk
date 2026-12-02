@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetStack.Groups.IFACE_MAX_ADDR_COUNT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,18 +18,21 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
 /-- [fictionet_stack::contains_addr6]: loop 0:
     Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def contains_addr6_loop
-  (addrs6 : Array fictionet_layer_ip.Cidr6 5#usize) (address : Std.U128)
+  (addrs6 : Slice fictionet_layer_ip.Cidr6) (address : Std.U128)
   (limit : Std.Usize) (found : Bool) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < limit
   then
-    let c ← Array.index_usize addrs6 «at»
+    let c ← Slice.index_usize addrs6 «at»
     let found1 ← if c.address = address
                    then ok true
                    else ok found
@@ -42,14 +44,14 @@ partial_fixpoint
 /-- [fictionet_stack::contains_addr6]:
     Source: 'stack/src/lib.rs' -/
 def contains_addr6
-  (addrs6 : Array fictionet_layer_ip.Cidr6 5#usize) (len : Std.Usize)
+  (addrs6 : Slice fictionet_layer_ip.Cidr6) (len : Std.Usize)
   (address : Std.U128) :
   Result Bool
   := do
-  let limit ←
-    if len < IFACE_MAX_ADDR_COUNT
-    then ok len
-    else ok IFACE_MAX_ADDR_COUNT
+  let i := Slice.len addrs6
+  let limit ← if len < i
+                then ok len
+                else ok (Slice.len addrs6)
   contains_addr6_loop addrs6 address limit false 0#usize
 
 end fictionet_stack

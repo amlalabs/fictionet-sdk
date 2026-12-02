@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.Kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,11 +20,63 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::NO_DEST6]
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def nd.NO_DEST6 : nd.Dest6 := { destination := 0#u128, hop := 0#u128 }
+
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::drop_router]: loop 0:
+    Source: 'layers/link/src/nd.rs'
+    Visibility: public -/
+@[rust_loop]
+def nd.Nd.drop_router_loop
+  (router : Std.U128) («at» : Std.Usize) (dests : Slice nd.Dest6) :
+  Result (Slice nd.Dest6)
+  := do
+  let i := Slice.len dests
+  if «at» < i
+  then
+    let d ← Slice.index_usize dests «at»
+    if d.hop = router
+    then
+      let s ← Slice.update dests «at» nd.NO_DEST6
+      let at1 ← «at» + 1#usize
+      nd.Nd.drop_router_loop router at1 s
+    else let at1 ← «at» + 1#usize
+         nd.Nd.drop_router_loop router at1 dests
+  else ok dests
+partial_fixpoint
+
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::drop_router]:
+    Source: 'layers/link/src/nd.rs'
+    Visibility: public -/
+def nd.Nd.drop_router
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (router : Std.U128) :
+  Result (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
+  := do
+  if router = 0#u128
+  then ok self
+  else
+    let (dests, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_Destinations6SliceDest6Inst.as_mut
+        self.dests
+    let dests1 ← nd.Nd.drop_router_loop router 0#usize dests
+    let t := as_mut_back dests1
+    ok { self with dests := t }
 
 end fictionet_layer_link

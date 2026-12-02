@@ -6,15 +6,16 @@ public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
-public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
+public import FictionetLayerTcp.Groups.arrive_Conn_closed_by_user
 public import FictionetLayerTcp.Groups.ts_offset
+public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,6 +32,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::listen]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -42,7 +46,7 @@ def listen
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
   (mss : Option Std.U16) (window_scale : Option Std.U8)
   (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
-  (ends : conn.Ends) (now : Std.U64) :
+  (ends : conn.Ends) (now : Std.U64) (mtu : Std.U32) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
   let b ← arrive.has seg.flags arrive.RST
@@ -54,14 +58,15 @@ def listen
     then ok (arrive.Reply.Reset seg.ack, row)
     else
       let b2 ← arrive.has seg.flags arrive.SYN
-      if b2
+      let b3 ← arrive.has seg.flags arrive.FIN
+      if b2 && (¬ b3)
       then
         let ts_off ← ts_offset key ends
         let row1 ←
-          user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
+          user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
-            seg ends now
+            seg ends now mtu
         if row1.incarnation.agreed.send_mss = 0#u64
         then
           let row2 ←

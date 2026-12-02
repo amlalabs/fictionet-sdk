@@ -2,8 +2,11 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
+public import FictionetProtoUdp.Groups.datagram_LENGTH_MAX
+public import FictionetProtoUdp.Groups.datagram_Addresses
 public import FictionetProtoUdp.Groups.datagram_Checksum
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
+public import FictionetProtoUdp.Groups.datagram_quad_be
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,5 +66,51 @@ def datagram.seal
   let s1 ← lift (Array.to_slice a)
   let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
   ok (index_mut_back s2)
+
+/-- [fictionet_proto_udp::datagram::write_prefix]:
+    Source: 'protocols/udp/src/datagram.rs'
+    Visibility: public -/
+def datagram.write_prefix
+  (addresses : datagram.Addresses) (source : Std.U16) (destination : Std.U16)
+  (data : Slice Std.U8) (out : Slice Std.U8) :
+  Result (Slice Std.U8)
+  := do
+  let i := Slice.len data
+  let i1 ← datagram.LENGTH_MAX - udp.HEADER_LEN
+  if i > i1
+  then ok out
+  else
+    let i2 := Slice.len out
+    if i2 < udp.HEADER_LEN
+    then ok out
+    else
+      let i3 := Slice.len out
+      let i4 ← i3 - udp.HEADER_LEN
+      let i5 := Slice.len data
+      if i4 > i5
+      then ok out
+      else
+        let i6 := Slice.len data
+        let length ← udp.HEADER_LEN + i6
+        let sum ← datagram.begin addresses source destination length
+        let (_, sum1) ←
+          fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+            sum data
+        let i7 ← lift (UScalar.cast .U16 length)
+        let out1 ←
+          datagram.seal source destination i7 datagram.Checksum.Computed sum1
+            out
+        let i8 := Slice.len out1
+        let «prefix» ← i8 - udp.HEADER_LEN
+        let (s, index_mut_back) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
+            { start := udp.HEADER_LEN }
+        let s1 ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) data
+            { «end» := «prefix» }
+        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+        ok (index_mut_back s2)
 
 end fictionet_proto_udp

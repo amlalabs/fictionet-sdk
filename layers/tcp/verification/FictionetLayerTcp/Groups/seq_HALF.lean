@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.seq_in_window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,6 +18,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::HALF]
@@ -48,17 +50,11 @@ def arrive.acceptable
   let position ← seq.lift_seq next sequence
   if length = 0#u64
   then
-    if window = 0#u64
-    then ok (position = next)
-    else seq.in_window next window position
+    let i ← lift (core.num.U64.saturating_sub position next)
+    ok ((position >= next) && (i <= window))
   else
-    if window = 0#u64
-    then ok false
-    else
-      let b ← seq.in_window next window position
-      let i ← position + length
-      let i1 ← i - 1#u64
-      let b1 ← seq.in_window next window i1
-      ok (b || b1)
+    let i ← lift (core.num.U64.saturating_sub position next)
+    let i1 ← lift (core.num.U64.saturating_sub next position)
+    ok ((i < window) && (i1 < length))
 
 end fictionet_layer_tcp

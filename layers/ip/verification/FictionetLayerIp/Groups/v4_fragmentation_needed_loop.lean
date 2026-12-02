@@ -2,16 +2,27 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
+public import FictionetCore.Groups.layer_Holds
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetProtoIp.Groups.ipv4_MIN_FORWARD_MTU
 public import FictionetProtoIp.Groups.ipv4_Quoted
-public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.reasm_Version
+public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max4
+public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.routes_is_unicast4
+public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.reasm_Reassembly_unit
+public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
+public import FictionetLayerIp.Groups.reasm_Reassembly_next_page
+public import FictionetLayerIp.Groups.v6_refused
+public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v4_taken
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,6 +40,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::fragmentation_needed]: loop 0:
     Source: 'layers/ip/src/v4.rs' -/
@@ -37,16 +51,21 @@ def v4.fragmentation_needed_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (destination : Std.U32) (corrected : Std.U16)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (destination : Std.U32) (corrected : Std.U16)
   (plateaus : Array Std.U16 9#usize) (index : Std.Usize) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6)
   := do
   let s ← lift (Array.to_slice plateaus)
   let i := Slice.len s
@@ -59,7 +78,9 @@ def v4.fragmentation_needed_loop
       let index1 ← index + 1#usize
       v4.fragmentation_needed_loop memoryMemoryInst host destination corrected
         plateaus index1
-  else Host.lower_pmtu4 memoryMemoryInst host destination 68#u16
+  else
+    Host.lower_pmtu4 memoryMemoryInst host destination
+      fictionet_proto_ip.ipv4.MIN_FORWARD_MTU
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v4::fragmentation_needed]:
@@ -68,15 +89,20 @@ def v4.fragmentation_needed
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) («local» : Std.U32) (message : Slice Std.U8) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) («local» : Std.U32) (message : Slice Std.U8) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6)
   := do
   let invoking ←
     core.slice.index.Slice.index
@@ -108,7 +134,7 @@ def v4.fragmentation_needed
         let i9 ← Slice.index_usize invoking 3#usize
         let total ←
           lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i8, i9 ]))
-        if total <= 68#u16
+        if total <= fictionet_proto_ip.ipv4.MIN_FORWARD_MTU
         then ok host
         else
           let i10 ← lift (core.convert.num.FromUsizeU16.from total)
@@ -141,9 +167,7 @@ def v4.fragmentation_needed
                   ]) 0#usize
             else
               if announced < total
-              then
-                let i13 ← lift (core.cmp.impls.OrdU16.max announced 68#u16)
-                Host.lower_pmtu4 memoryMemoryInst host destination i13
+              then Host.lower_pmtu4 memoryMemoryInst host destination announced
               else ok host
       else ok host
 
@@ -154,16 +178,21 @@ def v4.released
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (link : fictionet_interface_packets.LinkCast)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (link : fictionet_interface_packets.LinkCast)
   (unit : Slice Std.U8) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6)
   := do
   let o ← v4.taken unit
   match o with
@@ -206,5 +235,80 @@ def v4.released
           else ok host
         else ok host
       else ok host
+
+/-- [fictionet_layer_ip::{impl fictionet_core::layer::Holds<core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::release]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6) (now : Std.U64) (refused : Option (Option Refused)) :
+  Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6)
+  := do
+  let h ←
+    if self.reasm.holding < self.reasm.count
+    then
+      do
+      let slot ←
+        reasm.Reassembly.slot memoryMemoryInst self.reasm self.reasm.holding
+      let unit ←
+        reasm.Reassembly.unit memoryMemoryInst self.reasm self.reasm.holding
+      match refused with
+      | none =>
+        match slot.key.version with
+        | reasm.Version.V4 =>
+          v4.released memoryMemoryInst self.host slot.cast unit
+        | reasm.Version.V6 => v6.released memoryMemoryInst self.host unit
+      | some o =>
+        match o with
+        | none =>
+          match slot.key.version with
+          | reasm.Version.V4 =>
+            v4.released memoryMemoryInst self.host slot.cast unit
+          | reasm.Version.V6 => v6.released memoryMemoryInst self.host unit
+        | some which =>
+          let (now1, h1) ← Host.tick memoryMemoryInst self.host now
+          match slot.key.version with
+          | reasm.Version.V4 =>
+            v4.refused memoryMemoryInst h1 now1 slot.cast unit which
+          | reasm.Version.V6 =>
+            v6.refused memoryMemoryInst h1 now1 slot.cast unit which
+    else ok self.host
+  let r ← reasm.Reassembly.release memoryMemoryInst self.reasm
+  ok { host := h, reasm := r }
+
+/-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Holds<core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}]
+    Source: 'layers/ip/src/lib.rs' -/
+@[reducible]
+def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused {M : Type _}
+  {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _} {Clause0_Routes4
+  : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots : Type _}
+  {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6) : fictionet_core.layer.Holds (Ip M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6) (Option
+  Refused) := {
+  release := Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
+    memoryMemoryInst
+}
 
 end fictionet_layer_ip

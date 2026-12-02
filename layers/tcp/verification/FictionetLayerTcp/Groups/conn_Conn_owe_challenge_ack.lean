@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.seq_in_window
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.arrive_Conn_closed_by_user
+public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
+public import FictionetLayerTcp.Groups.seq_in_window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,6 +25,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::owe_challenge_ack]:
     Source: 'layers/tcp/src/conn.rs'
@@ -36,40 +40,107 @@ def conn.Conn.owe_challenge_ack
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  let i ← seq.sub0 self.now self.incarnation.challenge.window_ms
-  let (i1, i2) ←
-    if (self.incarnation.challenge.count = 0#u32) || (i >=
-      self.settings.challenge_interval_ms)
-    then ok (self.now, 0#u32)
-    else
-      ok (self.incarnation.challenge.window_ms,
-        self.incarnation.challenge.count)
-  if i2 < self.settings.challenge_limit
+  if self.incarnation.recv_cold.invalid_ack_at <= self.now
   then
-    let i3 ← i2 + 1#u32
-    ok
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                ack_owed := true, challenge := { window_ms := i1, count := i3 }
-            }
-      }
+    let i ← self.now - self.incarnation.recv_cold.invalid_ack_at
+    if i < conn.INVALID_RATELIMIT_MS
+    then ok self
+    else
+      let i1 ← seq.sub0 self.now self.incarnation.challenge.window_ms
+      let (i2, i3) ←
+        if (self.incarnation.challenge.count = 0#u32) || (i1 >=
+          self.settings.challenge_interval_ms)
+        then ok (self.now, 0#u32)
+        else
+          ok (self.incarnation.challenge.window_ms,
+            self.incarnation.challenge.count)
+      if i3 < self.settings.challenge_limit
+      then
+        let i4 ← i3 + 1#u32
+        ok
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    ack_owed := true,
+                    challenge := { window_ms := i2, count := i4 },
+                    recv_cold :=
+                      {
+                        self.incarnation.recv_cold
+                          with
+                          invalid_ack_at := self.now
+                      }
+                }
+          }
+      else
+        ok
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    challenge := { window_ms := i2, count := i3 },
+                    recv_cold :=
+                      {
+                        self.incarnation.recv_cold
+                          with
+                          invalid_ack_at := self.now
+                      }
+                }
+          }
   else
-    ok
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                challenge := { window_ms := i1, count := i2 }
-            }
-      }
+    let i ← seq.sub0 self.now self.incarnation.challenge.window_ms
+    let (i1, i2) ←
+      if (self.incarnation.challenge.count = 0#u32) || (i >=
+        self.settings.challenge_interval_ms)
+      then ok (self.now, 0#u32)
+      else
+        ok (self.incarnation.challenge.window_ms,
+          self.incarnation.challenge.count)
+    if i2 < self.settings.challenge_limit
+    then
+      let i3 ← i2 + 1#u32
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  ack_owed := true,
+                  challenge := { window_ms := i1, count := i3 },
+                  recv_cold :=
+                    {
+                      self.incarnation.recv_cold
+                        with
+                        invalid_ack_at := self.now
+                    }
+              }
+        }
+    else
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  challenge := { window_ms := i1, count := i2 },
+                  recv_cold :=
+                    {
+                      self.incarnation.recv_cold
+                        with
+                        invalid_ack_at := self.now
+                    }
+              }
+        }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_reset]:
     Source: 'layers/tcp/src/arrive.rs' -/

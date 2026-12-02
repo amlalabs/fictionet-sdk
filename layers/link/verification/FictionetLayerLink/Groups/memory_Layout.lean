@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.memory_Arenas
+public import FictionetLayerLink.Groups.memory_upward_places
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::memory::Layout]
     Source: 'layers/link/src/memory.rs'
@@ -29,58 +33,83 @@ structure memory.Layout where
   addresses6 : Std.Usize
   neighbours6 : Std.Usize
   routers6 : Std.Usize
+  destinations6 : Std.Usize
   owed : Std.Usize
+  owed_up : Std.Usize
+  upward_notices : Std.Usize
 
-/-- [fictionet_layer_link::memory::{fictionet_layer_link::memory::Arenas<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::fit]:
+/-- [fictionet_layer_link::memory::{fictionet_layer_link::memory::Arenas<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::fit]:
     Source: 'layers/link/src/memory.rs'
     Visibility: public -/
 def memory.Arenas.fit
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (MemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (MemoryInst : memory.Memory M Clause0_Addresses
+  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+  Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : memory.Arenas M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (layout : memory.Layout) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (layout : memory.Layout) :
   Result Bool
   := do
   let s ←
     MemoryInst.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref self.addresses
   let i := Slice.len s
-  if i < layout.addresses
+  let s1 ←
+    MemoryInst.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref
+      self.broadcasts
+  let i1 := Slice.len s1
+  if (i < layout.addresses) || (i1 < layout.addresses)
   then ok false
   else
-    let s1 ←
+    let s2 ←
       MemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
         self.neighbours
-    let i1 := Slice.len s1
-    if i1 < layout.neighbours
+    let i2 := Slice.len s2
+    if i2 < layout.neighbours
     then ok false
     else
-      let s2 ←
+      let s3 ←
         MemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref self.own
-      let i2 := Slice.len s2
-      if i2 < layout.addresses6
+      let i3 := Slice.len s3
+      if i3 < layout.addresses6
       then ok false
       else
-        let s3 ←
+        let s4 ←
           MemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
             self.neighbours6
-        let i3 := Slice.len s3
-        if i3 < layout.neighbours6
+        let i4 := Slice.len s4
+        if i4 < layout.neighbours6
         then ok false
         else
-          let s4 ←
+          let s5 ←
             MemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
               self.routers6
-          let i4 := Slice.len s4
-          if i4 < layout.routers6
+          let i5 := Slice.len s5
+          if i5 < layout.routers6
           then ok false
           else
-            let s5 ←
-              MemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-                self.owed
-            let i5 := Slice.len s5
-            ok (i5 >= layout.owed)
+            let s6 ←
+              MemoryInst.coreconvertAsRefSelf_Destinations6SliceDest6Inst.as_ref
+                self.destinations6
+            let i6 := Slice.len s6
+            if i6 < layout.destinations6
+            then ok false
+            else
+              let s7 ←
+                MemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+                  self.owed
+              let i7 := Slice.len s7
+              let s8 ←
+                MemoryInst.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref
+                  self.owed_up
+              let i8 := Slice.len s8
+              let i9 := Slice.len s8
+              let i10 := Slice.len s2
+              let i11 := Slice.len s4
+              let i12 ← memory.upward_places layout.upward_notices i10 i11
+              ok (((i7 >= layout.owed) && (i8 >= layout.owed_up)) && (i9 >=
+                i12))
 
 end fictionet_layer_link

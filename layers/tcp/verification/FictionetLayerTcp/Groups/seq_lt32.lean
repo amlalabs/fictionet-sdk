@@ -30,6 +30,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::lt32]:
     Source: 'layers/tcp/src/seq.rs'
@@ -45,7 +48,7 @@ def arrive.Conn.time_wait_syn_freshness
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) :
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) :
   Result (Option Bool)
   := do
   let b ←
@@ -86,7 +89,7 @@ def arrive.Conn.time_wait_syn_freshness
             let i2 ← seq.wire self.incarnation.recv.next
             let i3 ← lift (core.num.U32.wrapping_sub i2 1#u32)
             let seq_gt ← seq.lt32 i3 seg.seq
-            if self.settings.offer_timestamps
+            if offers
             then
               match seg.stamps with
               | none => ok (some seq_gt)
@@ -102,21 +105,21 @@ def arrive.Conn.time_wait_syn_freshness
             else ok (some seq_gt)
   else ok none
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::can_reopen_time_wait]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::may_hand_off_time_wait]:
     Source: 'layers/tcp/src/arrive.rs'
     Visibility: public -/
-def arrive.Conn.can_reopen_time_wait
+def arrive.Conn.may_hand_off_time_wait
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) :
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) :
   Result Bool
   := do
   let o ←
     arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self seg
+      coreconvertAsMutESliceRunInst self seg offers
   match o with
   | none => ok false
   | some b => if b

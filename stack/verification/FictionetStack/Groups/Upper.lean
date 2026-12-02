@@ -9,28 +9,17 @@ public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetInterfacePackets.Groups.ToIp
-public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_8af57bb39185251c
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_9e62381a1c223c84
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.cast6
-public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_Reassembly_release
-public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerIp.Groups.v4_datagram
-public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_held
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_held_refused
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_Router6
-public import FictionetStack.Groups.IpArena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,6 +35,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_stack
 /-- Trait declaration: [fictionet_stack::Upper]
@@ -73,25 +65,28 @@ def Upper.link_resolved.default
 /-- [fictionet_stack::deliver_ip_held]:
     Source: 'stack/src/lib.rs' -/
 def deliver_ip_held
-  {U : Type _} (UpperInst : Upper U)
-  (ip : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
-  (upper : U) (now : Std.U64) :
-  Result ((fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-    fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) × U)
+  {U : Type _} {A : Type _} {Clause1_Addresses4 : Type _} {Clause1_Addresses6 :
+  Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 : Type _} {Clause1_Slots
+  : Type _} {Clause1_Reassembly : Type _} {Clause1_Messages : Type _}
+  {Clause1_MessageBytes : Type _} {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6
+  : Type _} {Clause1_Groups4 : Type _} {Clause1_Groups6 : Type _} (UpperInst :
+  Upper U) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6
+  Clause1_Groups4 Clause1_Groups6)
+  (ip : fictionet_layer_ip.Ip A Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6
+  Clause1_Groups4 Clause1_Groups6) (upper : U) (now : Std.U64) :
+  Result ((fictionet_layer_ip.Ip A Clause1_Addresses4 Clause1_Addresses6
+    Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+    Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6
+    Clause1_Groups4 Clause1_Groups6) × U)
   := do
   let o ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-      ip
+      fictionet_layer_ipmemoryMemoryInst ip
   let (upper1, refused) ←
     match o with
     | none => ok (upper, none)
@@ -105,39 +100,40 @@ def deliver_ip_held
           do
           let o3 ←
             fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
-              IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-              ip why
+              fictionet_layer_ipmemoryMemoryInst ip why
           ok (some o3)
       ok (upper2, o2)
   let ip1 ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-      ip now refused
+      fictionet_layer_ipmemoryMemoryInst ip now refused
   ok (ip1, upper1)
 
 /-- [fictionet_stack::deliver_ip_packet]:
     Source: 'stack/src/lib.rs' -/
 def deliver_ip_packet
-  {U : Type _} (UpperInst : Upper U)
-  (ip : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
-  (upper : U) (now : Std.U64)
+  {U : Type _} {A : Type _} {Clause1_Addresses4 : Type _} {Clause1_Addresses6 :
+  Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 : Type _} {Clause1_Slots
+  : Type _} {Clause1_Reassembly : Type _} {Clause1_Messages : Type _}
+  {Clause1_MessageBytes : Type _} {Clause1_PathMtu4 : Type _} {Clause1_PathMtu6
+  : Type _} {Clause1_Groups4 : Type _} {Clause1_Groups6 : Type _} (UpperInst :
+  Upper U) (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6
+  Clause1_Groups4 Clause1_Groups6)
+  (ip : fictionet_layer_ip.Ip A Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6
+  Clause1_Groups4 Clause1_Groups6) (upper : U) (now : Std.U64)
   (packet : fictionet_interface_packets.ToIp (Slice Std.U8)) :
   Result ((Option fictionet_interface_packets.Taken) × (fictionet_layer_ip.Ip
-    IpArena (Array fictionet_layer_ip.Cidr4 4#usize) (Array
-    fictionet_layer_ip.Cidr6 4#usize) (Array fictionet_layer_ip.routes.Route4
-    8#usize) (Array fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) × U)
+    A Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6
+    Clause1_Slots Clause1_Reassembly Clause1_Messages Clause1_MessageBytes
+    Clause1_PathMtu4 Clause1_PathMtu6 Clause1_Groups4 Clause1_Groups6) × U)
   := do
   let (a, ip1) ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-      ip now packet
+      fictionet_layer_ipmemoryMemoryInst ip now packet
   match a with
   | fictionet_core.layer.Arrival.Done => ok (none, ip1, upper)
   | fictionet_core.layer.Arrival.Up handed =>
@@ -147,52 +143,60 @@ def deliver_ip_packet
     | some why =>
       let ip2 ←
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-          ip1 now why
+          fictionet_layer_ipmemoryMemoryInst ip1 now why
       ok (none, ip2, upper1)
   | fictionet_core.layer.Arrival.Held =>
-    let (ip2, upper1) ← deliver_ip_held UpperInst ip1 upper now
+    let (ip2, upper1) ←
+      deliver_ip_held UpperInst fictionet_layer_ipmemoryMemoryInst ip1 upper
+        now
     ok (none, ip2, upper1)
   | fictionet_core.layer.Arrival.Refused why => ok (some why, ip1, upper)
 
 /-- [fictionet_stack::take_link_held]:
     Source: 'stack/src/lib.rs' -/
 def take_link_held
-  {U : Type _} (UpperInst : Upper U)
-  (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-  8#usize))
-  (ip : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
-  (upper : U) (now : Std.U64) :
-  Result ((Option Unit) × (fictionet_layer_ip.Ip IpArena (Array
-    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) × U)
+  {U : Type _} {A : Type _} {L : Type _} {Clause1_Addresses4 : Type _}
+  {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :
+  Type _} {Clause1_Slots : Type _} {Clause1_Reassembly : Type _}
+  {Clause1_Messages : Type _} {Clause1_MessageBytes : Type _} {Clause1_PathMtu4
+  : Type _} {Clause1_PathMtu6 : Type _} {Clause1_Groups4 : Type _}
+  {Clause1_Groups6 : Type _} {Clause2_Addresses : Type _} {Clause2_Neighbours :
+  Type _} {Clause2_Own : Type _} {Clause2_Neighbours6 : Type _}
+  {Clause2_Routers6 : Type _} {Clause2_Destinations6 : Type _} {Clause2_Owed :
+  Type _} {Clause2_OwedUp : Type _} (UpperInst : Upper U)
+  (fictionet_layer_ipmemoryMemoryInst : fictionet_layer_ip.memory.Memory A
+  Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6
+  Clause1_Slots Clause1_Reassembly Clause1_Messages Clause1_MessageBytes
+  Clause1_PathMtu4 Clause1_PathMtu6 Clause1_Groups4 Clause1_Groups6)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause2_Addresses Clause2_Neighbours Clause2_Own Clause2_Neighbours6
+  Clause2_Routers6 Clause2_Destinations6 Clause2_Owed Clause2_OwedUp)
+  (link : fictionet_layer_link.Link L Clause2_Addresses Clause2_Neighbours
+  Clause2_Own Clause2_Neighbours6 Clause2_Routers6 Clause2_Destinations6
+  Clause2_Owed Clause2_OwedUp)
+  (ip : fictionet_layer_ip.Ip A Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6
+  Clause1_Groups4 Clause1_Groups6) (upper : U) (now : Std.U64) :
+  Result ((Option Unit) × (fictionet_layer_ip.Ip A Clause1_Addresses4
+    Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6 Clause1_Slots
+    Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
+    Clause1_PathMtu6 Clause1_Groups4 Clause1_Groups6) × U)
   := do
   let o ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.held
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-      link
+      fictionet_layer_linkmemoryMemoryInst link
   match o with
   | none => ok (none, ip, upper)
   | some packet =>
-    let (o1, ip1, upper1) ← deliver_ip_packet UpperInst ip upper now packet
+    let (o1, ip1, upper1) ←
+      deliver_ip_packet UpperInst fictionet_layer_ipmemoryMemoryInst ip upper
+        now packet
     match o1 with
     | none => ok (none, ip1, upper1)
     | some why =>
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.held_refused
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-        link why
+        fictionet_layer_linkmemoryMemoryInst link why
       ok (some (), ip1, upper1)
 
 end fictionet_stack

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_NO_PAGE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,6 +21,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::UNKNOWN]
     Source: 'layers/ip/src/reasm.rs' -/
@@ -32,6 +36,7 @@ def reasm.UNKNOWN : Std.Usize := core.num.Usize.MAX
 @[global_simps, irreducible]
 def reasm.FREE : reasm.Slot :=
   let a := Array.repeat 8#usize 0#u8
+  let a1 := Array.repeat 128#usize 0#u8
   {
     phase := reasm.Phase.Free,
     key :=
@@ -53,7 +58,9 @@ def reasm.FREE : reasm.Slot :=
     cast := fictionet_interface_packets.LinkCast.Unicast,
     next := 0#u8,
     field := 0#usize,
-    zero_quote := a
+    zero_quote := a,
+    pages := reasm.NO_PAGE,
+    headers := a1
   }
 
 end fictionet_layer_ip
