@@ -12,7 +12,7 @@ segment of new text sent while `COLD_IW` is set.
 The row clause `cwndBnd_new`'s count conjunct needs at an emit of new text: while no ACK of
 new data has come since ESTABLISHED, no recovery was entered, and either no CLOSE was
 called or new text is still queued past SND.MAX (`close` clears the bit when none is unsent,
-and no text is queued after it), the bit is set, SND.UNA = ISS + 1, the spec's count of new-text sends is
+and no text is queued after it), outside TIME-WAIT (which sends no text), the bit is set, SND.UNA = ISS + 1, the spec's count of new-text sends is
 at most `iw_sent` (Limited Transmit sends included on both sides, RFC 3042 section 2), and a
 lost SYN or SYN,ACK (`synLost`) shows on the row as the native one-segment test (cwnd at most
 one SMSS outside a timeout's recovery).
@@ -28,6 +28,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowIwCount
 
+/-- `row'.state ≠ .TimeWait → row.state ≠ .TimeWait` at a step, from the equations in context. -/
+macro "iw_ntw" : tactic =>
+  `(tactic| first
+    | exact id
+    | assumption
+    | (intro f; subst_vars; exact f)
+    | (intro f; simp only [*, conn.Conn.state] at f ⊢; exact f)
+    | (intro f; rw [‹(_ : conn.Conn _ _) = _›] at f; exact f))
+
 /-- The sends of new stream text since ESTABLISHED, Limited Transmit sends included. -/
 def iwSends (a : Agreed) (tr : List (Entry Msg)) : Nat :=
   ((prefixes tr).filter fun q => match q.2 with
@@ -37,7 +46,7 @@ def iwSends (a : Agreed) (tr : List (Entry Msg)) : Nat :=
 
 /-- The row clause. -/
 def IwCount {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → established inc.agreed inc.proto = true →
+  HasFourTuple row.state → row.state ≠ .TimeWait → established inc.agreed inc.proto = true →
     firstDataAcked inc.agreed inc.proto = false →
     recoveryEntered inc.agreed (entries inc.log) = false →
     (row.send.fin = .None ∨ row.send.max.val < textStart row + row.send_buffer.len.val) →
@@ -91,13 +100,17 @@ theorem IwCount.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
 /-- Before ESTABLISHED. -/
 theorem IwCount.of_not_est {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : established inc.agreed inc.proto = false) : IwCount row inc :=
-  fun _ e => absurd e (by rw [h]; simp)
+  fun _ _ e => absurd e (by rw [h]; simp)
 
 /-- After CLOSE with no new text queued past SND.MAX. -/
 theorem IwCount.of_fin {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send.fin ≠ .None) (t : textStart row + row.send_buffer.len.val ≤ row.send.max.val) :
     IwCount row inc :=
-  fun _ _ _ _ q => q.elim (fun q => absurd q h) (fun q => absurd q (Nat.not_lt.mpr t))
+  fun _ _ _ _ _ q => q.elim (fun q => absurd q h) (fun q => absurd q (Nat.not_lt.mpr t))
+
+/-- TIME-WAIT. -/
+theorem IwCount.of_tw {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state = .TimeWait) : IwCount row inc := fun _ t => absurd h t
 
 /-- The log side of the frame: the premises at the new step give the old ones, and the count
 and the lost SYN do not grow. -/
@@ -125,11 +138,12 @@ theorem IwCount.of_pre {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : I
     (iw : row.send_cold.iw_sent.val ≤ row'.send_cold.iw_sent.val)
     (lost : row.congestion.cwnd.val ≤ row.congestion.mss.val → row.congestion.recovery ≠ .Timeout →
       row'.congestion.cwnd.val ≤ row'.congestion.mss.val ∧ row'.congestion.recovery ≠ .Timeout)
-    (log : IwLogKept inc inc') :
+    (log : IwLogKept inc inc')
+    (ntw : row'.state ≠ .TimeWait → row.state ≠ .TimeWait := by iw_ntw) :
     IwCount row' inc' := by
-  intro f e d r q
+  intro f t e d r q
   obtain ⟨e0, d0, r0, c0, s0⟩ := log e d r
-  obtain ⟨m1, u1, i1, l1⟩ := h (four f) e0 d0 r0 (pre q)
+  obtain ⟨m1, u1, i1, l1⟩ := h (four f) (ntw t) e0 d0 r0 (pre q)
   refine ⟨bit m1, by rw [una, iss]; exact u1, by omega, fun hs => ?_⟩
   obtain ⟨a, b⟩ := l1 (s0 hs)
   exact lost a b
@@ -145,13 +159,14 @@ theorem IwCount.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
     (iw : row'.send_cold.iw_sent = row.send_cold.iw_sent)
     (cwnd : row'.congestion.cwnd = row.congestion.cwnd) (mss : row'.congestion.mss = row.congestion.mss)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
-    (log : IwLogKept inc inc') :
+    (log : IwLogKept inc inc')
+    (ntw : row'.state ≠ .TimeWait → row.state ≠ .TimeWait := by iw_ntw) :
     IwCount row' inc' := by
-  intro f e d r q
+  intro f t e d r q
   obtain ⟨e0, d0, r0, c0, s0⟩ := log e d r
   have q0 : row.send.fin = .None ∨ row.send.max.val < textStart row + row.send_buffer.len.val := by
     unfold textStart at q ⊢; rw [fin, smax, una, iss, len] at q; exact q
-  obtain ⟨m1, u1, i1, l1⟩ := h (four f) e0 d0 r0 q0
+  obtain ⟨m1, u1, i1, l1⟩ := h (four f) (ntw t) e0 d0 r0 q0
   refine ⟨by rw [bit]; exact m1, by rw [una, iss]; exact u1, by rw [iw]; omega, fun hs => ?_⟩
   rw [cwnd, mss, recovery]; exact l1 (s0 hs)
 
