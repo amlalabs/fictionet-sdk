@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecoveryRound
+import TcpLayerTopRowRecovery
 import TcpLayerTopRoundIngest
 import TcpLayerTopCloseArriveAckSyncSpecStages
 
@@ -292,6 +293,57 @@ theorem specRound_append_kept {Bf Rn : Type} {row after : conn.Conn Bf Rn}
   intro h
   obtain ⟨notLost, firstOwed, rounds⟩ := partialRounds h
   exact ⟨notLost, firstOwed, rounds.append_quiet noSends (Nat.le_refl _) id id (Nat.le_refl _)⟩
+
+/-- Quiet entries preserve the active episode and the row's open recovery rounds. -/
+theorem specRound_append_quiet {Bf Rn : Type} {row after : conn.Conn Bf Rn}
+    {inc next : Inc Msg} {es : List (Entry Msg)}
+    (prior : SpecRound row inc)
+    (fourBefore : HasFourTuple after.state → HasFourTuple row.state)
+    (recovery : after.congestion.recovery = row.congestion.recovery)
+    (repair : after.congestion.repair = row.congestion.repair)
+    (una : after.send.una = row.send.una)
+    (cold : after.send_cold = row.send_cold)
+    (resend : after.incarnation.resend = row.incarnation.resend)
+    (agreement : next.agreed = inc.agreed)
+    (history : entries next.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
+    SpecRound after next := by
+  refine specRound_append_kept prior fourBefore recovery repair una cold resend agreement history
+    ?_ ?_ (fun e member => (quiet e member).not_sent)
+  · intro newEstablished
+    change established next.agreed (proj (entries next.log)) = true at newEstablished
+    rwa [agreement, history, established_append_quiet inc.agreed (entries inc.log) es quiet] at newEstablished
+  · intro episode
+    rwa [agreement, history, append_quiet_of_snoc (lossEpisode inc.agreed)
+      (lossEpisode_snoc_quiet inc.agreed) (entries inc.log) es quiet] at episode
+
+/-- Refusing a first hand-off adds no send and keeps the episode's open rounds. -/
+theorem specRound_lowerDeferred {Bf Rn : Type} {row after : conn.Conn Bf Rn}
+    {inc next : Inc Msg} {t : Nat} {y : UInt32} {syn : Bool}
+    (prior : SpecRound row inc)
+    (fourBefore : HasFourTuple after.state → HasFourTuple row.state)
+    (recovery : after.congestion.recovery = row.congestion.recovery)
+    (repair : after.congestion.repair = row.congestion.repair)
+    (una : after.send.una = row.send.una)
+    (cold : after.send_cold = row.send_cold)
+    (resend : after.incarnation.resend = row.incarnation.resend)
+    (agreement : next.agreed = inc.agreed)
+    (history : entries next.log = entries inc.log ++ [.lowerDeferred t y syn]) :
+    SpecRound after next := by
+  refine specRound_append_kept prior fourBefore recovery repair una cold resend agreement history
+    ?_ ?_ ?_
+  · intro newEstablished
+    change established next.agreed (proj (entries next.log)) = true at newEstablished
+    rw [agreement, history] at newEstablished
+    change established inc.agreed (proj (entries inc.log)) = true
+    unfold proj at newEstablished ⊢
+    rw [List.filterMap_append] at newEstablished
+    simpa only [List.filterMap_cons, Entry.event?, List.filterMap_nil, List.append_nil] using newEstablished
+  · intro episode
+    rwa [agreement, history, lossEpisode_snoc_lowerDeferred] at episode
+  · intro e member tx more
+    obtain rfl := List.mem_singleton.mp member
+    intro impossible
+    cases impossible
 
 /-- **The native round facts of the ACK stage**, from the row `c` before it to the row `c2`
 after it.
