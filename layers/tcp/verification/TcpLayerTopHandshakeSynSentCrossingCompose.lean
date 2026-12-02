@@ -1994,12 +1994,25 @@ theorem crossing_newreno_log {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
       newRenoRecoveryEnd inc.agreed (entries inc.log) := by
   let tr := entries inc.log
   change NoProc (proj tr) at noProc
+  have deferred : ∀ q : List (Entry Msg), NoProc (proj q) →
+      deferredRtoOrigin a q = deferredRtoOrigin inc.agreed q := by
+    intro q hq
+    unfold deferredRtoOrigin
+    apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
+    intro previous pe' hm
+    obtain ⟨q', e⟩ := pe'
+    obtain ⟨b, c⟩ := TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_mem_prefixes hq hm
+    cases e <;> simp only [TcpLayerTopHandshakeSynSentAgreedCongFns.earliestOutstanding_eqA a inc.agreed b,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.earliestOutstanding_eqA a inc.agreed c,
+      TcpLayerTopHandshakeSynSentAgreedBase.zeroWindowRegime_agreed_noProc a inc.agreed b,
+      TcpLayerTopHandshakeSynSentAgreedBase.zeroWindowRegime_agreed_noProc a inc.agreed c]
   have agreed : newRenoRecoveryEnd a tr = newRenoRecoveryEnd inc.agreed tr := by
     unfold newRenoRecoveryEnd
     apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
     intro acc pe member
     have before := TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefixes noProc member
-    simp only [TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ before,
+    simp only [deferred pe.1 before,
+      TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ before,
       TcpLayerTopHandshakeSynSentAgreedCongFns.earliestOutstanding_eqA a inc.agreed before,
       TcpLayerTopHandshakeSynSentAgreedCongFns.acksNew_eqA a inc.agreed before,
       TcpLayerTopHandshakeSynSentAgreedCongFns.isDuplicateAck_eqA a inc.agreed before,
@@ -2273,7 +2286,7 @@ theorem selected_crossing_recovery {B E : Type}
       (newRenoRecoveryEnd a (entries result.log) = none → _)
     rw [same, recover, una, maximum, unaIss]
     obtain ⟨someEnd, noEnd⟩ := old.newreno_sync four sent
-    refine ⟨fun e h => ⟨?_, Nat.le_succ _, Nat.succ_le_of_lt sent⟩, fun h => ?_⟩
+    refine ⟨fun e h => ⟨?_, Nat.le_succ _, Or.inl (Nat.succ_le_of_lt sent)⟩, fun h => ?_⟩
     · rw [← recoverIss]
       exact (someEnd e h).1
     · have impossible := noEnd h

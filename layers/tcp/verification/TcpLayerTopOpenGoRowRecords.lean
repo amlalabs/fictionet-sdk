@@ -880,6 +880,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
     (acksNew inc.agreed (proj (entries inc.log)) x = false ∧
       entersFastRecovery inc.agreed (entries inc.log) x = false ∧
       c2.send.una = c.send.una ∧ c2.congestion.recover = c.congestion.recover ∧
+      c2.congestion.recovery = c.congestion.recovery ∧
       ((x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
@@ -944,6 +945,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
       (acksNew inc.agreed inc.proto x = false ∧
         entersFastRecovery inc.agreed (entries inc.log) x = false ∧
         c2.congestion.recover = c.congestion.recover ∧
+        c2.congestion.recovery = c.congestion.recovery ∧
         (established inc'.agreed inc'.proto = true →
           established inc.agreed inc.proto = true ∨ limitedSent inc.agreed (entries inc.log) = 0) ∧
         (c.send_cold.limited_sent.val ≤ c2.send_cold.limited_sent.val ∨
@@ -1056,7 +1058,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
           have recovery : c2.congestion.recovery = c.congestion.recovery := by
             rw [cong]
             exact recoveryKept
-          refine Or.inr (Or.inl ⟨oldAck, noEntry, recover, ?_,
+          refine Or.inr (Or.inl ⟨oldAck, noEntry, recover, recovery, ?_,
             Or.inl (ack_limited_nonadv hRows hslot hst hm hrec henv hack lifted lo (Nat.le_of_not_lt adv) duplicate recovery), ?_⟩)
           · intro e'
             left
@@ -1091,12 +1093,12 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
             rw [cong]
             exact point⟩))
   rcases recoveryCases with ⟨newAck, recover, loss⟩ |
-    ⟨oldAck, noEntry, recover, est, limited, loss⟩ | ⟨newAck, recover, loss⟩ |
+    ⟨oldAck, noEntry, recover, recovery, est, limited, loss⟩ | ⟨newAck, recover, loss⟩ |
     ⟨oldAck, entry, recover⟩
   · obtain ⟨adv, bound, since, count⟩ := advancing newAck
     exact Or.inl ⟨newAck, adv, bound, recover, since, count, loss⟩
   · obtain ⟨kept, zero, nonzero⟩ := nonadvancing oldAck
-    exact Or.inr (Or.inl ⟨oldAck, noEntry, kept, recover, zero, nonzero, est, limited, loss⟩)
+    exact Or.inr (Or.inl ⟨oldAck, noEntry, kept, recover, recovery, zero, nonzero, est, limited, loss⟩)
   · obtain ⟨adv, bound, since, count⟩ := advancing newAck
     exact Or.inr (Or.inr (Or.inl ⟨newAck, adv, bound, recover, since, count, loss⟩))
   · obtain ⟨kept, zero, nonzero⟩ := nonadvancing oldAck
@@ -1332,7 +1334,7 @@ theorem ack_handoff (k : TailKeep c2 c')
             c2.retrans.retransmissions = c.retrans.retransmissions)) := by
     rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog
         hes k.cong segment notSyn ackFlag with
-      ⟨-, adv, -⟩ | ⟨-, -, una2, -, zw, nz, -⟩ | ⟨-, adv, -⟩ | ⟨-, -, una2, -, zw, nz⟩
+      ⟨-, adv, -⟩ | ⟨-, -, una2, -, -, zw, nz, -⟩ | ⟨-, adv, -⟩ | ⟨-, -, una2, -, zw, nz⟩
     · exact Or.inl adv
     · exact Or.inr ⟨una2, zw, nz⟩
     · exact Or.inl adv
@@ -3291,7 +3293,9 @@ theorem ack_syncs (hcong : c'.congestion = c2.congestion)
       (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
         e = UInt32.ofNat (c2.congestion.recover.val + 1) ∧
         c2.send.una.val ≤ c2.congestion.recover.val + 1 ∧
-        c2.congestion.recover.val + 1 ≤ c2.send.max.val) ∧
+        (c2.congestion.recover.val + 1 ≤ c2.send.max.val ∨
+          (c2.send.una.val = c2.send.max.val ∧ c2.congestion.recover.val = c2.send.una.val ∧
+            c2.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         c2.congestion.recover.val + 1 < c2.send.una.val)) ∧
     (HasFourTuple c2.state → established inc'.agreed inc'.proto = true →
@@ -3324,7 +3328,7 @@ theorem ack_syncs (hcong : c'.congestion = c2.congestion)
   rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
       hcong segment notSyn ackFlag with
     ⟨hack1, adv, una_le, recover, since, count, lossCase⟩ |
-    ⟨hack0, noEnter, una, recover, zw, same, est, limited, lossCase⟩ |
+    ⟨hack0, noEnter, una, recover, recovery, zw, same, est, limited, lossCase⟩ |
     ⟨hack1, adv, una_le, recover, since, count, entry⟩ |
     ⟨hack0, entry, una, recover, zw, same⟩
   · -- (A)
@@ -3349,7 +3353,7 @@ theorem ack_syncs (hcong : c'.congestion = c2.congestion)
         rw [lossEpisode_fst_snoc_received_old inc.agreed (entries inc.log) x m hack0]
         exact hep
     exact dup_syncs hrec.1 four' hiss hu hu' hnxt hiss' hnxt' noEnter una una_le0 hflight iss
-      smax recover zw same est limited loss hagreed hlog react
+      smax recover recovery zw same est limited loss hagreed hlog react
   · -- (AE)
     exact adv_enter_syncs hrec.1 four' hiss hu hu' hnxt hiss' hnxt' hack1 adv una_le hflight iss
       smax recover since count entry hagreed hlog react

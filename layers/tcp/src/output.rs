@@ -1878,6 +1878,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             } else {
                 self.incarnation.send.max
             };
+        // A held expiry is a retransmission timeout (RFC 6582 section 3.2
+        // step 4): `recover` covers the held first segment at SND.UNA, so no
+        // fast retransmit or SACK recovery starts before SND.UNA moves past it.
+        self.incarnation.congestion.recover = self.incarnation.send.una;
         self.incarnation.rtt =
             Estimator::expire(&self.incarnation.rtt_config, self.incarnation.rtt, syn);
         self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());

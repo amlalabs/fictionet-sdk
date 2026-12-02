@@ -987,7 +987,8 @@ theorem retransmit_waiting_fields
     (valid : (RttProofs.config row.rtt_config).Valid) (bounded : (RttProofs.tcp row.rtt).Bounded)
     (floor : 1000 ≤ row.rtt.rto.val) (cap : row.rtt.rto.val ≤ 60000)
     (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
-    after.state = row.state ∧ after.send = row.send ∧ after.congestion = row.congestion ∧
+    after.state = row.state ∧ after.send = row.send ∧
+    after.congestion = { row.congestion with recover := row.send.una } ∧
     after.cc = row.cc ∧ after.karn = row.karn ∧ after.settings = row.settings ∧
     after.retrans.first_handoff = row.retrans.first_handoff ∧
     after.retrans.una_since = row.retrans.una_since ∧

@@ -69,7 +69,8 @@ theorem newRenoRecoveryEnd_eqA (a a' : Agreed) {tr : List (Entry Msg)} (h : NoPr
     TcpLayerTopHandshakeSynSentAgreedCongFns.isDuplicateAck_eqA a a' hq,
     TcpLayerTopHandshakeSynSentAgreedCongFns.lossEpisode_eqA a a' hq,
     TcpLayerTopHandshakeSynSentAgreedCongFns.dupAcks_eqA a a' hq,
-    TcpLayerTopHandshakeSynSentAgreedCongFns.sndState_snoc_eqA a a' hq]
+    TcpLayerTopHandshakeSynSentAgreedCongFns.sndState_snoc_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedUserTimers.deferredRtoOrigin_noProc a a' hq]
 
 /-- No challenge ACK is answered before the handshake (RFC 5961 section 7: the
 challenge ACK is sent in SYN-RECEIVED and the synchronized states). -/
