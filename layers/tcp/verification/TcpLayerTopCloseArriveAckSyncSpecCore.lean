@@ -1072,7 +1072,7 @@ theorem accept_ack_stage_core
             simp only [duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq] at guard
             exact guard.1.2
           obtain ⟨cmD, rsD, cgD, kaD, ecnD, scD, cbD, dupRun, -, -, -, -, -, -, -, -, -, -, -, -,
-              fresh, -, -, -, keptRec, -, frame⟩ :=
+              fresh, -, -, -, keptRec, -, frame, _⟩ :=
             TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window
               ece_on learned hcms2 hsk1_inv (by change seq.CYCLE.val ≤ c.send.una.val; omega)
               hlt_m hmax_lim hwf2

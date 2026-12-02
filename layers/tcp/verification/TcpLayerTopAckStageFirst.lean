@@ -386,7 +386,7 @@ theorem duplicate_kept (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         (resend = .First → c.recovery = .Fast) := by
       split at hcc
       · obtain ⟨⟨cg, res⟩, hd, hcc⟩ := bind_ok_inv hcc
-        obtain ⟨cg', res', hd', -, -, -, -, -, hiff, hfirst, hkeep⟩ :=
+        obtain ⟨cg', res', hd', -, -, -, -, -, hiff, hfirst, hkeep, _⟩ :=
           TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec _ lf s1.incarnation.send.una
             s1.incarnation.send.max hmss1
         rw [hd'] at hd
@@ -396,7 +396,7 @@ theorem duplicate_kept (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         obtain ⟨rfl, -, rfl⟩ := t
         exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hkeep e).2, fun e => (hfirst e).1⟩
       · obtain ⟨⟨cg, cb, res⟩, hd, hcc⟩ := bind_ok_inv hcc
-        obtain ⟨cg', cb', res', hd', -, -, -, -, -, hiff, hfirst, hkeep⟩ :=
+        obtain ⟨cg', cb', res', hd', -, -, -, -, -, hiff, hfirst, hkeep, _⟩ :=
           TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec _ s1.incarnation.cc.cubic lf
             s1.incarnation.send.una s1.incarnation.send.max hmss1
         rw [hd'] at hd
