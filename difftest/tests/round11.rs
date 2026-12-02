@@ -30,7 +30,8 @@ fn a_listener_flooded_while_arp_is_pending_does_not_busy_poll() {
     let (out, _) = run_sim(&s, pairing);
     assert!(
         !out.busy_poll,
-        "seed {seed}: busy-poll from {:?} us",
-        out.busy_poll_at
+        "seed {seed}: busy-poll from {:?} us ({:?})",
+        out.busy_poll_at,
+        out.no_hangs
     );
 }

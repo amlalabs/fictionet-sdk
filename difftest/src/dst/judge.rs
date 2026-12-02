@@ -1929,13 +1929,17 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     if out.busy_poll {
         j.findings.push(finding(
             "busy-poll",
-            "the harness's rule: poll_at asks for the same moment again with nothing to do",
+            "the no-hangs clause (core/verification/LayerNoHangs.lean, NoHangs)",
             Level::Must,
             Who::Subject,
             "run".into(),
             format!(
-                "from {:?} us, poll_at asked to run again at once over 2000 times with nothing sent",
-                out.busy_poll_at
+                "from {:?} us: {} silent moves in a row at one millisecond (at most {} allowed), {} useless wakes in a row (at most {})",
+                out.busy_poll_at,
+                out.no_hangs.max_silent,
+                crate::nohangs::TICKS,
+                out.no_hangs.max_useless,
+                crate::nohangs::WAKES,
             ),
         ));
     }
