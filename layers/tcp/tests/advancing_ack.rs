@@ -554,3 +554,56 @@ fn cubic_avoidance_stays_within_the_log_bounds() {
     }
     assert!(ca_acks > 50 && epochs > 50, "{ca_acks} {epochs}");
 }
+
+/// RFC 3168 section 6.1.2: "the value of the congestion window is bounded
+/// below by a value of one MSS". Without SACK, partial ACKs of under one
+/// SMSS each deflate cwnd with nothing added back (RFC 6582 section 3.2 step
+/// 3), here to 0. The full ACK carries an ECN-Echo: cwnd is kept from
+/// growing to ssthresh, but is one SMSS, and ssthresh with it. New text then
+/// goes out within that window.
+#[test]
+fn echo_full_ack_leaves_one_smss() {
+    let (mut a, iss) = open(true, 65536);
+    a.rows[0].set_congestion_control(Algorithm::Reno);
+    a.rows[0].set_nagle_off();
+    let mut acked = 1u64;
+    let mut now = 20;
+    while a.rows[0].incarnation.congestion.cwnd < 14 * MSS {
+        a.rows[0].send(&[1u8; MSS as usize]).expect("send");
+        assert_eq!(pull_all(&mut a, now).len(), 1);
+        acked += MSS;
+        now += 10;
+        ack(&mut a, iss, acked, 0, now);
+        now += 10;
+    }
+    let base = acked;
+    let flight = 12 * MSS + 10;
+    a.rows[0].send(&vec![2u8; flight as usize]).expect("send");
+    assert_eq!(pull_all(&mut a, now).len(), 13);
+    for _ in 0..3 {
+        now += 1;
+        ack(&mut a, iss, base, 0, now);
+    }
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    let _ = pull_all(&mut a, now);
+    let recover = base + flight;
+    while acked < recover - 1 {
+        acked = (acked.max(base) + 500).min(recover - 1);
+        now += 1;
+        ack(&mut a, iss, acked, ECE, now);
+        let _ = pull_all(&mut a, now);
+        assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    }
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, 0, "deflated to 0");
+    now += 1;
+    ack(&mut a, iss, recover, ECE, now);
+    let _ = pull_all(&mut a, now);
+    let c = a.rows[0].incarnation.congestion;
+    assert_eq!(c.recovery, Recovery::None);
+    assert_eq!(c.cwnd, MSS, "cwnd bounded below by one SMSS");
+    assert_eq!(c.ssthresh, MSS);
+    a.rows[0].send(&[4u8; 100]).expect("send");
+    let out = pull_all(&mut a, now + 1);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].text, 100);
+}

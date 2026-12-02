@@ -342,7 +342,7 @@ theorem deferred_r2_abort_branch
     (by rw [hrowF]; exact rr.ends) (by rw [hrowF]; exact rr.bound)
     (by rw [hrowF]; exact rr.reset) hlive (Or.inr hstClosed)
     (fun h0 => absurd hstClosed h0) hhost
-    (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) hxopen
+    (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend'
     hR hRows oldNotBefore oldDue (by
       intro hold

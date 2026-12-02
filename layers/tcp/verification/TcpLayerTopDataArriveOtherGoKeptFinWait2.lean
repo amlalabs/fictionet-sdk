@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopDataArriveOtherGoKeptQuiet
 import TcpLayerTopDataArriveOtherGoKeptFinWaitTimers
 import TcpLayerTopDataArriveOtherGoKeptFinWaitTs
@@ -437,7 +438,17 @@ theorem fw2_kept_join_procRowOk
       htk.congestion (hrec.2.1.cwnd_le_largest hft).1
     rw [hes_u]
     exact ecn_sync_of_withRetransmit htw_st h0
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (hsc := by
+      -- `stream_closed`: the same-ACK quiet reaction (`sc_nonAdv_quiet`)
+      dsimp only
+      have hntw0 : c.state ≠ .TimeWait := by rw [hfw2]; intro h0; cases h0
+      have hncl0 : c.state ≠ .Closing := by rw [hfw2]; intro h0; cases h0
+      have hnss0 : c.state ≠ .SynSent := by rw [hfw2]; intro h0; cases h0
+      refine TcpLayerTopStreamClosedPeerFin.sc_nonAdv_quiet env hmatch0 hrec.2.1 hft hntw0 hncl0
+        hnss0 hestL hiu ?_ (Or.inl htext0) hgo hlift hnadv
+        (TcpLayerTopStreamClosedPeerFin.noEnt_of_kept hrec.2.1 hft hrecKept hle) htk.congestion
+        (TcpLayerTopStreamClosedPeerFin.ru_of_tail tecn) _ _
+      exact hseg) (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm
     hmatch0 env hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hact hgo
     htk ce hce (fun h _ hon => hce_back h hon) none (fun _ h => by cases h)
     hrq (TcpLayerTopCloseArrivePeerFinInputs.peerFin_crossingAckCompatible (mem := mem) (laws := laws) hRows hslot hopen hmatch0 env

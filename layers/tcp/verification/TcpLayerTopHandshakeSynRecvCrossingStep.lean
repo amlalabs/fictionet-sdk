@@ -197,8 +197,13 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   obtain ⟨hcross, hsame, hlog⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingAgreed.crossing_step_log F hRel hR hRows hslot hsr hcs_nm hm
       hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin hws aw hshift
+  have hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none := by
+    obtain ⟨_, _, _, traceOld⟩ := (hR.1 _ hm.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
+    exact TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+      traceOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      (TcpLayerTopHandshakeSynRecvCrossingRowStep.established_false_of_sr env.phase)
   exact ⟨crossingAgreed inc.agreed c', hlog,
-    TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm F hRel hRows hNB hDue hslot
+    TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm (hnoCong := hnoCong) F hRel hRows hNB hDue hslot
       hsr hcs_nm hm env hseg hrep hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross aw.active
       reads.awaited_quiet⟩
 

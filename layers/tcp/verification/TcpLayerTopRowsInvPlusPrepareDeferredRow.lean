@@ -898,7 +898,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     fun j hj => by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = _; rw [hread' j]; simp [hj],
     hs1_clk,
     ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
-      hsame.symm ▸ hRel.no_wire_close, hsame.symm ▸ hRel.open_first⟩,
+      hsame.symm ▸ hRel.no_wire_close, hsame.symm ▸ hRel.no_rtt_cleared, hsame.symm ▸ hRel.open_first⟩,
     hR', hRows', hnb', hdue', hAt, hOnTime⟩
 
 end RowDeferredPlus

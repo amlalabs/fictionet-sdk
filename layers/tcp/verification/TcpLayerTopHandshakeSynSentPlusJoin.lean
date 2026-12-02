@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentDuePlus
 import TcpLayerTopHandshakeSynSentEstReact
 import TcpLayerTopHandshakeSynSentCrossingCompose
@@ -736,7 +737,7 @@ private theorem rel_invs_of_slot_update_in_cs {M Bf Rn Rw Ow : Type}
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
-  exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close,
+  exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close, hRel.no_rtt_cleared,
     hRel.open_first⟩, hRows', hnb', hdue'⟩
 
 /-- `seat_syn_iss` at `row.now` on an unsent `SYN-SENT` row preserves `SlotInv`
@@ -2228,6 +2229,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (howed0 : owedReplies inc.agreed inc.proto = [])
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hpass : passiveOpen (inc.proto ++ [.received x]) = false)
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
     (hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none)
@@ -2310,7 +2312,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -2480,6 +2482,11 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       exact hnp y (List.mem_filterMap.mpr ⟨_, hy, rfl⟩)
     · exact hstampsX
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_unacked_rx_le hnp hrcv hst'
+  · show StreamClosed _ _ _
+    rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
+    exact StreamClosed.noCong_snoc hnoCong
+      (fun h => by unfold twLive at h; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and] at h; cases h)
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -3808,6 +3815,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     rw [listSeat] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
   have hrs := TcpLayerTopHandshakeSynSentEstPreLog.receivedStream_nil_of_noProc traceOld noProc
+  have hnoCong := TcpLayerTopHandshakeSynSentEstPreLog.congestionNow_take_none_of_noProc traceOld noProc
   have hsa0 := TcpLayerTopHandshakeSynSentEstNoProc.sentAcks_nil_of_noProc _ _ _ _ eventsOld noProc
     inc.agreed
   have hsyn : x.seg.isSyn = true := specSynOn
@@ -4087,7 +4095,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     show (match after.incarnation.agreed.stamps with | .On => true | .Off => false) = _
     rw [h', ← tsOfferSeat, ← hsome]
     cases (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome) <;> rfl
-  have hrest := crossing_hrest_unsent (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
+  have hrest := crossing_hrest_unsent (hnoCong := hnoCong) (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
     (hstampsX := hstampsX) (hprobeAt := hrow .probeAt (by decide))
     matchedSeat sb.state_eq unaSeat sb.max_iss stateAfter noProc noSyns hfin0 phaseStart openCall
     rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hstart hup0
@@ -4744,7 +4752,7 @@ private theorem arrive_synSent_unsent_due_plus {M Bf Rn Rw Ow : Type}
       simpa only [events, List.append_assoc] using
         (⟨relAfter.kept, relAfter.clock_inv, relAfter.host_queue,
           ⟨cs', readsAfter, rowsPlusAfter, nbAfter, dueAfter⟩,
-          relAfter.no_wire_close, relAfter.open_first⟩ :
+          relAfter.no_wire_close, relAfter.no_rtt_cleared, relAfter.open_first⟩ :
           TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ tickEvents) h)
     have hRel_after : TcpTopRel mem laws config key after (l ++ events) h := hPlus_after.toRel
     by_cases hit : TcpLayerTopTimersTickRtoShape.RtoR2Hit row s0.clock
@@ -4949,7 +4957,7 @@ private theorem arrive_synSent_unsent_due_plus {M Bf Rn Rw Ow : Type}
     have hPlus_after : TcpTopInvPlus mem laws config key after (l ++ clockEvents) h :=
       ⟨kept.kept, kept.clock_inv, kept.host_queue,
         ⟨cs, steppedReads, rowsPlusAfter, nbAfter, dueAfter⟩,
-        kept.no_wire_close, kept.open_first⟩
+        kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
     have hRel_after : TcpTopRel mem laws config key after (l ++ clockEvents) h := hPlus_after.toRel
     have hAt : (tcpHostForm config.receive_bytes key).At (effNow s now).val clockEvents := by
       rw [← clockTimeS] at atClock; exact atClock

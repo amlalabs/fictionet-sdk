@@ -688,7 +688,7 @@ theorem open_data_kept_arm_plus
       rw [hsClk, List.append_nil] at hcsStep
       exact ⟨hcsStep.1.kept, hcsStep.1.clock_inv, hcsStep.1.host_queue,
         ⟨cs1, hcsStep.2.2.2.1, ⟨hcsStep.2.2.2.2.1, rowsPlus1.2⟩,
-          hcsStep.2.2.2.2.2.1, hcsStep.2.2.2.2.2.2⟩, hcsStep.1.no_wire_close, hcsStep.1.open_first⟩
+          hcsStep.2.2.2.2.2.1, hcsStep.2.2.2.2.2.2⟩, hcsStep.1.no_wire_close, hcsStep.1.no_rtt_cleared, hcsStep.1.open_first⟩
   have heffAfter1 : (effNow after1 (effNow base now)).val = (effNow base now).val := by
     rw [effNow_val, hclk1, Nat.max_self]
   have notdue : ¬ (cT.timers.persist.val ≤ (effNow base now).val ∧ cT.timers.persist.val < seq.FAR.val) →

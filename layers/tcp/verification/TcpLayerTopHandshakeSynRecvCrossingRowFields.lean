@@ -152,7 +152,7 @@ theorem crossingNeeds_eq :
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .ack_owed_read, .retrans_sync, .probe_at_sync, .last_send_rto, .karn_sync, .crossing_offers,
         .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
-        .unacked_rx_le] := by
+        .unacked_rx_le, .stream_closed] := by
   decide
 
 end
@@ -759,6 +759,7 @@ theorem f_unacked_rx_le (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc l
 last log read under `a'`. -/
 theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
     (hm : RowMatchesInc lwB lwE l nm row inc) (F : RowFacts lwB row x eff k)
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (ha_mss : a'.sendMss = inc.agreed.sendMss) (ha_r : a'.rcvShift = k.rsh.val)
     (ha_s : a'.sndShift = k.ss.val)
     (ha_ts : a'.tsOk = (match k.st with | .On => true | .Off => false))
@@ -792,7 +793,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -846,6 +847,18 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
           simp [isNonProcessReply_ne_process L.nonProc]))
       ⟨_, crossingInc_entries inc a' x m⟩
   · exact f_unacked_rx_le L hm
+  · -- no congestion state before the crossing (never established); the crossing reply is no
+    -- processed arrival, so TIME-WAIT status carries over it
+    show StreamClosed _ _ (entries (crossingInc inc a' x m).log)
+    rw [crossingInc_entries]
+    exact StreamClosed.noCong_snoc hnoCong (TcpLayerTopStreamClosed.twLive_append _ _ _ (by
+      intro e he r hr
+      rw [List.mem_singleton] at he
+      subst he
+      simp only [Entry.event?, Option.some.injEq, Event.received.injEq] at hr
+      subst hr
+      exact isNonProcessReply_ne_process L.nonProc))
+      (by rw [TcpLayerTopStreamClosed.established_agreed _ inc.agreed]; exact hest)
 
 end
 

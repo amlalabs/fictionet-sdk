@@ -400,6 +400,17 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
       (endedEq.symm ▸ newReopens)
     simpa only [tailEq, endedEq] using restart
 
+/-- The hard-error response clears no RTT estimate. -/
+theorem opening_hard_icmp_no_rtt_cleared
+    (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (ie : IcmpError Msg)
+    (passive reported : Bool) :
+    NoRttClearLog (toHostLog ((openingHardIcmpEntries t ie passive reported).map
+      (TcpLayerTopTimersTickCloseLog.closeEv nm p))) := by
+  apply TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared
+  intro e he t' impossible
+  subst impossible
+  cases reported <;> simp [openingHardIcmpEntries] at he
+
 /-- The hard-error response consists of host events and a possible queue
 update, all at the arrival clock. -/
 theorem opening_hard_icmp_call_frame
@@ -779,6 +790,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   let final := csEnd cs nm init cE next
   obtain ⟨host, _, noWire, noOpen, tagTime, _, atTime, owed⟩ :=
     opening_hard_icmp_call_frame nm s.clock.val inc.pair ie true reported
+  have noWire_nrc := opening_hard_icmp_no_rtt_cleared nm s.clock.val inc.pair ie true reported
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ logs)) final := by
     rw [toHostLog_append, host]
@@ -898,7 +910,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
     (ie := cE) (cn := nextInc) (hdtw := fun _ _ h => (h deferred).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset (by rw [state]; trivial) stateFinal freeListen
-    (fun _ h => (h deferred).elim) host noWire noOpen tagTime atTime owed pend pending
+    (fun _ h => (h deferred).elim) host noWire noWire_nrc noOpen tagTime atTime owed pend pending
     ⟨postReads, fun n hn => by
       change n ≠ nm at hn
       simp [final, csEnd, hn], casesFinal, closeFacts, newInc,

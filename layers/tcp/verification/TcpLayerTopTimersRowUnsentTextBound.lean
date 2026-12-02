@@ -326,6 +326,7 @@ theorem plan_text_le_unsent {B E : Type}
       subst hr_eq
       simp only [uncurry_apply_pair] at htx
       obtain ⟨hold, -, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, -, htx⟩ := bind_ok_inv htx
       have handle_tail : ∀ (r1 : congestion.Repair),
           let c1 : conn.Conn B E := { source with incarnation := { source.incarnation with
               congestion := { source.incarnation.congestion with

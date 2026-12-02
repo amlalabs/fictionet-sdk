@@ -276,6 +276,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           rw [hpres.agreed]; exact hm0.syn_unacked_syn_acks (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hns) hnc
         syn_ack_ts_offer := syn_ack_ts_offer_of_append hm0 hst_eq (by rw [hpres.agreed]) (by rw [hpres.send])
           (by rw [hpres.send]) rfl rfl ⟨[], by simp⟩
+        stream_closed := hm0.stream_closed
         unacked_rx_le := unackedRxLe_congr hm0.unacked_rx_le hst_eq (by rw [hpres.recv]) (by rw [hpres.recv]) rfl rfl
         syn_unacked_no_text := fun hft huna hfw => by
           rw [hpres.send_buffer]
@@ -357,6 +358,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     refine
       { kept := hKept'
         no_wire_close := hthl.symm ▸ hRel.no_wire_close
+        no_rtt_cleared := hthl.symm ▸ hRel.no_rtt_cleared
         open_first := hthl.symm ▸ hRel.open_first
         clock_inv :=
           { key_eq := hf_k.trans hRel.clock_inv.key_eq

@@ -380,7 +380,7 @@ theorem offer_tail_single_pass_plus
       have plus' : TcpTopInvPlus mem laws config key
           { s with rows := back (some { row with owes := false }), clock := effNow s now } (l ++ es) h := by
         rw [← afterEq]
-        exact ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.open_first⟩
+        exact ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.no_rtt_cleared, relP.open_first⟩
       exact ⟨0#u8, { row with owes := false }, s.built, none,
         { s with rows := back (some { row with owes := false }), clock := effNow s now }, es,
         hPlanRun, Or.inl rfl, fun _ => ⟨rfl, rfl, rfl⟩,
@@ -475,7 +475,7 @@ theorem offer_tail_single_pass_plus
           (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
         (ReopenKept.of_same rfl rfl)
       have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
-        ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.open_first⟩
+        ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.no_rtt_cleared, relP.open_first⟩
       exact ⟨0#u8, nextRow, s.built, none, after, es, hPlanRun, Or.inl rfl,
         fun _ => ⟨rfl, rfl, rfl⟩, fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
         hTail, plus', atClock, timely⟩
@@ -804,7 +804,7 @@ theorem offer_tail_single_pass_plus
                     (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
                   (ReopenKept.of_same rfl rfl)
                 have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
-                  ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.open_first⟩
+                  ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.no_rtt_cleared, relP.open_first⟩
                 exact ⟨0#u8, nextRow, s.built, none, after, es, hPlanRun, Or.inl rfl,
                   fun _ => ⟨rfl, rfl, rfl⟩, fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
                   offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
@@ -880,7 +880,7 @@ theorem offer_tail_single_pass_plus
                       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
                     (ReopenKept.of_same rfl rfl rowNowLe)
                   have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
-                    ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.open_first⟩
+                    ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.no_rtt_cleared, relP.open_first⟩
                   exact ⟨0#u8, nextRow, s.built, none, after, es, hPlanRun, Or.inl rfl,
                     fun _ => ⟨rfl, rfl, rfl⟩, fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
                     offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
@@ -941,7 +941,7 @@ theorem offer_tail_single_pass_plus
                       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
                     (ReopenKept.of_same rfl rfl rowNowLe)
                   have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
-                    ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.open_first⟩
+                    ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.no_rtt_cleared, relP.open_first⟩
                   exact ⟨1#u8, nextRow, built, some len, after, es, hPlanRun, Or.inr rfl,
                     fun h0 => ((by decide : (1#u8 : U8) ≠ 0#u8) h0).elim,
                     fun _ => ⟨len, hlen, rfl, rfl⟩,

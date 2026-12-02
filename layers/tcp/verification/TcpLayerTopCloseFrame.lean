@@ -153,6 +153,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
   syn_unacked_syn_acks := h.syn_unacked_syn_acks
   syn_ack_ts_offer := h.syn_ack_ts_offer
+  stream_closed := h.stream_closed
   unacked_rx_le := h.unacked_rx_le
   syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
@@ -314,6 +315,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
   refine
     ⟨{ kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?w1, ?w2, ?w3, ?w4⟩,
        no_wire_close := hl.host.symm ▸ hrel.no_wire_close
+       no_rtt_cleared := hl.host.symm ▸ hrel.no_rtt_cleared
        open_first := hl.host.symm ▸ hrel.open_first }, ?w1, ?w2, ?w3, ?w4⟩
   · -- ClockInv
     refine

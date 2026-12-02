@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopAssembly
 import TcpLayerTopDataUserHelpers
 import TcpProtoSpec.SendStream
@@ -865,6 +866,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
               syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hproto_eq]; exact hmatch0.syn_unacked_syn_acks hft0 hu0 hns0
               syn_ack_ts_offer := syn_ack_ts_offer_of_append hmatch0 rfl rfl rfl rfl (by rw [hproto_eq]) (by rw [hproto_eq]) ⟨_, hent_eq⟩
+              stream_closed := hmatch0.stream_closed.append_eq rfl hent_eq
+                (by intro e he; rw [List.mem_singleton] at he; subst he
+                    exact TcpLayerTopStreamClosed.quiet_of_dataUser hent_du)
               unacked_rx_le := unackedRxLe_congr hmatch0.unacked_rx_le rfl rfl rfl rfl hproto_eq
               agreed_sack_sync := fun hft hne htw => by rw [hproto_eq]; exact hmatch0.agreed_sack_sync hft hne htw
               repair_sack_sync := hmatch0.repair_sack_sync
@@ -1054,7 +1058,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             exact key _ (ite_eq_left hid')
           exact ⟨(.Refused te, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
-              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)),
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)), hrel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; simp [ent] at equal)),
               hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
             _, hreads', hrows', hnb', hdue', hrecs⟩
         | Ok u =>
@@ -1295,6 +1299,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.syn_unacked_syn_acks hft hu hns hnc s hs
               syn_ack_ts_offer := syn_ack_ts_offer_of_append hmatch0 hr_state (by rw [hr_agreed]) hr_una hr_iss
                 (by rw [hproto_eq]) (by rw [hproto_eq]) ⟨_, hent_eq⟩
+              stream_closed := hmatch0.stream_closed.append_eq rfl hent_eq
+                (by intro e he; rw [List.mem_singleton] at he; subst he
+                    exact TcpLayerTopStreamClosed.quiet_of_dataUser hent_du)
               unacked_rx_le := unackedRxLe_congr hmatch0.unacked_rx_le hr_state (by rw [hr_recv]) (by rw [hr_recv]) rfl hproto_eq
               syn_unacked_no_text := fun _ _ hfw => by
                 have hfw0 : row0.incarnation.state = .FinWait1 := by
@@ -1730,7 +1737,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             exact key _ (ite_eq_left hid')
           exact ⟨(.Taken, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
-              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)),
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)), hrel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; simp [ent] at equal)),
               hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
             _, hreads', hrows', hnb', hdue', hrecs⟩
     · -- Wrong generation -> `.Refused .ConnectionDoesNotExist`, row untouched!

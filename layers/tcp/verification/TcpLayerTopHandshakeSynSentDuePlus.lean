@@ -714,7 +714,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
         (fun r hr => by rw [slot_row_eq hr currentSlot, hstClosed]; exact id) off
     have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
       ⟨kept.kept, kept.clock_inv, kept.host_queue,
-        ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
+        ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
       ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstClosed⟩
   · have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
@@ -747,7 +747,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
             (fun r hr => by rw [slot_row_eq hr currentSlot, hstCl]; exact id) off
         have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
-            ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
+            ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
         exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
           ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstCl⟩
       · -- Branch 3: RTO backoff (stays `.SynSent`).
@@ -872,6 +872,9 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
             (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
               intro e found _
               rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+                intro equal <;> cases equal)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared (by
+              intro e found _
+              rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
                 intro equal <;> cases equal))
             (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
             (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩)
@@ -966,7 +969,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
           rw [htf] at hf; cases hf.2
         have hplus' : TcpTopInvPlus mem laws config key installed (l ++ evs) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
-            ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
+            ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
         exact ⟨false, installed, row1, evs, records, hselectedTick, hframe, currentSlot,
           hplus', reads', ⟨rows', hrec'⟩, nb', due', atNow, onTime',
           .synSent row1 hstSs hnowEq hsent1 hendsEq hnotWake hnotFar⟩
@@ -1090,7 +1093,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
       have hplus' : TcpTopInvPlus mem laws config key after (l ++ []) h := by
         simpa only [List.append_nil] using
           (⟨kept.kept, kept.clock_inv, kept.host_queue,
-            ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩ :
+            ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩ :
             TcpTopInvPlus mem laws config key after l h)
       exact ⟨false, after, row1, [], cs, htick, frame, currentSlot, hplus',
         by simpa only [List.append_nil] using hR,

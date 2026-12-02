@@ -369,6 +369,7 @@ private theorem plan_new_tx_facts {B E : Type}
     obtain ⟨⟨r, in_fast⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     obtain ⟨hold, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨⟨s, r1, text⟩, hs_eq, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have hs_c : s = c.incarnation.send ∧ (text.val = 0 ∨ c.incarnation.send.next.val + text.val ≤

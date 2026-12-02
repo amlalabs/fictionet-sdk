@@ -148,6 +148,7 @@ theorem rmi_reports {Bf Rn : Type}
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
   syn_unacked_syn_acks := h.syn_unacked_syn_acks
   syn_ack_ts_offer := h.syn_ack_ts_offer
+  stream_closed := h.stream_closed
   unacked_rx_le := h.unacked_rx_le
   syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
@@ -327,6 +328,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       host_queue := ?_
       witness := ⟨cs, ?_, ?_, ?_, ?_⟩
       no_wire_close := hh.symm ▸ hrel.no_wire_close
+      no_rtt_cleared := hh.symm ▸ hrel.no_rtt_cleared
       open_first := hh.symm ▸ hrel.open_first }
   · refine
       { key_eq := hc.key_eq
@@ -617,6 +619,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       host_queue := ?_
       witness := ⟨cs, ?_, ?_, ?_, ?_⟩
       no_wire_close := hhost.symm ▸ hrel.no_wire_close
+      no_rtt_cleared := hhost.symm ▸ hrel.no_rtt_cleared
       open_first := hhost.symm ▸ hrel.open_first }
   · refine
       { key_eq := hc.key_eq

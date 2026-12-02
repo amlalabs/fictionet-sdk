@@ -157,6 +157,7 @@ theorem advance_una_cold_keeps (x d : conn.Conn B E) (una ack acked : U64)
     · split at hx2
       · split at hx2
         · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
+          obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           rw [← ok_inj hx2]; exact a
         · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
