@@ -425,6 +425,8 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
             simp only [hg, ↓reduceIte]
             obtain ⟨cap, hcap, hx2⟩ := bind_ok_inv hx2
             refine bind_ok_step hcap ?_
+            obtain ⟨cap2, hcap2, hx2⟩ := bind_ok_inv hx2
+            refine bind_ok_step hcap2 ?_
             obtain rfl := ok_inj hx2
             rfl
           · rename_i hg

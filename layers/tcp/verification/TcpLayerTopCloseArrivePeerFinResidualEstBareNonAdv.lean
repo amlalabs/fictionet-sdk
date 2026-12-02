@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopCloseArrivePeerFinInOrderTimers
 import TcpLayerTopCloseArrivePeerFinInOrderState
 import TcpLayerTopCloseArrivePeerFinInOrderRecv
@@ -469,7 +470,23 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks.1 hchecks.2 hgo hrun htaken (arv.ce && ecnOn c) [] none
-  have hmatch' := peerFin_rowMatchesInc_arm (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
+  have hmatch' := peerFin_rowMatchesInc_arm (hsc := by
+      -- `stream_closed`: the pinned reaction of an ACK of nothing new
+      dsimp only
+      have hntw : c.state ≠ .TimeWait := by rw [hest]; intro h0; cases h0
+      have hncl : c.state ≠ .Closing := by rw [hest]; intro h0; cases h0
+      have hnss : c.state ≠ .SynSent := by rw [hest]; intro h0; cases h0
+      obtain ⟨_, _, hrecv2, -⟩ :=
+        open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+          (hRows.cold_mask_sound _ _ hslot) hlift hrange hgo
+      exact TcpLayerTopStreamClosedPeerFin.sc_pin_nonAdv
+        (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none) env hmatch0
+        hrec.2.1 hft hntw hncl hnss hestL hiu hseg
+        (Or.inr (TcpLayerTopStreamClosedPeerFin.fin_u8_of hseg hfin)) hgo hlift hnadv
+        htk.congestion
+        (TcpLayerTopStreamClosedPeerFin.ru_of_tail (peerFin_tail_ecn env hseg hrst hsyn hack hverd
+          hchecks.1 hchecks.2 hgo hrun (by rw [hrecv2]; exact env.next_lim)
+          (by rw [← htk.reopen]; exact hftw))) _ _) (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hactOk hgo htk
     arv.ce (fun h0 => h0) (fun h0 _ _ => h0) none
     (fun _ h => by cases h) hrq

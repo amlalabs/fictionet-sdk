@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseReceiveState
 import TcpLayerTopDataGeneralEnvTraceSyn
@@ -1412,6 +1413,21 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     omega
   refine
     { in_names := by rw [hid_eq]; exact hnm_in'
+      stream_closed := StreamClosed.of_noCongEntries (by
+        rw [hent_eq, reopenCarried, TcpLayerTopDataRfc.entries_snoc_entry,
+          TcpLayerTopCloseArriveReopenRfc.entries_settingsCarried]
+        intro e he
+        rcases List.mem_append.1 he with h | h
+        · exact TcpLayerTopStreamClosed.noCong_of_setting (List.mem_filter.1 h).2
+        · rw [List.mem_singleton] at h; subst h; simp) (by
+        rw [hent_eq, reopenCarried, TcpLayerTopDataRfc.entries_snoc_entry,
+          TcpLayerTopCloseArriveReopenRfc.entries_settingsCarried]
+        intro e he t heq
+        subst heq
+        rcases List.mem_append.1 he with h | h
+        · have := (List.mem_filter.1 h).2
+          simp [Entry.setting] at this
+        · simp at h)
       unacked_rx_le := by
         rw [hproto_eq]
         exact unackedRxLe_first_syn (p := []) (fun _ h => by cases h) rfl hrcv_new
@@ -3145,7 +3161,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           fun s0 hf => by
             rw [hdl_proto] at hf
             rw [hOldAgreed, oldAgreed.2.2.2.1]
-            exact (hrmi.syn_ack_ts_stamps h4t s0 hf).2⟩,
+            exact (hrmi.syn_ack_ts_stamps h4t s0 hf).2,
+          by rw [hdl_ent]; exact hrmi.stream_closed⟩,
           Or.inl ⟨hrf.isn, hrf.send_max.trans hrf.send_iss.symm⟩⟩
         · rw [hdl_proto, recvKept, hOldAgreed]
           exact ⟨rs, hrs, next, fin, receiveState_queued_empty_of_finDone oldEvents hrs fin,

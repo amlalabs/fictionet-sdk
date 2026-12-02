@@ -1021,6 +1021,7 @@ private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (count
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨rec_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨⟨s, r1, txt⟩, htxt, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have hs_eq : s = r.incarnation.send := by

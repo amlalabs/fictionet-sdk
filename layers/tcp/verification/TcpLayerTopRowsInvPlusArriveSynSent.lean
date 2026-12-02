@@ -1427,6 +1427,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   have hfin0 := TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none matched state sent
     maxBound una traceOld
   have hrs := TcpLayerTopHandshakeSynSentEstPreLog.receivedStream_nil_of_noProc traceOld noProc
+  have hnoCong := TcpLayerTopHandshakeSynSentEstPreLog.congestionNow_take_none_of_noProc traceOld noProc
   have hcn := TcpLayerTopHandshakeSynSentEstPreLog.congestionNow_none_of_noProc traceOld noProc
   have hnoLoss := TcpLayerTopHandshakeSynSentEstPreLog.no_lossDetected_of_noProc traceOld noProc
   have hrp := TcpLayerTopHandshakeSynSentEstPreLog.synSent_rtoRecoveryPoint fx.recovery state sent
@@ -1661,7 +1662,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
     simp only [show x.seg.isSyn = true from specSynOn, ↓reduceIte, core.convert.num.FromU64U16.from_val_eq]
     exact hwin
   obtain ⟨-, -, matchedAfter⟩ :=
-    TcpLayerTopHandshakeSynSentEstBareRun.synAck_bare_run_rowMatchesInc (es := es) matchedC state
+    TcpLayerTopHandshakeSynSentEstBareRun.synAck_bare_run_rowMatchesInc (hnoCong := hnoCong) (es := es) matchedC state
       sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted good
       accepts noRst synSet roomAll shiftBound hlt hfit arrival bare noProc phaseEq hfin0 hrs rfl
       specAckOn specUrgOff htaken hlen hackw specSeq hw specWindow.symm validNew hest fx.ack_far

@@ -6143,13 +6143,15 @@ def EcnResponseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 congestion reduction (excluding fast-recovery exit deflation, and including
 timeout or fresh processed `ECE = 1` at `cwnd ≤ smss`) emits
 `.wire (.cwndReduced _)` before the next new non-probe data segment is sent
-(so `cwrPending` becomes `true` and `SendRules` sets `CWR`), and every
+(so `cwrPending` becomes `true` and `SendRules` sets `CWR`); a cut to no less
+than the old window rescaled to the new SMSS (`pc.cwnd * c.smss / pc.smss`,
+rounded down: the path-MTU rescale of the initial window) is no reduction; and every
 `.wire (.cwndReduced _)` must be justified by a fresh reduction, timeout,
 loss, or fresh processed `ECE = 1` (`reducedThisWindow = false`) since the
 previous `.wire (.cwndReduced _)` (preventing repeated fake `CWR = 1`). -/
 def CwndReducedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ i t c pc, tr[i]? = some (.congestion t c) → congestionNow (tr.take i) = some pc →
-    c.cwnd < pc.cwnd → isRecoveryDeflation a (tr.take i) = false →
+    (c.cwnd < pc.cwnd ∧ c.cwnd < pc.cwnd * c.smss / pc.smss) → isRecoveryDeflation a (tr.take i) = false →
     ectEver (proj (tr.take i)) = true →
     ∀ j x m, i < j → tr[j]? = some (.sent x m) →
       x.seg.header.flags.syn = false → newData a (proj (tr.take j)) x.seg = true →

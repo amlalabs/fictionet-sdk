@@ -406,9 +406,9 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
           show x1.incarnation.congestion.recover.val < ack.val
           rw [hrec2]; exact hgt
         simp only [hgt', ↓reduceIte] at hx4
+        obtain ⟨j, hj, hx4⟩ := bind_ok_inv hx4
         obtain ⟨capped, hcap, hx4⟩ := bind_ok_inv hx4
-        obtain ⟨i, hi, hiv⟩ := TcpLayerTopDataUser.min64_spec x3.incarnation.congestion.cwnd
-          x3.incarnation.congestion.ssthresh
+        obtain ⟨i, hi, hiv⟩ := TcpLayerTopDataUser.min64_spec j x3.incarnation.congestion.ssthresh
         rw [hi] at hcap
         obtain rfl := ok_inj hcap
         rw [← ok_inj hx4]

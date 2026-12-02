@@ -219,6 +219,7 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hseg : SegRel sg seg)
     (hrep : TcpSegmentRfc.Rep decoded.options seg.options)
@@ -255,7 +256,7 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head? := hrep.ws
   have hact : (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
       rs.queued).d.action = .replyAck := rfl
-  exact TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run F hRel hRows hNB hDue
+  exact TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run (hnoCong := hnoCong) F hRel hRows hNB hDue
     hslot hsr hcs_nm hm env hseg hgen crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
     (ecnMayMark_snoc_crossing _ _ (by rw [hact]; decide) hcross hsa)
     (hquiet hsr hpass haw)

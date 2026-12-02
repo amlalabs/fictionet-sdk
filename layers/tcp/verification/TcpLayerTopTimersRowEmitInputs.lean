@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopTimersRowEmit
 import TcpLayerTopRowSackFirst
 import TcpLayerTopRowsInvPlus
@@ -1368,7 +1369,7 @@ theorem emitCallsEvs_nonOpenOf (nm : Nat) (pair : Lookup.Pair Address) (t : Nat)
 /-- Universal base observer groups preserved unconditionally across any single emitted
 segment `[.entry (.sent tx more)]` (`emitAuxNil`). -/
 def emitBaseKeptObs : List Obs :=
-  [.names, .awaits, .rxProc, .pfx, .pathRoom]
+  [.names, .awaits, .rxProc, .pfx, .pathRoom, .closures]
 
 /-- Unconditional `Obs.Kept` proof for `emitBaseKeptObs` across `emitCallsEvs ... emitAuxNil`
 and `[.entry (.sent tx more)]`. -/
@@ -1384,6 +1385,7 @@ theorem emit_obs_kept_base (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     rw [appendOwn_proto]
     rfl
   cases o <;> simp [emitBaseKeptObs] at ho
+  case closures => exact TcpLayerTopStreamClosed.closures_kept_one trivial
   case names => exact hquiet .names (by decide)
   case awaits => exact hquiet .awaits (by decide)
   case rxProc =>

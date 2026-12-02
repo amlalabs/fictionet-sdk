@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentCrossingRowOk
 import TcpLayerTopHandshakeSynSentEstFields
 import TcpLayerTopHandshakeSynSentCrossingOffers
@@ -871,6 +872,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (howed0 : owedReplies inc.agreed inc.proto = [])
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hpass : passiveOpen (inc.proto ++ [.received x]) = false)
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
     (hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none)
@@ -947,7 +949,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -1017,6 +1019,11 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
     exact ourSyns_ne_of_sent hm (by rw [hst]; trivial) (by omega)
   · exact crossing_unacked_rx_le hnp hrcv hst'
+  · show StreamClosed _ _ _
+    rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
+    exact StreamClosed.noCong_snoc hnoCong
+      (fun h => by unfold twLive at h; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and] at h; cases h)
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 end
 
