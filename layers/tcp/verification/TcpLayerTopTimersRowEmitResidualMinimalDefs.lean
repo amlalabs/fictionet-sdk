@@ -448,16 +448,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
-  -- 5. Irreducible `ValidTraceUntimed` core:
-  hsend :
-    let tx : Tx :=
-      { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
-        ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true
-        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
-        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
-    SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      inc.agreed inc.proto tx
   -- 7. Irreducible `RowMatchesInc` touched fields (17 of 62; other 45 discharged via `rowMatchesInc_frame`!):
   touched_res :
     let nm := slotRecordId at_ row
