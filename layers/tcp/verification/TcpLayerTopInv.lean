@@ -4345,6 +4345,19 @@ theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
   have facts := connected four
   repeat (first | exact facts | replace facts := facts.2)
 
+/-- The remaining receive window of a connected row fits in its available receive storage. -/
+theorem RowsInv.receive_window_storage {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
+    row.recv.edge.val - row.recv.next.val ≤
+      ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
+  have facts := connected four
+  repeat (first | exact facts.1 | replace facts := facts.2)
+
 /-- An armed probe clock on a connected row is at or before the row clock. -/
 theorem RowsInv.probe_since_bound {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
