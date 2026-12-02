@@ -46,15 +46,41 @@ def BoardCovered (board : List (Nat × Nat)) (a : Agreed) (tr : List (Entry Msg)
     ∃ b ∈ sackedBlocksSinceRto a tr, le32 b.left (UInt32.ofNat p) = true ∧
       lt32 (UInt32.ofNat p) b.right = true
 
+/-- The evidence that opened the loss episode still names SND.UNA (RFC 6675 section 5 step
+(4.3): "Retransmit the first data segment presumed dropped", decided when recovery is
+entered): the `.lossDetected` entry that opened the episode found `IsLost (SND.UNA)`, the
+episode stayed open at every later prefix, and SND.UNA has not moved since. The same text as
+the entry-evidence case of `RetransmitTimingOk`'s SND.UNA arm. -/
+def EntryLost (a : Agreed) (tr : List (Entry Msg)) : Prop :=
+  ∃ k t z, k < tr.length ∧ tr[k]? = some (.lossDetected t z) ∧
+    (lossEpisode a (tr.take k)).1.isNone = true ∧
+    (∀ j, k < j → j ≤ tr.length → (lossEpisode a (tr.take j)).1.isSome = true) ∧
+    sackIsLost a (tr.take k) (sndState a (proj tr)).una = true ∧
+    (sndState a (proj (tr.take k))).una = (sndState a (proj tr)).una
+
+/-- An acceptable ACK received while the loss episode was open moved SND.UNA to where it is
+(a partial ACK, RFC 6582 section 3.2 step 3: "retransmit the first unacknowledged segment"),
+and no segment sent since retransmitted anything. The partial-ACK case of
+`RetransmitTimingOk`'s SND.UNA arm, for every position at once. -/
+def PartialSince (a : Agreed) (tr : List (Entry Msg)) : Prop :=
+  ∃ j r m', j < tr.length ∧ tr[j]? = some (.received r m') ∧
+    (lossEpisode a (tr.take j)).1.isSome = true ∧
+    acksNew a (proj (tr.take j)) r = true ∧
+    (sndState a (proj (tr.take (j + 1)))).una = (sndState a (proj tr)).una ∧
+    ∀ i s n, j < i → i < tr.length → tr[i]? = some (.sent s n) →
+      ∀ y, retransmits a (proj (tr.take i)) s.seg y = false
+
+set_option linter.unusedVariables false in
 /-- A pending resend of the first unacknowledged segment (`resend = First`) with data
 outstanding past ISS. In fast recovery (RFC 5681 section 3.2 step 3, RFC 6582 section 3.2
-step 3, RFC 6675 section 5) the spec's loss episode is open, SND.UNA was not resent in it,
-HighRxt is at or below SND.UNA, and the loss evidence holds: three duplicate ACKs, an
-acceptable ACK during the episode that moved SND.UNA to where it is (the partial ACK), or
-SND.UNA lost on the board (`isLostKept`: RFC 6675 section 4 `IsLost` with the run count read
-over the runs at or past the dropped marker; SND.UNA is never SACKed, so this is exactly
-SND.UNA below the native `Runs::lost_edge`, `TcpLayerScoreboard.lost_edge_kept`). Outside fast recovery the go-back the retransmission timer
-owes starts at SND.UNA (SND.NXT <= SND.UNA). -/
+step 3, RFC 6675 section 5) the spec's loss episode is open, HighRxt is at or below SND.UNA,
+and the loss evidence holds: SND.UNA was not resent in the episode and three duplicate ACKs
+arrived or the loss detection that opened the episode found SND.UNA lost and SND.UNA has not
+moved (`EntryLost`; the scoreboard now may no longer show it lost, since later blocks can
+merge the runs counted); or a partial ACK moved SND.UNA to where it is and nothing was resent
+since (`PartialSince`; the position can have been resent before that ACK: a fast retransmit
+that carried our FIN, then a partial ACK that stops at the FIN). Outside fast recovery the
+go-back the retransmission timer owes starts at SND.UNA (SND.NXT <= SND.UNA). -/
 def FirstOwed {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
@@ -62,16 +88,10 @@ def FirstOwed {Bf Rn : Type}
     row.send.iss.val < row.send.una.val → row.send.una.val < row.send.max.val →
     (row.congestion.recovery = .Fast ∧
       (lossEpisode inc.agreed (entries inc.log)).1.isSome = true ∧
-      episodeRetransmitted inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = false ∧
       row.send_cold.rxt.val ≤ row.send.una.val ∧
-      (3 ≤ dupAcks inc.agreed (entries inc.log) ∨
-        (∃ j r m', j < (entries inc.log).length ∧ (entries inc.log)[j]? = some (.received r m') ∧
-          (lossEpisode inc.agreed ((entries inc.log).take j)).1.isSome = true ∧
-          acksNew inc.agreed (proj ((entries inc.log).take j)) r = true ∧
-          (sndState inc.agreed (proj ((entries inc.log).take (j + 1)))).una =
-            (sndState inc.agreed (proj (entries inc.log))).una) ∨
-        TcpLayerScoreboard.isLostKept (boardOf (lwE.view row.sacked.rows) row.sacked.len)
-          row.sacked.dropped.val row.congestion.mss.val row.send.una.val = true)) ∨
+      ((episodeRetransmitted inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = false ∧
+          (3 ≤ dupAcks inc.agreed (entries inc.log) ∨ EntryLost inc.agreed (entries inc.log))) ∨
+        PartialSince inc.agreed (entries inc.log))) ∨
     (row.congestion.recovery ≠ .Fast ∧ row.send.next.val ≤ row.send.una.val)
 
 /-- A row owing no first resend holds the rule. -/
