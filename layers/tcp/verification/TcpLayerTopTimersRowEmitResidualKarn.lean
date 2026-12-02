@@ -33,12 +33,6 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The Karn marker of a `sent` tuple is its 39th component. -/
-private theorem tupToConn_karn (t : TcpLayerTopTimersBurstSent.SentTup B E) :
-    (TcpLayerTopTimersBurstSent.tupToConn t).incarnation.karn = t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 := by
-  rcases t with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35, x36, x37, x37b, kr, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
-  rfl
-
 /-- The retry-timer block of `sent` keeps the Karn marker. -/
 private theorem tup_karn (self5 : conn.Conn B E) (plan : output.Plan)
     (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
@@ -72,17 +66,15 @@ private theorem tup_karn (self5 : conn.Conn B E) (plan : output.Plan)
       x18, x19, x20, x21, x22, x23, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35,
       x36, x37, x37b, kr1, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53,
       x54, x55, x56, x57, x58, x59⟩
-    rw [tupToConn_karn] at marker
-    dsimp only at marker
+    change kr1 = self5.incarnation.karn at marker
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨i49, s7, rl2, es2, b15⟩, _, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := ok_inj run
-    rw [tupToConn_karn]
-    dsimp only
-    rw [marker]
+    change kr1 = self5.incarnation.karn
+    exact marker
   · obtain rfl := ok_inj run
-    rw [tupToConn_karn]
+    rfl
 
 /-- The tail of `sent` after the retry-timer block keeps the Karn marker. -/
 private theorem after_tuple_karn (before sent : conn.Conn B E) (plan : output.Plan)
