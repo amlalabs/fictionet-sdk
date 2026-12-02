@@ -792,7 +792,7 @@ theorem activeClose_snoc_sent (a : Agreed) (p : List Event) (tx : Tx)
     rw [hpred_tx]
     cases tx.seg.header.flags.fin <;> simp
 
-private theorem sndState_una_snoc_sent_of_not_first_syn (a : Agreed) (p : List Event) (tx : Tx)
+theorem sndState_una_snoc_sent_of_not_first_syn (a : Agreed) (p : List Event) (tx : Tx)
     (hnot_first : (sndState a p).iss.isSome = true ∨ tx.seg.isSyn = false) :
     (sndState a (p ++ [.sent tx])).una = (sndState a p).una := by
   rw [TcpLayerTopTimersSendRfc.sndState_snoc_sent]
@@ -3293,6 +3293,23 @@ private theorem withPrefix_length (p : List Event) : (withPrefix p).length = p.l
     | nil => rfl
     | cons e es ih => simp only [withPrefixAux, List.length_cons, ih]
   exact haux [] p
+
+/-- A sent segment leaves the effective window as it was (`sndStep` on `.sent` moves only ISS,
+SND.UNA of a first SYN and SND.NXT), so whether it is zero is kept. -/
+theorem adoptedZero_snoc_sent (a : Agreed) (p : List Event) (x : Tx) :
+    adoptedZero a (p ++ [.sent x]) = adoptedZero a p := by
+  unfold adoptedZero effectiveWindow
+  rw [TcpLayerTopTimersSendRfc.sndState_snoc_sent]
+  unfold sndStep
+  dsimp only
+  split
+  · rfl
+  · cases (sndState a p).iss with
+    | none =>
+      by_cases hs : x.seg.isSyn = true
+      · simp only [hs, ↓reduceIte]; cases (sndState a p).wnd <;> rfl
+      · simp only [hs, ↓reduceIte, Bool.false_eq_true]
+    | some _ => rfl
 
 /-- `probesAnswered` across `.sent tx`:
 - if `isEffProbe a p tx.seg = true`, `probesAnswered a (p ++ [.sent tx]) = false` (no ACK has

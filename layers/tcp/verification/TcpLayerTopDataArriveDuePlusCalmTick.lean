@@ -108,6 +108,11 @@ theorem rowRecords_open_calm_tick
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have setEq0 : row1.settings = row.settings := by
+    subst hrow1
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have resEq0 : row1.incarnation.resend = row.incarnation.resend := by
     subst hrow1
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
@@ -144,6 +149,8 @@ theorem rowRecords_open_calm_tick
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
     refine ⟨?_, ?_, ?_, ?_⟩
     · refine old.1.append_quiet (es := []) (fin := congrArg (·.fin) sendEq)
+        (advisedKept := fun _ a s => ⟨by rw [retEq] at a; exact a, by rw [setEq0] at s; exact s⟩)
+        (window := by rw [sendEq]) (probeSince := by rw [retEq])
         (rxt := congrArg (·.rxt) scEq) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq
         (congrArg (·.next) sendEq) recEq
         limEq (congrArg (·.retry_since) retEq) (congrArg (·.retransmissions) retEq)

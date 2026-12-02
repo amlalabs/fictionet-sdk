@@ -1,4 +1,4 @@
-import TcpLayerTopRowRecoveryR1Log
+import TcpLayerTopRowRecovery
 
 /-!
 # The R1 facts of a row across a sent segment

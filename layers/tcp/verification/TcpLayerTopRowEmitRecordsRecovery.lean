@@ -1,4 +1,5 @@
 import TcpLayerTopRowEmitRecordsRecoveryOrigin
+import TcpLayerTopRowEmitRecordsR1
 import TcpLayerTopRowEmitRecordsRecoveryC
 import TcpLayerTopRowEmitRecordsFastGate
 import TcpLayerTopStreamGoBack
@@ -422,6 +423,7 @@ theorem emit_recovery (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
   dup_idle := emit_dup_idle C h
   rxt_high := emit_rxt_high C h
   lost_owed := emit_lost_owed C h
+  r1 := emit_r1 C h
 
 #print axioms emit_recovery
 

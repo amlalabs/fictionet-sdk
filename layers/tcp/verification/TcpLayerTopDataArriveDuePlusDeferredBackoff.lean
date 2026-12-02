@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryR1Tick
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopRowRecoveryFrame
 import TcpLayerTopRowRecoveryFastGateIdle
@@ -100,7 +101,12 @@ private theorem rowRecords_open_deferred_backoff
     (hprobe_seen1 : row1.retrans.probe_seen = row.retrans.probe_seen)
     (hlast_send1 : row1.incarnation.last_send = row.incarnation.last_send)
     (hprobe_since1 : row1.retrans.probe_since = row.retrans.probe_since)
-    (_hisn1 : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR) :
+    (_hisn1 : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR)
+    (hcount' : row1.retrans.retransmissions = rtoExpiryCount row)
+    (hcount : (rtoExpiryCount row).val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
+        (UInt32.ofNat row.send.una.val)) U8.max)
+    (hadv : row1.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now) :
     let entriesB := waitingBackoffEntries row now
     let inc' := Inc.appendOwn inc (entriesB.map Ev.entry)
     RowRecords (runsLaw laws) row1 inc' := by
@@ -139,7 +145,29 @@ private theorem rowRecords_open_deferred_backoff
   have hmax1 : row1.send.max = row.send.max := congrArg (·.max) hwf.send
   have hRec1 : RowRecovery row1 inc' :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-    { newreno_sync := fun _ _ =>
+    { r1 := fun _ => by
+        have notFast : row.congestion.recovery ≠ .Fast :=
+          TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
+            (congrArg UScalar.val huna)
+        have finite : row.retrans.retry_since.val < seq.FAR.val := by
+          apply (TcpLayerTopTimersTickDeferredReceipt.u64_lt_far_iff _).mpr
+          intro far
+          exact armed (old.1.una_since_far hft (Or.inr hdef) far)
+        have hna : na = TcpLayerTopTimersTickRtoCond.rtoR1Hit row now := by
+          apply Bool.eq_iff_iff.mpr
+          rw [TcpLayerTopTimersTickRtoCond.rtoR1Hit_iff]
+          exact @decide_eq_true_iff _ (Classical.propDecidable _)
+        obtain ⟨_, _, _, _, hpos0, _⟩ := (old.1.handoff_sync hft huna).1 hdef
+        exact old.1.r1.rto_with (now := now) (cong := none) (cr := false) hm hft
+          (isOpenDataState_ne_timeWait hopen) (fun _ => hft) (Or.inr hdef) hpos0 finite
+          (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.send]) hwf.probe_answered
+          hprobe_since1 (by rw [hwf.settings]) hcount' hcount hadv
+          (fun _ => by rw [hwf.congestion, hwf.send]; exact ⟨Nat.le_refl _, notFast⟩) hagreed
+          (by rw [hentries, hwb, TcpLayerTopRowRecovery.backoff_shape]) hna
+          (fun hit fresh on => by
+            rw [← hna] at hit
+            simp only [rep, hit, fresh, on, Bool.not_false, Bool.and_self])
+      newreno_sync := fun _ _ =>
         TcpLayerTopRowRecovery.newreno_sync_heldExpiry (t := now.val) old.1 old.2.1.fast_una_le
           hft hsynSent huna hdef heo huna1 hmax1 (by rw [hwf.congestion]) (by rw [hwf.congestion])
           hagreed hlog_cons hquiet
@@ -1277,6 +1305,32 @@ theorem deferred_backoff_step_plus
     exact ⟨n, hup.count.trans hn, hlt, by
       change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) at_ = ok (some row1)
       rw [srd]; simp⟩
+  have hcntAfter0 : (rtoExpiryCount row).val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired clk.val])
+        (UInt32.ofNat row.send.una.val)) U8.max :=
+    (deferred_rtoStallSince_and_count (now := clk) hm0 hft hntw hiss huna hdef hrec horig htr0
+      armed).2.2.2.2
+  have hcount1' : row1.retrans.retransmissions = rtoExpiryCount row := by
+    have hrtoEqCnt : rtoExpiryCount ready = rtoExpiryCount row := by
+      unfold rtoExpiryCount
+      have hrs : ready.send = row.send := by
+        rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
+      have hrp : ready.incarnation.probe_answered = row.incarnation.probe_answered := by
+        rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
+      simp only [hrs, hreadyRet, hrp]
+    rw [hwf.retrans]
+    by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
+    · dsimp only [marked]; rw [hiteL _ _ _ h1c]; exact hrtoEqCnt
+    · dsimp only [marked]; rw [hiteR _ _ _ h1c]; exact hrtoEqCnt
+  have hadv1 : row1.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row clk := by
+    rw [hwf.retrans]
+    by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
+    · dsimp only [marked]; rw [hiteL _ _ _ h1c]
+      exact ⟨fun _ => Or.inr (hr1Iff.mp h1c), fun _ => rfl⟩
+    · dsimp only [marked]; rw [hiteR _ _ _ h1c]
+      change ready.retrans.r1_advised = true ↔ _
+      rw [hreadyRet]
+      exact ⟨Or.inl, fun h => h.resolve_right (fun d => h1c (hr1Iff.mpr d))⟩
   have hrtoCountAfter : row1.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired clk.val])
         (UInt32.ofNat row.send.una.val)) U8.max := by
@@ -1351,7 +1405,7 @@ theorem deferred_backoff_step_plus
           generalize row.state = st at hO ⊢
           cases st <;> first | exact False.elim hO | simp) hlast hm0)
       hdef hle hwf hfh1 hus1 hrtoCountAfter hest1 hmss12 hprobe_seen1 hlast_send1
-      hprobe_since1 hisn1 armed
+      hprobe_since1 hisn1 armed hcount1' hcntAfter0 hadv1
   have hoffCs : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := fun n hn => by
     simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm]; exact ite_eq_right hn
   have hRecs1 : RecordsInv laws installed cs' :=

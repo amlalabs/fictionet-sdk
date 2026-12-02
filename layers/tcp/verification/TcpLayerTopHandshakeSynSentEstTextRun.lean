@@ -1524,6 +1524,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         after.sacked = offered.sacked ∧ after.ack_owed = true ∧
         after.isn = offered.isn ∧ after.timers.retransmit = offered.timers.retransmit ∧
         after.incarnation.resend = offered.incarnation.resend ∧
+        after.settings.reports = offered.settings.reports ∧
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
@@ -1675,7 +1676,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     by rw [hA], by rw [hA], by rw [hA], by rw [hA],
     by rw [hA], by rw [hA], by rw [hA], by rw [hA],
     by rw [hA], by rw [hA], by rw [hA], by rw [hA],
-    by rw [hA], hrtA, by rw [hA],
+    by rw [hA], hrtA, by rw [hA], by rw [hA],
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc (hnoCong := hnoCong) (bytes := bytes) (mid := mid)
