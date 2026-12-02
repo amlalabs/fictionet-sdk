@@ -67,7 +67,7 @@ theorem go_matched
     ∃ (l' : List (CallsEv Msg)) (nm' : Nat),
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    hmm, -⟩ := (TcpLayerTopInv.RowSlotWf.connected hout.ok.slot_wf) (go_four hout)
+    hmm, -⟩ := hout.ok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (go_four hout)
   exact ⟨_, _, hmm⟩
 
 /-- The congestion records of the new last log (`congestionRecords_of_hostReads`
