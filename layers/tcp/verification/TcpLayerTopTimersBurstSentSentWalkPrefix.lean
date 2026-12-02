@@ -35,7 +35,10 @@ theorem sent_walk_prefix_karn {B E : Type}
         incarnation.ack_owed := self5.incarnation.ack_owed, incarnation.last_ack_sent := self5.incarnation.last_ack_sent,
         incarnation.timers := { self4.incarnation.timers with ack := self5.incarnation.timers.ack },
         incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv })
-    (_hs1_no : c.incarnation.resend = .No → self1.incarnation.resend = .No)
+    (_hs1_keeps :
+      (c.incarnation.resend = .No → self1.incarnation.resend = .No) ∧
+      (built.plan.text = 0#u64 → output.Conn.resend_waits iR iM eR eM c built.plan = ok true →
+        c.incarnation.resend = .First → self1.incarnation.resend = .First))
     (_hs1_resend : SendResendFrame c self1 built.plan)
     (_hs1_cur : self1.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
       self1.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
@@ -112,7 +115,7 @@ theorem sent_walk_prefix_karn {B E : Type}
   obtain ⟨⟨self1, plan⟩, hs1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hs1_cold := sent_resent_cold iR iM eR eM c self1 built plan r0 b0 hr0_eq hs1
   have hs1_cong := sent_resent_cong iR iM eR eM c self1 built plan r0 b0 hr0_eq hs1
-  obtain ⟨rfl, hs1_eq, hs1_no, hs1_resend, hs1_cur⟩ :=
+  obtain ⟨rfl, hs1_eq, hs1_keeps, hs1_resend, hs1_cur⟩ :=
     sent_resent_facts iR iM eR eM c self1 built plan r0 b0 hr0_eq hb0_iff hs1
   -- Step 2: `idle_on` + `idle_sent`
   simp only [lift, bind_ok] at h
@@ -270,7 +273,7 @@ theorem sent_walk_prefix_karn {B E : Type}
     simp only [uncurry_apply_pair] at h
     exact h
   exact finish self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
-    hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle hs2_lka
+    hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_keeps hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle hs2_lka
     hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
     hs1_cold hs4_karn hs1_cong
 
@@ -295,7 +298,10 @@ theorem sent_walk_prefix {B E : Type}
         incarnation.ack_owed := self5.incarnation.ack_owed, incarnation.last_ack_sent := self5.incarnation.last_ack_sent,
         incarnation.timers := { self4.incarnation.timers with ack := self5.incarnation.timers.ack },
         incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv })
-    (_hs1_no : c.incarnation.resend = .No → self1.incarnation.resend = .No)
+    (_hs1_keeps :
+      (c.incarnation.resend = .No → self1.incarnation.resend = .No) ∧
+      (built.plan.text = 0#u64 → output.Conn.resend_waits iR iM eR eM c built.plan = ok true →
+        c.incarnation.resend = .First → self1.incarnation.resend = .First))
     (_hs1_resend : SendResendFrame c self1 built.plan)
     (_hs1_cur : self1.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
       self1.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧

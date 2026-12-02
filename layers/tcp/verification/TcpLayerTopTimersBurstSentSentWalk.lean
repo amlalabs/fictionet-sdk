@@ -114,7 +114,7 @@ theorem sent_walk {B E : Type}
     obtain ⟨hc1_shape, hs7_shape, _⟩ :=
       tailShape
     exact sent_cursor_assemble c self1 self5 c_tup self6_cold c_pre6 self6 self7 c1 built.plan
-      end1 next1 max1 hend1_v hend1_ne hnext1_v hmax1_v hs1_no rec5 end5 cm5 s5_una s5_iss s5_nxt s5_max
+      end1 next1 max1 hend1_v hend1_ne hnext1_v hmax1_v hs1_no.1 rec5 end5 cm5 s5_una s5_iss s5_nxt s5_max
       s5_win s5_res hs1_resend htup_cur
       (by
         have shape := sent_syn_fin_cold iR iM eR eM c_tup self6_cold built.plan syn_fin
@@ -438,15 +438,17 @@ theorem sent_keep_alive_owed {B E : Type}
 /-- A send after which the first unacknowledged segment is still owed again (`resend =
 First`): it was owed before, the segment sent was an empty ACK (`Conn::resend_waits`, so
 `Conn::resent` did not run), and HighRxt is as it was. -/
-theorem sent_first_kept {B E : Type}
+private theorem sent_first_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1)
     (hrto : 1000 ≤ c.incarnation.rtt.rto.val) :
-    c1.incarnation.resend = .First →
+    (c1.incarnation.resend = .First →
       c.incarnation.resend = .First ∧ c1.incarnation.send_cold.rxt = c.incarnation.send_cold.rxt ∧
-      built.plan.flags = arrive.ACK ∧ built.plan.text = 0#u64 := by
+      built.plan.flags = arrive.ACK ∧ built.plan.text = 0#u64) ∧
+    (built.plan.text = 0#u64 → output.Conn.resend_waits iR iM eR eM c built.plan = ok true →
+      c.incarnation.resend = .First → c1.incarnation.resend = .First) := by
   apply sent_walk_prefix iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle _hs2_lka
@@ -507,6 +509,7 @@ theorem sent_first_kept {B E : Type}
     change self6_cold.incarnation.send_cold.rxt = self1.incarnation.send_cold.rxt
     rw [hs6_cold_f.2.1]
     exact t_rxt.trans s5_rxt
+  refine ⟨?_, fun text waits first => c1_res.trans (hs1_no.2 text waits first)⟩
   intro hf
   rw [c1_res] at hf
   rw [c1_rxt]
@@ -518,6 +521,30 @@ theorem sent_first_kept {B E : Type}
     | First => rw [hfirst hc] at hf; cases hf
     | Lost =>
       rcases hlost hc with h0 | ⟨h0, -⟩ <;> rw [h0] at hf <;> cases hf
+
+theorem sent_first_kept {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM c built now = ok c1)
+    (rto : 1000 ≤ c.incarnation.rtt.rto.val) :
+    c1.incarnation.resend = .First →
+      c.incarnation.resend = .First ∧ c1.incarnation.send_cold.rxt = c.incarnation.send_cold.rxt ∧
+      built.plan.flags = arrive.ACK ∧ built.plan.text = 0#u64 :=
+  (sent_first_frame iR iM eR eM now c c1 built run rto).1
+
+/-- Sending an empty segment under the native wait guard keeps the first retransmission owed. -/
+theorem sent_keeps_first {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM c built now = ok c1)
+    (rto : 1000 ≤ c.incarnation.rtt.rto.val)
+    (text : built.plan.text = 0#u64)
+    (waits : output.Conn.resend_waits iR iM eR eM c built.plan = ok true)
+    (first : c.incarnation.resend = .First) :
+    c1.incarnation.resend = .First :=
+  (sent_first_frame iR iM eR eM now c c1 built run rto).2 text waits first
 
 /-- HighRxt after a send: the end of the resent text when a resend with text went below
 SND.MAX, and kept otherwise. -/
@@ -600,5 +627,6 @@ theorem sent_rxt_frame {B E : Type}
     · exact Or.inr ⟨by rw [c1_rxt]; exact v, sl, t, n⟩
 
 #print axioms sent_first_kept
+#print axioms sent_keeps_first
 
 end TcpLayerTopTimersBurstSent
