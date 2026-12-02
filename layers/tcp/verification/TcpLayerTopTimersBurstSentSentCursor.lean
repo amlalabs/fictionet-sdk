@@ -57,7 +57,8 @@ structure SentCursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan) (c1 : c
   `Lost` resend kept only with room in the round for one more segment (`Conn::resent`). -/
   resend_kept : c1.incarnation.resend ≠ .No → c1.incarnation.resend = c.incarnation.resend ∧
     ((pl.flags = arrive.ACK ∧ pl.text = 0#u64) ∨ (c.incarnation.resend = .Lost ∧
-      c.incarnation.send_cold.ep_seg_sent.val + 1 < c.incarnation.send_cold.ep_seg_budget.val))
+      c.incarnation.send_cold.ep_seg_sent.val + 1 < c.incarnation.send_cold.ep_seg_budget.val ∧
+      pl.seq.val < c.incarnation.send.max.val ∧ pl.text ≠ 0#u64))
 
 theorem SentCursor.before_clock {B E : Type} {old after : conn.Conn B E}
     {clock endSeq : U64} {plan : output.Plan}
@@ -210,15 +211,15 @@ theorem sent_cursor_assemble {B E : Type}
       rw [c1_res, hpre.2.2.1, k_res, tp_res, s5_res]
     intro hne
     rw [hres] at hne ⊢
-    rcases hs1_resend with ⟨kept, -, -, ack, t0⟩ | ⟨hno, hfirst, hlost⟩
+    rcases hs1_resend with ⟨kept, -, -, ack, t0⟩ | ⟨hno, hfirst, hlost, -⟩
     · exact ⟨kept, Or.inl ⟨ack, t0⟩⟩
     · cases hc : c.incarnation.resend with
       | No => exact absurd (hno hc) hne
       | First => exact absurd (hfirst hc) hne
       | Lost =>
-        rcases hlost hc with h0 | ⟨hl, -, -, hb⟩
+        rcases hlost hc with h0 | ⟨hl, ht, -, hb, hlt⟩
         · exact absurd h0 hne
-        · exact ⟨hl, Or.inr ⟨rfl, hb⟩⟩
+        · exact ⟨hl, Or.inr ⟨rfl, hb, hlt, ht⟩⟩
   rw [c1_sc, hpre.2.2.2, k_end]
   by_cases ht : 0 < pl.text.val
   · have ht0 : pl.text ≠ 0#u64 := fun h0 => by simp [h0] at ht

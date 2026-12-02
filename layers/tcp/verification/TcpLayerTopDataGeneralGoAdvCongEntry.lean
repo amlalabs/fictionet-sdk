@@ -408,7 +408,7 @@ at `ack`, SND.MAX and SMSS of `c`, the scoreboard `c2` keeps) with the entry's
 theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
     (hiu : c.send.iss.val < c.send.una.val)
@@ -523,7 +523,7 @@ active epoch means the entry did not run. -/
 theorem adv_entry_epoch_off (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
     (hiu : c.send.iss.val < c.send.una.val)
@@ -605,6 +605,13 @@ def entryReaction (c' : conn.Conn B E) (t : Nat) (reduced : Bool) : List (Entry 
     Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
       c'.congestion.mss.val⟩ ::
     TcpLayerTopDataProcBurst.optCwnd reduced t
+
+theorem entryReaction_loss_una (row : conn.Conn B E) (time : Nat) (reduced : Bool)
+    {t : Nat} {y : UInt32} (member : Entry.lossDetected t y ∈ entryReaction row time reduced) :
+    y = UInt32.ofNat row.send.una.val := by
+  have equal : t = time ∧ y = UInt32.ofNat row.send.una.val := by
+    cases reduced <;> simpa [entryReaction, TcpLayerTopDataProcBurst.optCwnd] using member
+  exact equal.2
 
 /-- A congestion record after a receive's RTT sample and report and a loss
 detection answers no ordinary ACK: congestion avoidance grows nothing there. -/

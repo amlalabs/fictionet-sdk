@@ -1,4 +1,5 @@
 import TcpLayerTopRowDeferredOriginNative
+import TcpLayerTopRowSackFirst
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
@@ -258,6 +259,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         (by rw [hpres.agreed]) hpres.resend (by rw [hsc]) (by rw [hsc]) (by rw [hsc]) (by rw [hsc])
         hagreed hlog (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e)
         hkept.limited)
+      (by rw [hpres.send]) (by rw [hsc]) hpres.resend
   · -- `RowReads row' inc'`
     refine TcpLayerTopRowReads.RowReads.frame reads0 settingChangedParts (setting_parts_same hstep hnow_ge)
       settingChangedX (setting_xparts_same hstep hkept)
@@ -335,6 +337,15 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.sacked])
+      (TcpLayerTopRowSack.FirstOwed.frame sack0.first_owed (fun hf => hpres.state ▸ hf)
+        (fun hf => hpres.resend.symm.trans hf) (by rw [hpres.congestion])
+        (by rw [hpres.send]) (fun h => by rw [hpres.send] at h; exact h)
+        (fun _ => by rw [hpres.send]) (by rw [hsc]) hpres.sacked (by rw [hpres.congestion])
+        hagreed hlog
+        (fun e he => TcpLayerTopRowSackFirst.Calm.of_quiet (by
+          rw [List.mem_singleton] at he; subst he; exact hquiet_e))
+        (congrArg (·.una) (TcpLayerTopRowRecovery.sndState_append_quiet _ _ _ (fun e he => by
+          rw [List.mem_singleton] at he; subst he; exact hquiet_e))))
 
 end StatusSet
 

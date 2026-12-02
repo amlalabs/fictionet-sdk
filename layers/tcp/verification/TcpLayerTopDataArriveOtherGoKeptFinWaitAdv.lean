@@ -996,7 +996,8 @@ theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
     hstep
   subst hbts
   exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _, u,
-    other_go_procOut_of_procRowOk [] u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg)
+    other_go_procOut_of_procRowOk (hloss :=
+      TcpLayerTopCloseArrivePeerFinResidual.pinReaction_loss_una c c2 c' ack sg c.now.val) [] u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg)
       (pinReaction c c2 c' ack sg c.now.val)
       hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg rfl hrep hdisc hce hce_back
       hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hingress hact hgo hrun hlift htv

@@ -236,12 +236,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (congrArg (·.fin) hrecv) (by rw [hrow1, hack_s.2, hr2_ack])
         (fun ho => by rw [hrow1, hack_s.1, hr2_owed]; exact ho)
   have hRec1 : RowRecovery row1 inc' :=
+    TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend, hunaMax]))
     { newreno_sync := fun _ hlt => by
         rw [hsend, hmaxIss] at hlt; exact (Nat.lt_irrefl _ hlt).elim
       limited_sync := fun _ hest => by
         rw [hag, hproto, hest_false] at hest; cases hest
-      retrans_origin_sync := fun _ hout => by
-        rw [hsend, hunaMax] at hout; exact (Nat.lt_irrefl _ hout).elim
       rto_sync := fun _ hlt => by
         rw [hsend, hmaxIss] at hlt; exact (Nat.lt_irrefl _ hlt).elim
       handoff_sync := fun _ _ => by
@@ -274,16 +273,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
           exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val
             (old.1.deferred_origin hft).syn_prefix_sync)
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
-      flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-        (Nat.le_of_eq (by rw [hsend, hunaMax]))
       fast_gate := old.1.fast_gate.of_same (fun _ => hft) (by rw [hstate]) (by rw [hsend])
         (by rw [hsend]) (by rw [hcong]) (by rw [hcong]) (by rw [hcong]) (by rw [hagRow]) hres1
         (by rw [hsendCold]) (by rw [hsendCold]) (by rw [hsendCold]) (by rw [hsendCold])
         (fun _ _ hest => by rw [hag, hproto, hest_false] at hest; cases hest)
         (fun h h0 => h (hlimRow.symm.trans h0))
-      go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend, hunaMax]))
-      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_send_timer (es := []) (t := clk.val) old.1.go_back_pending (fun _ => hft)
-        hsend hag (by rw [hent]; simp) (by simp)
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
       resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) (congrArg (·.iss) hsend)
         (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsendCold]) (by rw [hcong])
@@ -399,11 +393,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
     have hsro := TcpLayerSackInv.board_to_sliceRunsOk hruns.len_le hruns.apart hruns.within
     by_cases hpos : 0 < row.sacked.len.val
     · obtain ⟨hlo, hlt, hhi⟩ := hsro.bounds 0 hpos
-      exact absurd (Nat.lt_of_le_of_lt hlo (Nat.lt_of_lt_of_le hlt hhi))
+      exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_succ _) hlo) (Nat.lt_of_lt_of_le hlt hhi))
         (by rw [hunaMax]; exact Nat.lt_irrefl _)
     · omega
   have hSack1 : RowSackCong (runsLaw laws) row1 inc' :=
-    RowSackCong.of_empty hsacked_empty
+    RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hsend]; have := congrArg UScalar.val hunaMax; omega)) hsacked_empty
       (fun _ => by
         rw [hag, hent]
         exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)

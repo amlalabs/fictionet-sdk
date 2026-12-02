@@ -64,7 +64,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     {ack pos : U64} {st : arrive.Step}
     (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
     (hst : c.state = .FinWait1 ∨ c.state = .Closing) (hui : c.send.una = c.send.iss)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hring : RingWf lwB c.send_buffer) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmax_lt : c.send.max.val < seq.LIMIT.val)
     (hsh : c.agreed.send_shift.val ≤ 14)
@@ -432,6 +432,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
     (optCong : Option CongestionVars) (emit : Bool) (rr : List (Entry Msg))
     (hrs : ∀ e ∈ rr, Reaction e ∧ e.time = c.now.val)
     (hrs_rtt : ∀ e ∈ rr, e.isRtt = false)
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rr → y = UInt32.ofNat c'.send.una.val)
     (hsingle : ((burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ rr).filter
       Entry.isCongestion).length ≤ 1)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
@@ -615,7 +616,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
       (by intro _ _ _ hiu'; rw [hui] at hiu'; exact absurd hiu' (Nat.lt_irrefl _))
   rw [← burstEs_split] at t_ts t_rto t_ls t_rt t_rs t_karn t_est
   unfold Out
-  refine ⟨hrs, hstep, hreact, ?_, fun _ => t_est⟩
+  refine ⟨hrs, hstep, hreact, ?_, (fun _ => t_est), hloss⟩
   exact TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads (x := X) H.reads hRows H.nb
     H.due H.slot
     H.cs_nm H.match0 H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd rfl rfl rfl rfl rfl hq0.symm H.go
@@ -860,7 +861,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
       (fun _ => by rw [hkeepC]; exact n_rec) hc'has hlastw
   exact ⟨_, _, _, out_of_parts_iss H hS hcong0.not_fast (classS_epoch H hS)
     (close_go_retransmit_armed H) (some (congOf c')) (decide (eceCut c sg)) []
-    (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
+    (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0) (fun _ _ h0 => nomatch h0)
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _)
@@ -1032,7 +1033,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
       exact ⟨(fun _ _ h0 => nomatch h0), (fun i _ _ _ h0 => by simp at h0)⟩
   exact ⟨_, _, _, out_of_parts_iss H hS hcong0.not_fast (classS_epoch H hS)
     (close_go_retransmit_armed H) none (decide (eceCut c sg)) []
-    (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
+    (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0) (fun _ _ h0 => nomatch h0)
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _)

@@ -34,7 +34,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
-open TcpLayerTopTimersBurst (unsentAfterSent refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
+open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
 open TcpLayerTopTimersBurstSent (SentCursor unsent_chosen_row_initial_count)
 open TcpLayerTopTimersReset (calls_time_le_clock effNow_eq_clock nonDecreasing_append_singleton)
 open TcpLayerTopDataRelOnTime (recoverable_of_tcpTopInv_step)

@@ -136,6 +136,13 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
       last_send_sync := old.last_send_sync
       deferred_origin := fun four => ?_
       una_since_far := old.una_since_far
+      rxt_high := fun hf hep z lo hi hz => by
+        change (lossEpisode a' (entries inc.log)).1.isSome = true at hep
+        change episodeRetransmitted a' (entries inc.log) (UInt32.ofNat z) = true at hz
+        rw [e_le] at hep
+        rw [← TcpLayerTopAgreedSameRttFns.episodeRetransmitted_same _ _ hS'] at hz
+        exact old.rxt_high hf hep z lo hi hz
+      lost_owed := old.lost_owed
       flight_cover := by have o := old.flight_cover; unfold FlightCover at o ⊢; simpa only [hl, hp, e_stream] using o
       resent_sync := by
         have o := old.resent_sync; unfold ResentSync ResentRange at o ⊢
@@ -219,11 +226,14 @@ theorem pathSack_crossing
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
     {eff : U64} {k : Took}
     (path : TcpLayerTopRowPath.RowPathCong row inc) (sack : TcpLayerTopRowSack.RowSackCong lwE row inc)
-    (hS : Same inc.agreed a' inc.proto) (hne : x.d.action ≠ .process) (RF : RowFacts lwB row x eff k) :
+    (hS : Same inc.agreed a' inc.proto) (hne : x.d.action ≠ .process) (RF : RowFacts lwB row x eff k)
+    (notFast : row.congestion.recovery ≠ .Fast) :
     TcpLayerTopRowPath.RowPathCong (finalRow row eff k) (crossingInc inc a' x m) ∧
       TcpLayerTopRowSack.RowSackCong lwE (finalRow row eff k) (crossingInc inc a' x m) := by
   refine ⟨path.of_mss (fun f t => ⟨f, t⟩) rfl rfl ?_ ?_, sack.of_same_hist id rfl ?_ rfl
-    (Nat.le_refl _) rfl⟩
+    (Nat.le_refl _) rfl
+    (fun four hf hmax => (sack.first_owed four hf hmax).elim
+      (fun fast => absurd fast.1 notFast) Or.inr)⟩
   · intro four live far
     have old := path.mss_path four live far
     change k.cmss.val + TcpLayerTopRowPath.rowOptions (finalRow row eff k) ≤ row.send_cold.path_mss.val

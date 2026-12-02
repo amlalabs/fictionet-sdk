@@ -406,7 +406,7 @@ theorem step_status_or_setting_conn_plus
             hpres.recv_buffer ▸ hwf_i.2.2.1, hpres.send_buffer ▸ hwf_i.2.2.2.1,
             hpres.early ▸ hwf_i.2.2.2.2.1, hpres.sacked ▸ hwf_i.2.2.2.2.2.1,
             by unfold TcpLayerSackInv.SackBoardInv
-               change TcpLayerSackInv.RunsInv (runsLaw laws) row'.sacked row'.send.una.val row'.send.max.val
+               change TcpLayerSackInv.RunsInv (runsLaw laws) row'.sacked (row'.send.una.val + 1) row'.send.max.val
                rw [hpres.sacked, hpres.send]; exact hwf_i.2.2.2.2.2.2.1,
             by rw [hpres.early, hpres.recv, hpres.recv_buffer]; exact hwf_i.2.2.2.2.2.2.2.1,
             hstep.ack_delay_le, hstep.challenge_le, hstep.keep_alive_ms, hstep.user_timeout_ms,

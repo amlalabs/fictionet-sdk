@@ -52,7 +52,7 @@ structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
   -- the ACK check's preconditions
   cold : ColdMaskSound c
   send_buf : RingWf lwB c.send_buffer
-  sacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val
+  sacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val
   iss_lo : seq.CYCLE.val ≤ c.send.iss.val
   iss_le_una : c.send.iss.val ≤ c.send.una.val
   una_le_max : c.send.una.val ≤ c.send.max.val

@@ -365,13 +365,13 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
     (hspan : sending.max.val - sending.una.val < 2147483648) :
     ∀ k (j : Usize) (runs : assemble.Runs E) (covered learned : Bool) (H : List SackBlock),
       limit.val - j.val = k → j.val ≤ limit.val →
-      RunsInv lwE runs sending.una.val sending.max.val →
+      RunsInv lwE runs (sending.una.val + 1) sending.max.val →
       HistOk sending.una.val sending.max.val runs.dropped.val
         (boardOf (lwE.view runs.rows) runs.len) H →
       ∃ runs' covered' learned',
         arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect limit
             last covered j learned = ok (sending, runs', covered', learned') ∧
-        RunsInv lwE runs' sending.una.val sending.max.val ∧
+        RunsInv lwE runs' (sending.una.val + 1) sending.max.val ∧
         HistOk sending.una.val sending.max.val runs'.dropped.val
           (boardOf (lwE.view runs'.rows) runs'.len)
           (H ++ (((sack.val.take limit.val).drop j.val).map TcpSegmentRfc.blk).filter
@@ -445,7 +445,7 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
     by_cases valid : ((left > sending.una) && (left < right)) && (right <= sending.max)
     · have bounds := valid
       simp only [Bool.and_eq_true, decide_eq_true_eq] at bounds
-      have hlo : sending.una.val ≤ left.val := Nat.le_of_lt bounds.1.1
+      have hlo : sending.una.val + 1 ≤ left.val := bounds.1.1
       have hhi : right.val ≤ sending.max.val := bounds.2
       have hUl : sending.una.val < left.val := bounds.1.1
       have hle : left.val < right.val := bounds.1.2
@@ -524,14 +524,14 @@ theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Con
     (inspect : Bool) {learned : Bool}
     (h : arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect = ok (learned, c'))
     (hlen : sack_len.val ≤ 4)
-    (hinv : RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hinv : RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hU : 4294967296 ≤ c.send.una.val) (hulim : c.send.una.val < seq.LIMIT.val)
     (hUM : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 2147483648) {H : List SackBlock}
     (hok : HistOk c.send.una.val c.send.max.val c.sacked.dropped.val
       (boardOf (lwE.view c.sacked.rows) c.sacked.len) H) :
     c'.send = c.send ∧
-      RunsInv lwE c'.sacked c.send.una.val c.send.max.val ∧
+      RunsInv lwE c'.sacked (c.send.una.val + 1) c.send.max.val ∧
       HistOk c.send.una.val c.send.max.val c'.sacked.dropped.val
         (boardOf (lwE.view c'.sacked.rows) c'.sacked.len)
         (H ++ ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
@@ -692,7 +692,7 @@ theorem sack_step_hist (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (r : 
           ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len inspect = ok (learned, c1) ∧ r = c1.sacked))
     (hlen : sack_len.val ≤ 4)
-    (hinv : RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hinv : RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hU : 4294967296 ≤ c.send.una.val) (hulim : c.send.una.val < seq.LIMIT.val)
     (hUM : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 2147483648) {H added : List SackBlock}
@@ -702,7 +702,7 @@ theorem sack_step_hist (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (r : 
       ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
         (specValid c.send.una.val c.send.max.val) = added)
     (hnone : (¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) → added = []) :
-    RunsInv lwE r c.send.una.val c.send.max.val ∧
+    RunsInv lwE r (c.send.una.val + 1) c.send.max.val ∧
       HistOk c.send.una.val c.send.max.val r.dropped.val (boardOf (lwE.view r.rows) r.len)
         (H ++ added) := by
   rcases hr with ⟨why, rfl⟩ | ⟨on, inspect, learned, c1, hing, rfl⟩

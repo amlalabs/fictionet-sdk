@@ -1538,7 +1538,7 @@ fn ece_cut_at_one_smss_finds_no_reduction_this_window() {
 fn syn_received_ece_cut_search() {
     let rep = search();
     let claim = "synRecv_eceCut_not_reduced";
-    assert!(rep.violations.get(claim).is_none(), "{claim}: violated");
+    assert!(!rep.violations.contains_key(claim), "{claim}: violated");
     assert_eq!(
         rep.reached.get(claim).copied().unwrap_or(0),
         0,

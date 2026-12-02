@@ -223,10 +223,12 @@ theorem synRecv_go_rowSackCong
     have h4 := congrArg UScalar.val hui
     omega
   have hruns' : RunsInv (runsLaw laws) c'.sacked c'.send.una.val c'.send.una.val := by
-    change RunsInv (runsLaw laws) c'.sacked c'.send.una.val c'.send.max.val at hsack
-    rwa [← heq] at hsack
+    have h' : RunsInv (runsLaw laws) c'.sacked c'.send.una.val c'.send.max.val :=
+      TcpLayerSackInv.runsInv_mono hsack (Nat.le_succ _) (Nat.le_refl _)
+    rwa [← heq] at h'
   exact TcpLayerTopRowSack.RowSackCong.of_empty
     (TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns') hhist
+    (TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (congrArg UScalar.val heq).symm))
 
 #print axioms synRecv_go_rowSackCong
 

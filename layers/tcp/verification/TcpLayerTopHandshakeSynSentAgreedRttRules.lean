@@ -179,6 +179,10 @@ theorem take_lossEpisode {tr : List (Entry Message)} (h : NoProc (proj tr)) (n :
     lossEpisode a (tr.take n) = lossEpisode a' (tr.take n) :=
   lossEpisode_noProc a a' (noProc_take h n)
 
+theorem take_sackIsLost {tr : List (Entry Message)} (h : NoProc (proj tr)) (n : Nat)
+    (y : UInt32) : sackIsLost a (tr.take n) y = sackIsLost a' (tr.take n) y :=
+  sackIsLost_noProc a a' (noProc_take h n) y
+
 /-- RFC 6298 §5: clearing SRTT and RTTVAR "after backing off the timer
 multiple times" reads the same RTO state for any `Agreed` before a segment is
 processed. -/
@@ -216,7 +220,8 @@ theorem retransmitTimingOk_agreed_noProc (p : RtoProfile) {tr : List (Entry Mess
         sackIsLost_noProc a a' h1, sndState_agreed_noProc a a' (proj r) h1,
         dupAcks_noProc a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
         take_sndState a a' h1, lastSend_noProc a a' p h1, isProbe_noProc a a' h1,
-        take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_noProc a a' h1] using H'
+        take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_noProc a a' h1,
+        take_sackIsLost a a' h1, take_retransmits a a' h1] using H'
 
 /-- RFC 2018 §5.1: after a timeout "the data sender MUST ignore prior SACK
 information in determining which data to retransmit", for any `Agreed`

@@ -327,7 +327,7 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
   obtain ⟨count, counted, bound, observed⟩ := present
   obtain ⟨back, next, read, sent, clock, rows, _⟩ :=
     TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
-  let row := unsentAfterSent next
+  let row := unsentAfterSent (planOccupies s.built.plan) next
   obtain ⟨_, _, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
     (effNow s now) (rowAtClock (effNow s now) old) next s.built rto_lower (Or.inl occupied) sent
   obtain ⟨endSeq, cursor⟩ :=
@@ -398,7 +398,7 @@ theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old)
         s.built (effNow s now) = ok after ∧
       SlotSome mem s' i row ∧ SentCursor old s.built.plan after endSeq ∧
-      row = unsentAfterSent after ∧
+      row = unsentAfterSent (planOccupies s.built.plan) after ∧
       row.incarnation.send_cold.iw_sent = if s.built.plan.text > 0#u64 then
         if (old.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
           if (old.cold_mask &&& conn.COLD_IW) != 0#u8
@@ -409,7 +409,7 @@ theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
   obtain ⟨count, counted, bound, observed⟩ := present
   obtain ⟨back, after, read, sent, _, rows, _⟩ :=
     TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
-  let row := unsentAfterSent after
+  let row := unsentAfterSent (planOccupies s.built.plan) after
   obtain ⟨endSeq, cursor, counter⟩ := sent_initial_count _ _ _ _
     (effNow s now) (rowAtClock (effNow s now) old) after s.built rto_lower sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row

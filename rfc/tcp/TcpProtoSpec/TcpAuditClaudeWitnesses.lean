@@ -527,8 +527,8 @@ theorem claude_c2_pos :
       obtain ⟨k, hk, rfl⟩ := inRange32_some hocc
       have hk2 : k < 2 := hk
       rcases (show k = 0 ∨ k = 1 by omega) with rfl | rfl
-      · exact Or.inl ⟨by decide +kernel, by decide +kernel, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩
-      · exact Or.inl ⟨by decide +kernel, by decide +kernel, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩
+      · exact Or.inl ⟨by decide +kernel, Or.inl ⟨by decide +kernel, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩⟩
+      · exact Or.inl ⟨by decide +kernel, Or.inl ⟨by decide +kernel, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩⟩
 
 /-- **C2 Negative:** (a) Fabricating `.lossDetected` with no dup-ACKs and no SACK
 violates `LossDetectedOk`; (b) initiating a new loss episode after RTO before
@@ -550,8 +550,21 @@ theorem claude_c2_neg :
     exact absurd hrp (by decide +kernel)
   · have h1 := h (c2NegDoubleRetx.take 12, .sent c2Retx1Again (sMore)) (mem_prefixes_last _ _)
     rcases h1 (by decide +kernel) 1001 (by decide +kernel) with
-      ⟨_, hnot, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+      ⟨_, ⟨hnot, _⟩ | ⟨_, j0, r0', m0, hj0, hg0, hep0, _⟩⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩ |
+      ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
     · exact absurd hnot (by decide +kernel)
+    · -- no ACK was received while the episode was open
+      have key : ∀ j, j < 12 →
+          (match (c2NegDoubleRetx.take 12)[j]? with
+            | some (.received _ _) => (lossEpisode agreed ((c2NegDoubleRetx.take 12).take j)).1.isSome
+            | _ => false) = false := by decide +kernel
+      have hj0' : j0 < 12 := hj0
+      have hg0' : (c2NegDoubleRetx.take 12)[j0]? = some (.received r0' m0) := hg0
+      have hep0' : (lossEpisode agreed ((c2NegDoubleRetx.take 12).take j0)).1.isSome = true := hep0
+      have hk := key j0 hj0'
+      rw [hg0'] at hk
+      rw [hep0'] at hk
+      cases hk
     · have hls' : lastSend rtoStd agreed (c2NegDoubleRetx.take 12) 1001 = some (23, 1000) := by
         decide +kernel
       rw [hls'] at hls

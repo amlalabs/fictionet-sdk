@@ -177,6 +177,10 @@ theorem take_lossEpisode {tr : List (Entry Message)} (h : Same a a' (proj tr)) (
     lossEpisode a (tr.take n) = lossEpisode a' (tr.take n) :=
   lossEpisode_same a a' (same_take h n)
 
+theorem take_sackIsLost {tr : List (Entry Message)} (h : Same a a' (proj tr)) (n : Nat)
+    (y : UInt32) : sackIsLost a (tr.take n) y = sackIsLost a' (tr.take n) y :=
+  sackIsLost_same a a' (same_take h n) y
+
 /-- RFC 6298 §5: clearing SRTT and RTTVAR "after backing off the timer
 multiple times" reads the same RTO state under `a` and `a'` on a log they
 read the same. -/
@@ -214,7 +218,8 @@ theorem retransmitTimingOk_agreed_same (p : RtoProfile) {tr : List (Entry Messag
         sackIsLost_same a a' h1, sndState_agreed_same a a' (proj r) h1,
         dupAcks_same a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
         take_sndState a a' h1, lastSend_same a a' p h1, isProbe_same a a' h1,
-        take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_same a a' h1] using H'
+        take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_same a a' h1,
+        take_sackIsLost a a' h1, take_retransmits a a' h1] using H'
 
 /-- RFC 2018 §5.1: after a timeout "the data sender MUST ignore prior SACK
 information in determining which data to retransmit", under `a'` on a log `a` and `a'`

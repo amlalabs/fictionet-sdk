@@ -1770,6 +1770,7 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
     isDuplicateAck_false_of_idle inc.agreed _ x hidle_p
   have hnot_syn : tx.seg.isSyn = false := by simp [Segment.isSyn, htx_syn]
   refine
+    TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
     { newreno_sync := fun _ hsyn => by
         rw [R.send] at hsyn
         have hnre1 : newRenoRecoveryEnd inc.agreed (entries inc.log ++ [.received x m]) =
@@ -1794,9 +1795,6 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
             dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu_rx] at hdup
         rw [hlim, R.send_cold]
         exact old.limited_sync h4t hest hlep hda
-      retrans_origin_sync := fun _ hflt => by
-        rw [R.send, huna_max] at hflt
-        exact absurd hflt (Nat.lt_irrefl _)
       rto_sync := fun _ hsyn rp hrp => by
         rw [R.send] at hsyn
         have hrto2 : rtoRecoveryPoint inc2.agreed (entries inc2.log) =
@@ -1827,7 +1825,6 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
           rcases he with rfl | rfl
           · cases h'
           · cases h'; exact htx_rst)
-      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
       fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.fast_gate (fun _ => h4t)
         (by rw [R.state, htw]) (by rw [R.send]) (by rw [R.send]) (by rw [R.congestion])
         (by rw [R.congestion]) (by rw [R.agreed])
@@ -1836,18 +1833,6 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
           rw [R.congestion]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old fastUna h4t hiss_max
             (congrArg UScalar.val huna_max))
-      go_back := GoBackCover.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
-      go_back_pending := old.go_back_pending.of_step_rst
-        (fun _ _ => ⟨h4t, Nat.le_of_eq (by rw [R.send]), Nat.le_of_eq (by rw [R.send]),
-          by rw [R.send], Nat.le_of_eq (by rw [R.send])⟩) hag [Entry.received x m, Entry.sent tx more] (by rw [hent12]; simp)
-        (fun e he s n hs => by
-          simp only [List.mem_cons, List.mem_nil_iff, or_false] at he
-          rcases he with rfl | rfl
-          · cases hs
-          · cases hs; exact htx_rst)
-        (fun hs => by
-          rw [rstInc_proto]
-          simpa [ourSyns, txs, List.filterMap_append, Event.tx?, Segment.isSyn, htx_syn] using hs)
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hent12, dupAcks_snoc_sent,
           dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu_rx]
@@ -2017,7 +2002,7 @@ theorem rowRecords_tw_noRoom
       (fun t => absurd ((old.1.resent_sync (TcpLayerTopRowReads.four_of_timeWait htw)).2.2.2.2 t)
         (by rw [huna_max]; exact Nat.lt_irrefl _)),
    RowPathCong.of_idle (fun _ => R.state),
-   RowSackCong.of_empty (by rw [R.sacked]; rfl) (fun _ => by
+   RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [R.send]; have := congrArg UScalar.val huna_max; omega)) (by rw [R.sacked]; rfl) (fun _ => by
      show sackedBlocksSinceRto inc.agreed (entries (rstInc inc x m tx more).log) = []
      rw [rstInc_entries, TcpLayerTopRowSack.sackedBlocks_append inc.agreed _ _
        (fun e he t h => by

@@ -1068,7 +1068,7 @@ private theorem refusalWake_settle (t : conn.Timers) :
 /-- A refusal records the send result, moves the cursor to the end of the
 existing flight in timeout recovery, and clears the persist deadline tied to
 leaving the oldest byte. -/
-def unsentAfterSent {B E : Type} (sent : conn.Conn B E) : conn.Conn B E :=
+def refusedRow {B E : Type} (sent : conn.Conn B E) : conn.Conn B E :=
   { sent with
     incarnation.send.next := match sent.incarnation.congestion.recovery with
       | .Timeout => sent.incarnation.send.max
@@ -1078,12 +1078,59 @@ def unsentAfterSent {B E : Type} (sent : conn.Conn B E) : conn.Conn B E :=
     incarnation.timers.wake :=
       if refusalClearsPersist sent then refusalWake sent.timers else sent.timers.wake }
 
+
+/-- Whether a planned segment occupies sequence space: text, a SYN or a FIN. -/
+def planOccupies (p : output.Plan) : Bool :=
+  p.text > 0#u64 || (p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8
+
+/-- The recovery phase a refusal acts on: the row's own when the refused segment
+occupied sequence space, none when it was an acknowledgment alone. -/
+def refusalPhase {B E : Type} (occ : Bool) (sent : conn.Conn B E) : congestion.Recovery :=
+  if occ then sent.incarnation.congestion.recovery else .None
+
+/-- The row after a refusal of a segment that occupied sequence space (`occ`) or did not:
+an acknowledgment alone sent nothing of the flight and leaves the row as `sent` made it. -/
+def unsentAfterSent {B E : Type} (occ : Bool) (sent : conn.Conn B E) : conn.Conn B E :=
+  { sent with
+    incarnation.send.next := match refusalPhase occ sent with
+      | .Timeout => sent.incarnation.send.max
+      | _ => sent.incarnation.send.next
+    incarnation.timers.persist :=
+      if occ && refusalClearsPersist sent then seq.FAR else sent.timers.persist
+    incarnation.timers.wake :=
+      if occ && refusalClearsPersist sent then refusalWake sent.timers else sent.timers.wake }
+
+theorem unsentAfterSent_true {B E : Type} (sent : conn.Conn B E) :
+    unsentAfterSent true sent = refusedRow sent := rfl
+
+theorem unsentAfterSent_false {B E : Type} (sent : conn.Conn B E) :
+    unsentAfterSent false sent = sent := rfl
+
+theorem refusalPhase_timeout {B E : Type} {occ : Bool} {sent : conn.Conn B E}
+    (h : refusalPhase occ sent = .Timeout) :
+    occ = true ∧ sent.incarnation.congestion.recovery = .Timeout := by
+  cases occ
+  · exact absurd h (by simp [refusalPhase])
+  · exact ⟨rfl, h⟩
+
 theorem refused_after_sent_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (sent : conn.Conn B E) :
-    output.Conn.refused_after_sent iR iM eR eM sent = ok (unsentAfterSent sent) := by
-  unfold output.Conn.refused_after_sent unsentAfterSent refusalClearsPersist
+    (sent : conn.Conn B E) (plan : output.Plan) :
+    output.Conn.refused_after_sent iR iM eR eM sent plan =
+      ok (unsentAfterSent (planOccupies plan) sent) := by
+  unfold output.Conn.refused_after_sent
+  simp only [lift, bind_ok]
+  cases occ : planOccupies plan
+  · have hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false := occ
+    rw [unsentAfterSent_false]
+    cases phase : sent.incarnation.congestion.recovery <;>
+      simp only [hocc, uncurry_apply_pair, bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;>
+      rw [← phase]
+  have hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true := occ
+  rw [unsentAfterSent_true]
+  simp only [hocc, Bool.true_and]
+  unfold refusedRow refusalClearsPersist
   cases phase : sent.incarnation.congestion.recovery <;>
     simp only [phase, uncurry_apply_pair, bind_ok, Bool.false_eq_true, ↓reduceIte]
   case None => rw [← phase]
@@ -1097,14 +1144,14 @@ theorem refused_after_sent_eq {B E : Type}
       simp [rewound, moves, finite, refusalWake_settle, ← phase]
 
 /-- A refusal only clears persist when the send cursor moves above SND.UNA. -/
-theorem unsentAfterSent_persist {B E : Type} {sent : conn.Conn B E}
+theorem refusedRow_persist {B E : Type} {sent : conn.Conn B E}
     (bound : sent.send.next.val ≤ sent.send.max.val) :
-    let row := unsentAfterSent sent
+    let row := refusedRow sent
     row.timers.persist = sent.timers.persist ∨
       (row.timers.persist = seq.FAR ∧ row.send.una.val < row.send.next.val) := by
   cases phase : sent.incarnation.congestion.recovery
-  case None => exact Or.inl (by simp [unsentAfterSent, refusalClearsPersist, phase])
-  case Fast => exact Or.inl (by simp [unsentAfterSent, refusalClearsPersist, phase])
+  case None => exact Or.inl (by simp [refusedRow, refusalClearsPersist, phase])
+  case Fast => exact Or.inl (by simp [refusedRow, refusalClearsPersist, phase])
   case Timeout =>
     by_cases clears : sent.send.next = sent.send.una ∧
       sent.send.next ≠ sent.send.max ∧ sent.timers.persist ≠ seq.FAR
@@ -1116,21 +1163,21 @@ theorem unsentAfterSent_persist {B E : Type} {sent : conn.Conn B E}
         unfold refusalClearsPersist
         rw [phase]
         exact decide_eq_true clears
-      exact Or.inr ⟨by simp only [unsentAfterSent, check, ↓reduceIte],
-        by simpa only [unsentAfterSent, phase] using progress⟩
-    · exact Or.inl (by simp only [unsentAfterSent, refusalClearsPersist, phase, clears, decide_false,
+      exact Or.inr ⟨by simp only [refusedRow, check, ↓reduceIte],
+        by simpa only [refusedRow, phase] using progress⟩
+    · exact Or.inl (by simp only [refusedRow, refusalClearsPersist, phase, clears, decide_false,
           Bool.false_eq_true, ↓reduceIte])
 
-theorem unsentAfterSent_persistWake {B E : Type} {sent : conn.Conn B E} {clock : U64}
-    (wake : PersistWake clock sent) : PersistWake clock (unsentAfterSent sent) := by
+theorem refusedRow_persistWake {B E : Type} {sent : conn.Conn B E} {clock : U64}
+    (wake : PersistWake clock sent) : PersistWake clock (refusedRow sent) := by
   cases phase : sent.incarnation.congestion.recovery
-  case None => simpa [PersistWake, unsentAfterSent, refusalClearsPersist, phase] using wake
-  case Fast => simpa [PersistWake, unsentAfterSent, refusalClearsPersist, phase] using wake
+  case None => simpa [PersistWake, refusedRow, refusalClearsPersist, phase] using wake
+  case Fast => simpa [PersistWake, refusedRow, refusalClearsPersist, phase] using wake
   case Timeout =>
     by_cases rewound : sent.send.next = sent.send.una
     · by_cases stays : sent.send.next = sent.send.max
       · intro _
-        exact Or.inl (by simpa only [unsentAfterSent, phase] using stays.symm.trans rewound)
+        exact Or.inl (by simpa only [refusedRow, phase] using stays.symm.trans rewound)
       · intro armed
         by_cases finite : sent.timers.persist ≠ seq.FAR
         · have clear := And.intro rewound (And.intro stays finite)
@@ -1138,36 +1185,36 @@ theorem unsentAfterSent_persistWake {B E : Type} {sent : conn.Conn B E} {clock :
             unfold refusalClearsPersist
             rw [phase]
             exact decide_eq_true clear
-          exact (armed (by simp only [unsentAfterSent, check, ↓reduceIte])).elim
+          exact (armed (by simp only [refusedRow, check, ↓reduceIte])).elim
         · have clear : ¬ (sent.send.next = sent.send.una ∧
             sent.send.next ≠ sent.send.max ∧ sent.timers.persist ≠ seq.FAR) := fun h => finite h.2.2
-          exact (finite (by simpa only [unsentAfterSent, refusalClearsPersist, phase, clear,
+          exact (finite (by simpa only [refusedRow, refusalClearsPersist, phase, clear,
             decide_false, Bool.false_eq_true, ↓reduceIte] using armed)).elim
     · intro armed
       have clear : ¬ (sent.send.next = sent.send.una ∧
           sent.send.next ≠ sent.send.max ∧ sent.timers.persist ≠ seq.FAR) := fun h => rewound h.1
       have finite : sent.timers.persist ≠ seq.FAR := by
-        simpa only [unsentAfterSent, refusalClearsPersist, phase, clear, decide_false,
+        simpa only [refusedRow, refusalClearsPersist, phase, clear, decide_false,
           Bool.false_eq_true, ↓reduceIte] using armed
       exact Or.inr ⟨(wake finite).resolve_left rewound |>.1,
-        by simpa only [unsentAfterSent, refusalClearsPersist, phase, clear, decide_false,
+        by simpa only [refusedRow, refusalClearsPersist, phase, clear, decide_false,
           Bool.false_eq_true, ↓reduceIte] using ((wake finite).resolve_left rewound).2⟩
 
-theorem unsentAfterSent_finite_persist {B E : Type} {sent : conn.Conn B E}
-    (finite : (unsentAfterSent sent).timers.persist ≠ seq.FAR) :
-    (unsentAfterSent sent).timers.persist = sent.timers.persist := by
+theorem refusedRow_finite_persist {B E : Type} {sent : conn.Conn B E}
+    (finite : (refusedRow sent).timers.persist ≠ seq.FAR) :
+    (refusedRow sent).timers.persist = sent.timers.persist := by
   by_cases clears : refusalClearsPersist sent = true
-  · exact (finite (by simp [unsentAfterSent, clears])).elim
-  · simp [unsentAfterSent, clears]
+  · exact (finite (by simp [refusedRow, clears])).elim
+  · simp [refusedRow, clears]
 
-theorem unsentAfterSent_timersWake {B E : Type} {sent : conn.Conn B E}
+theorem refusedRow_timersWake {B E : Type} {sent : conn.Conn B E}
     (wake : sent.timers.wake.val = min sent.timers.retransmit.val
       (min sent.timers.ack.val (min sent.timers.time_wait.val
         (min sent.timers.persist.val sent.timers.idle.val)))) :
-    let t := (unsentAfterSent sent).timers
+    let t := (refusedRow sent).timers
     t.wake.val = min t.retransmit.val (min t.ack.val
       (min t.time_wait.val (min t.persist.val t.idle.val))) := by
-  dsimp only [unsentAfterSent]
+  dsimp only [refusedRow]
   by_cases clears : refusalClearsPersist sent = true
   · simp only [clears, ↓reduceIte, refusalWake, minDeadline_val]
     change min (min (min sent.timers.retransmit.val seq.FAR.val)
@@ -1177,12 +1224,12 @@ theorem unsentAfterSent_timersWake {B E : Type} {sent : conn.Conn B E}
     omega
   · simpa only [clears, Bool.false_eq_true, ↓reduceIte] using wake
 
-private theorem rowBurstLt_unsentAfterSent {B E : Type} {clk : U64} {old sent : conn.Conn B E}
+private theorem rowBurstLt_refusedRow {B E : Type} {clk : U64} {old sent : conn.Conn B E}
     (bound : sent.send.next.val ≤ sent.send.max.val)
     (less : rowBurstLt clk old sent) :
-    rowBurstLt clk old (unsentAfterSent sent) := by
+    rowBurstLt clk old (refusedRow sent) := by
   cases phase : sent.incarnation.congestion.recovery <;>
-    simp only [unsentAfterSent, phase]
+    simp only [refusedRow, phase]
   case None => exact less
   case Fast => exact less
   case Timeout =>
@@ -1197,6 +1244,48 @@ private theorem rowBurstLt_unsentAfterSent {B E : Type} {clk : U64} {old sent : 
     · refine Or.inr ⟨probe, Or.inr ⟨timers, Or.inr ⟨reset, ?_⟩⟩⟩
       simp only [rowSendProgress, synUnsentBit, resendRank] at sends ⊢
       omega
+
+theorem unsentAfterSent_persist {B E : Type} {occ : Bool} {sent : conn.Conn B E}
+    (bound : sent.send.next.val ≤ sent.send.max.val) :
+    let row := unsentAfterSent occ sent
+    row.timers.persist = sent.timers.persist ∨
+      (row.timers.persist = seq.FAR ∧ row.send.una.val < row.send.next.val) := by
+  cases occ
+  · exact Or.inl rfl
+  · exact refusedRow_persist bound
+
+theorem unsentAfterSent_persistWake {B E : Type} {occ : Bool} {sent : conn.Conn B E} {clock : U64}
+    (wake : PersistWake clock sent) : PersistWake clock (unsentAfterSent occ sent) := by
+  cases occ
+  · exact wake
+  · exact refusedRow_persistWake wake
+
+theorem unsentAfterSent_finite_persist {B E : Type} {occ : Bool} {sent : conn.Conn B E}
+    (finite : (unsentAfterSent occ sent).timers.persist ≠ seq.FAR) :
+    (unsentAfterSent occ sent).timers.persist = sent.timers.persist := by
+  cases occ
+  · rfl
+  · exact refusedRow_finite_persist finite
+
+theorem unsentAfterSent_timersWake {B E : Type} {occ : Bool} {sent : conn.Conn B E}
+    (wake : sent.timers.wake.val = min sent.timers.retransmit.val
+      (min sent.timers.ack.val (min sent.timers.time_wait.val
+        (min sent.timers.persist.val sent.timers.idle.val)))) :
+    let t := (unsentAfterSent occ sent).timers
+    t.wake.val = min t.retransmit.val (min t.ack.val
+      (min t.time_wait.val (min t.persist.val t.idle.val))) := by
+  cases occ
+  · exact wake
+  · exact refusedRow_timersWake wake
+
+private theorem rowBurstLt_unsentAfterSent {B E : Type} {clk : U64} {occ : Bool}
+    {old sent : conn.Conn B E}
+    (bound : sent.send.next.val ≤ sent.send.max.val)
+    (less : rowBurstLt clk old sent) :
+    rowBurstLt clk old (unsentAfterSent occ sent) := by
+  cases occ
+  · exact less
+  · exact rowBurstLt_refusedRow bound less
 
 /-- The selected row's clock immediately before the sender update. -/
 def rowAtClock {B E : Type} (clock : U64) (row : conn.Conn B E) : conn.Conn B E :=
@@ -1251,7 +1340,7 @@ theorem unsent_chosen_row_spec
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) c) s.built (effNow s now) = ok after ∧
       s''.clock = effNow s now ∧
-      s''.rows = back (some (unsentAfterSent after)) ∧
+      s''.rows = back (some (unsentAfterSent (planOccupies s.built.plan) after)) ∧
       s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
       s''.deferred_at = s.deferred_at := by
   unfold Tcp.unsent_chosen at h
@@ -1268,7 +1357,7 @@ theorem unsent_chosen_row_spec
   obtain ⟨c1, hc1, ht_body⟩ := bind_ok_inv ht_body
   rw [refused_after_sent_eq, bind_ok] at ht_body
   obtain rfl := ok_inj ht_body
-  let restored := unsentAfterSent c1
+  let restored := unsentAfterSent (planOccupies s.built.plan) c1
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   have hs''_fields : s''.clock = effNow s now ∧ s''.rows = back0 (some restored) ∧
@@ -1297,7 +1386,7 @@ theorem unsent_chosen_row_burst_lt
     burst mem s'' < burst mem s := by
   obtain ⟨back0, c1, hmut0, hc1, hs''_fields⟩ :=
     unsent_chosen_row_spec mem hRows s s'' now at_ c hp hrow h
-  let restored := unsentAfterSent c1
+  let restored := unsentAfterSent (planOccupies s.built.plan) c1
   by_cases hgt : s.clock.val < now.val
   · exact burst_lt_of_clock_gt mem (by rw [hs''_fields.1, effNow_val]; omega)
   · have heff : effNow s now = s.clock := by

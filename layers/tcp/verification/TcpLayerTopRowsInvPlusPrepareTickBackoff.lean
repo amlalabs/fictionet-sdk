@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryRto
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowRecoveryFrame
 import TcpLayerTopRowsInvPlusKit
@@ -514,119 +515,28 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       rw [hafter_ent]; simp
     refine ⟨?_, ?_, ?_, ?_⟩
     · -- 1. `RowRecovery row after`
-      -- the timeout rewinds SND.NXT and moves the congestion, retry, RTT, Karn, timer and
-      -- send-cold parts; every field is read against the log with the timer entries appended
-      refine TcpLayerTopRowRecovery.rowRecovery_frame hrec0
-        [.sendNext, .recover, .recovery, .limitedSent, .retryClock, .handoff, .karn, .rtt,
-          .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair,
-          .resend, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit]
-        ?_ [] (fun _ h => nomatch h) ?_
-      · intro p hp
-        cases p <;> simp at hp <;> simp only [TcpLayerTopRowRecovery.RPart.Same] <;>
-          first
-          | exact kept .state (by decide)
-          | exact kept .sendIss (by decide)
-          | exact kept .sendUna (by decide)
-          | exact kept .sendMax (by decide)
-          | exact kept .sendFin (by decide)
-          | exact kept .sendWindow (by decide)
-          | rw [show row.agreed = r.agreed from kept .agreed (by decide)]
-      · intro f _
-        cases f
-        case newreno_sync =>
-          exact fun _ _ => by
-            have hend : newRenoRecoveryEnd after.agreed (entries after.log) =
-                some (UInt32.ofNat r.send.max.val) := by
-              rw [hafter_ag, hafter_ent_assoc,
-                TcpLayerTopRowRecovery.append_quiet_of_snoc _
-                  (TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ htail_quiet,
-                TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer]
-              change (if (earliestOutstanding inc.agreed inc.proto).isSome then
-                some (sndState inc.agreed inc.proto).nxt else _) = _
-              rw [hout_eo, hnxt_eq]; simp
-            rw [hend, hisUna, hisMax, hrecov_p1]
-            exact ⟨fun e he => by cases he; exact ⟨rfl, Nat.le_of_lt branch.2.2.2.2.1, Or.inl (Nat.le_refl _)⟩,
-              fun he => by cases he⟩
-        case limited_sync =>
-          exact fun _ _ _ _ => by
-            rw [hafter_ag, hafter_ent_assoc,
-              TcpLayerTopRowRecovery.append_quiet_of_snoc _
-                (TcpLayerTopRowRecovery.limitedSent_snoc_quiet inc.agreed) _ _ htail_quiet,
-              TcpLayerTopRowRecovery.limitedSent_snoc_timer]
-            exact Nat.zero_le _
-        case retrans_origin_sync =>
-          exact fun _ _ => by
-            obtain ⟨hpos, hsince, _⟩ := hrec0.retrans_origin_sync four branch.2.2.2.2.1
-            have hpos1 : earliestRtoPosition inc.agreed (entries inc.log ++ [.timerExpired s.clock.val]) =
-                some (UInt32.ofNat r.send.una.val) := by
-              unfold earliestRtoPosition
-              have hp : proj (entries inc.log ++ [Entry.timerExpired s.clock.val]) = inc.proto := by
-                change proj (entries inc.log ++ [Entry.timerExpired s.clock.val]) = proj (entries inc.log)
-                unfold proj; simp [Entry.event?]
-              rw [hp, hout_eo, Option.some_or]
-            obtain ⟨p1, p2, p3⟩ := TcpLayerTopRowRecovery.rto_append_quiet
-              inc.agreed _ tail htail_quiet _ hpos1
-            rw [hafter_ag, hafter_ent_assoc, hisUna, unaSince.2, p1, p2, p3,
-              TcpLayerTopRowRecovery.ordinaryRtoStallSince_snoc_timer inc.agreed _ s.clock.val _ hpos,
-              fields.counted_expiry]
-            exact ⟨rfl, hsince, retry.1⟩
-        case rto_sync =>
-          exact fun _ hsyn rp hrp => by
-            rw [← hisIss, hisMax] at hsyn
-            have hold := hrec0.rto_sync four hsyn
-            have hpt : rtoRecoveryPoint after.agreed (entries after.log) =
-                some (UInt32.ofNat r.send.max.val) := by
-              rw [hafter_ag, hafter_ent_assoc,
-                TcpLayerTopRowRecovery.append_quiet_of_snoc _
-                  (TcpLayerTopRowRecovery.rtoRecoveryPoint_snoc_quiet inc.agreed) _ _ htail_quiet,
-                TcpLayerTopRowRecovery.rtoRecoveryPoint_snoc_timer]
-              have hout' : earliestOutstanding inc.agreed (proj (entries inc.log)) =
-                  some (UInt32.ofNat r.send.una.val) := hout_eo
-              have hnxt' : (sndState inc.agreed (proj (entries inc.log))).nxt =
-                  UInt32.ofNat r.send.max.val := hnxt_eq
-              rw [hout', hnxt', ite_eq_left_of_eq_true _ _ (eq_true Option.isSome_some)]
-              cases hr0 : rtoRecoveryPoint inc.agreed (entries inc.log) with
-              | none => rfl
-              | some r0 =>
-                dsimp only
-                obtain ⟨hr0e, _, h2⟩ := hold r0 hr0
-                by_cases hlt : lt32 r0 (UInt32.ofNat r.send.max.val) = true
-                · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-                · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)]
-                  by_cases heq : r.congestion.recover.val + 1 = r.send.max.val
-                  · rw [hr0e, heq]
-                  · exact absurd (by rw [hr0e]; exact lt32_ofNat_local (by omega) (by omega)) hlt
-            rw [hpt] at hrp; cases hrp
-            rw [hisUna, hisMax, hrecov_p1]
-            exact ⟨rfl, by have := branch.2.2.2.2.1; omega, Nat.le_refl _⟩
-        case handoff_sync =>
-          exact fun _ hidle => by
-            rw [hisUna, hisMax] at hidle
-            exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt branch.2.2.2.2.1)
-        case syn_resent_timeout =>
-          exact fun hss _ => by
+      exact hrec0.of_rto fields (fun _ => four) hout_eo hnxt_eq hisIss.symm hisUna hisMax
+          (span_of_room flight) hrecov_p1 unaSince.2 (by rw [fields.counted_expiry]; exact retry.1)
+          hafter_ag hafter_ent htail_quiet branch.2.2.2.2.1
+          (by rw [hnext_rto, hisUna]; split_ifs with hui <;> simp [hui])
+          (fun hss => by
             have hss0 : r.state = .SynSent := state ▸ hss
             have hmax_le := ((rows.1.pre_sync_clean i r present).2.2 hss0).2.2.1
             have huna_iss : r.send.una = r.send.iss :=
               UScalar.eq_of_val_eq (by have := branch.2.2.2.2.1; omega)
             have hzwp_f : (!(decide (r.send.una = r.send.iss)) && (r.send.window == 0#u64)) = false := by
               simp [huna_iss]
-            simpa only [hzwp_f, Bool.false_eq_true, ↓reduceIte] using congestion.2.2.2.1
-        case karn_unsampled =>
-          exact TcpLayerTopRowRecovery.karnUnsampled_of_timeout hafter_ent_assoc htail_quiet
-        case rto_est_sync =>
-          exact fun _ => containsAfter (hrec0.rto_est_sync four)
-        case last_send_sync =>
-          exact fun _ t0 ht0 => by
+            simpa only [hzwp_f, Bool.false_eq_true, ↓reduceIte] using congestion.2.2.2.1)
+          (fun est _ => containsAfter (est four))
+          (fun ls _ t0 ht0 => by
             unfold TcpLayerTopRowRecovery.lastTextSendAt at ht0
             change ((txs after.proto).filter _).getLast?.map _ = some t0 at ht0
             rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw] at ht0
             rw [hrow_ls]
-            exact hrec0.last_send_sync four t0 ht0
-        case deferred_origin =>
-          exact fun _ =>
+            exact ls four t0 ht0)
+          (fun o =>
             have hfh : row.retrans.first_handoff = .None :=
-              hrow_fh.trans ((hrec0.deferred_origin four).flight_no_handoff branch.2.2.2.2.1)
+              hrow_fh.trans (o.flight_no_handoff branch.2.2.2.2.1)
             { unheld_deferred := fun _ _ _ hidle _ _ => by
                 rw [hisUna, hisMax] at hidle
                 exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt branch.2.2.2.2.1)
@@ -636,39 +546,25 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
               syn_prefix_sync := by
                 rw [hafter_ag, hafter_ent_assoc]
                 exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet _ _ tail htail_quiet
-                  (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer _ _ _
-                    (hrec0.deferred_origin four).syn_prefix_sync)
-              idle_probe_sync := fun _ _ held => by rw [hfh] at held; cases held }
-        case una_since_far =>
-          exact hrec0.una_since_far.of_armed four (Or.inl branch.2.2.2.2.1)
+                  (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer _ _ _ o.syn_prefix_sync)
+              idle_probe_sync := fun _ _ held => by rw [hfh] at held; cases held })
+          (fun u => u.of_armed four (Or.inl branch.2.2.2.2.1)
             (fun h0 => by have hlt := branch.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
-            unaSince.2
-        case flight_cover =>
-          exact TcpLayerTopRowRecovery.flightCover_of hrec0.flight_cover (fun _ => four)
+            unaSince.2)
+          (fun fc => TcpLayerTopRowRecovery.flightCover_of fc (fun _ => four)
             hisIss.symm (Nat.le_of_eq (by rw [hisUna])) (Nat.le_of_eq (by rw [hisMax]))
             (fun p hp => by rw [show row.send.fin = r.send.fin from kept .sendFin (by decide)]; exact hp)
-            (Nat.le_of_eq (by rw [hrow_lfs])) hafter_ag ⟨_, hafter_ent⟩
-        case fast_gate =>
-          exact TcpLayerTopRowRecovery.FastGate.of_timeout hrec0.fast_gate (fun _ => four)
+            (Nat.le_of_eq (by rw [hrow_lfs])) hafter_ag ⟨_, hafter_ent⟩)
+          (fun rs => TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
+            rs (fun _ => four) four issUna branch.2.2.2.2.1 hout_eo hisIss.symm hisUna hisMax
+            loss.1 congestion.2.2.2.1 hafter_ag hafter_ent htail_quiet)
+          (fun g => TcpLayerTopRowRecovery.FastGate.of_timeout g (fun _ => four)
             (by rw [state])
             (by rw [show row.agreed = r.agreed from kept .agreed (by decide)])
             (kept .repair (by decide))
             (by rw [hisMax]; exact hrecov_p1)
             (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
-            (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion)
-        case go_back =>
-          exact TcpLayerTopRowRecovery.GoBackCover.of_caught (Nat.le_of_eq (by
-            rw [hnext_rto, hisUna]; split_ifs with hui <;> simp [hui]))
-        case go_back_pending =>
-          exact TcpLayerTopRowRecovery.GoBackPending.of_rewind hafter_ent_assoc
-            htail_quiet hafter_ag hout_eo hnxt_eq hisUna hisMax
-            (by rw [hnext_rto, hisUna]; split_ifs with hui <;> simp [hui]) (span_of_room flight)
-        case dup_idle =>
-          exact TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hafter_ag, hafter_ent_assoc, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ htail_quiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
-        case resent_sync =>
-          exact TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
-            hrec0.resent_sync (fun _ => four) four issUna branch.2.2.2.2.1 hout_eo hisIss.symm hisUna hisMax
-            loss.1 congestion.2.2.2.1 hafter_ag hafter_ent htail_quiet
+            (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion))
     · -- 2. `RowReads row after`
       have hmax_ne_iss_row : row.send.max ≠ row.send.iss := by
         rw [hisMax, ← hisIss]
@@ -830,6 +726,12 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
                 subst heq
                 simp [Entry.event?] at hq),
             TcpLayerTopRowSack.sackedBlocks_timeout])
+        (by
+          rcases fields.resend_none with hno | ⟨-, hnone⟩
+          · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; intro h; cases h)
+          · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
+            rw [hnext_rto, kept .sendUna (by decide)]
+            by_cases hui : r.send.una = r.send.iss <;> simp [hui])
   refine ⟨rowOut, afterRange, TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run,
     containsAfter, ?_, ?_, atClock, own, ?_, timedOut, ?_⟩
   · rw [installedEq]; exact TcpLayerTopFrameHost.slot_at step

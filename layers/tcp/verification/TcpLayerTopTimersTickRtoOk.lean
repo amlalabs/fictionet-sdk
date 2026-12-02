@@ -2338,7 +2338,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     unfold TcpLayerSackInv.SackBoardInv
     rw [fields.sacked_eq]
     exact TcpLayerSackInv.runs_clear_inv
-      (runsLaw laws) r.sacked _ row.send.una.val row.send.max.val rfl
+      (runsLaw laws) r.sacked _ (row.send.una.val + 1) row.send.max.val rfl
   refine ⟨recvBuf.symm ▸ recvRing, sendBuf.symm ▸ sendRing, recvBuf.symm ▸ recvCap,
     sendBuf.symm ▸ sendCap, early.symm ▸ runCap, ?_, sack, ?_, fields.ack_delay_eq.symm ▸ ackDelay,
     by rw [fields.challenge_eq, (backoff_kept slot branch run).1]; exact challenge, ?_, ?_, ?_,
