@@ -197,7 +197,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
     (hinv : SlotInv laws config key cs l clk ro ao slot row)
     (hft : HasFourTuple row.state) :
     TcpLayerTopTimersTickReturnRun.RunPre row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hinv.slot_wf
+  have hfr := hinv.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
   obtain ⟨e1, _, e3, e4, -⟩ := hinv.idle_deadlines_exact
@@ -764,7 +764,9 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment ∧
       row1.retrans.probe_at = row.retrans.probe_at := by
   have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := hinv.slot_wf
+  have hcl := hinv.slot_wf.closed
+  have hli := hinv.slot_wf.listener
+  have hfr := hinv.slot_wf.connected
   have hft : HasFourTuple row.state := by
     have hwf : row.timers.wake ≠ seq.FAR := fun he => by
       have hlt_far := hwk.2
@@ -961,7 +963,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       -- the RTO keeps SMSS (`CongestionBackoff`)
       exact fun _ => by rw [hcong.1]; exact old.2.1.mss_pos hft
     case cwnd_le_largest =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
+      have hfr0 := hinv.slot_wf.connected
       obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=
         hfr0 hft
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
@@ -970,7 +972,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       -- the RTO keeps ssthresh and cwnd at least SMSS (`backoff_floor`), SND.UNA and the probe
       intro _
       obtain ⟨ss0, cw0, ord0⟩ := old.2.1.cwnd_floor hft
-      obtain ⟨_, issUna0, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft
+      have issUna0 := (hinv.slot_wf.connected hft).iss_le_una
       obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor hcong ss0 cw0
         (TcpLayerTopCongFloor.fast_una_lt_max old.1 old.2.1 hft
           (Nat.lt_of_le_of_lt issUna0 houtstanding))
@@ -1555,7 +1557,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             obtain rfl := Option.some.inj hlast0
             have hsackInv : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked
                 (row.send.una.val + 1) row.send.max.val :=
-              hinv.slot_wf.2.2.2.2.2.2.1
+              hinv.slot_wf.sack_board
             have hlastRec1 : LastRecords (runsLaw laws) row1 (cs' (slotRecordId slot row1)) := by
               rw [recordId_of_generation hgen1, hcs'_eq]
               exact lastRecords_close_open_ecn_release matched0 ((hRec slot row hslot).last inc hlast)
@@ -2072,8 +2074,9 @@ theorem peerFinKeptPlus_of_goPlus
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := relS.witness
   have h4tA : HasFourTuple row.state := open_data_has_four_tuple openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA
+  have a17 := (hwfA.connected h4tA).config_valid
+  have a18 := (hwfA.connected h4tA).estimate_bounded
+  have a26 := (hwfA.connected h4tA).congestion_wf
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_data_state_ne openRow).2.2.2.1
   have hwakeA := hNbA.timers_wake_eq i row hslot
@@ -2092,7 +2095,7 @@ theorem peerFinKeptPlus_of_goPlus
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
-      now1 hnsA hwfA.2.1 hwfA.1 a26.1 a17 a18
+      now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
   have hbl_row : ∀ r' : conn.Conn Bf Rn, backToListen row.state r'.state = false :=
     fun r' => (IsCloseOrOpenState.of_open openRow).backToListen_false r'.state
   have hopen1 : IsOpenDataState cT0.state := by rw [curState]; exact openRow
@@ -2195,8 +2198,7 @@ theorem peerFinKeptPlus_of_goPlus
   have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key).clock L1 now1 := by
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).connected h4t1
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((rows1.slot_wf i cT0 curSlot).connected h4t1).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hrec1 : RowRecords (runsLaw laws) cT0 inc := (rowsPlus1.2 i cT0 curSlot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
@@ -2377,9 +2379,9 @@ theorem peerFinKeptPlus_of_goPlus
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes cT0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1.host_queue.advice_owed_sound hadv i cT0 curSlot)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
+      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
     obtain ⟨hR1, hAt, hOT⟩ := H

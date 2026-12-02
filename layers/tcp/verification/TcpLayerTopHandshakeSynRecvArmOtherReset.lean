@@ -120,8 +120,8 @@ theorem synRecv_arm_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     env.challenge_le rfl (Or.inr ⟨rfl, rfl⟩)
     (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-    (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.1)
-    (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.2.1)
+    (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.recv_ring)
+    (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
   refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, hR1, hAt, hOT, ?_, ?_⟩⟩

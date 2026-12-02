@@ -380,7 +380,7 @@ theorem fw2_kept_join_procRowOk
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_bare_owed_sync hmatch0 env hft
       (fun h => by
-        obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+        have o_un := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
         have := congrArg UScalar.val h; omega)
       rfl hverd hes hack_owed'
       (by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega)
@@ -467,7 +467,7 @@ theorem fw2_kept_join_procRowOk
     (fun _ _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, TcpLayerTopCloseArrivePeerFinResidual.quietReaction_single _ _ _ _⟩))
     (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
-    have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
+    have w_rc := (hRows.slot_wf at_ c hslot).early_rows
     rw [hrows']; exact w_rc
   have hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val

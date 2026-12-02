@@ -157,19 +157,19 @@ theorem call_set_plus
         rw [heff, H.clock_inv.clock_eq]; exact Nat.max_comm _ _
       let row_now : conn.Conn Bf Rn := { row with now := i_now }
       have hiss_row : HasFourTuple row_now.state → row_now.send.iss.val ≤ row_now.send.una.val :=
-        fun hft => (hwf_i.connected hft).2.1
+        fun hft => (hwf_i.connected hft).iss_le_una
       obtain ⟨row1, happly, hwf1, hreads1⟩ := TcpLayerTopHandshakeStatusSet.apply_setting_wf
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row_now setting
         (hRows.1.cold_mask_sound nm.row row hslot)
-        hwf_i.2.2.2.2.2.2.2.2.1 hwf_i.2.2.2.2.2.2.2.2.2.1 hwf_i.2.2.2.2.2.2.2.2.2.2.1
-        hwf_i.2.2.2.2.2.2.2.2.2.2.2.1 hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1
+        hwf_i.ack_delay_le hwf_i.challenge_le hwf_i.keep_alive_ms_ok
+        hwf_i.user_timeout_ms_ok hwf_i.idle_off_iff
         (fun hlis => (hwf_i.listener hlis).1)
         (hNB.timers_wake_eq nm.row row hslot) hiss_row
-        (fun hft => Nat.le_trans (hRows.1.connected_clock_bounds hslot hft).una_since hnow_ge)
+        (fun hft => Nat.le_trans ((hRows.1.connected hslot hft)).una_since hnow_ge)
         (fun hft => by
-          have clocks := hRows.1.connected_clock_bounds hslot hft
+          have clocks := (hRows.1.connected hslot hft)
           exact ⟨Nat.le_trans clocks.keep_alive_from hnow_ge,
             Nat.le_trans clocks.outstanding_since hnow_ge, Nat.le_trans clocks.last_heard hnow_ge⟩)
         (fun hft hlt0 hon => by

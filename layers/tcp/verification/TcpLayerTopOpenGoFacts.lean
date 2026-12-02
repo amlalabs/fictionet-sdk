@@ -66,8 +66,7 @@ theorem go_matched
     (hout : ProcOut mem laws config key s' cs l t at_ c c' init inc x m rest inc' urg) :
     ∃ (l' : List (CallsEv Msg)) (nm' : Nat),
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    hmm, -⟩ := hout.ok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (go_four hout)
+  obtain ⟨hmm, -⟩ := (hout.ok.slot_wf.connected (go_four hout)).matched
   exact ⟨_, _, hmm⟩
 
 /-- The congestion records of the new last log (`congestionRecords_of_hostReads`

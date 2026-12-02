@@ -2163,8 +2163,11 @@ theorem openRowWf_of_slot {M Bf Rn Rw Ow : Type}
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
     (state : IsOpenDataState row.incarnation.state) : OpenRowWf (bufLaw laws) (runsLaw laws) row := by
-  obtain ⟨recvRing, sendRing, -, -, -, -, sack, early, -, -, -, -, -, -, -, live⟩ :=
-    rows.slot_wf i row slot
+  have recvRing := (rows.slot_wf i row slot).recv_ring
+  have sendRing := (rows.slot_wf i row slot).send_ring
+  have sack := (rows.slot_wf i row slot).sack_board
+  have early := (rows.slot_wf i row slot).early_runs
+  have live := (rows.slot_wf i row slot).connected
   obtain ⟨sendCycle, issUna, unaNext, nextMax, maxLimit, sendSpan, sendWindow, maxWindow,
     sendShift, recvShift, recvCycle, irsNext, nextEdge, recvWindow, -, edgeLimit, rttConfig,
     rttBound, -, -, -, -, -, -, checksum, congestion, -⟩ := live (open_has_four_tuple state)

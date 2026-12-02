@@ -111,8 +111,17 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     SlotSenderGeometry laws config c' ∧ c'.send.iss = c.send.iss ∧ c'.send.fin = c.send.fin := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, w_wn, w_mw, w_ss, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    w_txm, -, oldFin, -, -, -⟩ := hwf.connected hft
+  have issFloor := (hwf.connected hft).iss_min
+  have issUna := (hwf.connected hft).iss_le_una
+  have unaNext := (hwf.connected hft).una_le_next
+  have nextMax := (hwf.connected hft).next_le_max
+  have maxLimit := (hwf.connected hft).max_lt_limit
+  have flightLimit := (hwf.connected hft).send_room
+  have w_wn := (hwf.connected hft).send_window_limit
+  have w_mw := (hwf.connected hft).max_window_limit
+  have w_ss := (hwf.connected hft).send_shift_le
+  have w_txm := (hwf.connected hft).tx_checksum_mtu
+  have oldFin := (hwf.connected hft).fin_sent
   simp only [ackView, Prod.mk.injEq] at hv
   obtain ⟨⟨e_sk, e_buffer⟩, e_send, e_ad, ⟨e_ch, e_limit⟩, e_cg, e_cc, e_ends, e_tbs, e_tml,
     rowRttConfig, _, _, _, _, _⟩ := hv
@@ -186,16 +195,16 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have r_mw : c'.send.max_window.val ≤ 1073725440 := by
     rw [e_send, mw2]; exact Nat.max_le.mpr ⟨w_mw, hsegw⟩
   have r_sk : config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length := by
-    rw [e_sk, skl2]; exact hwf.2.2.2.2.2.1
+    rw [e_sk, skl2]; exact hwf.sacked_rows
   have r_sb : TcpLayerSackInv.SackBoardInv (runsLaw laws) c' := by
     show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked (c'.send.una.val + 1) c'.send.max.val
     rw [e_sk, e_send]; exact sk2
-  have r_ad : c'.ack_delay_ms.val ≤ 200 := by rw [e_ad, ad2]; exact hwf.2.2.2.2.2.2.2.2.1
+  have r_ad : c'.ack_delay_ms.val ≤ 200 := by rw [e_ad, ad2]; exact hwf.ack_delay_le
   have r_ch : c'.challenge.count.val ≤ c'.settings.challenge_limit.val := by
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, settings, -⟩ := hin2 hrange
     rw [e_ch, e_limit, ch2, settings]
-    exact hwf.2.2.2.2.2.2.2.2.2.1
+    exact hwf.challenge_le
   have r_tx : TxChecksumAndMtuOk c' := by
     unfold TxChecksumAndMtuOk at w_txm ⊢
     rw [e_ends, e_tbs, e_tml, f_ends, f_tbs, f_tml]; exact w_txm
@@ -280,7 +289,7 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   refine ⟨⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ?_⟩,
     by rw [e_send, iss], by rw [e_send, finKept]⟩
   simp only [textStart, e_send, e_buffer, sendCapacity, rowRttConfig, rttConfig, rowRtt]
-  exact ⟨ring, hwf.2.2.2.1, (by rw [iss]; exact issFloor), coordinates.1, coordinates.2.1,
+  exact ⟨ring, hwf.send_storage, (by rw [iss]; exact issFloor), coordinates.1, coordinates.2.1,
     coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), ⟨roomSpan, ceil⟩, env.rtt_valid, bounded, (by simpa only [textStart] using finGeometry),
     (by simpa only [textStart] using sendSpace)⟩
 
@@ -311,10 +320,11 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     SlotSenderGeometry laws config c' := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -, -, hroom, -, -⟩ :=
-    hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   obtain ⟨view, rtt, -, -, -, -, -, isnView⟩ :=
-    go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
+    go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs
       hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   exact (go_ack_slot_rest hRows hslot env hgo hest hkf1 view rtt isnView).1
 
@@ -529,10 +539,11 @@ theorem slot_keeps_no_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     keptPeerFin c' = none := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, room, -, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have room := (hwf.connected hft).window_storage
   exact TcpLayerTopDataGeneralGo.go_slice_keeps_no_fin (bufLaw laws) (runsLaw laws) env hmatch0
-    hwf.1 hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
+    hwf.recv_ring hwf.early_runs room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
     hkf1 hrfin hfin0 hverd hbytes hnoKept
 
 open TcpLayerTopDataGeneralGo in
@@ -619,14 +630,16 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    outstanding, -, -, -, -, room, -, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have outstanding := (hwf.connected hft).outstanding_since
+  have room := (hwf.connected hft).window_storage
   obtain ⟨-, -, una, -, now, state, -, -, -, -, iss, maxSeq, buffer, fin, rtt, -, urgent, -⟩ :=
-    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
-      hfin hverd hnoadv hbytes hwf.2.2.2.2.2.2.2.2.2.2.1
-      hwf.2.2.2.2.2.2.2.2.2.2.2.1
-      hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 outstanding
+    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+      hwf.early_runs room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
+      hfin hverd hnoadv hbytes hwf.keep_alive_ms_ok
+      hwf.user_timeout_ms_ok
+      hwf.idle_off_iff outstanding
   exact ⟨ready, state, agreed, reset, r2, r2syn, tsOffset, ends, reports, generation,
     capacity, finOwes, textOwes, unaNext, nextMax, now, fin, hasWindow, window,
     iss, una, maxSeq, buffer, rtt, settings, urgent, received⟩
@@ -739,11 +752,20 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           c'.generation.val > 0)) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
-  have w_rb := hwf.2.2.1
-  have w_er := hwf.2.2.2.2.1
-  obtain ⟨-, -, -, -, -, -, -, -, w_ss, w_rs, w_cirs, w_in, hle, w_e30,
-    w_esh, hedge, -, -, -, -, -, -, o_os, -, -, -, w_fin, hroom, -, w_ex⟩ :=
-    hwf.connected hft
+  have w_rb := hwf.recv_storage
+  have w_er := hwf.early_rows
+  have w_ss := (hwf.connected hft).send_shift_le
+  have w_rs := (hwf.connected hft).receive_shift_le
+  have w_cirs := (hwf.connected hft).irs_min
+  have w_in := (hwf.connected hft).irs_le_next
+  have hle := (hwf.connected hft).next_le_edge
+  have w_e30 := (hwf.connected hft).window_limit
+  have w_esh := (hwf.connected hft).window_fits_shift
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have o_os := (hwf.connected hft).outstanding_since
+  have w_fin := (hwf.connected hft).fin_sent
+  have hroom := (hwf.connected hft).window_storage
+  have w_ex := (hwf.connected hft).matched
   obtain ⟨_, -, -, w_gpos⟩ := w_ex
   obtain ⟨c5, c6, -, hk, -, hx, htIn, htOut⟩ := goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata

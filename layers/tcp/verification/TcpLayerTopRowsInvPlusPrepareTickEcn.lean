@@ -288,8 +288,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       have hinc'_proto : inc'.proto = inc.proto := by
         change proj (entries inc'.log) = proj (entries inc.log)
         rw [hinc'_ent]; unfold proj; rw [List.filterMap_append]; simp [Entry.event?]
-      obtain ⟨_, _, _, _, _, _, hsack_wf, _, _, _, _, _, _, _, _, hft_wf⟩ :=
-        hRows.1.slot_wf at_ row slot
+      have hsack_wf := (hRows.1.slot_wf at_ row slot).sack_board
+      have hft_wf := (hRows.1.slot_wf at_ row slot).connected
       obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft_wf hft
       rw [hlast_some] at last0

@@ -205,7 +205,7 @@ theorem slotInv_ecn_hold_clear
       incarnation.cold_mask := mask,
       incarnation.timers := { row.timers with retransmit := seq.FAR, wake := w },
       incarnation.ecn := { row.ecn with timer_hold := false } }) rfl hbit'
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
+  have hfr := h.slot_wf.connected
   have hnlt : ¬ row.send.una.val < row.send.max.val := by rw [hmax]; exact Nat.lt_irrefl _
   have hnlt2 : ¬ row.send.una.val < row.send.next.val := by
     obtain ⟨_, _, _, a4, _⟩ := hfr hft
@@ -228,15 +228,16 @@ theorem slotInv_ecn_hold_clear
       receive_shift_sync := h.receive_shift_sync
       pre_sync_clean := h.pre_sync_clean
       send_max_le_buf := h.send_max_le_buf
-      slot_wf := ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-        fun hc => absurd hc (ne_closed_of_ft hft), fun hl => absurd hl (ne_listen_of_ft hft),
-        fun hf => by
-          obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-            a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm', c⟩ := hfr hf
-          exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-            a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
-            rmi_wake_set w (TcpLayerTopTimersTickRfc.rmi_ecn_hold_clear (row := row) (mask := mask) hm' hhold),
-            c⟩⟩
+      slot_wf := { h.slot_wf with
+          closed := fun hc => absurd hc (ne_closed_of_ft hft)
+          listener := fun hl => absurd hl (ne_listen_of_ft hft)
+          connected := fun hf => by
+              obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+                a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm', c⟩ := hfr hf
+              exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+                a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
+                rmi_wake_set w (TcpLayerTopTimersTickRfc.rmi_ecn_hold_clear (row := row) (mask := mask) hm' hhold),
+                c⟩ }
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (activeAt_back' h ha rfl rfl)
       rto_floor := fun _ _ hne => (hne rfl).elim
       persist_floor := fun inc ha => h.persist_floor inc (activeAt_back' h ha rfl rfl)
@@ -307,7 +308,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         incarnation.ack_owed := ack_owed',
         incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } :
         conn.Conn Bf Rn) := Or.inl howes
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
+  have hfr := h.slot_wf.connected
   exact
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
@@ -326,14 +327,15 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       receive_shift_sync := h.receive_shift_sync
       pre_sync_clean := h.pre_sync_clean
       send_max_le_buf := h.send_max_le_buf
-      slot_wf := ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-        fun hc => absurd hc (ne_closed_of_ft hft), fun hl => absurd hl (ne_listen_of_ft hft),
-        fun hf => by
-          obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-            a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hfr hf
-          exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-            a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
-            rmi_tick_tail_of hm hack, c⟩⟩
+      slot_wf := { h.slot_wf with
+          closed := fun hc => absurd hc (ne_closed_of_ft hft)
+          listener := fun hl => absurd hl (ne_listen_of_ft hft)
+          connected := fun hf => by
+              obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+                a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hfr hf
+              exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+                a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
+                rmi_tick_tail_of hm hack, c⟩ }
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (activeAt_back' h ha rfl rfl)
       rto_floor := fun inc ha => h.rto_floor inc (activeAt_back' h ha rfl rfl)
       persist_floor := fun inc ha hne => by

@@ -2082,7 +2082,8 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hPassive hEq
   have rd : RowReadyOrDeferred seated := Or.inl (by rw [hEq]; exact hOwes)
   have hSack : TcpLayerSackInv.SackBoardInv (runsLaw laws) seated := by
-    obtain ⟨_, _, _, _, _, _, hS, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+    have hS := h.slot_wf.sack_board
+    have bounds := h.slot_wf.connected
     obtain ⟨hLenLe, hApart, hWithin⟩ := hS
     have hBoardNil : TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len = [] := by
       cases hbd : TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len with
@@ -2187,9 +2188,11 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   · intro _
     unfold textStart; dsimp only; omega
   · obtain ⟨h1, h2, h3, h4, h5, h6, _, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
-    refine ⟨h1, h2, h3, h4, h5, h6, hSack, h8, h9, h10, h11, h12, h13,
-      fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim,
-      fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim, ?_⟩
+    refine { h.slot_wf with
+        sack_board := hSack
+        closed := fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim
+        listener := fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim
+        connected := ?_ }
     intro ft
     obtain ⟨b1, _, _, _, _, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
       a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, _, a28, a29,
@@ -2340,7 +2343,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   have hback : ∀ inc, ActiveAt laws cs l i after inc → ActiveAt laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   have nextBounds : row.send.una.val ≤ row.send.next.val ∧ row.send.next.val ≤ row.send.max.val := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+    have bounds := h.slot_wf.connected
     obtain ⟨_, _, una, mx, _⟩ := bounds four
     exact ⟨una, mx⟩
   have nextUna : row.send.una = row.send.max → row.send.next = row.send.una := by
@@ -2376,7 +2379,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row := by
     intro blocked
     unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+    have bounds := h.slot_wf.connected
     obtain ⟨_, issUna, unaNext, nextMax, _⟩ := bounds four
     by_cases issued : row.send.iss.val < row.send.max.val
     · exact blocked.2 (TcpLayerTopTimersRtoRfc.send_window_zero_of_peerAckWindow_zero
@@ -2472,9 +2475,13 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       unsent_progress := fun _ _ _ _ buffered same => persistProgress same.symm buffered
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-    fun hc => (notClosed hc).elim, fun hl => (notListen hl).elim, ?_⟩
+  have h1 := h.slot_wf.recv_ring
+  have h2 := h.slot_wf.send_ring
+  have bounds := h.slot_wf.connected
+  refine { h.slot_wf with
+      closed := fun hc => (notClosed hc).elim
+      listener := fun hl => (notListen hl).elim
+      connected := ?_ }
   intro ft
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
     a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
@@ -2630,7 +2637,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
               · rw [hnoAck] at ack; cases ack
               · rw [hnoAck] at ack; cases ack
               · rw [isSynAck] at member
-                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+                have bounds := h.slot_wf.connected
                 obtain ⟨_, issUna, unaNext, _⟩ := bounds four
                 have hui : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by
                   have hv := congrArg UScalar.val init
@@ -2671,9 +2678,13 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
       unsent_progress := fun _ _ _ _ _ hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-    fun hc => (notClosed hc).elim, fun hl => (notListen hl).elim, ?_⟩
+  have h1 := h.slot_wf.recv_ring
+  have h2 := h.slot_wf.send_ring
+  have bounds := h.slot_wf.connected
+  refine { h.slot_wf with
+      closed := fun hc => (notClosed hc).elim
+      listener := fun hl => (notListen hl).elim
+      connected := ?_ }
   intro ft
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
     a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,

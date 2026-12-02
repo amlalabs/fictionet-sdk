@@ -484,7 +484,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                 present hH rows.2 hgone
           · have branch : TcpLayerTopTimersTickRtoShape.TickRtoBackoff r s.clock :=
               ⟨tw, wake, noIdle, retransmit, outstanding, hit⟩
-            obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wf⟩ := inv.slot_wf
+            have wf := inv.slot_wf.connected
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
               inc, latest, _, _⟩ := wf four
             obtain ⟨init, last⟩ := List.getLast?_eq_some_iff.mp latest

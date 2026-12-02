@@ -141,7 +141,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
     (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
     (hft : HasFourTuple row.state) :
     TcpLayerTopTimersTickReturnRun.RunPre row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hinv.slot_wf
+  have hfr := hinv.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
   obtain ⟨e1, _, e3, e4, -⟩ := hinv.idle_deadlines_exact
@@ -311,7 +311,9 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
       row1.retrans.probe_at = row.retrans.probe_at := by
   have ⟨_, hwk, noIdle, hrt, hlt, noR2⟩ := hbr
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := hinv.slot_wf
+  have hcl := hinv.slot_wf.closed
+  have hli := hinv.slot_wf.listener
+  have hfr := hinv.slot_wf.connected
   have hft : HasFourTuple row.state := by
     have hwf : row.timers.wake ≠ seq.FAR := fun he => by
       have hlt_far := hwk.2
@@ -598,7 +600,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       -- the RTO keeps SMSS (`CongestionBackoff`)
       exact fun _ => by rw [hcong.1]; exact old.2.1.mss_pos hft
     case cwnd_le_largest =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
+      have hfr0 := hinv.slot_wf.connected
       obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=
         hfr0 hft
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
@@ -1420,8 +1422,8 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
     have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_ss1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
-      have hmax_lt := hwf'.2.2.2.2.1
-      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.2.2.1 hwf'.2.2.2.1
+      have hmax_lt := hwf'.max_lt_limit
+      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega
     rcases quiet_synSent_partition hsent1 hnotWake huna' hRel_after.clock_inv.owed_len_le
         (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment) with

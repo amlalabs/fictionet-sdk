@@ -143,8 +143,7 @@ theorem synRecvGo_ctx {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot sack sack_len hlift
       hadvA hle hlowA
   have hwfR := hRows.slot_wf at_ row hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, hroomR, -⟩ := hwfR.connected hft
+  have hroomR := (hwfR.connected hft).window_storage
   have hlo : 4294967296 ≤ row.recv.next.val := by
     have hc := env.recv_cycle
     have hi := env.recv_irs_nxt
@@ -153,7 +152,7 @@ theorem synRecvGo_ctx {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     change row.recv.irs.val ≤ row.recv.next.val at hi
     omega
   have hnotB := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft)
-  have hruns := hwfR.2.2.2.2.2.2.2.1
+  have hruns := hwfR.early_runs
   have kk := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo
     env.recv_win hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept

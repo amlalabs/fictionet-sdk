@@ -173,7 +173,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               (by simp [HasFourTuple, ← hst_eq, hss])
             have ordered : row'.send.iss.val ≤ row'.send.max.val := by
               rw [hpres.send]
-              exact Nat.le_trans beforeWf.2.1 (Nat.le_trans beforeWf.2.2.1 beforeWf.2.2.2.1)
+              exact Nat.le_trans beforeWf.iss_le_una (Nat.le_trans beforeWf.una_le_next beforeWf.next_le_max)
             have sent : row'.send.iss < row'.send.max := by
               change row'.send.iss.val < row'.send.max.val
               have unequal : row'.send.iss.val ≠ row'.send.max.val :=
@@ -548,14 +548,14 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           slot_wf := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · have hst_eq : row'.state = row.state := hpres.state
-              exact ⟨by rw [hpres.recv_buffer]; exact hwf_i.1,
-                by rw [hpres.send_buffer]; exact hwf_i.2.1,
-                by rw [hpres.recv_buffer]; exact hwf_i.2.2.1,
-                by rw [hpres.send_buffer]; exact hwf_i.2.2.2.1,
-                by rw [hpres.early]; exact hwf_i.2.2.2.2.1,
-                by rw [hpres.sacked]; exact hwf_i.2.2.2.2.2.1,
-                by simp only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send]; exact hwf_i.2.2.2.2.2.2.1,
-                by rw [hpres.recv, hpres.recv_buffer, hpres.early]; exact hwf_i.2.2.2.2.2.2.2.1,
+              exact ⟨by rw [hpres.recv_buffer]; exact hwf_i.recv_ring,
+                by rw [hpres.send_buffer]; exact hwf_i.send_ring,
+                by rw [hpres.recv_buffer]; exact hwf_i.recv_storage,
+                by rw [hpres.send_buffer]; exact hwf_i.send_storage,
+                by rw [hpres.early]; exact hwf_i.early_rows,
+                by rw [hpres.sacked]; exact hwf_i.sacked_rows,
+                by simp only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send]; exact hwf_i.sack_board,
+                by rw [hpres.recv, hpres.recv_buffer, hpres.early]; exact hwf_i.early_runs,
                 hwf.ack_delay_le, hwf.challenge_le, hwf.keep_alive_ms, hwf.user_timeout_ms, hwf.idle_off_iff,
                 fun hcl => absurd (hst_eq ▸ hcl) hne_cl,
                 fun hlis => by
@@ -586,20 +586,17 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                     c0, by rw [hslot_id_eq]; exact hlast, hrm_row'_mpr c0 hm,
                     by rw [hpres.generation]; exact hgp⟩⟩
             · have hwf_j := hrows.slot_wf j rj hsj
-              exact ⟨hwf_j.1, hwf_j.2.1, hwf_j.2.2.1, hwf_j.2.2.2.1, hwf_j.2.2.2.2.1, hwf_j.2.2.2.2.2.1,
-                hwf_j.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.1,
-                hwf_j.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.2.1,
-                hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.1, hwf_j.closed,
-                fun hlis => by
-                  obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf_j.listener hlis
-                  exact ⟨hw, c0, hlast, rowMatchesInc_of_toHostLog_eq hthl hm, hgp⟩,
-                fun hft => by
-                  rcases hwf_j.connected hft with
-                    ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-                     a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hgp⟩
-                  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-                    a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-                    c0, hlast, rowMatchesInc_of_toHostLog_eq hthl hm, hgp⟩⟩
+              exact { hwf_j with
+                  listener := fun hlis => by
+                      obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf_j.listener hlis
+                      exact ⟨hw, c0, hlast, rowMatchesInc_of_toHostLog_eq hthl hm, hgp⟩
+                  connected := fun hft => by
+                      rcases hwf_j.connected hft with
+                        ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
+                         a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hgp⟩
+                      exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
+                        a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
+                        c0, hlast, rowMatchesInc_of_toHostLog_eq hthl hm, hgp⟩ }
           closed_inc_ended := fun n hn c0 hc0 hnot_own => by
             rw [hthl] at hn
             have hnot_own_old : ¬ ActiveRowOwns mem laws s l n c0 := by

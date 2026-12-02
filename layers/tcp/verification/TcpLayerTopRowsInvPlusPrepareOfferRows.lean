@@ -208,7 +208,7 @@ theorem offer_tail_records_plus
           rows.1 notBefore due slot
         have hMssLe : restarted.incarnation.congestion.mss.val ≤ 65535 := by
           rw [hMssEq]
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+          have bounds := inv.slot_wf.connected
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hcw, _⟩ := bounds four
           exact hcw.1
         obtain ⟨red2, _, hRun2, _, _, hFalseOfLe⟩ :=

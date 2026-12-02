@@ -313,9 +313,9 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   have hLe : tx.seg.segLen ≤ 65537 := TcpLayerTopRowRecoveryKarnOnce.segLen_le_of_encodes hencs
   have hwf := (hRows.slot_wf at_ row hslot).connected four
   have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
-    (span_of_room hwf.2.2.2.2.2.1)
+    (span_of_room hwf.send_room)
   have hunaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := ready.una_max
-  have hunaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := hwf.2.2.1
+  have hunaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := hwf.una_le_next
   have hseqMax : s'.built.plan.seq.val ≤ row.incarnation.send.max.val :=
     ready.plan_facts.seq_le_max
   have hstampsEq : row'.incarnation.agreed.stamps = row.incarnation.agreed.stamps := by
@@ -351,7 +351,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         have l2 : row.send.max.val = row.incarnation.send.max.val := rfl
         omega
     · have hmi : row.send.max.val = row.send.iss.val := by
-        have := hwf.2.1
+        have := hwf.iss_le_una
         change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at this
         change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at hiss
         change row.incarnation.send.max.val = row.incarnation.send.iss.val
@@ -392,7 +392,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
           · exact (hfinOk hb0).2.2.1
       have hissMax : row.send.iss.val < row.send.max.val := by
         change row.incarnation.send.iss.val < row.incarnation.send.max.val
-        have := hwf.2.1
+        have := hwf.iss_le_una
         change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at this
         omega
       obtain ⟨hsi, hsu, hsn, -⟩ := hrm0.snd_sync four hissMax
@@ -465,7 +465,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
               rw [hsn, hseq, hsm]; exact u32_ne_sub_one _
             simp [keepAliveForm, hq]
           · have hmi : row.send.max.val = row.send.iss.val := by
-              have := hwf.2.1
+              have := hwf.iss_le_una
               change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at this
               change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at hiss
               change row.incarnation.send.max.val = row.incarnation.send.iss.val

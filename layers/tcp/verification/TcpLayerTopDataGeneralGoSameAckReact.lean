@@ -630,17 +630,25 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, o_kaf, o_us,
-    o_os, o_lh, -, -, -, hroom, o_ps, -⟩ := hwf.connected hft
-  have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
-  have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
-  have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have o_rlo := (hwf.connected hft).rto_min
+  have o_rhi := (hwf.connected hft).rto_max
+  have o_kaf := (hwf.connected hft).keep_alive_from
+  have o_us := (hwf.connected hft).una_since
+  have o_os := (hwf.connected hft).outstanding_since
+  have o_lh := (hwf.connected hft).last_heard
+  have hroom := (hwf.connected hft).window_storage
+  have o_ps := (hwf.connected hft).probe_since
+  have o_kam := hwf.keep_alive_ms_ok
+  have o_utm := hwf.user_timeout_ms_ok
+  have o_iff := hwf.idle_off_iff
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   obtain ⟨t1, t2, t3, t4⟩ := h_timers
   have hts := go_slice_ts_sync (bufLaw laws) (runsLaw laws) (l' := l') (nm' := slotRecordId at_ c')
     (bts := bts)
-    env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack
+    env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack
     hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes (ce && ecnOn c)
     (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
           (keptPeerFin c').toList) samp m
@@ -649,8 +657,8 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     hfin hverd hce_back hbytes hdata samp hsamp m
   obtain ⟨-, -, k_una, k_next, k_now, h'st, h'tw, h'twf, h'wake, hsend, k_iss, k_max, k_buf, k_fin, k_rtt,
     k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on, _⟩ :=
-    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin
+    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+      hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin
       hgeometry hfin hverd hnoadv hbytes o_kam o_utm o_iff o_os
   have hiss_max : c.send.iss.val < c.send.max.val :=
     TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
@@ -787,7 +795,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.earliestOutstanding_cw true t p _) _ _ hws
   have h_hold_clock : EcnHoldClock c' s'.clock :=
     ack_hold_source_at_host
-      (TcpLayerTopDataGeneralGoHost.go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
+      (TcpLayerTopDataGeneralGoHost.go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs
         hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes)
       priorHold hft (by rcases hest with e | e | e <;> rw [e] <;> exact conn.State.noConfusion)
       o_rhi h_rto_range.2 hclk hnow' (by rw [k_now]; exact hnow')
@@ -827,7 +835,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock c' s'.clock := by
     intro hlt
-    obtain ⟨-, -, -, w_nm, -⟩ := hwf.connected hft
+    have w_nm := (hwf.connected hft).next_le_max
     obtain ⟨-, hold⟩ := TcpLayerTopDataGeneralGoAckSndRow.go_earliestOutstanding (m := m)
       (x := openRx c c.now.val bts arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
@@ -1146,10 +1154,10 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
   -- the processed row's cold mask is sound (`go_slice_cold_mask_sound`)
   have h_cold_mask_sound : ColdMaskSound c' := by
     have hwf := hRows.slot_wf at_ c hslot
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -⟩ :=
-      hwf.connected hft
-    exact go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.1
-      hwf.2.2.2.2.2.2.2.1 hle (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hverd) hbytes
+    have hle := (hwf.connected hft).next_le_edge
+    have hedge := (hwf.connected hft).edge_lt_limit
+    exact go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.recv_ring
+      hwf.early_runs hle (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hverd) hbytes
   obtain ⟨hready, t_st, t_agr, t_reset, -, t_r2s, t_tso, t_ends, t_rep, t_gen, t_slen,
     t_fin, t_len, t_un, t_nm, -, -, -, -, t_iss, t_una, -, -, t_rtt, -, -, -, -, -, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
@@ -1374,14 +1382,17 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin (Or.inl hverd) (fun h _ => hce_back h) hbytes hdata
     samp hsamp l' inc'
   have timerWf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, oldRtoFloor, oldRtoCap, -, -,
-    -, -, -, -, -, recvRoom, -⟩ := timerWf.connected hft
-  have rtoRange := go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
-    timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
+  have recvLe := (timerWf.connected hft).next_le_edge
+  have recvLimit := (timerWf.connected hft).edge_lt_limit
+  have oldRtoFloor := (timerWf.connected hft).rto_min
+  have oldRtoCap := (timerWf.connected hft).rto_max
+  have recvRoom := (timerWf.connected hft).window_storage
+  have rtoRange := go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+    timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes oldSynAcked (hNB.rtt_min_floor at_ c hslot).2 oldRtoFloor oldRtoCap
   obtain ⟨persist, persistWake, -, -, state, nowEq, configEq⟩ :=
-    go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
-      timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
+    go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+      timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
       (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes s.clock (hNB.persist_at_una at_ c inc hactive)
   have persistFloor : c'.timers.persist ≠ seq.FAR →
       ∃ t, t ≤ c'.now.val ∧ min (t + 1) seq.FAR.val ≤ c'.timers.persist.val := by

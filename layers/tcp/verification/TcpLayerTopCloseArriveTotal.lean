@@ -41,7 +41,9 @@ theorem sync_ack_text_input
       (∀ reply, step ≠ .Reset reply) ∧
       (step = .Go → next.recv = c.recv ∧ next.state ≠ .SynReceived) := by
   unfold SlotWf at wf
-  obtain ⟨_, ring, _, _, _, _, board, _, _, _, _, _, _, _, _, bounds⟩ := wf
+  have ring := wf.send_ring
+  have board := wf.sack_board
+  have bounds := wf.connected
   obtain ⟨iss, issUna, unaNext, nextMax, maxLimit, span, _, _, shift, _, _, _, recvEdge,
     _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ := bounds state.connected
   have unaMax := unaNext.trans nextMax
@@ -117,7 +119,9 @@ theorem arrive_open_general_with_sync_total_spec
       mem.coreconvertAsMutSelf_RunsSliceRunInst c seg bytes sack sackLen ce = ok (.None, next) := by
   have slots := wf
   unfold SlotWf at slots
-  obtain ⟨ring, _, _, _, _, _, _, held, _, _, _, _, _, _, _, connected⟩ := slots
+  have ring := slots.recv_ring
+  have held := slots.early_runs
+  have connected := slots.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, irsFloor, irsNext, nextEdge, window, _, edgeLimit, _⟩ :=
     connected state.connected
   have cyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide

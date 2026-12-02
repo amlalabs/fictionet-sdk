@@ -1279,14 +1279,11 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
     · rw [hto_eq]; exact hrows.all_syns_ws
     · intro i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, hcl0, rfl⟩
-      · simpa only [RowSlotWf, ConnectedRowWf, hmatch_iff] using hrows.slot_wf i row' hs
+      · simpa only [RowSlotWf, ConnectedRowWf, LastIncMatched, hmatch_iff] using hrows.slot_wf i row' hs
       · have hwf := hrows.slot_wf i row0 hs0
-        refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.closed,
-          (fun hst => by change row0.state = .Listen at hst; rw [hcl0] at hst; cases hst),
-          (fun hft => by change HasFourTuple row0.state at hft; rw [hcl0] at hft; cases hft)⟩
+        refine { hwf with
+            listener := (fun hst => by change row0.state = .Listen at hst; rw [hcl0] at hst; cases hst)
+            connected := (fun hft => by change HasFourTuple row0.state at hft; rw [hcl0] at hft; cases hft) }
     · intro nm' hnm inc hinc hno
       have hnm_l : nm' ∈ names (toHostLog l) := by rwa [hto_eq] at hnm
       have hno_l : ¬ ActiveRowOwns mem laws s l nm' inc := fun ho => hno ((howns_iff nm' inc).mpr ho)
@@ -1557,65 +1554,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row'
         { last with own := last.own ++ [.entry e] })
     (hr_slot_wf' :
-      RingWf (bufLaw laws) row'.recv_buffer ∧
-      RingWf (bufLaw laws) row'.send_buffer ∧
-      config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length ∧
-      config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length ∧
-      config.runs.val ≤ ((runsLaw laws).view row'.early.rows).length ∧
-      config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length ∧
-      TcpLayerSackInv.SackBoardInv (runsLaw laws) row' ∧
-      TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
-        (min row'.recv.edge.val
-          (row'.recv.next.val +
-            (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val))) ∧
-      row'.ack_delay_ms.val ≤ 200 ∧
-      row'.challenge.count.val ≤ row'.settings.challenge_limit.val ∧
-      (row'.keep_alive_ms = seq.FAR ∨
-        (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
-      (row'.user_timeout_ms = seq.FAR ∨
-        (1 ≤ row'.user_timeout_ms.val ∧ row'.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
-      (row'.idle = conn.Idle.Off ↔
-        (row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR)) ∧
-      (row'.state = .Closed →
-        row'.owes = (match row'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
-        row'.timers.wake = seq.FAR ∧
-        (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-      (row'.state = .Listen →
-        row'.timers.wake = seq.FAR ∧
-        row'.generation.val > 0) ∧
-      (HasFourTuple row'.state →
-        seq.CYCLE.val ≤ row'.send.iss.val ∧
-        row'.send.iss.val ≤ row'.send.una.val ∧
-        row'.send.una.val ≤ row'.send.next.val ∧
-        row'.send.next.val ≤ row'.send.max.val ∧
-        row'.send.max.val < seq.LIMIT.val ∧
-        (row'.send.max.val - row'.send.una.val + finRoom row'.send.fin ≤ 1073741826 ∧ sendEnd row' + 3 + isnRoom row' ≤ seq.LIMIT.val) ∧
-        row'.send.window.val ≤ 1073741824 ∧
-        row'.send.max_window.val ≤ 1073725440 ∧
-        row'.agreed.send_shift.val ≤ 14 ∧
-        row'.agreed.receive_shift.val ≤ 14 ∧
-        seq.CYCLE.val ≤ row'.recv.irs.val ∧
-        row'.recv.irs.val ≤ row'.recv.next.val ∧
-        row'.recv.next.val ≤ row'.recv.edge.val ∧
-        row'.recv.edge.val - row'.recv.next.val ≤ 1073741824 ∧
-        row'.recv.edge.val - row'.recv.next.val ≤ 65535 * 2 ^ row'.agreed.receive_shift.val ∧
-        row'.recv.edge.val < seq.LIMIT.val - 1 ∧
-        (RttProofs.config row'.rtt_config).Valid ∧
-        (RttProofs.tcp row'.rtt).Bounded ∧
-        1000 ≤ row'.rtt.rto.val ∧ row'.rtt.rto.val ≤ 60000 ∧
-        row'.keep_alive_from.val ≤ row'.now.val ∧
-        row'.retrans.una_since.val ≤ row'.now.val ∧
-        row'.outstanding_since.val ≤ row'.now.val ∧
-        row'.last_heard.val ≤ row'.now.val ∧
-        TxChecksumAndMtuOk row' ∧
-        CongestionWf row'.congestion row'.cc.cubic ∧
-        (∀ at' : U64, row'.send.fin = conn.Fin.Sent at' →
-          (row'.send.una.val ≤ at'.val → at'.val = textStart row' + row'.send_buffer.len.val) ∧
-          (at'.val < row'.send.una.val → row'.send_buffer.len.val = 0)) ∧
-        row'.recv.edge.val - row'.recv.next.val ≤
-          ((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val ∧
-        (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val) ∧
-        row'.generation.val > 0)) :
+      RowSlotWfWith laws config (row'.generation.val > 0) row') :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
@@ -1955,48 +1894,29 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         exact hrows.all_syns_ws _ hnm_l inc hinc hcr
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨hne, hs⟩
-      · obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16⟩ := hr_slot_wf'
-        have hgl_at : (cs' (slotRecordId nm.row row')).getLast? = some last' := by
+      · have hgl_at : (cs' (slotRecordId nm.row row')).getLast? = some last' := by
           rw [hrec_id']
           simp [cs', last']
-        refine ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14,
-          fun hst => ⟨(w15 hst).1, last', hgl_at, by rw [hrec_id']; exact hr_match', (w15 hst).2⟩,
-          fun hft => ?_⟩
-        obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-          a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30⟩ := w16 hft
-        exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-          a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-          last', hgl_at, by rw [hrec_id']; exact hr_match', a30⟩
+        exact { hr_slot_wf' with
+            listener := fun hst => ⟨(hr_slot_wf'.listener hst).1, last', hgl_at,
+              by rw [hrec_id']; exact hr_match', (hr_slot_wf'.listener hst).2⟩
+            connected := fun hft => { hr_slot_wf'.connected hft with
+              matched := ⟨last', hgl_at, by rw [hrec_id']; exact hr_match',
+                (hr_slot_wf'.connected hft).matched⟩ } }
       · have hwf := hrows.slot_wf i r0 hs
         have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
           simp [cs', hother_id_ne i r0 hne]
-        refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.closed, ?_, ?_⟩
+        refine { hwf with
+            listener := ?_
+            connected := ?_ }
         · intro hst
           obtain ⟨hwk, inc, hgl, hm, hg⟩ := hwf.listener hst
           exact ⟨hwk, inc, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc hne hm, hg⟩
         · intro hft
           have hft_wf := hwf.connected hft
-          have clocks := hrows.connected_clock_bounds hs hft
-          have receiveBounds := hrows.connected_receive_bounds hs hft
-          have rttBounds := hrows.connected_rtt_bounds hs hft
-          obtain ⟨inc, hgl, hm, hg⟩ := hrows.four_tuple_incarnation hs hft
-          exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.1, receiveBounds.irs_min, receiveBounds.irs_le_next,
-            receiveBounds.next_le_edge, receiveBounds.window_limit,
-            receiveBounds.window_fits_shift, receiveBounds.edge_lt_limit,
-            rttBounds.config_valid, rttBounds.estimate_bounded,
-            rttBounds.rto_min, rttBounds.rto_max,
-            clocks.keep_alive_from, clocks.una_since,
-            clocks.outstanding_since, clocks.last_heard,
-            hrows.tx_checksum_mtu hs hft, hrows.congestion_wf hs hft,
-            hrows.fin_send_buffer hs hft,
-            hrows.receive_window_storage hs hft,
-            hrows.probe_since_bound hs hft,
-            inc, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc hne hm, hg⟩
+          obtain ⟨inc, hgl, hm, hg⟩ := (hrows.connected hs hft).matched
+          exact { hft_wf with
+              matched := ⟨inc, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc hne hm, hg⟩ }
     · intro nm' hnm' inc hinc hno
       have hnm_l := (hnames_eq nm').mp hnm'
       have hinc_l : inc ∈ cs nm' := by
@@ -2102,7 +2022,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
             rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc0, hgl0, hm0, _⟩ := hrows.four_tuple_incarnation hs hft
+            obtain ⟨inc0, hgl0, hm0, _⟩ := (hrows.connected hs hft).matched
             rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
         rw [hcs_eq]
         exact hrows.reopen_saved_sync i r0 inc' ⟨hs, hact.2.1, hgl, hm⟩ hftw
@@ -2130,7 +2050,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
         | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
           have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]
-          obtain ⟨inc0, hgl0, hm0, _⟩ := hrows.four_tuple_incarnation hs hft
+          obtain ⟨inc0, hgl0, hm0, _⟩ := (hrows.connected hs hft).matched
           rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
       exact ⟨hne, hs, hne0, hgl, hm⟩
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ [ev]) := by

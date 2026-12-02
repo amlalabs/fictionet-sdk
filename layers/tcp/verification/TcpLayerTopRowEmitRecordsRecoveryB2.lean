@@ -697,8 +697,7 @@ theorem emit_una_since_far (C : EmitRecCtx mem laws config key s' s'' cs l at_ r
     (h : RowRecovery row inc) :
     UnaSinceFar row' := by
   intro _ hcase hfar
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft0⟩ :=
-    C.hRowsP.1.slot_wf at_ row C.hslot
+  have w_ft0 := (C.hRowsP.1.slot_wf at_ row C.hslot).connected
   obtain ⟨_, _, una_next, next_max, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, f_rto_lo, _⟩ := w_ft0 C.hfour
   have farMax : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersWake.far_val
@@ -951,7 +950,7 @@ private theorem emit_resent_span (C : EmitRecCtx mem laws config key s' s'' cs l
   have hmore := C.hmore
   subst htx hmore
   have cr := (hb.post_slot hrm').1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft⟩ := cr.slot_wf
+  have w_ft := cr.slot_wf.connected
   exact (span_of_room (w_ft hf').2.2.2.2.2.1)
 
 /-- **`RowRecovery.resent_sync` across the emit.** A send that occupies sequence space marks
@@ -1061,8 +1060,8 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     · -- an occupying send
       have occ' : 0 < s'.built.plan.text.val ∨
           (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := C.hcur.end_ne.mp occ
-      obtain ⟨_, _, una_next, next_max, _⟩ :=
-        (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
+      have una_next := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).una_le_next
+      have next_max := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).next_le_max
       have seqGe : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=
         C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ'
       have ntw : row.incarnation.state ≠ .TimeWait := C.ready.occupied_not_time_wait occ'

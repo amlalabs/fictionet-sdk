@@ -355,8 +355,9 @@ theorem peerFinKept_of_inputs
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := relS.witness
   have h4tA : HasFourTuple row.state := open_four openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA
+  have a17 := (hwfA.connected h4tA).config_valid
+  have a18 := (hwfA.connected h4tA).estimate_bounded
+  have a26 := (hwfA.connected h4tA).congestion_wf
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1
   have hwakeA := hNbA.timers_wake_eq i row hslot
@@ -375,7 +376,7 @@ theorem peerFinKept_of_inputs
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
-      now1 hnsA hwfA.2.1 hwfA.1 a26.1 a17 a18
+      now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
   have hbl_row : ∀ r' : conn.Conn Bf Rn, backToListen row.state r'.state = false := fun r' => by
     rcases open_cases openRow with hs | hs | hs | hs <;> simp [backToListen, hs]
   have hopen1 : IsOpenDataState cT0.state := by rw [curState]; exact openRow
@@ -474,8 +475,7 @@ theorem peerFinKept_of_inputs
   have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key).clock L1 now1 := by
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).connected h4t1
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((rows1.slot_wf i cT0 curSlot).connected h4t1).matched
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs1 (slotRecordId i cT0) = init ++ [inc] := by
     cases h0 : cs1 (slotRecordId i cT0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -688,9 +688,9 @@ theorem peerFinKept_of_inputs
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes cT0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1.host_queue.advice_owed_sound hadv i cT0 curSlot)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
+      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
     obtain ⟨hR1, hAt, hOT⟩ := H
@@ -920,9 +920,14 @@ theorem lastAck_finAckedLog_of_run
   have hle : row.now.val ≤ now1.val :=
     Nat.le_trans (rel.clock_inv.row_now_le i row hslot) hclk_le
   have hwf0 := hRows0.slot_wf i row hslot
-  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-    hwf0.connected h4t
+  have hiss_lo := (hwf0.connected h4t).iss_min
+  have hiss_una := (hwf0.connected h4t).iss_le_una
+  have huna_nxt := (hwf0.connected h4t).una_le_next
+  have hnxt_max := (hwf0.connected h4t).next_le_max
+  have hmax_lim := (hwf0.connected h4t).max_lt_limit
+  have hflight := (hwf0.connected h4t).send_room
+  have hmaxw := (hwf0.connected h4t).max_window_limit
+  have hfin_wf := (hwf0.connected h4t).fin_sent
   have hmax_buf := hRows0.send_max_le_buf i row hslot h4t
   have huna_iss := (hRows0.syn_una_iss_sync i row hslot h4t).2
   have hiss_lt_una : row.send.iss.val < row.send.una.val := by
@@ -1235,14 +1240,15 @@ theorem lastAck_fin_acked_due_closed
     { row with now := if now1 > row.now then now1 else row.now } row0 now1 premA prem0 state hstepA
     hwakeA due htickA hstate0
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4t
+  have a17 := (hwfA.connected h4t).config_valid
+  have a18 := (hwfA.connected h4t).estimate_bounded
+  have a26 := (hwfA.connected h4t).congestion_wf
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := by show row.state ≠ _; rw [hlaR]; exact conn.State.noConfusion
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn) now1 hnsA
-      hwfA.2.1 hwfA.1 a26.1 a17 a18
+      hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
   have hcT : cT = row0 := TcpLayerArrive.ok_inj (htc.symm.trans htickA)
   subst cT
   have hends0 : row0.ends = row.ends := hendsT
@@ -1250,8 +1256,7 @@ theorem lastAck_fin_acked_due_closed
   subst row1
   obtain ⟨cs, hR, hRows, hNb, hDue⟩ := rel1b.witness
   have h4t0 : HasFourTuple row0.state := h4t0'
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf i row0 hslot1b).connected h4t0
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf i row0 hslot1b).connected h4t0).matched
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId i row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId i row0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -1324,9 +1329,14 @@ theorem lastAck_fin_acked_due_closed
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨unicast _ _ _ _ _ hb_eq haddr hnet, hdis_f⟩
   have hwf0 := hRows.slot_wf i row0 hslot1b
-  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-    hwf0.connected h4t0
+  have hiss_lo := (hwf0.connected h4t0).iss_min
+  have hiss_una := (hwf0.connected h4t0).iss_le_una
+  have huna_nxt := (hwf0.connected h4t0).una_le_next
+  have hnxt_max := (hwf0.connected h4t0).next_le_max
+  have hmax_lim := (hwf0.connected h4t0).max_lt_limit
+  have hflight := (hwf0.connected h4t0).send_room
+  have hmaxw := (hwf0.connected h4t0).max_window_limit
+  have hfin_wf := (hwf0.connected h4t0).fin_sent
   have hmax_buf := hRows.send_max_le_buf i row0 hslot1b h4t0
   have huna_iss := (hRows.syn_una_iss_sync i row0 hslot1b h4t0).2
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
@@ -2564,8 +2574,9 @@ theorem dataStillDue_of_open_go
     have : row.timers.wake.val ≤ row.timers.persist.val := by rw [hwake_eq]; omega
     omega
   have hwf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwf) h4t
+  have a17 := (hwf.connected h4t).config_valid
+  have a18 := (hwf.connected h4t).estimate_bounded
+  have a26 := (hwf.connected h4t).congestion_wf
   have hns : ({ row with now := if effective > row.now then effective else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1
   have htc : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -2580,7 +2591,7 @@ theorem dataStillDue_of_open_go
   obtain ⟨cT, htc', -, -, -, -, -, -, -, -, -, -, hnow_cT, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if effective > row.now then effective else row.now } : conn.Conn Bf Rn)
-      effective hns hwf.2.1 hwf.1 a26.1 a17 a18
+      effective hns hwf.send_ring hwf.recv_ring a26.1 a17 a18
   have hcT_eq : cT = row := TcpLayerArrive.ok_inj (htc'.symm.trans htc)
   subst cT
   have hrow_le_eff : row.now.val ≤ effective.val :=
@@ -2608,8 +2619,7 @@ theorem dataStillDue_of_open_go
     omega
   have hnow0 : row.now.val = r.clock L1 effective := by rw [clockP, hnow_eq, heff_t]
   -- Extract record and `OpenEnv` on `(base, L1, row)`
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row hslot).connected h4t
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf at_ row hslot).connected h4t).matched
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId at_ row) = init ++ [inc] := by
     cases h0 : cs (slotRecordId at_ row) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -2807,9 +2817,9 @@ theorem dataStillDue_of_open_go
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => relP.host_queue.advice_owed_sound hadv at_ row hslot)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf'.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+      hwf'.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf'.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf'.2.1)
+      (TcpLayerTopCloseHelpers.ringWf_clear hwf'.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf'.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change row.now.val ≤ effective.val; rw [hnow_eq])
     obtain ⟨hR1, hAt, hOT⟩ := H
@@ -3065,14 +3075,15 @@ theorem dataKeptArm_of_quiet_and_open_go
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := relS.witness
   have h4t : HasFourTuple row.state := open_four openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4t
+  have a17 := (hwfA.connected h4t).config_valid
+  have a18 := (hwfA.connected h4t).estimate_bounded
+  have a26 := (hwfA.connected h4t).congestion_wf
   have hnsA : ({ row with now := if effNow base now > row.now then effNow base now else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if effNow base now > row.now then effNow base now else row.now } : conn.Conn Bf Rn)
-      (effNow base now) hnsA hwfA.2.1 hwfA.1 a26.1 a17 a18
+      (effNow base now) hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
   have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow base now) cT := by

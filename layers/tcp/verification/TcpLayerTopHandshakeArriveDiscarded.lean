@@ -289,7 +289,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                 have hwf_row := hrows.slot_wf at_ row hslot
                 have hwf_ft := hwf_row.connected hft
                 have hwf_ft' := hwf_ft
-                obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, htx_ok, -⟩ := hwf_ft'
+                have htx_ok := hwf_ft'.tx_checksum_mtu
                 have hconn_m : MatchesPeerConn row net sp dp := by
                   rcases hmatch with hc | ⟨hl, -⟩
                   · exact hc
@@ -394,7 +394,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                       rw [(bufLaw laws).as_ref, bind_ok]
                       obtain ⟨d, hd, hdv, -⟩ := ok_of_spec (UScalar.sub_spec
                         (x := Slice.len ((bufLaw laws).view row.recv_buffer.storage)) (y := row.recv_buffer.len)
-                        (by rw [Slice.len_val]; exact hwf_row.1.2.1))
+                        (by rw [Slice.len_val]; exact hwf_row.recv_ring.2.1))
                       rw [hd, bind_ok]
                       exact ⟨UScalar.cast .U64 d, rfl, by rw [TcpLayerArrive.cast_usize_u64, hdv, Slice.len_val]⟩
                     obtain ⟨i33, hi33, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec row.recv.next 61#i32 (by decide) (by decide))
@@ -415,8 +415,8 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                         have hsl : s2.length = s2.val.length := rfl
                         omega
                       obtain ⟨r_buf, sum1, hcopy, hsum1, hblen, hbst, hbrl, hblive⟩ :=
-                        copy_into_free_spec (bufLaw laws) row.recv_buffer sum_hdr s2 hwf_row.1
-                          (by rw [hs2_len]; exact htext_gt0) (by rw [hs2_len]; have := hwf_row.1.2.1; omega)
+                        copy_into_free_spec (bufLaw laws) row.recv_buffer sum_hdr s2 hwf_row.recv_ring
+                          (by rw [hs2_len]; exact htext_gt0) (by rw [hs2_len]; have := hwf_row.recv_ring.2.1; omega)
                       have hholds_all : CodecMeaning.Holds sum1 (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
                         have h1 := CodecMeaning.holds_foldl s2.val _ _ hhdr_holds
                         rw [← hsum1, List.append_assoc, hs2v, List.take_append_drop] at h1
@@ -436,8 +436,8 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                     have huna_lt : row.send.una.val < 2 ^ 62 := by
                       have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
                       have hpow : (2 : Nat) ^ 62 = 4611686018427387904 := by norm_num
-                      have := hwf_ft.2.2.2.2.1
-                      have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf_ft.2.2.1 hwf_ft.2.2.2.1
+                      have := hwf_ft.max_lt_limit
+                      have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf_ft.una_le_next hwf_ft.next_le_max
                       omega
                     obtain ⟨ack, hack, -⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.send.una ack_wire huna_lt)
                     rw [hack, bind_ok]

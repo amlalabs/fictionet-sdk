@@ -126,7 +126,8 @@ theorem unsentEnv_of_slot
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hsr]; intro h; cases h
   have hwf := hRows.slot_wf i row hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, hchal, -, -, -, -, -, hY⟩ := hwf
+  have hchal := hwf.challenge_le
+  have hY := hwf.connected
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, -, -, -, -, -,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, -, hedge_lim, -⟩ := hY hft
   have hmax : row.send.max = row.send.iss := UScalar.eq_of_val_eq (by omega)

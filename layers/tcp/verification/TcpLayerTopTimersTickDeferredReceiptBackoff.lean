@@ -346,7 +346,9 @@ theorem deferred_backoff_branch
     let es : List (CallsEv Msg) := entriesB.map (closeEv nm p)
     have hci := hRel.clock_inv
     have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hS.row_now_le
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hutMs, hidleOff, _, _, hF⟩ := hS.slot_wf
+    have hutMs := hS.slot_wf.user_timeout_ms_ok
+    have hidleOff := hS.slot_wf.idle_off_iff
+    have hF := hS.slot_wf.connected
     obtain ⟨h1, hiss, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, _, _, _,
       b21, hus, houtS, hlastH, hchk, hcw, hfin, hrecvR, hps, inc, hlast, hm, hgen⟩ := hF hft
     obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast
@@ -585,7 +587,7 @@ theorem deferred_backoff_branch
           rw [hafter]; rfl
         have hutSame : userTimeoutDeadline row1 = userTimeoutDeadline backed := by
           rw [hafter]; rfl
-        exact waiting_backoff_idle_bounds hft huna hS.slot_wf.2.2.2.2.2.2.2.2.2.2.1 hutMs hidleOff
+        exact waiting_backoff_idle_bounds hft huna hS.slot_wf.keep_alive_ms_ok hutMs hidleOff
           hkaOff1 hwf.state hwf.send hwf.idle hwf.keep_alive_ms hwf.user_timeout_ms
           hwf.now hkeepFromNow (by rw [hwf.last_heard]; exact hlastH.trans hle)
           (by rw [hwf.rtt]; exact hrtoLo) honRow
@@ -673,36 +675,85 @@ theorem deferred_backoff_branch
         send_max_le_buf := by
           simpa only [hwf.state, hwf.send, textStart, hwf.send_buffer] using hS.send_max_le_buf
         slot_wf := by
-          obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, _, _, _⟩ := hS.slot_wf
-          refine ⟨by simpa only [hwf.recv_buffer] using r1,
-            by simpa only [hwf.send_buffer] using r2,
-            by simpa only [hwf.recv_buffer] using r3,
-            by simpa only [hwf.send_buffer] using r4,
-            by simpa only [hwf.early] using r5,
-            by simpa only [hwf.sacked] using r6,
-            by simpa only [TcpLayerSackInv.SackBoardInv, hwf.send, hwf.sacked] using r7,
-            by simpa only [hwf.recv, hwf.recv_buffer, hwf.early] using r8,
-            by simpa only [hwf.ack_delay_ms] using r9,
-            by simpa only [hwf.settings, hwf.challenge] using r10,
-            by simpa only [hwf.keep_alive_ms] using r11,
-            by simpa only [hwf.user_timeout_ms] using r12,
-            by simpa only [hwf.idle, hwf.keep_alive_ms, hwf.user_timeout_ms] using r13,
-            fun hc => absurd (hwf.state.symm.trans hc) hlive,
-            fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft),
-            fun _ => by
-              simp only [TcpLayerTopInv.ConnectedRowWf, hwf.send, hwf.rtt, hwf.rtt_config, hwf.now, hwf.ends, hwf.congestion,
-                hwf.cc, hwf.agreed, hwf.send_cold, hwf.recv, hwf.recv_cold, hwf.send_buffer,
-                hwf.recv_buffer, hwf.last_heard, hwf.outstanding_since, hunaSinceEq, hprobeSinceEq]
-              refine ⟨h1, hiss, h3, h4, h5,
-                ⟨h6.1, (slotSpan_of_eqs h6 hwf.send (by rw [hwf.send_buffer]) hisn1).2⟩, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
-                hrttBnd, hrtoLo, hrtoHi, hkeepFromNow, hus.trans hle, houtS.trans hle,
-                hlastH.trans hle,
-                by simpa only [TxChecksumAndMtuOk, hwf.ends, hwf.tx_base_sum, hwf.tx_max_len] using hchk,
-                -- the held expiry sets `recover` to SND.UNA, inside [CYCLE, LIMIT)
-                (by unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩),
-                by simpa only [textStart, hwf.send, hwf.send_buffer] using hfin,
-                hrecvR, hps.imp id (fun h0 => h0.trans hle), inc', hlast', hrm1',
-                by rw [hwf.generation]; exact hgen⟩⟩
+          have w := hS.slot_wf
+          exact
+            { recv_ring := by simpa only [hwf.recv_buffer] using w.recv_ring
+              send_ring := by simpa only [hwf.send_buffer] using w.send_ring
+              recv_storage := by simpa only [hwf.recv_buffer] using w.recv_storage
+              send_storage := by simpa only [hwf.send_buffer] using w.send_storage
+              early_rows := by simpa only [hwf.early] using w.early_rows
+              sacked_rows := by simpa only [hwf.sacked] using w.sacked_rows
+              sack_board := by simpa only [TcpLayerSackInv.SackBoardInv, hwf.send, hwf.sacked] using w.sack_board
+              early_runs := by simpa only [hwf.recv, hwf.recv_buffer, hwf.early] using w.early_runs
+              ack_delay_le := by simpa only [hwf.ack_delay_ms] using w.ack_delay_le
+              challenge_le := by simpa only [hwf.settings, hwf.challenge] using w.challenge_le
+              keep_alive_ms_ok := by simpa only [hwf.keep_alive_ms] using w.keep_alive_ms_ok
+              user_timeout_ms_ok := by simpa only [hwf.user_timeout_ms] using w.user_timeout_ms_ok
+              idle_off_iff := by simpa only [hwf.idle, hwf.keep_alive_ms, hwf.user_timeout_ms] using w.idle_off_iff
+              closed := fun hc => absurd (hwf.state.symm.trans hc) hlive
+              listener := fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft)
+              connected := fun _ => by
+                refine
+                  { iss_min := ?_,
+                    iss_le_una := ?_,
+                    una_le_next := ?_,
+                    next_le_max := ?_,
+                    max_lt_limit := ?_,
+                    send_room := ?_,
+                    send_window_limit := ?_,
+                    max_window_limit := ?_,
+                    send_shift_le := ?_,
+                    receive_shift_le := ?_,
+                    irs_min := ?_,
+                    irs_le_next := ?_,
+                    next_le_edge := ?_,
+                    window_limit := ?_,
+                    window_fits_shift := ?_,
+                    edge_lt_limit := ?_,
+                    config_valid := ?_,
+                    estimate_bounded := ?_,
+                    rto_min := ?_,
+                    rto_max := ?_,
+                    keep_alive_from := ?_,
+                    una_since := ?_,
+                    outstanding_since := ?_,
+                    last_heard := ?_,
+                    tx_checksum_mtu := ?_,
+                    congestion_wf := ?_,
+                    fin_sent := ?_,
+                    window_storage := ?_,
+                    probe_since := ?_,
+                    matched := ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩ }
+                all_goals try simp only [hwf.send, hwf.rtt, hwf.rtt_config, hwf.now, hwf.ends, hwf.congestion, hwf.cc, hwf.agreed, hwf.send_cold, hwf.recv, hwf.recv_cold, hwf.send_buffer, hwf.recv_buffer, hwf.last_heard, hwf.outstanding_since, hunaSinceEq, hprobeSinceEq]
+                exacts [h1,
+                  hiss,
+                  h3,
+                  h4,
+                  h5,
+                  ⟨h6.1, (slotSpan_of_eqs h6 hwf.send (by rw [hwf.send_buffer]) hisn1).2⟩,
+                  h7,
+                  h8,
+                  h9,
+                  h10,
+                  h11,
+                  h12,
+                  h13,
+                  h14,
+                  h15,
+                  h16,
+                  h17,
+                  hrttBnd,
+                  hrtoLo,
+                  hrtoHi,
+                  hkeepFromNow,
+                  hus.trans hle,
+                  houtS.trans hle,
+                  hlastH.trans hle,
+                  (by simpa only [TxChecksumAndMtuOk, hwf.ends, hwf.tx_base_sum, hwf.tx_max_len] using hchk),
+                  (by unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩),
+                  (by simpa only [textStart, hwf.send, hwf.send_buffer] using hfin),
+                  hrecvR,
+                  hps.imp id (fun h0 => h0.trans hle)] }
         reopen_saved_sync := fun inc0 ha htw' => by
           obtain rfl := hcur inc0 ha
           rw [hwf.reopen] at htw'
@@ -843,7 +894,7 @@ theorem deferred_backoff_branch
           (fun h1 h2 => TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
             (by simpa [TcpLayerTopRowReads.syncedStates] using
               TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
-          hdef horig htr0 hS.slot_wf.2.2.2.2.2.2.1 hwf hle hretr.1 hretr.2.1
+          hdef horig htr0 hS.slot_wf.sack_board hwf hle hretr.1 hretr.2.1
           hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2.1 hretr.2.2.2.2.2 hest hls hisn1 harmed hadv1 hna1 hrep1)
         (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle))
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log

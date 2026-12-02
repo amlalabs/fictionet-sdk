@@ -258,7 +258,7 @@ theorem deferred_return_tw_branch
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := by
     dsimp only [t]; rw [← hnow]; exact hci.host_time_le
   have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hS.row_now_le
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hF⟩ := hS.slot_wf
+  have hF := hS.slot_wf.connected
   obtain ⟨_, hiss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b21, hus, _, _, _, _,
     _, _, hps, inc, hlast, hm, _⟩ := hF hft
   obtain ⟨_, hreop, stored, pre, prev, found, hcs, hsv, -⟩ := hS.reopen_saved_sync inc

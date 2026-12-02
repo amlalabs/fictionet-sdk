@@ -799,7 +799,7 @@ theorem rowRecords_restored_of_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     RowRecords (runsLaw laws) row1 (resumedNext prev inc) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hlastInc : (cs (slotRecordId i row)).getLast? = some inc := by rw [hL]; simp
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hRows.slot_wf i row hslot
+  have hft4 := (hRows.slot_wf i row hslot).connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft4 hft
   rw [hlastInc] at last0
@@ -821,7 +821,7 @@ theorem runPre_of_slotInv {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
     (hft : HasFourTuple row.state) :
     RunPre row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hinv.slot_wf
+  have hfr := hinv.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
   obtain ⟨e1, _, e3, e4, -⟩ := hinv.idle_deadlines_exact

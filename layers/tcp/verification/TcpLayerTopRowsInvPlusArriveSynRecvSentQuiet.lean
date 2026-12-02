@@ -288,8 +288,7 @@ theorem synRecv_arm_process_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     TcpLayerTopHandshakeSynRecvGoHost.synRecv_ack_go
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot sack sack_len h1 h2 h3 h4
   have hwfR := hRows.slot_wf at_ row hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, hroomR, -⟩ := hwfR.connected hft
+  have hroomR := (hwfR.connected hft).window_storage
   have hlo : 4294967296 ≤ row.recv.next.val := by
     have hc := env.recv_cycle
     have hi := env.recv_irs_nxt
@@ -300,7 +299,7 @@ theorem synRecv_arm_process_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   obtain ⟨ack', -, -, -, -, hiss', -, huna', hadv', -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
-      env.recv_win hwfR.2.2.2.2.2.2.2.1 hroomR
+      env.recv_win hwfR.early_runs hroomR
       (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))
       hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
   have hnotSr : c'.state ≠ .SynReceived := by
@@ -608,8 +607,8 @@ theorem synRecv_sent_quiet_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hwf := (hRows.slot_wf at_ row hslot).connected hft
   have huna : row.send.una.val < 2 ^ 62 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-    have hmax_lt := hwf.2.2.2.2.1
-    have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.2.2.1 hwf.2.2.2.1
+    have hmax_lt := hwf.max_lt_limit
+    have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.una_le_next hwf.next_le_max
     omega
   obtain ⟨wr, hwr_ok⟩ : ∃ wr, Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := by
     obtain ⟨b, hb, _⟩ :=

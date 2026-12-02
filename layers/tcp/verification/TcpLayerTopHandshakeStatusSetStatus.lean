@@ -71,11 +71,11 @@ theorem call_status_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           exact (hm.retrans_sync hft hlt).2.1 hon,
         r1_adv_reports := fun _ h => h,
         cold_mask_sound := hrows.cold_mask_sound nm.row row hslot,
-        ack_delay_le := hwf_i.2.2.2.2.2.2.2.2.1,
-        challenge_le := hwf_i.2.2.2.2.2.2.2.2.2.1,
-        keep_alive_ms := hwf_i.2.2.2.2.2.2.2.2.2.2.1,
-        user_timeout_ms := hwf_i.2.2.2.2.2.2.2.2.2.2.2.1,
-        idle_off_iff := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        ack_delay_le := hwf_i.ack_delay_le,
+        challenge_le := hwf_i.challenge_le,
+        keep_alive_ms := hwf_i.keep_alive_ms_ok,
+        user_timeout_ms := hwf_i.user_timeout_ms_ok,
+        idle_off_iff := hwf_i.idle_off_iff,
         listen_wake := fun hlis => (hwf_i.listener hlis).1,
         idle_times_le := fun hft => by
           rcases hwf_i.connected hft with

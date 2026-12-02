@@ -132,9 +132,9 @@ theorem synSent_reset_step_rel {M Bf Rn Rw Ow : Type}
     rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row.reset = false; rw [hnr]; rfl) rfl
     (fun hadv => hrel.host_queue.advice_owed_sound hadv at_ row hslot)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    hwf.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+    hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
     (by unfold resetReport; rw [phase_synSent_of_row hmatch0 hst hsent]; rfl) rfl rfl rfl
-    (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
+    (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hdef0 hsound hnow'
 
 end TcpLayerTopHandshakeSynSentResetStep

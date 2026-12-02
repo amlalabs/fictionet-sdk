@@ -382,7 +382,7 @@ theorem rmi_snoc_status_or_setting
         rw [hproto] at hs0
         have hft : HasFourTuple row.state := by simp [HasFourTuple, hst ▸ hss]
         have hwf := (hRows.slot_wf i row hslot).connected hft
-        have hiss_le : row.send.iss.val ≤ row.send.max.val := Nat.le_trans hwf.2.1 (Nat.le_trans hwf.2.2.1 hwf.2.2.2.1)
+        have hiss_le : row.send.iss.val ≤ row.send.max.val := Nat.le_trans hwf.iss_le_una (Nat.le_trans hwf.una_le_next hwf.next_le_max)
         have hne_max : row.send.max.val ≠ row.send.iss.val := fun heq => by
           have hempty := (hrm.unsent_syn_no_syns hft heq).1
           rw [hempty] at hs0; cases hs0
@@ -617,9 +617,12 @@ theorem rmi_snoc_status_or_setting
         have hlt0 : row.send.una.val < row.send.max.val := hpres.send ▸ hlt
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt0
         have hwf_i := (hRows.slot_wf i row hslot).connected hft0
+        have := hwf_i.iss_le_una
+        have := hwf_i.una_le_next
+        have := hwf_i.next_le_max
         obtain ⟨hs_iss, hs_una, hs_nxt, _, _, _⟩ := hrm.snd_sync hft0 (by omega)
         have hout : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true :=
-          TcpLayerTopFrame.outstanding_una_of _ _ _ (by rw [hs_iss]; rfl) hs_una hs_nxt hlt0 (span_of_room hwf_i.2.2.2.2.2.1)
+          TcpLayerTopFrame.outstanding_una_of _ _ _ (by rw [hs_iss]; rfl) hs_una hs_nxt hlt0 (span_of_room hwf_i.send_room)
         rw [hent, hpres.send]
         have hst_eq : stalledSince inc.agreed (entries inc.log ++ [.user t uc]) (UInt32.ofNat row.send.una.val) =
             stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by

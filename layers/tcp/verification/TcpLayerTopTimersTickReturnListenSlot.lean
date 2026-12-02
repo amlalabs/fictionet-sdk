@@ -74,12 +74,10 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
   have hnft : ¬ HasFourTuple listener.state := id
   have hstL : listener.state = .Listen := rfl
   obtain ⟨htr, htp, httw, _, hti, htw⟩ := listenRow_timers X rs
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, _, a9, _, a11, a12, a13, _, _, hF⟩ := h0.slot_wf
-  have hwfF := hF hft
-  have hedge : row.recv.edge.val - row.recv.next.val ≤ 1073741824 :=
-    hwfF.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, hgen0⟩ := hwfF
+  have w := h0.slot_wf
+  have hwfF := w.connected hft
+  have hedge : row.recv.edge.val - row.recv.next.val ≤ 1073741824 := hwfF.window_limit
+  obtain ⟨_, _, _, hgen0⟩ := hwfF.matched
   have hact : ∀ inc, ActiveAt laws cs' l' i listener inc → inc = d := by
     intro inc ha
     have h2 := ha.2.1
@@ -158,35 +156,40 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       pending_report_pullable := fun inc ha h => by
         obtain rfl := hact inc ha
         exact absurd hm.no_pending_obl h }
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    TcpLayerSackInv.runs_clear_inv (runsLaw laws) X.early _ _ _ rfl, ?_, ?_, ?_, ?_, ?_,
-    (fun h => by cases h), fun _ => ⟨htw, d, by rw [hid]; exact hlast, by rw [hid]; exact hm,
-      by rw [show listener.generation = row.generation from hgen]; exact hgen0⟩,
-    fun h => absurd h hnft⟩
+  refine
+    { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_,
+      early_rows := ?_, sacked_rows := ?_, sack_board := ?_,
+      early_runs := TcpLayerSackInv.runs_clear_inv (runsLaw laws) X.early _ _ _ rfl,
+      ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_,
+      idle_off_iff := ?_
+      closed := fun h => by cases h
+      listener := fun _ => ⟨htw, d, by rw [hid]; exact hlast, by rw [hid]; exact hm,
+        by rw [show listener.generation = row.generation from hgen]; exact hgen0⟩
+      connected := fun h => absurd h hnft }
   · show RingWf (bufLaw laws) { X.recv_buffer with start := 0#usize, len := 0#usize }
-    rw [hrecvBuf]; exact ringWf_clear _ _ a1
+    rw [hrecvBuf]; exact ringWf_clear _ _ w.recv_ring
   · show RingWf (bufLaw laws) { X.send_buffer with start := 0#usize, len := 0#usize }
-    rw [hsendBuf]; exact ringWf_clear _ _ a2
+    rw [hsendBuf]; exact ringWf_clear _ _ w.send_ring
   · show config.receive_bytes.val ≤ ((bufLaw laws).view X.recv_buffer.storage).length
-    rw [hrecvBuf]; exact a3
+    rw [hrecvBuf]; exact w.recv_storage
   · show config.send_bytes.val ≤ ((bufLaw laws).view X.send_buffer.storage).length
-    rw [hsendBuf]; exact a4
+    rw [hsendBuf]; exact w.send_storage
   · show config.runs.val ≤ ((runsLaw laws).view X.early.rows).length
-    rw [hearly]; exact a5
+    rw [hearly]; exact w.early_rows
   · show config.runs.val ≤ ((runsLaw laws).view X.sacked.rows).length
-    rw [hsacked]; exact a6
+    rw [hsacked]; exact w.sacked_rows
   · show TcpLayerSackInv.RunsInv (runsLaw laws) X.sacked (X.send.una.val + 1) X.send.max.val
-    rw [hsacked, hsend]; exact a7
+    rw [hsacked, hsend]; exact w.sack_board
   · show X.ack_delay_ms.val ≤ 200
-    rw [hackd]; exact a9
+    rw [hackd]; exact w.ack_delay_le
   · exact Nat.zero_le _
   · show X.keep_alive_ms = seq.FAR ∨ (1 ≤ X.keep_alive_ms.val ∧ X.keep_alive_ms.val ≤ seq.FAR.val / 4)
-    rw [hka]; exact a11
+    rw [hka]; exact w.keep_alive_ms_ok
   · show X.user_timeout_ms = seq.FAR ∨
       (1 ≤ X.user_timeout_ms.val ∧ X.user_timeout_ms.val ≤ seq.FAR.val / 4)
-    rw [hut]; exact a12
+    rw [hut]; exact w.user_timeout_ms_ok
   · show X.idle = conn.Idle.Off ↔ (X.keep_alive_ms = seq.FAR ∧ X.user_timeout_ms = seq.FAR)
-    rw [hidle, hka, hut]; exact a13
+    rw [hidle, hka, hut]; exact w.idle_off_iff
 
 theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk clk' : U64} {ro ao ro' ao' : Bool} {i : Usize} {row X : conn.Conn Bf Rn}

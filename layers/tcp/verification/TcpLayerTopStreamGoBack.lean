@@ -152,8 +152,8 @@ theorem emit_go_back_pending
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hocc)] at hz1
     have occ' : 0 < s'.built.plan.text.val ∨
         (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := C.hcur.end_ne.mp hocc
-    obtain ⟨_, _, una_next, next_max, _⟩ :=
-      (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
+    have una_next := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).una_le_next
+    have next_max := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).next_le_max
     have seqGe : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=
       C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ'
     have hev : end1.val ≠ s'.built.plan.seq.val := fun e => hocc (UScalar.eq_of_val_eq e)

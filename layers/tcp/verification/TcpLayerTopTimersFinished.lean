@@ -810,7 +810,7 @@ theorem prepare_none_finished_of_rel
               have hsnd := sndState_init_of_ourSyns_empty inc.agreed inc.proto hlist.2
               unfold earliestOutstanding at heo; rw [hsnd] at heo; simp [SndState.init] at heo
             | _ => trivial
-          have hrto_le : row.rtt.rto.val ≤ 60000 := (hRows'.connected_rtt_bounds hslot hft).rto_max
+          have hrto_le : row.rtt.rto.val ≤ 60000 := ((hRows'.connected hslot hft)).rto_max
           have hhalf := hsat.near_max hrto_le
           have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft, Or.inr (Or.inl huna_lt)⟩
           exact hno_near hhalf hnw
@@ -901,13 +901,13 @@ theorem prepare_none_finished_of_rel
           have hwf := (hRows'.slot_wf i row hslot).connected hft
           rcases hDue'.fin_queued_progress i row inc hact hf with hrd | huna_lt | hne_pers | hsat
           · exact hnr hrd
-          · have hiss_lt : row.send.iss.val < row.send.max.val := by have := hwf.2.1; omega
+          · have hiss_lt : row.send.iss.val < row.send.max.val := by have := hwf.iss_le_una; omega
             have hsnd := hmatch.snd_sync hft hiss_lt
             have hne_u : UInt32.ofNat row.send.una.val ≠ UInt32.ofNat row.send.max.val := by
               intro heq
               have hval := congrArg UInt32.toNat heq
               simp only [UInt32.toNat_ofNat'] at hval
-              have hdiff := hwf.2.2.2.2.2.1
+              have hdiff := hwf.send_room
               omega
             have hne_b : ((sndState inc.agreed inc.proto).una != (sndState inc.agreed inc.proto).nxt) = true := by
               rw [hsnd.2.1, hsnd.2.2.1]; exact bne_iff_ne.mpr hne_u
@@ -932,7 +932,7 @@ theorem prepare_none_finished_of_rel
               have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
                 Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
               exact hno_near hhalf hnw
-          · have hrto_le : row.rtt.rto.val ≤ 60000 := (hRows'.connected_rtt_bounds hslot hft).rto_max
+          · have hrto_le : row.rtt.rto.val ≤ 60000 := ((hRows'.connected hslot hft)).rto_max
             have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
             have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
               Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
@@ -987,11 +987,11 @@ theorem prepare_none_finished_of_rel
             intro hlt; simp [hlt] at hrp
           have hwf := (hRows'.slot_wf i row hslot).connected hft
           have hnx_eq : row.send.next = row.send.iss :=
-            UScalar.eq_of_val_eq (by have := hwf.2.1; have := hwf.2.2.1; have := hwf.2.2.2.1; omega)
+            UScalar.eq_of_val_eq (by have := hwf.iss_le_una; have := hwf.una_le_next; have := hwf.next_le_max; omega)
           rcases hDue'.active_open_syn_due i row inc hact hst hnx_eq with hrd | ⟨hlt, hne_ret | _⟩
           · exact hnr hrd
           · exact hne_ret hret_far
-          · exact hnot_lt (by have := hwf.2.1; have := hwf.2.2.1; have := hwf.2.2.2.1; omega)
+          · exact hnot_lt (by have := hwf.iss_le_una; have := hwf.una_le_next; have := hwf.next_le_max; omega)
         | _ => rw [hst] at hrp; cases hrp
     -- Assemble all 11 conjuncts of `IncFinishedCalls`!
     exact ⟨net, hnet, het, hack_all (slotRecordId i row) hnm inc hinc, hno_owed,

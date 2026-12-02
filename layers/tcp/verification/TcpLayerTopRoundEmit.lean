@@ -381,7 +381,7 @@ theorem emit_spec_round {s'' : Tcp M Bf Rn Rw Ow} {row' : conn.Conn Bf Rn}
   obtain ⟨issUna, unaNext, _, _, span⟩ := emit_send_wf C
   let rows := C.hRowsP.1
   have slot := rows.slot_wf at_ row C.hslot
-  have board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row := slot.2.2.2.2.2.2.1
+  have board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row := slot.sack_board
   have sack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc :=
     C.hRowsP.sack C.hslot (by rw [C.hcs_nm]; simp)
   have boardEmpty (notTw : row.state ≠ .TimeWait) (fast : row.congestion.recovery = .Fast)
@@ -415,8 +415,7 @@ theorem emit_spec_round {s'' : Tcp M Bf Rn Rw Ow} {row' : conn.Conn Bf Rn}
   have wire : tx.seg = seg := by rw [C.htx]
   have time : tx.t = s'.clock.val := by rw [C.htx]
   have bounded : (RttProofs.tcp row.incarnation.rtt).Bounded := by
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, finite, -⟩ :=
-      slot.connected C.hfour
+    have finite := (slot.connected C.hfour).estimate_bounded
     exact finite
   have length : s'.built.plan.seq.val + tx.seg.segLen = end1.val := by
     rw [Nat.add_comm]

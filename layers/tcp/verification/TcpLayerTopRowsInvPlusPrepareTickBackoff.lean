@@ -297,7 +297,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   have live := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
   have latest : (cs nm).getLast? = some inc := by rw [last]; simp
   have matched := TcpLayerTopTimersTickNow.rmi_last_of_slot (inc := inc) slot live latest
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wf⟩ := slot.slot_wf
+  have wf := slot.slot_wf.connected
   obtain ⟨_, issUna, unaNext, nextMax, _, flight, _, _, _, _, _, _, _, _, _, _, cfgValid,
     rttBounded, rtoLo, rtoHi, _, _, _, _, _, cwWf, _⟩ := wf four
   have resent := TcpLayerTopTimersTickRtoOk.resent_by_timer_of_range matched four issUna

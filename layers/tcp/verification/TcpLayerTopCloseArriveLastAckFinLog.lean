@@ -2075,9 +2075,14 @@ theorem lastAck_finAckedLog {M Bf Rn Rw Ow : Type}
     Nat.le_trans (rel.clock_inv.row_now_le i row hslot) hclk_le
   -- the row's send facts
   have hwf0 := hRows0.slot_wf i row hslot
-  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-    hwf0.connected h4t
+  have hiss_lo := (hwf0.connected h4t).iss_min
+  have hiss_una := (hwf0.connected h4t).iss_le_una
+  have huna_nxt := (hwf0.connected h4t).una_le_next
+  have hnxt_max := (hwf0.connected h4t).next_le_max
+  have hmax_lim := (hwf0.connected h4t).max_lt_limit
+  have hflight := (hwf0.connected h4t).send_room
+  have hmaxw := (hwf0.connected h4t).max_window_limit
+  have hfin_wf := (hwf0.connected h4t).fin_sent
   have hmax_buf := hRows0.send_max_le_buf i row hslot h4t
   have huna_iss := (hRows0.syn_una_iss_sync i row hslot h4t).2
   have hiss_lt_una : row.send.iss.val < row.send.una.val := by
@@ -2344,9 +2349,14 @@ theorem lastAck_fin_acked_closed {M Bf Rn Rw Ow : Type}
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨unicast _ _ _ _ _ hb_eq haddr hnet, hdis_f⟩
   have hwf0 := hRows.slot_wf i row hslot
-  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-    hwf0.connected h4t
+  have hiss_lo := (hwf0.connected h4t).iss_min
+  have hiss_una := (hwf0.connected h4t).iss_le_una
+  have huna_nxt := (hwf0.connected h4t).una_le_next
+  have hnxt_max := (hwf0.connected h4t).next_le_max
+  have hmax_lim := (hwf0.connected h4t).max_lt_limit
+  have hflight := (hwf0.connected h4t).send_room
+  have hmaxw := (hwf0.connected h4t).max_window_limit
+  have hfin_wf := (hwf0.connected h4t).fin_sent
   have hmax_buf := hRows.send_max_le_buf i row hslot h4t
   have huna_iss := (hRows.syn_una_iss_sync i row hslot h4t).2
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl

@@ -194,7 +194,7 @@ theorem data_stream
   have hst' : st = (bufLaw laws).view row.send_buffer.storage :=
     (TcpLayerScoreboard.ok_inj (((bufLaw laws).as_ref row.send_buffer.storage).symm.trans hst)).symm
   subst hst'
-  have hring : RingWf (bufLaw laws) row.send_buffer := (C.hRows.slot_wf at_ row C.hslot).2.1
+  have hring : RingWf (bufLaw laws) row.send_buffer := (C.hRows.slot_wf at_ row C.hslot).send_ring
   obtain ⟨hune, hend, -⟩ := C.hspan htext
   exact row_data_stream s'.built.plan seg C.hrm0 C.hft hring hune hend C.hdlen hdata
 
@@ -240,7 +240,7 @@ theorem text_facts (ht : 0 < s'.built.plan.text.val) :
 /-- SND.MAX is within one window of SND.UNA. -/
 theorem max_span : row.send.una.val ≤ row.send.max.val ∧
     row.send.max.val - row.send.una.val ≤ 1073741826 := by
-  obtain ⟨_, _, _, _, _, f_max_span, _⟩ := (C.hRows.slot_wf at_ row C.hslot).connected C.hft
+  have f_max_span := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).send_room
   have := f_max_span.1
   exact ⟨C.ready.una_max, by omega⟩
 
@@ -248,8 +248,7 @@ theorem max_span : row.send.una.val ≤ row.send.max.val ∧
 SND.MAX. -/
 theorem fin_pos (ht : 0 < s'.built.plan.text.val) (at0 : U64) (hf : row.send.fin = conn.Fin.Sent at0) :
     at0.val = row.send.una.val + row.send_buffer.len.val ∧ at0.val < row.send.max.val := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, f_fin_slot, _⟩ := (C.hRows.slot_wf at_ row C.hslot).connected C.hft
+  have f_fin_slot := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).fin_sent
   obtain ⟨_, hts, hune, hend, -⟩ := text_facts C ht
   have hpos := f_fin_slot at0 hf
   have hlt := (C.hreads.fin_past_iss C.hft at0 hf).2
@@ -461,8 +460,9 @@ theorem fin_empty (hbit0 : s'.built.plan.flags.val.testBit 0 = true) :
 theorem fin_resent (hbit0 : s'.built.plan.flags.val.testBit 0 = true) (at0 : U64)
     (hfr : row.send.fin = conn.Fin.Sent at0) :
     s'.built.plan.seq.val + s'.built.plan.text.val = at0.val := by
-  obtain ⟨_, f_iss_una, f_una_nxt, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, f_fin_slot, _⟩ := (C.hRows.slot_wf at_ row C.hslot).connected C.hft
+  have f_iss_una := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).iss_le_una
+  have f_una_nxt := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).una_le_next
+  have f_fin_slot := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).fin_sent
   obtain ⟨-, -, -, hend_ge, hend_le⟩ := C.hfinOk hbit0
   have hend_ge' : row.send.una.val + row.send_buffer.len.val ≤
       s'.built.plan.seq.val + s'.built.plan.text.val := hend_ge

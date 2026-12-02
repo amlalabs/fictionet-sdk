@@ -279,10 +279,9 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
           listen_start_clean := fun n hn => hrows.listen_start_clean n (by rwa [hnames] at hn)
           slot_wf := fun i r0 hs => by
             have hwf := hrows.slot_wf i r0 hs
-            refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.closed, ?_, ?_⟩
+            refine { hwf with
+                listener := ?_
+                connected := ?_ }
             · intro hl; obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf.listener hl
               exact ⟨hw, c0, hlast, hrm_mp _ _ _ hm, hgp⟩
             · intro hft

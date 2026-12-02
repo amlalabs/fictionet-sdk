@@ -266,16 +266,14 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · have hwf := hrows.slot_wf at_ row hslot
               have hcl_old := hwf.closed hcl
-              exact ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-                hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-                hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                (fun _ => ⟨rfl, hcl_old.2.1, hcl_old.2.2⟩),
-                (fun h => by cases h), (fun h => False.elim h)⟩
+              exact { hwf with
+                  closed := (fun _ => ⟨rfl, hcl_old.2.1, hcl_old.2.2⟩)
+                  listener := (fun h => by cases h)
+                  connected := (fun h => False.elim h) }
             · have hwf := hrows.slot_wf j rj hsj
-              refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-                hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-                hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hwf.closed, ?_, ?_⟩
+              refine { hwf with
+                  listener := ?_
+                  connected := ?_ }
               · intro hl; obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf.listener hl
                 exact ⟨hw, c0, hlast, rowMatchesInc_of_toHostLog_eq hthl hm, hgp⟩
               · intro hft

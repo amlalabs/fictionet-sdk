@@ -580,7 +580,7 @@ theorem plan_nothing_no_reply
   have sentSyn : row.send.next ≠ row.send.iss := by
     intro initial
     by_cases tw : row.state = .TimeWait
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+    · have bounds := h.slot_wf.connected
       obtain ⟨_, issUna, unaNext, _⟩ := bounds four
       rw [initial] at unaNext
       have unaIss : row.send.una = row.send.iss :=
@@ -821,7 +821,7 @@ theorem plan_nothing_excludes_queued_fin
     cases finNone
   have four : HasFourTuple row.state := by
     cases state : row.state <;> first | exact False.elim (notClosed state) | exact False.elim (listening state) | trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := invariant.slot_wf
+  have bounds := invariant.slot_wf.connected
   obtain ⟨_, issLe, unaNext, nextMax, _, _, _, maxWindow, _⟩ := bounds four
   by_cases synSent : row.state = .SynSent
   · have sameIss := (invariant.syn_una_iss_sync four).1 (Or.inl synSent)
@@ -950,7 +950,7 @@ theorem slotInv_planned_nothing
   have nextBounds : HasFourTuple row.state →
       row.send.una.val ≤ row.send.next.val ∧ row.send.next.val ≤ row.send.max.val := by
     intro four
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+    have bounds := h.slot_wf.connected
     obtain ⟨_, _, una, maximum, _⟩ := bounds four
     exact ⟨una, maximum⟩
   have nextUna : HasFourTuple row.state → row.send.una = row.send.max →
@@ -1079,9 +1079,26 @@ theorem slotInv_planned_nothing
           QueuedOutputTimer.of_persist
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, closed, listen, bounds⟩ := h.slot_wf
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-    fun hc => ⟨by rw [noReset], (closed hc).2⟩, ?_, ?_⟩
+  have h1 := h.slot_wf.recv_ring
+  have h2 := h.slot_wf.send_ring
+  have h3 := h.slot_wf.recv_storage
+  have h4 := h.slot_wf.send_storage
+  have h5 := h.slot_wf.early_rows
+  have h6 := h.slot_wf.sacked_rows
+  have h7 := h.slot_wf.sack_board
+  have h8 := h.slot_wf.early_runs
+  have h9 := h.slot_wf.ack_delay_le
+  have h10 := h.slot_wf.challenge_le
+  have h11 := h.slot_wf.keep_alive_ms_ok
+  have h12 := h.slot_wf.user_timeout_ms_ok
+  have h13 := h.slot_wf.idle_off_iff
+  have closed := h.slot_wf.closed
+  have listen := h.slot_wf.listener
+  have bounds := h.slot_wf.connected
+  refine { h.slot_wf with
+      closed := fun hc => ⟨by rw [noReset], (closed hc).2⟩
+      listener := ?_
+      connected := ?_ }
   · intro state
     obtain ⟨wake, inc, last, matched, generation⟩ := listen state
     exact ⟨wake, inc, last, row_matches_clear_owes mem matched, generation⟩
@@ -1707,9 +1724,10 @@ theorem slotInv_denied_ack_selected
       pending_reset_tracked := fun _ => ready
       pending_report_pullable := fun inc active => h.pending_report_pullable inc (hback inc active) }
   · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
-    refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-      fun closed => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four closed).elim,
-      fun listen => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four listen).elim, ?_⟩
+    refine { h.slot_wf with
+        closed := fun closed => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four closed).elim
+        listener := fun listen => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four listen).elim
+        connected := ?_ }
     intro ft
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
       a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,

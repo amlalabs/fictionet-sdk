@@ -672,7 +672,9 @@ private theorem receiver_inputs {c : conn.Conn B E}
       (min c.recv.edge.val
         (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))) ∧
     c.recv.next.val ≤ c.recv.edge.val ∧ c.recv.edge.val < seq.LIMIT.val := by
-  obtain ⟨ring, _, _, _, _, _, _, early, _, _, _, _, _, _, _, live⟩ := rows.slot_wf at_ c slot
+  have ring := (rows.slot_wf at_ c slot).recv_ring
+  have early := (rows.slot_wf at_ c slot).early_runs
+  have live := (rows.slot_wf at_ c slot).connected
   have four : HasFourTuple c.state := by rw [established]; trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nextEdge, _, _, edgeLimit, _⟩ := live four
   exact ⟨ring, early, nextEdge, by omega⟩

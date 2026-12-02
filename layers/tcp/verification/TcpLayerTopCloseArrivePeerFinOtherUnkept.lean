@@ -100,8 +100,9 @@ theorem kept_of_other_fin {M Bf Rn Rw Ow : Type}
   have hverdG : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c arv.segment :=
     TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key env hrst hsyn hack ⟨hv1, hv2⟩ hact
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨hcms2, h2recv, -, -, -, -, -, -, h2st⟩ :=
@@ -114,7 +115,7 @@ theorem kept_of_other_fin {M Bf Rn Rw Ow : Type}
   obtain ⟨-, c3, c4, c5, c0, c6, -, -, -, -, -, -, h5recv, -, -, -, -, -, -, hpost0, -, hcase,
     hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
-      env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
+      env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
       hrst hsyn hack hfin hverdG hfresh hnk hbytes hgo hrun h2st' h2recv hcms2
   have h6fin : c6.recv.fin = true := by
     rcases hfinal with ⟨-, u, -, h⟩ | ⟨-, h⟩ <;> rw [h] at htaken <;> exact htaken
@@ -211,8 +212,9 @@ theorem taken_of_kept {M Bf Rn Rw Ow : Type}
   have hverdG : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c arv.segment :=
     TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key env hrst hsyn hack ⟨hv1, hv2⟩ hact
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨hcms2, h2recv, -, -, -, -, -, -, h2st⟩ :=
@@ -225,7 +227,7 @@ theorem taken_of_kept {M Bf Rn Rw Ow : Type}
   obtain ⟨-, c3, c4, c5, c6, a1, a2, a3, a4, a5, h5st, h5recv, h5buf, h5early, h5fin, hrun6, -,
       hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any (bufLaw laws) (runsLaw laws)
-      env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
+      env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
       hrst hsyn hack hverdG hfresh hbytes hgo hrun h2st' h2recv (fun _ => hcms2)
   obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
@@ -236,7 +238,7 @@ theorem taken_of_kept {M Bf Rn Rw Ow : Type}
   have hmin : min c.recv.edge.val
       (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
-  have hruns := hwf.2.2.2.2.2.2.2.1
+  have hruns := hwf.early_runs
   rw [hmin] at hruns
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hk5 : TcpLayerArrive.KeptFin c5 := by
@@ -253,7 +255,7 @@ theorem taken_of_kept {M Bf Rn Rw Ow : Type}
   have htaken := TcpLayerTopDataGeneralGoTextFin.arrive_text_kept_inorder_taken
     (bufLaw laws) (runsLaw laws) (c := c5) (by rw [h5st]; exact h2st')
     (by rw [h5recv]; exact hfresh) (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hsyn)
-    hbytes (Nat.le_trans hseg.text_le (by decide)) hcms5 (by rw [h5buf]; exact hwf.1)
+    hbytes (Nat.le_trans hseg.text_le (by decide)) hcms5 (by rw [h5buf]; exact hwf.recv_ring)
     (by rw [h5early, h5recv]; exact hruns) (by rw [h5buf, h5recv]; exact hroom)
     (by rw [h5recv]; exact env.next_lo) (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge')
     hk5 hbacked (by rw [h5recv]; exact hlo) (by rw [h5recv]; exact hhi) hrun6
@@ -355,13 +357,14 @@ theorem other_fin_empty {M Bf Rn Rw Ow : Type}
     by_contra h
     exact hkj ⟨hkept, hpast, hacc, h, hst3⟩
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hmin : min c.recv.edge.val
       (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
-  have hruns := hwf.2.2.2.2.2.2.2.1
+  have hruns := hwf.early_runs
   rw [hmin] at hruns
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
@@ -379,7 +382,7 @@ theorem other_fin_empty {M Bf Rn Rw Ow : Type}
     obtain ⟨-, c3, c4, c5, c6, a1, a2, a3, a4, a5, h5st, h5recv, h5buf, h5early, h5fin, hrun6, -,
         hfinal⟩ :=
       TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any (bufLaw laws) (runsLaw laws)
-        env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
+        env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
         hrst hsyn hack hverdG hfresh hbytes hgo hrun h2st' h2recv (fun _ => hcms2)
     obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
@@ -395,7 +398,7 @@ theorem other_fin_empty {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) c5 sg bytes (by rw [h5st]; exact h2st')
       (by rw [h5recv]; exact hfresh) (by rw [← hfl]; exact hfin) hsyn' (h5sound hcms2)
-      (by rw [h5buf]; exact hwf.1) (by rw [h5early, h5recv]; exact hruns)
+      (by rw [h5buf]; exact hwf.recv_ring) (by rw [h5early, h5recv]; exact hruns)
       (by rw [h5buf, h5recv]; exact hroom) (by rw [h5recv]; exact hle)
       (by rw [h5recv]; exact hedge') hbytes (by have := hseg.text_le; omega) hk5 hrun6 h6fin
     rw [h5recv] at h

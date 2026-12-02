@@ -514,9 +514,10 @@ theorem close_fin_flight
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
   intro at' hsent
   have four : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
-  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, hfin_wf, _, _, _, _, _, _⟩ :=
-    (hRows.slot_wf at_ c hslot).connected four
+  have hiss_le_una := ((hRows.slot_wf at_ c hslot).connected four).iss_le_una
+  have huna_le_nxt := ((hRows.slot_wf at_ c hslot).connected four).una_le_next
+  have hnxt_le_max := ((hRows.slot_wf at_ c hslot).connected four).next_le_max
+  have hfin_wf := ((hRows.slot_wf at_ c hslot).connected four).fin_sent
   obtain ⟨_, -, -, het0⟩ :=
     (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
   have hmax_buf := hRows.send_max_le_buf at_ c hslot four
@@ -622,8 +623,11 @@ theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     | Sent at' => exact ⟨at', rfl⟩
   have hfs_eq : fs = UInt32.ofNat at'.val := by
     have h0 := (hmatch0.fin_sent_iff hft).1 at' hsent; rw [hof_eq] at h0; exact Option.some.inj h0
-  obtain ⟨-, w_iss_una, w_una_next, w_next_max, -, w_flight, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+  have w_iss_una := ((hRows.slot_wf at_ c hslot).connected hft).iss_le_una
+  have w_una_next := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
+  have w_next_max := ((hRows.slot_wf at_ c hslot).connected hft).next_le_max
+  have w_flight := ((hRows.slot_wf at_ c hslot).connected hft).send_room
+  have hfin_wf := ((hRows.slot_wf at_ c hslot).connected hft).fin_sent
   have hmax_buf := hRows.send_max_le_buf at_ c hslot hft
   have hne_iss := takesText_una_ne_iss hRows hslot ht (by rw [hfw2]; intro h; cases h)
   have hiu : c.send.iss.val < c.send.una.val := by

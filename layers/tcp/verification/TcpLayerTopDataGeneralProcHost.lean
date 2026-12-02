@@ -75,13 +75,10 @@ theorem activeRowInc_old {M Bf Rn Rw Ow : Type}
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck
   | TimeWait =>
     have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-    have hY := hwf.connected hft_i
-    repeat (first
-      | (obtain ⟨inc1, hgl1, hm1, _⟩ := hY
-         rw [hgl1] at hgl
-         obtain rfl := Option.some.inj hgl
-         exact hm1)
-      | replace hY := hY.2)
+    obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf.connected hft_i).matched
+    rw [hgl1] at hgl
+    obtain rfl := Option.some.inj hgl
+    exact hm1
 
 private theorem row_pending_urgent_membership {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {n : Nat} (hclose : row'.reports.close = row.reports.close)
@@ -442,11 +439,8 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
           · exact hpend_iff i r0 hsi0
   -- 3. `RowMatchesInc` of the processed row and of every other row.
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' := by
-    have hY := hok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hst'_ft
     rw [← hrec_id']
-    repeat (first
-      | exact hY.1
-      | (replace hY := hY.2))
+    exact (hok.slot_wf.connected hst'_ft).matched.1
   have hmatch_other : ∀ i r0 inc0, i ≠ at_ →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i r0) r0 inc0 := by
@@ -609,27 +603,21 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨hne_i, hs⟩
       · subst i; subst r0
         have hwf := hok.slot_wf
-        repeat (first
-          | (refine ⟨fun hl => absurd hl hst'_lis, fun hft' => ?_⟩
-             have hY := hwf.2 hft'
-             repeat (first
-               | exact ⟨inc', hgl_at, hY.1, hY.2⟩
-               | (refine ⟨hY.1, ?_⟩; replace hY := hY.2)))
-          | (refine ⟨hwf.1, ?_⟩; replace hwf := hwf.2))
+        exact { hwf with
+          listener := fun hl => absurd hl hst'_lis
+          connected := fun hft' =>
+            { hwf.connected hft' with
+              matched := ⟨inc', hgl_at, (hwf.connected hft').matched.1,
+                (hwf.connected hft').matched.2⟩ } }
       · have hwf := hRows.slot_wf i r0 hs
         have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) :=
           hcs'_other _ (hother_id_ne i r0 hne_i)
-        repeat (first
-          | (refine ⟨fun hl => ?_, fun hft' => ?_⟩
-             · have hY := hwf.1 hl
-               obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hY
-               exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
-             · have hY := hwf.2 hft'
-               repeat (first
-                 | (obtain ⟨inc0, hgl, hm0, hg⟩ := hY
-                    exact ⟨inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩)
-                 | (refine ⟨hY.1, ?_⟩; replace hY := hY.2)))
-          | (refine ⟨hwf.1, ?_⟩; replace hwf := hwf.2))
+        refine { hwf with listener := fun hl => ?_, connected := fun hft' => ?_ }
+        · obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.listener hl
+          exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
+        · obtain ⟨inc0, hgl, hm0, hg⟩ := (hwf.connected hft').matched
+          exact { hwf.connected hft' with
+            matched := ⟨inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩ }
     · intro nm0 hnm0 inc0 hinc0 hno
       have hnm_l := (hnames_eq nm0).mp hnm0
       have hinc_l : inc0 ∈ cs nm0 := by

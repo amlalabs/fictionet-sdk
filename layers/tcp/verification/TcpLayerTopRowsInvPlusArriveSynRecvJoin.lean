@@ -189,7 +189,7 @@ theorem synRecv_selected_unheld {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (state : row.state = .SynReceived) : row.ecn.timer_hold = false := by
   obtain ⟨_, _, rowsP, _, _⟩ := H.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf slot row selected
+  have bounds := (rowsP.1.slot_wf slot row selected).connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, inc, last, _⟩ := bounds four
   exact (rowsP.reads selected last).syn_recv_unheld state
@@ -208,7 +208,7 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (row.send.max.val ≤ row.send.iss.val → row.user_timeout_at.val = seq.FAR.val) := by
   obtain ⟨_, _, rowsP, hNB, _⟩ := H.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf slot row selected
+  have bounds := (rowsP.1.slot_wf slot row selected).connected
   have hwf := bounds four
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, inc, last, _⟩ := id hwf

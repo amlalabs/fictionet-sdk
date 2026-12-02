@@ -145,7 +145,7 @@ theorem row_board_empty
   have covered := sackRow.sack_board four
   rw [TcpLayerTopRowSack.BoardCovered, hnil] at covered
   have hinv : TcpLayerSackInv.SackBoardInv (runsLaw laws) row :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.1
+    (rows.slot_wf at_ row slot).sack_board
   have hboard := board_nil_of_no_octet hinv.apart (fun r hr p h1 h2 => by
     obtain ⟨b, hb, -⟩ := covered r hr p h1 h2
     cases hb)
@@ -178,7 +178,9 @@ theorem row_seq_origin
   have esack : src.sacked = row.sacked :=
     by have e := congrArg (fun r : conn.Conn Bf Rn => r.sacked) srcEq; exact e
   have hwf := (rows.slot_wf at_ row slot).connected four
-  obtain ⟨_, issUna, unaNext, nextMax, _, _, _⟩ := hwf
+  have issUna := hwf.iss_le_una
+  have unaNext := hwf.una_le_next
+  have nextMax := hwf.next_le_max
   have issNext : row.send.iss.val ≤ row.send.next.val := Nat.le_trans issUna unaNext
   have unaMax : row.send.una.val ≤ row.send.max.val := Nat.le_trans unaNext nextMax
   rcases TcpLayerTopTimersBurstSent.plan_owed_origin _ _ _ _ src built.plan
@@ -190,7 +192,7 @@ theorem row_seq_origin
     rw [esend] at e
     exact Or.inl e
   · have hinv : TcpLayerSackInv.SackBoardInv (runsLaw laws) row :=
-      (rows.slot_wf at_ row slot).2.2.2.2.2.2.1
+      (rows.slot_wf at_ row slot).sack_board
     have hap : TcpProtoSpec.SackRecovery.Apart
         (TcpLayerSackInv.boardOf ((runsLaw laws).view src.sacked.rows) src.sacked.len) := by
       rw [esack]; exact hinv.apart
@@ -201,7 +203,7 @@ theorem row_seq_origin
     exact Or.inr e
   · exfalso
     have hinv : TcpLayerSackInv.SackBoardInv (runsLaw laws) row :=
-      (rows.slot_wf at_ row slot).2.2.2.2.2.2.1
+      (rows.slot_wf at_ row slot).sack_board
     apply TcpLayerSackRecovery.plan_lost_board_ne_nil _ _ _ _ (runsLaw laws) src built.plan lost
       (by rw [esack]; exact hinv.apart)
       (fun r hr => by
@@ -249,7 +251,9 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
     | nil => exact absurd hd' hdata
     | cons _ _ => rw [hd'] at hl; simp at hl; omega
   obtain ⟨hsu, -, hnoSyn⟩ := hspan htext
-  obtain ⟨_, _, hun, hnm, _, hspan5, _⟩ := (rows.slot_wf at_ row slot).connected four
+  have hun := ((rows.slot_wf at_ row slot).connected four).una_le_next
+  have hnm := ((rows.slot_wf at_ row slot).connected four).next_le_max
+  have hspan5 := ((rows.slot_wf at_ row slot).connected four).send_room
   have hspanw : row.send.max.val - row.send.una.val ≤ 1073741826 := span_of_room hspan5
   have hissMax : row.send.iss.val < row.send.max.val := by
     have := htext_acked htext

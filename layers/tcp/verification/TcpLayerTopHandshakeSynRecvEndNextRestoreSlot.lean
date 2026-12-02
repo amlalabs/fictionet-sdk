@@ -125,7 +125,9 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
   obtain ⟨at', hfin, _, hat_lt⟩ := s15
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   unfold SlotWf at hwf ⊢
-  obtain ⟨a1, a2, a3, a4, a5, a6, _, _, a9, _, _, _, _, _, _, hF⟩ := hwf
+  have a1 := hwf.recv_ring
+  have a2 := hwf.send_ring
+  have hF := hwf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b17, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hgen⟩ :=
     hF hft
   have hcfg : (restoredRow row sv mask).rtt_config = row.rtt_config := by
@@ -138,28 +140,36 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
     · scalar_tac
   have huna : (restoredRow row sv mask).send.una = sv.send.max := s97
   have hnext : (restoredRow row sv mask).send.next = sv.send.max := s98
-  refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, hsack,
-    TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
-    a9, hchallenge, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
-    fun _ => ⟨s17, by rw [huna]; exact Nat.le_of_lt s18, by rw [huna, hnext],
-      by rw [hnext]; exact Nat.le_refl _,
-      Nat.lt_of_lt_of_le (by omega : sv.send.max.val < sv.send.max.val + 3 + seq.CYCLE.val) s19,
-      ⟨by rw [huna]; show sv.send.max.val - sv.send.max.val + finRoom (restoredRow row sv mask).send.fin ≤ 1073741826
-          have := finRoom_le_one (restoredRow row sv mask).send.fin; omega,
-        by
-          apply sendCeil_of_cycle
-          show max sv.send.una.val (sv.send.iss.val + 1) + (0#usize : Usize).val +
-            (match sv.send.fin with
-             | .Sent at' => if sv.send.una.val ≤ at'.val then 1 else 0
-             | _ => 1) + 3 + seq.CYCLE.val ≤ seq.LIMIT.val
-          have hu : sv.send.una.val = sv.send.max.val := congrArg UScalar.val huna
-          have h0 : (0#usize : Usize).val = 0 := rfl
-          rw [hfin]
-          dsimp only
-          split_ifs <;> omega⟩, s21, s20,
-      hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, by rw [hcfg]; exact b17, s68, s69, s70,
-      Nat.le_refl _, s106.una_since, s106.outstanding_since, Nat.le_refl _, s106.tx_checksum_mtu,
-      s50, ?_, ?_, s106.probe_since, resumedNext prev inc, rfl, hm', hgen⟩⟩
+  refine { hwf with
+      recv_ring := ringWf_clear _ _ a1
+      send_ring := ringWf_clear _ _ a2
+      sack_board := hsack
+      early_runs := TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl
+      challenge_le := hchallenge
+      keep_alive_ms_ok := hka
+      user_timeout_ms_ok := hut
+      idle_off_iff := ?_
+      closed := (fun h => by cases h)
+      listener := (fun h => by cases h)
+      connected := fun _ => ⟨s17, by rw [huna]; exact Nat.le_of_lt s18, by rw [huna, hnext],
+          by rw [hnext]; exact Nat.le_refl _,
+          Nat.lt_of_lt_of_le (by omega : sv.send.max.val < sv.send.max.val + 3 + seq.CYCLE.val) s19,
+          ⟨by rw [huna]; show sv.send.max.val - sv.send.max.val + finRoom (restoredRow row sv mask).send.fin ≤ 1073741826
+              have := finRoom_le_one (restoredRow row sv mask).send.fin; omega,
+            by
+              apply sendCeil_of_cycle
+              show max sv.send.una.val (sv.send.iss.val + 1) + (0#usize : Usize).val +
+                (match sv.send.fin with
+                 | .Sent at' => if sv.send.una.val ≤ at'.val then 1 else 0
+                 | _ => 1) + 3 + seq.CYCLE.val ≤ seq.LIMIT.val
+              have hu : sv.send.una.val = sv.send.max.val := congrArg UScalar.val huna
+              have h0 : (0#usize : Usize).val = 0 := rfl
+              rw [hfin]
+              dsimp only
+              split_ifs <;> omega⟩, s21, s20,
+          hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, by rw [hcfg]; exact b17, s68, s69, s70,
+          Nat.le_refl _, s106.una_since, s106.outstanding_since, Nat.le_refl _, s106.tx_checksum_mtu,
+          s50, ?_, ?_, s106.probe_since, resumedNext prev inc, rfl, hm', hgen⟩ }
   · show (if (row.settings.keep_alive_ms &&& row.settings.user_timeout_ms) = seq.FAR
         then conn.Idle.Off else conn.Idle.On) = conn.Idle.Off ↔
         (row.settings.keep_alive_ms = seq.FAR ∧ row.settings.user_timeout_ms = seq.FAR)

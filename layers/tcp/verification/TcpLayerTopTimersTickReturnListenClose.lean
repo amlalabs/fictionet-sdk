@@ -169,7 +169,9 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
       hst hop hnotw hmax retry hr2 hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
-  obtain ⟨a1, a2, _, _, _, _, a7, _, _, _, _, _, _, _, _, _⟩ := hold.slot_wf
+  have a1 := hold.slot_wf.recv_ring
+  have a2 := hold.slot_wf.send_ring
+  have a7 := hold.slot_wf.sack_board
   -- another record listens on an overlapping bound: the record closes
   have notBlocked := TcpLayerTopHandshakeSynRecvCloseBlocked.blocked_of_conflict hR hRows hconf haw_l
   have hre0 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc]) := by

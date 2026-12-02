@@ -781,8 +781,8 @@ theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
           apply UScalar.eq_of_val_eq
           rw [effNow_val]; omega
         have hwf_slot := (hRows'.slot_wf at_ row hslot).connected ready.live
-        obtain ⟨_, _, huna_nxt, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-          _, hfin_slot, _, _, _⟩ := hwf_slot
+        have huna_nxt := hwf_slot.una_le_next
+        have hfin_slot := hwf_slot.fin_sent
         have hfinAt : ∀ at' : U64, row.incarnation.send.fin = conn.Fin.Sent at' →
             row.incarnation.send.una.val ≤ at'.val →
             row.incarnation.send.una.val + row.send_buffer.len.val ≤ at'.val := by
@@ -2560,7 +2560,9 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨cs', _, hRows', _, _⟩ := rel'.witness
   have hwf0 := hRows'.slot_wf at_ row hslot
-  obtain ⟨_, hwf_sb, _, _, _, _, hsack, _, _, _, _, _, _, _, _, hft_wf⟩ := hwf0
+  have hwf_sb := hwf0.send_ring
+  have hsack := hwf0.sack_board
+  have hft_wf := hwf0.connected
   obtain ⟨_, _, _, _, _, hspan_max, _, _, _, hrx_sh, _, _, hrx_nxt_le, _, _, hrx_edge_lt,
     _, _, _, _, _, _, _, _, _, hcong_wf, _, _, _, _, _, _, _⟩ := hft_wf ready.live
   have hcms := hRows'.cold_mask_sound at_ row hslot
@@ -2689,7 +2691,8 @@ theorem emit_row_wire_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   subst row0
   obtain ⟨_, _, hRows', _, _⟩ := rel'.witness
   have hwf0 := hRows'.slot_wf at_ row hslot
-  obtain ⟨_, hwf_sb, _, _, _, _, _, _, _, _, _, _, _, _, _, hft_wf⟩ := hwf0
+  have hwf_sb := hwf0.send_ring
+  have hft_wf := hwf0.connected
   obtain ⟨_, _, _, _, _, hspan_max, _⟩ := hft_wf ready.live
   have htxt_le : s'.built.plan.text.val ≤ 1073741826 := by
     obtain ⟨_, htot_le, hmax_le, _, _⟩ := build_header_and_len
@@ -3513,8 +3516,7 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
   set nm := slotRecordId at_ row
   -- Extract active incarnation `inc` for `(at_, row)` from `RowsInv.slot_wf`.
   have hwf_ft := (hRows.slot_wf at_ row hslot).connected ready0.live
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, inc, hlast_inc, hrm0, _⟩ := hwf_ft
+  obtain ⟨inc, hlast_inc, hrm0, _⟩ := hwf_ft.matched
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hlast_inc
   have hpair_eq : endsToPair row.ends = inc.pair := hrm0.pair_eq ready0.live
   -- Decode the emitted wire segment and verify `tcpReading.down`.
@@ -3750,8 +3752,9 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
           obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ s'.clock row row'
             s'.built hsent
           have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
-            obtain ⟨_, a, b, c, _⟩ :=
-              (hRows.slot_wf at_ row hslot).connected ready0.live
+            have a := ((hRows.slot_wf at_ row hslot).connected ready0.live).iss_le_una
+            have b := ((hRows.slot_wf at_ row hslot).connected ready0.live).una_le_next
+            have c := ((hRows.slot_wf at_ row hslot).connected ready0.live).next_le_max
             change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
             change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
             change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c

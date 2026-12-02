@@ -110,8 +110,20 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
   have ⟨hnc', hnl'⟩ := hcore.ne_closed_listen hft
   have hnc : row.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
   have hwf0 := hRows.slot_wf at_ row hslot
-  obtain ⟨w_rb, w_sb, w_rc, w_sc, w_er, w_sr, w_sack, w_early, w_ackd, w_chal,
-    w_ka, w_ut, w_idl, _, _, w_ft0⟩ := hwf0
+  have w_rb := hwf0.recv_ring
+  have w_sb := hwf0.send_ring
+  have w_rc := hwf0.recv_storage
+  have w_sc := hwf0.send_storage
+  have w_er := hwf0.early_rows
+  have w_sr := hwf0.sacked_rows
+  have w_sack := hwf0.sack_board
+  have w_early := hwf0.early_runs
+  have w_ackd := hwf0.ack_delay_le
+  have w_chal := hwf0.challenge_le
+  have w_ka := hwf0.keep_alive_ms_ok
+  have w_ut := hwf0.user_timeout_ms_ok
+  have w_idl := hwf0.idle_off_iff
+  have w_ft0 := hwf0.connected
   obtain ⟨f_iss_cy, f_iss_una, f_una_nxt, f_nxt_max, f_max_lim, f_max_span,
     f_wnd, f_mwnd, f_ssh, f_rsh, f_irs_cy, f_irs_nxt, f_nxt_ed, f_ed_1g, f_ed_sh, f_ed_lim,
     f_rtt_cfg, f_rtt_b, f_rto_lo, f_rto_hi, f_kaf, f_us, f_os, f_lh, f_tx, f_cong,
@@ -578,37 +590,35 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
           have hedge_le := hedge_bounds'.1
           exact ⟨r1, by omega⟩
         · -- `HasFourTuple` 30-tuple
-          dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt,
-            conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans,
-            conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]
-          refine ⟨by rw [hcore.send_iss_eq]; exact f_iss_cy,
-            by rw [hcore.send_iss_eq, hcore.send_una_eq]; exact f_iss_una,
-            by rw [hcore.send_una_eq, hcur.next_val]; split; exact f_una_nxt; exact le_trans f_una_nxt (Nat.le_max_right _ _),
-            by rw [hcur.next_val, hcur.max_val]; have : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := f_nxt_max; split <;> omega,
+          refine ⟨by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_iss_eq]; exact f_iss_cy,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_iss_eq, hcore.send_una_eq]; exact f_iss_una,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_una_eq, hcur.next_val]; split; exact f_una_nxt; exact le_trans f_una_nxt (Nat.le_max_right _ _),
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcur.next_val, hcur.max_val]; have : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := f_nxt_max; split <;> omega,
             hmax_span'.2, ⟨hmax_span'.1, hsendEnd'⟩,
-            by rw [hcore.send_window_eq]; exact f_wnd,
-            by rw [hcore.send_max_window_eq]; exact f_mwnd,
-            by rw [hcore.agreed_eq]; exact f_ssh,
-            by rw [hcore.agreed_eq]; exact f_rsh,
-            by rw [hcore.recv_irs_eq]; exact f_irs_cy,
-            by rw [hcore.recv_irs_eq, hcore.recv_next_eq]; exact f_irs_nxt,
-            by rw [hcore.recv_next_eq]; exact le_trans f_nxt_ed hedge_bounds'.1,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_window_eq]; exact f_wnd,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_max_window_eq]; exact f_mwnd,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.agreed_eq]; exact f_ssh,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.agreed_eq]; exact f_rsh,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.recv_irs_eq]; exact f_irs_cy,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.recv_irs_eq, hcore.recv_next_eq]; exact f_irs_nxt,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.recv_next_eq]; exact le_trans f_nxt_ed hedge_bounds'.1,
             hedge_bounds'.2.2.1, hedge_bounds'.2.2.2.1, hedge_bounds'.2.2.2.2,
-            by rw [hcore.rtt_config_eq]; exact f_rtt_cfg,
-            by rw [hcore.rtt_eq]; exact f_rtt_b,
-            by rw [hcore.rtt_eq]; exact f_rto_lo,
-            by rw [hcore.rtt_eq]; exact f_rto_hi,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.rtt_config_eq]; exact f_rtt_cfg,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.rtt_eq]; exact f_rtt_b,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.rtt_eq]; exact f_rto_lo,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.rtt_eq]; exact f_rto_hi,
             ?_, ?_, ?_,
-            by rw [hcore.last_heard_eq, hcore.now_eq]; exact f_lh,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.last_heard_eq, hcore.now_eq]; exact f_lh,
             by refine ⟨?_, ?_⟩
                · dsimp only [conn.Conn.ends, conn.Conn.tx_base_sum]; rw [hcore.ends_eq, hcore.tx_base_sum_eq]; exact f_tx.1
                · dsimp only [conn.Conn.ends, conn.Conn.tx_max_len]; rw [hcore.ends_eq, hcore.tx_max_len_eq]; exact f_tx.2,
-            by rw [hpost.congestion_eq, hpost.cc_eq]; exact f_cong,
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hpost.congestion_eq, hpost.cc_eq]; exact f_cong,
             hfin_slot',
             hedge_bounds'.2.1,
-            by rw [hcore.now_eq, hnow]; exact hpost.probe_since_ok (by rw [← hnow]; exact f_ps),
+            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.now_eq, hnow]; exact hpost.probe_since_ok (by rw [← hnow]; exact f_ps),
             inc2, hlast_nm, by rw [hid]; exact hrm', by rw [hcore.generation_eq]; exact f_gen⟩
           · -- `keep_alive_from ≤ now`
+            try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]
             rw [hcore.now_eq]
             cases hi : row.incarnation.idle
             · rw [(hpost.idle_off hi).2.2.2.2.2.1]; exact f_kaf
@@ -616,8 +626,10 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
               · rw [h1]; exact f_kaf
               · rw [h2, hnow]
           · -- `una_since ≤ now`
+            try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]
             rw [hcore.now_eq, hnow]; exact hpost.una_since_le (by rw [← hnow]; exact f_us)
           · -- `outstanding_since ≤ now`
+            try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]
             rw [hcore.now_eq]
             cases hi : row.incarnation.idle
             · rw [(hpost.idle_off hi).2.2.2.2.2.2]; exact f_os

@@ -510,15 +510,15 @@ theorem iss_lt_una (pos : 0 < s'.built.plan.text.val) : row.send.iss.val < row.s
     omega
 
 theorem flight : row.send.max.val - row.send.una.val ≤ 1073741826 := by
-  obtain ⟨_, _, _, _, _, fl, _⟩ := (C.hRows.slot_wf at_ row C.hslot).connected C.hft
+  have fl := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).send_room
   omega
 
 theorem una_le_next : row.send.una.val ≤ row.send.next.val := by
-  obtain ⟨_, _, h, _⟩ := (C.hRows.slot_wf at_ row C.hslot).connected C.hft
+  have h := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).una_le_next
   exact h
 
 theorem shift_le : row.agreed.receive_shift.val ≤ 14 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, h, _⟩ := (C.hRows.slot_wf at_ row C.hslot).connected C.hft
+  have h := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).receive_shift_le
   exact h
 
 theorem text_le : s'.built.plan.text.val ≤ 65535 := by

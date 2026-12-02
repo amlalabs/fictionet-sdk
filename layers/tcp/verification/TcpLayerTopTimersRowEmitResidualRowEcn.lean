@@ -785,8 +785,8 @@ theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
     Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
   have four : HasFourTuple row.state := ready.live
-  obtain ⟨_, _, _, _, _, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    finPosition, _, _, _, _, _, _⟩ := (rows.slot_wf at_ row slot).connected four
+  have flight := ((rows.slot_wf at_ row slot).connected four).send_room
+  have finPosition := ((rows.slot_wf at_ row slot).connected four).fin_sent
   have events := trace.events_ok
   have maxFar : row.send.max.val < seq.FAR.val :=
     Nat.lt_trans ready.max_lt (by unfold seq.LIMIT seq.FAR; decide)

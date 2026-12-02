@@ -1164,7 +1164,18 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
       closed_inc_ended := fun hno =>
         (hno ⟨at_, _, TcpLayerTopFrameHost.slot_at H, clive, rfl, hmatchc⟩).elim
       reopen_saved_sync := fun _ h => by rw [fromTw] at h; cases h }
-  obtain ⟨a1, a2, a3, a4, a5, a6, -, -, a9, a10, a11, a12, a13, -, -, hft0⟩ := hwf
+  have a1 := hwf.recv_ring
+  have a2 := hwf.send_ring
+  have a3 := hwf.recv_storage
+  have a4 := hwf.send_storage
+  have a5 := hwf.early_rows
+  have a6 := hwf.sacked_rows
+  have a9 := hwf.ack_delay_le
+  have a10 := hwf.challenge_le
+  have a11 := hwf.keep_alive_ms_ok
+  have a12 := hwf.user_timeout_ms_ok
+  have a13 := hwf.idle_off_iff
+  have hft0 := hwf.connected
   refine ⟨?_, ?_, by rw [crbs]; exact a3, by rw [csbs]; exact a4, by rw [eEarly]; exact a5,
     by rw [eSacked]; exact a6, ?_, ?_, by rw [show c.ack_delay_ms = row.ack_delay_ms from
       congrArg conn.Settings.ack_delay_ms eSettings]; exact a9, chal,
@@ -1337,9 +1348,9 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
         2147483648 := by
     intro hiss_some
     have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
-    have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
-    have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
-    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)
+    have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.iss_le_una
+    have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.una_le_next hwf0.next_le_max
+    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.send_room)
     by_cases hlt : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]
@@ -2176,10 +2187,19 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
   have hQ := hrel.host_queue
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
-  obtain ⟨hiss_lo, _, _, _, hmax_lim, -, -, maxWin, hsh_snd, -,
-    hirs_lo, hirs_nxt, hnxt_edge, hW_le, _, hedge_lim, -, -, -, -, fromTime, _, outTime,
-    heardTime, -, -, -, -, -, inc, hinc_last, hrmi, _⟩ :=
-    hwf0.connected h4t
+  have hiss_lo := (hwf0.connected h4t).iss_min
+  have hmax_lim := (hwf0.connected h4t).max_lt_limit
+  have maxWin := (hwf0.connected h4t).max_window_limit
+  have hsh_snd := (hwf0.connected h4t).send_shift_le
+  have hirs_lo := (hwf0.connected h4t).irs_min
+  have hirs_nxt := (hwf0.connected h4t).irs_le_next
+  have hnxt_edge := (hwf0.connected h4t).next_le_edge
+  have hW_le := (hwf0.connected h4t).window_limit
+  have hedge_lim := (hwf0.connected h4t).edge_lt_limit
+  have fromTime := (hwf0.connected h4t).keep_alive_from
+  have outTime := (hwf0.connected h4t).outstanding_since
+  have heardTime := (hwf0.connected h4t).last_heard
+  obtain ⟨inc, hinc_last, hrmi, _⟩ := (hwf0.connected h4t).matched
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
   obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, -⟩ :=
@@ -2457,7 +2477,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
       (htwc.trans take) (unicast _ _ _ _ _ hb_eq haddr hnet)
   -- The restored row against the row the arrival found.
   have kao0 : row.keep_alive_owed = conn.KeepAlive.No := hrmi.tw_probe_clear htw
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, idleIff, -, -, -⟩ := hwf0
+  have idleIff := hwf0.idle_off_iff
   have R : RestoreRow row (restoredRow tentative live.incarnation mask) :=
     restoreRow_of pres nfacts sound deferred limited fresh idleIff nativeTime kao0
   obtain ⟨owed0, -, recv0, send0, early0, -⟩ := canReopen_facts fresh

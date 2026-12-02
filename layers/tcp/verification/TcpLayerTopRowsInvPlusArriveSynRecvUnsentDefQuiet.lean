@@ -630,7 +630,7 @@ theorem synRecv_unsent_quiet_selected_plus {M Bf Rn Rw Ow : Type}
   have hwf := (hRows.slot_wf slot row selected).connected hft
   have hmax : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
-    have h1 := hwf.2.1; have h2 := hwf.2.2.1; have h3 := hwf.2.2.2.1; omega
+    have h1 := hwf.iss_le_una; have h2 := hwf.una_le_next; have h3 := hwf.next_le_max; omega
   obtain ⟨hwnd, pending⟩ := synRecv_unsent_fresh_of_rowsInvPlus hRowsPlus selected state hmax
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
@@ -687,8 +687,8 @@ theorem synRecv_unsent_quiet_selected_plus {M Bf Rn Rw Ow : Type}
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
   have huna : row.send.una.val < 2 ^ 62 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-    have hmax_lt := hwf.2.2.2.2.1
-    have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.2.2.1 hwf.2.2.2.1
+    have hmax_lt := hwf.max_lt_limit
+    have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.una_le_next hwf.next_le_max
     omega
   obtain ⟨wr, hwr_ok, resetFlags⟩ :=
     TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_row_would_owe_reset_spec
@@ -898,9 +898,9 @@ theorem unsent_quiet_tick_carried {M Bf Rn Rw Ow : Type}
   have maxIss : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
     have wf := (s0Rows.slot_wf slot row hslot_s0).connected four
-    have hi := wf.2.1
-    have hu := wf.2.2.1
-    have hn := wf.2.2.2.1
+    have hi := wf.iss_le_una
+    have hu := wf.una_le_next
+    have hn := wf.next_le_max
     omega
   have wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR := by
     rw [heff_val]

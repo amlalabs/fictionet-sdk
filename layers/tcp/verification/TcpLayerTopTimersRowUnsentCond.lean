@@ -1454,7 +1454,7 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2 :=
     ⟨hslot_emit, hne_cl, hgl, hrm_emit⟩
-  obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, _, _, w16⟩ := hCR.slot_wf
+  have w16 := hCR.slot_wf.connected
   obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
     f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, _, _, _, hgen_pos⟩ := w16 hft
   have nextBounds := unsentAfterSent_next_bounds (occ := occ) after f4
@@ -1474,12 +1474,12 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
       reopen_no_syn_data := hCR.reopen_no_syn_data
       listen_start_clean := hCR.listen_start_clean
       all_syns_ws := hCR.all_syns_ws
-      slot_wf := ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13,
-        fun hc => absurd hc hne_cl',
-        fun hl => absurd hl hne_li',
-        fun _ => ⟨f1, f2, f3.trans nextBounds.1, nextBounds.2, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16,
-          f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-          inc2, hgl, hrm_unsent, hgen_pos⟩⟩
+      slot_wf := { hCR.slot_wf with
+          closed := fun hc => absurd hc hne_cl'
+          listener := fun hl => absurd hl hne_li'
+          connected := fun _ => ⟨f1, f2, f3.trans nextBounds.1, nextBounds.2, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16,
+              f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
+              inc2, hgl, hrm_unsent, hgen_pos⟩ }
       closed_inc_ended := fun hno =>
         False.elim (hno ⟨at_, row', hslot'', hne_cl', rfl, hrm_unsent⟩)
       reopen_saved_sync := fun _ => hCR.reopen_saved_sync hact_emit }
@@ -1559,7 +1559,10 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2 :=
     ⟨hslot_emit, hne_cl, hgl, hrm_emit⟩
-  obtain ⟨_, issUna, unaNext, nextMax, _, flight, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hCR.slot_wf) hft
+  have issUna := (hCR.slot_wf.connected hft).iss_le_una
+  have unaNext := (hCR.slot_wf.connected hft).una_le_next
+  have nextMax := (hCR.slot_wf.connected hft).next_le_max
+  have flight := (hCR.slot_wf.connected hft).send_room
   have nextBounds := unsentAfterSent_next_bounds (occ := occ) after nextMax
   have persist := unsentAfterSent_persist (occ := occ) nextMax
   have persist_of_no_progress (hle : (unsentAfterSent occ after).send.next.val ≤ after.send.una.val) :

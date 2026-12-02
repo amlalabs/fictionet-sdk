@@ -179,7 +179,10 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     exact arrive_open_general_with_sync_total_spec c seg bytes _ _ _ state wf sound fit text
   have slots := wf
   unfold SlotWf at slots
-  obtain ⟨recvRing, sendRing, _, _, _, _, sackBoard, _, _, _, _, _, _, _, _, connected⟩ := slots
+  have recvRing := slots.recv_ring
+  have sendRing := slots.send_ring
+  have sackBoard := slots.sack_board
+  have connected := slots.connected
   obtain ⟨issFloor, issUna, unaNext, nextMax, maxLimit, _, _, _, shift, _, irsFloor, irsNext,
     _, _, _, edgeLimit, rttValid, rttBounded, _, _, _, _, _, _, _, congWf, _⟩ :=
       connected state.connected
@@ -907,8 +910,7 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, hR, hRows, hNb, hDue⟩ := rel1b.witness
   obtain ⟨csBase, -, -, hNbBase, -⟩ := rel.witness
   have h4t0 : HasFourTuple row0.state := h4t
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row0 hslot1b).connected h4t0
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf at_ row0 hslot1b).connected h4t0).matched
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId at_ row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId at_ row0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -1101,9 +1103,9 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1b.host_queue.advice_owed_sound hadv at_ row0 hslot1b)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
+      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound (le_refl _)
     obtain ⟨hR1, hAt, hOT⟩ := H
     rw [hL] at hR1 hAt hOT

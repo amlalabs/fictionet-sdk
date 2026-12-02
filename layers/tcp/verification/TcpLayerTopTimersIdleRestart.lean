@@ -533,7 +533,7 @@ theorem established_of_open_state {M Bf Rn Rw Ow : Type}
     | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
       simp [rowPhase, hst]
   have hpeer := TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hph
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
+  have hft := hold.slot_wf.connected
   obtain ⟨_, hiss_una, huna_nxt, hnxt_max, _⟩ := hft four
   have hiss_lt_una : row.send.iss.val < row.send.una.val := by
     by_contra hnot
@@ -2691,7 +2691,7 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     SlotInv laws config key cs'
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       clk ro ao i restarted := by
-  have hm_bound := (hold.congestion_wf four).1
+  have hm_bound := ((hold.connected four).congestion_wf).1
   have hframe := restart_after_idle_full_frame
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -2712,7 +2712,7 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     obtain rfl := Option.some.inj hlast0
     have hlive : row.state ≠ .Closed := fun hc => by rw [hc] at four; exact absurd four (by simp [HasFourTuple])
     have hlast : (cs nm).getLast? = some inc := by rw [hcs]; simp
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
+    have hft := hold.slot_wf.connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, inc_old, hlast_old, hrm_old, _⟩ := hft four
     rw [hlast] at hlast_old
@@ -2727,7 +2727,7 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     simp [proj, List.filterMap_append, Entry.event?]
   have hagr' : inc'.agreed = inc.agreed := by rw [hinc']; rfl
   have hcong_wf : CongestionWf restarted.congestion restarted.cc.cubic := by
-    have hwf := hold.congestion_wf four
+    have hwf := (hold.connected four).congestion_wf
     exact ⟨by rw [hframe.mss]; exact hwf.1,
       by rw [hframe.recover]; exact hwf.2.1,
       by rw [hframe.recover]; exact hwf.2.2⟩
@@ -2776,7 +2776,22 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
         simpa only [textStart, hframe.send, hframe.send_buffer] using
           hold.send_max_le_buf (by rw [← hframe.state]; exact hft)
       slot_wf := by
-        obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16⟩ := hold.slot_wf
+        have w1 := hold.slot_wf.recv_ring
+        have w2 := hold.slot_wf.send_ring
+        have w3 := hold.slot_wf.recv_storage
+        have w4 := hold.slot_wf.send_storage
+        have w5 := hold.slot_wf.early_rows
+        have w6 := hold.slot_wf.sacked_rows
+        have w7 := hold.slot_wf.sack_board
+        have w8 := hold.slot_wf.early_runs
+        have w9 := hold.slot_wf.ack_delay_le
+        have w10 := hold.slot_wf.challenge_le
+        have w11 := hold.slot_wf.keep_alive_ms_ok
+        have w12 := hold.slot_wf.user_timeout_ms_ok
+        have w13 := hold.slot_wf.idle_off_iff
+        have w14 := hold.slot_wf.closed
+        have w15 := hold.slot_wf.listener
+        have w16 := hold.slot_wf.connected
         refine ⟨by rw [hframe.recv_buffer]; exact w1,
           by rw [hframe.send_buffer]; exact w2,
           by rw [hframe.recv_buffer]; exact w3,
@@ -2972,7 +2987,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row plan hplan hpos
   have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdue hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
+  have hft := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hcw_bnd, _, _, _,
     inc, hlast, hrm, _⟩ := hft four
   have mssBound : row.congestion.mss.val ≤ 65535 := hcw_bnd.1
@@ -3167,8 +3182,8 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
           · exact absurd rfl hj
           · exact h0
         rw [hcs_ne _ hne_id] at hj_last
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hli0, hft0⟩ :=
-          (slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdue hslot0).slot_wf
+        have hli0 := ((slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdue hslot0).slot_wf).listener
+        have hft0 := ((slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdue hslot0).slot_wf).connected
         have hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r') r' c := by
           cases hst : r'.state with
           | Closed => exact (hj_live hst).elim
@@ -3241,7 +3256,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
     row plan hplan hpos
   have hRows := hPlus.rows
   have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdue hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
+  have hft := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hcw_bnd, _, _, _,
     inc, hlast, hrm, _⟩ := hft four
   obtain ⟨esIdle, cs', hRel', hR', hRows', hnb', hdue', hAt, hOnTime, hcs_ne, hcs_nm⟩ :=

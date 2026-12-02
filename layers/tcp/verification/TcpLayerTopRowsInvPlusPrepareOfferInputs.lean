@@ -73,13 +73,13 @@ theorem offerRowPlusInputs_of_residual
     OfferRowPlusInputs row (effNow s now) := by
   obtain ⟨cs, _, rowsP, notBefore, due⟩ := H.witness
   have hBuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val :=
-    TcpLayerTopTimersOfferRowInputs.send_buf_len_le_u64_sub_limit (rowsP.1.slot_wf i row slot).2.1
+    TcpLayerTopTimersOfferRowInputs.send_buf_len_le_u64_sub_limit (rowsP.1.slot_wf i row slot).send_ring
   refine
     { rto := fun four hold unaLtMax => by
         cases ho : row.owes
         · exact TcpLayerTopTimersOfferRowInputs.offerRow_rto_of_not_owes mem now H.toRel rowsP.1
             notBefore due slot four ho hold unaLtMax
-        · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
+        · have bounds := (rowsP.1.slot_wf i row slot).connected
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
             _, _, _, inc, last, _⟩ := bounds four
           have hnow : row.now.val ≤ (effNow s now).val :=
@@ -90,19 +90,19 @@ theorem offerRowPlusInputs_of_residual
           · exact Or.inr (Or.inr (Nat.le_trans sat (Nat.add_le_add_right hnow _)))
       seatClean := fun hDue hSt hMax => by
         have four : HasFourTuple row.state := by rcases hSt with st | st <;> rw [st] <;> trivial
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
+        have bounds := (rowsP.1.slot_wf i row slot).connected
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, _, _, inc, last, _⟩ := bounds four
         exact ⟨((rowsP.reads slot last).seat_reads hSt hMax hDue).1, fun _ => hBuf⟩
       seatNoHandoff := fun hDue hSt hMax => by
         have four : HasFourTuple row.state := by rcases hSt with st | st <;> rw [st] <;> trivial
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
+        have bounds := (rowsP.1.slot_wf i row slot).connected
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, _, _, inc, last, _⟩ := bounds four
         exact ((rowsP.reads slot last).seat_reads hSt hMax hDue).2.1
       seatPassive := fun hSt hMax hDue => by
         have four : HasFourTuple row.state := by rw [hSt]; trivial
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf i row slot
+        have bounds := (rowsP.1.slot_wf i row slot).connected
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, _, _, inc, last, _⟩ := bounds four
         exact (rowsP.reads slot last).isn_due_passive hSt hMax hDue }

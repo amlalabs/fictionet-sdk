@@ -94,9 +94,11 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
   unfold TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
   intro q _ y hret
   have hproto : proj (entries inc.log) = inc.proto := rfl
-  obtain ⟨_, issUna, unaNext, nextMax, _, maxSpan, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, finSlot, _⟩ :=
-    (rows.slot_wf at_ row slot).connected four
+  have issUna := ((rows.slot_wf at_ row slot).connected four).iss_le_una
+  have unaNext := ((rows.slot_wf at_ row slot).connected four).una_le_next
+  have nextMax := ((rows.slot_wf at_ row slot).connected four).next_le_max
+  have maxSpan := ((rows.slot_wf at_ row slot).connected four).send_room
+  have finSlot := ((rows.slot_wf at_ row slot).connected four).fin_sent
   unfold retransmits at hret
   simp only [Bool.and_eq_true] at hret
   obtain ⟨⟨_, hocc⟩, hout⟩ := hret
@@ -256,7 +258,7 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
   have issNext : row.send.iss.val ≤ row.send.next.val := Nat.le_trans issUna unaNext
   have unaMax : row.send.una.val ≤ row.send.max.val := Nat.le_trans unaNext nextMax
   have hinv : TcpLayerSackInv.SackBoardInv (runsLaw laws) row :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.1
+    (rows.slot_wf at_ row slot).sack_board
   -- a row with an open loss episode is in fast recovery, and the reverse
   have acked : row.congestion.recovery = .Fast → row.send.iss.val < row.send.una.val := by
     intro fast

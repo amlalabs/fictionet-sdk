@@ -143,7 +143,7 @@ theorem step_local_setting_bump_plus
         rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0; exact hm0
       | _ =>
         have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst0]
-        obtain ⟨inc0, hlast0, hm0, _⟩ := hRows.four_tuple_incarnation hs0 hft
+        obtain ⟨inc0, hlast0, hm0, _⟩ := (hRows.connected hs0 hft).matched
         rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0; exact hm0
     exact ⟨r0, x, rfl, hx, hs0, hst, hlast, hrm0⟩
   have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ (l ++ [ev]) :=

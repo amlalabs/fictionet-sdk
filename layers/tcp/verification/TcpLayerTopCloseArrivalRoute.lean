@@ -41,8 +41,7 @@ theorem selectedCloseArrival {M Bf Rn Rw Ow : Type}
     exact slot
   obtain ⟨cs, reads, rows, notBefore, due⟩ := rel.witness
   have wf := rows.slot_wf i row selected
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, last, matched, _⟩ := wf.connected four
+  obtain ⟨inc, last, matched, _⟩ := (wf.connected four).matched
   have live : row.state ≠ .Closed := by
     intro closed
     rw [closed] at four

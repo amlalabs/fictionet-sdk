@@ -428,8 +428,7 @@ theorem close_go_retransmit_armed_cw (H : CTX) (hcw : c.state = .CloseWait) :
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   have hft : HasFourTuple c.state := by rw [hcw]; trivial
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_rhi, -⟩ :=
-    (H.rows.slot_wf at_ c H.slot).connected hft
+  have o_rhi := ((H.rows.slot_wf at_ c H.slot).connected hft).rto_max
   have hs_le : s.clock.val ≤ s'.clock.val := by
     rw [H.clk, H.rel.clock_inv.clock_eq]
     exact TcpLayerTopDataKept.latest_le_clock l now
@@ -452,8 +451,7 @@ theorem close_go_retransmit_armed_closing (H : CTX)
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   have hft : HasFourTuple c.state := by rcases hcl with h0 | h0 <;> rw [h0] <;> trivial
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_rhi, -⟩ :=
-    (H.rows.slot_wf at_ c H.slot).connected hft
+  have o_rhi := ((H.rows.slot_wf at_ c H.slot).connected hft).rto_max
   have hs_le : s.clock.val ≤ s'.clock.val := by
     rw [H.clk, H.rel.clock_inv.clock_eq]
     exact TcpLayerTopDataKept.latest_le_clock l now
@@ -696,8 +694,8 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hrfin := ctx_recv_fin H
   have hverd := ctx_verd H
   -- the old row's facts
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle_rcv, -, -, -, -, -, -, o_rhi, -⟩ :=
-    (hRows.slot_wf at_ c H.slot).connected hft
+  have hle_rcv := ((hRows.slot_wf at_ c H.slot).connected hft).next_le_edge
+  have o_rhi := ((hRows.slot_wf at_ c H.slot).connected hft).rto_max
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows H.reads H.slot hst6
     hlast H.match0
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc

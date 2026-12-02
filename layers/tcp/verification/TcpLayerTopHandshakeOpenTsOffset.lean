@@ -320,21 +320,20 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
       slot_wf := fun i r0 hs0 => by
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · have hw := hrows.slot_wf at_ row hslot
-          refine ⟨hw.1, hw.2.1, hw.2.2.1, hw.2.2.2.1, hw.2.2.2.2.1, hw.2.2.2.2.2.1,
-            hw.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.1,
-            hw.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hw.closed, ?_, ?_⟩
+          refine { hw with
+              listener := ?_
+              connected := ?_ }
           · intro hli
             obtain ⟨hwk, inc, hgl, hm, hg⟩ := hw.listener hli
             exact ⟨hwk, inc, hgl, rowMatchesInc_set_ts_offset ts_off hm, hg⟩
           · intro hft
             have hwf := hw.connected hft
-            obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
-              h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29,
-              inc, hgl, hm, hg⟩ := hwf
-            exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
-              h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29,
-              inc, hgl, rowMatchesInc_set_ts_offset ts_off hm, hg⟩
+            have h1 := hwf.iss_min
+            have h2 := hwf.iss_le_una
+            have h3 := hwf.una_le_next
+            obtain ⟨inc, hgl, hm, hg⟩ := hwf.matched
+            exact { hwf with
+                matched := ⟨inc, hgl, rowMatchesInc_set_ts_offset ts_off hm, hg⟩ }
         · exact hrows.slot_wf i r0 hs_old
       closed_inc_ended := fun nm hnm inc hinc hnot =>
         hrows.closed_inc_ended nm hnm inc hinc (fun h => hnot ((howns_iff nm inc).mpr h))
