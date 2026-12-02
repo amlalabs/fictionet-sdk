@@ -272,7 +272,7 @@ theorem newRenoRecoveryEnd_same {q : List (Entry Message)} (h : Same a a' (proj 
   have h1 : Same a a' (proj r) := same_pe1 h hpe
   cases e <;> simp only [sndState_agreed_same a a' (proj r) h1, earliestOutstanding_same a a' h1,
     acksNew_same a a' h1, sndState_snoc_same a a' h1, lossEpisode_same a a' h1,
-    isDuplicateAck_same a a' h1, dupAcks_same a a' h1]
+    isDuplicateAck_same a a' h1, dupAcks_same a a' h1, deferredRtoOrigin_same a a' h1]
 
 theorem entersFastRecovery_same {tr : List (Entry Message)} (h : Same a a' (proj tr)) (x : Rx) :
     entersFastRecovery a tr x = entersFastRecovery a' tr x := by

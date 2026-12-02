@@ -2306,7 +2306,8 @@ def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
 /-- The exclusive end of the sequence range protected by NewReno's
 `recover` check. RFC 6582 section 3.2 initializes `recover` to ISS and
 sets it to the highest sequence number transmitted on fast retransmit or
-RTO. Eligibility requires the highest cumulatively acknowledged sequence
+RTO (an RTO while the stall's first segment is held by the layer below
+counts that segment as transmitted: the end is one past its first position). Eligibility requires the highest cumulatively acknowledged sequence
 number to exceed `recover`, so an ACK exactly at this end leaves it blocked.
 A loss detection that opens a recovery episode (a SACK loss entry, RFC 6675
 section 5, or the fast retransmit that follows its own duplicate ACK) also
@@ -2322,7 +2323,10 @@ def newRenoRecoveryEnd (a : Agreed) (tr : List (Entry Message)) : Option UInt32 
     | .sent x _ =>
       if st.iss.isNone && x.seg.isSyn then some (x.seg.header.seq + 1) else bound
     | .timerExpired _ =>
-      if (earliestOutstanding a q).isSome then some st.nxt else bound
+      if (earliestOutstanding a q).isSome then some st.nxt
+      else match deferredRtoOrigin a pe.1 with
+        | some o => some (o.seq + 1)
+        | none => bound
     | .received x _ =>
       if acksNew a q x then
         match bound with

@@ -1879,7 +1879,7 @@ private theorem tick_quiet_timers {B E : Type}
                       have grows : marked.rtt.rto.val ≤ rtt.rto.val :=
                         (le_min markedCap doubledGrowth).trans_eq doubled.symm
                       have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_owed iR iM eR eM
-                        { marked with incarnation.ecn.reduced_until :=
+                        { marked with incarnation.congestion.recover := marked.incarnation.send.una, incarnation.ecn.reduced_until :=
                             TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
                         after rtt deadline now ko markedSender markedCached grows hko arm
                       have dueLater : now.val < seq.FAR.val → now.val < ready.timers.idle.val →
@@ -2062,7 +2062,7 @@ private theorem tick_quiet_timers {B E : Type}
                     have grows : marked.rtt.rto.val ≤ rtt.rto.val :=
                       (le_min markedCap doubledGrowth).trans_eq doubled.symm
                     have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_owed iR iM eR eM
-                      { marked with incarnation.ecn.reduced_until :=
+                      { marked with incarnation.congestion.recover := marked.incarnation.send.una, incarnation.ecn.reduced_until :=
                           TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
                       after rtt deadline now ko markedSender markedCached grows hko arm
                     have dueLater : now.val < seq.FAR.val → now.val < self1.timers.idle.val →

@@ -59,7 +59,10 @@ theorem finWait2_not_fast {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   obtain ⟨hsome, hnone⟩ := hrec.1.newreno_sync hft (by omega)
   cases hn : newRenoRecoveryEnd inc.agreed (entries inc.log) with
   | none => have := hnone hn; omega
-  | some e => have := (hsome e hn).2.2; omega
+  | some e =>
+    rcases (hsome e hn).2.2 with h3 | ⟨_, _, h3⟩
+    · omega
+    · exact h3 hf
 
 #print axioms finWait2_not_fast
 
