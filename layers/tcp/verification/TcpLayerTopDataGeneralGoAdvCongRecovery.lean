@@ -655,7 +655,6 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
 
 #print axioms advance_una_inner_fast
 
-set_option maxHeartbeats 400000 in
 /-- The advancing ACK in fast recovery, ECN-Echo taken or not (`ece`), for
 either controller: after the SACK blocks and `handle_ece` (RFC 3168 section
 6.1.2, which keeps SMSS, `recover` and fast recovery, raises neither cwnd nor
