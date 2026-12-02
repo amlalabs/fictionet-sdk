@@ -1614,7 +1614,9 @@ fn required_names(
     Ok(names)
 }
 
-/// Nested packages own their modules; hidden folders and target hold build output.
+/// The package's importable modules. Nested packages own their modules; hidden
+/// folders and target hold build output; the package-root `Acceptance.lean` is a
+/// separate check (`Lake.lean`), not a module.
 fn lean_modules(folder: &Path) -> io::Result<Vec<String>> {
     let mut modules = Vec::new();
     let mut pending = vec![PathBuf::new()];
@@ -1632,6 +1634,9 @@ fn lean_modules(folder: &Path) -> io::Result<Vec<String>> {
                 }
             } else if entry.path().extension().is_some_and(|ext| ext == "lean")
                 && name != "lakefile.lean"
+                // A package's RFC acceptance file is checked on its own, not
+                // imported, so it is no module of the package.
+                && !(relative.as_os_str().is_empty() && name == "Acceptance.lean")
             {
                 modules.push(
                     relative
