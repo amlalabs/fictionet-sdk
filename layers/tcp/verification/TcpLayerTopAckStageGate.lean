@@ -171,6 +171,10 @@ theorem CB.of_keep {x d : conn.Conn B E}
     (credit : d.send_cold.limited_credit = x.send_cold.limited_credit) (mask : limBit d = limBit x) :
     CB x d := Or.inl ⟨credit, mask⟩
 
+theorem CB.zero {x d : conn.Conn B E} (h : CB x d)
+    (credit : x.send_cold.limited_credit = 0#u8) : d.send_cold.limited_credit = 0#u8 :=
+  h.elim (fun kept => kept.1.trans credit) id
+
 theorem Keeps.cb {x d : conn.Conn B E} (h : Keeps x d) : CB x d :=
   Or.inl ⟨by rw [h.cold], by unfold limBit; rw [h.mask]⟩
 
@@ -354,15 +358,32 @@ theorem recovery_ack_gate (y d : conn.Conn B E) (acked ack : U64)
     · rfl
     · exact a6.symm.trans fast
 
-/-- `advance_una_cold`, the cold path of an ACK of new data: SND.NXT kept, the credit cleared with
-its bit (`clear_limited_transmit`) or kept, and a partial ACK in fast recovery as
-`FastAcked`. -/
+/-- `clear_limited_transmit` leaves no credit on a row whose credit implies its bit. -/
+theorem clear_limited_zero (x d : conn.Conn B E) (hl : LimitedMask x)
+    (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
+    d.send_cold.limited_credit = 0#u8 := by
+  unfold conn.Conn.clear_limited_transmit at h
+  simp only [lift, bind_ok] at h
+  split at h
+  · rw [← ok_inj h]
+  · rename_i nb
+    rw [← ok_inj h]
+    by_contra c
+    apply hl c
+    simp only [bne_iff_ne, ne_eq, Decidable.not_not] at nb
+    have := congrArg UScalar.val nb
+    rw [UScalar.val_and] at this
+    exact this
+
+/-- `advance_una_cold`, the cold path of an ACK of new data: SND.NXT kept, the credit cleared
+when its cold-mask invariant holds, and a partial ACK in fast recovery as `FastAcked`. -/
 theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
     (stamps : Option (U32 × U32)) (ece : Bool)
     (h : arrive.Conn.advance_una_cold iR iM eR eM y una ack acked stamps ece = ok d) :
     d.send = y.send ∧ CB y d ∧
       (y.congestion.recovery = .Fast → ¬ y.congestion.recover.val < ack.val →
-        d.congestion.recovery = .Fast → FastAcked y d) := by
+        d.congestion.recovery = .Fast → FastAcked y d) ∧
+      (LimitedMask y → d.send_cold.limited_credit = 0#u8) := by
   unfold arrive.Conn.advance_una_cold at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
   obtain ⟨c1, c2, c3, c4, c5, c6, cb1⟩ := clear_limited_gate iR iM eR eM y cleared clearRun
@@ -378,7 +399,8 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
     rw [k1.cold]; exact c4
   have x1sent : x1.send_cold.ep_seg_sent = y.send_cold.ep_seg_sent := by rw [k1.cold]; exact c5
   have x1partial : x1.send_cold.ep_partial = y.send_cold.ep_partial := by rw [k1.cold]; exact c6
-  have cbx1 : CB y x1 := cb1.trans (CB.of_keep (by rw [k1.cold]) (by unfold limBit; rw [k1.mask]))
+  have cbx1 : CB cleared x1 :=
+    CB.of_keep (by rw [k1.cold]) (by unfold limBit; rw [k1.mask])
   obtain ⟨⟨r1, wf⟩, hrw, h⟩ := bind_ok_inv h
   have hr : r1 = x1.incarnation.congestion.recovery ∧
       (wf = true ↔ x1.incarnation.congestion.recovery = .Fast) := by
@@ -456,8 +478,11 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
       exact ⟨rfl, CB.of_keep rfl rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
   obtain ⟨s5send, cbx5, s5rec, s5keep⟩ := s5
   obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM x5 d h
-  refine ⟨s5send.trans (s4send.trans (s3send.trans x1send)),
-    cbx1.trans (cbx3.trans (cbx4.trans (cbx5.trans (CB.of_keep rfl bit)))), fun fast notOver dfast => ?_⟩
+  have remaining : CB cleared { x5 with incarnation.cold_mask := m } :=
+    cbx1.trans (cbx3.trans (cbx4.trans (cbx5.trans (CB.of_keep rfl bit))))
+  refine ⟨s5send.trans (s4send.trans (s3send.trans x1send)), cb1.trans remaining,
+    fun fast notOver dfast => ?_,
+    fun mask => remaining.zero (clear_limited_zero iR iM eR eM y cleared mask clearRun)⟩
   have wft : wf = true := hwf.mpr ((congrArg congestion.Congestion.recovery x1cong).trans fast)
   have notOver1 : ¬ x1.incarnation.congestion.recover.val < ack.val := by
     have e := congrArg congestion.Congestion.recover x1cong
@@ -543,12 +568,13 @@ theorem left_handshake_gate (y d : conn.Conn B E) (una ack : U64)
   rcases hi4c with e | e <;> rw [e] <;> simp
 
 /-- `advance_una_inner`, an ACK of new data: SND.NXT moves up to the ACK, the credit is cleared
-with its bit or kept, and a partial ACK in fast recovery is `FastAcked`. -/
+when its cold-mask invariant holds, and a partial ACK in fast recovery is `FastAcked`. -/
 theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (ece : Bool) (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d) :
     d.send.next = (if x.send.next < ack then ack else x.send.next) ∧ CB x d ∧
       (x.congestion.recovery = .Fast → ¬ x.congestion.recover.val < ack.val →
-        d.congestion.recovery = .Fast → FastAcked x d) := by
+        d.congestion.recovery = .Fast → FastAcked x d) ∧
+      (LimitedMask x → d.send_cold.limited_credit = 0#u8) := by
   unfold arrive.Conn.advance_una_inner at h
   obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -572,10 +598,28 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have s1 : x1.send = y.send ∧ CB y x1 ∧
       (y.congestion.recovery = .Fast → ¬ y.congestion.recover.val < ack.val →
-        x1.congestion.recovery = .Fast → FastAcked y x1) := by
+        x1.congestion.recovery = .Fast → FastAcked y x1) ∧
+      (LimitedMask y → x1.send_cold.limited_credit = 0#u8) := by
     split at hx1
     · exact advance_una_cold_gate iR iM eR eM y x1 _ ack _ stamps ece hx1
-    · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
+    · rename_i hot
+      have maskZero : y.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8 := by
+        by_contra nonzero
+        exact hot (Bool.or_eq_true_iff.mpr (Or.inl (bne_iff_ne.mpr nonzero)))
+      have intersection : (conn.COLD_RX ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val =
+          conn.COLD_LIMITED.val := by
+        unfold conn.COLD_RX conn.COLD_LIMITED
+        decide
+      have nativeZero := congrArg UScalar.val maskZero
+      rw [UScalar.val_and] at nativeZero
+      have bitZero : limBit y = 0 := by
+        unfold limBit conn.Conn.cold_mask
+        rw [← intersection, ← Nat.and_assoc, nativeZero]
+        exact Nat.zero_and _
+      have creditZero (limited : LimitedMask y) : y.send_cold.limited_credit = 0#u8 := by
+        by_contra owes
+        exact limited owes bitZero
+      obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
       have k2 := sample_from_ack_keeps iR iM eR eM y x2 stamps ack hx2
       obtain ⟨⟨r1, b⟩, hrb, hx1⟩ := bind_ok_inv hx1
       have hr : r1 = x2.incarnation.congestion.recovery ∧
@@ -588,14 +632,14 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx1
       · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
         rw [← ok_inj hx1]
-        refine ⟨k2.send, (k2.cb).trans (CB.of_keep rfl rfl), fun fast _ _ => ?_⟩
+        refine ⟨k2.send, k2.cb.trans (CB.of_keep rfl rfl), fun fast _ _ => ?_, k2.cb.zero ∘ creditZero⟩
         exact absurd (hb.mpr ((congrArg congestion.Congestion.recovery k2.cong).trans fast)) (by simp)
       · obtain ⟨a1, a2, a3⟩ := recovery_ack_gate iR iM eR eM _ x1 _ ack hx1
-        refine ⟨a1.trans k2.send, k2.cb.trans a2, fun _ notOver fast => ?_⟩
+        refine ⟨a1.trans k2.send, k2.cb.trans a2, fun _ notOver fast => ?_, (k2.cb.trans a2).zero ∘ creditZero⟩
         have e := congrArg congestion.Congestion.recover k2.cong
         exact (a3 (fun o => notOver (by rw [← e]; exact o)) fast).pre
           (by rw [k2.cold]) (by rw [k2.cold]) (by rw [k2.cold]) k2.resend
-  obtain ⟨s1send, cb1, s1fast⟩ := s1
+  obtain ⟨s1send, cb1, s1fast, s1zero⟩ := s1
   have tail : GateFields x1 d := by
     split at h
     · split at h
@@ -629,7 +673,8 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h <;> (rw [← ok_inj h]; exact GateFields.trans k2 ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
   obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8⟩ := tail
-  refine ⟨?_, cby.trans (cb1.trans (CB.of_keep t5 (by unfold limBit; rw [t3]))), fun fast notOver dfast => ?_⟩
+  refine ⟨?_, cby.trans (cb1.trans (CB.of_keep t5 (by unfold limBit; rw [t3]))),
+    fun fast notOver dfast => ?_, fun limited => t5.trans (s1zero (cby.limited limited))⟩
   · rw [t1, s1send, yn, hi2v]
   · have yfast : y.congestion.recovery = .Fast := (congrArg congestion.Congestion.recovery ycg).trans fast
     have ynot : ¬ y.congestion.recover.val < ack.val := by
@@ -1004,23 +1049,6 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           rw [show self2.incarnation.congestion = c2 from cg2, hc2'.2, resKeep rf]
         exact absurd (this.symm.trans f3) s1nf
 
-
-/-- `clear_limited_transmit` leaves no credit on a row whose credit implies its bit. -/
-theorem clear_limited_zero (x d : conn.Conn B E) (hl : LimitedMask x)
-    (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
-    d.send_cold.limited_credit = 0#u8 := by
-  unfold conn.Conn.clear_limited_transmit at h
-  simp only [lift, bind_ok] at h
-  split at h
-  · rw [← ok_inj h]
-  · rename_i nb
-    rw [← ok_inj h]
-    by_contra c
-    apply hl c
-    simp only [bne_iff_ne, ne_eq, Decidable.not_not] at nb
-    have := congrArg UScalar.val nb
-    rw [UScalar.val_and] at this
-    exact this
 
 /-- `enter_sack_recovery` (RFC 6675 section 5): SND.NXT kept, the credit in step with its bit,
 and a new fast recovery `Entered` (the credit cleared by `clear_limited_transmit`). -/

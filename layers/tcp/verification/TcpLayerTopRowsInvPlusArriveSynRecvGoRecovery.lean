@@ -80,7 +80,8 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     c'.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
     c'.incarnation.last_send = c.incarnation.last_send ∧
     (c'.ecn.timer_hold = false → c'.timers.retransmit = seq.FAR) ∧
-    TcpLayerTopAckStageGate.LimitedMask c' := by
+    TcpLayerTopAckStageGate.LimitedMask c' ∧
+    c'.send_cold.limited_credit = 0#u8 := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -224,7 +225,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     change c6.congestion.recovery = .Fast
     rw [k6.cong, k5.cong]
     exact h
-  obtain ⟨⟨-, gL, -⟩, -⟩ := TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos
+  obtain ⟨⟨-, gL, -⟩, -, gZero⟩ := TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos
     (unaNxt.trans nxtMax) hin2 congestion.1 rowMax (fun _ f _ => absurd f rNotFast)
   have lm2 : TcpLayerTopAckStageGate.LimitedMask c2 := fun hc => by
     have e : TcpLayerTopAckStageGate.limBit c2 = TcpLayerTopAckStageGate.limBit r := by
@@ -257,7 +258,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       rw [bit6, bit5]
     rw [b]
     exact lm2 (by rw [← e]; exact hc)
-  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC⟩
+  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC, ?_⟩
   · rw [hc']
     show c6.retrans.first_handoff = _
     rw [k6.retrans, k5.retrans]
@@ -276,6 +277,10 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     show c6.timers.retransmit = _
     rw [keep.retransmit, h5rt]
     exact far2 h2
+  · rw [hc']
+    change c6.send_cold.limited_credit = 0#u8
+    rw [k6.cold, k5.cold, a3]
+    exact gZero advancing
 
 #print axioms synRecv_go_recovery_native
 
@@ -311,7 +316,7 @@ theorem goRowRecovery : GoRowRecovery := by
     freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr)
   have hft' : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨oldGN, oldGS, oldGL, -⟩ := oldRec.fast_gate hft'
-  obtain ⟨handoffN, resentN, lastN, farN, limN⟩ := synRecv_go_recovery_native
+  obtain ⟨handoffN, resentN, lastN, farN, limN, creditZero⟩ := synRecv_go_recovery_native
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
     hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen env.una_iss
     (oldReads.synrecv_max hsr) oldGN oldGL freshR.not_fast cg.not_fast k.max
@@ -388,7 +393,7 @@ theorem goRowRecovery : GoRowRecovery := by
       exact oldGS (by rw [hsr]; intro h; cases h) on'
   refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq hidleV.symm)
     { iw_count := sorry
-      lt_credit := sorry
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_zero creditZero
       newreno_sync := hnr, limited_sync := hlim, rto_sync := hrto,
       handoff_sync := fun _ _ => ⟨fun hd => (by rw [hnone'] at hd; cases hd), fun _ => originNone⟩,
       syn_resent_timeout := fun st => ?_,
