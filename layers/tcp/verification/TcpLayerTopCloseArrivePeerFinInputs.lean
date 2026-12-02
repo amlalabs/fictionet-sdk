@@ -301,7 +301,7 @@ theorem peerFin_go_host_fields_of_procRowOk {s' : Tcp M Bf Rn Rw Ow} {l' : List 
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hne', -, -, hedge', -⟩ :=
-    (TcpLayerTopInv.RowSlotWf.connected hok.slot_wf) hfour'
+    (TcpLayerTopInv.RowSlotWf.connected (laws := laws) (config := config) hok.slot_wf) hfour'
   exact peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hst hr hm hpass hsyn hya hgo hrun
     (by omega)
 
