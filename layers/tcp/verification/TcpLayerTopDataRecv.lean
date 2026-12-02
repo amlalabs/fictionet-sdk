@@ -174,7 +174,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc, hgl, hm, hgpos⟩ := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc, hgl, hm, hgpos⟩ := hrows.four_tuple_incarnation hslot hft
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
         obtain ⟨last, hgl_last, hmatch0, hgen_pos⟩ := hinc_ex
         have hne_cs : cs (tcpNameId nm) ≠ [] := fun h0 => by rw [h0] at hgl_last; cases hgl_last

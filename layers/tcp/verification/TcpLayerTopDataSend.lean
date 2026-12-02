@@ -690,7 +690,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc, hgl, hm, hgpos⟩ := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc, hgl, hm, hgpos⟩ := hrows.four_tuple_incarnation hslot hft
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
         obtain ⟨last, hgl_last, hmatch0, hgen_pos⟩ := hinc_ex
         have hne_cs : cs (tcpNameId nm) ≠ [] := fun h0 => by rw [h0] at hgl_last; cases hgl_last
@@ -1042,6 +1042,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   fun hst => ⟨(hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst).1, hgen_pos⟩,
                   fun hft => ?_⟩
                 have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+                have clocks := hrows.connected_clock_bounds hslot hft
                 exact ⟨hfw.1, hfw.2.1, hfw.2.2.1, hfw.2.2.2.1, hfw.2.2.2.2.1, hfw.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.2.1,
@@ -1049,15 +1050,15 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                  Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                  Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                  Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.imp id (fun h => Nat.le_trans h hnow_mono),
+                  Nat.le_trans clocks.keep_alive_from hnow_mono,
+                  Nat.le_trans clocks.una_since hnow_mono,
+                  Nat.le_trans clocks.outstanding_since hnow_mono,
+                  Nat.le_trans clocks.last_heard hnow_mono,
+                  (hrows.tx_checksum_mtu hslot hft),
+                  (hrows.congestion_wf hslot hft),
+                  (hrows.fin_send_buffer hslot hft),
+                  (hrows.receive_window_storage hslot hft),
+                  (hrows.probe_since_bound hslot hft).imp id (fun h => Nat.le_trans h hnow_mono),
                   hgen_pos⟩)
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_refused hrel.kept t q (tcpNameId nm)
             (.send (tcpOcts data.val) urgent false) te why out hwhy_m hask_send hallowed
@@ -1165,6 +1166,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             have hmb := hrows.send_max_le_buf nm.row row hslot hft
             rw [hfin_none] at hmb; simpa using hmb
           have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have clocks := hrows.connected_clock_bounds hslot hft
           have hcold' : ColdMaskSound row0' :=
             user_send_data_cold_sound _ _ (bufLaw laws) row0 row0' data urgent (.Ok ())
               hwf0.2.1 hsd0 (hrows.cold_mask_sound nm.row row hslot)
@@ -1717,24 +1719,24 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     by rw [hr_rto]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     by rw [hr_rto]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     by rw [show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_now]
-                       exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
+                       exact Nat.le_trans clocks.keep_alive_from hnow_mono,
                     by rw [show row0'.retrans = row.retrans from by rw [hrow'_eq], hr_now]
-                       exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
+                       exact Nat.le_trans clocks.una_since hnow_mono,
                     by rw [show row0'.outstanding_since = row.outstanding_since from by rw [hrow'_eq], hr_now]
-                       exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
+                       exact Nat.le_trans clocks.outstanding_since hnow_mono,
                     by rw [show row0'.last_heard = row.last_heard from by rw [hrow'_eq], hr_now]
-                       exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
+                       exact Nat.le_trans clocks.last_heard hnow_mono,
                     by unfold TxChecksumAndMtuOk
                        rw [hr_ends, show row0'.tx_base_sum = row.tx_base_sum from by rw [hrow'_eq],
                            show row0'.tx_max_len = row.tx_max_len from by rw [hrow'_eq]]
-                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                       exact (hrows.tx_checksum_mtu hslot hft),
                     by rw [show row0'.congestion = row.congestion from by rw [hrow'_eq],
                            show row0'.cc = row.cc from by rw [hrow'_eq]]
-                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                       exact (hrows.congestion_wf hslot hft),
                     (fun at' hfin_s => by rw [hr_fin, hfin_none] at hfin_s; cases hfin_s),
-                    by rw [hr_recv, hr_rbuf]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                    by rw [hr_recv, hr_rbuf]; exact (hrows.receive_window_storage hslot hft),
                     by rw [show row0'.retrans = row.retrans from by rw [hrow'_eq], hr_now]
-                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.imp id (fun h => Nat.le_trans h hnow_mono),
+                       exact (hrows.probe_since_bound hslot hft).imp id (fun h => Nat.le_trans h hnow_mono),
                     by rw [hr_gen]; exact hgen_pos⟩⟩)
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm urgent data out out hallowed
           have hlogE : entries last'.log = entries last.log ++ [ent] := by
