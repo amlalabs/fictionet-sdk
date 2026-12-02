@@ -2575,6 +2575,21 @@ def Ready (msg : Slice U8) (m : RM) (tbl : Dns.Table) (pos : Usize) (sec : Nat)
    else sec < 4 ∧ m.stage = .Name ∧ (m.counts.val[sec]!).val ≠ 0 ∧
      m.scan = ⟨.Ok false, pos, 0#u8, 0#u8, none, 0#usize, .Allowed⟩)
 
+theorem Ready.next_stage {msg : Slice U8} {m : RM} {tbl : Dns.Table} {pos : Usize}
+    {sec c0 c1 c2 c3 : Nat} {optSeen : Bool} (ready : Ready msg m tbl pos sec c0 c1 c2 c3 optSeen) :
+    if sec = 4 then m.stage = .Done
+    else sec < 4 ∧ m.stage = .Name ∧ (m.counts.val[sec]!).val ≠ 0 ∧
+      m.scan = ⟨.Ok false, pos, 0#u8, 0#u8, none, 0#usize, .Allowed⟩ := by
+  unfold Ready at ready
+  iterate 14 (replace ready := ready.2)
+  exact ready
+
+theorem Ready.counts_eq {msg : Slice U8} {m : RM} {tbl : Dns.Table} {pos : Usize}
+    {sec c0 c1 c2 c3 : Nat} {optSeen : Bool} (ready : Ready msg m tbl pos sec c0 c1 c2 c3 optSeen) :
+    m.counts.val = [DnsRData.mkU16 c0, DnsRData.mkU16 c1, DnsRData.mkU16 c2, DnsRData.mkU16 c3] := by
+  obtain ⟨_, _, _, _, _, counts, _⟩ := ready
+  exact counts
+
 theorem mkU16_val (n : Nat) (h : n < 2 ^ 16) : (DnsRData.mkU16 n).val = n := by
   unfold DnsRData.mkU16
   simp [UScalar.val, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 65536)]
@@ -2949,10 +2964,10 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
               have hsec_pos : 1 ≤ m1.section.val := by
                 by_contra h0
                 have hs0' : m1.section.val = 0 := by omega
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-                rw [hs0'] at hst1; simp [hready1.2.2.2.2.2.1, mkU16_val 0 (by decide)] at hst1
+                have hst1 := hready1.next_stage
+                rw [hs0'] at hst1; simp [hready1.counts_eq, mkU16_val 0 (by decide)] at hst1
               have hsec_le3 : m1.section.val ≤ 3 := by
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hst1 := hready1.next_stage
                 by_cases h4 : m1.section.val = 4
                 · rw [h4] at hst1; simp at hst1; exact absurd hst1 hndone
                 · simp [h4] at hst1; omega
@@ -2965,18 +2980,18 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
                 have := hzeros 1 (by omega) hgt1; simp at this; omega
               · intro hc10 hc2p
                 have hne1 : m1.section.val ≠ 1 := by
-                  intro h1; have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-                  rw [h1] at hst1; simp [hready1.2.2.2.2.2.1, hc10, mkU16_val 0 (by decide)] at hst1
+                  intro h1; have hst1 := hready1.next_stage
+                  rw [h1] at hst1; simp [hready1.counts_eq, hc10, mkU16_val 0 (by decide)] at hst1
                 by_contra hne2
                 have hgt2 : 2 < ({ m1 with out := none } : RM).section.val := by simp; omega
                 have := hzeros 2 (by omega) hgt2; simp at this; omega
               · intro hc10 hc20 hc3p
                 have hne1 : m1.section.val ≠ 1 := by
-                  intro h1; have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-                  rw [h1] at hst1; simp [hready1.2.2.2.2.2.1, hc10, mkU16_val 0 (by decide)] at hst1
+                  intro h1; have hst1 := hready1.next_stage
+                  rw [h1] at hst1; simp [hready1.counts_eq, hc10, mkU16_val 0 (by decide)] at hst1
                 have hne2 : m1.section.val ≠ 2 := by
-                  intro h2; have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-                  rw [h2] at hst1; simp [hready1.2.2.2.2.2.1, hc20, mkU16_val 0 (by decide)] at hst1
+                  intro h2; have hst1 := hready1.next_stage
+                  rw [h2] at hst1; simp [hready1.counts_eq, hc20, mkU16_val 0 (by decide)] at hst1
                 omega
           | succ k' =>
             have hndone : m1.stage ≠ .Done := fun h => hdone_iff.mp h (Or.inl ⟨le_refl _, by omega⟩)
@@ -3481,7 +3496,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                 simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hndone]
               obtain ⟨hready1, hge1, hzeros⟩ := hcont_props hndone
               have hsec_next3 : ({ m1 with out := none } : RM).section.val = 3 := by
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hst1 := hready1.next_stage
                 by_cases h4 : ({ m1 with out := none } : RM).section.val = 4
                 · rw [h4] at hst1; simp at hst1; exact absurd hst1 hndone
                 · simp only [h4, ↓reduceIte] at hst1
@@ -3631,11 +3646,11 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
               have hsec_gt : sec < m1.section.val := by
                 by_contra hle_s
                 have heq_s : ({ m1 with out := none } : RM).section.val = sec := by change m1.section.val = sec; omega
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hst1 := hready1.next_stage
                 rw [heq_s] at hst1
                 simp only [show sec ≠ 4 by omega, ↓reduceIte] at hst1
                 have hc_zero : (({ m1 with out := none } : RM).counts.val[sec]!).val = 0 := by
-                  rw [hready1.2.2.2.2.2.1]
+                  rw [hready1.counts_eq]
                   have hs_cases : sec = 1 ∨ sec = 2 ∨ sec = 3 := by omega
                   rcases hs_cases with rfl | rfl | rfl
                   · simp [hsec_eq, mkU16_val _ (by omega : c1 - 1 < 2 ^ 16)]; simp [c1'] at hc_eqs; omega
@@ -3643,7 +3658,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                   · simp [hsec_eq, mkU16_val _ (by omega : c3 - 1 < 2 ^ 16)]; simp [c3'] at hc_eqs; omega
                 exact hst1.2.2.1 hc_zero
               have hsec_le3 : m1.section.val ≤ 3 := by
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hst1 := hready1.next_stage
                 by_cases h4 : ({ m1 with out := none } : RM).section.val = 4
                 · rw [h4] at hst1; simp at hst1; exact absurd hst1 hndone
                 · simp only [h4, ↓reduceIte] at hst1
@@ -3673,8 +3688,8 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                 have := hzeros 2 (by omega) (by simp; omega); simp [hs1'] at this; omega
               · intro hs1' hc20 hc3p
                 have hne2 : m1.section.val ≠ 2 := by
-                  intro h2; have hst1 := hready1'.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-                  rw [h2] at hst1; simp [hready1'.2.2.2.2.2.1, hs1', hc20, mkU16_val 0 (by decide)] at hst1
+                  intro h2; have hst1 := hready1'.next_stage
+                  rw [h2] at hst1; simp [hready1'.counts_eq, hs1', hc20, mkU16_val 0 (by decide)] at hst1
                 omega
               · intro hs2' _; omega
           | succ k' =>
