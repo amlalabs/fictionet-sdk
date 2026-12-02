@@ -1108,7 +1108,7 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         apply BitVec.eq_of_toNat_eq
         rw [BitVec.toNat_ofNat, hfs, ← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, Nat.mod_eq_of_lt (u128_lt _)]
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
-      rw [hlim_eq, hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hinv.limitNow
+      rw [hlim_eq, hcore'.now_eq]; exact hinv.limitNow
     cases owe with
     | none =>
       have hemp_l : emp.length = 0 := rfl
@@ -2369,7 +2369,7 @@ theorem v6_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast) hb none) q :=
       ⟨Or.inl hhb, by cases q; simp [Whole.State.owe]⟩
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
-      rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
+      rw [hcore'.now_eq]; omega
     have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
       (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
     exact ⟨h', none, q, hrf, hstep, hinv', hcore', rfl⟩
@@ -2514,7 +2514,7 @@ theorem v6_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             unfold Icmp6Quote ipv6MinMtu; rw [hinv_w]; exact ⟨by omega, rfl⟩
           let q' : Whole.State := { q.owe q.paths (some f) with errors6 := q.errors6 ++ [now.val] }
           have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
-            rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
+            rw [hcore'.now_eq]; omega
           have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl
             (by simpa [q', Whole.State.owe] using howes') hcnt' hsz'
             (fun g hg => by
