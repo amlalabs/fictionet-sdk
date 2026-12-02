@@ -342,6 +342,7 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) m optRtt none optCong
       emitCwndRed)
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
         Entry.received (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) m ::
@@ -453,7 +454,7 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       · simp only [hh, ↓reduceIte] at a
         exact absurd a (Nat.lt_irrefl _))
     hrttEq
-  exact procOut_of_adv (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov))
+  exact procOut_of_adv (hloss := hloss) (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov))
     (x := x) (m := m) (optRtt := optRtt) (optUrg := none) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends hnc hnl clk defbit adv
@@ -570,7 +571,8 @@ def CloseGoInputs : Prop :=
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         x m optRtt none optCong emitCwndRed ∧
       ProcRowOk mem laws config key s' l' at_ c' inc' ∧
-      TcpLayerTopRowRecovery.RtoEst c' inc'
+      TcpLayerTopRowRecovery.RtoEst c' inc' ∧
+      (∀ t y, Entry.lossDetected t y ∈ rr → y = UInt32.ofNat c'.send.una.val)
 
 /-- **`ProcOut` of a CLOSE-WAIT, CLOSING or LAST-ACK arrival past the ACK check from the
 receive's reactions and the processed row's `ProcRowOk`** (the conclusion of
@@ -633,6 +635,7 @@ theorem close_go_procOut_of_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (rr : List (Entry Msg))
     (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv)
     (hrs : ∀ e ∈ rr, Reaction e ∧ e.time = c.now.val)
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rr → y = UInt32.ofNat c'.send.una.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
         Entry.received (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
@@ -709,7 +712,7 @@ theorem close_go_procOut_of_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (fun h => by simp [hret] at h) hv2 hrst hsyn hack hingress hact
     hgo hrun hverd (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)
     (hrtt.1 bts (arv.ce && rxInWin c arv.segment && ecnOn c) []) hfresh hoff
-    optRtt optCong emitCwndRed hreact rr hrs hstep ack tv hlift hrttEq
+    optRtt optCong emitCwndRed hreact rr hrs hloss hstep ack tv hlift hrttEq
   exact ⟨_, _, _, _, _, _, hout hok est⟩
 
 #print axioms close_go_procOut_of_parts
@@ -729,7 +732,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
-  obtain ⟨optRtt, optCong, emitCwndRed, rs, hrttEq, hrs, hstep, hreact, hok, est⟩ :=
+  obtain ⟨optRtt, optCong, emitCwndRed, rs, hrttEq, hrs, hstep, hreact, hok, est, hloss⟩ :=
     inputs hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
       hnc hce hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed
       hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hsackArg ack tv hlift htv
@@ -737,7 +740,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     (hRowsP.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off hslot (Or.inr hst)
     (fun h0 => by rcases hst with h1 | h1 <;> rw [h1] at h0 <;> cases h0) hcs_nm hmatch0 env hnow
     hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo
-    hrun hlift htv optRtt optCong emitCwndRed rs hrttEq hrs hstep hreact hok est
+    hrun hlift htv optRtt optCong emitCwndRed rs hrttEq hrs hloss hstep hreact hok est
 
 #print axioms closeGoStep_of_inputs
 

@@ -1046,7 +1046,8 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
       (∃ r, optRtt = some r) ∨
-        ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
+        ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y))
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
     let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) :=
       advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
@@ -1134,7 +1135,13 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
           show Entry.rtt x.t r ∈ burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
           rw [hr]
           simp [burstEs, optEntry]
-        · exact ⟨e, List.mem_append_right _ he, hsettled⟩) }
+        · exact ⟨e, List.mem_append_right _ he, hsettled⟩)
+      loss_una := TcpLayerTopDataGeneralGo.loss_una_of_procInc (fun t y h => by
+        rcases List.mem_append.mp h with h | h
+        · exfalso
+          cases optRtt <;> cases optUrg <;> cases optCong <;> cases emitCwndRed <;>
+            simp [burstEs, optEntry, optCwnd] at h
+        · exact hloss t y h) }
   · intro e he
     rcases hrestMem e he with ⟨en, hen, ht, rfl⟩ | ⟨n, -, rfl⟩
     · exact reactCall_internal hen ht
@@ -1264,7 +1271,8 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hoff : TcpLayerTopRowReads.ShiftOff c)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
-      ∃ r, optRtt = some r) :
+      ∃ r, optRtt = some r)
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -1310,7 +1318,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     hreads gen ends (by rcases state.takesText hest.takesText with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (by rcases state.takesText hest.takesText with e | e | e <;> rw [e] <;> intro h <;> cases h) clk defbit
     adv (fun hn => (hnone hn).2) hsome (hsettle := fun off cl act adv cov => Or.inl (hsettle off cl act adv cov))
-    hok est
+    (hloss := hloss) hok est
 
 #print axioms goStep_adv_react
 
@@ -1487,7 +1495,8 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     -- the host clock after the call
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     -- the row's `ShiftOff` (`RowReads.shift_off`)
-    (hoff : TcpLayerTopRowReads.ShiftOff c) :
+    (hoff : TcpLayerTopRowReads.ShiftOff c)
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -1552,6 +1561,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd
     hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch hfresh
     optRtt optCong emitCwndRed hreact rs hrs hstep hoff (fun off cl act _ _ => hsettle off cl act)
+    hloss
   refine ⟨c5, c6, h6, hk, hearly, hkept, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hnp, himp⟩ := hread

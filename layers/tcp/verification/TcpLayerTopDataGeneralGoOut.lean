@@ -215,6 +215,23 @@ structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.send.una.val < row'.send.una.val → row.karn.seq.val ≤ row'.send.una.val →
     ∀ es, entries inc'.log = entries inc.log ++ .received x m :: es →
       ∃ e ∈ es, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)
+  /-- A loss detection among the step's reaction entries names the row's SND.UNA after the
+  step (`arrive.rs`: the fast retransmit and the SACK loss entry both report `send.una`). -/
+  loss_una : ∀ es, entries inc'.log = entries inc.log ++ .received x m :: es →
+    ∀ t y, Entry.lossDetected t y ∈ es → y = UInt32.ofNat row'.send.una.val
+
+/-- `ProcOut.loss_una` for a log built as `procInc`. -/
+theorem loss_una_of_procInc {inc : Inc Msg} {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)}
+    {u : UInt32} (h : ∀ t y, Entry.lossDetected t y ∈ es0 → y = u) :
+    ∀ es, entries (TcpLayerTopDataGeneralGoLog.procInc inc (.received x m :: es0)).log =
+        entries inc.log ++ .received x m :: es →
+      ∀ t y, Entry.lossDetected t y ∈ es → y = u := by
+  intro es hes
+  rw [TcpLayerTopDataGeneralGoLog.procInc_entries] at hes
+  have h2 := List.append_cancel_left hes
+  injection h2 with _ h3
+  rw [← h3]
+  exact h
 
 /-- `ProcOut.karn_settle` for a log built as `procInc`: a settling entry among the step's
 entries. -/
