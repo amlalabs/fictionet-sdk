@@ -225,18 +225,6 @@ theorem R1Row.of_idle {row : conn.Conn Bf Rn} {inc : Inc Msg}
     rw [List.take_length] at at0
     exact noPos _ at0
 
-/-- Reaction entries (quiet entries and loss detections) are calm while `y` stays the oldest
-RTO position. -/
-theorem Calm.of_reaction {a : Agreed} {tr es : List (Entry Msg)} (r : ∀ e ∈ es, Reaction e) :
-    Calm a tr es := by
-  have rt : ∀ n, ∀ e ∈ es.take n, Reaction e := fun n e he => r e (List.mem_of_mem_take he)
-  exact ⟨fun n => append_reaction_of_snoc (fun tr => sndState a (proj tr))
-      (fun tr e q => sndState_snoc_reaction a tr e q) _ _ (rt n),
-    fun e he => (r e he).not_received,
-    fun n => append_reaction_of_snoc _ (deferredRtoOrigin_snoc_reaction a) _ _ (rt n),
-    fun y hpos n => ⟨(rto_append_reaction a tr _ (rt n) y hpos).1,
-      (rto_append_reaction a tr _ (rt n) y hpos).2.1⟩⟩
-
 #print axioms R1Row.of_idle
 #print axioms R1Row.lowerDeferred
 #print axioms R1Row.of_advance
