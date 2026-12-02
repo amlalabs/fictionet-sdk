@@ -1,0 +1,180 @@
+module
+public import FictionetCore
+public import LayerRfc
+@[expose] public section
+
+/-! # No hangs: within `N` ticks the layer sends or is quiet
+
+`LayerRfc.lean`'s `MeetsRfc.progress` bounds what one layer does alone. This
+file states the same of any layer, a join of layers included, in the terms a
+driver sees: the calls it makes at one time `now` with no input between
+them.
+
+* `Step m now s sent s'`: one call pair that does something the layer owes:
+  `pull` took or handed up a record, or `prepare` answered an output and
+  `emit` wrote it, `unsent` dropped it, or `deferred` marked it waiting.
+  `sent` says whether a record went up or a frame went down.
+* `Rest m now s s'`: a poll that found nothing: `prepare` answered no output
+  and `pull` nothing.
+* `Silent m now s n s'`: `n` moves at `now` in a row that sent nothing, each
+  a silent `Step`, or a `Rest` after which the wake has already come (the
+  layer asks to be polled again at once; `U64.max` is never).
+* `NoHangs m P ticks`, on the states `P` holds of:
+  * `silent`: no more than `ticks` silent moves in a row at one time. So
+    within `ticks` ticks of any input the layer sends, or rests with its
+    wake after `now`.
+  * `ends`: every move at one time lowers a measure, so the moves at one
+    time end.
+  * `wakes`: a layer that was due, sent nothing and rests with a later wake
+    has no wake left or a lower rank, and no silent move raises the rank.
+    So only finitely many wakes in a row do nothing.
+
+A top theorem states it of the whole stack on every state its calls reach:
+`∀ s, Reach m api backUp s₀ sized s → P s`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core
+
+namespace Machines
+namespace Calls
+
+section NoHangs
+
+variable {S Bl Ab Rq Rd Rf Ur N K : Type}
+
+/-- One call pair at `now` that does something the layer owes with no
+input. `sent`: a record went up or a frame went down. -/
+inductive Step (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (now : U64) : S → Bool → S → Prop
+  /-- `pull` took a record owed up on the way. -/
+  | taken {s s' : S} : m.pull s now = ok (.Taken, s') → Step m now s false s'
+  /-- `pull` handed a record up. -/
+  | up {s s' : S} {x : Ab} : m.pull s now = ok (.Up x, s') → Step m now s true s'
+  /-- `prepare` answered an output and `emit` wrote it. -/
+  | emit {s s₁ s' : S} {hd : layer.Header Rd} {out out' : Slice U8} :
+      m.LayerInst.prepare s now = ok (some hd, s₁) → out.length = hd.len.val →
+      m.LayerInst.emit s₁ now out = ok (s', out') → Step m now s true s'
+  /-- `prepare` answered an output the layer below can never send. -/
+  | unsent {s s₁ s' : S} {hd : layer.Header Rd} {f : N} :
+      m.LayerInst.prepare s now = ok (some hd, s₁) →
+      m.LayerInst.unsent s₁ now f = ok s' → Step m now s false s'
+  /-- `prepare` answered an output the layer below cannot send yet. -/
+  | deferred {s s₁ s' : S} {hd : layer.Header Rd} :
+      m.LayerInst.prepare s now = ok (some hd, s₁) →
+      m.LayerInst.deferred s₁ now = ok s' → Step m now s false s'
+
+/-- A poll at `now` that found nothing: no output and nothing owed up. -/
+def Rest (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (now : U64) (s s' : S) : Prop :=
+  ∃ s₁, m.LayerInst.prepare s now = ok (none, s₁) ∧ m.pull s₁ now = ok (.Nothing, s')
+
+/-- `n` moves at `now` in a row that sent nothing: silent steps, and polls
+that found nothing and left a wake that has already come. -/
+inductive Silent (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (now : U64) : S → Nat → S → Prop
+  | nil (s : S) : Silent m now s 0 s
+  | step {s s₁ s' : S} {n : Nat} :
+      Step m now s false s₁ → Silent m now s₁ n s' → Silent m now s (n + 1) s'
+  | rest {s s₁ s' : S} {n : Nat} {w : U64} :
+      Rest m now s s₁ → m.LayerInst.wake s₁ = ok w → w.val ≤ now.val → w.val ≠ U64.max →
+      Silent m now s₁ n s' → Silent m now s (n + 1) s'
+
+/-- **No hangs.** On the states `P` holds of, the layer `m`, polled with no
+input, sends or is quiet within `ticks` ticks, ends its work at each time,
+and does not wake for nothing for ever. -/
+structure NoHangs (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (P : S → Prop) (ticks : Nat) :
+    Prop where
+  /-- The moves keep `P`. -/
+  keepsStep : ∀ {now : U64} {s s' : S} {sent : Bool}, P s → Step m now s sent s' → P s'
+  keepsRest : ∀ {now : U64} {s s' : S}, P s → Rest m now s s' → P s'
+  /-- No more than `ticks` moves in a row at one time send nothing. -/
+  silent : ∀ {now : U64} {s s' : S}, P s → ¬ Silent m now s (ticks + 1) s'
+  /-- Every move at one time lowers a measure. -/
+  ends : ∃ work : S → Nat,
+    (∀ {now : U64} {s s' : S} {sent : Bool}, P s → Step m now s sent s' → work s' < work s) ∧
+    ∀ {now : U64} {s s' : S} {w : U64}, P s → Rest m now s s' →
+      m.LayerInst.wake s' = ok w → w.val ≤ now.val → w.val ≠ U64.max → work s' < work s
+  /-- A layer that was due at `now`, sent nothing and rests with a later
+  wake has no wake left or a lower rank; no silent move raises the rank. -/
+  wakes : ∃ rank : S → Nat,
+    (∀ {now : U64} {s s' : S}, P s → Step m now s false s' → rank s' ≤ rank s) ∧
+    (∀ {now : U64} {s s' : S}, P s → Rest m now s s' → rank s' ≤ rank s) ∧
+    ∀ {now : U64} {s s₁ s' : S} {n : Nat} {w w' : U64}, P s →
+      m.LayerInst.wake s = ok w → w.val ≤ now.val →
+      Silent m now s n s₁ → Rest m now s₁ s' →
+      m.LayerInst.wake s' = ok w' → now.val < w'.val →
+      w'.val = U64.max ∨ rank s' < rank s
+
+end NoHangs
+
+/-! ## What the form rejects, and a layer that meets it -/
+
+section Examples
+
+variable {S Bl Ab Rq Rd Rf Ur N : Type}
+
+/-- The layer that does nothing and asks to be polled at `wake`, a time that
+comes, hangs: polled at `wake` it rests and asks for `wake` again. -/
+theorem nothing_hangs (wake : U64) (finite : wake.val ≠ U64.max) (P : S → Prop) (ticks : Nat)
+    (s : S) (p : P s) : ¬ NoHangs (nothing S Bl Ab Rf Ur Rq Rd N wake) P ticks := by
+  intro h
+  have spin : ∀ n, Silent (nothing S Bl Ab Rf Ur Rq Rd N wake) wake s n s := by
+    intro n
+    induction n with
+    | zero => exact .nil s
+    | succ n ih => exact .rest ⟨s, rfl, rfl⟩ rfl (Nat.le_refl _) finite ih
+  exact h.silent p (spin (ticks + 1))
+
+/-- A layer that answers the same output again each time it is told the
+output cannot go yet hangs: `deferred` after `deferred`, nothing sent. -/
+theorem defer_loop_hangs (req : Rd) (P : S → Prop) (ticks : Nat) (s : S) (p : P s) :
+    ¬ NoHangs (emitLoop S Bl Ab Rf Ur Rq Rd N req) P ticks := by
+  intro h
+  have spin : ∀ n, Silent (emitLoop S Bl Ab Rf Ur Rq Rd N req) 0#u64 s n s := by
+    intro n
+    induction n with
+    | zero => exact .nil s
+    | succ n ih => exact .step (.deferred (hd := _) rfl rfl) ih
+  exact h.silent p (spin (ticks + 1))
+
+/-- The layer that does nothing and never asks to be polled meets the form
+with no tick at all. -/
+theorem nothing_quiet (wake : U64) (never : wake.val = U64.max) :
+    NoHangs (nothing S Bl Ab Rf Ur Rq Rd N wake) (fun _ => True) 0 := by
+  have noStep : ∀ {now : U64} {s s' : S} {sent : Bool},
+      ¬ Step (nothing S Bl Ab Rf Ur Rq Rd N wake) now s sent s' := by
+    intro now s s' sent st
+    cases st with
+    | taken e => simp [nothing] at e
+    | up e => simp [nothing] at e
+    | emit e _ _ => simp [nothing] at e
+    | unsent e _ => simp [nothing] at e
+    | deferred e _ => simp [nothing] at e
+  have wakeIs : ∀ {s : S} {w : U64},
+      (nothing S Bl Ab Rf Ur Rq Rd N wake).LayerInst.wake s = ok w → w.val = U64.max := by
+    intro s w e
+    simp only [nothing, ok.injEq] at e
+    subst e
+    exact never
+  refine ⟨fun _ st => (noStep st).elim, fun _ _ => trivial, ?_, ⟨fun _ => 0, ?_, ?_⟩,
+    ⟨fun _ => 0, ?_, ?_, ?_⟩⟩
+  · intro now s s' _ run
+    cases run with
+    | step st _ => exact noStep st
+    | rest _ ew _ ne _ => exact ne (wakeIs ew)
+  · intro now s s' sent _ st
+    exact (noStep st).elim
+  · intro now s s' w _ _ ew _ ne
+    exact (ne (wakeIs ew)).elim
+  · intro now s s' _ st
+    exact (noStep st).elim
+  · intro now s s' _ _
+    exact Nat.le_refl _
+  · intro now s s₁ s' n w w' _ _ _ _ _ ew' _
+    exact Or.inl (wakeIs ew')
+
+end Examples
+
+#print axioms nothing_hangs
+#print axioms defer_loop_hangs
+#print axioms nothing_quiet
+
+end Calls
+end Machines

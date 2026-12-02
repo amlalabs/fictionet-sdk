@@ -42,6 +42,7 @@ package coreProofs
     `LayerRfc,
     `LayerJoin,
     `LayerOnTime,
+    `LayerNoHangs,
     `StackForm,
     `StreamOver,
     `Feed]
