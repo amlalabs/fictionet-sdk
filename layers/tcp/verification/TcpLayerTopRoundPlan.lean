@@ -34,10 +34,10 @@ section Kind
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- Without SACK, a partial acknowledgment of this episode is being repaired
-(`Conn::ep_repairing`). -/
+/-- Without SACK, the recovery round is reserved for owed repairs. -/
 def Repairing (c : conn.Conn B E) : Prop :=
-  c.incarnation.congestion.repair = .Partial ∧ c.incarnation.send_cold.ep_partial = .Seen
+  c.incarnation.congestion.repair = .Partial ∧
+    (c.incarnation.send_cold.ep_partial = .Seen ∨ c.incarnation.resend = .First)
 
 /-- A plan of `plan_new` in fast recovery: quiet, or at SND.NXT while the round's budget has
 room and no partial acknowledgment is being repaired. -/
@@ -53,8 +53,7 @@ def FastPlanKind (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (c.incarnation.resend = .Lost ∧
     c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val) ∨
   (c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val ∧
-    ¬ Repairing c ∧ pl.seq = c.incarnation.send.next ∧
-    (c.incarnation.resend = .No ∨ output.Conn.plan_resend iR iM eR eM c = ok none))
+    ¬ Repairing c ∧ pl.seq = c.incarnation.send.next)
 
 /-- The `COLD_TX` planner in fast recovery. -/
 theorem new_tx_kind (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.Plan)
@@ -75,20 +74,11 @@ theorem new_tx_kind (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.
         conn.Conn B E) = c := by rw [← F.fast]
     rw [hc_eq] at h
     obtain ⟨hold, hhold, h⟩ := bind_ok_inv h
-    have hhold_eq : hold = (decide (c.incarnation.send_cold.ep_seg_sent ≥
-        c.incarnation.send_cold.ep_seg_budget) ||
-        ((match c.incarnation.congestion.repair with | .Partial => true | .Sack => false) &&
-         (match c.incarnation.send_cold.ep_partial with | .NotYet => false | .Seen => true))) := by
-      unfold output.Conn.ep_holds_new output.Conn.ep_repairing at hhold
-      cases hrp : c.incarnation.congestion.repair <;> cases hpa : c.incarnation.send_cold.ep_partial <;>
-        simp only [hrp, hpa, bind_ok] at hhold <;> exact (ok_inj hhold).symm
+    rw [TcpLayerSegmentOut.ep_holds_new_spec] at hhold
+    have hhold_eq := (ok_inj hhold).symm
     obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-    have hb1_eq : b1 =
-        ((match c.incarnation.congestion.repair with | .Partial => true | .Sack => false) &&
-         (match c.incarnation.send_cold.ep_partial with | .NotYet => false | .Seen => true)) := by
-      unfold output.Conn.ep_repairing at hb1
-      cases hrp : c.incarnation.congestion.repair <;> cases hpa : c.incarnation.send_cold.ep_partial <;>
-        simp only [hrp, hpa, bind_ok] at hb1 <;> exact (ok_inj hb1).symm
+    rw [TcpLayerSegmentOut.ep_repairing_spec] at hb1
+    have hb1_eq := (ok_inj hb1).symm
     split at h
     · rename_i hgo
       have hroom : c.incarnation.send_cold.ep_seg_sent.val <
@@ -101,15 +91,17 @@ theorem new_tx_kind (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.
                 c.incarnation.send_cold.ep_seg_budget) := by
               intro hge; rw [hhold_eq] at hno; simp [hge] at hno
             exact Nat.lt_of_not_le (fun h => hn2 h)
-          · rintro ⟨hrp, hpa⟩
-            rw [hhold_eq] at hno
-            simp [hrp, hpa] at hno
+          · intro repairing
+            have on := (TcpLayerSegmentOut.episodeRepairing_eq_true c).mpr repairing
+            rw [hhold_eq, on, Bool.or_true] at hno
+            exact hno rfl
         · refine ⟨?_, ?_⟩
           · rw [UScalar.lt_equiv] at hlt
             exact hlt
-          · rintro ⟨hrp, hpa⟩
-            rw [hb1_eq] at hb1f
-            simp [hrp, hpa] at hb1f
+          · intro repairing
+            have on := (TcpLayerSegmentOut.episodeRepairing_eq_true c).mpr repairing
+            rw [hb1_eq, on] at hb1f
+            exact hb1f rfl
       obtain ⟨⟨s, r1, text⟩, hst, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have hs : s = c.incarnation.send := by
@@ -270,7 +262,7 @@ theorem owed_kind (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
   | none =>
     rcases new_kind iR iM eR eM c pl F h with hq | ⟨h1, h2, h3⟩
     · exact Or.inl hq
-    · exact Or.inr (Or.inr (Or.inr ⟨h1, h2, h3, Or.inr ho⟩))
+    · exact Or.inr (Or.inr (Or.inr ⟨h1, h2, h3⟩))
   | some p =>
     obtain ⟨held, -, h⟩ := bind_ok_inv h
     split at h
@@ -340,7 +332,7 @@ theorem plan_fast_kind (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
          rw [hc_eq] at h)
       · rcases new_kind iR iM eR eM c pl F h with hq | ⟨h1, h2, h3⟩
         · exact Or.inl hq
-        · exact Or.inr (Or.inr (Or.inr ⟨h1, h2, h3, Or.inl hr⟩))
+        · exact Or.inr (Or.inr (Or.inr ⟨h1, h2, h3⟩))
       · exact owed_kind iR iM eR eM c pl F (by rw [hr]; intro h0; cases h0) h
       · exact owed_kind iR iM eR eM c pl F (by rw [hr]; intro h0; cases h0) h)
   | (obtain ⟨o, ho, h⟩ := bind_ok_inv h; exact ack_or_nothing o ho h)

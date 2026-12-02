@@ -720,13 +720,11 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
                 | some p => ok (output.Planned.Segment p))) = ok p := by
       intro r in_fast
       obtain ⟨hold, hhold⟩ : ∃ h, output.Conn.ep_holds_new iR iM eR eM
-          { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } = ok h := by
-        unfold output.Conn.ep_holds_new output.Conn.ep_repairing
-        cases row.incarnation.congestion.repair <;> cases row.incarnation.send_cold.ep_partial <;> simp
+          { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } = ok h :=
+        ⟨_, TcpLayerSegmentOut.ep_holds_new_spec iR iM eR eM _⟩
       obtain ⟨rep, hrep⟩ : ∃ h, output.Conn.ep_repairing iR iM eR eM
-          { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } = ok h := by
-        unfold output.Conn.ep_repairing
-        cases row.incarnation.congestion.repair <;> cases row.incarnation.send_cold.ep_partial <;> simp
+          { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } = ok h :=
+        ⟨_, TcpLayerSegmentOut.ep_repairing_spec iR iM eR eM _⟩
       rw [hhold, bind_ok, hrep, bind_ok]
       split
       · have htxt : ∃ (r1 : congestion.Repair) (text : U64),
@@ -1509,7 +1507,9 @@ private theorem plan_open_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
   · cases resend : row.incarnation.resend with
     | No =>
       simp only [resend, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
-      exact plan_new_held_buffer_positive iR iM eR eM _ run
+      have same : ({ row with incarnation.resend := .No } : conn.Conn B E) = row := by rw [← resend]
+      rw [same] at run
+      exact plan_new_held_buffer_positive iR iM eR eM row run
     | First =>
       simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
       have same : ({ row with incarnation.resend := .First } : conn.Conn B E) = row := by rw [← resend]
