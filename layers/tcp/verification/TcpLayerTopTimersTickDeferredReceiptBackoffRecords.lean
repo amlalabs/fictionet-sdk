@@ -7,7 +7,6 @@ import TcpLayerTopRowsInvPlusTimers
 import TcpLayerTopRowsInvPlusReturns
 import TcpLayerTopTimersTickDeferredReceiptWaiting
 import TcpLayerTopRowRecoveryFrame
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: RowRecords after a deferred backoff -/
 
@@ -162,7 +161,15 @@ theorem deferred_backoff_rowRecords
   · -- `RowRecovery row1 inc'`
     refine
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-      { iw_count := sorry
+      { iw_count := TcpLayerTopRowIwCount.IwCount.of_same hrec0.iw_count (fun f => hwf.state ▸ f)
+          (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.send])
+          (by rw [hwf.send_buffer]) hwf.cold_iw (by rw [hwf.send_cold]) (by rw [hwf.congestion])
+          (by rw [hwf.congestion]) (by rw [hwf.congestion])
+          (TcpLayerTopRowRecovery.iwLogKept_append_silent hag (by rw [hent]; simp) (fun e he => by
+            rcases List.mem_cons.mp he with rfl | h
+            · exact Or.inl rfl
+            · exact (hq e h).silent))
+          (fun t => by rw [← hwf.state]; exact t)
         lt_credit := fun f _ _ c => absurd (by
           rw [hwf.send_cold]
           exact hwf.marked_credit_zero (hrec0.fast_gate (hwf.state ▸ f)).2.2.1) c

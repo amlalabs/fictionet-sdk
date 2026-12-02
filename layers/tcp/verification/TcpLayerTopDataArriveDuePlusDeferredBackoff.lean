@@ -26,7 +26,6 @@ import TcpLayerTopRowPath
 import TcpLayerTopRowReads
 import TcpLayerTopRowRecovery
 import TcpLayerTopDataArriveDuePlusWaiting
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopDataArriveDuePlus: the deferred waiting RTO backoff keeping TcpTopInvPlus -/
 
@@ -140,7 +139,15 @@ private theorem rowRecords_open_deferred_backoff
   have hmax1 : row1.send.max = row.send.max := congrArg (·.max) hwf.send
   have hRec1 : RowRecovery row1 inc' :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-    { iw_count := sorry
+    { iw_count := TcpLayerTopRowIwCount.IwCount.of_same old.1.iw_count (fun f => hst1 ▸ f)
+        (by rw [hiss1]) (by rw [huna1]) (by rw [hmax1]) (congrArg (·.fin) hwf.send)
+        (by rw [hwf.send_buffer]) hwf.cold_iw (by rw [hwf.send_cold]) (by rw [hwf.congestion])
+        (by rw [hwf.congestion]) (by rw [hwf.congestion])
+        (TcpLayerTopRowRecovery.iwLogKept_append_silent hagreed hlog_cons (fun e he => by
+          rcases List.mem_cons.mp he with rfl | h
+          · exact Or.inl rfl
+          · exact (hquiet e h).silent))
+        (fun t => by rw [← hst1]; exact t)
       lt_credit := fun f _ _ c => absurd (by
           rw [hwf.send_cold]
           exact hwf.marked_credit_zero (old.1.fast_gate (hwf.state ▸ f)).2.2.1) c
@@ -662,9 +669,17 @@ theorem deferred_backoff_step_plus
         exact hl (by rw [rb47] at c; exact c))
       by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
         simp only [marked, h1, ↓reduceIte] <;> exact hz
+    have hmiw : (marked.cold_mask.val &&& conn.COLD_IW.val) =
+        (row.cold_mask.val &&& conn.COLD_IW.val) := by
+      have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_iw ready
+      have hr : (ready.cold_mask.val &&& conn.COLD_IW.val) =
+          (row.cold_mask.val &&& conn.COLD_IW.val) := by rw [hready.iw_bit, hrI]
+      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
+        simp only [marked, h1, ↓reduceIte] <;> exact hz.trans hr
     rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hrow1Eq] <;>
       exact {
         marked_credit_zero := hmz,
+        cold_iw := hmiw,
         state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
         opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
         user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,
