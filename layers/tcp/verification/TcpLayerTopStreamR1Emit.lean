@@ -1,6 +1,7 @@
 import TcpLayerTopStreamRetx
 import TcpLayerTopStreamR1
 import TcpLayerTopRowRecoveryR1
+import TcpLayerTopRowRecoveryR1Log
 import TcpLayerTopRowRecovery
 import TcpLayerTopTimersTickEcnRfc
 import TcpLayerTopTimersTickRtoCond
@@ -23,7 +24,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopRowRecovery (RowRecovery R1Advice R1Report SynAckFirst r1Pos)
+open TcpLayerTopRowRecovery (RowRecovery R1Row AdviceSince SynAckFirst r1Pos)
 
 set_option autoImplicit false
 
@@ -48,9 +49,10 @@ theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf 
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (issUna : row.send.iss.val ≤ row.send.una.val)
     (unaMax : row.send.una.val ≤ row.send.max.val)
-    (advice : R1Advice row inc) (report : R1Report row inc)
+    (r1 : R1Row row inc)
     (sendsUna : occupies x.seg (r1Pos row) = true →
-      row.send.next = row.send.una ∨ row.incarnation.resend ≠ .No)
+      0 < retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) →
+      row.send.next = row.send.una)
     (firstSynAck : SynAckFirst row inc → occupies x.seg (r1Pos row) = true →
       x.seg.isSynAck = true ∧ (sndState inc.agreed inc.proto).iss = some (r1Pos row)) :
     R1AtSend tcpEndpointConfig inc.agreed (entries inc.log) x := by
@@ -80,42 +82,23 @@ theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf 
         rw [earliestRtoPosition, hout, hnone hh] at hpos
         cases hpos
   subst hy
-  refine ⟨?_, report four⟩
-  exact advice four (sendsUna hoccx) hcount hpa
+  refine ⟨?_, r1.report four⟩
+  exact r1.advice four (sendsUna hoccx (by omega)) hcount hpa
     (fun first => hnsa ⟨(firstSynAck first hoccx).1, (firstSynAck first hoccx).2, first.2.2.2⟩)
     i s n hi hss1 hocc1 hmid
 
 /-- A backoff that issues negative advice places it after every earlier wire send. -/
-theorem r1Advice_after_backoff {row after : conn.Conn Bf Rn} {inc : Inc Msg}
-    {now : U64} {cong : congestion.Congestion}
+theorem adviceSince_after_backoff {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {now : U64} {cong : congestion.Congestion} (y : UInt32)
     (hit : TcpLayerTopTimersTickRtoCond.rtoR1Hit row now = true) :
-    R1Advice after (TcpLayerTopFrame.Inc.appendOwn inc
-      ((TcpLayerTopTimersTickRtoCond.rtoEntries inc row cong now).map Ev.entry)) := by
-  let es := TcpLayerTopTimersTickRtoCond.rtoEntries inc row cong now
-  let next := TcpLayerTopFrame.Inc.appendOwn inc (es.map Ev.entry)
-  have entriesNext : entries next.log = entries inc.log ++ es := by
-    rw [show next = TcpLayerTopFrame.Inc.appendOwn inc (es.map Ev.entry) from rfl,
-      TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]
-  have event : (Entry.negativeAdvice now.val : Entry Msg) ∈ es := by
-    simp [es, TcpLayerTopTimersTickRtoCond.rtoEntries, hit,
-      TcpLayerTopTimersRtoRfc.rtoBackoffEntries]
-  obtain ⟨k, atAdvice⟩ := List.mem_iff_getElem?.mp event
-  have inTail := (List.getElem?_eq_some_iff.mp atAdvice).1
-  intro _ _ _ _ _ i sent more atSend _ _ _
-  change (entries next.log)[i]? = some (.sent sent more) at atSend
-  rw [entriesNext] at atSend
-  have before : i < (entries inc.log).length := by
-    by_contra later
-    rw [List.getElem?_append_right (Nat.le_of_not_lt later)] at atSend
-    have sentInTail := List.mem_iff_getElem?.mpr ⟨_, atSend⟩
-    exact (TcpLayerTopTimersTickRtoRmiLog.backoff_nonTxRx sentInTail).1 sent more rfl
-  change ∃ j t, i < j ∧ j < (entries next.log).length ∧
-    (entries next.log)[j]? = some (.negativeAdvice t)
-  refine ⟨(entries inc.log).length + k, now.val, by omega, ?_, ?_⟩
-  · rw [entriesNext, List.length_append]
-    omega
-  · rw [entriesNext, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
-    exact atAdvice
+    AdviceSince inc.agreed
+      (entries inc.log ++ TcpLayerTopTimersTickRtoCond.rtoEntries inc row cong now) y :=
+  AdviceSince.of_advice (t := now.val)
+    (fun e he s n heq => by
+      subst heq
+      exact (TcpLayerTopTimersTickRtoRmiLog.backoff_nonTxRx he).1 s n rfl)
+    (by simp [TcpLayerTopTimersTickRtoCond.rtoEntries, hit,
+      TcpLayerTopTimersRtoRfc.rtoBackoffEntries])
 
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
@@ -130,6 +113,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {built : output.Built} {len : Usize} {end1 : U64} {x : Tx} {m : SendMore}
     (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (recovery : RowRecovery row inc) (reads : RowReads row inc)
+    (sack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
@@ -147,7 +131,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (wireAck : x.seg.header.flags.ack = built.plan.flags.val.testBit 4)
     (textAcked : 0 < built.plan.text.val → row.send.iss.val < row.send.una.val)
     (before : R1Ok tcpEndpointConfig inc.agreed (entries inc.log))
-    (advice : R1Advice row inc) (report : R1Report row inc) :
+    (r1 : R1Row row inc) :
     R1Ok tcpEndpointConfig inc.agreed (entries inc.log ++ [.sent x m]) := by
   obtain ⟨_, issUna, unaNext, nextMax, _⟩ :=
     (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
@@ -180,8 +164,23 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only [conn.Conn.send] at *
     exact ⟨by omega, Ne.symm nonempty, sequence⟩
   refine r1Ok_snoc_sent _ _ _ x m before (r1AtSend_of_row four recovery matched issUna unaMax
-    advice report ?_ ?_)
-  · intro occupied
+    r1 ?_ ?_)
+  · intro occupied positive
+    have owed : row.incarnation.resend ≠ .No → row.send.next = row.send.una := by
+      intro notNo
+      apply UScalar.eq_of_val_eq
+      by_cases flight : row.send.una.val < row.send.max.val
+      · have notFast := (r1.guard four flight positive).2
+        cases kind : row.incarnation.resend with
+        | No => exact absurd kind notNo
+        | First =>
+          rcases sack.first_owed four kind flight with fast | ⟨_, le⟩
+          · exact absurd fast.1 notFast
+          · dsimp only [conn.Conn.send] at *
+            omega
+        | Lost => exact absurd (recovery.lost_owed four flight kind) notFast
+      · dsimp only [conn.Conn.send] at *
+        omega
     obtain ⟨atUna, _, sequence⟩ := geometry occupied
     obtain ⟨source, sourceEq, -, plan⟩ := ready.plan_source sequence
     have sendEq : source.incarnation.send = row.incarnation.send :=
@@ -198,9 +197,9 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       (fun _ => by rw [sendEq]; exact unaMax) plan sequence with atNext | ⟨first, _⟩ | ⟨lost, _⟩
     · have eq := congrArg UScalar.val atNext
       rw [sendEq] at eq
-      exact Or.inl (UScalar.eq_of_val_eq (eq.symm.trans atUna))
-    · exact Or.inr (by rw [← resendEq, first]; intro h; cases h)
-    · exact Or.inr (by rw [← resendEq, lost]; intro h; cases h)
+      exact UScalar.eq_of_val_eq (eq.symm.trans atUna)
+    · exact owed (by rw [← resendEq, first]; intro h; cases h)
+    · exact owed (by rw [← resendEq, lost]; intro h; cases h)
   · rintro ⟨same, issMax, peer, _⟩ occupied
     obtain ⟨atUna, nonempty, _⟩ := geometry occupied
     have atIss : built.plan.seq.val = row.send.iss.val := by rw [atUna, same]
