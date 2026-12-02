@@ -1185,10 +1185,11 @@ private theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       intro x y k hk hm hrx hl
       rw [discovery.Link.timers_loop0.eq_1, ite_eq_right (show ¬ (k < x.nd.own_len) by scalar_tac), ok.injEq] at hl
       simp only [Prod.mk.injEq] at hl
-      have hnb : y.neighbours = x.neighbours := hl.2.2.2.2.2.1.symm
-      have hc : y.nd.cache = x.nd.cache := hl.2.2.2.2.2.2.2.2.2.1.symm
-      have hup : y.owed_up_len = x.owed_up_len := hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm
-      exact resCapInv_frame hrx hnb hc (by rw [hup])
+      obtain ⟨neighbours, cache, owed⟩ :
+          x.neighbours = y.neighbours ∧ x.nd.cache = y.nd.cache ∧
+            x.owed_up_len = y.owed_up_len := by
+        tauto
+      exact resCapInv_frame hrx neighbours.symm cache.symm (by rw [← owed])
     | succ m ih =>
       intro x y k hk hm hrx hl
       have hlt : k < x.nd.own_len := by scalar_tac
