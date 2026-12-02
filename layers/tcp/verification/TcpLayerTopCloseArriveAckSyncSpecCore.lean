@@ -131,7 +131,7 @@ theorem accept_ack_stage_core
            tm.time_wait.val = min (r.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
            tm.wake = tm.time_wait))) ∧
       arrive.Conn.after_ack iR iM eR eM r = ok (step, c') ∧
-      (AckSackStage iR iM eR eM lwE c r seg ack sack_len ∧ AckStall c r ack) ∧
+      (AckSackStage iR iM eR eM lwE c r seg ack sack sack_len ∧ AckStall c r ack) ∧
       (c.incarnation.send.una = c.incarnation.send.iss → c.send.una.val < ack.val →
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
@@ -962,29 +962,34 @@ theorem accept_ack_stage_core
         · exact (TcpLayerTopAckStageGate.zwp_acked_gate iR iM eR eM _ _ hs5_ok).2.2.2.1
         · exact congrArg TcpLayerTopAckStageGate.limBit (TcpLayerArrive.ok_inj hs5_ok).symm
       exact k5.trans k4
-    have gateIngest : (self1.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
-        self1.send_cold.ep_seg_sent = 0#u64) ∧
+    have gateIngest :
+        ((self1.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
+          self1.send_cold.ep_seg_sent = 0#u64) ∧
+          AckPreRoundCount iR iM eR eM c self1 sack sack_len) ∧
         TcpLayerTopAckStageGate.limBit self1 = TcpLayerTopAckStageGate.limBit c := by
       split at hs1_ok
-      · obtain ⟨⟨f, n⟩, run, done⟩ := TcpLayerArrive.bind_ok_inv hs1_ok
+      · rename_i inspecting
+        have sackOn : c.agreed.sack = .On := by
+          cases mode : c.agreed.sack <;> simp [sack_on, mode] at inspecting ⊢
+        obtain ⟨⟨f, n⟩, run, done⟩ := TcpLayerArrive.bind_ok_inv hs1_ok
         obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj done)
         obtain ⟨-, -, -, g4, g5, -⟩ :=
           TcpLayerTopAckStageGate.ingest_gate iR iM eR eM _ _ _ _ _ _ run
-        exact ⟨g4, g5⟩
+        exact ⟨⟨g4, Or.inr ⟨c0, _, _, _, rfl, rfl, sackOn, rfl, rfl, rfl, run, rfl⟩⟩, g5⟩
       · obtain ⟨e, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs1_ok)
-        exact ⟨Or.inl (congrArg (fun r : conn.Conn B E => r.send_cold.ep_seg_sent) e).symm,
-          (congrArg TcpLayerTopAckStageGate.limBit e).symm⟩
+        have count := (congrArg (fun r : conn.Conn B E => r.send_cold.ep_seg_sent) e).symm
+        exact ⟨⟨Or.inl count, Or.inl count⟩, (congrArg TcpLayerTopAckStageGate.limBit e).symm⟩
     have gateEce : TcpLayerTopAckStageGate.limBit self2 = TcpLayerTopAckStageGate.limBit self1 := by
       split at hs2_ok
       · exact (TcpLayerTopAckStageGate.handle_ece_gate iR iM eR eM _ _ hs2_ok).2.2.2
       · exact congrArg TcpLayerTopAckStageGate.limBit (TcpLayerArrive.ok_inj hs2_ok).symm
-    have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack_len := by
+    have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack sack_len := by
       refine ⟨self2, acked, self3, h2_frame, rfl, rfl, nativeAdvance, ackedDuplicate, recoveryRun,
         ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
           ackedFloor ackedCeiling ackedCongestion recoveryRun,
         h3_una, h3_max, rfl, ?_, ⟨self1, rfl, rfl, rfl, rfl, hs2_ok⟩, h3_ecnAdv,
         fun hn => ⟨fun hd => ⟨_, (h3_dupRun hn).1 hd⟩, (h3_dupRun hn).2⟩, h3_ag, rfl, rfl,
-        rfl, rfl, rfl, gateRow, rfl, rfl, rfl, gateIngest.1,
+        rfl, rfl, rfl, gateRow, rfl, rfl, rfl, ⟨gateIngest.1.1, rfl, gateIngest.1.2⟩,
         fun hl => hl.of_eq rfl (gateEce.trans gateIngest.2), repair⟩
       have source : duplicateAckTest self2 seg ack = duplicateAckTest c seg ack := rfl
       have windowSeen : self2.incarnation.has_rx_ack_window = c.incarnation.has_rx_ack_window := rfl

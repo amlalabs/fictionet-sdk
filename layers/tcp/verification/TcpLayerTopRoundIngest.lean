@@ -1,4 +1,5 @@
 import TcpLayerTopRowSackNative
+import TcpLayerTopAckStageGate
 
 /-! # TcpLayerTopRoundIngest: why the fast-recovery round's send count goes to zero on an arrival
 
@@ -27,35 +28,7 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- **`ep_round_check` with its reason.** Only the round's send count can change: it is kept,
-or it is zero and either the round's last send was covered no sooner than `ep_min_until`, or
-the repair is by SACK and the clock is at or past `ep_round_until`. -/
-theorem ep_round_check_reason {x d : conn.Conn B E} {covered : Bool}
-    (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :
-    d = { x with incarnation.send_cold :=
-        { x.incarnation.send_cold with ep_seg_sent := d.incarnation.send_cold.ep_seg_sent } } ∧
-      (d.incarnation.send_cold.ep_seg_sent = x.incarnation.send_cold.ep_seg_sent ∨
-        (d.incarnation.send_cold.ep_seg_sent = 0#u64 ∧
-          ((covered = true ∧ x.incarnation.send_cold.ep_min_until.val ≤ x.now.val) ∨
-            (x.incarnation.congestion.repair = .Sack ∧
-              x.incarnation.send_cold.ep_round_until.val ≤ x.now.val)))) := by
-  refine ⟨?_, ?_⟩
-  · obtain ⟨count, rfl⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM x d covered h
-    rfl
-  · unfold arrive.Conn.ep_round_check at h
-    cases repair : x.incarnation.congestion.repair <;>
-      rw [repair, bind_ok] at h <;> simp only [uncurry_apply_pair] at h <;>
-      split at h <;> rw [← ok_inj h]
-    · rename_i reset
-      simp only [Bool.false_and, Bool.or_false, Bool.and_eq_true, decide_eq_true_eq] at reset
-      exact Or.inr ⟨rfl, Or.inl ⟨reset.1, reset.2⟩⟩
-    · exact Or.inl rfl
-    · rename_i reset
-      simp only [Bool.true_and, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at reset
-      rcases reset with ⟨cov, late⟩ | late
-      · exact Or.inr ⟨rfl, Or.inl ⟨cov, late⟩⟩
-      · exact Or.inr ⟨rfl, Or.inr ⟨rfl, late⟩⟩
-    · exact Or.inl rfl
+open TcpLayerTopAckStageGate (ep_round_check_reason)
 
 /-- **`ep_round_ack` with its reason**: `ep_round_check`, covered when the ACK is past the
 round's last send. -/
@@ -68,14 +41,31 @@ theorem ep_round_ack_reason {x d : conn.Conn B E} {ack : U64}
           ((x.incarnation.send_cold.ep_last_seq.val < ack.val ∧
               x.incarnation.send_cold.ep_min_until.val ≤ x.now.val) ∨
             (x.incarnation.congestion.repair = .Sack ∧
+              x.incarnation.send_cold.ep_round_until.val < seq.FAR.val ∧
               x.incarnation.send_cold.ep_round_until.val ≤ x.now.val)))) := by
   unfold arrive.Conn.ep_round_ack at h
-  obtain ⟨shape, reason⟩ := ep_round_check_reason h
+  obtain ⟨shape, reason⟩ := ep_round_check_reason iR iM eR eM h
   refine ⟨shape, ?_⟩
   rcases reason with kept | ⟨zero, ⟨cov, late⟩ | timed⟩
   · exact Or.inl kept
   · exact Or.inr ⟨zero, Or.inl ⟨by simpa using cov, late⟩⟩
   · exact Or.inr ⟨zero, Or.inr timed⟩
+
+/-- An ACK that stays in recovery can reset the send count only through its round check. -/
+theorem recovery_ack_round_count {row after : conn.Conn B E} {acked ack : U64}
+    (run : arrive.Conn.recovery_ack iR iM eR eM row acked ack = ok after)
+    (within : ack.val ≤ row.congestion.recover.val) :
+    after.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent ∨
+      (after.send_cold.ep_seg_sent = 0#u64 ∧
+        ((row.send_cold.ep_last_seq.val < ack.val ∧ row.send_cold.ep_min_until.val ≤ row.now.val) ∨
+          (row.congestion.repair = .Sack ∧ row.send_cold.ep_round_until.val < seq.FAR.val ∧
+            row.send_cold.ep_round_until.val ≤ row.now.val))) := by
+  obtain ⟨count, _, repaired, checked, _, repair, stayed, _⟩ :=
+    TcpLayerArrive.recovery_ack_steps iR iM eR eM row after acked ack run
+  obtain ⟨_, reason⟩ := ep_round_ack_reason checked
+  have countKept := (TcpLayerTopAckStageGate.recovery_acked_gate iR iM eR eM _ repaired repair).2.2.2.2.1
+  rw [stayed (Nat.not_lt.mpr within), countKept]
+  exact reason
 
 /-- **The ingest loop's covered flag.** From block `j` on, the loop keeps the send state, and
 the flag it returns is set only if it was set, or one of the blocks the spec finds valid
@@ -219,6 +209,7 @@ theorem ingest_sack_blocks_reason (x d : conn.Conn B E)
         (d.incarnation.send_cold.ep_seg_sent = 0#u64 ∧
           x.incarnation.congestion.recovery = .Fast ∧
           ((x.incarnation.congestion.repair = .Sack ∧
+              x.incarnation.send_cold.ep_round_until.val < seq.FAR.val ∧
               x.incarnation.send_cold.ep_round_until.val ≤ x.now.val) ∨
             (x.incarnation.send_cold.ep_min_until.val ≤ x.now.val ∧
               ∃ blk ∈ ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
@@ -266,7 +257,7 @@ theorem ingest_sack_blocks_reason (x d : conn.Conn B E)
   obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM self1 _ hself2
   split at hself1
   · rename_i hb
-    obtain ⟨shape, reason⟩ := ep_round_check_reason hself1
+    obtain ⟨shape, reason⟩ := ep_round_check_reason iR iM eR eM hself1
     rw [shape]
     refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
     rcases reason with kept | ⟨zero, ⟨cov, late⟩ | ⟨sackRepair, late⟩⟩

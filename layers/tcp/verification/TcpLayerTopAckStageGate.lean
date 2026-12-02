@@ -55,18 +55,45 @@ theorem refresh_gate (x d : conn.Conn B E)
   change m.val &&& conn.COLD_LIMITED.val = x.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
   rw [← sixteen, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
+/-- **`ep_round_check` with its reason.** Only the round's send count can change: it is kept,
+or it is zero and either the round's last send was covered no sooner than `ep_min_until`, or
+the repair is by SACK and the clock is at or past a finite round deadline. -/
+theorem ep_round_check_reason {x d : conn.Conn B E} {covered : Bool}
+    (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :
+    d = { x with incarnation.send_cold :=
+        { x.incarnation.send_cold with ep_seg_sent := d.incarnation.send_cold.ep_seg_sent } } ∧
+      (d.incarnation.send_cold.ep_seg_sent = x.incarnation.send_cold.ep_seg_sent ∨
+        (d.incarnation.send_cold.ep_seg_sent = 0#u64 ∧
+          ((covered = true ∧ x.incarnation.send_cold.ep_min_until.val ≤ x.now.val) ∨
+            (x.incarnation.congestion.repair = .Sack ∧
+              x.incarnation.send_cold.ep_round_until.val < seq.FAR.val ∧
+              x.incarnation.send_cold.ep_round_until.val ≤ x.now.val)))) := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨count, rfl⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM x d covered h
+    rfl
+  · unfold arrive.Conn.ep_round_check at h
+    cases repair : x.incarnation.congestion.repair <;>
+      rw [repair, bind_ok] at h <;> simp only [uncurry_apply_pair] at h <;>
+      split at h <;> rw [← ok_inj h]
+    · rename_i reset
+      simp only [Bool.false_and, Bool.or_false, Bool.and_eq_true, decide_eq_true_eq] at reset
+      exact Or.inr ⟨rfl, Or.inl ⟨reset.1, reset.2⟩⟩
+    · exact Or.inl rfl
+    · rename_i reset
+      simp only [Bool.true_and, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at reset
+      rcases reset with ⟨cov, late⟩ | late
+      · exact Or.inr ⟨rfl, Or.inl ⟨cov, late⟩⟩
+      · exact Or.inr ⟨rfl, Or.inr ⟨rfl, late⟩⟩
+    · exact Or.inl rfl
+
 /-- `ep_round_check` keeps the round's send count or restarts it. -/
 theorem ep_round_check_gate (x d : conn.Conn B E) (covered : Bool)
     (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :
     ∃ count : U64, d = { x with incarnation.send_cold.ep_seg_sent := count } ∧
       (count = x.send_cold.ep_seg_sent ∨ count = 0#u64) := by
-  unfold arrive.Conn.ep_round_check at h
-  cases hrp : x.incarnation.congestion.repair <;> simp only [hrp, bind_ok, uncurry_apply_pair] at h <;>
-    split at h <;> rw [← ok_inj h] <;> rw [← hrp]
-  · exact ⟨0#u64, rfl, Or.inr rfl⟩
-  · exact ⟨x.incarnation.send_cold.ep_seg_sent, rfl, Or.inl rfl⟩
-  · exact ⟨0#u64, rfl, Or.inr rfl⟩
-  · exact ⟨x.incarnation.send_cold.ep_seg_sent, rfl, Or.inl rfl⟩
+  obtain ⟨shape, kept | ⟨zero, _⟩⟩ := ep_round_check_reason iR iM eR eM h
+  · exact ⟨d.send_cold.ep_seg_sent, shape, Or.inl kept⟩
+  · exact ⟨d.send_cold.ep_seg_sent, shape, Or.inr zero⟩
 
 theorem ep_round_ack_gate (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
@@ -689,7 +716,9 @@ segment only with budget left (or as before). -/
 def DupFast (x d : conn.Conn B E) : Prop :=
   d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget ∧
   d.send_cold.ep_partial = x.send_cold.ep_partial ∧ CB x d ∧
-  (d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨ d.send_cold.ep_seg_sent = 0#u64) ∧
+  (d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨
+    (d.send_cold.ep_seg_sent = 0#u64 ∧ x.congestion.repair = .Sack ∧
+      x.send_cold.ep_round_until.val < seq.FAR.val ∧ x.send_cold.ep_round_until.val ≤ x.now.val)) ∧
   (d.incarnation.resend = .First ↔ x.incarnation.resend = .First) ∧
   (d.incarnation.resend = .Lost →
     d.send_cold.ep_seg_sent.val < d.send_cold.ep_seg_budget.val ∨ x.incarnation.resend = .Lost)
@@ -747,13 +776,17 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
   subst hr1
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   have g1 : ∃ cnt : U64, s1 = { x with incarnation.send_cold.ep_seg_sent := cnt } ∧
-      (cnt = x.send_cold.ep_seg_sent ∨ cnt = 0#u64) ∧
-      (x.incarnation.congestion.recovery ≠ .Fast → cnt = x.send_cold.ep_seg_sent) := by
+      (cnt = x.send_cold.ep_seg_sent ∨
+        (cnt = 0#u64 ∧ x.congestion.repair = .Sack ∧
+          x.send_cold.ep_round_until.val < seq.FAR.val ∧ x.send_cold.ep_round_until.val ≤ x.now.val)) := by
     cases fast <;> simp only [Bool.false_eq_true, ↓reduceIte] at hs1
-    · exact ⟨x.send_cold.ep_seg_sent, (ok_inj hs1).symm, Or.inl rfl, fun _ => rfl⟩
-    · obtain ⟨cnt, e, hc⟩ := ep_round_check_gate iR iM eR eM _ s1 false hs1
-      exact ⟨cnt, e, hc, fun nf => absurd (hfa.mp rfl) nf⟩
-  obtain ⟨cnt, e1, hcnt, hcnt2⟩ := g1
+    · exact ⟨x.send_cold.ep_seg_sent, (ok_inj hs1).symm, Or.inl rfl⟩
+    · have checked : arrive.Conn.ep_round_check iR iM eR eM x false = ok s1 := hs1
+      obtain ⟨shape, kept | ⟨zero, ⟨covered, _⟩ | elapsed⟩⟩ := ep_round_check_reason iR iM eR eM checked
+      · exact ⟨s1.send_cold.ep_seg_sent, shape, Or.inl kept⟩
+      · cases covered
+      · exact ⟨s1.send_cold.ep_seg_sent, shape, Or.inr ⟨zero, elapsed⟩⟩
+  obtain ⟨cnt, e1, hcnt⟩ := g1
   have fast1 : DupFast x s1 := by
     rw [e1]; exact ⟨rfl, rfl, CB.refl _, hcnt, Iff.rfl, fun l => Or.inr l⟩
   have s1rec : s1.congestion = x.congestion := by rw [e1]
