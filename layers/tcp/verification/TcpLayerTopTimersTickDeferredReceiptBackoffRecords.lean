@@ -163,7 +163,9 @@ theorem deferred_backoff_rowRecords
     refine
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
       { iw_count := sorry
-        lt_credit := sorry
+        lt_credit := fun f _ _ c => absurd (by
+          rw [hwf.send_cold]
+          exact hwf.marked_credit_zero (hrec0.fast_gate (hwf.state ▸ f)).2.2.1) c
         newreno_sync := fun _ hsyn => by
           rw [hwf.send] at hsyn
           exact TcpLayerTopRowRecovery.newreno_sync_heldExpiry (t := now.val) hrec0 hrd0.fast_una_le hft hsyn huna
