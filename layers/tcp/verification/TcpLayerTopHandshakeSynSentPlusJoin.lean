@@ -806,7 +806,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc hmem
     rw [show slotRecordId i seated = slotRecordId i row by simp [slotRecordId, hEq]]
     exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss ha.2.2 trace.1
-      trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hOrState hUnaIss hMaxIss hStartLo hStartHi
+      trace.events_ok hOrState hUnaIss hMaxIss hStartLo hStartHi
       (Nat.le_refl _) hRed (hNoRed inc ha.2.1) hUrg (fun hs => absurd (hState.symm.trans hs) (fun h => conn.State.noConfusion h)) hEqNow
   have hNextIss : row.send.next = row.send.iss := by
     obtain ⟨_, _, unaNext, nextMax, _⟩ := (TcpLayerTopInv.RowSlotWf.connected h.slot_wf) four
@@ -936,7 +936,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
     have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
     have hfinNotSent := fin_not_sent_of_unsent_synSent matched
-      trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hState hMaxIss
+      trace.events_ok hState hMaxIss
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
       by dsimp only [conn.Conn.send]; omega,
       ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega),
@@ -1172,7 +1172,7 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
       obtain ⟨_, _, _, trace0⟩ :=
         (reads.1 _ hm0.in_names).2.2.2.2.2.2.2.2 inc0 (List.mem_of_getLast? hlast0)
       exact TcpLayerTopRowsInvPlusPrepare.fin_unsent_of_seat hm0 (Or.inl state) maxIss
-        trace0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+        trace0.events_ok
     have hUrg : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val :=
       send_buf_len_le_u64_sub_limit (rows.slot_wf at_ row slot).2.1
     have hRedVal : row.ecn.reduced_until.val < seq.CYCLE.val := hRed hisn
@@ -1182,7 +1182,7 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
         (fun inc hmem matched => by
           obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
           exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss matched trace.1
-            trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 (Or.inl state) hUnaIss maxIss hStartLo hStartHi
+            trace.events_ok (Or.inl state) hUnaIss maxIss hStartLo hStartHi
             (Nat.le_refl _) hRedVal
             (hNoRed hisn inc (TcpLayerTopTimersOfferRow.last_of_matched reads matched hmem)) hUrg
             (fun hs => absurd (state.symm.trans hs) (fun h => conn.State.noConfusion h)) rfl)
@@ -3894,7 +3894,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨net0, hnet0, _, traceOld⟩ := (reads.1 _ matchedSeat.in_names).2.2.2.2.2.2.2.2 inc incMember
   rw [pairNetwork] at hnet0
   obtain rfl := Option.some.inj hnet0
-  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have eventsOld := traceOld.events_ok
   have noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
   let net' := TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)
@@ -4591,7 +4591,7 @@ private theorem synSent_unsent_idle_far {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc incMem
   have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched
   have noProc := TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-    trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 noPeer
+    trace.events_ok noPeer
   have probes : row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed (proj (entries inc.log)) :=
     (matched.alive_sync four).1
   rw [TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_noProc_zero inc.agreed noProc] at probes

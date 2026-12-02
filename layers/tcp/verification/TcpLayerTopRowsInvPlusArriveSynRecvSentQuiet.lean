@@ -270,7 +270,7 @@ theorem synRecv_arm_process_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   obtain ⟨_, _, _, htrL⟩ := (hR.1 (slotRecordId at_ row) hm.in_names).2.2.2.2.2.2.2.2 inc hmem
   have hrfin : ({ row with now := eff } : conn.Conn Bf Rn).recv.fin = false :=
     TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws)
-      htrL.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hm1 hsr env.phase
+      htrL.events_ok hm1 hsr env.phase
   have hnoKept : ¬ TcpLayerArrive.KeptFin ({ row with now := eff } : conn.Conn Bf Rn) :=
     TcpLayerTopRowReads.noKeptFin_of_far ((readsR.syn_recv_fresh hsr).early_far)
   have hgv : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict ({ row with now := eff } : conn.Conn Bf Rn)

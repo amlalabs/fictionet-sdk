@@ -122,7 +122,7 @@ theorem synRecvGo_ctx {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, _, htrL⟩ := (hR.1 (slotRecordId at_ row) hm.in_names).2.2.2.2.2.2.2.2 inc hmem
   have hrfin : ({ row with now := eff } : conn.Conn Bf Rn).recv.fin = false :=
     TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws)
-      htrL.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hm1 hsr env.phase
+      htrL.events_ok hm1 hsr env.phase
   have hlastR : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
   have readsR := hRowsPlus.reads hslot hlastR
   have hnoKept : ¬ TcpLayerArrive.KeptFin ({ row with now := eff } : conn.Conn Bf Rn) :=

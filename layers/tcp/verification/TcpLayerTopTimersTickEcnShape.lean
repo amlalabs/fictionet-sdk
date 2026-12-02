@@ -108,7 +108,7 @@ theorem cong_clean_of_row {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
       omega
     have hnosyn := (hrm.unsent_syn_no_syns hft hmeq).1
     have hiss_n := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnosyn
-    have hevs := htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    have hevs := htr.events_ok
     have hnoiss := TcpProtoSpec.SendStream.noIss_inv inc.proto hevs hiss_n
     unfold established at hest
     rw [hnoiss.synAcked] at hest

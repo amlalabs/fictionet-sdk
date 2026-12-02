@@ -1567,7 +1567,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn {M Bf Rn Rw Ow : Type}
       have hincOk := hrec1.2.2.2.2.2.2.2.2 inc (by rw [hsplit]; simp)
       obtain ⟨net0, -, -, htr0⟩ := hincOk
       exact TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-        htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hnoPeer
+        htr0.events_ok hnoPeer
     have hincStart : inc.start ≠ .reopened := by
       have hrec1Split : RecReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (subLog nm (toHostLog l)) (init ++ [inc]) := hsplit ▸ hrec1

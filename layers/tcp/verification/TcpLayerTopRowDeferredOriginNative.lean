@@ -40,7 +40,7 @@ theorem synAcked_false_iff_una_eq_iss {Secret : Type} {cfgOf : Secret → LocalC
       have hnosyn := (hrm.unsent_syn_no_syns hft hmax).1
       have hiss_n := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil
         inc.agreed inc.proto hnosyn
-      exact (TcpProtoSpec.SendStream.noIss_inv inc.proto htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+      exact (TcpProtoSpec.SendStream.noIss_inv inc.proto htr.events_ok
         hiss_n).synAcked
   · have hlt : row.send.iss.val < row.send.una.val := by
       have hne : row.send.una.val ≠ row.send.iss.val := fun h => hsyn (UScalar.eq_of_val_eq h)

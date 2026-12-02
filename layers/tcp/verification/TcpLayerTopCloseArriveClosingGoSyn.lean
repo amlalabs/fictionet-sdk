@@ -196,7 +196,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   have hntw : c.state ≠ .TimeWait := by
     rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnoSynAck := noSynAck_of_head (bufLaw laws) (runsLaw laws)
-    htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
+    htr.events_ok hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
   have hunseen := unseen_of_reads (hreads.syn_unseen hntw) hst
   -- `urgent_sync`, from the old row's slot facts
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinpos, -⟩ :=

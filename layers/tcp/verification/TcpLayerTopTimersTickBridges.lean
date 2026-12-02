@@ -1372,7 +1372,7 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
     dupAcks a tr = 0 ∧ inRecovery a tr = false ∧ (lossEpisode a tr).1 = none := by
   have hshape0 : ShapeOk tr := htr.1
   have hevs : ∀ pe ∈ withPrefix (proj tr), EventOk net (cfgOf secret) a pe :=
-    htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    htr.events_ok
   have hloss_ok : LossDetectedOk a tr :=
     htr.loss_detected
   have hmain : ∀ xs : List (Entry M),

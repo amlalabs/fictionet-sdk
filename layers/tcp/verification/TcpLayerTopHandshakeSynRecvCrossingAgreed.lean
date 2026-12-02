@@ -821,7 +821,7 @@ theorem agreedOk_prefixes_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize
   rw [hnet] at hnet0
   obtain rfl := Option.some.inj hnet0
   intro pe hpe
-  exact (htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 pe hpe).1
+  exact (htr0.events_ok pe hpe).1
 
 /-- A SYN-RECEIVED log has sent no FIN and had our SYN acknowledged by no
 processed segment. -/

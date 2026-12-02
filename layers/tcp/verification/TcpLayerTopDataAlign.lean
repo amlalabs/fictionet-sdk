@@ -1287,9 +1287,9 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
     obtain ⟨net₁, _, _, htr₁⟩ := hrec_l.2.2.2.2.2.2.2.2 last_l (by rw [hcs]; simp)
     obtain ⟨net₂, _, _, htr₂⟩ := hrec_fin.2.2.2.2.2.2.2.2 c₂ hc₂_mem
     have he₁ : ∀ pe ∈ withPrefix last_l.proto, EventOk net₁ (cfgOf secret) last_l.agreed pe :=
-      htr₁.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+      htr₁.events_ok
     have he₂ : ∀ pe ∈ withPrefix (c₂.proto.take last_l.proto.length), EventOk net₂ (cfgOf secret) c₂.agreed pe :=
-      fun pe hpe => htr₂.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 pe (withPrefix_take_subset c₂.proto last_l.proto.length pe hpe)
+      fun pe hpe => htr₂.events_ok pe (withPrefix_take_subset c₂.proto last_l.proto.length pe hpe)
     have hlen_pre : (c₂.proto.take last_l.proto.length).length = last_l.proto.length := hpeq.length_eq.symm
     have hdef_down : ∀ r₁ r₂ : Rx, r₁.t = r₂.t → r₁.t + ackDelayMs ≤ t →
         AckDeferredBelow (l ++ ext) nm r₂ → AckDeferredBelow l nm r₁ := by
@@ -1474,9 +1474,9 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
   obtain ⟨net₁, _, _, htr₁⟩ := hok₁ inc hinc
   obtain ⟨net₂, _, _, htr₂⟩ := hok₂ c₂ hc₂_mem
   have he₁ : ∀ pe ∈ withPrefix inc.proto, EventOk net₁ (cfgOf secret) inc.agreed pe :=
-    htr₁.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    htr₁.events_ok
   have he₂ : ∀ pe ∈ withPrefix c₂.proto, EventOk net₂ (cfgOf secret) c₂.agreed pe :=
-    htr₂.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    htr₂.events_ok
   have hdead₁ : AckDeadlinesOkCalls l nm inc.agreed inc.proto := by
     intro i j r₁ hij hi₁ hneeds₁ ⟨e₁, hj₁, hge₁⟩
     obtain ⟨r₂, hi₂, hrt, _, _⟩ := hpeq.rx_fields_at hi₁

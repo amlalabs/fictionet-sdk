@@ -300,7 +300,7 @@ theorem fw1_iss_kept_adv_procRowOk
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem0
   rw [hnet] at hnet'
   obtain rfl := Option.some.inj hnet'
-  have records := htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have records := htr.congestion_records
   have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
     TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established records hnest
   have hnoCong : congestionNow (entries inc.log) = none := by
@@ -502,7 +502,7 @@ theorem fw1_iss_kept_adv_procRowOk
       have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by
         rw [hss0.2.2.2.1]; exact decide_eq_false (by omega)
       have h0 := TcpLayerTopDataSend.ackedStreamOffset_zero_of_synAcked_false (entries inc.log)
-        htr0.1 htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hsa0
+        htr0.1 htr0.events_ok hsa0
       change ackedStreamOffset inc.agreed inc.proto = 0 at h0
       rw [h0]
       omega

@@ -1397,7 +1397,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by
         rw [hss0.2.2.2.1, hui]; exact decide_eq_false (Nat.lt_irrefl _)
       have h0 := TcpLayerTopDataSend.ackedStreamOffset_zero_of_synAcked_false (entries inc.log)
-        htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hsa0
+        htr.1 htr.events_ok hsa0
       have hold_off : ackedStreamOffset inc.agreed inc.proto =
           c.send.una.val - (c.send.iss.val + 1) := by
         change ackedStreamOffset inc.agreed inc.proto = 0 at h0

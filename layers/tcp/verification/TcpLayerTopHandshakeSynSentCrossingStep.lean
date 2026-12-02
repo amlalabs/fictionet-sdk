@@ -206,7 +206,7 @@ theorem synSent_crossing_step_rel {M Bf Rn Rw Ow : Type}
   obtain ⟨net0, -, -, htr0⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
   have hnp : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-      htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+      htr0.events_ok hps
   have hproto := crossingInc_proto inc a' x m
   have hpending : row'.reports.pending = row.reports.pending := by rw [hrep_row]
   have hrows_rep : rowPendingReports row' = rowPendingReports row := by

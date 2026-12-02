@@ -718,7 +718,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   obtain rfl := Option.some.inj hrs1
   have hq0 : rs.queued = [] :=
     TcpLayerTopCloseArriveTwSpec.receiveState_queued_empty_of_finDone
-      htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 H.env.rcv (hrfd.trans hrfin)
+      htr.events_ok H.env.rcv (hrfd.trans hrfin)
   -- the clocks and the ECN hold
   have hs_le : s.clock.val ≤ s'.clock.val := by
     rw [H.clk, H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now

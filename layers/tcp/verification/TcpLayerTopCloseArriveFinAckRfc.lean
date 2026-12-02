@@ -99,7 +99,7 @@ theorem fin_unacked_position {Bf Rn : Type}
   have hof : ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := (hm.fin_sent_iff h4t).1 at' hsent
   -- the log's send positions from its ISS
   have hev : ∀ pe ∈ withPrefix (proj (entries inc.log)), EventOk net (cfgOf secret) inc.agreed pe :=
-    htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    htr.events_ok
   rcases TcpProtoSpec.SendStream.seqState (fun _ _ => True) (entries inc.log) htr.1 hev
       (fun pe _ => by split <;> intros <;> trivial) with
     ⟨_, noSyn, _⟩ | ⟨s, U, hs, hI⟩

@@ -648,7 +648,7 @@ private theorem start_not_reopened_not_resumed_of_synSent
   obtain ⟨_, _, _, htr0⟩ := hrec.2.2.2.2.2.2.2.2 inc hmem
   have hnp : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-      htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+      htr0.events_ok hps
   rw [hcs_nm] at hrec
   rcases start_fresh_or_listen_of_noProc hrec hnp with hf | hl
   · simp [hf, Start.isResumed]
@@ -1824,7 +1824,7 @@ theorem synSent_crossing_step_records
   obtain ⟨_, _, _, htr0⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
   have hnp : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
-      htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+      htr0.events_ok hps
   have hproto := crossingInc_proto inc a' x m
   have hpending : row'.reports.pending = row.reports.pending := by rw [hrep_row]
   have hrows_rep : rowPendingReports row' = rowPendingReports row := by

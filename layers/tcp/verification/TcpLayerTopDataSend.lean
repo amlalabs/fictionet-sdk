@@ -323,7 +323,7 @@ theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
     rcases hfin with h | h <;> rw [h] at h0 <;> simpa only [Nat.sub_zero] using h0
   have hwr_eq : written (entries last.log) = (sendStream (entries last.log)).length := rfl
   have hlp : proj (entries last.log) = last.proto := rfl
-  rcases seqState_ackedStreamOffset (entries last.log) htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+  rcases seqState_ackedStreamOffset (entries last.log) htr.1 htr.events_ok with
     ⟨hiss0, _, hN, hack0⟩ | ⟨s, U, hiss, hi, hU⟩
   · rw [hlp] at hiss0 hack0
     have heq_im : row.send.max.val = row.send.iss.val := by
@@ -430,7 +430,7 @@ theorem ackedStreamOffset_eq_of_finSent {B E : Type}
   have hss := hm.snd_sync hft (by omega)
   dsimp only at hss
   rcases seqState_ackedStreamOffset (entries last.log)
-      htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+      htr.1 htr.events_ok with
     ⟨hiss0, -, -, -⟩ | ⟨s, U, -, hi, hU⟩
   · rw [hlp] at hiss0
     have h1 := hss.1

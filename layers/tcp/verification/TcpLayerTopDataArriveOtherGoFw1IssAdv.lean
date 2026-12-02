@@ -187,7 +187,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
   rw [hnet] at hnet'
   obtain rfl := Option.some.inj hnet'
-  have records := htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have records := htr.congestion_records
   have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
     TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established records hnest
   have hnoCong : congestionNow (entries inc.log) = none := by

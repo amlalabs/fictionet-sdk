@@ -615,7 +615,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                       have : (peerSyn last.proto).isSome = true := by rw [hps0]; rfl
                       cases h1 : established last.agreed last.proto <;> cases h2 : (ourFinSeq last.proto).isSome <;>
                         simp [h1, h2, this] at hph
-                  exact ⟨hlive, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps]; rfl)⟩
+                  exact ⟨hlive, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
                 · have hft : HasFourTuple row.state := by simp [HasFourTuple, hss]
                   have hps : peerSyn last.proto = none := by
                     have hph := hmatch0.phase_eq; unfold rowPhase at hph; rw [hss] at hph
@@ -628,7 +628,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                         (simp only [hlt, ↓reduceIte] at hph;
                          cases h1 : established last.agreed last.proto <;> cases h2 : (ourFinSeq last.proto).isSome <;>
                            simp [h1, h2, this] at hph)
-                  exact ⟨(hmatch0.live_sync hft).1, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps]; rfl)⟩
+                  exact ⟨(hmatch0.live_sync hft).1, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
               · have hft : HasFourTuple row.state := by
                   cases hst : row.state <;>
                     first | exact absurd hst hcl | exact absurd (Or.inl hst) hpre | exact absurd (Or.inr hst) hpre | exact trivial

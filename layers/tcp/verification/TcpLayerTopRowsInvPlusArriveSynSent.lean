@@ -1082,7 +1082,7 @@ theorem arrive_synSent_crossing_taken_plus
   have phaseEq := phase_synSent_of_row matched state sent
   have incMember : inc ∈ cs (slotRecordId at_ row) := by rw [list]; simp
   obtain ⟨_, _, _, traceOld⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc incMember
-  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have eventsOld := traceOld.events_ok
   have noProc := TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
   have oursNe : ourSyns inc.proto ≠ [] := by
     intro syns0; have ph := phaseEq; unfold phase at ph; rw [syns0] at ph
@@ -1422,7 +1422,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   let net' := netSwap (TcpSegmentRfc.netOf net)
   have netEq : netPair = net' := Option.some.inj (netPairEq.symm.trans pairNetwork)
   subst netEq
-  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have eventsOld := traceOld.events_ok
   have noProc := TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
   have hfin0 := TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none matched state sent
     maxBound una traceOld

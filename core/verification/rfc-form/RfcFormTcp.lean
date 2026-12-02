@@ -583,6 +583,21 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   TimestampOfferOk a tr reopened ∧
   ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened
 
+theorem EndpointTraceUntimed.valid_trace {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := by
+  obtain ⟨_, _, _, _, valid, _⟩ := trace
+  exact valid
+
+theorem EndpointTraceUntimed.events_ok {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    ∀ pe ∈ withPrefix (proj tr), EventOk net (cfgOf secret) a pe :=
+  fun _ member => trace.valid_trace.event_ok member
+
 theorem EndpointTraceUntimed.ece_timer {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}

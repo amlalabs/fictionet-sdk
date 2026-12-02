@@ -410,7 +410,7 @@ theorem peerFin_closeWait_dup_recv_fields {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     (by rw [hcs_nm]; simp)
   have hq0 : rs0.queued = [] :=
     TcpLayerTopCloseArriveTwSpec.receiveState_queued_empty_of_finDone
-      htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 env.rcv hfd
+      htr.events_ok env.rcv hfd
   obtain ⟨-, hrs', hpf', hrcvd', hro', hab', -⟩ :=
     TcpLayerTopDataProcRfc.receive_snoc_process_after_fin inc.agreed inc.proto x rs0 env.rcv hfd
       hpfs (by show ([] : List UInt32) = rs0.queued; exact hq0.symm)
