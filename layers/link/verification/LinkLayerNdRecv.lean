@@ -4732,44 +4732,13 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     if lifetime != 0#u16 then { s3 with nd := { s3.nd with solicit_at := core.num.U64.MAX } } else s3
   have hs4_ok : (if lifetime != 0#u16 then ok { s3 with nd := { s3.nd with solicit_at := core.num.U64.MAX } } else ok s3) = ok s4 := by
     by_cases h0 : (lifetime != 0#u16) = true <;> simp [s4, h0]
-  have hs4_f : s4.medium = s1_rl.medium ∧ s4.address = s1_rl.address ∧ s4.addresses = s1_rl.addresses ∧
-      s4.addresses_len = s1_rl.addresses_len ∧ s4.neighbours = s1_rl.neighbours ∧
-      s4.keep_ms = s1_rl.keep_ms ∧ s4.owed = s1_rl.owed ∧ s4.owed_start = s1_rl.owed_start ∧
-      s4.owed_len = s1_rl.owed_len ∧ s4.owed_up_start = s1_rl.owed_up_start ∧
-      s4.owed_up = s2.owed_up ∧ s4.owed_up_len = s2.owed_up_len ∧
-      s4.now = s1_rl.now ∧ s4.due = s1_rl.due ∧ s4.unheld_since = s1_rl.unheld_since ∧
-      s4.arp_due = s1_rl.arp_due ∧
-      s4.nd.own = s1_rl.nd.own ∧ s4.nd.own_len = s1_rl.nd.own_len ∧
-      s4.nd.cache = s1_rl.nd.cache ∧ s4.nd.routers = s1_rl.nd.routers ∧
-      s4.nd.base_reachable_ms = base_new ∧ s4.nd.reachable_ms = reach_new ∧
-      s4.nd.retrans_ms = retrans_new ∧ s4.nd.cur_hop_limit = hop_new ∧
-      s4.nd.link_mtu = mtu_new ∧ s4.nd.dad_transmits = s1_rl.nd.dad_transmits ∧
-      s4.nd.loopback = s1_rl.nd.loopback ∧ s4.nd.solicitations = s1_rl.nd.solicitations ∧
-      s4.nd.dests = s1_rl.nd.dests ∧ s4.nd.enabled = s1_rl.nd.enabled ∧
-      s4.nd.enabled_at = s1_rl.nd.enabled_at ∧ s4.nd.rs_delay = s1_rl.nd.rs_delay ∧
-      s4.nd.last_rs = s1_rl.nd.last_rs ∧ s4.nd.ns_unheld = s1_rl.nd.ns_unheld ∧
-      s4.nd.dest_next = s1_rl.nd.dest_next := by
-    have h1 : s3.medium = s1_rl.medium ∧ s3.address = s1_rl.address ∧ s3.addresses = s1_rl.addresses ∧
-        s3.addresses_len = s1_rl.addresses_len ∧ s3.neighbours = s1_rl.neighbours ∧
-        s3.keep_ms = s1_rl.keep_ms ∧ s3.owed = s1_rl.owed ∧ s3.owed_start = s1_rl.owed_start ∧
-        s3.owed_len = s1_rl.owed_len ∧ s3.owed_up_start = s1_rl.owed_up_start ∧
-        s3.owed_up = s2.owed_up ∧ s3.owed_up_len = s2.owed_up_len ∧
-        s3.now = s1_rl.now ∧ s3.due = s1_rl.due ∧ s3.unheld_since = s1_rl.unheld_since ∧
-        s3.arp_due = s1_rl.arp_due ∧
-        s3.nd.own = s1_rl.nd.own ∧ s3.nd.own_len = s1_rl.nd.own_len ∧
-        s3.nd.cache = s1_rl.nd.cache ∧ s3.nd.routers = s1_rl.nd.routers ∧
-        s3.nd.base_reachable_ms = base_new ∧ s3.nd.reachable_ms = reach_new ∧
-        s3.nd.retrans_ms = retrans_new ∧ s3.nd.cur_hop_limit = hop_new ∧
-        s3.nd.link_mtu = mtu_new ∧ s3.nd.dad_transmits = s1_rl.nd.dad_transmits ∧
-        s3.nd.loopback = s1_rl.nd.loopback ∧ s3.nd.solicitations = s1_rl.nd.solicitations ∧
-        s3.nd.dests = s1_rl.nd.dests ∧ s3.nd.enabled = s1_rl.nd.enabled ∧
-        s3.nd.enabled_at = s1_rl.nd.enabled_at ∧ s3.nd.rs_delay = s1_rl.nd.rs_delay ∧
-        s3.nd.last_rs = s1_rl.nd.last_rs ∧ s3.nd.ns_unheld = s1_rl.nd.ns_unheld ∧
-        s3.nd.dest_next = s1_rl.nd.dest_next := by
-      dsimp only [s3]; rw [hs2_eq]; dsimp only [s1_vars, nd_vars]
-      rw [hs1_rl_eq]
-      repeat' (first | exact ⟨rfl, rfl⟩ | refine ⟨rfl, ?_⟩)
-    by_cases h0 : (lifetime != 0#u16) = true <;> simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;> exact h1
+  have hs4_fields : RouterRefreshFields s4 s1_rl s2 s4 base_new reach_new retrans_new hop_new mtu_new ∧
+      s4.due = s1_rl.due ∧ s4.nd.own = s1_rl.nd.own ∧ s4.nd.cache = s1_rl.nd.cache := by
+    by_cases h0 : (lifetime != 0#u16) = true <;>
+      simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;>
+      dsimp only [s3] <;> rw [hs2_eq] <;> dsimp only [s1_vars, nd_vars] <;>
+      rw [hs1_rl_eq] <;> exact ⟨by constructor <;> rfl, rfl, rfl, rfl⟩
+  obtain ⟨hs4_f, hs4_due, hs4_own, hs4_cache⟩ := hs4_fields
   have hbc4 : s4.ipv4_broadcasts = s1_rl.ipv4_broadcasts := by
     have h3 : s3.ipv4_broadcasts = s1_rl.ipv4_broadcasts := by
       dsimp only [s3]; rw [hs2_eq]; dsimp only [s1_vars, nd_vars]
@@ -4780,7 +4749,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       rw [hs1_rl_eq]; simp only [s3]; rw [hs2_eq]
     by_cases h0 : (lifetime != 0#u16) = true <;> simp [s4, h0, hs3_sol]
   have hcool4 : NdCooldownInv s4.nd.cache.val s4.now.val q_final.nd := by
-    rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.1, hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+    rw [hs4_f.now, hs4_cache]
     exact inv1_rl.nd_cooldown
   have hs_final_exists :
       ∃ s_fin : ArrayLink,
@@ -4810,11 +4779,41 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         StateInv c sf q_final := by
       intro sf hsf_eq hown_ref hcache_ref hdue_sf hcool
       have hsf_f : RouterRefreshFields sf s1_rl s2 s4 base_new reach_new retrans_new hop_new mtu_new := by
-        rcases hs4_f with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, h15, h16, _, h18, _, h20,
-          h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35⟩
         rw [hsf_eq]
-        exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h15, h16, h18, h20, h21, h22, h23, h24,
-          h25, h26, h27, h28, rfl, h29, h30, h31, h32, h33, h34, h35⟩
+        exact {
+          medium := hs4_f.medium
+          address := hs4_f.address
+          addresses := hs4_f.addresses
+          addresses_len := hs4_f.addresses_len
+          neighbours := hs4_f.neighbours
+          keep_ms := hs4_f.keep_ms
+          owed := hs4_f.owed
+          owed_start := hs4_f.owed_start
+          owed_len := hs4_f.owed_len
+          owed_up_start := hs4_f.owed_up_start
+          owed_up := hs4_f.owed_up
+          owed_up_len := hs4_f.owed_up_len
+          now := hs4_f.now
+          unheld_since := hs4_f.unheld_since
+          arp_due := hs4_f.arp_due
+          nd_own_len := hs4_f.nd_own_len
+          nd_routers := hs4_f.nd_routers
+          nd_base_reachable_ms := hs4_f.nd_base_reachable_ms
+          nd_reachable_ms := hs4_f.nd_reachable_ms
+          nd_retrans_ms := hs4_f.nd_retrans_ms
+          nd_cur_hop_limit := hs4_f.nd_cur_hop_limit
+          nd_link_mtu := hs4_f.nd_link_mtu
+          nd_dad_transmits := hs4_f.nd_dad_transmits
+          nd_loopback := hs4_f.nd_loopback
+          nd_solicitations := hs4_f.nd_solicitations
+          nd_solicit_at := rfl
+          nd_dests := hs4_f.nd_dests
+          nd_enabled := hs4_f.nd_enabled
+          nd_enabled_at := hs4_f.nd_enabled_at
+          nd_rs_delay := hs4_f.nd_rs_delay
+          nd_last_rs := hs4_f.nd_last_rs
+          nd_ns_unheld := hs4_f.nd_ns_unheld
+          nd_dest_next := hs4_f.nd_dest_next }
       have hown_get : ∀ j < 4, ∀ o', sf.nd.own.val[j]? = some o' →
           ∃ o, s1_rl.nd.own.val[j]? = some o ∧ o' = { o with deadline := o'.deadline } ∧
             (j < s1_rl.nd.own_len.val ∧ o.state = .Tentative →
@@ -4826,8 +4825,8 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         have ho : s4.nd.own.val[j]? = some o := List.getElem?_eq_getElem (by omega)
         obtain ⟨o'', ho'', heq1, h1, h2⟩ := hown_ref j hj o ho
         rw [ho'] at ho''; cases ho''
-        rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at ho
-        rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at h1 h2
+        rw [hs4_own] at ho
+        rw [hs4_f.nd_own_len] at h1 h2
         exact ⟨o, ho, heq1, h1, h2⟩
       have hcache_get : ∀ j < 8, ∀ n', sf.nd.cache.val[j]? = some n' →
           ∃ n, s1_rl.nd.cache.val[j]? = some n ∧ n' = { n with deadline := n'.deadline } ∧
@@ -4839,7 +4838,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         have hn : s4.nd.cache.val[j]? = some n := List.getElem?_eq_getElem (by omega)
         obtain ⟨n'', hn'', heq1, h1, h2⟩ := hcache_ref j hj n hn
         rw [hn'] at hn''; cases hn''
-        rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at hn
+        rw [hs4_cache] at hn
         exact ⟨n, hn, heq1, h1, h2⟩
       have hown_len_eq : sf.nd.own_len = s1_rl.nd.own_len := hsf_f.nd_own_len
       have hown_addr_map : (sf.nd.own.val.take sf.nd.own_len.val).map nd.Own.address =
@@ -5285,9 +5284,8 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           due_bound := hdue_sf }
     have hs4_rs : RsFieldsPreserved s s4 := by
       simp only [RsFieldsPreserved]
-      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-        hsols, -, -, hen_at, hrs_d, hlast, -⟩ := hs4_f
-      rw [hsols, hen_at, hrs_d, hlast, hs4_sol]
+      rw [hs4_f.nd_solicitations, hs4_f.nd_enabled_at, hs4_f.nd_rs_delay,
+        hs4_f.nd_last_rs, hs4_sol]
       refine ⟨by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.1],
         by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.2.2.1],
         by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.2.2.2.1],
@@ -5297,7 +5295,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       · exact Or.inl (by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.1])
     by_cases htc : (((reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms)) || (retrans_timer != 0#u32)) = true
     · simp only [htc, ↓reduceIte]
-      have hown4 : s4.nd.own_len.val ≤ 4 := by rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv1_rl.own_len_le
+      have hown4 : s4.nd.own_len.val ≤ 4 := by rw [hs4_f.nd_own_len]; exact inv1_rl.own_len_le
       obtain ⟨s5, href_ok, hs5_eq, hown5, hcache5⟩ := deps.refresh_deadlines_spec s4 hown4
       have hown5_le : s5.nd.own_len.val ≤ 4 := by rw [hs5_eq]; exact hown4
       obtain ⟨d_next, hnd_ok, hdue5, -⟩ := deps.next_due_spec s5 hown5_le
@@ -5309,7 +5307,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         hmk_inv { s5 with due := d_next } (by rw [hs5_eq]) ?_ ?_ hdue5 hcool5⟩
       · intro j hj o ho
         obtain ⟨o', ho', heq, h1, h2⟩ := hown5 j hj o ho
-        exact ⟨o', ho', heq, by rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at h1; exact h1, h2⟩
+        exact ⟨o', ho', heq, by rw [hs4_f.nd_retrans_ms] at h1; exact h1, h2⟩
       · intro j hj n hn
         obtain ⟨n', hn', heq, h1, h2⟩ := hcache5 j hj n hn
         refine ⟨n', hn', heq, ?_, h2⟩
@@ -5344,32 +5342,32 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       · intro j hj o ho
         refine ⟨o, ho, rfl, ?_, fun _ => rfl⟩
         rintro ⟨hjlt, htent⟩
-        rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at ho
-        rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at hjlt
+        rw [hs4_own] at ho
+        rw [hs4_f.nd_own_len] at hjlt
         rw [hretrans_eq_old]; exact inv1_rl.own_deadline hjlt ho htent
       · intro j hj n hn
         refine ⟨n, hn, rfl, ?_, fun _ => rfl⟩
         rintro ⟨hnz, hnf⟩
-        rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at hn
+        rw [hs4_cache] at hn
         have hcf := inv1_rl.cache_fields n (List.mem_of_getElem? hn) hnz
         have hcd_eq : cacheDeadline s4.nd n = cacheDeadline s1_rl.nd n := by
-          simp [cacheDeadline, hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hreach_eq_old, hretrans_eq_old]
+          simp [cacheDeadline, hs4_f.nd_reachable_ms,
+            hs4_f.nd_retrans_ms, hreach_eq_old, hretrans_eq_old]
         rw [hcd_eq]; exact hcf.2.2.2.2.2.2.2.2.1 hnf
       · refine ⟨?_, ?_, ?_, ?_⟩
-        · rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hs4_sol]
+        · rw [hs4_due, hs4_sol]
           split
           · rw [u64_max_val]; exact s1_rl.due.hBounds.le |> fun _ => by
               have := s1_rl.due.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
           · exact inv1_rl.due_bound.1
-        · rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+        · rw [hs4_due, hs4_own,
+            hs4_f.nd_own_len]
           exact inv1_rl.due_bound.2.1
-        · rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        · rw [hs4_due, hs4_cache,
+            hs4_f.nd_retrans_ms,
             hretrans_eq_old]
           exact inv1_rl.due_bound.2.2.1
-        · rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+        · rw [hs4_due, hs4_f.nd_routers]
           exact inv1_rl.due_bound.2.2.2
   obtain ⟨s_fin, hs_fin_ok, hrs_fin, inv_fin⟩ := hs_final_exists
   have hsil1 : ∀ e ∈ es1, SilentAt c s.now.val e := by
