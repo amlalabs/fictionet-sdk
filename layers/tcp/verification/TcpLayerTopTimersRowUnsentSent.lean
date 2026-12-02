@@ -58,63 +58,11 @@ private theorem resend_waits_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     ∃ b : Bool, output.Conn.resend_waits mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row pl = ok b := by
-  let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
-  let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
-  let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
-  let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
-  unfold output.Conn.resend_waits
-  split
-  · exact ⟨false, rfl⟩
-  · split
-    · exact ⟨false, rfl⟩
-    · split
-      · cases hs : row.incarnation.agreed.stamps
-        · simp [hs]
-        · simp only [hs, ↓reduceIte, bind_ok]
-          cases hst : row.incarnation.state <;> simp only [hst, bind_ok]
-          all_goals
-            first
-            | exact ⟨false, rfl⟩
-            | (
-                let row' : conn.Conn Bf Rn :=
-                  { row with incarnation := { row.incarnation with
-                      agreed := { row.incarnation.agreed with stamps := conn.Stamps.On } } }
-                have hsack' : TcpLayerSackInv.SackBoardInv (runsLaw laws) row' := by
-                  cases row; exact hsack
-                have hp_res : ∃ o, output.Conn.plan_resend bR bM eR eM row' = ok o := by
-                  unfold output.Conn.plan_resend
-                  cases hres : row.incarnation.resend
-                  · simp only [row', hres, bind_ok]
-                    exact TcpLayerTopTimersPlan.plan_first_total bR bM eR eM (runsLaw laws) row' hsack' hmax_lt huna_le
-                  · simp only [row', hres, bind_ok]
-                    exact TcpLayerTopTimersPlan.plan_first_total bR bM eR eM (runsLaw laws) row' hsack' hmax_lt huna_le
-                  · simp only [row', hres, bind_ok]
-                    exact TcpLayerTopTimersPlan.plan_lost_total bR bM eR eM (runsLaw laws) row' hsack' hmss hmax_lt hspan
-                obtain ⟨o, ho⟩ := hp_res
-                have hrow_eq :
-                    ({ row with incarnation := { row.incarnation with
-                        state := row.incarnation.state,
-                        agreed := { row.incarnation.agreed with stamps := conn.Stamps.On } } } :
-                        conn.Conn Bf Rn) = row' := by
-                  cases row; rfl
-                change ∃ b, (do
-                  let o1 ← output.Conn.plan_resend bR bM eR eM
-                    { row with incarnation := { row.incarnation with
-                        state := row.incarnation.state,
-                        agreed := { row.incarnation.agreed with stamps := conn.Stamps.On } } }
-                  match o1 with
-                  | none => ok false
-                  | some rs => if rs.text > 0#u64 then ok true else ok false) = ok b
-                rw [hrow_eq, ho, bind_ok]
-                cases o with
-                | none => exact ⟨false, rfl⟩
-                | some rs =>
-                  dsimp only
-                  by_cases h : rs.text > 0#u64
-                  · simp only [h, ↓reduceIte]; exact ⟨true, rfl⟩
-                  · simp only [h, Bool.false_eq_true, ↓reduceIte]; exact ⟨false, rfl⟩)
-      · exact ⟨false, rfl⟩
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row pl = ok b :=
+  TcpLayerTopTimersRowEmit.resend_waits_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (runsLaw laws) row pl hsack hmss huna_le hmax_lt hspan
 
 private theorem u64_add_exists {a b : U64} (hle : a.val + b.val ≤ U64.max) :
     ∃ c : U64, a + b = ok c ∧ c.val = a.val + b.val := by
