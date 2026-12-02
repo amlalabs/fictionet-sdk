@@ -989,7 +989,6 @@ lean_lib LayerTcp where
     `TcpLayerTopRowIwFrames,
     `TcpLayerTopRowIwRto,
     `TcpLayerTopRowIwAck,
-    `TcpLayerTopRowIwEmit,
     `TcpLayerTopRowRecoveryRetx,
     `TcpLayerTopRowRecoveryRto,
     `TcpLayerTopRowRecoveryFastGateFrames,
