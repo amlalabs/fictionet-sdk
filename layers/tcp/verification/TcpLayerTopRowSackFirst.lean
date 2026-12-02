@@ -8,7 +8,8 @@ recovery state, SND.UNA, ISS, HighRxt, the scoreboard and SMSS, does not raise S
 outside fast recovery, and appends only quiet entries (`TcpLayerTopRowRecovery.Quiet`:
 no protocol event, timeout, deferral or loss detection) keeps the rule: a quiet entry keeps
 the loss episode, the duplicate-ACK count, the sending state and, while the episode is open,
-the episode's resent positions. A step that owes no First, or owes the go-back from SND.UNA
+the episode's resent positions; the entry evidence (`EntryLost`) reads a prefix of the log, so
+it stays while SND.UNA and the open episode stay. A step that owes no First, or owes the go-back from SND.UNA
 outside fast recovery, holds it outright.
 -/
 
@@ -19,9 +20,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowRecovery (Quiet append_quiet_of_snoc lossEpisode_snoc_quiet dupAcks_snoc_quiet
   sndState_append_quiet)
-open TcpLayerTopRowSack (FirstOwed)
+open TcpLayerTopRowSack (FirstOwed EntryLost PartialSince)
 
 set_option autoImplicit false
+set_option linter.unusedVariables false
 
 namespace TcpLayerTopRowSackFirst
 
@@ -99,25 +101,68 @@ theorem dupAcks_append_calm (a : Agreed) (tr es : List (Entry Msg))
   append_calm_of_snoc (dupAcks a)
     (fun tr e qe => TcpLayerTopRowRecovery.dupAcks_snoc_nonrx a tr e qe.2.1 qe.2.2.1) tr es q
 
-/-- The partial-ACK clause reads only a prefix of the log and SND.UNA after it, so any
-appended run keeping the sending state keeps it. -/
-theorem partial_append {a : Agreed} {tr es : List (Entry Msg)}
+/-- The partial-ACK clause reads a prefix of the log, SND.UNA now and the sends after the
+ACK: an appended run that keeps SND.UNA and whose sends retransmit nothing keeps it. -/
+theorem partialSince_append {a : Agreed} {tr es : List (Entry Msg)}
     (hsnd : (sndState a (proj (tr ++ es))).una = (sndState a (proj tr)).una)
-    (h : ∃ j r m', j < tr.length ∧ tr[j]? = some (.received r m') ∧
-      (lossEpisode a (tr.take j)).1.isSome = true ∧
-      acksNew a (proj (tr.take j)) r = true ∧
-      (sndState a (proj (tr.take (j + 1)))).una = (sndState a (proj tr)).una) :
-    ∃ j r m', j < (tr ++ es).length ∧ (tr ++ es)[j]? = some (.received r m') ∧
-      (lossEpisode a ((tr ++ es).take j)).1.isSome = true ∧
-      acksNew a (proj ((tr ++ es).take j)) r = true ∧
-      (sndState a (proj ((tr ++ es).take (j + 1)))).una = (sndState a (proj (tr ++ es))).una := by
-  obtain ⟨j, r, m', hj, hget, hep, hack, hu⟩ := h
+    (hsent : ∀ i s n, tr.length ≤ i → (tr ++ es)[i]? = some (.sent s n) →
+      ∀ y, retransmits a (proj ((tr ++ es).take i)) s.seg y = false)
+    (h : PartialSince a tr) : PartialSince a (tr ++ es) := by
+  obtain ⟨j, r, m', hj, hget, hep, hack, hu, hno⟩ := h
   have t1 : (tr ++ es).take j = tr.take j := List.take_append_of_le_length (by omega)
   have t2 : (tr ++ es).take (j + 1) = tr.take (j + 1) := List.take_append_of_le_length (by omega)
-  refine ⟨j, r, m', by simp; omega, by rw [List.getElem?_append_left hj]; exact hget, ?_, ?_, ?_⟩
-  · rw [t1]; exact hep
-  · rw [t1]; exact hack
-  · rw [t2, hsnd]; exact hu
+  refine ⟨j, r, m', by simp; omega, by rw [List.getElem?_append_left hj]; exact hget,
+    by rw [t1]; exact hep, by rw [t1]; exact hack, by rw [t2, hsnd]; exact hu,
+    fun i s n hji hi hgi y => ?_⟩
+  by_cases hil : i < tr.length
+  · rw [List.take_append_of_le_length (Nat.le_of_lt hil)]
+    rw [List.getElem?_append_left hil] at hgi
+    exact hno i s n hji hil hgi y
+  · exact hsent i s n (Nat.le_of_not_lt hil) hgi y
+
+/-- Calm entries are no sends. -/
+theorem no_sent_of_calm {a : Agreed} {tr es : List (Entry Msg)} (q : ∀ e ∈ es, Calm e) :
+    ∀ i s n, tr.length ≤ i → (tr ++ es)[i]? = some (.sent s n) →
+      ∀ y, retransmits a (proj ((tr ++ es).take i)) s.seg y = false := by
+  intro i s n hi hg
+  rw [List.getElem?_append_right hi] at hg
+  exact absurd rfl ((q _ (List.mem_of_getElem? hg)).1 s n)
+
+/-- The entry evidence reads a prefix of the log, the episode at every later prefix and
+SND.UNA now: an appended run that keeps SND.UNA and the episode open at each new prefix
+keeps it. -/
+theorem entryLost_append {a : Agreed} {tr es : List (Entry Msg)}
+    (hsnd : (sndState a (proj (tr ++ es))).una = (sndState a (proj tr)).una)
+    (hopen : ∀ j, tr.length < j → j ≤ (tr ++ es).length →
+      (lossEpisode a ((tr ++ es).take j)).1.isSome = true)
+    (h : EntryLost a tr) : EntryLost a (tr ++ es) := by
+  obtain ⟨k, t, z, hk, hget, hnone, hall, hlost, hu⟩ := h
+  have t1 : (tr ++ es).take k = tr.take k := List.take_append_of_le_length (by omega)
+  refine ⟨k, t, z, by simp; omega, by rw [List.getElem?_append_left hk]; exact hget,
+    by rw [t1]; exact hnone, fun j hj hle => ?_, by rw [t1, hsnd]; exact hlost,
+    by rw [t1, hsnd]; exact hu⟩
+  by_cases hjl : j ≤ tr.length
+  · rw [List.take_append_of_le_length hjl]; exact hall j hj hjl
+  · exact hopen j (by omega) hle
+
+/-- Calm entries appended to a log whose episode is open leave it open at every new prefix. -/
+theorem open_append_calm {a : Agreed} {tr es : List (Entry Msg)} (q : ∀ e ∈ es, Calm e)
+    (hep : (lossEpisode a tr).1.isSome = true) :
+    ∀ j, tr.length < j → j ≤ (tr ++ es).length →
+      (lossEpisode a ((tr ++ es).take j)).1.isSome = true := by
+  intro j hj _
+  rw [List.take_append, List.take_of_length_le (Nat.le_of_lt hj),
+    lossEpisode_append_calm a tr _ (fun e he => q e (List.mem_of_mem_take he))]
+  exact hep
+
+/-- One entry appended: the only new prefix is the whole log. -/
+theorem open_snoc {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
+    (hep : (lossEpisode a (tr ++ [e])).1.isSome = true) :
+    ∀ j, tr.length < j → j ≤ (tr ++ [e]).length →
+      (lossEpisode a ((tr ++ [e]).take j)).1.isSome = true := by
+  intro j hj hle
+  rw [List.take_of_length_le (by simp at hle ⊢; omega)]
+  exact hep
 
 /-- **Frame.** A step that keeps every field the rule reads (it may clear the resend owed,
 and outside fast recovery may lower SND.NXT, and may raise SND.MAX only past an already
@@ -143,15 +188,16 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame {Bf Rn : Type}
   rw [hU, hI] at hiss
   rw [hU] at hmax
   rcases h (st four) (hres hf) hiss (hM hmax) with
-    ⟨fast, hep, hfresh, hrxt, hev⟩ | ⟨nfast, hnxt⟩
-  · refine Or.inl ⟨by rw [hrec]; exact fast, ?_, ?_, by rw [hR, hU]; exact hrxt, ?_⟩
+    ⟨fast, hep, hrxt, hev⟩ | ⟨nfast, hnxt⟩
+  · refine Or.inl ⟨by rw [hrec]; exact fast, ?_, by rw [hR, hU]; exact hrxt, ?_⟩
     · rw [hag, hent, lossEpisode_append_calm _ _ _ q]; exact hep
-    · rw [hag, hent, hU, episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh
-    · rw [hag, hent, hS, hmss, hU]
-      rcases hev with hd | hp | he
-      · exact Or.inl (by rw [dupAcks_append_calm _ _ _ q]; exact hd)
-      · exact Or.inr (Or.inl (partial_append hsnd hp))
-      · exact Or.inr (Or.inr he)
+    · rw [hag, hent, hU]
+      rcases hev with ⟨hfresh, hd | he⟩ | hp
+      · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
+        exact Or.inl (by rw [dupAcks_append_calm _ _ _ q]; exact hd)
+      · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
+        exact Or.inr (entryLost_append hsnd (open_append_calm q hep) he)
+      · exact Or.inr (partialSince_append hsnd (no_sent_of_calm q) hp)
   · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
     rw [hU]
     exact Nat.le_trans (hN nfast) hnxt
@@ -182,20 +228,6 @@ theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
 
 #print axioms TcpLayerTopRowSack.RowSackCong.of_quiet
 
-/-- `isLostKept` holds at a smaller positive SMSS (a path-MTU cut): the run count does not read
-SMSS, and the octets above exceed twice the smaller SMSS. -/
-theorem isLostKept_mss_cut {b : List (Nat × Nat)} {d m m' y : Nat}
-    (h : TcpLayerScoreboard.isLostKept b d m y = true) (hle : m' ≤ m) (hpos : m' < m → 0 < m') :
-    TcpLayerScoreboard.isLostKept b d m' y = true := by
-  unfold TcpLayerScoreboard.isLostKept at h ⊢
-  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
-  rcases h with h | ⟨h0, h1⟩
-  · exact Or.inl h
-  · refine Or.inr ⟨?_, Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ hle) h1⟩
-    rcases Nat.lt_or_eq_of_le hle with hlt | heq
-    · exact hpos hlt
-    · rw [heq]; exact h0
-
 /-- **Frame across an SMSS cut.** As `FirstOwed.frame`, with SMSS lowered to a positive value
 (or kept). -/
 theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_cut {Bf Rn : Type}
@@ -221,15 +253,16 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_cut {Bf Rn : Type}
   rw [hU, hI] at hiss
   rw [hU] at hmax
   rcases h (st four) (hres hf) hiss (hM hmax) with
-    ⟨fast, hep, hfresh, hrxt, hev⟩ | ⟨nfast, hnxt⟩
-  · refine Or.inl ⟨by rw [hrec]; exact fast, ?_, ?_, by rw [hR, hU]; exact hrxt, ?_⟩
+    ⟨fast, hep, hrxt, hev⟩ | ⟨nfast, hnxt⟩
+  · refine Or.inl ⟨by rw [hrec]; exact fast, ?_, by rw [hR, hU]; exact hrxt, ?_⟩
     · rw [hag, hent, lossEpisode_append_calm _ _ _ q]; exact hep
-    · rw [hag, hent, hU, episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh
-    · rw [hag, hent, hS, hU]
-      rcases hev with hd | hp | he
-      · exact Or.inl (by rw [dupAcks_append_calm _ _ _ q]; exact hd)
-      · exact Or.inr (Or.inl (partial_append hsnd hp))
-      · exact Or.inr (Or.inr (isLostKept_mss_cut he hmss hmpos))
+    · rw [hag, hent, hU]
+      rcases hev with ⟨hfresh, hd | he⟩ | hp
+      · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
+        exact Or.inl (by rw [dupAcks_append_calm _ _ _ q]; exact hd)
+      · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
+        exact Or.inr (entryLost_append hsnd (open_append_calm q hep) he)
+      · exact Or.inr (partialSince_append hsnd (no_sent_of_calm q) hp)
   · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
     rw [hU]
     exact Nat.le_trans (hN nfast) hnxt
@@ -274,7 +307,7 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_drop {Bf Rn : Type}
   rw [hU, hI] at hiss
   rw [hU] at hmax
   rcases h (st four) (hres hf) hiss (hM hmax) with
-    ⟨fast, hep, hfresh, hrxt, hev⟩ | ⟨nfast, hnxt⟩
+    ⟨fast, hep, hrxt, hev⟩ | ⟨nfast, hnxt⟩
   · have hep' : lossEpisode inc.agreed (entries inc.log ++ [.received x m]) =
         lossEpisode inc.agreed (entries inc.log) := by
       unfold lossEpisode
@@ -283,9 +316,9 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_drop {Bf Rn : Type}
       dsimp only
       rw [hacks]
       rcases acc with ⟨_ | e, _ | w⟩ <;> simp
-    refine Or.inl ⟨by rw [hrec]; exact fast, by rw [hag, hent, hep']; exact hep, ?_,
-      by rw [hR, hU]; exact hrxt, ?_⟩
-    · rw [hag, hent, hU]
+    have hfr : episodeRetransmitted inc.agreed (entries inc.log ++ [.received x m])
+        (UInt32.ofNat row.send.una.val) =
+        episodeRetransmitted inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
       unfold episodeRetransmitted
       rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
       have hnone : (lossEpisode inc.agreed (entries inc.log)).1.isNone = false := by
@@ -293,20 +326,24 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_drop {Bf Rn : Type}
         | none => rw [h'] at hep; cases hep
         | some _ => rfl
       simp only [hnone, Bool.false_eq_true, ↓reduceIte]
-      exact hfresh
-    · rw [hag, hent, hS, hmss, hU]
-      rcases hev with hd | hpa | he
-      · refine Or.inl ?_
-        have hdu : dupAcks inc.agreed (entries inc.log ++ [.received x m]) =
-            dupAcks inc.agreed (entries inc.log) := by
-          unfold dupAcks
-          rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-          dsimp only
-          rw [hacks, hdup]
-          simp
-        rw [hdu]; exact hd
-      · exact Or.inr (Or.inl (partial_append (by rw [hp, hu]) hpa))
-      · exact Or.inr (Or.inr he)
+    have hdu : dupAcks inc.agreed (entries inc.log ++ [.received x m]) =
+        dupAcks inc.agreed (entries inc.log) := by
+      unfold dupAcks
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      dsimp only
+      rw [hacks, hdup]
+      simp
+    refine Or.inl ⟨by rw [hrec]; exact fast, by rw [hag, hent, hep']; exact hep,
+      by rw [hR, hU]; exact hrxt, ?_⟩
+    rw [hag, hent, hU]
+    rcases hev with ⟨hfresh, hd | he⟩ | hpa
+    · exact Or.inl ⟨by rw [hfr]; exact hfresh, Or.inl (by rw [hdu]; exact hd)⟩
+    · exact Or.inl ⟨by rw [hfr]; exact hfresh, Or.inr (entryLost_append (by rw [hp, hu])
+        (open_snoc (by rw [hep']; exact hep)) he)⟩
+    · refine Or.inr (partialSince_append (by rw [hp, hu]) (fun i s n hi hg => ?_) hpa)
+      rw [List.getElem?_append_right hi] at hg
+      have := List.mem_of_getElem? hg
+      simp at this
   · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
     rw [hU]
     exact Nat.le_trans (hN nfast) hnxt
@@ -351,7 +388,7 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.after_sent {Bf Rn : Type}
   have hp : proj (entries inc.log ++ [.sent tx more]) = proj (entries inc.log) ++ [.sent tx] := by
     unfold proj; simp [List.filterMap_append, Entry.event?]
   have hu := sndState_una_snoc_sent_noSyn inc.agreed (proj (entries inc.log)) tx hns
-  rcases h (st four) hres hiss hmax with ⟨fast, hep, hfresh, hrxt, hev⟩ | ⟨nfast, hnxt⟩
+  rcases h (st four) hres hiss hmax with ⟨fast, hep, hrxt, hev⟩ | ⟨nfast, hnxt⟩
   · have hep' : lossEpisode inc.agreed (entries inc.log ++ [.sent tx more]) =
         lossEpisode inc.agreed (entries inc.log) := by
       unfold lossEpisode
@@ -361,9 +398,10 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.after_sent {Bf Rn : Type}
       rcases acc with ⟨_ | e, w⟩
       · cases hep
       · rfl
-    refine Or.inl ⟨by rw [hrec]; exact fast, by rw [hag, hent, hep']; exact hep, ?_,
-      by rw [hR, hU]; exact hrxt, ?_⟩
-    · rw [hag, hent, hU]
+    have hfr : episodeRetransmitted inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+        false → episodeRetransmitted inc.agreed (entries inc.log ++ [.sent tx more])
+        (UInt32.ofNat row.send.una.val) = false := by
+      intro hfresh
       unfold episodeRetransmitted
       rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
       have hnone : (lossEpisode inc.agreed (entries inc.log)).1.isNone = false := by
@@ -373,14 +411,26 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.after_sent {Bf Rn : Type}
       simp only [hnone, Bool.false_eq_true, ↓reduceIte]
       unfold episodeRetransmitted at hfresh
       rw [hfresh, hnr]; rfl
-    · rw [hag, hent, hS, hmss, hU]
-      rcases hev with hd | hpa | he
-      · refine Or.inl ?_
-        rw [TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
-          (fun _ h => by cases h)]
-        exact hd
-      · exact Or.inr (Or.inl (partial_append (by rw [hp, hu]) hpa))
-      · exact Or.inr (Or.inr he)
+    refine Or.inl ⟨by rw [hrec]; exact fast, by rw [hag, hent, hep']; exact hep,
+      by rw [hR, hU]; exact hrxt, ?_⟩
+    rw [hag, hent, hU]
+    rcases hev with ⟨hfresh, hd | he⟩ | hpa
+    · refine Or.inl ⟨hfr hfresh, Or.inl ?_⟩
+      rw [TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
+        (fun _ h => by cases h)]
+      exact hd
+    · exact Or.inl ⟨hfr hfresh, Or.inr (entryLost_append (by rw [hp, hu])
+        (open_snoc (by rw [hep']; exact hep)) he)⟩
+    · refine Or.inr (partialSince_append (by rw [hp, hu]) (fun i s n hi hg y => ?_) hpa)
+      have hlen : i = (entries inc.log).length := by
+        have := (List.getElem?_eq_some_iff.mp hg).1
+        simp at this; omega
+      subst hlen
+      rw [List.getElem?_append_right (Nat.le_refl _)] at hg
+      simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hg
+      obtain ⟨rfl, -⟩ := hg
+      rw [List.take_left' rfl]
+      exact hnr y
   · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
     rw [hU, hN]
     exact hnxt
