@@ -841,6 +841,15 @@ theorem DupFast.step {x y z : conn.Conn B E} (h : DupFast x y)
   · exact Or.inl (by rw [sent, budget]; exact e)
   · exact Or.inr e
 
+/-- A duplicate that retains credit either bypassed duplicate counting on a window
+change, or counted below three and carried new SACK information if SACK is on. -/
+def DuplicateCredit (x d : conn.Conn B E) (window : U16) (newSack : Bool) : Prop :=
+  d.send_cold.limited_credit ≠ 0#u8 →
+    (¬ (x.has_rx_ack_window = true ∧ x.last_rx_ack_window = window) ∧
+      d.send_cold.limited_credit = x.send_cold.limited_credit) ∨
+    ((x.has_rx_ack_window = true ∧ x.last_rx_ack_window = window) ∧
+      d.congestion.duplicate_acks.val < 3 ∧ (x.agreed.sack = .Off ∨ newSack = true))
+
 /-- `duplicate`, a duplicate ACK (RFC 5681 section 3.2, RFC 6675 section 5): SND.NXT kept, the
 credit and its bit in step (`LimitedMask`), in fast recovery `DupFast`, and a new fast recovery
 `Entered`. -/
@@ -851,7 +860,8 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       (x.congestion.recovery = .Fast → DupFast x d) ∧
       (x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → Entered d) ∧
       (d.congestion.recovery ≠ .Fast →
-        iwBit d = iwBit x ∧ d.send_cold.iw_sent = x.send_cold.iw_sent) := by
+        (iwBit d = iwBit x ∧ d.send_cold.iw_sent = x.send_cold.iw_sent) ∧
+        DuplicateCredit x d window newSack) := by
   unfold arrive.Conn.duplicate at h
   obtain ⟨⟨r, fast⟩, hrf, h⟩ := bind_ok_inv h
   have hr : r = x.incarnation.congestion.recovery ∧
@@ -875,7 +885,8 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
   have s1next : s1.send.next = x.send.next := by rw [e1]
   have s1lim : LimitedMask x → LimitedMask s1 := fun hl => by rw [e1]; exact hl
   split at h
-  · obtain ⟨⟨r1, b⟩, hrb, h⟩ := bind_ok_inv h
+  · rename_i changedWindow
+    obtain ⟨⟨r1, b⟩, hrb, h⟩ := bind_ok_inv h
     have hrb' : r1 = s1.incarnation.congestion.repair ∧
         (b = true ↔ s1.incarnation.congestion.repair = .Sack) := by
       cases hx : s1.incarnation.congestion.repair <;> rw [hx] at hrb <;>
@@ -898,8 +909,13 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       refine ⟨s1next, s1lim, fun _ => fast1, fun nf df => absurd (s1rec ▸ df) nf, ?_⟩
       intro _
       rw [e1]
-      exact ⟨rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      refine ⟨⟨rfl, rfl⟩, fun _ => Or.inl ⟨?_, rfl⟩⟩
+      intro same
+      have seen : s1.incarnation.has_rx_ack_window = true := by rw [e1]; exact same.1
+      have last : s1.incarnation.last_rx_ack_window = window := by rw [e1]; exact same.2
+      simp [seen, last] at changedWindow
+  · rename_i sameWindow
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨r1, wf⟩, hrw, h⟩ := bind_ok_inv h
     have hr' : r1 = s1.incarnation.congestion.recovery ∧
         (wf = true ↔ s1.incarnation.congestion.recovery = .Fast) := by
@@ -966,14 +982,20 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         (LimitedMask s1 → LimitedMask self2) ∧
         (3 ≤ c2.duplicate_acks.val → self2.send_cold.limited_credit = 0#u8) ∧
         (wf = true → CB s1 self2) ∧
-        iwBit self2 = iwBit s1 ∧ self2.send_cold.iw_sent = s1.send_cold.iw_sent := by
+        iwBit self2 = iwBit s1 ∧ self2.send_cold.iw_sent = s1.send_cold.iw_sent ∧
+        (self2.send_cold.limited_credit ≠ 0#u8 →
+          self2.congestion.duplicate_acks.val < 3 ∧ (s1.agreed.sack = .Off ∨ newSack = true)) := by
       split at hself2
       · unfold conn.Conn.end_limited_credit at hself2
         rw [← ok_inj hself2]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl, fun _ => rfl,
-          fun _ => Or.inr rfl, rfl, rfl⟩
+          fun _ => Or.inr rfl, rfl, rfl, fun nonzero => (nonzero rfl).elim⟩
       · rename_i notThree
-        obtain ⟨⟨sk, sb⟩, _, hself2⟩ := bind_ok_inv hself2
+        obtain ⟨⟨sk, sb⟩, hsack, hself2⟩ := bind_ok_inv hself2
+        have sackFields : sk = s1.agreed.sack ∧ (sb = true ↔ s1.agreed.sack = .Off) := by
+          cases eq : s1.incarnation.agreed.sack <;> rw [eq] at hsack <;>
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsack) <;> simp
+        obtain ⟨rfl, sackOff⟩ := sackFields
         simp only [uncurry_apply_pair] at hself2
         obtain ⟨i, _, hself2⟩ := bind_ok_inv hself2
         obtain ⟨⟨i1, sk1, i2⟩, hii, hself2⟩ := bind_ok_inv hself2
@@ -987,7 +1009,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           simp only [Prod.mk.injEq] at e
           obtain ⟨rfl, rfl, rfl⟩ := e
           refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ?_, fun three => absurd three notThree,
-            (fun wft => ?_), ?_, rfl⟩
+            (fun wft => ?_), ?_, rfl, fun _ => ⟨Nat.lt_of_not_ge notThree, ?_⟩⟩
           · change ((s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val) ≠ 0
             have h16 : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
             rw [UScalar.val_or, h16]
@@ -1003,19 +1025,31 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
               unfold conn.COLD_LIMITED conn.COLD_IW
               decide
             rw [UScalar.val_or, Nat.and_or_distrib_right, disjoint, Nat.or_zero]
-        · obtain ⟨b1, -, hii⟩ := bind_ok_inv hii
+          · simp only [Bool.and_eq_true, Bool.or_eq_true] at cond
+            exact cond.1.1.2.imp sackOff.mp id
+        · obtain ⟨b1, hb1, hii⟩ := bind_ok_inv hii
           obtain ⟨i3, hi3, hii⟩ := bind_ok_inv hii
           have e := ok_inj hii
           simp only [Prod.mk.injEq] at e
           obtain ⟨rfl, rfl, rfl⟩ := e
           split at hi3
-          · obtain rfl := ok_inj hi3
+          · rename_i keepsCredit
+            obtain rfl := ok_inj hi3
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hl => hl.of_eq rfl rfl,
-              fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl, rfl, rfl⟩
+              fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl, rfl, rfl,
+              fun _ => ⟨Nat.lt_of_not_ge notThree, by
+                simp only [Bool.or_eq_true] at keepsCredit
+                refine keepsCredit.imp (fun enabled => ?_) id
+                cases setting : s1.incarnation.agreed.sack
+                · rfl
+                · rw [setting] at hb1
+                  have impossible : false = true := (ok_inj hb1).trans enabled
+                  cases impossible⟩⟩
           · obtain rfl := ok_inj hi3
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl,
-              fun three => absurd three notThree, fun _ => Or.inr rfl, rfl, rfl⟩
-    obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2, iw2, iwSent2⟩ := h2
+              fun three => absurd three notThree, fun _ => Or.inr rfl, rfl, rfl,
+              fun nonzero => (nonzero rfl).elim⟩
+    obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2, iw2, iwSent2, credit2⟩ := h2
     obtain ⟨b, hb, h⟩ := bind_ok_inv h
     have hbv : b = true ↔ resend = .First := by
       cases resend <;> simp at hb <;> subst hb <;> simp
@@ -1146,8 +1180,19 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           · exact absurd rf (resFast (hwf.mp rfl))
         exact nf (frec.trans ((ent3 rf notFast).2.trans
           (hc2'.2.trans (resThree rf).2)))
-      rw [equal nf, eq3 notFirst, iw2, iwSent2, e1]
-      exact ⟨rfl, rfl⟩
+      rw [equal nf, eq3 notFirst]
+      refine ⟨by rw [iw2, iwSent2, e1]; exact ⟨rfl, rfl⟩, fun credit => Or.inr ⟨?_, ?_⟩⟩
+      · have known : s1.has_rx_ack_window = true ∧ s1.last_rx_ack_window = window := by
+          constructor
+          · by_contra unseen
+            exact sameWindow (Bool.or_eq_true_iff.mpr (Or.inl (decide_eq_true unseen)))
+          · by_contra different
+            exact sameWindow (Bool.or_eq_true_iff.mpr (Or.inr (bne_iff_ne.mpr different)))
+        rw [e1] at known
+        exact known
+      · obtain ⟨counted, sack⟩ := credit2 credit
+        rw [e1] at sack
+        exact ⟨counted, sack⟩
 
 
 /-- `enter_sack_recovery` (RFC 6675 section 5): SND.NXT kept, the credit in step with its bit,
