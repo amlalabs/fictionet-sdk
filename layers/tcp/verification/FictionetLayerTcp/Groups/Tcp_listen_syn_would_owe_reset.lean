@@ -121,18 +121,16 @@ def Tcp.listen_syn_would_owe_reset
                   then ok arrive.TIMESTAMPS_LEN
                   else ok 0#u64
                 else ok 0#u64
-              let b6 ←
+              let i ← Tcp.link_mtu_for memoryMemoryInst self network
+              let room ← conn.device_mss network i
+              let peer ←
                 match mss with
-                | none => ok false
-                | some i => match i with
-                            | 0#uscalar => ok true
-                            | _ => ok false
-              if b6
-              then ok true
-              else
-                let i ← Tcp.link_mtu_for memoryMemoryInst self network
-                let i1 ← conn.device_mss network i
-                ok (i1 <= overhead)
+                | none => ok room
+                | some m => ok (UScalar.cast .U64 m)
+              let room1 ← if peer < room
+                            then ok peer
+                            else ok room
+              ok (room1 <= overhead)
             else ok false
   else ok false
 

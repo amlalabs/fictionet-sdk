@@ -71,12 +71,8 @@ fn data(at: u32, payload: &[u8]) -> Repr {
     }
 }
 
-/// ESTABLISHED from a passive open whose SYN offered `mss`, on buffers of
-/// `tx` and `rx` octets. smoltcp's tests set `remote_mss` by hand; an
-/// option below the send MSS floor (`MIN_SEND_MSS`, Linux
-/// `tcp_min_snd_mss`) is taken as the floor, so a smaller `mss` is set by
-/// hand here after the handshake, as smoltcp's tests do, with the initial
-/// window it gives.
+/// ESTABLISHED from a passive open whose SYN offered `mss` (smoltcp's
+/// tests set `remote_mss` by hand), on buffers of `tx` and `rx` octets.
 fn established_mss(mss: u16, tx: usize, rx: usize) -> TestSocket {
     let mut s = socket_with_buffer_sizes(tx, rx);
     s.listen(LISTEN_END).unwrap();
@@ -101,11 +97,6 @@ fn established_mss(mss: u16, tx: usize, rx: usize) -> TestSocket {
     );
     s.send(0, &ack(0, 256));
     assert_eq!(s.state(), State::Established);
-    if u64::from(mss) < fictionet_layer_tcp::MIN_SEND_MSS {
-        let mss = u64::from(mss);
-        s.conn.incarnation.agreed.send_mss = mss;
-        s.conn.incarnation.congestion = s.conn.incarnation.congestion.lowered_before_data(mss);
-    }
     s
 }
 

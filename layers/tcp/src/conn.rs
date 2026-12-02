@@ -1169,12 +1169,6 @@ pub const fn device_mss(network: &Network, mtu: u32) -> u64 {
 pub const DEFAULT_MSS_V4: u64 = 536;
 /// The same on IPv6 (RFC 8200 section 8.3).
 pub const DEFAULT_MSS_V6: u64 = 1220;
-/// The least send MSS a peer's MSS option takes this end to.
-///
-/// It is Linux's `tcp_min_snd_mss` default (`TCP_MIN_SND_MSS`), taken before
-/// the Timestamps option comes off. Without it a peer's option of 1 has
-/// every octet sent in a segment of its own.
-pub const MIN_SEND_MSS: u64 = 48;
 /// The maximum segment lifetime, in milliseconds: "In this specification
 /// the MSL is taken to be 2 minutes" (RFC 9293 section 3.4.1).
 pub const MSL_MS: u64 = 120_000;

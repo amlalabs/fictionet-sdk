@@ -686,10 +686,11 @@ fn test_established_options_reduce_payload_when_remote_mss_limited() {
 }
 
 /// smoltcp's `test_established_tiny_mss_with_options_makes_progress`: the
-/// peer's MSS of 10 is raised to the send MSS floor (`MIN_SEND_MSS`, Linux
-/// `tcp_min_snd_mss`) before the twelve octets of the Timestamps option
-/// come off (Linux `tcp_mtu_to_mss`), so text goes 36 octets a segment.
-/// smoltcp also raises the MSS to its minimum and sends.
+/// peer's MSS of 10 is smaller than the Timestamps option, so Eff.snd.MSS
+/// is zero (RFC 9293 section 3.7.1: "min(SendMSS+20, MMS_S) - TCPhdrsize -
+/// IPoptionsize", TCPhdrsize 32) and no text may go: the connection could
+/// never send, so the SYN,ACK is answered with a reset and the user told.
+/// smoltcp raises the MSS to its minimum and sends.
 #[test]
 fn test_established_tiny_mss_with_options_makes_progress() {
     const fn ts_gen() -> u32 {
@@ -718,20 +719,25 @@ fn test_established_tiny_mss_with_options_makes_progress() {
             ..SEND_TEMPL
         },
     );
-    // B's ACK of the SYN,ACK.
-    let ack = s.pull(0).expect("the ACK of the SYN,ACK");
-    assert_eq!(ack.control, Control::None);
-    assert_eq!(s.state(), State::Established);
-    assert_eq!(
-        s.conn.incarnation.agreed.send_mss,
-        fictionet_layer_tcp::MIN_SEND_MSS - 12
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            control: Control::Rst,
+            seq_number: LOCAL_SEQ + 1,
+            ack_number: None,
+            window_len: 0,
+            timestamp: Some((0, 500)),
+            ..RECV_TEMPL
+        }],
     );
-    s.send_slice(&[0; 64]).unwrap();
-    let first = s.pull(0).expect("text goes");
+    assert_eq!(s.state(), State::Closed);
     assert_eq!(
-        first.payload.len() as u64,
-        fictionet_layer_tcp::MIN_SEND_MSS - 12
+        s.conn.take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
     );
+    assert!(s.send_slice(&[0; 64]).is_err());
+    recv_nothing(&mut s, 0);
 }
 
 #[test]

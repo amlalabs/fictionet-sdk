@@ -47,7 +47,7 @@ pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
     Conn, Crossing, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
     INVALID_RATELIMIT_MS, IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS,
-    MIN_SEND_MSS, MSL_MS, Nagle, Opened, PartialAck, R1_RETRANSMISSIONS, RecoveryExit, RecvCold, ReopenState,
+    MSL_MS, Nagle, Opened, PartialAck, R1_RETRANSMISSIONS, RecoveryExit, RecvCold, ReopenState,
     Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps,
     State, TCP_FIN_TIMEOUT_MS, TCP_KEEPALIVE_INTVL_MS, TCP_KEEPALIVE_PROBES, Timers,
 };
@@ -1746,7 +1746,12 @@ impl<M: Memory> Tcp<M> {
         } else {
             0
         };
-        matches!(mss, Some(0)) || conn::device_mss(network, self.link_mtu_for(network)) <= overhead
+        let room = conn::device_mss(network, self.link_mtu_for(network));
+        let peer = match mss {
+            Some(m) => m as u64,
+            None => room,
+        };
+        (if peer < room { peer } else { room }) <= overhead
     }
 
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset

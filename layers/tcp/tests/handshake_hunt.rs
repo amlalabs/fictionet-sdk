@@ -802,11 +802,10 @@ fn syn_ack_with_mss_zero_is_reset_and_reported() {
     assert_eq!(got[0].0.fields.sequence, iss.wrapping_add(1));
 }
 
-/// A peer's MSS of 12 with Timestamps is raised to `MIN_SEND_MSS` (Linux
-/// `tcp_min_snd_mss`): the connection opens with 48 - 12 octets of text a
-/// segment.
+/// The same when the peer's MSS of 12 leaves no room beside the twelve
+/// octets of the Timestamps option every segment then carries.
 #[test]
-fn syn_ack_with_mss_twelve_and_timestamps_opens_at_the_floor() {
+fn syn_ack_with_mss_twelve_and_timestamps_is_reset_and_reported() {
     let mut a = made(1, 65536, 7);
     let ends = Ends {
         network: A_TO_B,
@@ -830,14 +829,14 @@ fn syn_ack_with_mss_twelve_and_timestamps_opens_at_the_floor() {
         echo: tsval,
     });
     let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 10);
-    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
-        a.rows[0].incarnation.agreed.send_mss,
-        fictionet_layer_tcp::MIN_SEND_MSS - 12
+        a.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
     );
     let got = drain(&mut a, 10);
     assert_eq!(got.len(), 1);
-    assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN | F_ACK), F_ACK);
+    assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
 }
 
 /// A SYN without ACK in SYN-SENT (simultaneous open) making the send MSS 0
@@ -923,7 +922,7 @@ fn listen_syn_with_mss_zero_is_reset() {
 fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
     for (mss, offer_timestamps, needs_reset) in [
         (0, false, true),
-        (12, true, false),
+        (12, true, true),
         (12, false, false),
         (13, true, false),
     ] {
