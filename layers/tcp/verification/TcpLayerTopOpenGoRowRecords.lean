@@ -3611,7 +3611,11 @@ new, or this ACK of new data at or below `recover`, which keeps the episode open
 (`hopen_of_partial`) and is the `SeenAck` itself. -/
 theorem ack_fastGate (segment : SegRel sg arv.segment)
     (ackFlag : arv.segment.header.flags.ack = true) :
-    TcpLayerTopRowRecovery.FastGate c2 inc' := by
+    TcpLayerTopRowRecovery.FastGate c2 inc' ∧
+    (c.send.una.val < c2.send.una.val → c2.send_cold.limited_credit = 0#u8) ∧
+    (c.send.una.val < c2.send.una.val → c2.send.una.val = c.send.iss.val + 1 →
+      c2.congestion.recovery ≠ .Fast →
+      TcpLayerTopAckStageGate.iwBit c2 = conn.COLD_IW.val) := by
   have react : ∀ e ∈ es, TcpLayerTopRowRecovery.Reaction e :=
     fun e he => TcpLayerTopRowRecovery.reaction_of_react (hes e he)
   have hagreed := go_agreed henv hout
@@ -3640,9 +3644,22 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     obtain ⟨f, le⟩ := ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack adv2
       (by rw [a5]; exact recover) (by rw [a5]; exact fast)
     exact ⟨f, by rw [← una2']; exact le⟩
-  obtain ⟨⟨gN, gL, gF⟩, gSeen, _, _⟩ :=
+  obtain ⟨⟨gN, gL, gF⟩, gSeen, gCredit, gInitial⟩ :=
     TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos henv.una_le_max hi
       henv.cong.1 rowMax advFast
+  have advances (adv : c.send.una.val < c2.send.una.val) : c.send.una.val < ack.val := by
+    by_contra hn
+    rw [una2, ite_eq_right hn] at adv
+    exact (Nat.lt_irrefl _ adv).elim
+  suffices result : TcpLayerTopRowRecovery.FastGate c2 inc' by
+    refine ⟨result, fun adv => ?_, fun adv initial notFast => ?_⟩
+    · rw [a3]; exact gCredit (advances adv)
+    · have step := advances adv
+      rw [una2, ite_eq_left step] at initial
+      have notFast' : r.congestion.recovery ≠ .Fast := by rw [← a5]; exact notFast
+      change c2.cold_mask.val &&& conn.COLD_IW.val = conn.COLD_IW.val
+      rw [a4]
+      exact gInitial step initial notFast'
   -- the repair mode is kept by the stage (`AckSackStage`'s last clause)
   have repair2 : c2.congestion.repair = c.congestion.repair := by
     unfold TcpLayerTopCloseArriveAckSyncSpec.AckSackStage at stage
@@ -4297,8 +4314,8 @@ theorem ack_recovery (k : TailKeep c2 c')
     ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hrel hR hst hcs hm hrec henv hack hout hfar,
     ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
     ack_dupIdle hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
-      ackFlag, ack_fastGate hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment
-      ackFlag,
+      ackFlag, (ack_fastGate hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment
+      ackFlag).1,
     ack_goBack hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
     ack_goBackPending hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
     ack_rxtHigh hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
