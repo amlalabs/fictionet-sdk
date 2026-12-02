@@ -50,7 +50,7 @@ fn server() -> Server<Heap> {
         stage: vec![0; l.stage],
         sections: vec![EMPTY_RECORD; l.sections],
     };
-    Server::new(Config { udp_payload: 1232 }, arenas).expect("arenas fit the layout")
+    Server::new(Config::new(1232), arenas).expect("arenas fit the layout")
 }
 
 /// The wire form of a dotted name ("www.example." or "." for the root).
@@ -980,12 +980,10 @@ fn udp_replies_go_back_from_an_own_address() {
     let reply = udp_reply(to, client, &held).unwrap();
     assert!(reply.local.same(&to));
     assert!(reply.remote.same(&client));
-    // Sent to the broadcast address: the reply comes from the first own
-    // address, from the port the query came to.
+    // Sent to the broadcast address: no reply (the server answers only on
+    // its own addresses).
     let to = v4([10, 0, 0, 255], 5353);
-    let reply = udp_reply(to, client, &held).unwrap();
-    assert!(reply.local.same(&v4([10, 0, 0, 2], 5353)));
-    assert!(reply.remote.same(&client));
+    assert!(udp_reply(to, client, &held).is_none());
     // An IPv6 destination with no IPv6 address held: no reply.
     let to = fictionet_engine_dns::Endpoint {
         addr: [0xff; 16],
@@ -1020,8 +1018,7 @@ fn a_query_with_opt_gets_a_reply_with_a_large_wildcard_rrsig() {
             stage: vec![0; l.stage],
             sections: vec![EMPTY_RECORD; l.sections],
         };
-        let mut s =
-            Server::new(Config { udp_payload: 65000 }, arenas).expect("arenas fit the layout");
+        let mut s = Server::new(Config::new(65000), arenas).expect("arenas fit the layout");
         let origin = name("example.");
         let z = s
             .add_zone(
@@ -1074,7 +1071,7 @@ fn server_offering(payload: u16) -> Server<Heap> {
         stage: vec![0; l.stage],
         sections: vec![EMPTY_RECORD; l.sections],
     };
-    Server::new(Config { udp_payload: payload }, arenas).expect("arenas fit the layout")
+    Server::new(Config::new(payload), arenas).expect("arenas fit the layout")
 }
 
 /// The server keeps no DNS cookies (RFC 7873), so every UDP query comes
@@ -1088,10 +1085,13 @@ fn udp_replies_without_a_cookie_are_at_most_1232_octets() {
     let mut s = server_offering(4096);
     let z = example(&mut s);
     let big = name("big.example.");
-    for i in 0..120u8 {
-        s.add_record(z, rec(&big, A, 60, &[10, 0, 0, i])).unwrap();
+    // 24 TXT records of 61 octets of RDATA: about 2,000 octets in all.
+    for i in 0..24u8 {
+        let mut text = vec![60u8];
+        text.extend(std::iter::repeat_n(b'a' + i, 60));
+        s.add_record(z, rec(&big, TXT, 60, &text)).unwrap();
     }
-    let q = query(3, "big.example.", A, Some(4096));
+    let q = query(3, "big.example.", TXT, Some(4096));
     let mut out = vec![0; 65535];
     let Outcome::Reply { length } = s.answer(Transport::Udp, &q, &mut out, Ask::Never) else {
         panic!("no reply");
@@ -1101,7 +1101,7 @@ fn udp_replies_without_a_cookie_are_at_most_1232_octets() {
     assert!(r.tc(), "the answer does not fit 1232 octets: TC");
     let r = ask(&mut s, Transport::Tcp, &q);
     assert!(!r.tc());
-    assert_eq!(r.answer.len(), 120);
+    assert_eq!(r.answer.len(), 24);
 }
 
 /// RFC 8482 section 4.1: a QTYPE ANY query over UDP gets one RRset of the

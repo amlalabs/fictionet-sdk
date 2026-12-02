@@ -15,7 +15,7 @@ public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.CLOCK_LIMIT
+public import FictionetEngineDns.Groups.NO_HISTORY_UPPER_MS
 public import FictionetEngineDns.Groups.HIGH_PORTS
 public import FictionetEngineDns.Groups.slots_Slots_new_closure
 @[expose] public section
@@ -116,65 +116,59 @@ def Dns.new
         if (S > 64#usize) || (i4 > i5)
         then ok none
         else
-          if (config.udp_minimum < 2000#u32) || (config.udp_minimum > 5000#u32)
-          then ok none
-          else
-            if (config.no_history < 5000#u32) || (config.no_history >
-              10000#u32)
+          let b ←
+            timers_valid config.udp_minimum config.no_history
+              config.retry_limit config.tcp_wait
+          if b
+          then
+            if (config.source_count > P) || (config.excluded_count > X)
             then ok none
             else
-              if ((config.retry_limit = 0#u32) || (config.tcp_wait = 0#u64)) ||
-                (config.tcp_wait >= CLOCK_LIMIT)
+              let i6 ← lift (UScalar.cast .U64 L)
+              let i7 ← lift (UScalar.cast .U64 config.excluded_count)
+              if (i6 >= HIGH_PORTS) || (i7 >= HIGH_PORTS)
               then ok none
               else
-                if (config.source_count > P) || (config.excluded_count > X)
+                let i8 ← lift (UScalar.cast .U64 config.max_lookups)
+                let i9 ← lift (UScalar.cast .U64 config.work_limit)
+                let in_flight ← i8 * i9
+                let i10 ← lift (UScalar.cast .U64 config.excluded_count)
+                let i11 ← in_flight + i10
+                if i11 >= HIGH_PORTS
                 then ok none
                 else
-                  let i6 ← lift (UScalar.cast .U64 L)
-                  let i7 ← lift (UScalar.cast .U64 config.excluded_count)
-                  if (i6 >= HIGH_PORTS) || (i7 >= HIGH_PORTS)
+                  if config.unicast_count > P
                   then ok none
                   else
-                    let i8 ← lift (UScalar.cast .U64 config.max_lookups)
-                    let i9 ← lift (UScalar.cast .U64 config.work_limit)
-                    let in_flight ← i8 * i9
-                    let i10 ← lift (UScalar.cast .U64 config.excluded_count)
-                    let i11 ← in_flight + i10
-                    if i11 >= HIGH_PORTS
-                    then ok none
-                    else
-                      if config.unicast_count > P
-                      then ok none
-                      else
-                        let b ← Config.tables_valid config
-                        if b
-                        then
-                          let q ← fictionet_core.queue.Queue.new Queued Q
-                          let p ← lookup.empty S A
-                          let s ←
-                            slots.Slots.new L (Pending.Insts.CoreMarkerCopy S
-                              A) p
-                          let s1 ←
-                            slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
-                              Rtt.ZERO
-                          let a := Array.repeat C Connection.ZERO
-                          let a1 := Array.repeat C Open.ZERO
-                          ok (some
-                            {
-                              now := 0#u64,
-                              connection_count := 0#usize,
-                              opening_count := 0#usize,
-                              client_credits := 0#u64,
-                              draw := none,
-                              server_idle := none,
-                              output := q,
-                              config,
-                              lookups := s,
-                              rtts := s1,
-                              connections := a,
-                              opening := a1
-                            })
-                        else ok none
+                    let b1 ← Config.tables_valid config
+                    if b1
+                    then
+                      let q ← fictionet_core.queue.Queue.new Queued Q
+                      let p ← lookup.empty S A
+                      let s ←
+                        slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A) p
+                      let s1 ←
+                        slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
+                          Rtt.ZERO
+                      let a := Array.repeat C Connection.ZERO
+                      let a1 := Array.repeat C Open.ZERO
+                      ok (some
+                        {
+                          now := 0#u64,
+                          connection_count := 0#usize,
+                          opening_count := 0#usize,
+                          client_credits := 0#u64,
+                          draw := none,
+                          server_idle := none,
+                          output := q,
+                          config,
+                          lookups := s,
+                          rtts := s1,
+                          connections := a,
+                          opening := a1
+                        })
+                    else ok none
+          else ok none
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::question]:
     Source: 'engines/dns/src/lib.rs' -/

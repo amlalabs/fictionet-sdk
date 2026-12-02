@@ -131,7 +131,7 @@ fn responder() -> (Server<Heap>, usize) {
         stage: vec![0; l.stage],
         sections: vec![EMPTY_RECORD; l.sections],
     };
-    let mut s = Server::new(ServerConfig { udp_payload: 1232 }, arenas).unwrap();
+    let mut s = Server::new(ServerConfig::new(1232), arenas).unwrap();
     let origin = name("example.");
     let ns1 = name("ns1.example.");
     let z = s
