@@ -243,7 +243,9 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
     (prepared.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
       prepared.send_cold.ep_seg_sent = 0#u64) ∧
     (TcpLayerTopAckStageGate.LimitedMask before → TcpLayerTopAckStageGate.LimitedMask prepared) ∧
-    row.congestion.repair = before.congestion.repair
+    row.congestion.repair = before.congestion.repair ∧
+    prepared.send.iss = before.send.iss ∧
+    TcpLayerTopAckStageGate.iwBit row = TcpLayerTopAckStageGate.iwBit selected
 
 /-- A new-data ACK keeps the recovery point unless the SACK stage starts
 a loss episode. That entry requires an outstanding flight and sets its

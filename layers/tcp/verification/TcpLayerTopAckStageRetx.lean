@@ -504,7 +504,7 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, pUna, pMax, advSpec, nadvSpec, sackRun, outcome, aUna,
     aMax, rowCong, dupIff, -, -, dupRun, -, -, -, rRes, rCold, rNext, rBit, pRes, pNext, pCold,
-    pSent, pLim, rRepair⟩ := stage
+    pSent, pLim, rRepair, pIss, rIw⟩ := stage
   have kp : RK before prepared :=
     ⟨by rw [pCold], pRes, frame.2.2.1⟩
   have pRecover : prepared.congestion.recover = before.congestion.recover := frame.2.1

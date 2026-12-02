@@ -607,7 +607,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, pUna, pMax, advSpec, nadvSpec, sackRun, outcome, aUna,
     aMax, rowCong, dupIff, -, -, dupRun, -, -, -, rRes, rCold, rNext, rBit, pRes, pNext, pCold,
-    pSent, pLim, rRepair⟩ := stage
+    pSent, pLim, rRepair, pIss, rIw⟩ := stage
   have kp : RK before prepared :=
     ⟨by rw [pCold], pRes, frame.2.2.1⟩
   have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss

@@ -19,27 +19,15 @@ namespace TcpLayerTopArriveTextIw
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 
+open TcpLayerTopAckStageGate (refresh_gate_iw)
+
 /-- The `COLD_IW` bit of a row. -/
-abbrev iwBit {B E : Type} (c : conn.Conn B E) : Nat := c.incarnation.cold_mask.val &&& conn.COLD_IW.val
+abbrev iwBit {B E : Type} := @TcpLayerTopAckStageGate.iwBit B E
 
 section Steps
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-theorem refresh_gate_iw (x d : conn.Conn B E)
-    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
-    ∃ m : U8, d = { x with incarnation.cold_mask := m } ∧ iwBit d = iwBit x := by
-  obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM x d h
-  have kept := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_kept iR iM eR eM x m h
-  refine ⟨m, rfl, ?_⟩
-  have kv := congrArg UScalar.val kept
-  rw [UScalar.val_and, UScalar.val_and] at kv
-  have eight : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
-      conn.COLD_IW.val = conn.COLD_IW.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
-  change m.val &&& conn.COLD_IW.val = x.incarnation.cold_mask.val &&& conn.COLD_IW.val
-  rw [← eight, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
 /-- The `COLD_IW` bit and the send buffer kept, and no step into SYN-RECEIVED. -/
 structure IwKeep (x d : conn.Conn B E) : Prop where
