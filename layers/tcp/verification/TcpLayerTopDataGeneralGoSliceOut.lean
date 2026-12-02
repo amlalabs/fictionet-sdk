@@ -817,7 +817,8 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       agreed := fun _ => rfl
       burst := burst_of_procInc inc x m (es := []) (fun _ he => nomatch he)
       rto_est := est
-      karn_settle := TcpLayerTopDataGeneralGo.karn_settle_of_keep hkeep }
+      karn_settle := TcpLayerTopDataGeneralGo.karn_settle_of_keep hkeep
+      loss_una := TcpLayerTopDataGeneralGo.loss_una_of_procInc (fun _ _ h => nomatch h) }
   have hp : inc'.proto = inc.proto ++ [.received x] := by
     rw [show inc' = procInc inc (Entry.received x m :: []) from rfl,
       TcpLayerTopDataGeneralGoTextRecv.procInc_proto]
@@ -987,7 +988,10 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       agreed := fun _ => rfl
       burst := burst_of_procInc inc x m (reactEntry_optUrgent optUrg x.t)
       rto_est := est
-      karn_settle := TcpLayerTopDataGeneralGo.karn_settle_of_keep hkeep }
+      karn_settle := TcpLayerTopDataGeneralGo.karn_settle_of_keep hkeep
+      loss_una := TcpLayerTopDataGeneralGo.loss_una_of_procInc (fun _ _ h => by
+        change _ ∈ TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) at h
+        cases hopt : optUrg <;> simp [hopt, TcpLayerTopDataProcBurst.optEntry] at h) }
   · intro e he
     cases hopt : optUrg with
     | none => simp [rest, hopt] at he

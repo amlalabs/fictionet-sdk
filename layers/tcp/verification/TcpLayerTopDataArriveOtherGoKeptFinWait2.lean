@@ -627,7 +627,9 @@ theorem otherGoKeptJoinFw2_kept :
   obtain ⟨hurg_ok, hurg_new⟩ := hlog (sampOf c sg.stamps ack tv)
   subst hbts
   exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _, u,
-    other_go_procOut_of_procRowOk [] u none false (quietReaction c c' c.now.val (decide (eceCut c sg)))
+    other_go_procOut_of_procRowOk (hloss := fun t y h => False.elim
+      (TcpLayerTopDataGeneralGoSameAckCong.quietReaction_no_loss c c' _ _ t y h))
+      [] u none false (quietReaction c c' c.now.val (decide (eceCut c sg)))
       hrel hR hRows hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg rfl hrep hdisc hce hce_back
       hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hingress hact hgo hrun hlift htv
       (fun _ hu => absurd (congrArg UScalar.val hu) (by omega))
