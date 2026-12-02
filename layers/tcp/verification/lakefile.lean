@@ -9,6 +9,7 @@ require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 require interfaceStreams from "../../../interfaces/streams/verification"
 require interfaceByteStream from "../../../interfaces/byte-stream/verification"
 require protoTcp from "../../../protocols/tcp/verification"
+require protoIp from "../../../protocols/ip/verification"
 require protoTcpSpec from "../../../rfc/tcp"
 require socketsSpec from "../../../rfc/sockets"
 
