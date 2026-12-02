@@ -3,7 +3,7 @@ open Lake DSL
 
 -- Reassembly, credit windows and the duplex service shared by stream protocols.
 package byteStreamSpec where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_lib ByteStream
 

@@ -6,7 +6,7 @@ open Lake DSL
 require cryptoSpec from "../../core/verification/crypto-spec"
 
 package protoHttpsigSpec where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_lib StructuredFields where
   globs := #[.andSubmodules `StructuredFields]

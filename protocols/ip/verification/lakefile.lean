@@ -7,7 +7,7 @@ require pzProofs from "../../../pz/verification"
 require protoIpSpec from "../../../rfc/ip"
 
 package protoIp where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoIpModules where

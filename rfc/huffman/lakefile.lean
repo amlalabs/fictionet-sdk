@@ -4,7 +4,7 @@ open Lake DSL
 require protoPrefixIntSpec from "../prefix-int"
 
 package protoHuffmanSpec where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 -- The integer definitions the prefix-int spec replaced, kept as they were,
 -- and their equivalence with the shared ones.

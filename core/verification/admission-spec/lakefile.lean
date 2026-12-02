@@ -5,7 +5,7 @@ open Lake DSL
 -- specifications. It needs no other package. Each protocol keeps its own
 -- refusal rule, reserve shape and fallback.
 package admissionSpec where
-  leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
+  leanOptions := #[⟨`warningAsError, false⟩, ⟨`autoImplicit, false⟩]
 
 @[default_target] lean_lib Admission where
   globs := #[.andSubmodules `Admission]

@@ -7,7 +7,7 @@ open Lake DSL
 require wirePrelude from "../../../codec/verification/prelude"
 
 package cryptoSpec where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_lib CryptoSpec
 

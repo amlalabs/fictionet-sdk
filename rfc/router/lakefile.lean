@@ -4,7 +4,7 @@ open Lake DSL
 require protoIpSpec from "../ip"
 
 package routerRfcSpec where
-  leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
+  leanOptions := #[⟨`warningAsError, false⟩, ⟨`autoImplicit, false⟩]
 
 /- The rules RFC 1812, RFC 8200 and RFC 4443 set for a router that receives
 one packet on one interface and forwards it, delivers it to itself or

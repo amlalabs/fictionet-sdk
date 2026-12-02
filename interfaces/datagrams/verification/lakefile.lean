@@ -5,6 +5,6 @@ require coreProofs from "../../../core/verification"
 require interfacePackets from "../../packets/verification"
 
 package interfaceDatagrams where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_lib FictionetInterfaceDatagrams

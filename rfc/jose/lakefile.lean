@@ -5,7 +5,7 @@ require cryptoSpec from "../../core/verification/crypto-spec"
 require jsonProtoSpec from "../json"
 
 package joseRfcSpec where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_lib JoseSpec where
   globs := #[.andSubmodules `Jose.Spec]

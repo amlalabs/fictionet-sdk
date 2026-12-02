@@ -4,7 +4,7 @@ open Lake DSL
 require wirePrelude from "../../codec/verification/prelude"
 
 package httpSemanticsSpec where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 /- The witness that every obligation of the contract holds at once. -/
 

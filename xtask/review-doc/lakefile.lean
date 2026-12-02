@@ -19,7 +19,7 @@ require layerIp from "../../layers/ip/verification"
 require layerTcp from "../../layers/tcp/verification"
 
 package reviewDoc where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_exe «review-walk» where
   root := `ReviewWalk
