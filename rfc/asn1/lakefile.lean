@@ -4,7 +4,7 @@ open Lake DSL
 require protoCharsetsSpec from "../charsets"
 
 package asn1Spec where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 -- Properties of the spec by itself: satisfiable, wire format.
 

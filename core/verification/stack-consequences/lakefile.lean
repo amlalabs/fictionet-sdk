@@ -13,6 +13,6 @@ require protoIpSpec from "../../../rfc/ip"
 require protoTcpSpec from "../../../rfc/tcp"
 
 package stackConsequences where
-  leanOptions := #[⟨`warningAsError, false⟩, ⟨`autoImplicit, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
 
 @[default_target] lean_lib StackConsequences

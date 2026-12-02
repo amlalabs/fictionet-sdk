@@ -2,6 +2,6 @@ import Lake
 open Lake DSL
 
 package sharedRttSpec where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib RttSpec

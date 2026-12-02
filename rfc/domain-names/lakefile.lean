@@ -4,7 +4,7 @@ open Lake DSL
 require wirePrelude from "../../codec/verification/prelude"
 
 package domainNamesSpec where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib DomainNamesSpec where
   globs := #[.andSubmodules `DomainNames.Spec]

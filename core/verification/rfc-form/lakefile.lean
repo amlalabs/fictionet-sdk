@@ -18,7 +18,7 @@ require routerRfcSpec from "../../../rfc/router"
 require rfcAcceptance from "../rfc-acceptance"
 
 package rfcForm where
-  leanOptions := #[⟨`warningAsError, false⟩, ⟨`autoImplicit, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib rfcFormModules where

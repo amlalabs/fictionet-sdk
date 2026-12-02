@@ -7,7 +7,7 @@ require joseRfcSpec from "../../rfc/jose"
 require protoHttpsigSpec from "../../rfc/httpsig"
 
 package aauth where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib AAuth where
   globs := #[.one `AAuth, .submodules `AAuth]

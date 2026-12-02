@@ -7,6 +7,6 @@ require protoHpack from "../../../protocols/hpack/verification"
 require protoHuffman from "../../../protocols/huffman/verification"
 
 package engineHttp2 where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetEngineHttp2

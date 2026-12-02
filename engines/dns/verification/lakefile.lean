@@ -10,7 +10,7 @@ require protoDomainNames from "../../../protocols/domain-names/verification"
 require dnsSpec from "../../../rfc/dns"
 
 package engineDns where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib engineDnsModules where

@@ -5,7 +5,7 @@ require wirePrelude from "../../codec/verification/prelude"
 require addressesRoutesSpec from "../../core/verification/address-spec"
 
 package protoIpSpec where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib IpSpec where
   globs := #[.andSubmodules `Ip.Spec]

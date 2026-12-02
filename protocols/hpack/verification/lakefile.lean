@@ -8,7 +8,7 @@ require protoPrefixInt from "../../prefix-int/verification"
 require protoHpackSpec from "../../../rfc/hpack"
 
 package protoHpack where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoHpackModules where

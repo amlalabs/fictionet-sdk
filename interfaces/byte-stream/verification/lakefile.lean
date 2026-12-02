@@ -6,7 +6,7 @@ require codecProofs from "../../../codec/verification"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 
 package interfaceByteStream where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib interfaceByteStreamModules where

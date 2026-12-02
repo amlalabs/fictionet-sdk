@@ -4,7 +4,7 @@ open Lake DSL
 -- The RFC acceptance test (`RfcAcceptance.lean`). It reads only Lean, so any
 -- package can require it; see core/verification/README.md.
 package rfcAcceptance where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The tags the shape report reads (`RfcTags.lean`): a spec can import them
 -- without importing the checker.

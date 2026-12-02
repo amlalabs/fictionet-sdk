@@ -7,7 +7,7 @@ require pzProofs from "../../../pz/verification"
 require linkSpec from "../../../rfc/link"
 
 package protoLink where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoLinkModules where

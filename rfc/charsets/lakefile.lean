@@ -3,7 +3,7 @@ open Lake DSL
 
 -- Character data shared by the protocol specs. It needs no other package.
 package protoCharsetsSpec where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Charsets
 

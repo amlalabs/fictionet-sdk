@@ -11,7 +11,7 @@ require simdSpec from "../../../simd/verification/spec"
 require wirePrelude from "../prelude"
 
 package codecChecksumSimd where
-  leanOptions := #[⟨`warningAsError, false⟩]
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib CodecChecksumSimd where
   roots := #[`CodecChecksumSimd, `CodecChecksumSimdExamples]
