@@ -404,6 +404,8 @@ theorem emit_lost_owed (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
 theorem emit_recovery (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]) where
+  iw_count := sorry
+  lt_credit := sorry
   newreno_sync := emit_newreno_sync C h
   limited_sync := emit_limited_sync C h
   retrans_origin_sync := emit_retrans_origin_sync C h

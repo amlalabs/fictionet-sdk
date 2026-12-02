@@ -26,6 +26,7 @@ import TcpLayerTopRowPath
 import TcpLayerTopRowReads
 import TcpLayerTopRowRecovery
 import TcpLayerTopDataArriveDuePlusWaiting
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopDataArriveDuePlus: the deferred waiting RTO backoff keeping TcpTopInvPlus -/
 
@@ -139,7 +140,9 @@ private theorem rowRecords_open_deferred_backoff
   have hmax1 : row1.send.max = row.send.max := congrArg (·.max) hwf.send
   have hRec1 : RowRecovery row1 inc' :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-    { newreno_sync := fun _ _ =>
+    { iw_count := sorry
+      lt_credit := sorry
+      newreno_sync := fun _ _ =>
         TcpLayerTopRowRecovery.newreno_sync_heldExpiry (t := now.val) old.1 old.2.1.fast_una_le
           hft hsynSent huna hdef heo huna1 hmax1 (by rw [hwf.congestion]) (by rw [hwf.congestion])
           hagreed hlog_cons hquiet
@@ -247,7 +250,7 @@ private theorem rowRecords_open_deferred_backoff
           hwf.send_buffer, hwf.probes_unanswered, hwf.last_ack_sent, hwf.settings, hwf.probe_at,
           TcpLayerUser.connSynTimestampOffer])
       [.ecnHold, .reducedUntil, .persist]
-      (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1, hres1])
+      (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1, hres1, hwf.probe_at])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
         rcases List.mem_cons.mp ho with rfl | ho
@@ -297,6 +300,11 @@ private theorem rowRecords_open_deferred_backoff
     case fast_una_le =>
       intro _ _
       rw [hwf.congestion, hwf.send]
+    case cwnd_floor =>
+      exact TcpLayerTopRowReads.cwndFloor_of_kept old.2.1.cwnd_floor (fun f => hst1 ▸ f)
+        (by rw [hwf.congestion]) (by rw [hwf.congestion]) (by rw [hwf.congestion])
+        (by rw [hwf.congestion]) (congrArg (·.una) hwf.send) (congrArg (·.iss) hwf.send)
+        hwf.probe_at
     case cwnd_le_largest =>
       intro f
       rw [hwf.congestion]

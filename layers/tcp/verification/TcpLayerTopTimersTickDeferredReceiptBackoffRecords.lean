@@ -415,7 +415,11 @@ theorem deferred_backoff_rowRecords
       intro f
       rw [hwf.congestion]
       exact hrd0.cwnd_le_largest (hwf.state ▸ f)
-    case cwnd_floor => sorry
+    case cwnd_floor =>
+      exact TcpLayerTopRowReads.cwndFloor_of_kept hrd0.cwnd_floor (fun f => hwf.state ▸ f)
+        (by rw [hwf.congestion]) (by rw [hwf.congestion]) (by rw [hwf.congestion])
+        (by rw [hwf.congestion]) (congrArg (·.una) hwf.send) (congrArg (·.iss) hwf.send)
+        hwf.probe_at
     case syn_sent_timeout =>
       intro hs ht hu
       rw [hwf.congestion] at ht ⊢

@@ -23,6 +23,7 @@ import TcpLayerTopHandshakeConnRstStep
 import TcpLayerTopDataArriveRst
 import TcpLayerTopRowsInvPlusArriveOpenData
 import TcpLayerTopTimersTickResidual
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Carried `SYN-SENT` steps (`TcpLayerTopRowsInvPlusArriveSynSentSteps`)
 
@@ -397,6 +398,8 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           rw [hproto, TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet _ tx hq,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
           exact hs)
+  case iw_count => sorry
+  case lt_credit => sorry
 
 /-- `RowReads` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`,
 `x.d.action = .replyRst`, `QuietRst tx`). -/

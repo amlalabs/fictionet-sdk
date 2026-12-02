@@ -4118,7 +4118,7 @@ theorem ack_recovery (k : TailKeep c2 c')
     ack_goBackPending hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
     ack_rxtHigh hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
       ackFlag,
-    ack_lostFast hR hRows hslot hst hcs hm hrec henv hack x hx segment ackFlag⟩
+    ack_lostFast hR hRows hslot hst hcs hm hrec henv hack x hx segment ackFlag, sorry, sorry⟩
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/

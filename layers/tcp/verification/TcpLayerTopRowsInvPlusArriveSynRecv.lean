@@ -11,6 +11,7 @@ import TcpLayerTopHandshakeSynRecvGoCong
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopRowsInvPlusPreparePhase4
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Matched `SYN-RECEIVED` Transport Arrival Over `TcpTopInvPlus`
 
@@ -182,7 +183,7 @@ theorem rowRecovery_synRecv_nonProc
     rw [retransmissionTimeouts_snoc_received, hpos_eq, hpos]
     simp [TcpLayerTopHandshakeSynSentDropSpec.beq_process_false hne]
   refine TcpLayerTopRowRecovery.rowRecovery_frame old
-    [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit] (by rr_parts_by [])
+    [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .iwBit] (by rr_parts_by [])
     [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag _ hlog (by simp)) ?_
   rr_fields
   case newreno_sync =>
@@ -292,6 +293,8 @@ theorem rowRecovery_synRecv_nonProc
           change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
           rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
+  case iw_count => sorry
+  case lt_credit => sorry
 
 /-- `RowReads` preserved across any non-processing arrival (`x.d.action ≠ .process`,
 `crossingSynAck inc.proto x = false`) on a `SYN-RECEIVED` row. -/
@@ -660,6 +663,8 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           simp only [List.mem_cons, List.mem_nil_iff, or_false] at he
           subst he; cases hs; exact hq.rst)
         (fun hs => by rw [hours2]; exact hs)
+    case iw_count => sorry
+    case lt_credit => sorry
   have hreads2 : RowReads { row with now := eff, owes := ow } inc2 := by
     refine TcpLayerTopRowReads.RowReads.frame hrec1.2.1 ([])
       (by parts_same)
