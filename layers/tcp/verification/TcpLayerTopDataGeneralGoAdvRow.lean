@@ -936,7 +936,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, o_kaf, o_us,
-    o_os, o_lh, -, -, o_fin, hroom, o_ps, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    o_os, o_lh, -, -, o_fin, hroom, o_ps, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
   have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
@@ -1425,7 +1425,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       obtain ⟨hua, hmx⟩ := TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm
         hmatch0 (Or.inr (Or.inr hfw1)) at' hf
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-        hfinpos, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        hfinpos, -⟩ := hwf.connected hft
       have hold_off := TcpLayerTopDataSend.ackedStreamOffset_eq_of_finSent (bufLaw laws)
         (runsLaw laws) htr hmatch0 hft hf hsa hua ((hfinpos at' hf).1 hua) hmx env.flight_le
       exact advancing_ack_urgent_sync_of_offset hmatch0 hft hold_off env.una_le_max env.flight_le

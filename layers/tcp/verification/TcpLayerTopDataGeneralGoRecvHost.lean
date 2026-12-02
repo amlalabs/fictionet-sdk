@@ -126,7 +126,7 @@ theorem goStep_slice_recv_tail {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-    -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, hroom, -⟩ := hwf.connected hft
   obtain ⟨c5, c6, h6, hk, hwindow, hx, -, hcl, hncl⟩ :=
     go_slice_recv_tail config.receive_bytes key net (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hrecv hseg hdisc hce hce_back
@@ -269,7 +269,7 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-    -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, hroom, -⟩ := hwf.connected hft
   have noFinKept6 : keptPeerFin c6 = none :=
     text_keeps_no_fin (bufLaw laws) (runsLaw laws) hmatch0 hk
       (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established hest) hwf.1

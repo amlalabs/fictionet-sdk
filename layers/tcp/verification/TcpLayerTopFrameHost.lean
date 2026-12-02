@@ -201,14 +201,14 @@ theorem match_of_last {config : memory.Config} {key : Std.Array U8 32#usize}
   cases state : r0.state with
   | Closed => exact absurd state hne
   | Listen =>
-    obtain ⟨_, actual, last, matched, _⟩ := wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 state
+    obtain ⟨_, actual, last, matched, _⟩ := wf.listener state
     rw [last] at hgl
     cases Option.some.inj hgl
     exact matched
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck
   | TimeWait =>
     have full : HasFourTuple r0.state := by rw [state]; trivial
-    have fields := wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 full
+    have fields := wf.connected full
     repeat (first
       | (obtain ⟨actual, last, matched, _⟩ := fields
          rw [last] at hgl

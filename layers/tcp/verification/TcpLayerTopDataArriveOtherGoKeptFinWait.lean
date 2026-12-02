@@ -131,7 +131,7 @@ theorem kept_join_step_fw
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, -, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
@@ -141,7 +141,7 @@ theorem kept_join_step_fw
     TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
       env.next_lim lifted textLifted inOrder newText (by
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          hroomK, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          hroomK, -⟩ := hwf.connected hft
         exact hroomK)
         (Nat.lt_of_le_of_lt hseg.text_le (by omega))
   obtain ⟨hm, hpass⟩ :=

@@ -337,7 +337,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   have finalProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
     have hwf := hRows.slot_wf at_ c hslot
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-      -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      -, hroom, -⟩ := hwf.connected hft
     obtain ⟨-, -, -, -, -, -, -, -, -, t_retrans, -⟩ :=
       TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
         hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
@@ -666,7 +666,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     change UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc'.agreed inc'.proto
     have hwf := hRows.slot_wf at_ c hslot
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-      -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      -, hroom, -⟩ := hwf.connected hft
     have hrcv : RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) := by
       rw [hx]; exact t_rcv
     obtain ⟨rs', h1, h2, -⟩ := hrcv

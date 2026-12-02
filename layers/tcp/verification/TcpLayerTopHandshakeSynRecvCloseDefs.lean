@@ -256,13 +256,13 @@ theorem slot_match_of_rowsInv (hRows : RowsInv mem laws config key s cs l)
   cases hst : r0.state with
   | Closed => exact absurd hst hne
   | Listen =>
-    obtain ⟨_, c', hg, hm, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+    obtain ⟨_, c', hg, hm, _⟩ := hwf.listener hst
     rw [hlast] at hg; obtain rfl := Option.some.inj hg; exact hm
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck
   | TimeWait =>
     have hft : HasFourTuple r0.state := by rw [hst]; trivial
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      c', hg, hm, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      c', hg, hm, _⟩ := hwf.connected hft
     rw [hlast] at hg; obtain rfl := Option.some.inj hg; exact hm
 
 /-- An active slot after the step is an untouched slot as it was: the slot

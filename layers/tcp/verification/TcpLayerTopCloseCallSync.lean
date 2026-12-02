@@ -107,7 +107,7 @@ theorem call_close_sync
   have hft_r0 : HasFourTuple r.state := by
     rcases hsync_st with hst | hst | hst <;> simp [HasFourTuple, hst]
   obtain ⟨_, b2_iss_le, _, nextLeMax, _, b6_span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
-    hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_r0
+    hwfI.connected hft_r0
   obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
   obtain ⟨now1, hsc, hnow1⟩ := step_clock_ex mem s now

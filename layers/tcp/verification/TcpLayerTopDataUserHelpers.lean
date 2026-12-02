@@ -1975,10 +1975,10 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
         · intro hst
-          obtain ⟨hwk, inc, hgl, hm, hg⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+          obtain ⟨hwk, inc, hgl, hm, hg⟩ := hwf.listener hst
           exact ⟨hwk, inc, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc hne hm, hg⟩
         · intro hft
-          have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have hft_wf := hwf.connected hft
           have clocks := hrows.connected_clock_bounds hs hft
           have receiveBounds := hrows.connected_receive_bounds hs hft
           have rttBounds := hrows.connected_rtt_bounds hs hft
@@ -2098,7 +2098,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           cases hst : r0.state with
           | Closed => exact absurd hst hact.2.1
           | Listen =>
-            obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+            obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.listener hst
             rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]
@@ -2126,7 +2126,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         cases hst : r0.state with
         | Closed => exact absurd hst hne0
         | Listen =>
-          obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+          obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.listener hst
           rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
         | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
           have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]

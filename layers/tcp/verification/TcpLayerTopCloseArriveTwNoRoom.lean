@@ -2179,7 +2179,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨hiss_lo, _, _, _, hmax_lim, -, -, maxWin, hsh_snd, -,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, _, hedge_lim, -, -, -, -, fromTime, _, outTime,
     heardTime, -, -, -, -, -, inc, hinc_last, hrmi, _⟩ :=
-    hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    hwf0.connected h4t
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
   obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, -⟩ :=

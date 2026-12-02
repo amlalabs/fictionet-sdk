@@ -154,7 +154,7 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
   have hearly := hmatch0.recv_early_bytes hft hnss
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hruns := hwf.2.2.2.2.2.2.2.1
   have hmin : min c.recv.edge.val

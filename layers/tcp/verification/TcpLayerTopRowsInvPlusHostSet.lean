@@ -157,7 +157,7 @@ theorem call_set_plus
         rw [heff, H.clock_inv.clock_eq]; exact Nat.max_comm _ _
       let row_now : conn.Conn Bf Rn := { row with now := i_now }
       have hiss_row : HasFourTuple row_now.state → row_now.send.iss.val ≤ row_now.send.una.val :=
-        fun hft => (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
+        fun hft => (hwf_i.connected hft).2.1
       obtain ⟨row1, happly, hwf1, hreads1⟩ := TcpLayerTopHandshakeStatusSet.apply_setting_wf
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -165,7 +165,7 @@ theorem call_set_plus
         (hRows.1.cold_mask_sound nm.row row hslot)
         hwf_i.2.2.2.2.2.2.2.2.1 hwf_i.2.2.2.2.2.2.2.2.2.1 hwf_i.2.2.2.2.2.2.2.2.2.2.1
         hwf_i.2.2.2.2.2.2.2.2.2.2.2.1 hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1
-        (fun hlis => (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis).1)
+        (fun hlis => (hwf_i.listener hlis).1)
         (hNB.timers_wake_eq nm.row row hslot) hiss_row
         (fun hft => Nat.le_trans (hRows.1.connected_clock_bounds hslot hft).una_since hnow_ge)
         (fun hft => by
@@ -173,7 +173,7 @@ theorem call_set_plus
           exact ⟨Nat.le_trans clocks.keep_alive_from hnow_ge,
             Nat.le_trans clocks.outstanding_since hnow_ge, Nat.le_trans clocks.last_heard hnow_ge⟩)
         (fun hft hlt0 hon => by
-          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+          rcases hwf_i.connected hft with
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
           exact (hm.retrans_sync hft hlt0).2.1 hon)
         (by

@@ -1020,7 +1020,7 @@ theorem arrive_nonProcess_step_records
   have hrec_nm := hR.1 nm hmatch0.in_names
   have hinc_ok0 := hrec_nm.2.2.2.2.2.2.2.2 inc hinc_mem
   have hwf0 := hRows.slot_wf at_ row hslot
-  have hft_wf0 := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hft_wf0 := hwf0.connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
     ⟨hft_wf0.2.1, Nat.le_trans hft_wf0.2.2.1 hft_wf0.2.2.2.1, (span_of_room hft_wf0.2.2.2.2.2.1)⟩

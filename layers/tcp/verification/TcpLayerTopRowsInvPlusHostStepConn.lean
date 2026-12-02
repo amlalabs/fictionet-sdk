@@ -91,9 +91,9 @@ theorem step_status_or_setting_conn_plus
       RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧ row.generation.val > 0 := by
     cases hst : row.state with
     | Closed => exact absurd hst hne_cl
-    | Listen => exact (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst).2
+    | Listen => exact (hwf_i.listener hst).2
     | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-      rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (by simp [HasFourTuple, hst]) with
+      rcases hwf_i.connected (by simp [HasFourTuple, hst]) with
         ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, hgp⟩
       exact ⟨inc, hlast, hm, hgp⟩
   obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ := hinc_ex
@@ -416,7 +416,7 @@ theorem step_status_or_setting_conn_plus
             fun hft => ?_⟩
           obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
             a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, _, _, _, _⟩ :=
-            hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (hpres.state ▸ hft)
+            hwf_i.connected (hpres.state ▸ hft)
           have ht := hstep.idle_times_le hft
           refine ⟨by rw [hpres.send]; exact a1, by rw [hpres.send]; exact a2, by rw [hpres.send]; exact a3,
             by rw [hpres.send]; exact a4, by rw [hpres.send]; exact a5, by rw [hpres.send, sendEnd_congr hpres.send hpres.send_buffer, isnRoom_congr hpres.isn]; exact a6,
@@ -438,11 +438,11 @@ theorem step_status_or_setting_conn_plus
             hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, fun hl => ?_, fun hf => ?_⟩
-          · obtain ⟨w, c0, hlast, hm, hg⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hl
+          · obtain ⟨w, c0, hlast, hm, hg⟩ := hwf.listener hl
             exact ⟨w, c0, by simp [cs', hne_n, hlast], hrm_other _ _ _ hne_n hm, hg⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hg⟩ :=
-              hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hf
+              hwf.connected hf
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, by simp [cs', hne_n, hlast],
               hrm_other _ _ _ hne_n hm, hg⟩

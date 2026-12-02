@@ -686,7 +686,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
           cases hst : row.state with
           | Closed => exact absurd hst hcl
           | Listen =>
-            obtain ⟨_, inc, hgl, hm, hgpos⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+            obtain ⟨_, inc, hgl, hm, hgpos⟩ := hwf0.listener hst
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
@@ -969,7 +969,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               probe_at_sync := fun hft hntw => by rw [hproto_eq]; exact hmatch0.probe_at_sync hft hntw
               retrans_sync := fun hft hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := hlt
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+                have hfw := hwf0.connected hft
                 have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)
                 have hout : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
                   outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
@@ -1039,9 +1039,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   hwf0.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.1,
                   hwf0.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  fun hst => ⟨(hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst).1, hgen_pos⟩,
+                  fun hst => ⟨(hwf0.listener hst).1, hgen_pos⟩,
                   fun hft => ?_⟩
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+                have hfw := hwf0.connected hft
                 have clocks := hrows.connected_clock_bounds hslot hft
                 have receiveBounds := hrows.connected_receive_bounds hslot hft
                 have rttBounds := hrows.connected_rtt_bounds hslot hft
@@ -1167,7 +1167,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
           have hmax_le_buf0 : row.send.max.val ≤ textStart row + row.send_buffer.len.val := by
             have hmb := hrows.send_max_le_buf nm.row row hslot hft
             rw [hfin_none] at hmb; simpa using hmb
-          have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have hfw := hwf0.connected hft
           have clocks := hrows.connected_clock_bounds hslot hft
           have receiveBounds := hrows.connected_receive_bounds hslot hft
           have rttBounds := hrows.connected_rtt_bounds hslot hft

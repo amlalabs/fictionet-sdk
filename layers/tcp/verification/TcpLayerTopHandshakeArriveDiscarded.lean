@@ -287,7 +287,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                 obtain ⟨⟨⟨⟨⟨hlen_le_max, hseq_eq⟩, hearly0⟩, -⟩, -⟩, hb_rch_f⟩ := hrow_ok
                 have hft : HasFourTuple row.state := by simp [HasFourTuple, hest]
                 have hwf_row := hrows.slot_wf at_ row hslot
-                have hwf_ft := hwf_row.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+                have hwf_ft := hwf_row.connected hft
                 have hwf_ft' := hwf_ft
                 obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, htx_ok, -⟩ := hwf_ft'
                 have hconn_m : MatchesPeerConn row net sp dp := by

@@ -70,12 +70,12 @@ theorem activeRowInc_old {M Bf Rn Rw Ow : Type}
   cases hst : r0.state with
   | Closed => exact absurd hst hne
   | Listen =>
-    obtain ⟨_, inc1, hgl1, hm1, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+    obtain ⟨_, inc1, hgl1, hm1, _⟩ := hwf.listener hst
     rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck
   | TimeWait =>
     have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-    have hY := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i
+    have hY := hwf.connected hft_i
     repeat (first
       | (obtain ⟨inc1, hgl1, hm1, _⟩ := hY
          rw [hgl1] at hgl

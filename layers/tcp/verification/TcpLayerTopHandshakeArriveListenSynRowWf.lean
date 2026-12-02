@@ -190,7 +190,7 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       cases read : row.reopen.from_tw
       · exact (hne read).elim
       · rfl
-    obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+    obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf.listener hlis
     have h0 := hrows.reopen_saved_sync at_ row inc0 ⟨hslot, (by rw [hlis]; intro h; cases h), hlast0, hrm0⟩ hftw_t
     rw [hlis] at h0; cases h0.1
   have htw_at_f : row.incarnation.tw_at_far = false :=

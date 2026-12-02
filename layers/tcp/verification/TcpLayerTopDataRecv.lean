@@ -170,7 +170,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
           cases hst : row.state with
           | Closed => exact absurd hst hcl
           | Listen =>
-            obtain ⟨_, inc, hgl, hm, hgpos⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+            obtain ⟨_, inc, hgl, hm, hgpos⟩ := hwf0.listener hst
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
@@ -386,7 +386,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               probe_at_sync := fun hft hntw => by rw [hproto_eq]; exact hmatch0.probe_at_sync hft hntw
               retrans_sync := fun hft hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := hlt
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+                have hfw := hwf0.connected hft
                 have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)
                 have hout : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
                   outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
@@ -448,7 +448,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   fun hst => absurd hst hnot_lis,
                   fun hft' => ?_⟩
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft'
+                have hfw := hwf0.connected hft'
                 obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10,
                   w11, w12, w13, w14, w15, w16, w17, w18, w19, w20,
                   w21, w22, w23, w24, w25, w26, w27, w28, w29, _⟩ := hfw
@@ -997,7 +997,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               retrans_sync := fun hft hlt => by
                 have hft0 : HasFourTuple row.state := hr_state ▸ hft
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_send] at hlt; exact hlt
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
+                have hfw := hwf0.connected hft0
                 have sender := hmatch0.snd_sync hft0 (by have := hfw.2.1; omega)
                 have outstandingNow : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
                   outstanding_una_true _ _ _ (by rw [sender.1]; rfl) sender.2.1 sender.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
@@ -1213,10 +1213,10 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                          show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq]]
                      exact hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   fun hst => by rw [hr_state] at hst; exact absurd hst hcl,
-                  fun hst => ⟨by rw [hr_timers]; exact (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (hr_state ▸ hst)).1,
+                  fun hst => ⟨by rw [hr_timers]; exact (hwf0.listener (hr_state ▸ hst)).1,
                               by rw [hr_gen]; exact hgen_pos⟩,
                   fun hft => ?_⟩
-                have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (hr_state ▸ hft)
+                have hfw := hwf0.connected (hr_state ▸ hft)
                 obtain ⟨issCycle, issUna, unaNext, nextMax, maxLimit, flight, window, maxWindow, sendShift, receiveShift, irsCycle, irsNext, nextEdge, edgeGap, scaledGap, edgeLimit, rttConfig, rttBound, rtoLow, rtoHigh, keepAliveTime, unaTime, outstandingTime, heardTime, checksum, congestion, finBounds, receiveRoom, probeTime, incarnation⟩ := hfw
                 exact ⟨by rw [hr_send]; exact issCycle,
                   by rw [hr_send]; exact issUna,
