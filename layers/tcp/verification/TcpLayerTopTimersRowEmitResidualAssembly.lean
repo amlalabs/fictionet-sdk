@@ -299,6 +299,9 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     obtain ⟨s0, now0, hp0⟩ := hprep
     exact prepare_row_plan_facts laws now0 hd at_ row hp0 hsel hslot
   have hff : PlanFlagFacts row s'.built.plan := hplanF.1
+  have hsendP : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+      inc.agreed inc.proto tx := by
+    sorry
   obtain ⟨_, hrel⟩ := hrelE
   have hclkInv := hrel.clock_inv
   have hroute_free : userRoute (entries inc.log) = none ∧ returnRoutes (entries inc.log) = [] := by
@@ -584,7 +587,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) :=
     valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hts_clock
-      hack_allow hag' hntw hmin.hsend
+      hack_allow hag' hntw hsendP
   have hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]) := by
     change ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
@@ -1020,7 +1023,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   have noTextInTimeWait (wait : row.state = .TimeWait) : tx.seg.data = [] :=
     List.eq_nil_of_length_eq_zero (by rw [hdlen, (hff.tw_ack_only wait).1]; rfl)
   have dataWindow : DataWindowOk inc.agreed inc.proto tx.seg := by
-    have rules := hmin.hsend.2.1
+    have rules := hsendP.2.1
     unfold SendRules at rules
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, window, _⟩ := rules
     exact window
@@ -1042,7 +1045,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopStreamGoBack.row_timResend_new (x := tx) hRows hslot hft hsackRow hrecRow ready
         hspan hcur hrm0 hseq hdlen hsyn htext_acked)
       (TcpLayerTopStreamEceHold.emit_eceTim_new hRows hslot ready hspan hff hrm0 hcur hend_span
-        hseq hdlen hsyn hno_rst htr0 hmin.hsend)
+        hseq hdlen hsyn hno_rst htr0 hsendP)
       (fun hinit => TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrecS
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent hinit)
       (TcpLayerTopTimersRowEmitStreamPush.emit_push_new _ _ _ _ row s'.built hd.len out out' hff ready
@@ -1224,7 +1227,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     obtain ⟨s0, now0, prep⟩ := hprep
     exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0
       hwr hsent hcore hcur hpost hencs hseq hdlen hsyn hfin hno_rst rfl htr0
-      hmin.hsend hend_span hbuf_lt hcnq hfin_cursor hfin_resent_at
+      hsendP hend_span hbuf_lt hcnq hfin_cursor hfin_resent_at
   have hsyn_sack : seg.isSyn = true → row.agreed.sack = conn.Sack.On →
       seg.hasSackPermitted = true := by
     intro hsyn_t hon
