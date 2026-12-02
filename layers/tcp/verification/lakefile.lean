@@ -990,6 +990,7 @@ lean_lib LayerTcp where
     `TcpLayerTopRowRecoveryFastGateIdle,
     `TcpLayerTopRowRecoveryRtoIdle,
     `TcpLayerTopRowRecoveryR1,
+    `TcpLayerTopRowRecoveryBase,
     `TcpLayerTopRowRecoveryR1Log,
     `TcpLayerTopRowRecoveryR1Rto,
     `TcpLayerTopRowRecoveryR1Sent,

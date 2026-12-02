@@ -1,5 +1,4 @@
-import TcpLayerTopRowRecovery
-import TcpLayerTopRowRecoveryR1
+import TcpLayerTopRowRecoveryBase
 
 /-!
 # The log side of the R1 row facts

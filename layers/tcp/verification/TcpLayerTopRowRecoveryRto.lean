@@ -46,12 +46,12 @@ theorem RowRecovery.of_rto {Bf Rn : Type} {row0 row row' : conn.Conn Bf Rn} {inc
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (flightCover : FlightCover row inc → FlightCover row' inc')
     (resent : ResentSync row inc → ResentSync row' inc')
-    (fastGate : FastGate row inc → FastGate row' inc') :
+    (fastGate : FastGate row inc → FastGate row' inc') (r1 : R1Row row' inc') :
     RowRecovery row' inc' :=
   h.backoff four' hout hnxt iss una smax flightLe recover since count agreed log quiet flight rewind
     timeout rtoEst lastSend origin sinceFar flightCover resent fastGate (fun l => by
       rcases fields.resend_none with h0 | ⟨h0, -⟩ <;>
-        exact absurd (h0.symm.trans l) (by nofun))
+        exact absurd (h0.symm.trans l) (by nofun)) r1
 
 #print axioms RowRecovery.of_rto
 
