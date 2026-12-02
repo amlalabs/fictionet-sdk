@@ -33,6 +33,16 @@
     reason = "the joins must inline: the fused pass is the design"
 )]
 
+/// The time a call made at `now` runs at: `now`, or `u64::MAX - 1` for a
+/// `now` of `u64::MAX`. `u64::MAX` is the deadline that never comes, so no
+/// time a layer records (its clock, a timer's start) may equal it. The
+/// framework's `callTime` in Lean reads a call's time the same way.
+#[inline]
+#[must_use]
+pub const fn call_time(now: u64) -> u64 {
+    if now < u64::MAX { now } else { u64::MAX - 1 }
+}
+
 /// An item that carries the number of the protocol it belongs to.
 pub trait Routed {
     /// The number of the protocol this item belongs to.
