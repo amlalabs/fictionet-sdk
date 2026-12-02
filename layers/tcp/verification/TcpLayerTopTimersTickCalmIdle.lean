@@ -113,16 +113,32 @@ theorem idle_due_kept_of {B E : Type}
     · exact hno.2 hfar
 
 /-- The fields a row kept by `idle_due` shares with its input. -/
+structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
+  state : row'.state = row.state
+  generation : row'.generation = row.generation
+  ends : row'.ends = row.ends
+  bound : row'.bound = row.bound
+  reset : row'.reset = row.reset
+  reports : row'.reports = row.reports
+  retrans : row'.retrans = row.retrans
+  cold_mask : row'.cold_mask = row.cold_mask
+  owes : row'.owes = row.owes
+  send : row'.send = row.send
+  recv : row'.recv = row.recv
+  ecn : row'.ecn = row.ecn
+  ack_owed : row'.ack_owed = row.ack_owed
+  now : row'.now = row.now
+  timers_retransmit : row'.timers.retransmit = row.timers.retransmit
+  timers_ack : row'.timers.ack = row.timers.ack
+  timers_persist : row'.timers.persist = row.timers.persist
+  timers_time_wait : row'.timers.time_wait = row.timers.time_wait
+  congestion : row'.congestion = row.congestion
+  rtt : row'.rtt = row.rtt
+  rtt_config : row'.rtt_config = row.rtt_config
+
 theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) :
-    row'.state = row.state ∧ row'.generation = row.generation ∧ row'.ends = row.ends ∧
-    row'.bound = row.bound ∧ row'.reset = row.reset ∧ row'.reports = row.reports ∧
-    row'.retrans = row.retrans ∧ row'.cold_mask = row.cold_mask ∧ row'.owes = row.owes ∧
-    row'.send = row.send ∧ row'.recv = row.recv ∧ row'.ecn = row.ecn ∧
-    row'.ack_owed = row.ack_owed ∧ row'.now = row.now ∧
-    row'.timers.retransmit = row.timers.retransmit ∧ row'.timers.ack = row.timers.ack ∧
-    row'.timers.persist = row.timers.persist ∧ row'.timers.time_wait = row.timers.time_wait ∧
-    row'.congestion = row.congestion ∧ row'.rtt = row.rtt ∧ row'.rtt_config = row.rtt_config := by
+    IdleKeptFields row row' := by
   rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl⟩

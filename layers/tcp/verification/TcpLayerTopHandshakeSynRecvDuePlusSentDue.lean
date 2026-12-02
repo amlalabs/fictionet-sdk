@@ -342,7 +342,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
                 rw [hcurEq, hr1eq, hrow']
                 change rowR1.bound = row.bound
                 rw [r1Marked_bound hmark]
-                exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).2.2.2.1
+                exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).bound
               have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
                 ⟨kept.kept, kept.clock_inv, kept.host_queue,
                   ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
