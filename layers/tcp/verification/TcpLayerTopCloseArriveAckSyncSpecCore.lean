@@ -962,6 +962,17 @@ theorem accept_ack_stage_core
         · exact (TcpLayerTopAckStageGate.zwp_acked_gate iR iM eR eM _ _ hs5_ok).2.2.2.1
         · exact congrArg TcpLayerTopAckStageGate.limBit (TcpLayerArrive.ok_inj hs5_ok).symm
       exact k5.trans k4
+    have initialBit : TcpLayerTopAckStageGate.iwBit self6 = TcpLayerTopAckStageGate.iwBit self3 := by
+      have take : TcpLayerTopAckStageGate.iwBit self4 = TcpLayerTopAckStageGate.iwBit s3_rx := by
+        split at hs4_ok
+        · obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv hs4_ok
+          exact (TcpLayerTopAckStageGate.take_window_gate iR iM eR eM _ _ _ _ _ _ run).2.2.2.2.2
+        · exact congrArg TcpLayerTopAckStageGate.iwBit (TcpLayerArrive.ok_inj hs4_ok).symm
+      have probe : TcpLayerTopAckStageGate.iwBit self5 = TcpLayerTopAckStageGate.iwBit self4 := by
+        split at hs5_ok
+        · exact (TcpLayerTopAckStageGate.zwp_acked_gate iR iM eR eM _ _ hs5_ok).2.2.2.2.2
+        · exact congrArg TcpLayerTopAckStageGate.iwBit (TcpLayerArrive.ok_inj hs5_ok).symm
+      exact probe.trans take
     have gateIngest : (self1.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
         self1.send_cold.ep_seg_sent = 0#u64) ∧
         TcpLayerTopAckStageGate.limBit self1 = TcpLayerTopAckStageGate.limBit c := by
@@ -985,7 +996,7 @@ theorem accept_ack_stage_core
         h3_una, h3_max, rfl, ?_, ⟨self1, rfl, rfl, rfl, rfl, hs2_ok⟩, h3_ecnAdv,
         fun hn => ⟨fun hd => ⟨_, (h3_dupRun hn).1 hd⟩, (h3_dupRun hn).2⟩, h3_ag, rfl, rfl,
         rfl, rfl, rfl, gateRow, rfl, rfl, rfl, gateIngest.1,
-        fun hl => hl.of_eq rfl (gateEce.trans gateIngest.2), repair⟩
+        fun hl => hl.of_eq rfl (gateEce.trans gateIngest.2), repair, rfl, initialBit⟩
       have source : duplicateAckTest self2 seg ack = duplicateAckTest c seg ack := rfl
       have windowSeen : self2.incarnation.has_rx_ack_window = c.incarnation.has_rx_ack_window := rfl
       have window : self2.incarnation.last_rx_ack_window = c.incarnation.last_rx_ack_window := rfl

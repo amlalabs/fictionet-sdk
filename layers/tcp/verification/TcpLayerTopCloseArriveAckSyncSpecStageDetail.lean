@@ -586,9 +586,9 @@ theorem arrive_ack_with_sack_stage_spec
       unfold AckSackStage at stage ⊢
       dsimp only at stage ⊢
       obtain ⟨p1, p2, p3, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16,
-        z17, z18, z19, z20, z21, z22, z23, z24, z25, z26, z27⟩ := stage
+        z17, z18, z19, z20, z21, z22, z23, z24, z25, z26, z27, initialIss, initialBit⟩ := stage
       exact ⟨p1, p2, p3, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16, z17,
-        z18, z19, z20, z21, z22, z23, z24, z25, fun hl => z26 (hl.of_eq rfl bitEq), z27⟩
+        z18, z19, z20, z21, z22, z23, z24, z25, fun hl => z26 (hl.of_eq rfl bitEq), z27, initialIss, initialBit⟩
     exact ⟨step, c', r, hrun.trans run, after, stage', finalStall after original,
       finalIss.trans iss, finalUna.trans una, finalMax.trans max, finalCongestion, finalEcn⟩
   · obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩,
