@@ -563,8 +563,8 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usiz
             row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck := by
           cases st : row.incarnation.state <;> simp only [st, true_or, false_or,
             reduceCtorEq, or_true, or_false]
-          · exact False.elim (by simpa [HasFourTuple, show row.state = .Closed from st] using hft)
-          · exact False.elim (by simpa [HasFourTuple, show row.state = .Listen from st] using hft)
+          · simp [HasFourTuple, show row.state = .Closed from st] at hft
+          · simp [HasFourTuple, show row.state = .Listen from st] at hft
           · exact False.elim ((reads.syn_sent st).not_fast hfast)
           · exact False.elim ((reads.syn_recv_fresh st).not_fast hfast)
           · exact (Nat.ne_of_lt flight (congrArg UScalar.val (hrm0.tw_una_max st))).elim
