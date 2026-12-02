@@ -323,7 +323,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               rw [hinc'_proto] at hsyns
               rw [g_cong]
               exact hrec0.syn_resent_timeout (g_st ▸ hss) hsyns
-            karn_unsampled := 
+            karn_unsampled :=
               TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
                 (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
                 (congrArg (·.una) g_send) (congrArg (·.max) g_send)
