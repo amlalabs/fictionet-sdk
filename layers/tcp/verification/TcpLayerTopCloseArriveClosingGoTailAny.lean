@@ -454,6 +454,34 @@ theorem close_checks_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
 #print axioms close_checks_any
 
 
+private structure ClosingReceiveFields {B E : Type} (before after : conn.Conn B E) : Prop where
+  state : after.state = before.state
+  now : after.now = before.now
+  rtt : after.rtt = before.rtt
+  retrans : after.retrans = before.retrans
+  outstanding_since : after.outstanding_since = before.outstanding_since
+  reopen : after.reopen = before.reopen
+  send : after.send = before.send
+  agreed : after.agreed = before.agreed
+  idle : after.idle = before.idle
+  keep_alive_ms : after.keep_alive_ms = before.keep_alive_ms
+  user_timeout_ms : after.user_timeout_ms = before.user_timeout_ms
+
+private theorem ClosingReceiveFields.trans {B E : Type} {before middle after : conn.Conn B E}
+    (later : ClosingReceiveFields middle after) (earlier : ClosingReceiveFields before middle) :
+    ClosingReceiveFields before after where
+  state := later.state.trans earlier.state
+  now := later.now.trans earlier.now
+  rtt := later.rtt.trans earlier.rtt
+  retrans := later.retrans.trans earlier.retrans
+  outstanding_since := later.outstanding_since.trans earlier.outstanding_since
+  reopen := later.reopen.trans earlier.reopen
+  send := later.send.trans earlier.send
+  agreed := later.agreed.trans earlier.agreed
+  idle := later.idle.trans earlier.idle
+  keep_alive_ms := later.keep_alive_ms.trans earlier.keep_alive_ms
+  user_timeout_ms := later.user_timeout_ms.trans earlier.user_timeout_ms
+
 /-- **The receive tail of a CLOSING or LAST-ACK arrival past the ACK check, any segment the
 ACK check takes** (RFC 9293 section 3.10.7.4). `TcpLayerTopCloseArriveClosingGoTail.close_tail_keep`
 for an acceptable segment or one with the zero-window allowance (first check: "special
@@ -621,65 +649,59 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     h5ece⟩ :=
     pre_text_shape_any (iR := iR) (iM := iM) (eR := eR) (eM := eM) (c2 := c2)
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a hc5b
-  have k52 : c5.state = c2.state ∧ c5.now = c2.now ∧ c5.rtt = c2.rtt ∧
-      c5.retrans = c2.retrans ∧ c5.outstanding_since = c2.outstanding_since ∧
-      c5.reopen = c2.reopen ∧ c5.send = c2.send ∧ c5.agreed = c2.agreed ∧ c5.idle = c2.idle ∧
-      c5.keep_alive_ms = c2.keep_alive_ms ∧ c5.user_timeout_ms = c2.user_timeout_ms ∧
-      c5.incarnation.tw_at_far = c2.incarnation.tw_at_far ∧ c5.recv = c2.recv := by
-    rw [hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have heardKept : ClosingReceiveFields c2 c5 ∧
+      c5.incarnation.tw_at_far = c2.incarnation.tw_at_far ∧
+      c5.recv = c2.recv := by
+    rw [hc5s]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  obtain ⟨k52, keep52TwAtFar, keep52Recv⟩ := heardKept
   -- The text stage takes no text.
   obtain ⟨final, hrun6, h6⟩ := arrive_text_closing_any (iR := iR) (iM := iM) (eR := eR) (eM := eM)
-    c5 sg bytes (by rw [k52.1]; exact hst2) (by rw [k52.2.2.2.2.2.2.2.2.2.2.2.2, hrecv2]; exact hrfin)
-    (by rw [k52.2.2.2.2.2.2.2.2.2.2.2.2, hrecv2]; exact env.next_lim)
+    c5 sg bytes (by rw [k52.state]; exact hst2) (by rw [keep52Recv, hrecv2]; exact hrfin)
+    (by rw [keep52Recv, hrecv2]; exact env.next_lim)
   rw [hc6] at hrun6
   obtain rfl := ok_inj hrun6
-  have k65 : c6.state = c5.state ∧ c6.now = c5.now ∧ c6.rtt = c5.rtt ∧
-      c6.retrans = c5.retrans ∧ c6.outstanding_since = c5.outstanding_since ∧
-      c6.reopen = c5.reopen ∧ c6.send = c5.send ∧ c6.agreed = c5.agreed ∧ c6.idle = c5.idle ∧
-      c6.keep_alive_ms = c5.keep_alive_ms ∧ c6.user_timeout_ms = c5.user_timeout_ms ∧
-      c6.keep_alive_owed = c5.keep_alive_owed ∧ c6.keep_alive_from = c5.keep_alive_from ∧
-      c6.last_heard = c5.last_heard ∧ c6.probes_unanswered = c5.probes_unanswered := by
+  have textKept : ClosingReceiveFields c5 c6 ∧
+      c6.keep_alive_owed = c5.keep_alive_owed ∧
+      c6.keep_alive_from = c5.keep_alive_from ∧
+      c6.last_heard = c5.last_heard ∧
+      c6.probes_unanswered = c5.probes_unanswered := by
     rcases h6 with h | h | ⟨htw, tm, h, -⟩ <;> rw [h]
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨htw.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+    · exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+    · exact ⟨⟨htw.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+  obtain ⟨k65, keep65AliveOwed, keep65AliveFrom, keep65LastHeard, _⟩ := textKept
   have hnc6 : c6.state ≠ .Closed := by
-    rw [k65.1, k52.1]; rcases hst2 with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    rw [k65.state, k52.state]; rcases hst2 with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   obtain ⟨hreply, hc', hao6, hfin6, hout6, howes6⟩ := htail hnc6
-  have kc : c'.state = c6.state ∧ c'.now = c6.now ∧ c'.rtt = c6.rtt ∧ c'.retrans = c6.retrans ∧
-      c'.outstanding_since = c6.outstanding_since ∧ c'.reopen = c6.reopen ∧ c'.send = c6.send ∧
-      c'.agreed = c6.agreed ∧ c'.idle = c6.idle ∧ c'.keep_alive_ms = c6.keep_alive_ms ∧
-      c'.user_timeout_ms = c6.user_timeout_ms ∧ c'.keep_alive_owed = c6.keep_alive_owed ∧
-      c'.keep_alive_from = c6.keep_alive_from ∧ c'.last_heard = c6.last_heard ∧
-      c'.timers = c6.timers ∧ c'.keep_alive_at = c6.keep_alive_at ∧
+  have tailKept : ClosingReceiveFields c6 c' ∧
+      c'.keep_alive_owed = c6.keep_alive_owed ∧
+      c'.keep_alive_from = c6.keep_alive_from ∧
+      c'.last_heard = c6.last_heard ∧
+      c'.timers = c6.timers ∧
+      c'.keep_alive_at = c6.keep_alive_at ∧
       c'.user_timeout_at = c6.user_timeout_at ∧
       c'.incarnation.tw_at_far = c6.incarnation.tw_at_far := by
     rw [hc']
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨hreply, hst2, kc.1.trans (k65.1.trans k52.1), kc.2.1.trans (k65.2.1.trans k52.2.1),
-    kc.2.2.1.trans (k65.2.2.1.trans k52.2.2.1),
-    kc.2.2.2.1.trans (k65.2.2.2.1.trans k52.2.2.2.1),
-    kc.2.2.2.2.1.trans (k65.2.2.2.2.1.trans k52.2.2.2.2.1),
-    kc.2.2.2.2.2.1.trans (k65.2.2.2.2.2.1.trans k52.2.2.2.2.2.1),
-    kc.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.1),
-    kc.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.1),
-    kc.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.1),
-    kc.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.1),
-    kc.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.2.1),
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨kc, keepTailAliveOwed, keepTailAliveFrom, keepTailLastHeard, keepTailTimers,
+    keepTailAliveAt, keepTailTimeoutAt, keepTailTwAtFar⟩ := tailKept
+  have kept := kc.trans (k65.trans k52)
+  refine ⟨hreply, hst2, kept.state, kept.now, kept.rtt, kept.retrans, kept.outstanding_since,
+    kept.reopen, kept.send, kept.agreed, kept.idle, kept.keep_alive_ms, kept.user_timeout_ms,
     fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_, hrecv2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨-, -, -, t4, t5, t6, -⟩ := h5off hoff
-    exact ⟨kc.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.1.trans t4),
-      kc.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.2.1.trans t5),
-      kc.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans t6)⟩
+    exact ⟨keepTailAliveOwed.trans (keep65AliveOwed.trans t4),
+      keepTailAliveFrom.trans (keep65AliveFrom.trans t5),
+      keepTailLastHeard.trans (keep65LastHeard.trans t6)⟩
   · obtain ⟨k1, k2, k3, -⟩ := h5on hon hka hut hnb hiss hos
-    exact ⟨kc.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.1.trans k1),
-      kc.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.2.1.trans k2),
-      kc.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans k3)⟩
-  · have ktm := kc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have kka := kc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have kut := kc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have ktwf := kc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    exact ⟨keepTailAliveOwed.trans (keep65AliveOwed.trans k1),
+      keepTailAliveFrom.trans (keep65AliveFrom.trans k2),
+      keepTailLastHeard.trans (keep65LastHeard.trans k3)⟩
+  · have ktm := keepTailTimers
+    have kka := keepTailAliveAt
+    have kut := keepTailTimeoutAt
+    have ktwf := keepTailTwAtFar
     rcases h6 with h | h | ⟨htw, tm, h, hrtF, hackF, hpF, hiF, htwv, hwk⟩
     · have e : c'.timers = c5.timers := ktm.trans (by rw [h])
       have v : IdleView c5 c' := by
@@ -688,7 +710,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
           rfl, rfl, rfl⟩
       refine Or.inl ⟨by rw [e]; exact h5rt, by rw [e]; exact h5ack, by rw [e]; exact h5tw,
         by rw [e]; exact h5per,
-        by rw [e]; exact h5wake, by rw [ktwf, h]; exact k52.2.2.2.2.2.2.2.2.2.2.2.1,
+        by rw [e]; exact h5wake, by rw [ktwf, h]; exact keep52TwAtFar,
         fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_⟩
       · obtain ⟨t1, t2, t3, -⟩ := h5off hoff
         exact ⟨e.trans t1, v.keep_alive_at.trans t2, v.user_timeout_at.trans t3⟩
@@ -700,14 +722,14 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
           rfl, rfl, rfl⟩
       refine Or.inl ⟨by rw [e]; exact h5rt, by rw [e]; exact h5ack, by rw [e]; exact h5tw,
         by rw [e]; exact h5per,
-        by rw [e]; exact h5wake, by rw [ktwf, h]; exact k52.2.2.2.2.2.2.2.2.2.2.2.1,
+        by rw [e]; exact h5wake, by rw [ktwf, h]; exact keep52TwAtFar,
         fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_⟩
       · obtain ⟨t1, t2, t3, -⟩ := h5off hoff
         exact ⟨e.trans t1, v.keep_alive_at.trans t2, v.user_timeout_at.trans t3⟩
       · exact (h5on hon hka hut hnb hiss hos).2.2.2.congr v
     · have e : c'.timers = tm := ktm.trans (by rw [h])
-      have n5 : c5.now = c2.now := k52.2.1
-      refine Or.inr ⟨k52.1.symm.trans htw, by rw [e]; exact hrtF, by rw [e]; exact hackF,
+      have n5 : c5.now = c2.now := k52.now
+      refine Or.inr ⟨k52.state.symm.trans htw, by rw [e]; exact hrtF, by rw [e]; exact hackF,
         by rw [e]; exact hpF, by rw [e]; exact hiF, by rw [e, ← n5]; exact htwv, by rw [e]; exact hwk,
         by rw [kka, h], by rw [kut, h], by rw [ktwf, h, n5]⟩
   · rw [hc']
