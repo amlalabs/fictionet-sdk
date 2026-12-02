@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::tick]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::tick]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.tick
@@ -35,25 +35,26 @@ def Host.tick
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (now : Std.U64) :
+  Clause0_Groups6 Clause0_Peers) (now : Std.U64) :
   Result (Std.U64 × (Host M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-    Clause0_Groups4 Clause0_Groups6))
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers))
   := do
   let now1 ← fictionet_core.layer.call_time now
   if now1 > self.now
   then ok (now1, { self with now := now1 })
   else ok (self.now, self)
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::settle_owed]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::settle_owed]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.settle_owed
@@ -62,18 +63,19 @@ def Host.settle_owed
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
   : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Addresses4 Clause0_Addresses6
-  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
-  Clause0_Groups4 Clause0_Groups6)
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-  Clause0_Groups6) (now : Std.U64) :
+  Clause0_Groups6 Clause0_Peers) (now : Std.U64) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
-    Clause0_Groups6)
+    Clause0_Groups6 Clause0_Peers)
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref
@@ -83,11 +85,14 @@ def Host.settle_owed
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
       Pmtu6) s { «end» := i }
   let (_, i1) := self.payload_max
-  let (_, i2) ← icmp.Icmp.front_fitting memoryMemoryInst self.icmp s1 i1
-  if i2.len != self.icmp.len
+  let i2 ← lift (core.cmp.impls.OrdU64.max now self.now)
+  let (_, i3) := self.config.path_mtu_expiry_ms
+  let (_, i4) ←
+    icmp.Icmp.front_fitting memoryMemoryInst self.icmp s1 i1 (i2, i3)
+  if i4.len != self.icmp.len
   then
-    let (_, self1) ← Host.tick memoryMemoryInst { self with icmp := i2 } now
+    let (_, self1) ← Host.tick memoryMemoryInst { self with icmp := i4 } now
     ok self1
-  else ok { self with icmp := i2 }
+  else ok { self with icmp := i4 }
 
 end fictionet_layer_ip
