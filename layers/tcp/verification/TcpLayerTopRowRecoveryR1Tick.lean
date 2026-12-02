@@ -121,6 +121,7 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
     (window : row.send.window = r.send.window)
     (answered : row.probe_answered = r.probe_answered)
     (probeSince : row.retrans.probe_since = r.retrans.probe_since)
+    (settings : row.settings.reports = r.settings.reports)
     (count' : row.retrans.retransmissions = rtoExpiryCount r)
     (count : (rtoExpiryCount r).val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
@@ -138,13 +139,6 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
     rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]
     show _ ++ rtoBackoffEntries _ _ _ _ _ = _
     rw [backoff_shape]
-  have reportsKept : reportsOn tcpEndpointConfig (entries inc.log ++ .timerExpired now.val ::
-        backoffTail now.val (rtoCong inc r c') (!rtoProbe r && ectEver inc.proto)
-          (rtoR1Hit r now) (rtoR1Report r now)) =
-      reportsOn tcpEndpointConfig (entries inc.log) := by
-    rw [← backoff_shape]
-    simp only [reportsOn, settingsNow, Settings.read,
-      TcpLayerTopTimersTickRtoRmiLog.lastCall_backoff]
   have switch := hrm.settings_sync.2.2.2.2.2.2.1
   have answeredIff := (hrm.alive_sync four).2.2.1 notTw
   have stopsCount : (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧
@@ -161,20 +155,17 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
         r.probe_answered = conn.Answered.Yes) → rtoR1Hit r now = true :=
     fun cnt un => rtoR1Hit_of_count r now h.clock four running finite (by omega) un
   have reportOf : rtoR1Hit r now = true → r.retrans.r1_advised ≠ true →
-      reportsOn tcpEndpointConfig (entries inc.log) = true →
+      r.settings.reports = .On →
       ∃ t', Entry.report t' .excessiveRetransmission ∈
         backoffTail now.val (rtoCong inc r c') (!rtoProbe r && ectEver inc.proto)
           (rtoR1Hit r now) (rtoR1Report r now) := by
-    intro hit fresh on
-    rw [on] at switch
-    have on' : r.settings.reports = .On := by
-      cases hs : r.settings.reports <;> simp [hs] at switch ⊢
+    intro hit fresh on'
     have fresh' : r.retrans.r1_advised = false := Bool.eq_false_iff.mpr fresh
     have rep : rtoR1Report r now = true := by
       simp [rtoR1Report, hit, fresh', on']
     exact ⟨now.val, by simp [backoffTail, rep]⟩
   refine h.backoff four' una rfl ent (backoffTail_quiet _ _ _ _ _) hpos running
-    (fun _ run' _ => guard' run') ?_ ?_ ?_ ?_ ?_
+    (fun _ run' _ => guard' run') ?_ ?_ ?_ ?_ ?_ ?_
   · intro f run' acked zero stopped
     rw [una, iss] at acked
     rw [window] at zero
@@ -187,6 +178,11 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
       rw [pa] at yes
       cases yes)
     exact ⟨now.val, by simp [backoffTail, hit]⟩
+  · intro on
+    rw [on] at switch
+    cases hs : r.settings.reports <;> simp [hs] at switch ⊢
+  · intro on
+    rw [← settings]; exact on
   · intro cnt on
     by_cases old : r.retrans.r1_advised = true
     · exact Or.inl old
@@ -201,9 +197,6 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
         have := due.2.1
         omega
       exact Or.inr ⟨cnt, reportOf hit old on⟩
-  · intro on
-    rw [ent, reportsKept] at on
-    exact on
 
 #print axioms R1Row.rto
 

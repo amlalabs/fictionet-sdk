@@ -102,8 +102,7 @@ theorem R1Row.sent {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Tx} {m
       row'.retrans.r1_advised = true →
       row.retrans.r1_advised = true ∧
         (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred))
-    (reports : reportsOn tcpEndpointConfig (entries inc'.log) = true →
-      reportsOn tcpEndpointConfig (entries inc.log) = true)
+    (settings : row'.settings.reports = .On → row.settings.reports = .On)
     (clock' : R1Clock row') :
     R1Row row' inc' := by
   have hy : r1Pos row' = r1Pos row := by
@@ -130,7 +129,7 @@ theorem R1Row.sent {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Tx} {m
       subst he
       cases heq) stall
   · obtain ⟨old, run0⟩ := advisedKept run adv
-    obtain ⟨k, t, st, hr, rep⟩ := h.advised (four f) run0 old (reports on)
+    obtain ⟨k, t, st, hr, rep⟩ := h.advised (four f) run0 old (settings on)
     have hk := sameR1Stall_lt st
     rw [agreed, log, hy]
     exact ⟨k, t, stall k st, by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,

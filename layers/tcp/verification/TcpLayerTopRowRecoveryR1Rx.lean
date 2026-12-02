@@ -95,9 +95,8 @@ theorem R1Row.of_received {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         ¬ sameR1Stall inc.agreed (entries inc.log ++ es) (r1Pos row) k₀
           (entries inc.log ++ es).length) ∧
         (HasFourTuple row'.state → row'.retrans.r1_advised = false)))
-    (advisedKept : row'.retrans.r1_advised = true →
-      reportsOn tcpEndpointConfig (entries inc'.log) = true →
-      row.retrans.r1_advised = true ∧ reportsOn tcpEndpointConfig (entries inc.log) = true)
+    (advisedKept : row'.retrans.r1_advised = true → row'.settings.reports = .On →
+      row.retrans.r1_advised = true ∧ row.settings.reports = .On)
     (clock' : R1Clock row') :
     R1Row row' inc' := by
   have hy : r1Pos row' = r1Pos row := by
