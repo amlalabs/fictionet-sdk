@@ -1679,7 +1679,9 @@ fn normal(path: &Path) -> Option<PathBuf> {
     Some(folded)
 }
 
-/// Every Lean package in the workspace, outside hidden folders and `target`.
+/// Every Lean proof package in the workspace, outside hidden folders and
+/// `target`. The packages under `xtask/` (the lemma index, the review-doc
+/// walker) are tools the build runs, not proofs, so they are left out.
 fn packages(root: &Path) -> io::Result<Vec<Package>> {
     let mut found = Vec::new();
     let mut pending = vec![PathBuf::new()];
@@ -1691,7 +1693,10 @@ fn packages(root: &Path) -> io::Result<Vec<Package>> {
                 if !name.to_string_lossy().starts_with('.') && name != "target" {
                     pending.push(folder.join(name));
                 }
-            } else if name == "lakefile.lean" && !folder.as_os_str().is_empty() {
+            } else if name == "lakefile.lean"
+                && !folder.as_os_str().is_empty()
+                && !folder.starts_with("xtask")
+            {
                 let lakefile = fs::read_to_string(entry.path())?;
                 let (requires, outside) = requires(&lakefile, root, &folder);
                 found.push(Package {
