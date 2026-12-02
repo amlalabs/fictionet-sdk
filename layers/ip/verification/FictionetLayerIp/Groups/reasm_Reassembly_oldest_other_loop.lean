@@ -30,7 +30,8 @@ namespace fictionet_layer_ip
 @[rust_loop]
 def reasm.Reassembly.oldest_other_loop
   (oldest : Std.Usize) (i : Std.Usize) (except : Std.Usize)
-  (slots : Slice reasm.Slot) (oldest1 : Std.Usize) («at» : Std.Usize) :
+  (slots : Slice reasm.Slot) (oldest1 : Std.Usize) (first : Std.U64)
+  («at» : Std.Usize) :
   Result Std.Usize
   := do
   if «at» < oldest
@@ -42,19 +43,13 @@ def reasm.Reassembly.oldest_other_loop
       | reasm.Phase.Gathering => ok true
       | reasm.Phase.Abandoned => ok true
       | reasm.Phase.Held => ok false
-    let older ←
-      if oldest1 = oldest
-      then ok true
-      else
-        do
-        let s ← Slice.index_usize slots oldest1
-        ok (slot.first < s.first)
-    let oldest2 ←
-      if ((used && («at» != except)) && («at» != i)) && older
-      then ok «at»
-      else ok oldest1
+    let (oldest2, first1) ←
+      if ((used && («at» != except)) && («at» != i)) && ((oldest1 = oldest)
+        || (slot.first < first))
+      then ok («at», slot.first)
+      else ok (oldest1, first)
     let at1 ← «at» + 1#usize
-    reasm.Reassembly.oldest_other_loop oldest i except slots oldest2 at1
+    reasm.Reassembly.oldest_other_loop oldest i except slots oldest2 first1 at1
   else ok oldest1
 partial_fixpoint
 
@@ -79,7 +74,7 @@ def reasm.Reassembly.oldest_other
   let slots ←
     memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots
   reasm.Reassembly.oldest_other_loop self.count self.holding except slots
-    self.count 0#usize
+    self.count 0#u64 0#usize
 
 /-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6>}::evict_oldest]:
     Source: 'layers/ip/src/reasm.rs' -/

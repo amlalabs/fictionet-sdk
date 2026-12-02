@@ -358,17 +358,15 @@ impl<M: Memory> Reassembly<M> {
     fn oldest_other(&self, except: usize) -> usize {
         let slots = self.slots.as_ref();
         let mut oldest = self.count;
+        let mut first = 0;
         let mut at = 0;
         while at < self.count {
             let slot = &slots[at];
             let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
-            let older = if oldest == self.count {
-                true
-            } else {
-                slot.first < slots[oldest].first
-            };
+            let older = (oldest == self.count) | (slot.first < first);
             if used & (at != except) & (at != self.holding) & older {
                 oldest = at;
+                first = slot.first;
             }
             at += 1;
         }
