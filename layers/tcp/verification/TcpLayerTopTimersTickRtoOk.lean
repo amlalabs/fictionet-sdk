@@ -2369,7 +2369,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     have ends : row.ends = r.ends := kept .ends (by decide)
     have checksumAfter : TxChecksumAndMtuOk row := by
       simpa only [TxChecksumAndMtuOk, ends, fields.tx_base_sum_eq, fields.tx_max_len_eq] using checksum
-    simp only [iss, una, nextUna, maxSent, window, maxWindow, agreed, recvNext, recvEdge, irs,
+    simp only [ConnectedRowWf, iss, una, nextUna, maxSent, window, maxWindow, agreed, recvNext, recvEdge, irs,
       fields.rtt_config_eq, fields.clock_eq, unaSince.1, outstanding, lastHeard, fin, recvBuf,
       sendBuf, probeSince, Nat.le_refl, true_and]
     refine ⟨a1, a2, Nat.le_of_lt branch.2.2.2.2.1, a5,

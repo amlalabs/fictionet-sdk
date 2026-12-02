@@ -197,7 +197,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
         (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       next.congestion.repair = row.congestion.repair ∧
       (let before := row.incarnation
-       let after := next.incarnation
+       let _after := next.incarnation
        let stops := before.congestion.recovery ≠ .None ∨ before.send.una.val - 1 < before.congestion.recover.val ∨
          before.send.max.val ≤ before.send.una.val ∨ edge.val ≤ before.send.una.val
        (stops → next = row) ∧ (¬ stops →

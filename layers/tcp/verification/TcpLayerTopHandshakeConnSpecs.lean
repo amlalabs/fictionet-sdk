@@ -189,7 +189,7 @@ theorem open_passive_spec {B E : Type}
     simp only [lift, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
     constructor <;> simp only [conn.Settings.DEFAULT, conn.ChallengeLimit.DEFAULT,
-      conn.RetransLimits.DEFAULT, hreop_none] <;> try rfl
+      conn.RetransLimits.DEFAULT, hreop_none]
     have h1 : (m &&& ~~~conn.COLD_DEFERRED).val = (m.bv &&& ~~~conn.COLD_DEFERRED.bv).toNat := rfl
     have h2 : conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.bv.toNat := rfl
     rw [h1, h2, ← BitVec.toNat_and, BitVec.and_assoc]

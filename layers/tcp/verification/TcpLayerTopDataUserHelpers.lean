@@ -1279,7 +1279,7 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
     · rw [hto_eq]; exact hrows.all_syns_ws
     · intro i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, hcl0, rfl⟩
-      · simpa only [hmatch_iff] using hrows.slot_wf i row' hs
+      · simpa only [RowSlotWf, ConnectedRowWf, hmatch_iff] using hrows.slot_wf i row' hs
       · have hwf := hrows.slot_wf i row0 hs0
         refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,

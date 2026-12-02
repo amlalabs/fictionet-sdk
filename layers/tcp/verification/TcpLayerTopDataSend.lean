@@ -1056,10 +1056,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   Nat.le_trans clocks.una_since hnow_mono,
                   Nat.le_trans clocks.outstanding_since hnow_mono,
                   Nat.le_trans clocks.last_heard hnow_mono,
-                  (hrows.tx_checksum_mtu hslot hft),
-                  (hrows.congestion_wf hslot hft),
-                  (hrows.fin_send_buffer hslot hft),
-                  (hrows.receive_window_storage hslot hft),
+                  (hrows.tx_checksum_mtu hslot hft :),
+                  (hrows.congestion_wf hslot hft :),
+                  (hrows.fin_send_buffer hslot hft :),
+                  (hrows.receive_window_storage hslot hft :),
                   (hrows.probe_since_bound hslot hft).imp id (fun h => Nat.le_trans h hnow_mono),
                   hgen_pos⟩)
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_refused hrel.kept t q (tcpNameId nm)

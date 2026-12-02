@@ -76,7 +76,7 @@ theorem refresh_ack {c c' : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     AckKeep c c' ∧ c'.ack_owed = c.ack_owed ∧ c'.recv.next = c.recv.next := by
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c c' h
-  exact ⟨AckKeep.refl _, rfl, rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
 theorem note_urgent_ack {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') :
@@ -91,9 +91,9 @@ theorem note_urgent_ack {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
   · split at h
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨h1, h2, h3⟩ := refresh_ack iR iM eR eM h
-      exact ⟨h1, h2, h3⟩
-    · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
+      exact ⟨⟨h1.1, h1.2, h1.3, h1.4, h1.5⟩, h2, h3⟩
+    · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
 theorem write_uncovered_ack {c c' : conn.Conn B E} {pos : U64} {data : Slice U8}
     (h : arrive.Conn.write_uncovered iR iM eR eM c pos data = ok c') :
@@ -108,8 +108,8 @@ theorem write_uncovered_ack {c c' : conn.Conn B E} {pos : U64} {data : Slice U8}
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl⟩
-  · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl⟩
+    rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
 
 theorem record_sack_recent_ack {c c' : conn.Conn B E} {s e : U64}
     (h : arrive.Conn.record_sack_recent iR iM eR eM c s e = ok c') :
@@ -118,7 +118,7 @@ theorem record_sack_recent_ack {c c' : conn.Conn B E} {s e : U64}
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
+  rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
 theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice U8}
     {pos : U64}
@@ -131,7 +131,7 @@ theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice 
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   iterate 2 (obtain ⟨_, -, h⟩ := bind_ok_inv h)
   split at h
-  · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   · simp only [lift, bind_ok] at h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -140,7 +140,7 @@ theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice 
       obtain ⟨⟨o, _⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       cases o with
-      | none => rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
+      | none => rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
       | some idx =>
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -150,7 +150,8 @@ theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice 
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         have h2 := refresh_ack iR iM eR eM h
-        exact ⟨h1.1.trans h2.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
+        exact ⟨⟨h2.1.1.trans h1.1.1, h2.1.2.trans h1.1.2, h2.1.3.trans h1.1.3, h2.1.4.trans h1.1.4,
+          h2.1.5.trans h1.1.5⟩, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
@@ -270,9 +271,9 @@ theorem join_early_held_ack {c c' : conn.Conn B E}
     · simp only [lift, bind_ok] at hrow
       iterate 2 (obtain ⟨_, -, hrow⟩ := bind_ok_inv hrow)
       obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ row hrow
-      exact ⟨AckKeep.refl _, rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, Nat.le_refl _⟩
     · rw [← ok_inj hrow]
-      exact ⟨AckKeep.refl _, rfl, rfl, rfl, rfl, reached_nondecrease eR eM hr⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, reached_nondecrease eR eM hr⟩
   split at h
   · rename_i detected
     simp only [Bool.and_eq_true, decide_eq_true_eq, fields.2.2.1, fields.2.2.2.1] at detected
@@ -390,7 +391,7 @@ theorem take_text_arm {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U
           obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
           simp only [uncurry_apply_pair] at hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨AckKeep.refl _, id⟩
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
         · iterate 4 (obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1)
           obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
           obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := write_uncovered_ack iR iM eR eM hc2
@@ -443,7 +444,7 @@ theorem take_text_arm {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U
                   · show c3.state = c2.state
                     rw [state2, ← c1eq, ← takenState]; exact same
               obtain ⟨joined, owed⟩ := join_early_held_ack iR iM eR eM hc3 stay2
-              exact ⟨AckKeep.trans ⟨a1, a2, a3, a4, a5⟩ joined, fun _ => owed⟩
+              exact ⟨AckKeep.trans ⟨a1, a2, a3, a4, a5⟩ ⟨joined.1, joined.2, joined.3, joined.4, joined.5⟩, fun _ => owed⟩
           rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact h3
       rw [← (Prod.mk.inj (ok_inj h')).2]
       obtain ⟨t1, t2, t3, -, t5, t6, t7, t8, t9⟩ := text_taken_arm iR iM eR eM hc2'

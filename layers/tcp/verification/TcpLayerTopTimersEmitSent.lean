@@ -955,10 +955,10 @@ private theorem sent_cold_tail_spec {B E : Type}
       hr1_eqs.keep_alive_ms, hr1_eqs.user_timeout_ms, hr1_eqs.keep_alive_at, hr1_eqs.user_timeout_at,
       hr1_eqs.outstanding_since, hr1_eqs.retrans_clocks, hr1_eqs.r1_advised, hr1_eqs.retransmissions,
       hr1_eqs.r2_ms, hr1_eqs.r2_syn_ms,
-      congrArg conn.EcnState.timer_hold hr1_eqs.ecn,
-      congrArg conn.EcnState.ece_owed hr1_eqs.ecn,
-      congrArg conn.EcnState.reduced_until hr1_eqs.ecn,
-      congrArg conn.EcnState.enabled hr1_eqs.ecn,
+      (congrArg conn.EcnState.timer_hold hr1_eqs.ecn :),
+      (congrArg conn.EcnState.ece_owed hr1_eqs.ecn :),
+      (congrArg conn.EcnState.reduced_until hr1_eqs.ecn :),
+      (congrArg conn.EcnState.enabled hr1_eqs.ecn :),
       by rw [hr1_eqs.ecn]⟩
   have hseen : ∀ (scFinal : conn.SendCold),
       ({ row2 with incarnation.send_cold := scFinal } : conn.Conn B E).incarnation.retrans.probe_seen =

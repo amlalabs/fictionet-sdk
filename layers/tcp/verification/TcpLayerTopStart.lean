@@ -481,7 +481,7 @@ private structure InitialRowFacts {M Bf Rn Rw Ow : Type}
   keep_alive_owed : row'.keep_alive_owed = conn.KeepAlive.No
   rtt_config : row'.rtt_config =
     { granularity := 1#u64, initial_rto := 1000#u64,
-    minimum := 1000#u64, maximum := some 60000#u64 }
+      minimum := 1000#u64, maximum := some 60000#u64 }
   retrans : row'.retrans = conn.RetransLimits.DEFAULT
 
 /-- For every configuration `config`, arenas `arenas`, and ISN key `key` accepted
