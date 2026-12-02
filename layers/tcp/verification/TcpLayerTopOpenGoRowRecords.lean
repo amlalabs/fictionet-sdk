@@ -16,6 +16,7 @@ import TcpLayerTopDataGeneralGoSameAckFieldsWalk
 import TcpLayerTopDataGeneralGoSameAckFieldsObservers
 import TcpLayerTopOpenGoReads
 import TcpLayerTopHandshakeSynRecvGoCong
+import TcpLayerTopCongFloor
 set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # `OpenGoRowRecords`: the row records of a processed open row (`TcpLayerTopOpenGoRowRecords`)
@@ -276,35 +277,37 @@ open TcpLayerArrive (ok_inj bind_ok_inv) in
 and the CUBIC increase end with `min64 .. LARGEST_WINDOW`, the Reno-friendly branch takes
 `max(cwnd, W_est)` with `W_est` capped (`cubic_update_est_le_largest`; cwnd > ssthresh there,
 so not zero), and the other branches keep cwnd. -/
-theorem cubic_new_ack_le_largest {c c' : congestion.Congestion} {cb cb' : congestion.Cubic}
+theorem cubic_new_ack_bounds {c c' : congestion.Congestion} {cb cb' : congestion.Cubic}
     {acked ack rtt now : U64} {app : Bool}
     (h : congestion.cubic_new_ack c cb acked ack rtt now app = ok (c', cb'))
     (hnf : c.recovery ≠ .Fast) (hcw : c.cwnd.val ≤ 1073725440) :
-    c'.cwnd.val ≤ 1073725440 := by
+    c.cwnd.val ≤ c'.cwnd.val ∧ c'.cwnd.val ≤ 1073725440 := by
   obtain ⟨lw, hlw, hlwv⟩ := TcpLayerTopDataCong.largest_window_spec
-  have grow : ∀ {i1 i2 v : U64} {d : congestion.Congestion},
+  have grow : ∀ {increase i1 i2 v : U64} {d : congestion.Congestion},
+      lift (core.num.U64.saturating_add c.cwnd increase) = ok i1 →
       congestion.LARGEST_WINDOW = ok i2 → seq.min64 i1 i2 = ok v → d.cwnd = v →
-      d.cwnd.val ≤ 1073725440 := by
-    intro i1 i2 v d h2 hv hd
+      c.cwnd.val ≤ d.cwnd.val ∧ d.cwnd.val ≤ 1073725440 := by
+    intro increase i1 i2 v d added h2 hv hd
     rw [hlw] at h2
     obtain rfl := ok_inj h2
-    rw [hd, TcpLayerCongestion.min64_val hv, hlwv]
-    exact Nat.min_le_right _ _
+    rw [hd, TcpLayerCongestion.min64_val hv, hlwv, ← ok_inj added,
+      core.num.U64.saturating_add_val_eq]
+    exact ⟨le_min (le_min (by scalar_tac) (Nat.le_add_right _ _)) hcw, Nat.min_le_right _ _⟩
   unfold congestion.cubic_new_ack at h
   cases hr : c.recovery with
   | Fast => exact absurd hr hnf
   | None | Timeout =>
     simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
     split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).1]; exact hcw
+    · rw [← (Prod.mk.inj (ok_inj h)).1]; exact ⟨le_rfl, hcw⟩
     split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).1]; exact hcw
+    · rw [← (Prod.mk.inj (ok_inj h)).1]; exact ⟨le_rfl, hcw⟩
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
+      obtain ⟨_, added, h⟩ := bind_ok_inv h
       obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
       obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-      exact grow hi2 hi3 (by rw [← (Prod.mk.inj (ok_inj h)).1])
+      exact grow added hi2 hi3 (by rw [← (Prod.mk.inj (ok_inj h)).1])
     · rename_i hss
       have hpos : c.cwnd ≠ 0#u64 := by
         intro z
@@ -320,7 +323,7 @@ theorem cubic_new_ack_le_largest {c c' : congestion.Congestion} {cb cb' : conges
       split at h
       · obtain ⟨i7, hi7, h⟩ := bind_ok_inv h
         rw [← (Prod.mk.inj (ok_inj h)).1]
-        show i7.val ≤ _
+        show _ ≤ i7.val ∧ i7.val ≤ _
         rw [TcpLayerCongestion.max64_val hi7]
         omega
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -335,13 +338,13 @@ theorem cubic_new_ack_le_largest {c c' : congestion.Congestion} {cb cb' : conges
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨_, added, h⟩ := bind_ok_inv h
           obtain ⟨i14, hi14, h⟩ := bind_ok_inv h
           obtain ⟨i15, hi15, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
-          exact grow hi14 hi15 (by rw [← (Prod.mk.inj (ok_inj h)).1])
-        · rw [← (Prod.mk.inj (ok_inj h)).1]; exact hcw
+          exact grow added hi14 hi15 (by rw [← (Prod.mk.inj (ok_inj h)).1])
+        · rw [← (Prod.mk.inj (ok_inj h)).1]; exact ⟨le_rfl, hcw⟩
 
 /-- ssthresh after a loss with at most SND.MAX − SND.UNA ≤ 1073741826 octets in flight and
 SMSS ≤ 65535 (`lossThresholdFor`: half or seven tenths of the flight, at least 2 SMSS). -/
@@ -2882,7 +2885,7 @@ over every branch of `arrive_ack_with`. An ACK of new data: in fast recovery a f
 ssthresh, which it does not raise (`FullAck`), and a partial one keeps ssthresh and grows cwnd at most
 to the largest window, or to SMSS without SACK (`PartialAck`); outside it the ECN-Echo path only
 lowers (`EceAckFrame`), and `open_ack` and CUBIC's new ACK cap their growth
-(`open_ack_le_largest`, `cubic_new_ack_le_largest`). A duplicate: the third one enters fast
+(`open_ack_le_largest`, `cubic_new_ack_bounds`). A duplicate: the third one enters fast
 recovery with ssthresh at most `lossThresholdFor` of the flight and cwnd at most three SMSS above
 it (`AckDuplicateOutcome`); the others keep ssthresh and inflate cwnd only up to the largest window
 (`DupQuiet`). The SACK loss entry after either sets ssthresh to at most `lossThresholdFor` of the
@@ -2982,7 +2985,7 @@ theorem ack_cwndLe
             exact ⟨open_ack_le_largest h old.1, s1, m1⟩
           · obtain ⟨-, _, _, _, _, run⟩ := cubic alg
             have e := congrArg congestion.Congestion.ssthresh sh.1
-            exact ⟨cubic_new_ack_le_largest run cf old.1, e, sh.mss⟩
+            exact ⟨(cubic_new_ack_bounds run cf old.1).2, e, sh.mss⟩
         have bmss : before.congestion.mss = c.congestion.mss := by rw [bcong]; exact cgLe.2.2
         have ble : before.congestion.cwnd.val ≤ 1073725440 ∧
             before.congestion.ssthresh.val ≤ 1073725440 := by
@@ -3046,6 +3049,52 @@ theorem go_cwndLe (k : TailKeep c2 c') : CwndLeLargest c' := by
   intro _
   rw [k.cong]
   exact ack_cwndLe hR hRows hslot hst hcs hm hrec henv hack (hrec.2.1.cwnd_le_largest hst.four)
+
+omit hrel hR hRows hNB hDue hslot hcs hm hrun hout x hx es hlog hes in
+/-- An advancing ACK outside fast recovery without ECN-Echo keeps both congestion floors. -/
+theorem ack_advance_open_floor {ack : U64}
+    (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (adv : c.send.una.val < ack.val) (within : ack.val ≤ c.send.max.val)
+    (openPhase : c.congestion.recovery ≠ .Fast)
+    (noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false) :
+    c2.congestion.mss.val ≤ c2.congestion.ssthresh.val ∧
+      c2.congestion.mss.val ≤ c2.congestion.cwnd.val := by
+  have unaLimit : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
+  have nsr : c.state ≠ .SynReceived := by
+    rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h
+  have ntw : c.state ≠ .TimeWait := by
+    rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h
+  obtain ⟨oldThreshold, oldWindow, -⟩ := hrec.2.1.cwnd_floor hst.four
+  have oldWindow := oldWindow (Or.inl openPhase)
+  have maxWindow := (hrec.2.1.cwnd_le_largest hst.four).1
+  obtain ⟨_, cg, before, after, step, beforeCong, -, -, -, -, -, -, tail, outcome, -, cubic, -⟩ :=
+    TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
+      unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted adv within openPhase
+      noEcho henv.cold
+  have grow : c.congestion.cwnd.val ≤ cg.cwnd.val ∧
+      cg.ssthresh = c.congestion.ssthresh ∧ cg.mss = c.congestion.mss := by
+    rcases step with reno | ⟨algorithm, shape⟩
+    · obtain ⟨window, threshold, mss, -⟩ := TcpLayerTopCongFloor.open_ack_floor reno maxWindow
+      exact ⟨window, threshold, mss⟩
+    · obtain ⟨-, _, _, _, _, run⟩ := cubic algorithm
+      have threshold := congrArg congestion.Congestion.ssthresh shape.1
+      exact ⟨(cubic_new_ack_bounds run openPhase maxWindow).1, threshold, shape.mss⟩
+  have threshold : before.congestion.mss.val ≤ before.congestion.ssthresh.val := by
+    rw [beforeCong, grow.2.1, grow.2.2]
+    exact oldThreshold
+  have window : before.congestion.mss.val ≤ before.congestion.cwnd.val := by
+    rw [beforeCong, grow.2.2]
+    exact oldWindow.trans grow.1
+  rw [tail.1]
+  rcases outcome with same | ⟨entered, _⟩
+  · rw [same]
+    exact ⟨threshold, window⟩
+  · have mssLimit : before.congestion.mss.val ≤ 65535 := by
+      rw [beforeCong, grow.2.2]
+      exact henv.cong.1
+    obtain ⟨threshold, windowAfter⟩ :=
+      TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_floor mssLimit entered threshold
+    exact ⟨threshold, windowAfter window⟩
 
 omit hrel hR hRows hNB hDue hslot hcs hm henv hrun hout x hx es hlog hes in
 /-- An open-state arrival keeps the probe marker while SND.UNA can advance. -/
