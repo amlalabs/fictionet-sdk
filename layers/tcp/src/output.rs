@@ -519,11 +519,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Without SACK, whether a partial ACK of this episode (RFC 6582 section
-    /// 3.2 step 3) showed the repair goes on: the rest of the round's budget
-    /// is kept for the repairs still owed.
+    /// 3.2 step 3) showed the repair goes on, or the first unacknowledged
+    /// segment is still owed (the fast retransmit a closed window holds
+    /// back): the rest of the round's budget is kept for the repairs still
+    /// owed.
     const fn ep_repairing(&self) -> bool {
         matches!(self.incarnation.congestion.repair, Repair::Partial)
-            & matches!(self.incarnation.send_cold.ep_partial, PartialAck::Seen)
+            & (matches!(self.incarnation.send_cold.ep_partial, PartialAck::Seen)
+                | matches!(self.incarnation.resend, Resend::First))
     }
 
     /// Cold path of [`plan_new`](Self::plan_new) when `COLD_TX` or `COLD_IW`
