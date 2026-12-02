@@ -90,8 +90,8 @@ def conn.Conn.with_flight_arena
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (rx : B) (tx : B) (early : E) (sacked : E) (flight : Option E)
-  :
+  assemble.Run)) (rx : B) (tx : B) (early : E) (sacked : E)
+  (flights : Option E) :
   Result (conn.Conn B E)
   := do
   let r ←
@@ -104,7 +104,7 @@ def conn.Conn.with_flight_arena
   let r3 ←
     assemble.Runs.new coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst sacked
-  let f ← flight.Flight.new flight
+  let f ← flight.Flight.new flights
   let i ← conn.Incarnation.EMPTY
   ok
     {
@@ -153,11 +153,11 @@ def conn.Conn.closed_with_flight
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (rx : B) (tx : B) (early : E) (sacked : E) (flight : E) :
+  assemble.Run)) (rx : B) (tx : B) (early : E) (sacked : E) (flights : E) :
   Result (conn.Conn B E)
   := do
   conn.Conn.with_flight_arena coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst rx tx early sacked (some flight)
+    coreconvertAsMutESliceRunInst rx tx early sacked (some flights)
 
 end fictionet_layer_tcp

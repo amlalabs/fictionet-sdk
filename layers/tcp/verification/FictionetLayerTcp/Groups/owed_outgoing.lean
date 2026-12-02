@@ -79,9 +79,9 @@ def owed_outgoing
           }
       }
 
-/-- [fictionet_layer_tcp::owed_len]:
+/-- [fictionet_layer_tcp::owed_segment_len]:
     Source: 'layers/tcp/src/lib.rs' -/
-def owed_len (owed : Owed) : Result Std.Usize := do
+def owed_segment_len (owed : Owed) : Result Std.Usize := do
   let o ← owed_outgoing owed
   let o1 ←
     fictionet_proto_tcp.segment.header_len owed.ends.network o 0#usize 0#usize

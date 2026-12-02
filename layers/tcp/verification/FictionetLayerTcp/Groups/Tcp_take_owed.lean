@@ -83,7 +83,7 @@ def Tcp.write_reset
   := do
   let (owed, self1) ← Tcp.take_owed memoryMemoryInst self
   let outgoing ← owed_outgoing owed
-  let header_len ← owed_len owed
+  let header_len ← owed_segment_len owed
   let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
   let (_, out1) ←
     fictionet_proto_tcp.segment.write owed.ends.network outgoing s header_len

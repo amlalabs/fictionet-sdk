@@ -93,7 +93,7 @@ def Tcp.offer_reset
           memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
             self2.owed
         let o1 ← Slice.index_usize s2 self2.owed_start
-        let i1 ← owed_len o1
+        let i1 ← owed_segment_len o1
         ok (some i1, { self2 with prepared := Prepared.Reset })
 
 end fictionet_layer_tcp

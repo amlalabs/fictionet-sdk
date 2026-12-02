@@ -1302,11 +1302,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// [`crate::flight_runs_for`] sizes the storage for its send buffer.
     /// An empty flight table disables selective PMTU retransmissions.
     #[must_use]
-    pub const fn closed_with_flight(rx: B, tx: B, early: E, sacked: E, flight: E) -> Self {
-        Self::with_flight_arena(rx, tx, early, sacked, Some(flight))
+    pub const fn closed_with_flight(rx: B, tx: B, early: E, sacked: E, flights: E) -> Self {
+        Self::with_flight_arena(rx, tx, early, sacked, Some(flights))
     }
 
-    const fn with_flight_arena(rx: B, tx: B, early: E, sacked: E, flight: Option<E>) -> Self {
+    const fn with_flight_arena(rx: B, tx: B, early: E, sacked: E, flights: Option<E>) -> Self {
         Self {
             incarnation: Incarnation::EMPTY,
             recovery_exit: None,
@@ -1327,7 +1327,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             recv_buffer: Ring::new(rx),
             early: Runs::new(early),
             sacked: Runs::new(sacked),
-            flight: Flight::new(flight),
+            flight: Flight::new(flights),
             #[cfg(feature = "trace")]
             trace: crate::trace::ConnTrace::NEW,
         }

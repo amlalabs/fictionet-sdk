@@ -1354,7 +1354,7 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         let pending = ipv4_pending + ipv6_pending;
-        let reserve = usize::from(!ipv6 && ipv6_pending == 0);
+        let reserve = if !ipv6 & (ipv6_pending == 0) { 1 } else { 0 };
         let credits = neighbours.len() + cache.len();
         pending + reserve < credits && self.owed_up_len + pending + reserve < self.up_capacity()
     }

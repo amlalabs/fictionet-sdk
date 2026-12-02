@@ -134,18 +134,29 @@ def Host.header_for
               ok (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)
           else
-            match cached_hop1 with
-            | none =>
-              let b ← Host.holds4 memoryMemoryInst self1 source
-              if b
+            let b := core.option.Option.is_some cached_hop1
+            if b && (self1.last4_source = source)
+            then
+              let hop ←
+                match cached_hop1 with
+                | none => ok none
+                | some nh =>
+                  do
+                  let a ← fictionet_core.addresses.Address.v4 nh
+                  ok (some a)
+              let i3 ← Host.payload_max4 memoryMemoryInst self1 destination
+              header_to { send with hop_limit := o, options := () } v4.HEADER
+                i3 hop
+            else
+              let b1 ← Host.holds4 memoryMemoryInst self1 source
+              if b1
               then
-                let b1 := core.option.Option.is_some none
                 let hop ←
-                  if b1
-                  then ok none
-                  else
+                  match cached_hop1 with
+                  | none =>
                     Host.next_hop4_for_at memoryMemoryInst self1 source
                       destination send.tos self1.now
+                  | some _ => ok cached_hop1
                 let hop1 ←
                   match hop with
                   | none => ok none
@@ -159,38 +170,6 @@ def Host.header_for
               else
                 ok (fictionet_core.layer.Sending.Never
                   fictionet_interface_datagrams.SendRefusal.Arguments)
-            | some hop =>
-              if self1.last4_source = source
-              then
-                let a ← fictionet_core.addresses.Address.v4 hop
-                let i3 ← Host.payload_max4 memoryMemoryInst self1 destination
-                header_to { send with hop_limit := o, options := () } 
-                  v4.HEADER i3 (some a)
-              else
-                let b ← Host.holds4 memoryMemoryInst self1 source
-                if b
-                then
-                  let b1 := core.option.Option.is_some cached_hop1
-                  let hop1 ←
-                    if b1
-                    then ok cached_hop1
-                    else
-                      Host.next_hop4_for_at memoryMemoryInst self1 source
-                        destination send.tos self1.now
-                  let hop2 ←
-                    match hop1 with
-                    | none => ok none
-                    | some nh =>
-                      do
-                      let a ← fictionet_core.addresses.Address.v4 nh
-                      ok (some a)
-                  let i3 ←
-                    Host.payload_max4 memoryMemoryInst self1 destination
-                  header_to { send with hop_limit := o, options := () }
-                    v4.HEADER i3 hop2
-                else
-                  ok (fictionet_core.layer.Sending.Never
-                    fictionet_interface_datagrams.SendRefusal.Arguments)
     | fictionet_core.addresses.Address.V6 _ =>
       ok (fictionet_core.layer.Sending.Never
         fictionet_interface_datagrams.SendRefusal.Arguments)

@@ -117,10 +117,10 @@ def Link.has_resolution_credit
       self.nd.cache
   let ipv6_pending ← Link.has_resolution_credit_loop1 cache 0#usize 0#usize
   let pending ← ipv4_pending + ipv6_pending
-  let b ← if ipv6
-            then ok false
-            else ok (ipv6_pending = 0#usize)
-  let reserve ← lift (core.convert.num.FromUsizeBool.from b)
+  let reserve ←
+    if (¬ ipv6) && (ipv6_pending = 0#usize)
+    then ok 1#usize
+    else ok 0#usize
   let i := Slice.len neighbours
   let i1 := Slice.len cache
   let credits ← i + i1

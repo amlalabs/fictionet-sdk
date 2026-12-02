@@ -116,7 +116,7 @@ def Tcp.choose_len
             memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
               self3.owed
           let o1 ← Slice.index_usize s self3.owed_start
-          let i1 ← owed_len o1
+          let i1 ← owed_segment_len o1
           ok (some i1, { self3 with prepared := Prepared.Reset })
         | some p =>
           let («at», len) := p
@@ -126,7 +126,7 @@ def Tcp.choose_len
           memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
             self2.owed
         let o ← Slice.index_usize s self2.owed_start
-        let i1 ← owed_len o
+        let i1 ← owed_segment_len o
         ok (some i1, { self2 with prepared := Prepared.Reset })
     else
       let count ←

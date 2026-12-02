@@ -8,7 +8,6 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.SynOptions
 public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.SynOptions_NONE
-public import FictionetLayerTcp.Groups.owed_outgoing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

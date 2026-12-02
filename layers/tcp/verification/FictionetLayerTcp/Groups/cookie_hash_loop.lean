@@ -147,13 +147,13 @@ def cookie.make
     Visibility: public -/
 def cookie.check
   (key : Array Std.U8 32#usize) (ends : conn.Ends) (isn1 : Std.U32)
-  (cookie : Std.U32) (now : Std.U64) :
+  (number : Std.U32) (now : Std.U64) :
   Result (Option cookie.Cookie)
   := do
   let count ← cookie.count_at now
   let i ← cookie.hash key ends 0#u32 0#u8
   let i1 ← lift (core.num.U32.wrapping_add i isn1)
-  let rest ← lift (core.num.U32.wrapping_sub cookie i1)
+  let rest ← lift (core.num.U32.wrapping_sub number i1)
   let i2 ← rest >>> cookie.HASH_BITS
   let i3 ← lift (core.num.U32.wrapping_sub count i2)
   let age ← lift (i3 &&& 15#u32)

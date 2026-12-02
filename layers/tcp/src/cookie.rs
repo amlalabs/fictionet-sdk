@@ -141,9 +141,9 @@ pub fn make(key: &[u8; 32], ends: &Ends, isn: u32, mss: u16, shift: u8, now: u64
 /// one) at `now`; `None` when it is not one this end made in the last two
 /// minutes.
 #[must_use]
-pub fn check(key: &[u8; 32], ends: &Ends, isn: u32, cookie: u32, now: u64) -> Option<Cookie> {
+pub fn check(key: &[u8; 32], ends: &Ends, isn: u32, number: u32, now: u64) -> Option<Cookie> {
     let count = count_at(now);
-    let rest = cookie.wrapping_sub(hash(key, ends, 0, 0).wrapping_add(isn));
+    let rest = number.wrapping_sub(hash(key, ends, 0, 0).wrapping_add(isn));
     let age = count.wrapping_sub(rest >> HASH_BITS) & 0xf;
     if age >= MAX_AGE {
         return None;

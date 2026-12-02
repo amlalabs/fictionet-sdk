@@ -482,12 +482,12 @@ impl<M: Memory> Host<M> {
         config: Config,
         v4: M::Addresses4,
         v6: M::Addresses6,
-        routes: (M::Routes4, M::Routes6),
+        route_tables: (M::Routes4, M::Routes6),
         owed: Icmp<M>,
         path_mtus: (M::PathMtu4, M::PathMtu6),
         groups: (M::Groups4, M::Groups6),
     ) -> Self {
-        let (rt4, rt6) = routes;
+        let (rt4, rt6) = route_tables;
         let address_limits = (v4.as_ref().len(), v6.as_ref().len());
         let route_limits = (rt4.as_ref().len(), rt6.as_ref().len());
         let (groups4, groups6) = groups;
@@ -1392,18 +1392,15 @@ impl<M: Memory> Host<M> {
                         return Sending::Never(SendRefusal::Arguments);
                     }
                     self.next_hop4_for_at(source, destination, send.tos, self.now)
-                } else if let Some(hop) = cached_hop
-                    && self.last4_source == source
-                {
-                    Some(hop)
+                } else if cached_hop.is_some() & (self.last4_source == source) {
+                    cached_hop
                 } else {
                     if !self.holds4(source) {
                         return Sending::Never(SendRefusal::Arguments);
                     }
-                    if cached_hop.is_some() {
-                        cached_hop
-                    } else {
-                        self.next_hop4_for_at(source, destination, send.tos, self.now)
+                    match cached_hop {
+                        Some(hop) => Some(hop),
+                        None => self.next_hop4_for_at(source, destination, send.tos, self.now),
                     }
                 };
                 let hop = match hop {

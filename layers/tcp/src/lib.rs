@@ -621,7 +621,7 @@ const fn owed_outgoing(owed: &Owed) -> Outgoing {
 }
 
 /// The length of the segment `owed` is.
-const fn owed_len(owed: &Owed) -> usize {
+const fn owed_segment_len(owed: &Owed) -> usize {
     match segment::header_len(&owed.ends.network, &owed_outgoing(owed), 0, 0) {
         Some(len) => len,
         None => segment::FIXED_LEN,
@@ -1794,7 +1794,7 @@ impl<M: Memory> Tcp<M> {
                     return Some(len);
                 }
                 self.prepared = Prepared::Reset;
-                return Some(owed_len(&self.owed.as_ref()[self.owed_start]));
+                return Some(owed_segment_len(&self.owed.as_ref()[self.owed_start]));
             }
         }
         let count = self.rows.count();
@@ -2029,7 +2029,7 @@ impl<M: Memory> Tcp<M> {
             ts_ecr,
         );
         self.prepared = Prepared::Reset;
-        Some(owed_len(&self.owed.as_ref()[self.owed_start]))
+        Some(owed_segment_len(&self.owed.as_ref()[self.owed_start]))
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -2246,7 +2246,7 @@ impl<M: Memory> Tcp<M> {
     fn write_reset(&mut self, out: &mut [u8]) {
         let owed = self.take_owed();
         let outgoing = owed_outgoing(&owed);
-        let header_len = owed_len(&owed);
+        let header_len = owed_segment_len(&owed);
         let _ = segment::write(&owed.ends.network, &outgoing, &[], header_len, out);
     }
 

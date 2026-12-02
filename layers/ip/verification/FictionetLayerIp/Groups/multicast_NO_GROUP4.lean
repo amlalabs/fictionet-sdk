@@ -58,7 +58,8 @@ def Host.new
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
   Clause0_Groups4 Clause0_Groups6) (config : Config) (v4 : Clause0_Addresses4)
-  (v6 : Clause0_Addresses6) (routes : (Clause0_Routes4 × Clause0_Routes6))
+  (v6 : Clause0_Addresses6)
+  (route_tables : (Clause0_Routes4 × Clause0_Routes6))
   (owed : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
@@ -69,7 +70,7 @@ def Host.new
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
     Clause0_Groups6)
   := do
-  let (rt4, rt6) := routes
+  let (rt4, rt6) := route_tables
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref v4
   let i := Slice.len s
