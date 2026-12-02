@@ -79,7 +79,7 @@ theorem receivedStream_nil_of_noProc
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoProc (proj tr)) : receivedStream tr = [] := by
   have hrd : ReceiveDataOk a tr :=
-    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    htr.receive_data
   have hle := TcpLayerTopDataUserHelpers.receivedStream_le_rcvdData_of_trace hrd
   rw [rcvdData_zero_of_noProc a hnp] at hle
   exact List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hle)
