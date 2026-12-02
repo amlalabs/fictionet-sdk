@@ -1177,12 +1177,13 @@ private theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     obtain ⟨o, ho, h⟩ := bind_ok_inv h
     exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN, arrive.ACK]; decide) hIssUna hUnaNext (segment_or_nothing_eq h ▸ ho)
   · obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    let source : conn.Conn B E := { row with incarnation.resend := r }
     split at h
-    · exact plan_new_una_le_or_quiet bR bM eR eM _ plan hUnaNext h
+    · exact plan_new_una_le_or_quiet bR bM eR eM source plan hUnaNext h
     · unfold output.Conn.plan_owed at h
       obtain ⟨o, ho, h⟩ := bind_ok_inv h
       cases o with
-      | none => exact plan_new_una_le_or_quiet bR bM eR eM _ plan hUnaNext h
+      | none => exact plan_new_una_le_or_quiet bR bM eR eM source plan hUnaNext h
       | some p =>
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
