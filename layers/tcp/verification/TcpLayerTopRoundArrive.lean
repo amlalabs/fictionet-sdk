@@ -147,8 +147,8 @@ theorem advancing_ack_round_reason {B E : Type}
     rw [rowCold, rowResend, selectedAcked]
     exact ackedFacts.2.2.1 mode
 
-/-- A non-advancing ACK in fast recovery resets the count only through SACK ingestion or
-an elapsed round deadline. -/
+/-- A non-advancing ACK in fast recovery preserves round timing. Only SACK ingestion or
+an elapsed round deadline can reset the count. -/
 theorem same_ack_round_reason {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -160,16 +160,24 @@ theorem same_ack_round_reason {B E : Type}
     (mss : before.congestion.mss.val ≤ 65535)
     (len : sack_len.val ≤ 4) (unaLower : 4294967296 ≤ before.send.una.val)
     (unaLimit : before.send.una.val < seq.LIMIT.val) (unaMax : before.send.una.val ≤ before.send.max.val)
-    (span : before.send.max.val - before.send.una.val < 2147483648) :
-    row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
+    (span : before.send.max.val - before.send.una.val < 2147483648)
+    (noSack : before.congestion.repair = .Partial → before.agreed.sack ≠ .On) :
+    row.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget ∧
+    TcpLayerTopAckStageGate.RoundTiming before row ∧
+    (row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
       (row.send_cold.ep_seg_sent = 0#u64 ∧
         (BlockCovers before sack sack_len ∨
           (before.congestion.repair = .Sack ∧ before.send_cold.ep_round_until.val < seq.FAR.val ∧
-            before.send_cold.ep_round_until.val ≤ before.now.val))) := by
+            before.send_cold.ep_round_until.val ≤ before.now.val)))) ∧
+    (before.congestion.repair = .Partial →
+      row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∧
+      row.send_cold.ep_partial = before.send_cold.ep_partial ∧
+      row.incarnation.resend = before.incarnation.resend) := by
   unfold AckSackStage at stage
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, _, _, _, sameStage, _, outcome, _, _, _, _, _, _, duplicateRun,
-    _, _, _, _, rowCold, _, _, _, _, preparedCold, ⟨_, preparedNow, preparedCount⟩, _, _⟩ := stage
+    _, _, _, rowResend, rowCold, _, _, preparedResend, _, preparedCold,
+    ⟨_, preparedNow, preparedCount⟩, _, _⟩ := stage
   have preparedFast : prepared.congestion.recovery = .Fast := frame.2.2.1.trans fast
   have noEntry : ¬ DuplicateAckEntry prepared seg ack := fun entry => entry.2.2.2.1 preparedFast
   have ackedFast : acked.congestion.recovery = .Fast :=
@@ -179,25 +187,42 @@ theorem same_ack_round_reason {B E : Type}
     · exact same
     · rw [ackedFast] at none
       cases none
-  rw [rowCold, selectedAcked]
-  have duplicateCount :
-      acked.send_cold.ep_seg_sent = prepared.send_cold.ep_seg_sent ∨
-        (acked.send_cold.ep_seg_sent = 0#u64 ∧ prepared.congestion.repair = .Sack ∧
-          prepared.send_cold.ep_round_until.val < seq.FAR.val ∧
-          prepared.send_cold.ep_round_until.val ≤ prepared.now.val) := by
+  have duplicateFacts : TcpLayerTopAckStageGate.DupFast prepared acked := by
     by_cases isDuplicate : duplicateAckTest prepared seg ack = true
     · obtain ⟨newSack, run⟩ := (duplicateRun noAdvance).1 isDuplicate
       have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
-      exact ((TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared acked _ _ newSack
-        preparedMss run).2.2.1 preparedFast).2.2.2.1
+      exact (TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared acked _ _ newSack
+        preparedMss run).2.2.1 preparedFast
     · rw [(duplicateRun noAdvance).2 isDuplicate]
-      exact Or.inl rfl
-  rcases duplicateCount with kept | ⟨zero, repair, finite, elapsed⟩
-  · rw [kept]
-    exact prepared_round_reason preparedCount len unaLower unaLimit unaMax span
-  · exact Or.inr ⟨zero, Or.inr ⟨frame.2.2.2.2.2.2.symm.trans repair,
-      by rw [preparedCold] at finite; exact finite,
-      by rw [preparedCold, preparedNow] at elapsed; exact elapsed⟩⟩
+      exact ⟨rfl, rfl, TcpLayerTopAckStageGate.CB.refl _, Or.inl rfl, Iff.rfl,
+        fun lost => Or.inr lost, ⟨rfl, rfl⟩, rfl, fun _ => rfl⟩
+  obtain ⟨budget, phase, _, duplicateCount, _, _, timing, _, owed⟩ := duplicateFacts
+  have count :
+      row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
+        (row.send_cold.ep_seg_sent = 0#u64 ∧
+          (BlockCovers before sack sack_len ∨
+            (before.congestion.repair = .Sack ∧ before.send_cold.ep_round_until.val < seq.FAR.val ∧
+              before.send_cold.ep_round_until.val ≤ before.now.val))) := by
+    rw [rowCold, selectedAcked]
+    rcases duplicateCount with kept | ⟨zero, repair, finite, elapsed⟩
+    · rw [kept]
+      exact prepared_round_reason preparedCount len unaLower unaLimit unaMax span
+    · exact Or.inr ⟨zero, Or.inr ⟨frame.2.2.2.2.2.2.symm.trans repair,
+        by rw [preparedCold] at finite; exact finite,
+        by rw [preparedCold, preparedNow] at elapsed; exact elapsed⟩⟩
+  refine ⟨by rw [rowCold, selectedAcked, budget, preparedCold], ⟨?_, ?_⟩, count, ?_⟩
+  · rw [rowCold, selectedAcked, timing.last, preparedCold]
+  · rw [rowCold, selectedAcked, timing.until_, preparedCold]
+  · intro partialRepair
+    have keptCount : row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent := by
+      rcases count with kept | ⟨_, covered | ⟨mode, _⟩⟩
+      · exact kept
+      · exact (noSack partialRepair covered.1).elim
+      · rw [partialRepair] at mode
+        cases mode
+    refine ⟨keptCount, by rw [rowCold, selectedAcked, phase, preparedCold], ?_⟩
+    rw [rowResend, selectedAcked, owed (frame.2.2.2.2.2.2.trans partialRepair)]
+    exact preparedResend
 
 /-- Fast recovery entered after the old recovery point schedules the first repair. -/
 theorem ack_stage_entry_first {B E : Type}
@@ -335,7 +360,8 @@ structure AckLog {Bf Rn : Type} (c c2 : conn.Conn Bf Rn) (inc : Inc Msg) (x : Rx
   span : c.send.max.val - c.send.una.val < 2147483648
   sackOn : c.agreed.sack = .On → sackAgreed (proj (entries inc.log)) = true
   ackLe : le32 x.seg.header.ack (UInt32.ofNat c.send.max.val) = true
-  blocks : (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten
+  blocks : c.agreed.sack = .On →
+    (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten
 
 section Log
 
@@ -540,7 +566,7 @@ theorem specRound_ack {Bf Rn : Type} {c c2 : conn.Conn Bf Rn} {inc inc' : Inc Ms
               have := (rounds i s ho).1
               have := specCount_pos ho
               omega
-            rw [log.blocks] at hmem
+            rw [log.blocks sackOn] at hmem
             exact closed_of_last_covered (hroundLast est epsome hn).2
               (TcpLayerTopRoundIngest.recoveryAckCovers_of_block log.act log.ack log.iss log.una
                 log.nxt (log.sackOn sackOn) log.ackLe l1 l2 log.span hmem b1 b2) ho

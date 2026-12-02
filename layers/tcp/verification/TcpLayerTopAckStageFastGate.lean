@@ -246,7 +246,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         exact ⟨d1, d2 pL, d3, d4⟩
       · have e := (dupRun adv).2 test
         subst e
-        exact ⟨rfl, pL, fun _ => ⟨rfl, rfl, CB.refl _, Or.inl rfl, Iff.rfl, fun l => Or.inr l⟩,
+        exact ⟨rfl, pL, fun _ => ⟨rfl, rfl, CB.refl _, Or.inl rfl, Iff.rfl, fun l => Or.inr l, ⟨rfl, rfl⟩, rfl, fun _ => rfl⟩,
           fun nf f => absurd f nf⟩
     obtain ⟨aNext, aL, aDup, aEnt⟩ := dupFacts
     have aNext' : acked.send.next = before.send.next := aNext.trans pNext
@@ -301,7 +301,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           · exact same
           · rw [aRec] at none; cases none
         subst same
-        obtain ⟨d1, d2, d3, d4, d5, d6⟩ := aDup pFast
+        obtain ⟨d1, d2, d3, d4, d5, d6, _, _, _⟩ := aDup pFast
         obtain ⟨bNext, bCredit, bBudget, bLost, bFirst⟩ := oldF bFast
         have sentLe : selected.send_cold.ep_seg_sent.val ≤ before.send_cold.ep_seg_sent.val := by
           rcases d4 with e | ⟨e, _⟩
