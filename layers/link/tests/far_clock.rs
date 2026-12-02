@@ -10,11 +10,16 @@ use fictionet_layer_link::{Arenas, Arrays, BROADCAST, Config, Link, MIN_FRAME, M
 
 const FAR: u64 = u64::MAX;
 
-/// Neighbor Discovery's entropy source for the test seed `seed`.
-fn source(seed: u64) -> fictionet_core::NdSource {
+/// The link's entropy sources for the test seed `seed`, one seed each.
+fn source(seed: u64) -> fictionet_layer_link::Sources {
     let mut bytes = [0; 32];
     bytes[..8].copy_from_slice(&seed.to_le_bytes());
-    fictionet_core::NdSource::new(bytes)
+    let mut dad = bytes;
+    dad[31] = 1;
+    fictionet_layer_link::Sources {
+        nd: fictionet_core::NdSource::new(bytes),
+        dad: fictionet_core::DadSource::new(dad),
+    }
 }
 
 /// A link on arrays of the default sizes.
