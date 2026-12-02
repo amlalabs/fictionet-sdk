@@ -73,7 +73,8 @@ theorem seenAck_agreed_same {a a' : Agreed} {tr : List (Entry Msg)} (h : Same a 
 /-- **The record under a `Same` agreed.** Every reading of the log the loss-recovery
 record makes is the same under `a'`. -/
 theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
-    (old : RowRecovery row inc) (hS : Same inc.agreed a' inc.proto) :
+    (old : RowRecovery row inc) (hS : Same inc.agreed a' inc.proto)
+    (notFast : row.congestion.recovery ≠ .Fast) :
     RowRecovery row { inc with agreed := a' } := by
   have hS' : Same inc.agreed a' (proj (entries inc.log)) := hS
   have e_nr : newRenoRecoveryEnd a' (entries inc.log) = newRenoRecoveryEnd inc.agreed (entries inc.log) :=
@@ -151,6 +152,7 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
         (fun _ _ he => ⟨by
           change established a' inc.proto = true at he
           rw [e_est] at he; exact he, fun s => seenAck_agreed_same hS' s⟩)
+      spec_round := fun _ _ _ fast => (notFast fast).elim
       go_back := by
         have e_eo : ∀ i, earliestOutstanding a' (proj ((entries inc.log).take i)) =
             earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) := fun i =>
@@ -199,10 +201,11 @@ theorem rowRecovery_crossing
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
     {eff : U64} {k : Took}
     (old : RowRecovery row inc) (hS : Same inc.agreed a' inc.proto)
-    (hne : x.d.action ≠ .process) (RF : RowFacts lwB row x eff k) :
+    (hne : x.d.action ≠ .process) (RF : RowFacts lwB row x eff k)
+    (notFast : row.congestion.recovery ≠ .Fast) :
     RowRecovery (finalRow row eff k) (crossingInc inc a' x m) := by
   have r2 := TcpLayerTopRowsInvPlusArriveSynRecv.rowRecovery_synRecv_nonProc (inc' := crossingInc inc a' x m)
-    eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS) hne rfl
+    eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS notFast) hne rfl
     (crossingInc_entries inc a' x m) RF.limited
   refine RowRecovery.append_quiet (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by simp) (by simp) id rfl ?_ id id

@@ -380,6 +380,10 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case fast_gate =>
     exact old.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         (fun _ _ he => by rw [hnotEst] at he; cases he)
+  case spec_round =>
+    intro _ he _ _
+    rw [hnotEst] at he
+    cases he
   case go_back =>
     exact TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _
         (by rw [hlog, List.append_assoc]) (by simp)

@@ -191,10 +191,26 @@ theorem ack_sack_stage_outcome (lwE : PoolProofs.Lawful eR eM) {row next : conn.
         · simpa only [enabled, lower, ↓reduceIte] using run
       · simpa only [enabled, Bool.false_eq_true, ↓reduceIte] using run
 
+/-- The ACK stage keeps the previous send count or obtains it from SACK ingestion. -/
+def AckPreRoundCount (before prepared : conn.Conn B E)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) : Prop :=
+  prepared.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
+    ∃ input : conn.Conn B E, ∃ inspect learned ingested,
+      input.send.una = before.send.una ∧
+      input.send.max = before.send.max ∧
+      before.agreed.sack = .On ∧
+      input.now = before.now ∧
+      input.congestion.repair = before.congestion.repair ∧
+      input.send_cold = before.send_cold ∧
+      arrive.Conn.ingest_sack_blocks iR iM eR eM input sack sack_len inspect =
+        ok (learned, ingested) ∧
+      prepared.send_cold.ep_seg_sent = ingested.send_cold.ep_seg_sent
+
 /-- The SACK check uses the sender state after the advancing or duplicate ACK
 step. The later window and timer updates keep the selected congestion state. -/
 def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
-    (seg : arrive.Seg) (ack : U64) (sack_len : U8) : Prop :=
+    (seg : arrive.Seg) (ack : U64)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) : Prop :=
   let hasSack := (sack_len > 0#u8) &&
     (match before.agreed.sack with | .Off => false | .On => true)
   let ece := (match before.agreed.ecn with | .Off => false | .On => true) &&
@@ -240,8 +256,9 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
     TcpLayerTopAckStageGate.limBit row = TcpLayerTopAckStageGate.limBit selected ∧
     prepared.incarnation.resend = before.incarnation.resend ∧ prepared.send.next = before.send.next ∧
     prepared.send_cold = { before.send_cold with ep_seg_sent := prepared.send_cold.ep_seg_sent } ∧
-    (prepared.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
+    ((prepared.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
       prepared.send_cold.ep_seg_sent = 0#u64) ∧
+      prepared.now = before.now ∧ AckPreRoundCount iR iM eR eM before prepared sack sack_len) ∧
     (TcpLayerTopAckStageGate.LimitedMask before → TcpLayerTopAckStageGate.LimitedMask prepared) ∧
     row.congestion.repair = before.congestion.repair
 
@@ -250,8 +267,9 @@ a loss episode. That entry requires an outstanding flight and sets its
 recovery point to the last octet sent. -/
 theorem AckSackStage.advancing_recovery
     {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
-    {seg : arrive.Seg} {ack : U64} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack_len)
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
     (advancing : before.send.una.val < ack.val) :
     row.congestion.recover = before.congestion.recover ∨
       (before.congestion.recover.val < ack.val ∧ ack.val < before.send.max.val ∧
@@ -272,8 +290,9 @@ guard or through the SACK loss check. Both entry paths use the last octet
 sent as the recovery point. -/
 theorem AckSackStage.nonadvancing_recovery
     {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
-    {seg : arrive.Seg} {ack : U64} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack_len)
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
     (notAdvancing : ¬ before.send.una.val < ack.val) (positiveUna : 0 < before.send.una.val) :
     (DuplicateAckEntry before seg ack ∧ row.congestion.recovery = .Fast ∧
       row.congestion.recover.val + 1 = before.send.max.val) ∨

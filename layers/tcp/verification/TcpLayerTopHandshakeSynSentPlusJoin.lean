@@ -3150,6 +3150,11 @@ private theorem crossing_recovery_unsent {B E : Type}
         mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound state unaIss
         (Nat.le_of_eq (congrArg UScalar.val maxIss).symm)
         (by have := congrArg UScalar.val maxIss; omega) old.fast_gate after run
+      spec_round := by
+        intro _ establishedAfter _ _
+        change established a (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).proto = true at establishedAfter
+        rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, notEst] at establishedAfter
+        cases establishedAfter
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         change dupAcks a (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = 0
         rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,

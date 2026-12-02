@@ -387,16 +387,17 @@ private theorem plan_open_zero_of_empty {B E : Type}
     obtain ⟨o, ho, hseg⟩ := bind_ok_inv hrun
     exact plan_text_zero_of_plan_syn bR bM eR eM row flags o plan ho hseg
   · obtain ⟨⟨r, b⟩, _, hrun⟩ := bind_ok_inv hrun
+    let source : conn.Conn B E := { row with incarnation.resend := r }
     cases b with
     | true =>
       simp only [↓reduceIte] at hrun
-      exact plan_new_zero_of_empty bR bM eR eM _ plan hempty hrun
+      exact plan_new_zero_of_empty bR bM eR eM source plan hempty hrun
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hrun
       unfold output.Conn.plan_owed at hrun
       obtain ⟨o, ho, hrun⟩ := bind_ok_inv hrun
       cases o with
-      | none => exact plan_new_zero_of_empty bR bM eR eM _ plan hempty hrun
+      | none => exact plan_new_zero_of_empty bR bM eR eM source plan hempty hrun
       | some p =>
         dsimp only at hrun
         obtain ⟨b0, _, hrun⟩ := bind_ok_inv hrun
@@ -3329,7 +3330,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             hframe.recover hframe.repair (by rw [hframe.agreed]) (by rw [hframe.eq])
             (by rw [hframe.send_cold]) (by rw [hframe.send_cold]) (by rw [hframe.send_cold])
             (by rw [hframe.send_cold]) hagr' hent' hquiet_rec (fun h => by rw [hframe.eq]; exact h))
-          (by rw [hframe.send]) (by rw [hframe.send_cold]) (by rw [hframe.eq]),
+          (by rw [hframe.send]) (by rw [hframe.send_cold]) (by rw [hframe.eq])
+          (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [hframe.send_cold]; simp)
+          hframe.repair,
         (by
           -- An idle restart changes only the congestion state and appends a quiet entry.
           refine TcpLayerTopRowReads.RowReads.frame hOldRec.2.1 idleRestartChangedParts

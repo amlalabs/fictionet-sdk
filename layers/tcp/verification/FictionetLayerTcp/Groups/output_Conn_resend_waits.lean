@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
@@ -71,49 +72,106 @@ def output.Conn.resend_waits
       if self.incarnation.ack_owed
       then
         let (s, b) ←
-          match self.incarnation.agreed.stamps with
-          | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-          | conn.Stamps.On => ok (conn.Stamps.On, true)
+          match self.incarnation.state with
+          | conn.State.Closed => ok (conn.State.Closed, true)
+          | conn.State.Listen => ok (conn.State.Listen, true)
+          | conn.State.SynSent => ok (conn.State.SynSent, true)
+          | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+          | conn.State.Established => ok (conn.State.Established, false)
+          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+          | conn.State.Closing => ok (conn.State.Closing, false)
+          | conn.State.LastAck => ok (conn.State.LastAck, false)
+          | conn.State.TimeWait => ok (conn.State.TimeWait, true)
         if b
-        then
-          let (s1, b1) ←
-            match self.incarnation.state with
-            | conn.State.Closed => ok (conn.State.Closed, true)
-            | conn.State.Listen => ok (conn.State.Listen, true)
-            | conn.State.SynSent => ok (conn.State.SynSent, true)
-            | conn.State.SynReceived => ok (conn.State.SynReceived, true)
-            | conn.State.Established => ok (conn.State.Established, false)
-            | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-            | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-            | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-            | conn.State.Closing => ok (conn.State.Closing, false)
-            | conn.State.LastAck => ok (conn.State.LastAck, false)
-            | conn.State.TimeWait => ok (conn.State.TimeWait, true)
+        then ok false
+        else
+          let (r, b1) ←
+            match self.incarnation.congestion.recovery with
+            | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+            | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+            | congestion.Recovery.Timeout =>
+              ok (congestion.Recovery.Timeout, false)
           if b1
-          then ok false
+          then
+            let (r1, b2) ←
+              match self.incarnation.resend with
+              | conn.Resend.No => ok (conn.Resend.No, false)
+              | conn.Resend.First => ok (conn.Resend.First, true)
+              | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+            if b2
+            then ok true
+            else
+              let (s1, b3) ←
+                match self.incarnation.agreed.stamps with
+                | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+                | conn.Stamps.On => ok (conn.Stamps.On, true)
+              if b3
+              then
+                let o ←
+                  output.Conn.plan_resend coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self
+                        with
+                        incarnation :=
+                          {
+                            self.incarnation
+                              with
+                              state := s,
+                              resend := r1,
+                              agreed :=
+                                { self.incarnation.agreed with stamps := s1 },
+                              congestion :=
+                                {
+                                  self.incarnation.congestion
+                                    with
+                                    recovery := r
+                                }
+                          }
+                    }
+                match o with
+                | none => ok false
+                | some resend =>
+                  if resend.text > 0#u64
+                  then ok true
+                  else ok false
+              else ok false
           else
-            let o ←
-              output.Conn.plan_resend coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          state := s1,
-                          agreed :=
-                            { self.incarnation.agreed with stamps := s }
-                      }
-                }
-            match o with
-            | none => ok false
-            | some resend => if resend.text > 0#u64
-                             then ok true
-                             else ok false
-        else ok false
+            let (s1, b2) ←
+              match self.incarnation.agreed.stamps with
+              | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+              | conn.Stamps.On => ok (conn.Stamps.On, true)
+            if b2
+            then
+              let o ←
+                output.Conn.plan_resend coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s,
+                            agreed :=
+                              { self.incarnation.agreed with stamps := s1 },
+                            congestion :=
+                              { self.incarnation.congestion with recovery := r
+                              }
+                        }
+                  }
+              match o with
+              | none => ok false
+              | some resend =>
+                if resend.text > 0#u64
+                then ok true
+                else ok false
+            else ok false
       else ok false
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sent]:

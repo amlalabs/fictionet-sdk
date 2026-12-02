@@ -476,7 +476,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (by
           rw [hcong]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hco.four
-            hsynSent (congrArg UScalar.val huna))⟩
+            hsynSent (congrArg UScalar.val huna)),
+      TcpLayerTopRowRecovery.specRound_of_rto (t := now.val) (es := []) hagreed hentries
+        (fun _ impossible => nomatch impossible)⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hdro]

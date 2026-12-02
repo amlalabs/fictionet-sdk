@@ -888,14 +888,6 @@ private theorem conn_agreed_ecn_id {B E : Type} (c : conn.Conn B E) (e : conn.Ec
     cases h : c.incarnation.agreed; rw [h] at he; simp only at he; subst e; rfl
   rw [hag]
 
-private theorem conn_state_stamps_id {B E : Type} (c : conn.Conn B E) (s1 : conn.State) (st : conn.Stamps)
-    (hs1 : s1 = c.incarnation.state) (hst : c.incarnation.agreed.stamps = st) :
-    ({ c with incarnation := { c.incarnation with state := s1, agreed := { c.incarnation.agreed with stamps := st } } } : conn.Conn B E) = c := by
-  subst s1
-  have hag : { c.incarnation.agreed with stamps := st } = c.incarnation.agreed := by
-    cases h : c.incarnation.agreed; rw [h] at hst; simp only at hst; subst st; rfl
-  rw [hag]
-
 private theorem conn_stamps_rec_id {B E : Type} (c : conn.Conn B E) (st : conn.Stamps) (r : congestion.Recovery)
     (hst : st = c.incarnation.agreed.stamps) (hr : r = c.incarnation.congestion.recovery) :
     ({ c with incarnation := { c.incarnation with
@@ -1276,48 +1268,66 @@ theorem resend_waits_total {B E : Type}
     (hmax_lt : row.incarnation.send.max.val < seq.LIMIT.val)
     (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
     ∃ w : Bool, output.Conn.resend_waits bR bM eR eM row pl = ok w := by
+  have planTotal : ∃ plan, output.Conn.plan_resend bR bM eR eM row = ok plan := by
+    unfold output.Conn.plan_resend
+    cases kind : row.incarnation.resend <;>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] <;>
+      rw [conn_resend_id row _ kind.symm]
+    · exact TcpLayerTopTimersPlan.plan_first_total bR bM eR eM lwE row hsack hmax_lt huna_le
+    · exact TcpLayerTopTimersPlan.plan_first_total bR bM eR eM lwE row hsack hmax_lt huna_le
+    · exact TcpLayerTopTimersPlan.plan_lost_total bR bM eR eM lwE row hsack hmss hmax_lt hspan
+  have fallback (state : conn.State) (recovery : congestion.Recovery) (resend : conn.Resend)
+      (stateEq : state = row.incarnation.state) (recoveryEq : recovery = row.incarnation.congestion.recovery)
+      (resendEq : resend = row.incarnation.resend) (stamps : row.incarnation.agreed.stamps = .On) :
+      ∃ ready : Bool, (do
+        let planned ← output.Conn.plan_resend bR bM eR eM
+          { row with
+            incarnation.state := state
+            incarnation.resend := resend
+            incarnation.agreed.stamps := .On
+            incarnation.congestion.recovery := recovery }
+        match planned with
+        | none => ok false
+        | some repair => if repair.text > 0#u64 then ok true else ok false : Result Bool) = ok ready := by
+    subst state
+    subst resend
+    have same := conn_stamps_rec_id row .On recovery stamps.symm recoveryEq
+    obtain ⟨planned, run⟩ := planTotal
+    rw [same, run, bind_ok]
+    cases planned with
+    | none => exact ⟨false, rfl⟩
+    | some plan =>
+      by_cases positive : plan.text > 0#u64
+      · exact ⟨true, by simp [positive]⟩
+      · exact ⟨false, by simp [positive]⟩
   unfold output.Conn.resend_waits
   split
   · exact ⟨false, rfl⟩
   · split
     · exact ⟨false, rfl⟩
     · split
-      · cases hst : row.incarnation.agreed.stamps with
-        | Off => simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]; exact ⟨false, rfl⟩
-        | On =>
-          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-          have hplan_r : ∀ s1 : conn.State, s1 = row.incarnation.state →
-              ∃ o, output.Conn.plan_resend bR bM eR eM
-                { row with incarnation := { row.incarnation with state := s1, agreed := { row.incarnation.agreed with stamps := .On } } } = ok o := by
-            intro s1 hs1
-            rw [conn_state_stamps_id row s1 .On hs1 hst]
-            unfold output.Conn.plan_resend
-            cases hr : row.incarnation.resend with
-            | No =>
+      · cases state : row.incarnation.state <;>
+          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+        all_goals
+          first
+          | exact ⟨false, rfl⟩
+          | (cases recovery : row.incarnation.congestion.recovery <;>
+              simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte])
+        all_goals
+          first
+          | (cases stamps : row.incarnation.agreed.stamps <;>
               simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-              rw [conn_resend_id row .No hr.symm]
-              exact TcpLayerTopTimersPlan.plan_first_total bR bM eR eM lwE row hsack hmax_lt huna_le
-            | First =>
+             · exact ⟨false, rfl⟩
+             · exact fallback _ _ _ state.symm recovery.symm rfl stamps)
+          | (cases resend : row.incarnation.resend <;>
               simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-              rw [conn_resend_id row .First hr.symm]
-              exact TcpLayerTopTimersPlan.plan_first_total bR bM eR eM lwE row hsack hmax_lt huna_le
-            | Lost =>
-              simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-              rw [conn_resend_id row .Lost hr.symm]
-              exact TcpLayerTopTimersPlan.plan_lost_total bR bM eR eM lwE row hsack hmss hmax_lt hspan
-          cases hs0 : row.incarnation.state <;>
-            simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
-          all_goals
-            first
-            | exact ⟨false, rfl⟩
-            | (obtain ⟨o, ho⟩ := hplan_r _ hs0.symm
-               rw [ho, bind_ok]
-               cases o with
-               | none => exact ⟨false, rfl⟩
-               | some r0 =>
-                 by_cases hgt : r0.text > 0#u64
-                 · exact ⟨true, by simp [hgt]⟩
-                 · exact ⟨false, by simp [hgt]⟩)
+             all_goals
+               first
+               | exact ⟨true, rfl⟩
+               | (cases stamps : row.incarnation.agreed.stamps <;>
+                   simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+                  · exact ⟨false, rfl⟩
+                  · exact fallback _ _ _ state.symm recovery.symm resend.symm stamps))
       · exact ⟨false, rfl⟩
 
 /-- The row parts that `output.Conn.sent` may touch. Every `Part` outside this list is

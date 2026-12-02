@@ -788,11 +788,11 @@ private theorem plan_text_le_1460 {B E : Type}
       rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg o h ▸ ho)]; exact Nat.zero_le _
     · obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       split at h
-      · exact hnew _ hm h
+      · exact hnew { c with incarnation.resend := r } hm h
       · unfold output.Conn.plan_owed at h
         obtain ⟨o, ho, h⟩ := bind_ok_inv h
         cases o with
-        | none => exact hnew _ hm h
+        | none => exact hnew { c with incarnation.resend := r } hm h
         | some p =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h

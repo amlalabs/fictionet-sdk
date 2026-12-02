@@ -5,6 +5,8 @@ import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeSynRecvRstObsEnd
 import TcpLayerTopRowRecoveryFastGateFrames
 import TcpLayerTopRowRecoveryRetx
+import TcpLayerTopRowRecoveryRound
+import TcpLayerTopRowSackMerge
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 
@@ -805,6 +807,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   go_back_pending : GoBackPending row inc
   rxt_high : RxtHigh row inc
   lost_owed : LostFast row
+  spec_round : SpecRound row inc
 
 /-! ## `flight_cover` producers -/
 
@@ -1908,6 +1911,57 @@ theorem GoBackPending.of_send_timer {Bf Rn : Type} {row row' : conn.Conn Bf Rn} 
   · simp at he; subst he; cases hs
   · exact (quiet e he).not_sent s n hs
 
+/-- Quiet entries preserve the active episode and the row's open recovery rounds. -/
+theorem specRound_append_quiet {Bf Rn : Type} {row after : conn.Conn Bf Rn}
+    {inc next : Inc Msg} {es : List (Entry Msg)}
+    (prior : SpecRound row inc)
+    (fourBefore : HasFourTuple after.state → HasFourTuple row.state)
+    (recovery : after.congestion.recovery = row.congestion.recovery)
+    (repair : after.congestion.repair = row.congestion.repair)
+    (una : after.send.una = row.send.una)
+    (cold : RoundColdKept row after)
+    (resend : after.incarnation.resend = row.incarnation.resend)
+    (agreement : next.agreed = inc.agreed)
+    (history : entries next.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
+    SpecRound after next := by
+  refine specRound_append_kept prior fourBefore recovery repair una cold resend agreement history
+    ?_ ?_ (fun e member => (quiet e member).not_sent)
+  · intro newEstablished
+    change established next.agreed (proj (entries next.log)) = true at newEstablished
+    rwa [agreement, history, established_append_quiet inc.agreed (entries inc.log) es quiet] at newEstablished
+  · intro episode
+    rwa [agreement, history, append_quiet_of_snoc (lossEpisode inc.agreed)
+      (lossEpisode_snoc_quiet inc.agreed) (entries inc.log) es quiet] at episode
+
+/-- Refusing a first hand-off adds no send and keeps the episode's open rounds. -/
+theorem specRound_lowerDeferred {Bf Rn : Type} {row after : conn.Conn Bf Rn}
+    {inc next : Inc Msg} {t : Nat} {y : UInt32} {syn : Bool}
+    (prior : SpecRound row inc)
+    (fourBefore : HasFourTuple after.state → HasFourTuple row.state)
+    (recovery : after.congestion.recovery = row.congestion.recovery)
+    (repair : after.congestion.repair = row.congestion.repair)
+    (una : after.send.una = row.send.una)
+    (cold : RoundColdKept row after)
+    (resend : after.incarnation.resend = row.incarnation.resend)
+    (agreement : next.agreed = inc.agreed)
+    (history : entries next.log = entries inc.log ++ [.lowerDeferred t y syn]) :
+    SpecRound after next := by
+  refine specRound_append_kept prior fourBefore recovery repair una cold resend agreement history
+    ?_ ?_ ?_
+  · intro newEstablished
+    change established next.agreed (proj (entries next.log)) = true at newEstablished
+    rw [agreement, history] at newEstablished
+    change established inc.agreed (proj (entries inc.log)) = true
+    unfold proj at newEstablished ⊢
+    rw [List.filterMap_append] at newEstablished
+    simpa only [List.filterMap_cons, Entry.event?, List.filterMap_nil, List.append_nil] using newEstablished
+  · intro episode
+    rwa [agreement, history, lossEpisode_snoc_lowerDeferred] at episode
+  · intro e member tx more
+    obtain rfl := List.mem_singleton.mp member
+    intro impossible
+    cases impossible
+
 /-- **The quiet frame.** A step that keeps the row fields the record reads
 and appends only quiet entries to the incarnation's log keeps the record. -/
 theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -1935,7 +1989,10 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (fastGate : FastGate row inc → FastGate row' inc')
     (fin : row'.send.fin = row.send.fin := by rr_keep)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
-    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep) :
+    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
+    (roundCold : RoundColdKept row row' := by
+      exact ⟨by rr_keep, by rr_keep, by rr_keep, by rr_keep, by rr_keep⟩)
+    (repair : row'.congestion.repair = row.congestion.repair := by rr_keep) :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
@@ -1957,7 +2014,8 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (h.rxt_high.of_step four una (Nat.le_of_eq (by rw [smax]))
       (fun p hp => by rw [fin]; exact hp) rxt).append_nosent agreed es
       log (fun e he => (quiet e he).not_sent),
-    h.lost_owed.of_same four una smax resend recovery⟩
+    h.lost_owed.of_same four una smax resend recovery,
+    specRound_append_quiet h.spec_round four recovery repair una roundCold resend agreed log quiet⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover, recovery]
@@ -2001,6 +2059,22 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     rw [hs] at hsyns
     rw [recovery]
     exact h.syn_resent_timeout (synSent hst) hsyns
+
+/-- A retransmission timeout ends every open recovery round. -/
+theorem specRound_of_rto {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)}
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
+    (quiet : ∀ e ∈ es, Quiet e) : SpecRound row inc' := by
+  intro _ _ episode _
+  have noEpisode := lossEpisode_fst_snoc_timer inc.agreed (entries inc.log) t
+  have tail := append_quiet_of_snoc (lossEpisode inc.agreed)
+    (lossEpisode_snoc_quiet inc.agreed) (entries inc.log ++ [.timerExpired t]) es quiet
+  have history : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
+    rw [log]
+    simp
+  rw [agreed, history, tail, noEpisode] at episode
+  cases episode
 
 /-- **A retransmission timeout with data outstanding.** The native backoff
 (`congestion::timeout` / `cubic_timeout`) sets `recover` to SND.MAX - 1 and
@@ -2048,7 +2122,7 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     RxtHigh.of_noEp (by
       rw [agreed, hlog, append_quiet_of_snoc _ (lossEpisode_snoc_quiet inc.agreed) _ _ quiet]
       exact lossEpisode_fst_snoc_timer _ _ _),
-    LostFast.of_not_lost notLost⟩
+    LostFast.of_not_lost notLost, specRound_of_rto agreed log quiet⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -2151,6 +2225,7 @@ structure IdleFields {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pr
   resent_sync : ResentSync row inc
   dup_idle : DupIdle row inc
   fast_gate : FastGate row inc
+  spec_round : SpecRound row inc
 
 /-- **A row with nothing outstanding** (SND.MAX at or below SND.UNA). Every clause about the
 outstanding range holds with nothing in it: the RTO origin, the flight cover, the go-back
@@ -2164,7 +2239,7 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (Nat.lt_irrefl _), h.rto_sync, h.handoff_sync, h.syn_resent_timeout, h.karn_unsampled,
     h.rto_est_sync, h.last_send_sync, h.deferred_origin, h.una_since_far, flightCover_of_idle idle,
     h.resent_sync, h.dup_idle, h.fast_gate, GoBackCover.of_idle idle, GoBackPending.of_idle idle,
-    RxtHigh.of_idle idle, LostFast.of_idle idle⟩
+    RxtHigh.of_idle idle, LostFast.of_idle idle, h.spec_round⟩
 
 /-- **A row before its SYN is sent.** No Limited Transmit octets, nothing
 outstanding, no first segment held below TCP: a fresh OPEN, a LISTEN row. -/
@@ -2178,7 +2253,7 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
     (karnUnsampled : KarnUnsampled row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
     (origin : DeferredOriginRowInv row inc)
     (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc)
-    (fast : FastGate row inc) :
+    (fast : FastGate row inc) (rounds : SpecRound row inc) :
     RowRecovery row inc :=
   RowRecovery.of_idle idle
     { newreno_sync := fun _ syn => by omega
@@ -2195,7 +2270,8 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
       una_since_far := sinceFar
       resent_sync := resent
       dup_idle := dup
-      fast_gate := fast }
+      fast_gate := fast
+      spec_round := rounds }
 
 /-! ## A received segment -/
 
@@ -2328,6 +2404,72 @@ theorem newRenoRecoveryEnd_snoc_received (a : Agreed) (tr : List (Entry Msg)) (x
   unfold newRenoRecoveryEnd
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   all_goals rfl
+
+/-- Advancing SND.UNA ends the old retransmission stall and starts with no timeout count. -/
+theorem timeouts_snoc_advancing_ack (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
+    (m : RecvMore) (y : UInt32) (advance : acksNew a (proj tr) x = true) :
+    retransmissionTimeouts a (tr ++ [.received x m]) y = 0 := by
+  let before := sndState a (proj tr)
+  let after := sndState a (proj tr ++ [.received x])
+  have moved : before.una ≠ after.una := by
+    intro same
+    change lt32 before.una after.una = true at advance
+    rw [← same, TcpProtoSpec.SendStream.lt32_self] at advance
+    cases advance
+  have outstandingBefore : earliestOutstanding a (proj tr) = some before.una := by
+    have step : after = sndStep a before (proj tr, .received x) :=
+      TcpLayerTopDataUserHelpers.sndState_snoc _ _ _
+    obtain ⟨iss, different⟩ : before.iss.isSome = true ∧ before.una ≠ before.nxt := by
+      simp only [sndStep] at step
+      split at step
+      · rename_i receivedAck
+        simp only [Bool.and_eq_true] at receivedAck
+        have iss := receivedAck.2
+        refine ⟨iss, fun same => ?_⟩
+        have ackLe : (lt32 before.una x.seg.header.ack && le32 x.seg.header.ack before.nxt) = false := by
+          rw [← same]
+          cases lt : lt32 before.una x.seg.header.ack
+          · rfl
+          · have different : x.seg.header.ack ≠ before.una := by
+              intro equal
+              rw [equal, TcpProtoSpec.SendStream.lt32_self] at lt
+              cases lt
+            have reverse := TcpProtoSpec.SendStream.lt32_of_le32
+              (show le32 before.una x.seg.header.ack = true by simp [le32, lt])
+            simp [le32, reverse, different]
+        apply moved
+        rw [step]
+        simp [ackLe]
+      · exact (moved (by rw [step]; split <;> rfl)).elim
+    unfold earliestOutstanding
+    simp [before, iss, different]
+  have differentOutstanding :
+      earliestOutstanding a (proj (tr ++ [.received x m])) ≠ some before.una := by
+    rw [proj_snoc_received]
+    unfold earliestOutstanding
+    dsimp only
+    split
+    · exact fun equal => moved (Option.some.inj equal).symm
+    · simp
+  have noDeferred : deferredRtoOrigin a (tr ++ [.received x m]) = none := by
+    unfold deferredRtoOrigin
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp [outstandingBefore, differentOutstanding]
+  have noOld (atNew : earliestRtoPosition a (tr ++ [.received x m]) = some y) :
+      earliestRtoPosition a tr ≠ some y := by
+    intro atOld
+    have same : y = before.una := by
+      unfold earliestRtoPosition at atOld
+      rw [outstandingBefore] at atOld
+      exact (Option.some.inj atOld).symm
+    subst y
+    unfold earliestRtoPosition at atNew
+    rw [noDeferred] at atNew
+    exact differentOutstanding (by simpa using atNew)
+  by_cases atNew : earliestRtoPosition a (tr ++ [.received x m]) = some y
+  · simp [retransmissionTimeouts_snoc_received, atNew,
+      retransmissionTimeouts_of_no_position _ _ _ (noOld atNew)]
+  · simp [retransmissionTimeouts_snoc_received, atNew]
 
 /-- **NewReno's recovery end across an arrival.** The native ACK processing
 keeps ISS and SND.MAX and moves SND.UNA forward with the spec's (within the
@@ -2728,6 +2870,169 @@ theorem newRenoRecoveryEnd_snoc_sent (a : Agreed) (tr : List (Entry Msg)) (x : T
   unfold newRenoRecoveryEnd
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
+private theorem timeouts_before_snoc (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (y : UInt32) (notTimer : ∀ t, e ≠ .timerExpired t)
+    (count : 0 < retransmissionTimeouts a (tr ++ [e]) y) :
+    0 < retransmissionTimeouts a tr y := by
+  cases e with
+  | timerExpired t => exact (notTimer t rfl).elim
+  | received x m =>
+    rw [retransmissionTimeouts_snoc_received] at count
+    split at count
+    · omega
+    · split at count <;> omega
+  | _ =>
+    all_goals
+      rw [retransmissionTimeouts_snoc_other] at count
+      · split at count <;> omega
+      · exact notTimer
+      · intro _ _ impossible; cases impossible
+
+/-- A nonzero timeout count still has the recovery end set by the timer. -/
+theorem newRenoRecoveryEnd_of_timeouts (a : Agreed) (tr : List (Entry Msg)) (y : UInt32)
+    (count : 0 < retransmissionTimeouts a tr y) : newRenoRecoveryEnd a tr ≠ none := by
+  induction tr using List.reverseRecOn with
+  | nil => exact (Nat.lt_irrefl 0 count).elim
+  | append_singleton pre e ih =>
+    cases e with
+    | timerExpired t =>
+      have active : earliestRtoPosition a pre = some y := by
+        by_contra no
+        simp [retransmissionTimeouts_snoc_timeout, no] at count
+      rw [newRenoRecoveryEnd_snoc_timer]
+      unfold earliestRtoPosition at active
+      cases out : earliestOutstanding a (proj pre) with
+      | some first => simp
+      | none =>
+        cases origin : deferredRtoOrigin a pre with
+        | some held => simp
+        | none => simp [out, origin] at active
+    | received x m =>
+      have noAdvance : acksNew a (proj pre) x = false := by
+        cases hx : acksNew a (proj pre) x
+        · rfl
+        · rw [timeouts_snoc_advancing_ack _ _ _ _ _ hx] at count
+          omega
+      have old := timeouts_before_snoc a pre (.received x m) y (fun _ => nofun) count
+      simp [newRenoRecoveryEnd_snoc_received, noAdvance, ih old]
+    | sent x m =>
+      have old := timeouts_before_snoc a pre (.sent x m) y (fun _ => nofun) count
+      rw [newRenoRecoveryEnd_snoc_sent]
+      split
+      · simp
+      · exact ih old
+    | _ =>
+      all_goals
+        have old : 0 < retransmissionTimeouts a pre y := by
+          apply timeouts_before_snoc _ _ _ _ _ count
+          intro _ impossible
+          cases impossible
+        unfold newRenoRecoveryEnd
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        first
+        | exact ih old
+        | dsimp only; split <;> first | exact ih old | simp
+
+private theorem timeouts_before_received_trigger (a : Agreed) (tr : List (Entry Msg)) (y : UInt32)
+    {j : Nat} {x : Rx} {m : RecvMore}
+    (trigger : lastTrigger tr = some (j, .received x m))
+    (count : 0 < retransmissionTimeouts a tr y) :
+    0 < retransmissionTimeouts a (tr.take j) y := by
+  induction tr using List.reverseRecOn with
+  | nil => exact (Nat.lt_irrefl 0 count).elim
+  | append_singleton pre last ih =>
+    cases reaction : last.isReaction with
+    | true =>
+      have before : lastTrigger pre = some (j, .received x m) := by
+        rwa [lastTrigger_snoc_reaction _ _ reaction] at trigger
+      have inside := (List.getElem?_eq_some_iff.mp (lastTrigger_getElem? before)).1
+      rw [List.take_append_of_le_length (Nat.le_of_lt inside)]
+      apply ih before (timeouts_before_snoc _ _ _ _ ?_ count)
+      intro _ equal
+      subst last
+      cases reaction
+    | false =>
+      have atLast : lastTrigger (pre ++ [last]) = some (pre.length, last) := by
+        simpa using lastTrigger_of_getLast (List.getLast?_concat (l := pre) (a := last)) reaction
+      rw [atLast] at trigger
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj trigger)
+      rw [List.take_left' rfl]
+      exact timeouts_before_snoc a pre (.received x m) y (fun _ => nofun) count
+
+/-- Fast retransmit without SACK requires the recovery end of an earlier timeout to have cleared. -/
+theorem fastRetransmitLoss_false_of_timeouts (a : Agreed) (tr : List (Entry Msg))
+    (t : Nat) (lost oldest : UInt32) (count : 0 < retransmissionTimeouts a tr oldest) :
+    fastRetransmitLoss a tr t lost = false := by
+  cases loss : fastRetransmitLoss a tr t lost
+  · rfl
+  · unfold fastRetransmitLoss at loss
+    split at loss
+    · rename_i j x m trigger
+      have prior := timeouts_before_received_trigger a tr oldest trigger count
+      have endSet := newRenoRecoveryEnd_of_timeouts a _ oldest prior
+      simp [entersFastRecovery, endSet] at loss
+    · cases loss
+
+/-- An active loss episode without SACK has no timeout count at the current stall. -/
+theorem timeouts_of_partial_episode (a : Agreed) (tr : List (Entry Msg)) (y : UInt32)
+    (lossOk : LossDetectedOk a tr) (noSack : sackAgreed (proj tr) = false)
+    (episode : (lossEpisode a tr).1.isSome = true) :
+    retransmissionTimeouts a tr y = 0 := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton pre e ih =>
+    by_contra nonzero
+    have count := Nat.pos_of_ne_zero nonzero
+    have earlierOk : LossDetectedOk a pre := fun pe member =>
+      lossOk pe (by rw [TcpLayerUser.prefixes_snoc]; exact List.mem_append_left _ member)
+    have earlierNoSack : sackAgreed (proj pre) = false := by
+      cases sack : sackAgreed (proj pre)
+      · rfl
+      · rw [TcpProtoSpec.SendStream.proj_append,
+          TcpLayerTopRowSackMerge.sackAgreed_append sack] at noSack
+        cases noSack
+    have older (prior : (lossEpisode a pre).1.isSome = true) (noTimer : ∀ t, e ≠ .timerExpired t) :
+        False := by
+      have before := timeouts_before_snoc a pre e y noTimer count
+      rw [ih earlierOk earlierNoSack prior] at before
+      exact Nat.lt_irrefl 0 before
+    cases e with
+    | timerExpired t =>
+      rw [lossEpisode_fst_snoc_timer] at episode
+      cases episode
+    | lossDetected t lost =>
+      cases prior : (lossEpisode a pre).1 with
+      | some ep => exact older (by rw [prior]; rfl) (fun _ => nofun)
+      | none =>
+        have permitted := lossOk (pre, .lossDetected t lost)
+          (by rw [TcpLayerUser.prefixes_snoc]; simp)
+        obtain ⟨-, evidence, -⟩ := permitted
+        rcases evidence with ⟨sack, -⟩ | ⟨-, fast⟩ | ⟨already, -⟩
+        · rw [earlierNoSack] at sack
+          cases sack
+        · have before := timeouts_before_snoc a pre (.lossDetected t lost) y (fun _ => nofun) count
+          rw [fastRetransmitLoss_false_of_timeouts a pre t lost y before] at fast
+          cases fast
+        · rw [prior] at already
+          cases already
+    | sent x m =>
+      apply older ?_ (fun _ => nofun)
+      rwa [TcpLayerTopRoundSpec.lossEpisode_snoc_sent_fst] at episode
+    | received x m =>
+      apply older ?_ (fun _ => nofun)
+      have noAdvance : acksNew a (proj pre) x = false := by
+        cases moved : acksNew a (proj pre) x
+        · rfl
+        · rw [timeouts_snoc_advancing_ack _ _ _ _ _ moved] at count
+          omega
+      rwa [lossEpisode_fst_snoc_received_old _ _ _ _ noAdvance] at episode
+    | _ =>
+      all_goals
+        apply older ?_ (by intro _ impossible; cases impossible)
+        unfold lossEpisode at episode
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at episode
+        exact episode
+
 /-- **NewReno's recovery end across a send.** Our first SYN starts the end at
 ISS + 1 (RFC 6582 section 3.2: `recover` is initialized to ISS), which the
 native row has as `recover = ISS` with SND.UNA = ISS and SND.MAX = ISS + 1
@@ -3109,7 +3414,10 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (fastGate : FastGate row inc → FastGate row' inc')
     (next : row'.send.next = row.send.next)
-    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep) :
+    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
+    (roundCold : RoundColdKept row row' := by
+      exact ⟨by rr_keep, by rr_keep, by rr_keep, by rr_keep, by rr_keep⟩)
+    (repair : row'.congestion.repair = row.congestion.repair := by rr_keep) :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -3132,7 +3440,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
         Nat.le_of_eq (by rw [smax]), iss, Nat.le_of_eq (by rw [una])⟩) agreed _ log (by simp)
       (fun hs => by rw [hp]; exact hs),
     RxtHigh.of_idle (Nat.le_of_eq (by rw [una, smax, idle])),
-    h.lost_owed.of_same four una smax resend recovery⟩
+    h.lost_owed.of_same four una smax resend recovery,
+    specRound_lowerDeferred h.spec_round four recovery repair una roundCold resend agreed log⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -3214,6 +3523,7 @@ theorem synResentTimeout_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
 #print axioms RowRecovery.of_idle
 #print axioms RowRecovery.of_presyn
 #print axioms newreno_sync_received
+#print axioms timeouts_of_partial_episode
 #print axioms limited_sync_received
 #print axioms retrans_origin_sync_advance
 #print axioms newreno_sync_sent
@@ -3738,7 +4048,11 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (fastGate : FastGate row inc → FastGate row' inc')
     (fin : row'.send.fin = row.send.fin := by rr_keep)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
-    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep) :
+    (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
+    (roundCold : RoundColdKept row row' := by
+      exact ⟨by rr_keep, by rr_keep, by rr_keep, by rr_keep, by rr_keep⟩)
+    (repair : row'.congestion.repair = row.congestion.repair := by rr_keep)
+    (lossRounds : (∃ t y, Entry.lossDetected t y ∈ es) → SpecRound row' inc') :
     RowRecovery row' inc' := by
   by_cases hl : ∃ t y, Entry.lossDetected t y ∈ es
   · obtain ⟨hnew, hlim, hres⟩ := loss hl
@@ -3768,7 +4082,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
           rcases react e he with q | ⟨t, y, rfl⟩
           · exact q.not_sent z n hs
           · cases hs),
-      h.lost_owed.of_same four una smax resend recovery⟩
+      h.lost_owed.of_same four una smax resend recovery, lossRounds hl⟩
     · intro hf hflight
       rw [una, smax] at hflight
       obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight
@@ -3804,7 +4118,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       exact h.syn_resent_timeout (synSent hst) hsyns
   · exact h.append_quiet four iss una smax next recover limited since count handoff agreed log
       (quiet_of_reaction react hl) synSent recovery karnUnsampled rtoEst lastSend origin
-      sinceFar flightCover resentEnd fastGate fin rxt resend
+      sinceFar flightCover resentEnd fastGate fin rxt resend roundCold repair
 
 /-- The row parts the recovery record reads that the receive tail of a
 processed arrival keeps (`heard`, `note_timestamp`, the ECN echo, `arrive_text`,
@@ -3872,7 +4186,10 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     h.go_back.of_same four send rfl [] (by simp) (by simp),
     h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [send]),
       Nat.le_of_eq (by rw [send]), by rw [send], Nat.le_of_eq (by rw [send])⟩) rfl [] (by simp)
-      (by simp) id, rxtHigh, lostFast⟩
+      (by simp) id, rxtHigh, lostFast,
+    specRound_append_kept (es := []) h.spec_round four
+      (by rw [cong]) (by rw [cong]) (by rw [send]) (by unfold RoundColdKept; rw [cold]; simp) resend
+      rfl (List.append_nil _).symm id id (fun _ impossible => nomatch impossible)⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)
   · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)

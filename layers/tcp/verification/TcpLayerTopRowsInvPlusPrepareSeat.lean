@@ -262,6 +262,13 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
             · exact fun f => (hrd0.syn_sent hs).not_fast f
             · exact fun f => (hrd0.syn_recv_fresh hs).not_fast f)
         dup_idle := fun _ _ => hrec0.dup_idle four0 huna_max0
+        spec_round := by
+          intro _ _ _ fast
+          have kept : seatedNow.congestion.recovery = row.congestion.recovery := by rw [hSeatNowEq]
+          rw [kept] at fast
+          rcases hState with state | state
+          · exact ((hrd0.syn_sent state).not_fast fast).elim
+          · exact ((hrd0.syn_recv_fresh state).not_fast fast).elim
         resent_sync := hrec0.resent_sync.seat four0 hMaxIss huna_max0 (by rw [hSeatNowEq])
           (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (by rw [hSeatNowEq]) }
   · -- `RowReads seatedNow inc`
