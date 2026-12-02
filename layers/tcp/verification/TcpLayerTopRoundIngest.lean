@@ -51,21 +51,41 @@ theorem ep_round_ack_reason {x d : conn.Conn B E} {ack : U64}
   · exact Or.inr ⟨zero, Or.inl ⟨by simpa using cov, late⟩⟩
   · exact Or.inr ⟨zero, Or.inr timed⟩
 
-/-- An ACK that stays in recovery can reset the send count only through its round check. -/
-theorem recovery_ack_round_count {row after : conn.Conn B E} {acked ack : U64}
+/-- An ACK that stays in recovery keeps the round's timing and can reset its count
+only through the round check. -/
+theorem recovery_ack_round_frame {row after : conn.Conn B E} {acked ack : U64}
     (run : arrive.Conn.recovery_ack iR iM eR eM row acked ack = ok after)
     (within : ack.val ≤ row.congestion.recover.val) :
-    after.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent ∨
+    after.send_cold.ep_last_seq = row.send_cold.ep_last_seq ∧
+    after.send_cold.ep_round_until = row.send_cold.ep_round_until ∧
+    after.send_cold.ep_min_until = row.send_cold.ep_min_until ∧
+    (after.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent ∨
       (after.send_cold.ep_seg_sent = 0#u64 ∧
         ((row.send_cold.ep_last_seq.val < ack.val ∧ row.send_cold.ep_min_until.val ≤ row.now.val) ∨
           (row.congestion.repair = .Sack ∧ row.send_cold.ep_round_until.val < seq.FAR.val ∧
-            row.send_cold.ep_round_until.val ≤ row.now.val))) := by
-  obtain ⟨count, _, repaired, checked, _, repair, stayed, _⟩ :=
+            row.send_cold.ep_round_until.val ≤ row.now.val)))) := by
+  obtain ⟨count, congestion, repaired, checked, _, repair, stayed, _⟩ :=
     TcpLayerArrive.recovery_ack_steps iR iM eR eM row after acked ack run
   obtain ⟨_, reason⟩ := ep_round_ack_reason checked
-  have countKept := (TcpLayerTopAckStageGate.recovery_acked_gate iR iM eR eM _ repaired repair).2.2.2.2.1
-  rw [stayed (Nat.not_lt.mpr within), countKept]
-  exact reason
+  let staged : conn.Conn B E :=
+    { row with
+      incarnation.congestion := congestion
+      incarnation.send_cold := { row.incarnation.send_cold with ep_seg_sent := count } }
+  obtain ⟨slow, partialAck, sackAck⟩ :=
+    TcpLayerArrive.recovery_acked_cases iR iM eR eM staged repaired repair
+  rw [stayed (Nat.not_lt.mpr within)]
+  by_cases fast : staged.incarnation.congestion.recovery = .Fast
+  · cases mode : staged.incarnation.congestion.repair with
+    | Partial =>
+      rw [partialAck fast mode]
+      exact ⟨rfl, rfl, rfl, reason⟩
+    | Sack =>
+      obtain ⟨_, _, _, shape, _⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM
+        staged repaired (sackAck fast mode)
+      rw [shape]
+      exact ⟨rfl, rfl, rfl, reason⟩
+  · rw [slow fast]
+    exact ⟨rfl, rfl, rfl, reason⟩
 
 /-- **The ingest loop's covered flag.** From block `j` on, the loop keeps the send state, and
 the flag it returns is set only if it was set, or one of the blocks the spec finds valid
