@@ -206,6 +206,9 @@ pub struct Outcome {
     pub busy_poll: bool,
     /// When it started to (the first of the run of spins).
     pub busy_poll_at: Option<i64>,
+    /// What the no-hangs checker saw ([`crate::nohangs`]); `busy_poll` is
+    /// whether it found the clause broken.
+    pub no_hangs: crate::nohangs::Counts,
     /// Whether the limit came first.
     pub timed_out: bool,
     /// A connection that sent more than [`FRAME_CAP`] frames; the run
@@ -1499,8 +1502,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
     let mut pending_udp: Vec<(i64, usize, Vec<u8>, bool)> = Vec::new();
     let clock = Instant::now();
     let mut now: i64 = 0;
-    let mut spins = 0u32;
-    let mut spin_from = 0i64;
+    let mut no_hangs = crate::nohangs::Checker::default();
     let mut ended_at: Option<i64> = None;
     loop {
         if real {
@@ -1656,17 +1658,10 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
                 .push((now, format!("router: {}", summary(&frame))));
             link.enqueue(d, now, frame);
         }
-        if quiet && subject.poll_at(now).is_some_and(|t| t <= now) {
-            if spins == 0 {
-                spin_from = now;
-            }
-            spins += 1;
-            if spins > 2000 && !out.busy_poll {
-                out.busy_poll = true;
-                out.busy_poll_at = Some(spin_from);
-            }
-        } else {
-            spins = 0;
+        no_hangs.moved(now, !quiet, subject.poll_at(now));
+        if no_hangs.counts.hung() && !out.busy_poll {
+            out.busy_poll = true;
+            out.busy_poll_at = no_hangs.counts.hung_at();
         }
         // Done?
         let mut all = apps.done()
@@ -1763,6 +1758,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             now = next;
         }
     }
+    out.no_hangs = no_hangs.counts;
     for i in 0..scenario.conns.len() {
         out.peer[i] = peer.report(i);
     }

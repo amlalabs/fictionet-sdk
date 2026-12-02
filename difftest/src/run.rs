@@ -72,9 +72,12 @@ pub struct Outcome {
     /// At the limit, whether data was still moving (sent in the last 5 s):
     /// a slow run, not a hung one.
     pub still_moving: bool,
-    /// Whether the stack under test asked to be polled again at once, many
-    /// times over, with nothing to do (a busy poll).
+    /// Whether the stack under test broke the no-hangs clause
+    /// ([`crate::nohangs`]): it asked to be polled again at once, or kept
+    /// waking, with nothing to do (a busy poll).
     pub busy_poll: bool,
+    /// What the no-hangs checker saw.
+    pub no_hangs: crate::nohangs::Counts,
     /// Every frame sent and delivered.
     pub events: Vec<Event>,
     /// The rules frames broke.
@@ -387,7 +390,7 @@ struct Runner<'s> {
     subject: &'s mut dyn Stack,
     link: Link,
     outcome: Outcome,
-    spins: u32,
+    no_hangs: crate::nohangs::Checker,
     one_frame_per_poll: bool,
 }
 
@@ -427,14 +430,12 @@ impl Runner<'_> {
                 e.dropped = lost;
             }
         }
-        if quiet && self.subject.poll_at(now).is_some_and(|t| t <= now) {
-            self.spins += 1;
-            if self.spins > 2000 {
-                self.outcome.busy_poll = true;
-            }
-        } else {
-            self.spins = 0;
+        let wake = self.subject.poll_at(now);
+        self.no_hangs.moved(now, !quiet, wake);
+        if self.no_hangs.counts.hung() {
+            self.outcome.busy_poll = true;
         }
+        self.outcome.no_hangs = self.no_hangs.counts;
     }
 
     fn step_peer(&mut self, now: i64, peer: &mut dyn Peer) {
@@ -515,7 +516,7 @@ pub fn run(plan: &Plan, subject: &mut dyn Stack, peer: &mut dyn Peer) -> Outcome
             open_error: app.open_error.clone(),
             ..Outcome::default()
         },
-        spins: 0,
+        no_hangs: crate::nohangs::Checker::default(),
         one_frame_per_poll: plan.one_frame_per_poll,
     };
     if let Err(e) = peer.start(&plan.peer) {
