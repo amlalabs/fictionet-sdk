@@ -2,7 +2,6 @@ import Lake
 open Lake DSL
 
 -- The Aeneas translation (`cargo xtask aeneas stack`).
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../core/verification"
 require codecProofs from "../../codec/verification"
 require pzProofs from "../../pz/verification"
@@ -27,17 +26,19 @@ require protoUdpSpec from "../../rfc/udp"
 require rfcForm from "../../core/verification/rfc-form"
 
 package stackProofs where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetStack
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib stackProofsModules where
+  roots := #[
+    `FictionetStack,
+    `StackClock,
+    `StackDifftest,
+    `StackHeadlineJoinCore,
+    `StackHeadlineJoin]
 
 -- Monotonic single-point clock clamp and poll-schedule proofs.
-@[default_target] lean_lib StackClock
 
 -- Differential-testing fix proofs (link owed_up drain, poll wake, short-frame pad boundary).
-@[default_target] lean_lib StackDifftest
 
 -- Whole stack compatibility over the layer theorems.
-@[default_target] lean_lib StackHeadlineJoinCore
-@[default_target] lean_lib StackHeadlineJoin

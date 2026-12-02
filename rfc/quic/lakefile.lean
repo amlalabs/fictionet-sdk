@@ -1,14 +1,11 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require wirePrelude from "../../codec/verification/prelude"
 require serialArithmeticSpec from "../../core/verification/serial-spec"
 require addressesRoutesSpec from "../../core/verification/address-spec"
 
-package protoQuicSpec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package protoQuicSpec
 -- The varint definitions the shared WireVarint replaced, kept as they were,
 -- and their equivalence with the shared ones.
 -- Packet-number reconstruction as it was before it used the shared

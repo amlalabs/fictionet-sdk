@@ -12,7 +12,6 @@ runs `lake exe review-walk` in this folder, so `LEAN_PATH` reaches their
 build output.
 -/
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../core/verification"
 require layerUdp from "../../layers/udp/verification"
 require layerLink from "../../layers/link/verification"
@@ -20,7 +19,6 @@ require layerIp from "../../layers/ip/verification"
 require layerTcp from "../../layers/tcp/verification"
 
 package reviewDoc where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_exe «review-walk» where

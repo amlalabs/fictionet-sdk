@@ -1,16 +1,13 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoCharsetsSpec from "../charsets"
 require asn1Spec from "../asn1"
 require domainNamesSpec from "../../rfc/domain-names"
 -- The reference signature algorithms (RFC 8017, FIPS 186-4, RFC 8032).
 require cryptoSpec from "../../core/verification/crypto-spec"
 
-package protoX509Spec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package protoX509Spec
 -- RFC 6960 §4.2.1: the OCSPResponse syntax that RFC 6066 §8 requires of a
 -- stapled OCSP response.
 

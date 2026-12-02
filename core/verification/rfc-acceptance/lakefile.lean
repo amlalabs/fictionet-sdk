@@ -8,6 +8,9 @@ package rfcAcceptance where
 
 -- The tags the shape report reads (`RfcTags.lean`): a spec can import them
 -- without importing the checker.
-@[default_target] lean_lib RfcTags
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib rfcAcceptanceModules where
+  roots := #[
+    `RfcTags,
+    `RfcAcceptance]
 
-@[default_target] lean_lib RfcAcceptance

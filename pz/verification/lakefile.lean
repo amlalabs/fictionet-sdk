@@ -1,20 +1,16 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
-
 package pzProofs where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetPz
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib pzProofsModules where
+  roots := #[
+    `FictionetPz,
+    `PzAttr,
+    `PzProofs,
+    `PzBe,
+    `PzBits,
+    `PzVar]
 
-@[default_target] lean_lib PzAttr
-
-@[default_target] lean_lib PzProofs
-
-@[default_target] lean_lib PzBe
-
-@[default_target] lean_lib PzBits
-
-@[default_target] lean_lib PzVar
