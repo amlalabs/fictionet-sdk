@@ -3180,6 +3180,58 @@ theorem go_probe_order (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hack
   exact probeOrd_of_una_up (hrec.2.1.cwnd_floor hst.four).2.2 gk.iss probe gk.una_le
 
+omit hrel hNB hDue hrun hout x hx es hlog hes in
+/-- The ACK and receive tail preserve the MSS floors and the order of the probe marker. -/
+theorem go_cwndFloor (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
+    CwndFloor c' := by
+  intro _
+  obtain ⟨oldThreshold, oldWindow, oldProbe⟩ := hrec.2.1.cwnd_floor hst.four
+  have probe : c'.retrans.probe_at = c.retrans.probe_at := by
+    rw [k.retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hack
+  obtain ⟨ack, lifted, -, within, _, _, _, una, _, _⟩ := ack_stage henv hack
+  have finalUna : c'.send.una = c2.send.una := congrArg conn.Sending.una k.send
+  suffices bounds : c'.congestion.mss.val ≤ c'.congestion.ssthresh.val ∧
+      (c'.congestion.recovery ≠ .Fast ∨ c'.retrans.probe_at = c'.send.una →
+        c'.congestion.mss.val ≤ c'.congestion.cwnd.val) from
+    ⟨bounds.1, bounds.2, go_probe_order hst hrec hack k gk⟩
+  rw [k.cong]
+  by_cases advances : c.send.una.val < ack.val
+  · by_cases fast : c.congestion.recovery = .Fast
+    · obtain ⟨threshold, window⟩ := ack_advance_fast_floor hR hRows hslot hst hcs hm hrec henv hack
+        lifted advances within fast
+      refine ⟨threshold, fun condition => ?_⟩
+      rcases condition with openPhase | sameProbe
+      · exact window openPhase
+      · rw [probe, finalUna, una, ite_eq_left advances] at sameProbe
+        rcases oldProbe with unset | ⟨_, earlier⟩
+        · have limit : ack.val < seq.LIMIT.val := Nat.lt_of_le_of_lt within henv.max_lim
+          have far : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+          rw [unset] at sameProbe
+          have values := congrArg UScalar.val sameProbe
+          omega
+        · rw [sameProbe] at earlier
+          exact (Nat.not_lt_of_ge earlier advances).elim
+    · obtain ⟨threshold, window⟩ := ack_advance_open_floor hst hrec henv hack lifted advances within fast
+      exact ⟨threshold, fun _ => window⟩
+  · have unaKept : c'.send.una = c.send.una := by rw [finalUna, una, ite_eq_right advances]
+    have unaLimit : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, fastKept, floors⟩ :=
+      TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
+        (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+        (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) henv.sacked unaLimit
+        henv.cong henv.cold (Nat.le_trans henv.iss_lo henv.iss_le_una)
+        (Nat.le_of_lt henv.max_lim) henv.state hack lifted (Nat.le_of_not_lt advances)
+    obtain ⟨threshold, window⟩ := floors
+      (fun fast on => Nat.lt_of_le_of_lt (hrec.2.1.fast_una_le hst.four fast)
+        (hrec.2.1.fast_recover_lt_ru hst.four on fast)) oldThreshold
+      (fun outside => oldWindow (Or.inl outside))
+    refine ⟨threshold, fun condition => window ?_⟩
+    rcases condition with outside | sameProbe
+    · exact oldWindow (Or.inl (fun fast => outside (fastKept fast)))
+    · rw [probe, unaKept] at sameProbe
+      exact oldWindow (Or.inr sameProbe)
+
 omit hrel hR hRows hNB hDue hslot hcs hm hrun hout x hx es hlog hes in
 /-- `RowReads.fin_past_iss` of the final row: the ACK stage keeps our FIN (`ack_fin`) and SND.MAX
 (`ack_stage`), the step keeps ISS (`GoKeeps.iss`) and the tail the send state (`TailKeep`). -/
@@ -3365,7 +3417,7 @@ theorem go_rowReads
   ecn_may_mark := go_ecnMayMark hst hrec henv hack x hx es hlog hes k hsyn
   fast_una_le := go_fastUnaLe hR hRows hslot hst hcs hm hrec henv hack k
   cwnd_le_largest := go_cwndLe hR hRows hslot hst hcs hm hrec henv hack k
-  cwnd_floor := sorry -- CWNDFLOOR-HAND
+  cwnd_floor := go_cwndFloor hR hRows hslot hst hcs hm hrec henv hack k gk
   fast_recover_lt_ru := go_fastRecoverLtRu hR hRows hslot hst hcs hm hrec henv hack k hred
   tw_no_handoff := go_twNoHandoff hrc
   challenge_sync := go_challengeSync hst hrec henv hout x es hlog gk
