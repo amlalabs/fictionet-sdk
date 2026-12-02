@@ -3051,12 +3051,11 @@ theorem go_cwndLe (k : TailKeep c2 c') : CwndLeLargest c' := by
   exact ack_cwndLe hR hRows hslot hst hcs hm hrec henv hack (hrec.2.1.cwnd_le_largest hst.four)
 
 omit hrel hR hRows hNB hDue hslot hcs hm hrun hout x hx es hlog hes in
-/-- An advancing ACK outside fast recovery without ECN-Echo keeps both congestion floors. -/
+/-- An advancing ACK outside fast recovery keeps both congestion floors. -/
 theorem ack_advance_open_floor {ack : U64}
     (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (adv : c.send.una.val < ack.val) (within : ack.val ≤ c.send.max.val)
-    (openPhase : c.congestion.recovery ≠ .Fast)
-    (noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false) :
+    (openPhase : c.congestion.recovery ≠ .Fast) :
     c2.congestion.mss.val ≤ c2.congestion.ssthresh.val ∧
       c2.congestion.mss.val ≤ c2.congestion.cwnd.val := by
   have unaLimit : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
@@ -3067,6 +3066,40 @@ theorem ack_advance_open_floor {ack : U64}
   obtain ⟨oldThreshold, oldWindow, -⟩ := hrec.2.1.cwnd_floor hst.four
   have oldWindow := oldWindow (Or.inl openPhase)
   have maxWindow := (hrec.2.1.cwnd_le_largest hst.four).1
+  have finish (before after : conn.Conn Bf Rn) (ece : Bool)
+      (kept : c2.congestion = after.congestion)
+      (outcome : after = before ∨
+        (arrive.Conn.enter_sack_recovery mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst before ece true = ok after ∧
+          TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
+            (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) before before.sacked after.congestion))
+      (mss : before.congestion.mss = c.congestion.mss)
+      (threshold : before.congestion.mss.val ≤ before.congestion.ssthresh.val)
+      (window : before.congestion.mss.val ≤ before.congestion.cwnd.val) :
+      c2.congestion.mss.val ≤ c2.congestion.ssthresh.val ∧
+        c2.congestion.mss.val ≤ c2.congestion.cwnd.val := by
+    rw [kept]
+    rcases outcome with same | ⟨entered, _⟩
+    · rw [same]; exact ⟨threshold, window⟩
+    · have mssLimit : before.congestion.mss.val ≤ 65535 := by rw [mss]; exact henv.cong.1
+      obtain ⟨threshold, windowAfter⟩ :=
+        TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_floor mssLimit entered threshold
+      exact ⟨threshold, windowAfter window⟩
+  by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
+  · obtain ⟨_, before, after, frame, -, -, beforeCong, -, -, -, -, -, tail, outcome, _, _, _, floor⟩ :=
+      TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.sacked
+        unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted adv within openPhase
+        echo.1 echo.2
+    obtain ⟨window, threshold⟩ := floor oldWindow oldThreshold
+    exact finish before after true tail.1 outcome (by rw [beforeCong]; exact frame.1)
+      (by rw [beforeCong]; exact threshold) (by rw [beforeCong]; exact window)
+  have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
+    cases enabled : c.agreed.ecn
+    · exact Or.inl rfl
+    · cases ece : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
+      · exact Or.inr rfl
+      · exact (echo ⟨enabled, ece⟩).elim
   obtain ⟨_, cg, before, after, step, beforeCong, -, -, -, -, -, -, tail, outcome, -, cubic, -⟩ :=
     TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
       unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted adv within openPhase
@@ -3085,16 +3118,57 @@ theorem ack_advance_open_floor {ack : U64}
   have window : before.congestion.mss.val ≤ before.congestion.cwnd.val := by
     rw [beforeCong, grow.2.2]
     exact oldWindow.trans grow.1
+  exact finish before after false tail.1 outcome (by rw [beforeCong]; exact grow.2.2) threshold window
+
+omit hrel hNB hDue hrun hout x hx es hlog hes in
+/-- An advancing ACK in fast recovery keeps the threshold floor and restores the window floor
+on a full ACK that leaves recovery. -/
+theorem ack_advance_fast_floor {ack : U64}
+    (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (adv : c.send.una.val < ack.val) (within : ack.val ≤ c.send.max.val)
+    (fast : c.congestion.recovery = .Fast) :
+    c2.congestion.mss.val ≤ c2.congestion.ssthresh.val ∧
+      (c2.congestion.recovery ≠ .Fast → c2.congestion.mss.val ≤ c2.congestion.cwnd.val) := by
+  have unaLimit : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
+  have nsr : c.state ≠ .SynReceived := by
+    rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h
+  have ntw : c.state ≠ .TimeWait := by
+    rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h
+  have acked : c.send.iss.val < c.send.una.val := by
+    refine Nat.lt_of_le_of_ne henv.iss_le_una fun e => ?_
+    have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq e.symm
+    rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 same with e | e | e | e
+    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
+    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
+    · exact (hrec.2.1.fw1_syn_cong (Or.inl e) same).1.not_fast fast
+    · exact closing_iss_not_fast hrec e same fast
+  have saved := TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs hm hst.four
+    (fast_established hRows hslot hst hm hrec henv fast) fast
+  have sum : ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := by
+    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    have := henv.max_lim
+    omega
+  obtain ⟨_, before, after, part, full, -, -, -, -, -, tail, outcome, _, _, floor⟩ :=
+    TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_fast_cases (runsLaw laws) henv.sacked
+      unaLimit henv.cong nsr ntw acked hack lifted adv within fast henv.cold sum
+  have oldThreshold := (hrec.2.1.cwnd_floor hst.four).1
+  have threshold := floor (fun on => Nat.lt_of_le_of_lt (hrec.2.1.fast_una_le hst.four fast)
+    (hrec.2.1.fast_recover_lt_ru hst.four on fast)) oldThreshold
   rw [tail.1]
-  rcases outcome with same | ⟨entered, _⟩
+  rcases outcome with same | ⟨entered, entry⟩
   · rw [same]
-    exact ⟨threshold, window⟩
-  · have mssLimit : before.congestion.mss.val ≤ 65535 := by
-      rw [beforeCong, grow.2.2]
-      exact henv.cong.1
-    obtain ⟨threshold, windowAfter⟩ :=
-      TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_floor mssLimit entered threshold
-    exact ⟨threshold, windowAfter window⟩
+    refine ⟨threshold, fun openPhase => ?_⟩
+    have past : c.congestion.recover.val < ack.val :=
+      Nat.lt_of_not_ge (fun still => openPhase (part still).1)
+    rw [(full past).2.2.2.2.2.1]
+    exact threshold
+  · have mss : before.congestion.mss = c.congestion.mss := by
+      by_cases past : c.congestion.recover.val < ack.val
+      · exact (full past).2.2.1
+      · exact (part (Nat.le_of_not_lt past)).2.2.1
+    have mssLimit : before.congestion.mss.val ≤ 65535 := by rw [mss]; exact henv.cong.1
+    exact ⟨(TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_floor mssLimit entered threshold).1,
+      fun openPhase => (openPhase entry.2.2.2.2.1).elim⟩
 
 omit hrel hR hRows hNB hDue hslot hcs hm henv hrun hout x hx es hlog hes in
 /-- An open-state arrival keeps the probe marker while SND.UNA can advance. -/
