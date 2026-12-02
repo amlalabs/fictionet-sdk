@@ -3013,15 +3013,7 @@ theorem sameStall_snoc_received (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m
       have htake1 : (tr ++ [Entry.received x m]).take (tr.length + 1) =
           tr ++ [Entry.received x m] := by simp
       rw [htake0, htake1, TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]
-      have noZero (q : List Event) (sa : (sndState a q).synAcked = true)
-          (zw : zeroWindowRegime a q = false) :
-          (match peerAckWindow a q with | some (_, 0) => False | _ => True) := by
-        split
-        · rename_i u hu
-          rw [zeroWindowRegime_of_peerAckWindow_zero a q u sa hu] at zw
-          cases zw
-        · trivial
-      exact ⟨fun sa => noZero _ sa hzw, fun sa => noZero _ sa hzw'⟩
+      exact ⟨hzw, hzw'⟩
 
 private def RetKeep {B E : Type} (x d : conn.Conn B E) : Prop :=
   d.retrans = x.retrans ∧ d.outstanding_since = x.outstanding_since ∧

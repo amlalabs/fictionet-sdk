@@ -757,13 +757,16 @@ non-advancing ACK resets both only after the SYN has been acknowledged and
 the send window was or becomes zero. -/
 def AckStall (before after : conn.Conn B E) (ack : U64) : Prop :=
   (before.send.una.val < ack.val → ack.val < before.send.max.val →
-    after.retrans.retry_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
+    after.retrans.retry_since = before.now ∧ after.retrans.retransmissions = 0#u8 ∧
+      after.retrans.r1_advised = false) ∧
   (¬ before.send.una.val < ack.val →
     let probe := before.send.iss.val < before.send.una.val ∧
       (before.send.window = 0#u64 ∨ after.send.window = 0#u64)
-    (probe → after.retrans.retry_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
+    (probe → after.retrans.retry_since = before.now ∧ after.retrans.retransmissions = 0#u8 ∧
+      after.retrans.r1_advised = false) ∧
     (¬ probe → after.retrans.retry_since = before.retrans.retry_since ∧
-      after.retrans.retransmissions = before.retrans.retransmissions))
+      after.retrans.retransmissions = before.retrans.retransmissions ∧
+      (after.retrans.r1_advised = true → before.retrans.r1_advised = true)))
 
 end SyncAck
 
