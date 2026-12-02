@@ -1877,16 +1877,10 @@ fn git_root(path: &Path) -> io::Result<PathBuf> {
 fn ensure_translators(root: &Path) -> io::Result<()> {
     let checkout = aeneas_checkout(root);
     if !checkout.join("charon-pin").is_file() {
-        // Lake clones the pinned Aeneas when it loads the workspace.
-        let status = Command::new(lake())
-            .current_dir(root)
-            .args(["env", "true"])
-            .status()?;
-        if !status.success() {
-            return Err(Error::other(format!(
-                "lake could not fetch Aeneas: {status}"
-            )));
-        }
+        return Err(Error::other(format!(
+            "{}: no Aeneas checkout; run `lake update` at the repository root first",
+            checkout.display()
+        )));
     }
     let aeneas_commit = aeneas_commit(root)?;
     let charon_commit = charon_commit(root)?;

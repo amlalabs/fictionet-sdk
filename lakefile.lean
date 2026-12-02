@@ -132,4 +132,3 @@ target everything : Unit := do
       some s!"@{pkg.baseName}"
   let specs ← (parseTargetSpecs ws specs).toIO (IO.userError ∘ toString)
   buildSpecs specs
-
