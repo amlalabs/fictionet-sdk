@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryR1Tick
 import TcpLayerTopRowRecoveryRto
 import TcpLayerTopCloseArriveClosingDue
 import TcpLayerTopCloseArriveClosingDueClose
@@ -476,7 +477,12 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (by
           rw [hcong]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hco.four
-            hsynSent (congrArg UScalar.val huna))⟩
+            hsynSent (congrArg UScalar.val huna)),
+      fun _ => TcpLayerTopRowRecovery.R1Row.of_idle (Nat.le_of_eq (by rw [hsend, huna]))
+        (by rw [hretrans]; exact hnoHandoff)
+        (by change earliestOutstanding afterInc.agreed afterInc.proto = none
+            rw [hagreed, hproto]; exact heo)
+        (by rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]; exact hdro)⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hdro]
@@ -698,11 +704,12 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row0 row row' : conn.Con
       TcpLayerTopRowRecovery.FlightCover row' inc')
     (resent : TcpLayerTopRowRecovery.ResentSync row inc →
       TcpLayerTopRowRecovery.ResentSync row' inc')
-    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc') :
+    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc')
+    (r1 : TcpLayerTopRowRecovery.R1Row row' inc') :
     RowRecovery row' inc' :=
   h.of_rto fields four' hout hnxt iss una smax flightLe recover since count
     agreed log quiet flight rewind (fun hss => absurd hss hne_ss)
-    rtoEst lastSend origin sinceFar flightCover resent fastGate
+    rtoEst lastSend origin sinceFar flightCover resent fastGate r1
 
 private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -887,6 +894,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
         (keptParts .repair (by decide)) (by rw [hsmax]; exact hrec_max)
         (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong))
+        (TcpLayerTopRowRecovery.R1Row.tick_rto hinv matched old.1 hbr hrun retry)
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)

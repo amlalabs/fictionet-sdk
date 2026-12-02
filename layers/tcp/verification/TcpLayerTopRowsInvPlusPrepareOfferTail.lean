@@ -271,8 +271,11 @@ theorem offer_tail_single_pass_plus
             (hUrgBase inc) hPassive hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
-        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff hSeats.1 rowNowLe hSeatNowEq
-          hFinUnsent)
+        (fun _ last hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff hSeats.1 rowNowLe hSeatNowEq
+          hFinUnsent (earliestOutstanding_none_of_unsent
+            (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last nextRows.1 nextSlot
+              (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) last).2.2.2
+            (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) hSeats.2.2))
         (ReopenKept.of_same (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact rowNowLe))
       exact ⟨0#u8, seatedNow, s.built, none, after, es, hPlanRun, Or.inl rfl,
         fun _ => ⟨rfl, rfl, rfl⟩, fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
@@ -322,8 +325,11 @@ theorem offer_tail_single_pass_plus
             (hUrgBase inc) hPassive hSeatNowEq)
         (fun _ => TcpLayerTopTimersTickFrame.slotInv_host invSeated rfl
           (by rw [hro]; exact id) (by rw [hao]; exact id))
-        (fun _ hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff hSeats.1 rowNowLe hSeatNowEq
-          hFinUnsent)
+        (fun _ last hr0 => seat_syn_iss_rowRecords hr0 hSeats.2.1 hSeats.2.2 hUnaIss hNoHandoff hSeats.1 rowNowLe hSeatNowEq
+          hFinUnsent (earliestOutstanding_none_of_unsent
+            (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last nextRows.1 nextSlot
+              (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) last).2.2.2
+            (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) hSeats.2.2))
         (ReopenKept.of_same (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact rowNowLe))
       exact ⟨1#u8, seatedNow, built, some len, after, es, hPlanRun, Or.inr rfl,
         fun h0 => ((by decide : (1#u8 : U8) ≠ 0#u8) h0).elim,
