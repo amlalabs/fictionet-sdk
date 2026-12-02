@@ -107,7 +107,7 @@ theorem r1Ok_snoc_nonStream (cfg : EndpointConfig) (a : Agreed) (tr : List (Entr
     (x : Tx) (m : SendMore) (hns : streamSend a (proj tr) x.seg = false)
     (hR1 : R1Ok cfg a tr) :
     R1Ok cfg a (tr ++ [Entry.sent x m]) := by
-  intro i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
+  intro i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
   have hjle : j < tr.length + 1 := by
     have := (List.getElem?_eq_some_iff.mp hj).1; simpa using this
   by_cases hjeq : j = tr.length
@@ -121,14 +121,14 @@ theorem r1Ok_snoc_nonStream (cfg : EndpointConfig) (a : Agreed) (tr : List (Entr
     have hilt : i < tr.length := by omega
     rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
     rw [List.take_append_of_le_length (by omega)] at hss1
-    rw [List.take_append_of_le_length (by omega)] at hss2 hreach hpa
+    rw [List.take_append_of_le_length (by omega)] at hss2 hnsa hreach hpa
     have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
         streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
       fun k hik hkj w o hk hsw =>
         hmid k hik hkj w o (by rwa [List.getElem?_append_left (by omega)])
           (by rwa [List.take_append_of_le_length (by omega)])
     obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ :=
-      hR1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
+      hR1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
     refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, r1Report_of_take_eq (List.take_append_of_le_length (l₁ := tr) (l₂ := [Entry.sent x m]) (Nat.le_of_lt hjlt)).symm hrep⟩
 
 /-- The seventh `LossRecoveryOk` rule (RFC 6675 / RFC 9293 rate of repairs

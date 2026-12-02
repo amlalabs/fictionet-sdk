@@ -266,8 +266,8 @@ reached, under `a'` on a log `a` and `a'` read the same. -/
 theorem r1Ok_agreed_same (cfg : EndpointConfig) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (H : R1Ok cfg a tr) : R1Ok cfg a' tr := by
   unfold R1Ok at H ⊢
-  simpa only [take_streamSend a a' h, take_reached a a' h, take_thresholds a a' h,
-    take_probesAnswered a a' h, sameR1Stall_same a a' h] using H
+  simpa only [take_streamSend a a' h, take_sndState a a' h, take_reached a a' h,
+    take_thresholds a a' h, take_probesAnswered a a' h, sameR1Stall_same a a' h] using H
 
 /-- RFC 9293 §3.8.3 (c): no transmission past R2, and the close when the
 timer next expires, under `a'` on a log `a` and `a'` read the same. -/

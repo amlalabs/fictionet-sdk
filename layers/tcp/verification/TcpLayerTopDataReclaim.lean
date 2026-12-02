@@ -310,19 +310,19 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t0, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   -- 11. R1Ok
-  · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
+  · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
     by_cases hltj : j < tr.length
     · rw [getElem?_snoc_lt hltj] at hj
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss1
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss2 hreach hpa
+      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss2 hnsa hreach hpa
       have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
           streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false := by
         intro k hk1 hk2 w o hk hssk
         exact hmid k hk1 hk2 w o (by rw [getElem?_snoc_lt (by omega)]; exact hk)
           (by rw [take_snoc_of_le (by omega)]; exact hssk)
-      obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
+      obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
       refine ⟨⟨k1, t1, hk1a, hk1b, by rw [getElem?_snoc_lt (by omega)]; exact hk1⟩, r1Report_of_take_eq (take_snoc_of_le (Nat.le_of_lt hltj)).symm hrep⟩
     · by_cases heqj : j = tr.length
       · subst heqj; simp at hj
