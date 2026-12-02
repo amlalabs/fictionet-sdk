@@ -10,60 +10,36 @@ require protoSshSpec from "../../../rfc/ssh"
 package protoSsh where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetProtoSsh
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib protoSshModules where
+  roots := #[
+    `FictionetProtoSsh,
+    `FictionetProtoSshPz,
+    `SshPacketFacts,
+    `SshPacket,
+    `SshIdentFacts,
+    `SshIdent,
+    `SshRfc,
+    `SshRfcCheck,
+    `SshNameFacts,
+    `SshTextFacts,
+    `SshCodec,
+    `SshReaders,
+    `SshMessages,
+    `SshDecodeFacts,
+    `SshRfcMessages,
+    `SshRfcMessagesCheck,
+    `SshWriters,
+    `SshMessageWriters,
+    `SshKexWriter,
+    `SshRfcWrite,
+    `SshRfcWriteCheck,
+    `SshModes,
+    `SshModesCheck,
+    `SshAuthWrite,
+    `SshAuthWriteCheck,
+    `SshGreeting,
+    `SshHostKeyFacts,
+    `SshHostKey,
+    `SshHostKeyCheck]
 
-@[default_target] lean_lib FictionetProtoSshPz
-
-@[default_target] lean_lib SshPacketFacts
-
-@[default_target] lean_lib SshPacket
-
-@[default_target] lean_lib SshIdentFacts
-
-@[default_target] lean_lib SshIdent
-
-@[default_target] lean_lib SshRfc
-
-@[default_target] lean_lib SshRfcCheck
-
-@[default_target] lean_lib SshNameFacts
-
-@[default_target] lean_lib SshTextFacts
-
-@[default_target] lean_lib SshCodec
-
-@[default_target] lean_lib SshReaders
-
-@[default_target] lean_lib SshMessages
-
-@[default_target] lean_lib SshDecodeFacts
-
-@[default_target] lean_lib SshRfcMessages
-
-@[default_target] lean_lib SshRfcMessagesCheck
-
-@[default_target] lean_lib SshWriters
-
-@[default_target] lean_lib SshMessageWriters
-
-@[default_target] lean_lib SshKexWriter
-
-@[default_target] lean_lib SshRfcWrite
-
-@[default_target] lean_lib SshRfcWriteCheck
-
-@[default_target] lean_lib SshModes
-
-@[default_target] lean_lib SshModesCheck
-
-@[default_target] lean_lib SshAuthWrite
-
-@[default_target] lean_lib SshAuthWriteCheck
-
-@[default_target] lean_lib SshGreeting
-
-@[default_target] lean_lib SshHostKeyFacts
-
-@[default_target] lean_lib SshHostKey
-
-@[default_target] lean_lib SshHostKeyCheck

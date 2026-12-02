@@ -8,21 +8,18 @@ require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 package interfaceByteStream where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetInterfaceByteStream
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib interfaceByteStreamModules where
+  roots := #[
+    `FictionetInterfaceByteStream,
+    `BuffersProofs,
+    `PipeProofs,
+    `PipeFailure,
+    `PipeClosing,
+    `PipeMemory,
+    `PipeKept,
+    `PipeStep,
+    `PipeDrain]
 
 -- The pipe and the queue of owned ranges it writes into, against `ByteStream`.
-@[default_target] lean_lib BuffersProofs
 
-@[default_target] lean_lib PipeProofs
-
-@[default_target] lean_lib PipeFailure
-
-@[default_target] lean_lib PipeClosing
-
-@[default_target] lean_lib PipeMemory
-
-@[default_target] lean_lib PipeKept
-
-@[default_target] lean_lib PipeStep
-
-@[default_target] lean_lib PipeDrain

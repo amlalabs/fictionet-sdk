@@ -7,10 +7,11 @@ require coreProofs from "../../core/verification"
 -- pool.
 package coreExamplesProofs
 -- The Aeneas translation (`cargo xtask aeneas core-examples`).
-@[default_target] lean_lib FictionetCoreExamples
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib coreExamplesProofsModules where
+  roots := #[
+    `FictionetCoreExamples,
+    `PoolExample,
+    `DiscardExample,
+    `QuietStackExample]
 
-@[default_target] lean_lib PoolExample
-
-@[default_target] lean_lib DiscardExample
-
-@[default_target] lean_lib QuietStackExample

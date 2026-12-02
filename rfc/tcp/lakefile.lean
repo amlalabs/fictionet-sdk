@@ -5,9 +5,12 @@ require serialArithmeticSpec from "../../core/verification/serial-spec"
 require addressesRoutesSpec from "../../core/verification/address-spec"
 
 package protoTcpSpec
-@[default_target] lean_lib TcpWireSpec
-
-@[default_target] lean_lib TcpProtoSpec
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib protoTcpSpecModules where
+  roots := #[
+    `TcpWireSpec,
+    `TcpProtoSpec,
+    `TcpSerialEquivalence]
 
 -- The work of option parsing, bounded for every option area.
 @[default_target] lean_lib TcpOptionWork where
@@ -15,7 +18,6 @@ package protoTcpSpec
 
 -- The modular comparisons as they were before they used the shared serial
 -- arithmetic, and their equivalence with it. Nothing imports it.
-@[default_target] lean_lib TcpSerialEquivalence
 
 -- The endpoint rules: timers, congestion control, the application and IP
 -- interfaces, over the endpoint log.

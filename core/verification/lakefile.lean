@@ -9,68 +9,40 @@ require byteStreamSpec from "byte-stream-spec"
 require cryptoSpec from "crypto-spec"
 
 package coreProofs
-@[default_target] lean_lib FictionetCore
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib coreProofsModules where
+  roots := #[
+    `FictionetCore,
+    `Table,
+    `AddressOctets,
+    `Endpoints,
+    `QueueFacts,
+    `Queue,
+    `Deque,
+    `Machine,
+    `Wakes,
+    `Kept,
+    `Liveness,
+    `Entropy,
+    `EntropyFacts,
+    `TimersFacts,
+    `Timers,
+    `Serial,
+    `SerialFacts,
+    `RttProofs,
+    `RttFacts,
+    `RttAdapter,
+    `CreditProofs,
+    `ReceiveBufferFacts,
+    `ReceiveBufferProofs,
+    `OctetsProofs,
+    `Pool,
+    `StorageLaws,
+    `RfcRefines,
+    `LayerRfc,
+    `LayerJoin,
+    `LayerOnTime,
+    `StackForm,
+    `StreamOver,
+    `Feed]
 
-@[default_target] lean_lib Table
-
-@[default_target] lean_lib AddressOctets
-
-@[default_target] lean_lib Endpoints
-
-@[default_target] lean_lib QueueFacts
-
-@[default_target] lean_lib Queue
-
-@[default_target] lean_lib Deque
-
-@[default_target] lean_lib Machine
-
-@[default_target] lean_lib Wakes
-
-@[default_target] lean_lib Kept
-
-@[default_target] lean_lib Liveness
-
-@[default_target] lean_lib Entropy
-
-@[default_target] lean_lib EntropyFacts
-
-@[default_target] lean_lib TimersFacts
-
-@[default_target] lean_lib Timers
-
-@[default_target] lean_lib Serial
-
-@[default_target] lean_lib SerialFacts
-
-@[default_target] lean_lib RttProofs
-
-@[default_target] lean_lib RttFacts
-
-@[default_target] lean_lib RttAdapter
-
-@[default_target] lean_lib CreditProofs
-
-@[default_target] lean_lib ReceiveBufferFacts
-
-@[default_target] lean_lib ReceiveBufferProofs
-
-@[default_target] lean_lib OctetsProofs
-
-@[default_target] lean_lib Pool
-
-@[default_target] lean_lib StorageLaws
-
-@[default_target] lean_lib RfcRefines
-
-@[default_target] lean_lib LayerRfc
-
-@[default_target] lean_lib LayerJoin
-
-@[default_target] lean_lib LayerOnTime
-
-@[default_target] lean_lib StackForm
-
-@[default_target] lean_lib StreamOver
-
-@[default_target] lean_lib Feed

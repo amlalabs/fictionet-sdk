@@ -8,7 +8,10 @@ require protoQuicSpec from ".."
 require protoTlsSpec from "../../tls"
 
 package protoQuicTls
-@[default_target] lean_lib QuicTls
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib protoQuicTlsModules where
+  roots := #[
+    `QuicTls,
+    `QuicTlsProperties]
 -- The rules above met at once, the MUST-act rules doing nothing breaks, and
 -- QUIC's reading of the TLS message framing against rfc/tls's.
-@[default_target] lean_lib QuicTlsProperties

@@ -13,42 +13,44 @@ require protoHttp2Spec from "../../../rfc/http2"
 package protoHttp2 where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetProtoHttp2
-
-@[default_target] lean_lib FictionetProtoHttp2Pz
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib protoHttp2Modules where
+  roots := #[
+    `FictionetProtoHttp2,
+    `FictionetProtoHttp2Pz,
+    `ProtoHttp2Small,
+    `ProtoHttp2Num,
+    `ProtoHttp2Model,
+    `ProtoHttp2Step,
+    `ProtoHttp2Phases,
+    `ProtoHttp2Emit,
+    `ProtoHttp2Feed,
+    `ProtoHttp2Op,
+    `ProtoHttp2Read,
+    `ProtoHttp2Top,
+    `ProtoHttp2Write,
+    `ProtoHttp2Send]
 
 -- The preface and a single setting against RFC 9113 (`Http2ProtoSpec`).
-@[default_target] lean_lib ProtoHttp2Small
 
 -- Scalars by their numbers, for the frame reader proofs.
-@[default_target] lean_lib ProtoHttp2Num
 
 -- The frame reader on numbers, read off its translation.
-@[default_target] lean_lib ProtoHttp2Model
 
 -- One octet of the frame reader, on numbers.
-@[default_target] lean_lib ProtoHttp2Step
 
 -- The reader octet by octet, phase by phase.
-@[default_target] lean_lib ProtoHttp2Phases
 
 -- The frame header a sender writes, against RFC 9113 4.1.
-@[default_target] lean_lib ProtoHttp2Emit
 
 -- The reader over runs of octets.
-@[default_target] lean_lib ProtoHttp2Feed
 
 -- What the reader decides about one frame.
-@[default_target] lean_lib ProtoHttp2Op
 
 -- What the reader decides about one frame, against RFC 9113.
-@[default_target] lean_lib ProtoHttp2Read
 
 -- The translated frame reader, octet by octet, against RFC 9113.
-@[default_target] lean_lib ProtoHttp2Top
 
 -- The frame writer, step by step.
-@[default_target] lean_lib ProtoHttp2Write
 
 -- The frame writer against RFC 9113.
-@[default_target] lean_lib ProtoHttp2Send

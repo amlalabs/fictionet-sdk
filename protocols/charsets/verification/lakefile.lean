@@ -7,6 +7,9 @@ require protoCharsetsSpec from "../../../rfc/charsets"
 package protoCharsets where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetProtoCharsets
+-- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
+@[default_target] lean_lib protoCharsetsModules where
+  roots := #[
+    `FictionetProtoCharsets,
+    `CharsetsRepertoire]
 
-@[default_target] lean_lib CharsetsRepertoire
