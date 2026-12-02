@@ -583,6 +583,15 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   TimestampOfferOk a tr reopened ∧
   ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened
 
+theorem EndpointTraceUntimed.ece_timer {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    EceTimerOk cfg.rto a tr := by
+  unfold EndpointTraceUntimed at trace
+  iterate 17 (replace trace := trace.2)
+  exact trace.1
+
 theorem EndpointTraceUntimed.congestion_records {Message Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}

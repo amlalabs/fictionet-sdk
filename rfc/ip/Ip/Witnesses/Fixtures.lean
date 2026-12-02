@@ -734,7 +734,7 @@ theorem c_ip_1_neg_loopback_built_rejected (d : Ipv4Datagram) :
     ¬ Ipv4Built gwCfg 0 loopReq d := by
   intro h
   have hdst : d.header.dst = addr4 loopDst := h.2.2.2.2.1
-  have hnlb : ¬ v4IsLoopback d.header.dst := (h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl).2
+  have hnlb : ¬ v4IsLoopback d.header.dst := h.destination_not_loopback
   rw [hdst] at hnlb
   exact hnlb (by unfold v4IsLoopback addr4 loopDst beNat; decide +kernel)
 

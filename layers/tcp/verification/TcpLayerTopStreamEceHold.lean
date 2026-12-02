@@ -506,7 +506,7 @@ theorem emit_eceTim_new
   let k := Nat.find expiry
   obtain ⟨hik, hkl, t, ht⟩ := Nat.find_spec expiry
   refine ⟨k, t, hik, hkl, ht, ?_⟩
-  have timer := trace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have timer := trace.ece_timer
   refine timer.2 i r m' hr hact hece hmay hred c hc hcw k t hik ht ?_
   intro j hij hjk e' hj
   cases he : e'.ecnHoldExpiry? with

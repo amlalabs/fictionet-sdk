@@ -529,7 +529,8 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
     obtain rfl := TcpLayerArrive.ok_inj hlift'
     have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
       by_contra hn; cases (hout (by omega)).1
-    have hagr2 : c2.agreed = c.agreed := (hin hrng).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have hagr2 : c2.agreed = c.agreed :=
+      TcpLayerTopCloseArriveAckSyncSpec.AckInRange.agreed_eq _ _ _ _ (hin hrng)
     rw [tagr, hagr2] at hoff'
     exact hoff'
   by_contra hlt
