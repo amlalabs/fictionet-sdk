@@ -587,7 +587,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (congrArg UScalar.val heq.symm)
       refine TcpLayerTopRowReads.RowReads.frame hrd0 (TcpLayerTopTimersTickRtoShape.backoffChangedParts)
         kept
-        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd])
+        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd, .limitedCredit])
         (by xparts_by [hrow_fh, fields.challenge_eq, hrow_pseen, ecn.1, hrow_pat])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by

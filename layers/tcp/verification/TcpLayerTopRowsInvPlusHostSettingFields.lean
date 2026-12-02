@@ -228,7 +228,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (fun hf => hpres.state ▸ hf)
         (by rw [hpres.send]) (by rw [hpres.send])
         (fun q => by unfold textStart at q ⊢; rw [hpres.send, hpres.send_buffer] at q; exact q)
-        hkept.iw (by rw [hsc]; exact Nat.le_refl _) (fun a b => by rw [hpres.congestion]; exact ⟨a, b⟩)
+        hkept.iw (by rw [hsc]) (fun a b => by rw [hpres.congestion]; exact ⟨a, b⟩)
         (TcpLayerTopRowIwCount.IwLogKept.rfl _) (fun t => by rw [hpres.state] at t; exact t))
       (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun hf => hpres.state ▸ hf)
         (by rw [hsc]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) (fun t => by rw [hpres.state] at t; exact t))
@@ -311,6 +311,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
             (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ [.user t uc] _))⟩
     case syn_sent =>
       exact TcpLayerTopRowReads.synSent_of_same reads0.syn_sent
+        (fun h0 => by rw [hsc]; exact h0)
         (fun h0 => by rw [hpres.send, hpres.congestion]; exact h0) hpres.state
         hpres.timer_ack (by rw [hpres.recv]) (by rw [hpres.recv_cold])
         (by rw [hpres.recv]) (by rw [hpres.recv]) (by rw [hpres.recv_cold])

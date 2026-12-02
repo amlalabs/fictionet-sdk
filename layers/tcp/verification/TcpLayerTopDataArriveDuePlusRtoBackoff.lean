@@ -270,7 +270,7 @@ theorem rowRecords_open_rto_backoff
         (hrecv_fin ▸ fin1) (hsame ▸ neFar1))
   have hReads1 : RowReads row1 afterInc := by
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 backoffChangedParts keptParts
-      [.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd]
+      [.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd, .limitedCredit]
       (by xparts_by [hfirst_handoff, fields.challenge_eq, hprobe_seen, hecn.1, hprobe_at])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by

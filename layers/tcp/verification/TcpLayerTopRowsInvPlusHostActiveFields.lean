@@ -325,6 +325,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
             rw [hr'_recovery]
             exact fun e => nomatch e
           unsent_ts_offer := fun _ => hr'_offer
+          limited_credit_zero := hr'_lc
           rewound_timeout := fun hlt => by
             change row'.send.iss.val < row'.send.max.val at hlt
             rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _) }
