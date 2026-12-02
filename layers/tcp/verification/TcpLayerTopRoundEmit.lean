@@ -378,7 +378,8 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usiz
     (htx_t : tx.t = now.val)
     (hrto : 1000 ≤ row.incarnation.rtt.rto.val)
     (rttBounded : (RttProofs.tcp row.incarnation.rtt).Bounded)
-    (hboard : row.congestion.repair = .Partial → row.sacked.len.val = 0)
+    (hboard : row.state ≠ .TimeWait → row.congestion.recovery = .Fast →
+      row.congestion.repair = .Partial → row.sacked.len.val = 0)
     (ready : TcpLayerTopTimersBurstHost.PreparedRowReady bR bM eR eM row built len)
     (reads : TcpLayerTopRowReads.RowReads row inc)
     (unaNext : row.send.una.val ≤ row.send.next.val) :
@@ -498,7 +499,7 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usiz
       · rw [huna, hbudv, hpart]
         rcases hk with ⟨hres, hsm, hseq0⟩ | ⟨hres, -⟩ | ⟨hlt, hnr, hseqn⟩
         · have hsv : built.plan.seq.val = row.send.una.val :=
-            congrArg UScalar.val (hseq0 (hboard hrep))
+            congrArg UScalar.val (hseq0 (hboard (hntw hocc) hfast hrep))
           have hres' : ¬ row'.incarnation.resend = .First := by
             intro hf'
             obtain ⟨-, hc⟩ := hcur.resend_kept (by rw [hf']; intro c; cases c)
@@ -591,6 +592,7 @@ section RowEmit
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerTopTimersRowEmitResidual (FastRow)
+open TcpLayerTopRowEmitRecords (emit_old_reads emit_send_wf emit_segLen emit_stream)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -699,11 +701,80 @@ theorem row_recovery_round_ok {nm : Nat}
     (fun position sent => (reads.fin_past_iss four position sent).2)
     (round_plan_of_emit rows slot four reads ready recovery) wireText wireSyn wireFin
 
+/-- The emitted row preserves the round invariant using the native send context. -/
+theorem emit_spec_round {s'' : Tcp M Bf Rn Rw Ow} {row' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {out out' : Slice U8} {seg : Segment} {tx : Tx} {end1 : U64}
+    (C : TcpLayerTopRowEmitRecords.EmitRecCtx mem laws config key s' s'' cs l at_ row row'
+      init inc hd out out' seg tx more end1)
+    (recovery : RowRecovery row inc) (rounds : SpecRound row inc) :
+    SpecRound row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
+  have reads := emit_old_reads C
+  obtain ⟨issUna, unaNext, _, _, span⟩ := emit_send_wf C
+  let rows := C.hRowsP.1
+  have slot := rows.slot_wf at_ row C.hslot
+  have board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row := slot.2.2.2.2.2.2.1
+  have sack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc :=
+    C.hRowsP.sack C.hslot (by rw [C.hcs_nm]; simp)
+  have boardEmpty (notTw : row.state ≠ .TimeWait) (fast : row.congestion.recovery = .Fast)
+      (partialRepair : row.congestion.repair = .Partial) : row.sacked.len.val = 0 := by
+    have notSyn : row.state ≠ .SynSent := fun syn => (reads.syn_sent syn).not_fast fast
+    have notOn : row.agreed.sack ≠ .On := fun on => by
+      have sackRepair := (recovery.fast_gate C.hfour).2.1 notSyn on
+      rw [partialRepair] at sackRepair
+      cases sackRepair
+    have disabled : sackAgreed (proj (entries inc.log)) = false := by
+      cases hs : sackAgreed (proj (entries inc.log))
+      · rfl
+      · change sackAgreed inc.proto = true at hs
+        unfold sackAgreed at hs
+        exact (notOn ((C.hrm0.agreed_sack_sync C.hfour notSyn notTw).1.mpr
+          ((Bool.and_eq_true _ _).mp hs).2)).elim
+    have empty := TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
+      inc.agreed (entries inc.log) disabled
+    let blocks := TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len
+    have boardLength : blocks.length = row.sacked.len.val := by
+      simp [blocks, TcpLayerSackInv.boardOf, Nat.min_eq_left board.len_le]
+    cases members : blocks with
+    | nil => simpa [members] using boardLength.symm
+    | cons first rest =>
+      have member : first ∈ blocks := by rw [members]; exact List.mem_cons_self
+      have nonempty := TcpLayerTopDataEarlyAbove.apart_lt _ board.apart first member
+      obtain ⟨block, inHistory, -⟩ := sack.sack_board C.hfour first member first.1
+        (Nat.le_refl _) nonempty
+      rw [empty] at inHistory
+      cases inHistory
+  have wire : tx.seg = seg := by rw [C.htx]
+  have time : tx.t = s'.clock.val := by rw [C.htx]
+  have bounded : (RttProofs.tcp row.incarnation.rtt).Bounded := by
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, finite, -⟩ :=
+      slot.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+    exact finite
+  have length : s'.built.plan.seq.val + tx.seg.segLen = end1.val := by
+    rw [Nat.add_comm]
+    exact emit_segLen C
+  refine specRound_after_emit C.hfour C.hrm0 recovery rounds
+    (rows.cold_mask_sound at_ row C.hslot) board.apart issUna C.ready.una_max span
+    (rows.syn_una_iss_sync at_ row C.hslot C.hfour).1 C.ready.occupied_not_time_wait
+    (fun position sent => (reads.fin_past_iss C.hfour position sent).2)
+    (round_plan_of_emit rows C.hslot C.hfour reads C.ready recovery) C.hplan.1 C.hfinOk C.hspan
+    C.hcur C.hpost.congestion_eq C.hsent (by rw [wire]; exact C.hseq) length
+    (by rw [wire]; exact C.hdlen) (by rw [wire]; exact C.hsyn)
+    (by rw [wire]; exact C.hfin) ?_ time C.ready.rto_ge bounded
+    boardEmpty C.ready reads unaNext
+  intro _ positive
+  apply emit_stream C
+  intro empty
+  have equal := congrArg UScalar.val empty
+  omega
+
 end RowEmit
 
 #print axioms recoveryRoundOk_at_emit
 #print axioms specRound_after_emit
 #print axioms round_plan_of_emit
 #print axioms row_recovery_round_ok
+#print axioms emit_spec_round
 
 end TcpLayerTopRoundEmit
