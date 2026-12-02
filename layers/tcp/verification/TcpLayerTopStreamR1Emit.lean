@@ -163,7 +163,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       intro notNo
       apply UScalar.eq_of_val_eq
       by_cases flight : row.send.una.val < row.send.max.val
-      · have notFast := (r1.guard four flight positive).2
+      · have notFast := (r1.guard four (Or.inl flight) positive).2
         cases kind : row.incarnation.resend with
         | No => exact absurd kind notNo
         | First =>
