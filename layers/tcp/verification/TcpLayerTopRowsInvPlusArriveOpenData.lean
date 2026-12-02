@@ -873,7 +873,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
    old.2.2.2.of_same_hist id rfl (fun _ => by
      rw [hag, hlog, sackedBlocksSinceRto_snoc]
      simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl
-     (old.2.2.2.first_owed.frame_drop id id rfl rfl rfl id (fun _ => Nat.le_refl _) rfl rfl rfl
+     (old.2.2.2.first_owed.frame_drop id id rfl rfl id (fun _ => Nat.le_refl _) rfl rfl rfl
        hag hlog hne)⟩
 
 /-- **Carried non-`.process` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**

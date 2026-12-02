@@ -2288,7 +2288,21 @@ theorem selected_crossing_recovery {B E : Type}
         change after.incarnation.send.next.val ≤ z at hz1
         change z < after.incarnation.send.max.val at hz2
         have hmo : row.incarnation.send.max.val ≤ row.incarnation.send.iss.val + 1 := maxOne
-        refine Or.inr ⟨by show z = after.incarnation.send.iss.val; omega, ?_⟩
+        have peerIn : (peerSyn (crossingInc inc a x more).proto).isSome = true := by
+          rw [crossingInc_proto]
+          unfold peerSyn rxs
+          rw [List.filterMap_append, List.find?_append]
+          cases (List.filterMap Event.rx? inc.proto).find?
+              (fun r => r.seg.isSyn && r.d.action == .process) with
+          | some r => rfl
+          | none =>
+            have hs : x.seg.isSyn = true := by
+              unfold Segment.isInitialSyn at initial
+              unfold Segment.isSyn
+              simp only [Bool.and_eq_true] at initial
+              exact initial.1
+            simp [Event.rx?, hs, action]
+        refine Or.inr ⟨by show z = after.incarnation.send.iss.val; omega, ?_, peerIn⟩
         rw [crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx, List.any_eq_false]
         intro s hs hsa
         have hinit := oursInit s hs

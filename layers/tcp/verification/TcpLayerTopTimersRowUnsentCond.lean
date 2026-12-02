@@ -1746,7 +1746,7 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
              exact small (.inr ⟨next, synAck⟩)),
    ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
    ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist,
-    fun four hf hiss hmax => by
+    fun four hf hmax => by
       cases hr : after.incarnation.congestion.recovery with
       | Timeout =>
         exact absurd hmax (Nat.not_lt.mpr (hto hr hf))
@@ -1755,11 +1755,11 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
           show (match after.incarnation.congestion.recovery with
             | .Timeout => after.incarnation.send.max | _ => after.incarnation.send.next) = _
           rw [hr]
-        rcases h.2.2.2.first_owed four hf hiss hmax with h1 | ⟨n1, n2⟩
+        rcases h.2.2.2.first_owed four hf hmax with h1 | ⟨n1, n2⟩
         · exact Or.inl h1
         · exact Or.inr ⟨n1, by rw [e]; exact n2⟩
       | Fast =>
-        rcases h.2.2.2.first_owed four hf hiss hmax with h1 | ⟨n1, -⟩
+        rcases h.2.2.2.first_owed four hf hmax with h1 | ⟨n1, -⟩
         · exact Or.inl h1
         · exact absurd hr n1⟩⟩
 

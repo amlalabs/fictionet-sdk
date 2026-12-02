@@ -259,7 +259,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
               change r1.incarnation.resend = .First at hf
               change r0.incarnation.resend = .First
               rw [← hr]; exact hf)
-            (by rw [hcong]) (by rw [hsend]) (by rw [hsend])
+            (by rw [hcong]) (by rw [hsend])
             (fun hm => by rw [hsend] at hm; exact hm) (fun _ => by rw [hsend]) (by rw [hscold]) hsacked
             (by rw [hcong]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)
             (by rw [List.append_nil])

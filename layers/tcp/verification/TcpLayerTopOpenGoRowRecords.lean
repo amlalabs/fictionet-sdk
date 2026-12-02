@@ -3701,7 +3701,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
     have := henv.iss_lo; have := henv.iss_le_una
     have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
     omega
-  obtain ⟨unaLog, -, -, iss2, smax⟩ :=
+  obtain ⟨unaLog, -, -, -, smax⟩ :=
     ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
   obtain ⟨nextGe, nextCases⟩ := ack_next henv hack
   obtain ⟨_, unaBefore, _, _, _, sent⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
@@ -3714,7 +3714,6 @@ theorem ack_firstOwed (k : TailKeep c2 c')
   have hlog' : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
     rw [hlog]; simp
   have hmaxv : c2.send.max.val = c.send.max.val := congrArg UScalar.val smax
-  have hissv : c2.send.iss.val = c.send.iss.val := congrArg UScalar.val iss2
   have estEq : established inc'.agreed inc'.proto =
       (established inc.agreed inc.proto || acksNew inc.agreed inc.proto x) := by
     show established inc'.agreed (proj (entries inc'.log)) = _
@@ -3757,7 +3756,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
   have c2rxt : c2.send_cold.rxt = r.send_cold.rxt := by rw [a3]
   have una2v : c2.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
     rw [una2]; split <;> rfl
-  intro four2 hf hiss hmax
+  intro four2 hf hmax
   have rfirst : r.incarnation.resend = .First := by rw [← a2]; exact hf
   -- the SACK loss entry: the loss detection that opens the episode found SND.UNA lost.
   -- NOT PROVED: it needs the reactions' order (the `.lossDetected` entry right after the
@@ -3818,7 +3817,12 @@ theorem ack_firstOwed (k : TailKeep c2 c')
     · have newAck' : acksNew inc.agreed inc.proto x = true := newAck
       exact Or.inl (entered noneRx lossIn (by rw [estEq, newAck', Bool.or_true]))
     · have acked : c.send.iss.val < c.send.una.val := by
-        rw [← hissv, ← sameUna]; exact hiss
+        by_contra notAcked
+        have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
+          have := henv.iss_le_una
+          omega)
+        have kept := iss_recovery_kept hRows hslot hst hm hrec henv hack sameUna same
+        exact notAcked (fastAcked (by rw [← kept]; exact c2Fast))
       have est' : established inc'.agreed inc'.proto = true := by
         rw [estEq, estOf acked, Bool.true_or]
       rcases entry with enters | ⟨noneRx, lossIn, -⟩
@@ -3847,12 +3851,11 @@ theorem ack_firstOwed (k : TailKeep c2 c')
         · exact o
         · exact absurd adv (by rw [sameUna]; exact Nat.lt_irrefl _)
         · exact o
-      have hiss0 : c.send.iss.val < c.send.una.val := by rw [← hissv, ← sameUna]; exact hiss
       have hmax0 : c.send.una.val < c.send.max.val := by rw [← hmaxv, ← sameUna]; exact hmax
       have hsnd : (sndState inc.agreed (proj (entries inc.log ++ Entry.received x m :: es))).una =
           (sndState inc.agreed (proj (entries inc.log))).una := by
         rw [unaAfter, sameUna, unaBefore]
-      rcases hrec.2.2.2.first_owed four cFirst hiss0 hmax0 with ⟨cf, hep, hrxt, hev⟩ | ⟨cnf, hnxt⟩
+      rcases hrec.2.2.2.first_owed four cFirst hmax0 with ⟨cf, hep, hrxt, hev⟩ | ⟨cnf, hnxt⟩
       · have hepRx : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1.isSome = true := by
           rw [TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ _ _ oldAck]; exact hep
         have openNew := TcpLayerTopRowSackFirst.open_append_rx_reaction (a := inc.agreed)
@@ -3928,7 +3931,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
           c2recover c2Fast
         have rxtUna : c2.send_cold.rxt.val ≤ c2.send.una.val := by
           rcases ev with cFirst | le
-          · rcases hrec.2.2.2.first_owed four cFirst (fastAcked cf) hmax0 with
+          · rcases hrec.2.2.2.first_owed four cFirst hmax0 with
               ⟨_, _, hrxt, _⟩ | ⟨cnf, _⟩
             · rw [c2rxtK]; omega
             · exact absurd cf cnf
@@ -3950,16 +3953,11 @@ theorem ack_firstOwed (k : TailKeep c2 c')
         have c2nf : c2.congestion.recovery ≠ .Fast := fun f =>
           cnf (ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack advU c2recover f).1
         refine Or.inr ⟨c2nf, ?_⟩
-        by_cases hiss0 : c.send.iss.val < c.send.una.val
-        · rcases hrec.2.2.2.first_owed four cFirst hiss0 hmax0 with ⟨cf, _⟩ | ⟨_, hnxt⟩
-          · exact absurd cf cnf
-          · rcases nextCases with h | h
-            · omega
-            · exact h
-        · -- NOT PROVED: the old SND.UNA at ISS (FIN-WAIT-1 or CLOSING with our SYN
-          -- unacknowledged). `FirstOwed` says nothing there; its case outside fast recovery
-          -- must hold from ISS on (the zero-window timeout sets SND.NXT := SND.UNA).
-          sorry
+        rcases hrec.2.2.2.first_owed four cFirst hmax0 with ⟨cf, _⟩ | ⟨_, hnxt⟩
+        · exact absurd cf cnf
+        · rcases nextCases with h | h
+          · omega
+          · exact h
 
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
@@ -4036,7 +4034,7 @@ theorem go_records
           change c'.incarnation.resend = .First at hf
           change c2.incarnation.resend = .First
           rw [← hres]; exact hf)
-        (by rw [k.cong]) (by rw [k.send]) (by rw [k.send]) (fun hm => by rw [k.send] at hm; exact hm)
+        (by rw [k.cong]) (by rw [k.send]) (fun hm => by rw [k.send] at hm; exact hm)
         (fun _ => by rw [k.send]) (by rw [k.cold]) hsacked (by rw [k.cong]) rfl
         (List.append_nil _).symm (fun _ hm => nomatch hm) (by rw [List.append_nil]))
 

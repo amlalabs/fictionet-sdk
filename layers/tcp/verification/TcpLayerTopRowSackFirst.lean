@@ -206,7 +206,7 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame {Bf Rn : Type}
     (st : HasFourTuple row'.state → HasFourTuple row.state)
     (hres : row'.resend = .First → row.resend = .First)
     (hrec : row'.congestion.recovery = row.congestion.recovery)
-    (hU : row'.send.una = row.send.una) (hI : row'.send.iss = row.send.iss)
+    (hU : row'.send.una = row.send.una)
     (hM : row.send.una.val < row'.send.max.val → row.send.una.val < row.send.max.val)
     (hN : row.congestion.recovery ≠ .Fast → row'.send.next.val ≤ row.send.next.val)
     (hR : row'.send_cold.rxt = row.send_cold.rxt)
@@ -215,10 +215,9 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame {Bf Rn : Type}
     (q : ∀ e ∈ es, Calm e)
     (hsnd : (sndState inc.agreed (proj (entries inc.log ++ es))).una =
       (sndState inc.agreed (proj (entries inc.log))).una) : FirstOwed lwE row' inc' := by
-  intro four hf hiss hmax
-  rw [hU, hI] at hiss
+  intro four hf hmax
   rw [hU] at hmax
-  rcases h (st four) (hres hf) hiss (hM hmax) with
+  rcases h (st four) (hres hf) (hM hmax) with
     ⟨fast, hep, hrxt, hev⟩ | ⟨nfast, hnxt⟩
   · refine Or.inl ⟨by rw [hrec]; exact fast, ?_, by rw [hR, hU]; exact hrxt, ?_⟩
     · rw [hag, hent, lossEpisode_append_calm _ _ _ q]; exact hep
@@ -253,7 +252,7 @@ theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
   h.of_append st (by rw [hS]) hag hent (fun e he => (q e he).2.1)
     (fun e he x m hrx => by rcases (q e he).1 with h0 | ⟨_, h0⟩ <;> rw [hrx] at h0 <;> cases h0)
     (by rw [hsend]) (by rw [hsend]) (by rw [hS])
-    (h.first_owed.frame st (by rw [hres]; exact id) hrec (by rw [hsend]) (by rw [hsend])
+    (h.first_owed.frame st (by rw [hres]; exact id) hrec (by rw [hsend])
       (fun hm => by rw [hsend] at hm; exact hm) (fun _ => by rw [hsend]) hR hS hmss hag hent (fun e he => Calm.of_quiet (q e he))
       (congrArg (·.una) (sndState_append_quiet _ _ _ q)))
 
@@ -269,7 +268,7 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_cut {Bf Rn : Type}
     (st : HasFourTuple row'.state → HasFourTuple row.state)
     (hres : row'.resend = .First → row.resend = .First)
     (hrec : row'.congestion.recovery = row.congestion.recovery)
-    (hU : row'.send.una = row.send.una) (hI : row'.send.iss = row.send.iss)
+    (hU : row'.send.una = row.send.una)
     (hM : row.send.una.val < row'.send.max.val → row.send.una.val < row.send.max.val)
     (hN : row.congestion.recovery ≠ .Fast → row'.send.next.val ≤ row.send.next.val)
     (hR : row'.send_cold.rxt = row.send_cold.rxt)
@@ -280,10 +279,9 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_cut {Bf Rn : Type}
     (q : ∀ e ∈ es, Calm e)
     (hsnd : (sndState inc.agreed (proj (entries inc.log ++ es))).una =
       (sndState inc.agreed (proj (entries inc.log))).una) : FirstOwed lwE row' inc' := by
-  intro four hf hiss hmax
-  rw [hU, hI] at hiss
+  intro four hf hmax
   rw [hU] at hmax
-  rcases h (st four) (hres hf) hiss (hM hmax) with
+  rcases h (st four) (hres hf) (hM hmax) with
     ⟨fast, hep, hrxt, hev⟩ | ⟨nfast, hnxt⟩
   · refine Or.inl ⟨by rw [hrec]; exact fast, ?_, by rw [hR, hU]; exact hrxt, ?_⟩
     · rw [hag, hent, lossEpisode_append_calm _ _ _ q]; exact hep
@@ -326,7 +324,7 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_drop {Bf Rn : Type}
     (st : HasFourTuple row'.state → HasFourTuple row.state)
     (hres : row'.resend = .First → row.resend = .First)
     (hrec : row'.congestion.recovery = row.congestion.recovery)
-    (hU : row'.send.una = row.send.una) (hI : row'.send.iss = row.send.iss)
+    (hU : row'.send.una = row.send.una)
     (hM : row.send.una.val < row'.send.max.val → row.send.una.val < row.send.max.val)
     (hN : row.congestion.recovery ≠ .Fast → row'.send.next.val ≤ row.send.next.val)
     (hR : row'.send_cold.rxt = row.send_cold.rxt)
@@ -334,10 +332,9 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_drop {Bf Rn : Type}
     (hag : inc'.agreed = inc.agreed) (hent : entries inc'.log = entries inc.log ++ [.received x m])
     (hact : x.d.action ≠ .process) : FirstOwed lwE row' inc' := by
   obtain ⟨hp, hu, hacks, hdup⟩ := drop_facts inc.agreed (entries inc.log) x m hact
-  intro four hf hiss hmax
-  rw [hU, hI] at hiss
+  intro four hf hmax
   rw [hU] at hmax
-  rcases h (st four) (hres hf) hiss (hM hmax) with
+  rcases h (st four) (hres hf) (hM hmax) with
     ⟨fast, hep, hrxt, hev⟩ | ⟨nfast, hnxt⟩
   · have hep' : lossEpisode inc.agreed (entries inc.log ++ [.received x m]) =
         lossEpisode inc.agreed (entries inc.log) := by
@@ -402,7 +399,7 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.after_sent {Bf Rn : Type}
     {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {tx : Tx} {more : SendMore}
     (h : FirstOwed lwE row inc)
     (st : HasFourTuple row'.state → HasFourTuple row.state)
-    (hU : row'.send.una = row.send.una) (hI : row'.send.iss = row.send.iss)
+    (hU : row'.send.una = row.send.una)
     (hS : row'.sacked = row.sacked)
     (hkept : row'.resend = .First →
       row.resend = .First ∧ row'.send_cold.rxt = row.send_cold.rxt ∧
@@ -412,14 +409,13 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.after_sent {Bf Rn : Type}
       tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false)
     (hag : inc'.agreed = inc.agreed)
     (hent : entries inc'.log = entries inc.log ++ [.sent tx more]) : FirstOwed lwE row' inc' := by
-  intro four hf hiss hmax
+  intro four hf hmax
   obtain ⟨hres, hR, hrec, hmss, hN, hMx, hns, hnr⟩ := hkept hf
-  rw [hU, hI] at hiss
   rw [hU, hMx] at hmax
   have hp : proj (entries inc.log ++ [.sent tx more]) = proj (entries inc.log) ++ [.sent tx] := by
     unfold proj; simp [List.filterMap_append, Entry.event?]
   have hu := sndState_una_snoc_sent_noSyn inc.agreed (proj (entries inc.log)) tx hns
-  rcases h (st four) hres hiss hmax with ⟨fast, hep, hrxt, hev⟩ | ⟨nfast, hnxt⟩
+  rcases h (st four) hres hmax with ⟨fast, hep, hrxt, hev⟩ | ⟨nfast, hnxt⟩
   · have hep' : lossEpisode inc.agreed (entries inc.log ++ [.sent tx more]) =
         lossEpisode inc.agreed (entries inc.log) := by
       unfold lossEpisode

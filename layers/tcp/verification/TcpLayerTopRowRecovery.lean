@@ -477,8 +477,8 @@ theorem GoBackCover.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
 /-- The positions still owed again after a rewind (RFC 5681 section 3.1 go-back-N, RFC 9293
 section 3.5): every lifted position from SND.NXT to SND.MAX was outstanding when a
 retransmission timer expired with data outstanding and has not been taken by a stream send
-since, or it is the ISS rewound by a crossing SYN before this side sent any <SYN,ACK>
-(positions below SND.UNA are not outstanding and need no reason).
+since, or it is the ISS rewound by a crossing SYN (the peer's SYN is in the log) before this
+side sent any <SYN,ACK> (positions below SND.UNA are not outstanding and need no reason).
 `retransmit_timeout` sets SND.NXT := SND.UNA (the ISS for the SYN) with every position up
 to SND.MAX outstanding; a crossing SYN in SYN-SENT sets SND.NXT := ISS with only our SYN
 outstanding; every other step moves SND.NXT up or to SND.MAX, and a send moves it past
@@ -492,7 +492,20 @@ def GoBackPending {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop 
         ∀ j s n, k < j → (entries inc.log)[j]? = some (.sent s n) →
           occupies s.seg (UInt32.ofNat z) = false ∨
             streamSend inc.agreed (proj ((entries inc.log).take j)) s.seg = false) ∨
-      (z = row.send.iss.val ∧ (ourSyns inc.proto).any (·.isSynAck) = false)
+      (z = row.send.iss.val ∧ (ourSyns inc.proto).any (·.isSynAck) = false ∧
+        (peerSyn inc.proto).isSome = true)
+
+/-- The peer's SYN stays in a log that grows. -/
+theorem peerSyn_isSome_append {tr es : List (Entry Msg)}
+    (h : (peerSyn (proj tr)).isSome = true) : (peerSyn (proj (tr ++ es))).isSome = true := by
+  have hp : proj (tr ++ es) = proj tr ++ proj es := by
+    unfold proj; rw [List.filterMap_append]
+  unfold peerSyn rxs at h ⊢
+  rw [hp, List.filterMap_append, List.find?_append]
+  cases hf : (List.filterMap Event.rx? (proj tr)).find?
+      (fun r => r.seg.isSyn && r.d.action == .process) with
+  | none => rw [hf] at h; cases h
+  | some r => rfl
 
 theorem GoBackPending.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : GoBackPending row inc := fun f => absurd f h
@@ -530,7 +543,7 @@ theorem GoBackPending.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       (entries inc'.log).take j = (entries inc.log).take j := by
     intro j hj; rw [log, List.take_append_of_le_length hj]
   rcases h hf0 z (Nat.le_trans hnext hz1) (Nat.le_trans huna hzu) (Nat.lt_of_lt_of_le hz2 hmax) with
-    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa⟩
+    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa, hps⟩
   · have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
     refine Or.inl ⟨k, t, by rw [hget k hklt]; exact hk, by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hout,
       by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hpos, fun j s n hkj hj => ?_⟩
@@ -541,7 +554,9 @@ theorem GoBackPending.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     · exfalso
       rw [log, List.getElem?_append_right (Nat.le_of_not_lt hjlt)] at hj
       exact quiet _ (List.mem_of_getElem? hj) s n rfl
-  · exact Or.inr ⟨by rw [hiss]; exact hz, syns hsa⟩
+  · exact Or.inr ⟨by rw [hiss]; exact hz, syns hsa, by
+      show (peerSyn (proj (entries inc'.log))).isSome = true
+      rw [log]; exact peerSyn_isSome_append hps⟩
 
 /-- The frame across new entries whose sends are all <RST>s (no stream send). -/
 theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -565,7 +580,7 @@ theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
       (entries inc'.log).take j = (entries inc.log).take j := by
     intro j hj; rw [log, List.take_append_of_le_length hj]
   rcases h hf0 z (Nat.le_trans hnext hz1) (Nat.le_trans huna hzu) (Nat.lt_of_lt_of_le hz2 hmax) with
-    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa⟩
+    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa, hps⟩
   · have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
     refine Or.inl ⟨k, t, by rw [hget k hklt]; exact hk, by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hout,
       by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hpos, fun j s n hkj hj => ?_⟩
@@ -578,7 +593,9 @@ theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
       refine Or.inr ?_
       unfold streamSend
       simp [hr]
-  · exact Or.inr ⟨by rw [hiss]; exact hz, syns hsa⟩
+  · exact Or.inr ⟨by rw [hiss]; exact hz, syns hsa, by
+      show (peerSyn (proj (entries inc'.log))).isSome = true
+      rw [log]; exact peerSyn_isSome_append hps⟩
 
 /-- **A timeout's rewind.** Every position of the new range was outstanding when the timer
 expired with data outstanding, and nothing after the expiry is a send. -/
@@ -629,7 +646,7 @@ theorem GoBackPending.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
   have htake : ∀ j, j ≤ (entries inc.log).length →
       (entries inc'.log).take j = (entries inc.log).take j := by
     intro j hj; rw [log, List.take_append_of_le_length hj]
-  rcases h hf0 z hlo hlu hhi with ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa⟩
+  rcases h hf0 z hlo hlu hhi with ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa, hps⟩
   · have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
     refine Or.inl ⟨k, t, by rw [hget k hklt]; exact hk, by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hout,
       by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hpos, fun j s n hkj hj => ?_⟩
@@ -647,7 +664,9 @@ theorem GoBackPending.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       cases hsn
       rw [agreed, htake _ (Nat.le_refl _), List.take_length]
       exact hnot
-  · exact Or.inr (hsyn hz hsa)
+  · exact Or.inr ⟨(hsyn hz hsa).1, (hsyn hz hsa).2, by
+      show (peerSyn (proj (entries inc'.log))).isSome = true
+      rw [log]; exact peerSyn_isSome_append hps⟩
 
 /-- The frame with the row's send sequence and four-tuple kept and our segments unchanged. -/
 theorem GoBackPending.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
