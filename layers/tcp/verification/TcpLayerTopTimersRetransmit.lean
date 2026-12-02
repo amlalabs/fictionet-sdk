@@ -66,6 +66,19 @@ theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
     decide
   · rfl
 
+/-- Clearing Limited Transmit keeps the `COLD_IW` bit. -/
+theorem clearLimitedTransmit_iw {B E : Type} (row : conn.Conn B E) :
+    ((clearLimitedTransmit row).incarnation.cold_mask.val &&& conn.COLD_IW.val) =
+      (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) := by
+  unfold clearLimitedTransmit
+  dsimp only
+  split
+  · rw [UScalar.val_and, Nat.and_assoc]
+    congr 1
+    unfold conn.COLD_LIMITED conn.COLD_IW
+    decide
+  · rfl
+
 /-- A credit owed only with `COLD_LIMITED` set is cleared. -/
 theorem clearLimitedTransmit_credit_zero {B E : Type} (row : conn.Conn B E)
     (h : row.send_cold.limited_credit ≠ 0#u8 → (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) :

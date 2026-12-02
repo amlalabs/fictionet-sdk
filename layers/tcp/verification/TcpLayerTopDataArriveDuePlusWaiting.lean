@@ -147,6 +147,9 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   retrans : row1.retrans = marked.retrans
   probe_at : row1.retrans.probe_at = row.retrans.probe_at
   cold_mask : row1.cold_mask = marked.cold_mask
+  /-- `retransmit_timeout` keeps the `COLD_IW` bit (`clear_limited_transmit` clears only
+  `COLD_LIMITED`; the mask refresh keeps both). -/
+  cold_iw : (row1.cold_mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)
   keep_alive_from : row1.keep_alive_from = rowI.keep_alive_from
   last_keep_alive : row1.last_keep_alive = row.last_keep_alive
   timers_ack_cases : row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack

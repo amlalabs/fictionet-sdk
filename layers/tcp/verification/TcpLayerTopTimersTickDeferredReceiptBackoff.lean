@@ -285,9 +285,17 @@ theorem deferred_backoff_branch
           rw [hready.limited_bit, hrI]
           exact hl (by rw [rr.send_cold] at c; exact c))
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hz
+      have hmiw : (marked.cold_mask.val &&& conn.COLD_IW.val) =
+          (row.cold_mask.val &&& conn.COLD_IW.val) := by
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_iw ready
+        have hr : (ready.cold_mask.val &&& conn.COLD_IW.val) =
+            (row.cold_mask.val &&& conn.COLD_IW.val) := by rw [hready.iw_bit, hrI]
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hz.trans hr
       rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hafter] <;>
         exact {
           marked_credit_zero := hmz,
+          cold_iw := hmiw,
           state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
           opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
           user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,
