@@ -655,7 +655,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
                   by rw [hr'_os, hr'_now], by rw [hr'_lh, hr'_now],
                   hr'_txm, hr'_cgwf, (fun _ hfin => by rw [hr'_sfin] at hfin; cases hfin),
                   by rw [hr'_redg, hr'_rnxt]; simp, Or.inl hr'_ps,
-                  inc, (by change (cs' nm).getLast? = some inc; simp [cs']), hrm_new, by omega⟩
+                  inc, (by change (cs' nm).getLast? = some inc; simp [cs']), hrm_new, by dsimp only; omega⟩
             · have hwf := hrows0.slot_wf j rj hsj
               have hne_id := hslot_ne_nm j rj hja hsj
               refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
