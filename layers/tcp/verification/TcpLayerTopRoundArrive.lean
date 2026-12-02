@@ -128,11 +128,12 @@ theorem same_ack_round_reason {B E : Type}
       by rw [preparedCold] at finite; exact finite,
       by rw [preparedCold, preparedNow] at elapsed; exact elapsed⟩⟩
 
-/-- Unchanged round fields preserve the bound when the log adds entries without sends. -/
+/-- Unchanged round fields preserve the bound when the log adds entries without sends,
+including a transition between states that both have a four-tuple. -/
 theorem specRound_append_kept {Bf Rn : Type} {row after : conn.Conn Bf Rn}
     {inc next : Inc Msg} {es : List (Entry Msg)}
     (prior : SpecRound row inc)
-    (state : after.state = row.state)
+    (fourBefore : HasFourTuple after.state → HasFourTuple row.state)
     (recovery : after.congestion.recovery = row.congestion.recovery)
     (repair : after.congestion.repair = row.congestion.repair)
     (una : after.send.una = row.send.una)
@@ -147,7 +148,7 @@ theorem specRound_append_kept {Bf Rn : Type} {row after : conn.Conn Bf Rn}
     (noSends : ∀ e ∈ es, ∀ tx m, e ≠ .sent tx m) :
     SpecRound after next := by
   intro four establishedNow episode fast
-  obtain ⟨sack, partialRounds⟩ := prior (state ▸ four) (establishedBefore establishedNow)
+  obtain ⟨sack, partialRounds⟩ := prior (fourBefore four) (establishedBefore establishedNow)
     (episodeBefore episode) (recovery ▸ fast)
   rw [repair, una, cold, resend, agreement, history]
   refine ⟨fun h => (sack h).append_quiet noSends (Nat.le_refl _) (Nat.le_refl _) id, ?_⟩
