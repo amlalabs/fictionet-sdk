@@ -1820,7 +1820,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       rw [hx₁'] at this; cases this
                       have hev_x := hrop1.1.2.2.2.2.2.2.2.2.2.2 (init, .received x₁')
                         (by rw [hsp, withPrefix_snoc]; simp)
-                      have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      have hax := hev_x.received_action
                       cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b1.localGroup)) with
                       | false =>
                         simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
