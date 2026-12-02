@@ -5,11 +5,14 @@ public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_Declined
 public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_Address_valid
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
 public import FictionetEngineDhcp.Groups.server_table_declined_row_loop
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
+public import FictionetEngineDhcp.Groups.server_places_Mark
+public import FictionetEngineDhcp.Groups.server_places_Found
 public import FictionetEngineDhcp.Groups.server_config_leased_loop
 public import FictionetEngineDhcp.Groups.server_notice_Server_named
 public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
@@ -62,15 +65,15 @@ def server.table.outside_rows
   := do
   server.table.outside_rows_loop rows len pools 0#usize 0#usize
 
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::room_to_decline]:
+/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::room_to_decline]:
     Source: 'engines/dhcp/src/server/notice.rs' -/
 def server.notice.Server.room_to_decline
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (address : Std.U32) :
+  Clause0_Places Clause0_Joined) (address : Std.U32) :
   Result Bool
   := do
   let b ← server.config.leased self.config.pools address
@@ -88,17 +91,18 @@ def server.notice.Server.room_to_decline
       ok (outside < self.declined_outside_max)
     | some _ => ok true
 
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::decline]:
+/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::decline]:
     Source: 'engines/dhcp/src/server/notice.rs' -/
 def server.notice.Server.decline
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (request : server.request.Request) (interface : Std.U32) :
+  Clause0_Places Clause0_Joined) (request : server.request.Request)
+  (interface : Std.U32) :
   Result (server.Outcome × (server.Server M Clause0_Bindings Clause0_Offers
-    Clause0_Declined Clause0_Joined))
+    Clause0_Declined Clause0_Places Clause0_Joined))
   := do
   let b ← server.notice.Server.named MemoryInst self request
   if b
@@ -127,52 +131,34 @@ def server.notice.Server.decline
             ok (server.Outcome.Refused,
               { self with arenas := { self.arenas with declined := t } })
           | some n =>
-            match row with
-            | none =>
-              let t := as_mut_back s1
-              ok (server.Outcome.Declined a,
+            let t := as_mut_back s1
+            let self1 ←
+              server.upkeep.Server.mark MemoryInst
                 {
                   self
                     with
                     declined_len := n,
                     arenas := { self.arenas with declined := t }
-                })
+                } a server.places.Mark.Declined
+            match row with
+            | none => ok (server.Outcome.Declined a, self1)
             | some j =>
-              let t := as_mut_back s1
-              let b3 ←
-                server.receive.Server.row MemoryInst
-                  {
-                    self
-                      with
-                      declined_len := n,
-                      arenas := { self.arenas with declined := t }
-                  } j
+              let b3 ← server.receive.Server.row MemoryInst self1 j
               if b3.address = a
               then
+                let self2 ←
+                  server.upkeep.Server.unmark_live MemoryInst self1 j
                 let (s2, as_mut_back1) ←
                   MemoryInst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut
-                    self.arenas.bindings
+                    self2.arenas.bindings
                 let (b4, index_mut_back) ← Slice.index_mut_usize s2 j
                 let s3 :=
                   index_mut_back
                     { b4 with state := server.LeaseState.Released }
                 let t1 := as_mut_back1 s3
                 ok (server.Outcome.Declined a,
-                  {
-                    self
-                      with
-                      declined_len := n,
-                      arenas :=
-                        { self.arenas with bindings := t1, declined := t }
-                  })
-              else
-                ok (server.Outcome.Declined a,
-                  {
-                    self
-                      with
-                      declined_len := n,
-                      arenas := { self.arenas with declined := t }
-                  })
+                  { self2 with arenas := { self2.arenas with bindings := t1 } })
+              else ok (server.Outcome.Declined a, self1)
         else ok (server.Outcome.Refused, self)
       else ok (server.Outcome.Silent, self)
   else ok (server.Outcome.Silent, self)

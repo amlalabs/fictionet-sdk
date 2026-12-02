@@ -4,7 +4,8 @@
 
 use fictionet_engine_dhcp::server::{
     Arenas, Authority, Binding, Config, Declined, KeyKind, LeaseRequests, LeaseState, Limits, Link,
-    Memory, Offer, Outcome, Pool, REPLY_BYTES_MAX, Restored, Server, Unicast, VendorItems, layout,
+    Memory, Offer, Outcome, Place, Pool, REPLY_BYTES_MAX, Restored, Server, Unicast, VendorItems,
+    layout,
 };
 use fictionet_engine_dhcp::{Codes, Duration, HostContext};
 use fictionet_proto_dhcp::dhcp;
@@ -26,6 +27,7 @@ impl Memory for Mem {
     type Bindings = Vec<Binding>;
     type Offers = Vec<Offer>;
     type Declined = Vec<Declined>;
+    type Places = Vec<Place>;
     type Joined = Vec<u8>;
 }
 
@@ -62,6 +64,7 @@ fn config(pools: &[Pool]) -> Config<'_> {
         server_name: b"",
         boot_file: b"",
         client_id_bytes_max: 64,
+        hardware_clients_max: HARDWARE_CLIENTS,
         vendor_items: VendorItems::One,
     }
 }
@@ -83,6 +86,7 @@ fn arenas(leases: usize, pools: &[Pool]) -> Arenas<Mem> {
             };
             l.declined
         ],
+        places: vec![Place::EMPTY; l.places],
         joined: vec![0; l.joined],
     }
 }
@@ -700,8 +704,8 @@ fn a_discover_does_not_walk_the_pool() {
     // Each datagram costs at most a constant number of steps: a full
     // front of the pool does not make a DHCPDISCOVER look at each of its
     // addresses against every binding.
-    const LEASED: u16 = 3000;
-    const NEW: u16 = 200;
+    const LEASED: u16 = 20_000;
+    const NEW: u16 = 20;
     let first = ip(10, 0, 0, 10);
     let pools = [Pool {
         network: ip(10, 0, 0, 0),
@@ -736,6 +740,7 @@ fn a_discover_does_not_walk_the_pool() {
             };
             l.declined
         ],
+        places: vec![Place::EMPTY; l.places],
         joined: vec![0; l.joined],
     };
     let restored = Restored {
@@ -745,9 +750,17 @@ fn a_discover_does_not_walk_the_pool() {
     let mut s = Server::new(cfg, arenas, 0, restored).expect("a sound configuration");
     let begun = std::time::Instant::now();
     for n in 0..NEW {
-        let got = send_on(&mut s, &wide_discover(LEASED + n, u32::from(n)), ip(10, 0, 0, 1)).got;
+        let got = send_on(
+            &mut s,
+            &wide_discover(LEASED + n, u32::from(n)),
+            ip(10, 0, 0, 1),
+        )
+        .got;
         assert!(matches!(got, Got::Offer(a) if a >= first + u32::from(LEASED)));
     }
     let spent = begun.elapsed();
-    assert!(spent.as_millis() < 2000, "{spent:?} for {NEW} DHCPDISCOVERs");
+    assert!(
+        spent.as_millis() < 1000,
+        "{spent:?} for {NEW} DHCPDISCOVERs"
+    );
 }

@@ -75,13 +75,13 @@ def server.table.bindings_sound_loop
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
   (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
-  (rows : Slice server.Binding) (len : Std.Usize) (now_s : Std.U64)
-  (i3 : Std.Usize) :
+  (i3 : Std.Usize) (rows : Slice server.Binding) (len : Std.Usize)
+  (now_s : Std.U64) (i4 : Std.Usize) :
   Result Bool
   := do
-  if i3 < len
+  if i4 < len
   then
-    let b ← Slice.index_usize rows i3
+    let b ← Slice.index_usize rows i4
     let b1 ←
       server.table.binding_sound
         {
@@ -103,19 +103,20 @@ def server.table.bindings_sound_loop
           server_name := s6,
           boot_file := s7,
           client_id_bytes_max := i2,
-          vendor_items := vi
+          vendor_items := vi,
+          hardware_clients_max := i3
         } b now_s
     if b1
     then
-      let b2 ← server.table.first_of_client rows i3
+      let b2 ← server.table.first_of_client rows i4
       if b2
       then
-        let b3 ← server.table.sole_holder rows i3 now_s
+        let b3 ← server.table.sole_holder rows i4 now_s
         if b3
         then
-          let i4 ← i3 + 1#usize
+          let i5 ← i4 + 1#usize
           server.table.bindings_sound_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u
-            i1 s6 s7 i2 vi rows len now_s i4
+            i1 s6 s7 i2 vi i3 rows len now_s i5
         else ok false
       else ok false
     else ok false
@@ -138,6 +139,7 @@ def server.table.bindings_sound
       config.host config.default_lease config.maximum_lease
       config.lease_requests config.offer_hold_ms config.decline_probation_s
       config.unicast config.boot_server config.server_name config.boot_file
-      config.client_id_bytes_max config.vendor_items rows len now_s 0#usize
+      config.client_id_bytes_max config.vendor_items
+      config.hardware_clients_max rows len now_s 0#usize
 
 end fictionet_engine_dhcp

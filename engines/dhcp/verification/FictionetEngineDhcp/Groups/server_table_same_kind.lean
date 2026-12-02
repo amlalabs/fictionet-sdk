@@ -5,6 +5,7 @@ public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
 public import FictionetEngineDhcp.Groups.server_table_active
 public import FictionetEngineDhcp.Groups.server_receive_Tables
@@ -140,15 +141,16 @@ def server.receive.may_give
     ok (¬ b)
   | some _ => ok false
 
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::may_give]:
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::may_give]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.Server.may_give
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (pool : Std.Usize) (key : server.Key) (a : Std.U32) :
+  Clause0_Places Clause0_Joined) (pool : Std.Usize) (key : server.Key)
+  (a : Std.U32) :
   Result Bool
   := do
   let t ← server.receive.Server.tables MemoryInst self

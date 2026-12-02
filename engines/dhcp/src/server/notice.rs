@@ -3,6 +3,7 @@
 //! 4.3.5).
 
 use super::config::{leased, own_address, pool_of};
+use super::places::Mark;
 use super::receive::{net_of, parameters_only};
 use super::request::{Address, Request};
 use super::table::{self, binding_for, same_key};
@@ -100,8 +101,10 @@ impl<M: Memory> Server<'_, M> {
                 Some(n) => n,
                 None => return Outcome::Refused,
             };
+        self.mark(address, Mark::Declined);
         if let Some(j) = row {
             if self.row(j).address == address {
+                self.unmark_live(j);
                 self.arenas.bindings.as_mut()[j].state = LeaseState::Released;
             }
         }
@@ -144,6 +147,7 @@ impl<M: Memory> Server<'_, M> {
         if lease.address != address {
             return Outcome::Silent;
         }
+        self.unmark_live(j);
         self.arenas.bindings.as_mut()[j].state = LeaseState::Released;
         self.forget_offer(&lease.key);
         Outcome::Released { address }

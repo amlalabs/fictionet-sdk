@@ -8,8 +8,21 @@
 //! Memory comes from the caller. [`layout`] computes what the
 //! [`Limits`] and the configuration's pools need: one row per lease and
 //! per held offer, one declined row for every address of every pool and
-//! the [`Limits`]' rows for addresses outside them, and the joined values
-//! of the options the server reads ([`JOINED_BYTES`]). The caller makes
+//! the [`Limits`]' rows for addresses outside them, one place for every
+//! address of every pool and two list heads per pool ([`Place`]), and the
+//! joined values of the options the server reads ([`JOINED_BYTES`]).
+//!
+//! Cost: each received datagram takes a number of steps bounded by the
+//! arenas' sizes and the configuration, not by the pools' sizes: the free
+//! address a DHCPDISCOVER is offered is the first of its pool's free list
+//! ([`Place`]), not found by testing the pool's addresses one by one.
+//!
+//! Quota: one client hardware address ('htype' and 'chaddr') holds held
+//! offers for at most [`Config::hardware_clients_max`] clients, and live
+//! leases for at most as many; a further client with that hardware address
+//! gets no offer and no new lease (RFC 2131 section 4.3.1: the server "may
+//! refuse to allocate an address to a particular client even though free
+//! addresses are available"). The caller makes
 //! each arena once and hands them to
 //! [`Server::new`] as [`Arenas`]; the server allocates nothing after. The
 //! configuration ([`Config`]) is read in place for the server's whole life.
@@ -32,17 +45,21 @@ mod acknowledge;
 mod budget;
 mod config;
 mod notice;
+mod places;
+mod quota;
 mod receive;
 mod reply;
 mod request;
 mod select;
 mod table;
+mod upkeep;
 
 pub use budget::REPLY_BYTES_MAX;
 pub use config::{
     Authority, ClassParam, ClientParam, Config, KeyKind, KeySpan, LeaseRequests, Param, Pool, Span,
     SubnetParam, Unicast, VendorItems,
 };
+pub use places::{Place, Standing};
 pub use request::JOINED_BYTES;
 
 /// The longest client identity a row keeps: a 'client identifier' of up
@@ -78,6 +95,24 @@ impl Key {
         htype: 0,
         length: 0,
         octets: [0; KEY_BYTES_MAX],
+    };
+}
+
+/// A client's hardware address: 'htype' and the first `length` octets
+/// of 'chaddr' (RFC 2131 section 2), `length` at most 16.
+#[derive(Clone, Copy, Debug)]
+pub struct Hardware {
+    pub htype: u8,
+    pub length: u8,
+    pub octets: [u8; 16],
+}
+
+impl Hardware {
+    /// No hardware address ('hlen' 0): never counted against a quota.
+    pub const EMPTY: Self = Self {
+        htype: 0,
+        length: 0,
+        octets: [0; 16],
     };
 }
 
@@ -130,6 +165,8 @@ pub struct Binding {
     /// section 2.1).
     pub pool: usize,
     pub key: Key,
+    /// The hardware address of the message that made the binding.
+    pub hardware: Hardware,
     pub address: u32,
     /// The second the lease ends, on the server's clock; `None` for an
     /// infinite lease.
@@ -143,6 +180,7 @@ impl Binding {
     pub const EMPTY: Self = Self {
         pool: 0,
         key: Key::EMPTY,
+        hardware: Hardware::EMPTY,
         address: 0,
         expires_s: None,
         state: LeaseState::Released,
@@ -159,6 +197,8 @@ impl Binding {
 pub struct Offer {
     pub pool: usize,
     pub key: Key,
+    /// The hardware address of the DHCPDISCOVER.
+    pub hardware: Hardware,
     pub address: u32,
     /// The 'xid' of the DHCPDISCOVER, which the DHCPOFFER carries (RFC
     /// 2131 Table 3) and the client's DHCPREQUEST repeats.
@@ -176,6 +216,7 @@ impl Offer {
     pub const EMPTY: Self = Self {
         pool: 0,
         key: Key::EMPTY,
+        hardware: Hardware::EMPTY,
         address: 0,
         xid: 0,
         lease: Duration::Infinity,
@@ -200,6 +241,8 @@ pub trait Memory: Sized {
     type Offers: AsRef<[Offer]> + AsMut<[Offer]>;
     /// The addresses marked not available: a table arena.
     type Declined: AsRef<[Declined]> + AsMut<[Declined]>;
+    /// The pools' addresses and their free lists: a table arena.
+    type Places: AsRef<[Place]> + AsMut<[Place]>;
     /// The joined values of the options a received message carries (RFC
     /// 3396 section 7): an octet arena of at least [`JOINED_BYTES`].
     type Joined: AsRef<[u8]> + AsMut<[u8]>;
@@ -223,11 +266,12 @@ pub struct Layout {
     pub bindings: usize,
     pub offers: usize,
     pub declined: usize,
+    pub places: usize,
     pub joined: usize,
 }
 
 /// What `limits` need on the pools `pools`. `None` when the declined rows
-/// do not fit a `usize`.
+/// or the places do not fit a `usize`.
 #[must_use]
 pub const fn layout(limits: &Limits, pools: &[Pool]) -> Option<Layout> {
     let addresses = config::pool_addresses(pools);
@@ -238,10 +282,15 @@ pub const fn layout(limits: &Limits, pools: &[Pool]) -> Option<Layout> {
     if limits.declined > usize::MAX - inside {
         return None;
     }
+    let heads = pools.len();
+    if heads > (usize::MAX - inside) / 2 {
+        return None;
+    }
     Some(Layout {
         bindings: limits.leases,
         offers: limits.offers,
         declined: inside + limits.declined,
+        places: inside + 2 * heads,
         joined: JOINED_BYTES,
     })
 }
@@ -251,6 +300,7 @@ pub struct Arenas<M: Memory> {
     pub bindings: M::Bindings,
     pub offers: M::Offers,
     pub declined: M::Declined,
+    pub places: M::Places,
     pub joined: M::Joined,
 }
 
@@ -324,6 +374,9 @@ pub struct Server<'c, M: Memory> {
     /// How many declined rows may hold addresses outside every pool: the
     /// declined arena less a row per pool address.
     declined_outside_max: usize,
+    /// The row of the first list head in the places arena: the number of
+    /// pool addresses.
+    heads: usize,
     config: Config<'c>,
     arenas: Arenas<M>,
 }
@@ -356,6 +409,11 @@ impl<'c, M: Memory> Server<'c, M> {
             return None;
         }
         let outside_max = (rows - inside) as usize;
+        let heads = inside as usize;
+        let lists = 2 * config.pools.len() as u64;
+        if (arenas.places.as_ref().len() as u64) < inside + lists {
+            return None;
+        }
         let now_s = now_ms / 1000;
         if !table::bindings_sound(config, arenas.bindings.as_ref(), restored.bindings, now_s) {
             return None;
@@ -368,15 +426,18 @@ impl<'c, M: Memory> Server<'c, M> {
         if outside > outside_max {
             return None;
         }
-        Some(Self {
+        let mut built = Self {
             now_ms,
             bindings_len: restored.bindings,
             offers_len: 0,
             declined_len: restored.declined,
             declined_outside_max: outside_max,
+            heads,
             config,
             arenas,
-        })
+        };
+        built.build_places();
+        Some(built)
     }
 
     /// The clock, in milliseconds.
@@ -414,11 +475,15 @@ impl<'c, M: Memory> Server<'c, M> {
         if elapsed_ms > LIMIT - self.now_ms {
             return false;
         }
+        let before_s = self.now_ms / 1000;
         let now = self.now_ms + elapsed_ms;
         self.now_ms = now;
+        self.unmark_expired(before_s, now / 1000);
+        self.unmark_ended_offers(now);
         let held = self.offers_len;
         self.offers_len = table::drop_offers(self.arenas.offers.as_mut(), held, now);
         let probation = self.config.decline_probation_s;
+        self.unmark_probation_over(now / 1000, probation);
         let declined = self.declined_len;
         self.declined_len = table::drop_declined(
             self.arenas.declined.as_mut(),

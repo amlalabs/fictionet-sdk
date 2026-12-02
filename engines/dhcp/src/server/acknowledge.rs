@@ -71,6 +71,7 @@ impl<M: Memory> Server<'_, M> {
 
     /// Lets go of `key`'s held offers on every pool.
     pub(super) fn forget_offer(&mut self, key: &Key) {
+        self.unmark_key_offers(key);
         let len = self.offers_len;
         self.offers_len = table::drop_key_offers(self.arenas.offers.as_mut(), len, key);
     }
@@ -314,6 +315,10 @@ impl<M: Memory> Server<'_, M> {
         if !self.grantable(pool, key, row, a) {
             return None;
         }
+        let hardware = request.hardware();
+        if !self.lease_within_quota(pool, key, row, &hardware) {
+            return None;
+        }
         let offer = self.answered(pool, key, kind, request.header.xid);
         let (lease, expires_s) = match self.ack_lease(request, row, offer, a) {
             Some(l) => l,
@@ -344,6 +349,7 @@ impl<M: Memory> Server<'_, M> {
         let binding = Binding {
             pool,
             key: *key,
+            hardware,
             address: a,
             expires_s,
             state: LeaseState::Live,
@@ -364,10 +370,34 @@ impl<M: Memory> Server<'_, M> {
 
     /// Writes `binding` into row `slot`.
     fn commit(&mut self, slot: usize, binding: Binding) {
+        if slot < self.bindings_len {
+            self.unmark_live(slot);
+            self.unmark_recorded(slot);
+        }
         self.arenas.bindings.as_mut()[slot] = binding;
         if slot == self.bindings_len {
             self.bindings_len += 1;
         }
+        self.mark_binding(&binding);
+    }
+
+    /// Whether a lease of `key` on `pool`, whose binding is row `row`,
+    /// passes the quota of hardware address `hw`: always when the client
+    /// holds a live lease already, else while other clients of `hw` hold
+    /// fewer than the quota.
+    fn lease_within_quota(
+        &self,
+        pool: usize,
+        key: &Key,
+        row: Option<usize>,
+        hw: &super::Hardware,
+    ) -> bool {
+        if let Some(j) = row {
+            if active(&self.row(j), self.now_s()) {
+                return true;
+            }
+        }
+        self.leases_room(pool, key, hw)
     }
 
     /// A DHCPNAK (RFC 2131 Table 3): no address, no parameters, the message

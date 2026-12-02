@@ -13,8 +13,8 @@ mod wire_encode;
 
 use fictionet_engine_dhcp::server::{
     Arenas, Authority, Binding, ClassParam, ClientParam, Config, Declined, KeyKind, KeySpan,
-    LeaseRequests, LeaseState, Limits, Link, Memory, Offer, Outcome, Param, Pool, REPLY_BYTES_MAX,
-    Restored, Server, Span, SubnetParam, Unicast, VendorItems, layout,
+    LeaseRequests, LeaseState, Limits, Link, Memory, Offer, Outcome, Param, Place, Pool,
+    REPLY_BYTES_MAX, Restored, Server, Span, SubnetParam, Unicast, VendorItems, layout,
 };
 use fictionet_engine_dhcp::{
     Codes, Command, Duration, HostContext, Lease, Output, Phase, ProbeResult, Send, SendType,
@@ -39,6 +39,7 @@ impl Memory for Mem {
     type Bindings = Vec<Binding>;
     type Offers = Vec<Offer>;
     type Declined = Vec<Declined>;
+    type Places = Vec<Place>;
     type Joined = Vec<u8>;
 }
 
@@ -55,6 +56,7 @@ fn arenas(limits: Limits) -> Arenas<Mem> {
             };
             l.declined
         ],
+        places: vec![Place::EMPTY; l.places],
         joined: vec![0; l.joined],
     }
 }
@@ -154,6 +156,7 @@ fn config<'c>(pools: &'c [Pool]) -> Config<'c> {
         server_name: b"",
         boot_file: b"",
         client_id_bytes_max: 64,
+        hardware_clients_max: 4,
         vendor_items: VendorItems::One,
     }
 }
