@@ -681,6 +681,38 @@ theorem sent_cold_eq {B E : Type}
     simp only [sc, scLimited, lift, bind_ok]
     rfl
 
+private structure SentProbeKept {B E : Type} (row row1 : conn.Conn B E) : Prop where
+  cold_mask : row1.incarnation.cold_mask = row.incarnation.cold_mask
+  state : row1.incarnation.state = row.incarnation.state
+  owes : row1.owes = row.owes
+  ack_owed : row1.incarnation.ack_owed = row.incarnation.ack_owed
+  timers : row1.incarnation.timers = row.incarnation.timers
+  send : row1.incarnation.send = row.incarnation.send
+  recv : row1.incarnation.recv = row.incarnation.recv
+  congestion : row1.incarnation.congestion = row.incarnation.congestion
+  rtt : row1.incarnation.rtt = row.incarnation.rtt
+  agreed : row1.incarnation.agreed = row.incarnation.agreed
+  karn : row1.incarnation.karn = row.incarnation.karn
+  reports : row1.reports = row.reports
+  reopen : row1.reopen = row.reopen
+  sacked : row1.sacked = row.sacked
+  cc : row1.incarnation.cc = row.incarnation.cc
+  now : row1.now = row.now
+  last_send : row1.incarnation.last_send = row.incarnation.last_send
+  keep_alive_ms : row1.settings.keep_alive_ms = row.settings.keep_alive_ms
+  user_timeout_ms : row1.settings.user_timeout_ms = row.settings.user_timeout_ms
+  keep_alive_at : row1.incarnation.keep_alive_at = row.incarnation.keep_alive_at
+  user_timeout_at : row1.incarnation.user_timeout_at = row.incarnation.user_timeout_at
+  outstanding_since : row1.incarnation.outstanding_since = row.incarnation.outstanding_since
+  retrans_clocks : (row1.incarnation.retrans.una_since, row1.incarnation.retrans.retry_since) =
+    (row.incarnation.retrans.una_since, row.incarnation.retrans.retry_since)
+  r1_advised : row1.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised
+  retransmissions : row1.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions
+  r2_ms : row1.settings.r2_ms = row.settings.r2_ms
+  r2_syn_ms : row1.incarnation.retrans.r2_syn_ms = row.incarnation.retrans.r2_syn_ms
+  ecn : row1.incarnation.ecn = row.incarnation.ecn
+  send_cold : row1.incarnation.send_cold = row.incarnation.send_cold
+
 open Classical in
 private structure SentColdTailKept {B E : Type} (row row' : conn.Conn B E)
     (plan : output.Plan) (prev_max : U64) : Prop where
@@ -789,22 +821,7 @@ private theorem sent_cold_tail_spec {B E : Type}
     · simp only [hw, ↓reduceIte, sent_zwp_spec, row1]
     · simp [hw, row1]
   rw [hstep1, bind_ok]
-  have hr1_eqs :
-      row1.incarnation.cold_mask = row.incarnation.cold_mask ∧ row1.incarnation.state = row.incarnation.state ∧ row1.owes = row.owes ∧
-      row1.incarnation.ack_owed = row.incarnation.ack_owed ∧ row1.incarnation.timers = row.incarnation.timers ∧ row1.incarnation.send = row.incarnation.send ∧
-      row1.incarnation.recv = row.incarnation.recv ∧ row1.incarnation.congestion = row.incarnation.congestion ∧ row1.incarnation.rtt = row.incarnation.rtt ∧
-      row1.incarnation.agreed = row.incarnation.agreed ∧ row1.incarnation.karn = row.incarnation.karn ∧ row1.reports = row.reports ∧
-      row1.reopen = row.reopen ∧ row1.sacked = row.sacked ∧ row1.incarnation.cc = row.incarnation.cc ∧
-      row1.now = row.now ∧ row1.incarnation.last_send = row.incarnation.last_send ∧
-      row1.settings.keep_alive_ms = row.settings.keep_alive_ms ∧ row1.settings.user_timeout_ms = row.settings.user_timeout_ms ∧
-      row1.incarnation.keep_alive_at = row.incarnation.keep_alive_at ∧ row1.incarnation.user_timeout_at = row.incarnation.user_timeout_at ∧
-      row1.incarnation.outstanding_since = row.incarnation.outstanding_since ∧
-      (row1.incarnation.retrans.una_since, row1.incarnation.retrans.retry_since) =
-        (row.incarnation.retrans.una_since, row.incarnation.retrans.retry_since) ∧
-      row1.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised ∧
-      row1.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions ∧ row1.settings.r2_ms = row.settings.r2_ms ∧
-      row1.incarnation.retrans.r2_syn_ms = row.incarnation.retrans.r2_syn_ms ∧ row1.incarnation.ecn = row.incarnation.ecn ∧
-      row1.incarnation.send_cold = row.incarnation.send_cold := by
+  have hr1_eqs : SentProbeKept row row1 := by
     dsimp only [row1]
     split
     · split
@@ -832,7 +849,7 @@ private theorem sent_cold_tail_spec {B E : Type}
         decide (core.num.U64.saturating_add plan.seq plan.text > prev_max)) &&
        decide (row1.incarnation.send.window > 0#u64)) = true ↔ clearCwr := by
     simp only [Bool.and_eq_true, hecn1_iff, decide_eq_true_eq, uscalar_gt_iff, u64_sat_add_val,
-      hr1_eqs.2.2.2.2.2.1, hr1_eqs.2.2.2.2.2.2.2.2.2.1, hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hr1_eqs.send, hr1_eqs.agreed, hr1_eqs.ecn,
       clearCwr]
     tauto
   have hstep2 : ∃ row2,
@@ -886,7 +903,7 @@ private theorem sent_cold_tail_spec {B E : Type}
     · rw [ite_eq_right hc]; dsimp only [sc]; rw [ite_eq_right hc])
   have hr2_sc : row2.incarnation.send_cold = row.incarnation.send_cold := by
     rw [hrow2_def]
-    exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    exact hr1_eqs.send_cold
   have hsc_end : sc.timer_resent_end.val =
       timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prev_max endSeq row.incarnation.send.window
         (plan.flags &&& arrive.SYN)
@@ -896,10 +913,10 @@ private theorem sent_cold_tail_spec {B E : Type}
       split <;> rfl
     have hs : row2.incarnation.send = row.incarnation.send := by
       rw [hrow2_def]
-      exact hr1_eqs.2.2.2.2.2.1
+      exact hr1_eqs.send
     have hc : row2.incarnation.congestion = row.incarnation.congestion := by
       rw [hrow2_def]
-      exact hr1_eqs.2.2.2.2.2.2.2.1
+      exact hr1_eqs.congestion
     rw [hsc, timedEnd, hr2_sc, hs]
     simp only [rec2Timeout, hc]
   have hsc_ts : sc.ts_bytes = row.incarnation.send_cold.ts_bytes ∧ sc.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at := by
@@ -921,25 +938,28 @@ private theorem sent_cold_tail_spec {B E : Type}
     (by dsimp only [st2On]; cases row2.incarnation.agreed.stamps <;> rfl)
   simp only [uncurry_apply_pair]
   have hr2_st : row2.incarnation.agreed.stamps = row.incarnation.agreed.stamps := by
-    rw [hrow2_def]; exact congrArg conn.Agreed.stamps hr1_eqs.2.2.2.2.2.2.2.2.2.1
+    rw [hrow2_def]; exact congrArg conn.Agreed.stamps hr1_eqs.agreed
   have hr2_cong : { row2.incarnation.congestion with recovery := row2.incarnation.congestion.recovery } = row2.incarnation.congestion := rfl
   have hr2_ag : { row2.incarnation.agreed with stamps := row2.incarnation.agreed.stamps } = row2.incarnation.agreed := rfl
   have hbase : ∀ (scFinal : conn.SendCold),
       SentColdTailKept row { row2 with incarnation.send_cold := scFinal } plan prev_max := by
     intro scFinal
-    rcases hr1_eqs with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
-      h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, _⟩
     dsimp only
     rw [hrow2_def]
     dsimp only
-    exact ⟨hcm2.trans (congrArg (·.val &&& conn.COLD_DEFERRED.val) h1),
-      h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
-      h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27,
-      congrArg conn.EcnState.timer_hold h28,
-      congrArg conn.EcnState.ece_owed h28,
-      congrArg conn.EcnState.reduced_until h28,
-      congrArg conn.EcnState.enabled h28,
-      by rw [h28]⟩
+    exact ⟨hcm2.trans (congrArg (·.val &&& conn.COLD_DEFERRED.val) hr1_eqs.cold_mask),
+      hr1_eqs.state, hr1_eqs.owes, hr1_eqs.ack_owed, hr1_eqs.timers,
+      hr1_eqs.send, hr1_eqs.recv, hr1_eqs.congestion, hr1_eqs.rtt,
+      hr1_eqs.agreed, hr1_eqs.karn, hr1_eqs.reports, hr1_eqs.reopen,
+      hr1_eqs.sacked, hr1_eqs.cc, hr1_eqs.now, hr1_eqs.last_send,
+      hr1_eqs.keep_alive_ms, hr1_eqs.user_timeout_ms, hr1_eqs.keep_alive_at, hr1_eqs.user_timeout_at,
+      hr1_eqs.outstanding_since, hr1_eqs.retrans_clocks, hr1_eqs.r1_advised, hr1_eqs.retransmissions,
+      hr1_eqs.r2_ms, hr1_eqs.r2_syn_ms,
+      congrArg conn.EcnState.timer_hold hr1_eqs.ecn,
+      congrArg conn.EcnState.ece_owed hr1_eqs.ecn,
+      congrArg conn.EcnState.reduced_until hr1_eqs.ecn,
+      congrArg conn.EcnState.enabled hr1_eqs.ecn,
+      by rw [hr1_eqs.ecn]⟩
   have hseen : ∀ (scFinal : conn.SendCold),
       ({ row2 with incarnation.send_cold := scFinal } : conn.Conn B E).incarnation.retrans.probe_seen =
         (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val
