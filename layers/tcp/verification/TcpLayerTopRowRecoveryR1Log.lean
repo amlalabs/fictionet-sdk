@@ -57,14 +57,6 @@ theorem retransmissionTimeouts_append_le (a : Agreed) (tr es : List (Entry Msg))
 
 /-! ## Negative advice since the last send of a position -/
 
-/-- After the last stream send of `y` in the log there is a negative-advice entry. -/
-def AdviceSince (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) : Prop :=
-  ∀ i s n, tr[i]? = some (.sent s n) →
-    streamSend a (proj (tr.take i)) s.seg = true → occupies s.seg y = true →
-    (∀ k, i < k → k < tr.length → ∀ w o, tr[k]? = some (.sent w o) →
-      streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false) →
-    ∃ k t, i < k ∧ k < tr.length ∧ tr[k]? = some (.negativeAdvice t)
-
 private theorem adviceSince_old {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32}
     (h : AdviceSince a tr y) {i : Nat} {s : Tx} {n : SendMore} (hlt : i < tr.length)
     (hi : (tr ++ es)[i]? = some (.sent s n))
@@ -213,17 +205,6 @@ theorem sameR1Stall_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UI
 
 /-! ## The report of the stall -/
 
-/-- An expiry of the stall of `y` that reached R1 with reports on has the
-excessive-retransmission report in the stall. -/
-def ReportInStall (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) : Prop :=
-  ∀ k₀ t₀, sameR1Stall a tr y k₀ tr.length → tr[k₀]? = some (.timerExpired t₀) →
-    reached a (tr.take (k₀ + 1)) y t₀ (thresholds tcpEndpointConfig a (tr.take (k₀ + 1)) y).1 =
-      true →
-    reportsOn tcpEndpointConfig (tr.take k₀) = true →
-    ∃ k t, sameR1Stall a tr y k tr.length ∧
-      reached a (tr.take k) y t (thresholds tcpEndpointConfig a (tr.take k) y).1 = true ∧
-      tr[k]? = some (.report t .excessiveRetransmission)
-
 /-- Entries that are no timer expiry and keep the stall keep its report. -/
 theorem ReportInStall.append {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32}
     (h : ReportInStall a tr y) (nt : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t)
@@ -257,6 +238,95 @@ theorem ReportInStall.of_fresh {a : Agreed} {tr : List (Entry Msg)} {y : UInt32}
     (h : ∀ k₀ t₀, tr[k₀]? = some (.timerExpired t₀) → ¬ sameR1Stall a tr y k₀ tr.length) :
     ReportInStall a tr y := fun k₀ t₀ st tm _ _ => absurd st (h k₀ t₀ tm)
 
+/-! ## The row facts across quiet entries -/
+
+private theorem proj_snoc_none' (tr : List (Entry Msg)) (e : Entry Msg) (h : e.event? = none) :
+    proj (tr ++ [e]) = proj tr := by
+  unfold proj
+  rw [List.filterMap_append]
+  simp [h]
+
+private theorem proj_snoc_cwnd' (tr : List (Entry Msg)) (t : Nat) :
+    proj (tr ++ [.wire (.cwndReduced t)]) = proj tr ++ [.cwndReduced t] := by
+  unfold proj
+  rw [List.filterMap_append]
+  simp [Entry.event?]
+
+theorem probesAnswered_snoc_quiet' (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : probesAnswered a (proj (tr ++ [e])) = probesAnswered a (proj tr) := by
+  rcases q.1 with h | ⟨t, rfl⟩
+  · rw [proj_snoc_none' tr e h]
+  · rw [proj_snoc_cwnd', TcpLayerTopDataProcRetransObs.probesAnswered_snoc_cwndReduced]
+
+theorem peerSyn_snoc_quiet' (tr : List (Entry Msg)) (e : Entry Msg) (q : Quiet e) :
+    peerSyn (proj (tr ++ [e])) = peerSyn (proj tr) := by
+  rcases q.1 with h | ⟨t, rfl⟩
+  · rw [proj_snoc_none' tr e h]
+  · rw [proj_snoc_cwnd', TcpLayerTopDataRfcLossHost.peerSyn_snoc_cwndReduced]
+
+variable {Bf Rn : Type}
+
+/-- **The quiet frame of the R1 facts.** A step that keeps the row parts they read and appends
+only quiet entries that leave the report switch as it was keeps them. -/
+theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : R1Row row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (next : row'.send.next = row.send.next)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (advised : row'.retrans.r1_advised = row.retrans.r1_advised)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e)
+    (reports : reportsOn tcpEndpointConfig (entries inc'.log) = true →
+      reportsOn tcpEndpointConfig (entries inc.log) = true) :
+    R1Row row' inc' := by
+  have hy : r1Pos row' = r1Pos row := by
+    show UInt32.ofNat row'.send.una.val = UInt32.ofNat row.send.una.val
+    rw [una]
+  have nt : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t := fun e he => (quiet e he).2.1
+  have count := retransmissionTimeouts_append_le inc.agreed (entries inc.log) es (r1Pos row) nt
+  refine ⟨fun f lt pos => ?_, fun f nx cnt pa nsa => ?_, fun f => ?_, fun f run adv on => ?_⟩
+  · rw [agreed, log, hy] at pos
+    rw [una, recover, recovery]
+    exact h.guard (four f) (by rw [← una, ← smax]; exact lt) (by omega)
+  · rw [agreed, log, hy] at cnt
+    rw [agreed, log, hy]
+    refine (h.advice (four f) (by rw [← next, ← una]; exact nx) (by omega) ?_ ?_).append_nosend
+      (fun e he => (quiet e he).not_sent)
+    · have e : probesAnswered inc'.agreed (proj (entries inc'.log)) =
+          probesAnswered inc.agreed (proj (entries inc.log)) := by
+        rw [agreed, log, append_quiet_of_snoc (fun tr => probesAnswered inc.agreed (proj tr))
+          (probesAnswered_snoc_quiet' inc.agreed) _ _ quiet]
+      exact e.symm.trans pa
+    · intro s
+      refine nsa ⟨by rw [una, iss]; exact s.1, by rw [iss, smax]; exact s.2.1, ?_, ?_⟩
+      · change (peerSyn (proj (entries inc'.log))).isSome = true
+        rw [log, append_quiet_of_snoc (fun tr => peerSyn (proj tr)) peerSyn_snoc_quiet' _ _ quiet]
+        exact s.2.2.1
+      · change (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = false
+        rw [log, append_quiet_of_snoc (fun tr => ourSyns (proj tr)) ourSyns_snoc_quiet _ _ quiet]
+        exact s.2.2.2
+  · show ReportInStall inc'.agreed (entries inc'.log) (r1Pos row')
+    rw [agreed, log, hy]
+    exact (h.report (four f)).append_quiet quiet
+  · rw [advised] at adv
+    obtain ⟨k, t, st, hr, rep⟩ := h.advised (four f) (by rw [← una, ← smax, ← handoff]; exact run)
+      adv (reports on)
+    have hk := sameR1Stall_lt st
+    rw [agreed, log, hy]
+    exact ⟨k, t, sameR1Stall_append_quiet _ _ _ _ _ quiet st,
+      by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,
+      by rw [List.getElem?_append_left hk]; exact rep⟩
+
+/-- A row without a four-tuple has no R1 facts to keep. -/
+theorem R1Row.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : R1Row row inc :=
+  ⟨fun f => absurd f h, fun f => absurd f h, fun f => absurd f h, fun f => absurd f h⟩
+
+#print axioms R1Row.append_quiet
 #print axioms retransmissionTimeouts_append_le
 #print axioms AdviceSince.append_nosend
 #print axioms AdviceSince.snoc_sent
