@@ -2466,7 +2466,7 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
       dup_idle := dup
       fast_gate := fast
       iw_count := fun _ _ e => absurd e (by rw [notEst]; simp)
-      lt_credit := fun _ e => absurd e (by rw [notEst]; simp) }
+      lt_credit := fun _ _ e => absurd e (by rw [notEst]; simp) }
 
 /-! ## A received segment -/
 

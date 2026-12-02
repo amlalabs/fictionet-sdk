@@ -188,7 +188,7 @@ def RFld.reads : RFld → List RPart
   | .lost_owed => [.four, .sendUna, .sendMax, .resend, .recovery]
   | .iw_count => [.four, .sendIss, .sendUna, .sendMax, .sendFin, .sendBufLen, .iwBit, .iwSent,
       .cwnd, .mss, .recovery, .ntw]
-  | .lt_credit => [.four, .limitedCredit]
+  | .lt_credit => [.four, .limitedCredit, .ntw]
 
 /-- Field `f` holds against `inc'` for every row it holds for against `inc`. -/
 def RFld.LogKept (f : RFld) (inc inc' : Inc Msg) : Prop :=
@@ -424,6 +424,7 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
   | lt_credit =>
     exact TcpLayerTopRowIwCount.LtCredit.of_same h (e .four (by simp [RFld.reads]))
       (e .limitedCredit (by simp [RFld.reads])) (TcpLayerTopRowIwCount.LtLogKept.rfl inc)
+      (e .ntw (by simp [RFld.reads]))
 
 /-- **The frame theorem.** A step that changes only the row parts in `changed`
 and keeps the log reading of the fields in `logKept` keeps every field that reads

@@ -139,11 +139,11 @@ theorem est_of_append_silent {inc inc' : Inc Msg} {es : List (Entry Msg)}
 Limited Transmit send and the row holds no credit. -/
 theorem credit_zero_of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (lt : TcpLayerTopRowIwCount.LtCredit row inc) (dup : TcpLayerTopRowRecovery.DupIdle row inc)
-    (four : HasFourTuple row.state) (idle : row.send.una = row.send.max)
+    (four : HasFourTuple row.state) (ntw : row.state ≠ .TimeWait) (idle : row.send.una = row.send.max)
     (est : established inc.agreed inc.proto = true) :
     row.send_cold.limited_credit = 0#u8 := by
   by_contra c
-  have h := lt four est c
+  have h := lt four ntw est c
   have d := dup four idle
   unfold limitedTransmitAllowed at h
   simp [d] at h
@@ -154,9 +154,10 @@ theorem ltCredit_of_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (idle : row.send.una = row.send.max)
     (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
-    (est : established inc'.agreed inc'.proto = true → established inc.agreed inc.proto = true) :
-    TcpLayerTopRowIwCount.LtCredit row' inc' := fun f e c =>
-  absurd (credit.trans (credit_zero_of_idle lt dup (four f) idle (est e))) c
+    (est : established inc'.agreed inc'.proto = true → established inc.agreed inc.proto = true)
+    (ntw : row'.state ≠ .TimeWait → row.state ≠ .TimeWait := by iw_ntw) :
+    TcpLayerTopRowIwCount.LtCredit row' inc' := fun f t e c =>
+  absurd (credit.trans (credit_zero_of_idle lt dup (four f) (ntw t) idle (est e))) c
 
 theorem silent_timer (t : Nat) : TcpLayerTopRowRecovery.Silent (Entry.timerExpired (Message := Msg) t) :=
   Or.inl rfl

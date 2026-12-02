@@ -185,18 +185,22 @@ a block new only on a hole at or past the scoreboard's dropped edge). -/
 
 /-- The row clause. -/
 def LtCredit {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → established inc.agreed inc.proto = true →
+  HasFourTuple row.state → row.state ≠ .TimeWait → established inc.agreed inc.proto = true →
     row.send_cold.limited_credit ≠ 0#u8 →
     limitedTransmitAllowed inc.agreed (entries inc.log) = true
 
 theorem LtCredit.of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send_cold.limited_credit = 0#u8) : LtCredit row inc :=
-  fun _ _ c => absurd h c
+  fun _ _ _ c => absurd h c
+
+/-- TIME-WAIT. -/
+theorem LtCredit.of_tw {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state = .TimeWait) : LtCredit row inc := fun _ t => absurd h t
 
 /-- Before ESTABLISHED. -/
 theorem LtCredit.of_not_est {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : established inc.agreed inc.proto = false) : LtCredit row inc :=
-  fun _ e => absurd e (by rw [h]; simp)
+  fun _ _ e => absurd e (by rw [h]; simp)
 
 /-- The log side of the frame: a Limited Transmit send the old log allowed is still allowed,
 while established. -/
@@ -213,11 +217,12 @@ theorem LtCredit.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
     (h : LtCredit row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
-    (log : LtLogKept inc inc') :
+    (log : LtLogKept inc inc')
+    (ntw : row'.state ≠ .TimeWait → row.state ≠ .TimeWait := by iw_ntw) :
     LtCredit row' inc' := by
-  intro f e c
+  intro f t e c
   obtain ⟨e0, l0⟩ := log e
-  exact l0 (h (four f) e0 (by rw [← credit]; exact c))
+  exact l0 (h (four f) (ntw t) e0 (by rw [← credit]; exact c))
 
 theorem LtCredit.of_log {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : LtCredit row inc) (log : LtLogKept inc inc') : LtCredit row inc' :=
