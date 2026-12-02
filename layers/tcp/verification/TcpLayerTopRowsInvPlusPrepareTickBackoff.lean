@@ -522,7 +522,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     refine ⟨?_, ?_, ?_, ?_⟩
     · -- 1. `RowRecovery row after`
       exact hrec0.of_rto (iwCount := sorry)
-          (ltCredit := TcpLayerTopRowIwCount.LtCredit.of_zero noCredit) fields (fun _ => four) hout_eo hnxt_eq hisIss.symm hisUna hisMax
+          (ltCredit := fun _ => TcpLayerTopRowIwCount.LtCredit.of_zero noCredit) fields (fun _ => four) hout_eo hnxt_eq hisIss.symm hisUna hisMax
           (span_of_room flight) hrecov_p1 unaSince.2 (by rw [fields.counted_expiry]; exact retry.1)
           hafter_ag hafter_ent htail_quiet branch.2.2.2.2.1
           (by rw [hnext_rto, hisUna]; split_ifs with hui <;> simp [hui])

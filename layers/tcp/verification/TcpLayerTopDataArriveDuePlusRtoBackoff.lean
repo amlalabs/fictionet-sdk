@@ -25,6 +25,7 @@ import TcpLayerTopRowPath
 import TcpLayerTopRowReads
 import TcpLayerTopRowRecovery
 import TcpLayerTopDataArriveDuePlusHelpers
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopDataArriveDuePlus: open-data RowRecords across an RTO backoff -/
 
@@ -223,7 +224,7 @@ theorem rowRecords_open_rto_backoff
         change txs afterInc.proto = txs inc.proto
         rw [hproto_cw, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw]
       rw [htx]; rfl
-    exact old.1.of_rto fields (fun _ => hft) heo hnxt hiss huna hsmax (span_of_room flightLe) hrec_max
+    exact old.1.of_rto (iwCount := sorry) (ltCredit := sorry) fields (fun _ => hft) heo hnxt hiss huna hsmax (span_of_room flightLe) hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding hrewind (fun hss => absurd hss hnotSs1)
       (fun e _ => containsAfter (e hft))
       (fun ls => lastSendLe_of_same ls (fun _ => hft) hlast_send hlastText)

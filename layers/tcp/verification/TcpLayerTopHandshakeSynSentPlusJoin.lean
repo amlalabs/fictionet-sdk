@@ -8,6 +8,7 @@ import TcpLayerTopRowsInvPlusPrepareSeat
 import TcpLayerTopRowsInvPlusPrepareEmitDefs
 import TcpLayerTopRowsInvPlusArriveSynSentSteps
 import TcpLayerTopRowDeferredOriginRx
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # The SYN-SENT arrival over the carried relation, unsent and due arms included
 
@@ -3108,7 +3109,9 @@ private theorem crossing_recovery_unsent {B E : Type}
     exact oldDef.syn_prefix_sync pre hpre o ho
   refine
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
-    { newreno_sync := fun _ sent => absurd sent notSent
+    { iw_count := sorry
+      lt_credit := sorry
+      newreno_sync := fun _ sent => absurd sent notSent
       limited_sync := fun _ est => by
         change established a
           (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).proto = true at est

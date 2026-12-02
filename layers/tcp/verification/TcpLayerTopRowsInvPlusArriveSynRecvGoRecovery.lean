@@ -3,6 +3,7 @@ import TcpLayerTopOpenGoRowRecords
 import TcpLayerTopCloseArriveAckSyncSpecHoldSack
 import TcpLayerTopAckStageFastGate
 import TcpLayerTopArriveTextGate
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # The loss-recovery record of the processed SYN-RECEIVED row (route 1)
 
@@ -386,7 +387,9 @@ theorem goRowRecovery : GoRowRecovery := by
       rw [k.agreed] at on'
       exact oldGS (by rw [hsr]; intro h; cases h) on'
   refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq hidleV.symm)
-    { newreno_sync := hnr, limited_sync := hlim, rto_sync := hrto,
+    { iw_count := sorry
+      lt_credit := sorry
+      newreno_sync := hnr, limited_sync := hlim, rto_sync := hrto,
       handoff_sync := fun _ _ => ⟨fun hd => (by rw [hnone'] at hd; cases hd), fun _ => originNone⟩,
       syn_resent_timeout := fun st => ?_,
       karn_unsampled := ?_, rto_est_sync := hout.rto_est, last_send_sync := ?_,

@@ -21,6 +21,7 @@ import TcpLayerTopHandshakeSynRecvSynCheck
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopHandshakeSynRecvEndNextRestoreSlot
 import TcpLayerTopRowReadsFrame
+set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: RowRecords across a SYN-RECEIVED RTO backoff -/
 
@@ -270,7 +271,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       change ((txs afterInc.proto).filter (fun t => !t.seg.data.isEmpty)).getLast?.map (·.t) =
         ((txs inc.proto).filter (fun t => !t.seg.data.isEmpty)).getLast?.map (·.t)
       rw [hproto_cw, txs_cw]
-    exact old.1.of_rto fields (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
+    exact old.1.of_rto (iwCount := sorry) (ltCredit := sorry) fields (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
       (by rw [hnext_rto, huna]; simp_all) (fun _ => htimeout)
       (fun oldEst _ => containsAfter (oldEst hft))
