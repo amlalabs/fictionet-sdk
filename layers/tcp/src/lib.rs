@@ -1820,7 +1820,8 @@ impl<M: Memory> Tcp<M> {
     /// deferred row's deadline strictly past `deferred_at` (for `MeetsRfc`
     /// progress clause 3) and returns `FAR - 1` when only deferred work remains
     /// so `Chain::wake` takes the lower layer's own resolution retry wake while
-    /// standalone `Tcp` stays non-quiescent.
+    /// standalone `Tcp` stays non-quiescent. A row whose abort reset cannot
+    /// join the full owed ring is not work now: `offer` would not send it.
     #[cold]
     #[inline(never)]
     fn earliest_deferred(&self) -> u64 {
@@ -1852,9 +1853,13 @@ impl<M: Memory> Tcp<M> {
                         wake = w;
                     }
                 } else {
+                    // A row's abort reset waits while the owed ring is full
+                    // (`offer_reset`): it goes once the deferred head does.
                     if row.owes
-                        && (matches!(row.reset, Reset::Owed { .. })
-                            | !matches!(row.plan(), Planned::Nothing))
+                        && match row.reset {
+                            Reset::Owed { .. } => self.owed_len < self.owed.as_ref().len(),
+                            Reset::None => !matches!(row.plan(), Planned::Nothing),
+                        }
                     {
                         return 0;
                     }
