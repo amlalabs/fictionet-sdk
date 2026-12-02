@@ -8,7 +8,7 @@
 
 use crate::message::{Message, Octets};
 use crate::slots::Slots;
-use crate::table::{self, Test};
+use crate::table::Test;
 use crate::{Attempt, Dns, EdnsMode, Failure, Pending, Route};
 
 /// The UDP payload size a transmission offered: its OPT's size, a size
@@ -193,7 +193,8 @@ pub(crate) fn classify_header<B: Octets, const R: usize, const S: usize, const A
 }
 
 /// Lookup `p` is within its deadline at clock `now`, has a transmission
-/// `test` picks, and asks the reply's question.
+/// `test` picks whose name the reply echoes in its case, and asks the
+/// reply's question.
 fn answered<B: Octets, const R: usize, const S: usize, const A: usize>(
     p: &Pending<S, A>,
     now: u64,
@@ -204,10 +205,39 @@ fn answered<B: Octets, const R: usize, const S: usize, const A: usize>(
     if p.request.deadline <= now {
         return false;
     }
-    if !table::any(&p.attempts, p.attempt_count, test) {
+    if !cased_attempt(p, msg, test) {
         return false;
     }
     question_fits(msg, route, p)
+}
+
+/// Lookup `p` has a transmission `test` picks whose name went out in the
+/// case the reply's question has (draft-vixie-dnsext-dns0x20; Unbound's
+/// `use-caps-for-id` takes only a reply whose question matches the sent
+/// name's case exactly, `serviced_check_qname`). A reply with no question
+/// (TCP, RFC 7766 section 7) has no case to match.
+fn cased_attempt<B: Octets, const R: usize, const S: usize, const A: usize>(
+    p: &Pending<S, A>,
+    msg: &Message<B, R>,
+    test: &Answers,
+) -> bool {
+    let echoed = msg.question_count() != 0;
+    let mut at = 0;
+    while at < p.attempt_count {
+        if at < A {
+            let row = p.attempts[at];
+            if test.test(&row) {
+                if !echoed {
+                    return true;
+                }
+                if msg.question_name_exact(&p.current.with_case(&row.case)) {
+                    return true;
+                }
+            }
+        }
+        at += 1;
+    }
+    false
 }
 
 /// The list position of the first lookup `answered` picks, or the count.

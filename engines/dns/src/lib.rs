@@ -375,9 +375,13 @@ pub enum Input<const S: usize> {
     ServerIdlePolicy {
         milliseconds: u64,
     },
+    /// One entropy draw (`Transition.entropy`): a query ID and a source
+    /// port (RFC 5452 section 9.2), and the case bits of the query's name
+    /// ([`Name::with_case`], draft-vixie-dnsext-dns0x20).
     Entropy {
         id: u16,
         port: u16,
+        case: [u8; 32],
     },
     Drain,
     /// Time moves on by `elapsed_ms` milliseconds (`Transition.tick`). The
@@ -519,8 +523,18 @@ impl Sent {
     };
 }
 
+/// One entropy draw: a query ID, a source port and the case bits of the
+/// query's name.
+#[derive(Clone, Copy)]
+pub struct Draw {
+    pub id: u16,
+    pub port: u16,
+    pub case: [u8; 32],
+}
+
 /// One in-flight transmission (`Attempt`). Its question is the lookup's
-/// current question: a new question clears the attempts.
+/// current question: a new question clears the attempts. Its name went out
+/// with the case bits `case` ([`Name::with_case`]).
 #[derive(Clone, Copy)]
 pub struct Attempt {
     pub route: Route,
@@ -528,6 +542,7 @@ pub struct Attempt {
     /// The UDP payload size offered in OPT, when OPT was sent.
     pub opt: Option<u16>,
     pub sent: u64,
+    pub case: [u8; 32],
 }
 
 impl Attempt {
@@ -536,6 +551,7 @@ impl Attempt {
         id: 0,
         opt: None,
         sent: 0,
+        case: [0; 32],
     };
 }
 
@@ -619,7 +635,7 @@ pub struct Dns<
     /// `clientCredits`: the sum of `2 * remaining + 1` over the lookups.
     client_credits: u64,
     /// The one entropy draw not yet used (`draws`).
-    draw: Option<(u16, u16)>,
+    draw: Option<Draw>,
     server_idle: Option<u64>,
     output: Queue<Queued, Q>,
     config: Config<P, X>,
@@ -779,8 +795,8 @@ impl<
                 self.server_idle = Some(milliseconds);
                 None
             }
-            Input::Entropy { id, port } => {
-                self.entropy(id, port);
+            Input::Entropy { id, port, case } => {
+                self.entropy(Draw { id, port, case });
                 None
             }
             Input::Tick { elapsed_ms } => {
@@ -887,10 +903,10 @@ impl<
 
     /// `Transition.entropy`, for the one draw slot the driver fills only
     /// when it is empty (`InputBelow`).
-    fn entropy(&mut self, id: u16, port: u16) {
+    fn entropy(&mut self, draw: Draw) {
         match self.draw {
             Some(_) => {}
-            None => self.draw = Some((id, port)),
+            None => self.draw = Some(draw),
         }
     }
 

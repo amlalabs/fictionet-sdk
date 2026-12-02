@@ -18,21 +18,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::responder::write::Reply]
-    Source: 'engines/dns/src/responder/write.rs' -/
-structure responder.write.Reply where
-  rcode : Std.U16
-  aa : Bool
-  echo : Bool
-  qname_len : Std.Usize
-  qtype : Std.U16
-  qclass : Std.U16
-  answers : Std.Usize
-  authorities : Std.Usize
-  opt : Bool
-  glue : Std.Usize
-  extra : Std.Usize
-  blocked : Bool
-  staged : Std.Usize
+/-- [fictionet_engine_dns::responder::Truncate]
+    Source: 'engines/dns/src/responder.rs' -/
+@[discriminant isize]
+inductive responder.Truncate where
+| AsNeeded : responder.Truncate
+| Always : responder.Truncate
 
 end fictionet_engine_dns

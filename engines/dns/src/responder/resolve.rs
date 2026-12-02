@@ -14,9 +14,9 @@ use super::names::{self, octet};
 use super::read::{self, Query};
 use super::store::{A, AAAA, CNAME, DS, MX, NS, SRV, beside_cname};
 use super::write::{
-    BADVERS, FORMERR, NOERROR, NOTIMP, NXDOMAIN, REFUSED, Reply, SERVFAIL, YXDOMAIN,
+    AnyAnswer, BADVERS, FORMERR, NOERROR, NOTIMP, NXDOMAIN, REFUSED, Reply, SERVFAIL, YXDOMAIN,
 };
-use super::{Ask, Memory, Outcome, RecordRow, Server, Transport};
+use super::{Ask, Memory, Outcome, RecordRow, Server, Transport, Truncate};
 use crate::zones;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{Name as ProtoName, Record};
@@ -167,6 +167,7 @@ impl<M: Memory> Server<M> {
             return Outcome::Dropped;
         };
         let mut reply = Reply::empty(opt);
+        reply.any = AnyAnswer::on(on);
         let Some(len) = read::expand(query, asked.name.start, self.arenas.stage.as_mut(), 0) else {
             return Outcome::Dropped;
         };
@@ -187,6 +188,19 @@ impl<M: Memory> Server<M> {
             return self.finish(&q, reply, on, out);
         }
         self.standard(&q, reply, on, out, ask)
+    }
+
+    /// Answers the UDP query `query` as [`Server::answer`] does, with the
+    /// reply truncated whatever its length: TC set, and only the header, the
+    /// question and the OPT record (RFC 6891 section 7). It is the small
+    /// reply that response rate limiting sends in place of a full one
+    /// (BIND's `slip`), so that a client whose address was spoofed can still
+    /// ask again over TCP.
+    pub fn answer_truncated(&mut self, query: &[u8], out: &mut [u8], ask: Ask) -> Outcome {
+        self.truncate = Truncate::Always;
+        let outcome = self.answer(Transport::Udp, query, out, ask);
+        self.truncate = Truncate::AsNeeded;
+        outcome
     }
 
     /// A query with an OPCODE other than QUERY: NOTIMP, or BADVERS for a
@@ -485,7 +499,8 @@ impl<M: Memory> Server<M> {
     }
 
     /// The answer from the wildcard at `star` for the name at `at`: every
-    /// record there the QTYPE selects, and its CNAME unless the QTYPE's
+    /// record there the QTYPE selects (one RRset for ANY on UDP,
+    /// `answered_type`), and its CNAME unless the QTYPE's
     /// own RRset beside it answers (`beside_answers`), with the name as
     /// owner (RFC 4592 section 3.3.1, 3.3.3); then the CNAME's target,
     /// unless the QTYPE is CNAME or `*`.
@@ -498,13 +513,14 @@ impl<M: Memory> Server<M> {
         star: usize,
     ) -> Result<Step, Full> {
         let qtype = reply.qtype;
-        let cname = !self.beside_answers(z, star, qtype);
+        let wanted = self.answered_type(reply, z, star);
+        let cname = !self.beside_answers(z, star, wanted);
         let mut next = None;
         let mut added = 0;
         let mut i = 0;
         while i < self.records_len {
             let row = self.record(i);
-            if (row.zone == z) & (selects(qtype, row.kind) | ((row.kind == CNAME) & cname)) {
+            if (row.zone == z) & (selects(wanted, row.kind) | ((row.kind == CNAME) & cname)) {
                 if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), star) {
                     let data = self.add(reply, Part::Answer, i, Owner::Staged { at, len })?;
                     added += 1;
@@ -527,6 +543,23 @@ impl<M: Memory> Server<M> {
         }
         self.additional(reply)?;
         Ok(Step::Done)
+    }
+
+    /// The TYPE the answer from the name at `at` in zone `z` selects: the
+    /// QTYPE, or for QTYPE ANY on UDP the TYPE of the first record the name
+    /// owns, so that one RRset answers (RFC 8482 section 4.1: a responder
+    /// may answer ANY with one RRset of the name; BIND's `minimal-any`
+    /// returns the first one it finds).
+    fn answered_type(&self, reply: &Reply, z: usize, at: usize) -> u16 {
+        let qtype = reply.qtype;
+        let any = reply.any;
+        if (qtype != ANY) | matches!(any, AnyAnswer::All) {
+            return qtype;
+        }
+        match self.first_at(z, self.arenas.stage.as_ref(), at, None) {
+            Some(i) => self.record(i).kind,
+            None => qtype,
+        }
     }
 
     /// A name with no data and no wildcard: NXDOMAIN with the zone's SOA
@@ -552,8 +585,8 @@ impl<M: Memory> Server<M> {
     /// A name that owns data in zone `z` (RFC 1034 section 4.3.2 step 3a):
     /// its CNAME when the QTYPE is neither CNAME nor `*` and the QTYPE's own
     /// RRset beside it does not answer (`beside_answers`), then the target;
-    /// otherwise every record the QTYPE selects, or NODATA with the SOA
-    /// (RFC 2308 section 2.2).
+    /// otherwise every record the QTYPE selects (one RRset for ANY on UDP,
+    /// `answered_type`), or NODATA with the SOA (RFC 2308 section 2.2).
     fn node(&mut self, reply: &mut Reply, z: usize, at: usize, len: usize) -> Result<Step, Full> {
         let _ = len;
         let qtype = reply.qtype;
@@ -571,11 +604,12 @@ impl<M: Memory> Server<M> {
         // target is its own owner's ancestor) is not added again (RFC 2181
         // section 5: "servers should suppress such duplicates").
         let fresh = reply.answers == 0;
+        let wanted = self.answered_type(reply, z, at);
         let mut added = 0;
         let mut i = 0;
         while i < self.records_len {
             let row = self.record(i);
-            if (row.zone == z) & selects(qtype, row.kind) {
+            if (row.zone == z) & selects(wanted, row.kind) {
                 if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), at) {
                     if fresh {
                         self.add(reply, Part::Answer, i, Owner::Own)?;

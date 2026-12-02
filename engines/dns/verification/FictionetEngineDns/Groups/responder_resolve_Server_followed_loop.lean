@@ -8,8 +8,9 @@ public import FictionetEngineDns.Groups.responder_read_Opt
 public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_resolve_OPT_ROOM
 public import FictionetEngineDns.Groups.responder_resolve_Step
-public import FictionetEngineDns.Groups.responder_write_Reply
+public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_write_SERVFAIL
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Outcome
@@ -60,9 +61,9 @@ def responder.resolve.Server.followed_loop
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
-  (i3 : Std.Usize) (c : responder.Config) (t : Clause0_Zones)
-  (t1 : Clause0_Records) (t2 : Clause0_Blocked) (t3 : Clause0_Octets)
-  (t4 : Clause0_Stage) (t5 : Clause0_Sections)
+  (i3 : Std.Usize) (c : responder.Config) (t : responder.Truncate)
+  (t1 : Clause0_Zones) (t2 : Clause0_Records) (t3 : Clause0_Blocked)
+  (t4 : Clause0_Octets) (t5 : Clause0_Stage) (t6 : Clause0_Sections)
   (s : fictionet_proto_dns.dns_message.Scratch) (reply : responder.write.Reply)
   («at» : Std.Usize) (stage : Slice Std.U8) (n : Std.Usize) :
   Result Bool
@@ -77,14 +78,15 @@ def responder.resolve.Server.followed_loop
           blocked_len := i2,
           octets_len := i3,
           config := c,
+          truncate := t,
           arenas :=
             {
-              zones := t,
-              records := t1,
-              blocked := t2,
-              octets := t3,
-              stage := t4,
-              sections := t5
+              zones := t1,
+              records := t2,
+              blocked := t3,
+              octets := t4,
+              stage := t5,
+              sections := t6
             },
           scratch := s
         } n
@@ -96,11 +98,11 @@ def responder.resolve.Server.followed_loop
       else
         let n1 ← n + 1#usize
         responder.resolve.Server.followed_loop MemoryInst i i1 i2 i3 c t t1 t2
-          t3 t4 t5 s reply «at» stage n1
+          t3 t4 t5 t6 s reply «at» stage n1
     else
       let n1 ← n + 1#usize
       responder.resolve.Server.followed_loop MemoryInst i i1 i2 i3 c t t1 t2 t3
-        t4 t5 s reply «at» stage n1
+        t4 t5 t6 s reply «at» stage n1
   else ok false
 partial_fixpoint
 
@@ -120,7 +122,7 @@ def responder.resolve.Server.followed
   let stage ←
     MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
   responder.resolve.Server.followed_loop MemoryInst self.zones_len
-    self.records_len self.blocked_len self.octets_len self.config
+    self.records_len self.blocked_len self.octets_len self.config self.truncate
     self.arenas.zones self.arenas.records self.arenas.blocked
     self.arenas.octets self.arenas.stage self.arenas.sections self.scratch
     reply «at» stage 0#usize

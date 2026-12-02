@@ -457,8 +457,9 @@ fn nostd_dns_fixed_slice_query_and_reply() {
     assert!(qlen >= 12);
     assert!(qmeta.endpoint.port >= 1024);
 
-    // Build a valid A reply on the stack (zero heap!) and send it back.
-    let qname = b"\x05nostd\x07example\x00";
+    // Build a valid A reply on the stack (zero heap!) and send it back,
+    // its question the query's name in the case the query sent it.
+    let qname = &qbuf[12..12 + b"\x05nostd\x07example\x00".len()];
     let mut reply = [0u8; 128];
     let mut pos = 0usize;
     reply[pos..pos + 2].copy_from_slice(&qbuf[0..2]); // TXID

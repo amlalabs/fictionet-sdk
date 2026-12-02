@@ -133,6 +133,8 @@ struct Host {
     set: SocketSet<'static>,
     inbound: Shared,
     outbound: Shared,
+    /// The ID and question name of every DNS query sent, as sent.
+    asked: RefCell<Vec<(u16, Vec<u8>)>>,
 }
 
 impl Host {
@@ -155,6 +157,7 @@ impl Host {
             set: timed(SocketSet::new(vec![])),
             inbound,
             outbound,
+            asked: RefCell::new(Vec::new()),
         }
     }
 
@@ -177,6 +180,7 @@ impl Host {
             set: timed(SocketSet::new(vec![])),
             inbound,
             outbound,
+            asked: RefCell::new(Vec::new()),
         }
     }
 
@@ -185,7 +189,24 @@ impl Host {
             .poll(Instant::from_millis(ms), &mut self.wire, &mut self.set)
     }
 
+    /// Delivers `payload` as a server sends it: a reply's question echoes
+    /// the name of the query with its ID in the case the query sent it
+    /// (draft-vixie-dnsext-dns0x20), whatever case the test wrote it in.
     fn deliver_v4(
+        &mut self,
+        ms: i64,
+        src: Ipv4Address,
+        dst: Ipv4Address,
+        src_port: u16,
+        dst_port: u16,
+        payload: &[u8],
+    ) {
+        let payload = self.echo_case(payload);
+        self.deliver_v4_as_is(ms, src, dst, src_port, dst_port, &payload);
+    }
+
+    /// Delivers `payload` with its question in the case the test wrote.
+    fn deliver_v4_as_is(
         &mut self,
         ms: i64,
         src: Ipv4Address,
@@ -208,13 +229,69 @@ impl Host {
         dst_port: u16,
         payload: &[u8],
     ) {
-        let pkt = ipv6_udp(src, dst, src_port, dst_port, payload);
+        let payload = self.echo_case(payload);
+        let pkt = ipv6_udp(src, dst, src_port, dst_port, &payload);
         self.inbound.borrow_mut().push_back(pkt);
         let _ = self.poll_at_ms(ms);
     }
 
     fn take_sent(&self) -> Vec<Vec<u8>> {
-        self.outbound.borrow_mut().drain(..).collect()
+        let sent: Vec<Vec<u8>> = self.outbound.borrow_mut().drain(..).collect();
+        self.note_queries(&sent);
+        sent
+    }
+
+    /// Notes the ID and question name of each DNS query among `packets`.
+    fn note_queries(&self, packets: &[Vec<u8>]) {
+        for pkt in packets {
+            let (dst_port, dns) = match pkt.first().map(|b| b >> 4) {
+                Some(4) if pkt.len() >= 28 && pkt[9] == 17 => {
+                    let (_, _, _, dport, payload) = parse_v4_udp(pkt);
+                    (dport, payload)
+                }
+                Some(6) if pkt.len() >= 48 && pkt[6] == 17 => {
+                    let (_, _, _, dport, payload) = parse_v6_udp(pkt);
+                    (dport, payload)
+                }
+                _ => continue,
+            };
+            if dst_port != 53 || dns.len() < 13 {
+                continue;
+            }
+            let id = u16::from_be_bytes([dns[0], dns[1]]);
+            self.asked.borrow_mut().push((id, sent_qname(dns)));
+        }
+    }
+
+    /// `payload` with its question's name replaced by the name, equal but
+    /// for case, of a query sent with the same ID.
+    fn echo_case(&self, payload: &[u8]) -> Vec<u8> {
+        let pending: Vec<Vec<u8>> = self.outbound.borrow().iter().cloned().collect();
+        self.note_queries(&pending);
+        let mut out = payload.to_vec();
+        if out.len() < 13 || u16::from_be_bytes([out[4], out[5]]) == 0 {
+            return out;
+        }
+        let mut end = 12;
+        while end < out.len() && out[end] != 0 && out[end] < 0xc0 {
+            end += out[end] as usize + 1;
+        }
+        if end >= out.len() || out[end] != 0 {
+            return out;
+        }
+        let id = u16::from_be_bytes([out[0], out[1]]);
+        let name = &out[12..=end];
+        let sent = self
+            .asked
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(i, n)| *i == id && n.eq_ignore_ascii_case(name))
+            .map(|(_, n)| n.clone());
+        if let Some(sent) = sent {
+            out[12..=end].copy_from_slice(&sent);
+        }
+        out
     }
 
     fn dns_mut(&mut self, handle: SocketHandle) -> &mut DnsSocket<'static> {
@@ -1065,7 +1142,7 @@ fn a_dns_query_waiting_for_engine_room_is_sent_when_a_lookup_settles() {
     let sent = host.take_sent();
     assert_eq!(sent.len(), 1);
     let (_, _, _, _, fifth) = parse_v4_udp(&sent[0]);
-    assert_eq!(&fifth[12..12 + 11], &wire_name("e.example")[..]);
+    assert!(fifth[12..12 + 11].eq_ignore_ascii_case(&wire_name("e.example")));
 }
 
 #[test]
@@ -1175,21 +1252,21 @@ fn concurrent_queries_use_distinct_ports_on_borrowed_slots() {
     let r3 = build_dns_reply(
         u16::from_be_bytes([pay3[0], pay3[1]]),
         0x8180,
-        &wire_name("three.example"),
+        &sent_qname(pay3),
         1,
         &[(&[0xc0, 0x0c], 1, 60, &[10, 0, 0, 3])],
     );
     let r1 = build_dns_reply(
         u16::from_be_bytes([pay1[0], pay1[1]]),
         0x8180,
-        &wire_name("one.example"),
+        &sent_qname(pay1),
         1,
         &[(&[0xc0, 0x0c], 1, 60, &[10, 0, 0, 1])],
     );
     let r2 = build_dns_reply(
         u16::from_be_bytes([pay2[0], pay2[1]]),
         0x8180,
-        &wire_name("two.example"),
+        &sent_qname(pay2),
         1,
         &[(&[0xc0, 0x0c], 1, 60, &[10, 0, 0, 2])],
     );
@@ -1681,7 +1758,7 @@ fn a_timeout_and_a_name_error_are_told_apart() {
     for pkt in &sent {
         let (_, _, port, _, p) = parse_v4_udp(pkt);
         // Question name starts at 12; "gone" has a 4-octet first label.
-        if &p[13..17] == b"gone" {
+        if p[13..17].eq_ignore_ascii_case(b"gone") {
             let nx = build_dns_reply(txid_of(p), 0x8183, &wire_name("gone.example"), 1, &[]);
             host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, port, &nx);
         }
@@ -2098,4 +2175,71 @@ fn a_query_runs_once_the_dns_timers_are_set() {
 /// The DNS timers with the server idle timeout `ms`.
 const fn dns_timers(ms: u64) -> fictionet_net::socket::dns::DnsTimers {
     fictionet_net::socket::dns::DnsTimers::new(ms)
+}
+
+/// The question name of a query, as sent (the octets after the header).
+fn sent_qname(payload: &[u8]) -> Vec<u8> {
+    let mut at = 12;
+    while payload[at] != 0 {
+        at += payload[at] as usize + 1;
+    }
+    payload[12..=at].to_vec()
+}
+
+/// 0x20 encoding (draft-vixie-dnsext-dns0x20, Unbound's `use-caps-for-id`):
+/// the letters of a query's name go out in a case drawn from the client's
+/// DNS keystream, and a reply is taken only when its question has exactly
+/// that case. A reply with the name in any other case, as an off-path
+/// spoofer who guessed the ID and the port would send it, is ignored.
+#[test]
+fn query_names_go_out_in_random_case_and_replies_must_echo_it() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x0020_0020);
+    let dns = DnsSocket::new(&[IpAddress::Ipv4(SERVER1_V4)], make_slots(2));
+    let sock_h = host.set.add(dns);
+    let asked = "www.example.com";
+    let qh = host
+        .set
+        .get_mut::<DnsSocket<'_>>(sock_h)
+        .start_query(host.iface.context(), asked, DnsQueryType::A)
+        .unwrap();
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (_, _, src_port, _, payload) = parse_v4_udp(&sent[0]);
+    let txid = u16::from_be_bytes([payload[0], payload[1]]);
+    let cased = sent_qname(payload);
+    let lower = wire_name(asked);
+    assert!(
+        cased.eq_ignore_ascii_case(&lower),
+        "the question is the name asked"
+    );
+    assert!(
+        cased.iter().any(u8::is_ascii_uppercase),
+        "the letters' case is drawn: {:?}",
+        String::from_utf8_lossy(&cased)
+    );
+    // The name in the case asked: not the query's, ignored.
+    let spoofed = build_dns_reply(
+        txid,
+        0x8180,
+        &lower,
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[6, 6, 6, 6])],
+    );
+    host.deliver_v4_as_is(10, SERVER1_V4, CLIENT_V4, 53, src_port, &spoofed);
+    assert_eq!(
+        host.dns_mut(sock_h).get_query_result(qh),
+        Err(GetQueryResultError::Pending)
+    );
+    // The question echoed as sent: taken.
+    let echoed = build_dns_reply(
+        txid,
+        0x8180,
+        &cased,
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[1, 2, 3, 4])],
+    );
+    host.deliver_v4_as_is(20, SERVER1_V4, CLIENT_V4, 53, src_port, &echoed);
+    let addrs = host.dns_mut(sock_h).get_query_result(qh).unwrap();
+    assert_eq!(addrs.as_slice(), &[IpAddress::v4(1, 2, 3, 4)]);
 }

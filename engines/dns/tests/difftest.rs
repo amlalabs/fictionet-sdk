@@ -71,7 +71,15 @@ fn reference(name: Name) -> ReferenceName {
 }
 
 fn draw(engine: &mut Engine, id: u16, port: u16, elapsed_ms: u64) {
-    assert!(engine.step(Input::Entropy { id, port }).is_none());
+    assert!(
+        engine
+            .step(Input::Entropy {
+                id,
+                port,
+                case: [0; 32]
+            })
+            .is_none()
+    );
     assert!(engine.step(Input::Tick { elapsed_ms }).is_none());
 }
 

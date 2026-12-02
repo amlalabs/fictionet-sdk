@@ -417,7 +417,7 @@ fn a_question_longer_than_the_send_buffer_goes_out_in_parts() {
     );
     let (q, query) = net.start_over_tcp(&long);
     assert_eq!(query.len() + 2, 230);
-    assert_eq!(name_of(&query), long);
+    assert_eq!(name_of(&query).to_ascii_lowercase(), long);
     net.send_and_close(&framed(&reply(&query, 1, false)));
     for _ in 0..10 {
         net.settle();
@@ -438,7 +438,10 @@ fn queries_that_meet_a_full_send_buffer_wait_for_room_and_go_once() {
     let handles = net.start_together_over_tcp(&["b.example", "c.example"]);
     let mut stream = Vec::new();
     let frames = net.frames_received(&mut stream, 20);
-    let names: Vec<String> = frames.iter().map(|f| name_of(f)).collect();
+    let names: Vec<String> = frames
+        .iter()
+        .map(|f| name_of(f).to_ascii_lowercase())
+        .collect();
     assert_eq!(names, vec!["b.example", "c.example"]);
     assert!(stream.is_empty());
     let mut octets = framed(&reply(&query_a, 1, false));
@@ -478,7 +481,10 @@ fn a_cancelled_query_waiting_for_room_is_never_sent() {
         .cancel_query(handles[1]);
     let mut stream = Vec::new();
     let frames = net.frames_received(&mut stream, 20);
-    let names: Vec<String> = frames.iter().map(|f| name_of(f)).collect();
+    let names: Vec<String> = frames
+        .iter()
+        .map(|f| name_of(f).to_ascii_lowercase())
+        .collect();
     assert_eq!(names, vec!["b.example"]);
     assert!(stream.is_empty());
     let mut octets = framed(&reply(&query_a, 1, false));

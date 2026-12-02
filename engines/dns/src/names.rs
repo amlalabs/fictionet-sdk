@@ -41,10 +41,51 @@ impl Name {
         &self.wire[..len]
     }
 
+    /// The name with the case of its letters flipped where `case` says:
+    /// the letter at octet `i` of the wire form flips when bit `i % 8` of
+    /// `case[i / 8]` is set (draft-vixie-dnsext-dns0x20: one random bit
+    /// per letter of the query's name sets its case). Length octets and
+    /// octets that are not letters are kept. With random bits each
+    /// letter's case is random, as Unbound's `use-caps-for-id` makes it
+    /// (`serviced_perturb_qname`).
+    #[must_use]
+    pub fn with_case(&self, case: &[u8; 32]) -> Name {
+        let mut out = *self;
+        let len = self.len as usize;
+        let mut at = 0;
+        while at < len {
+            let tag = self.wire[at] as usize;
+            if tag == 0 {
+                return out;
+            }
+            let mut k = 1;
+            while k <= tag {
+                let i = at + k;
+                if i < 255 {
+                    out.wire[i] = flip(self.wire[i], case[i / 8] >> (i % 8));
+                }
+                k += 1;
+            }
+            at += tag + 1;
+        }
+        out
+    }
+
     /// `Dns.Name.Valid`: labels of 1 to 63 octets ending in the root, at
     /// most 255 octets in all.
     pub fn valid(&self) -> bool {
         valid_from(&self.wire, self.len as usize, 0)
+    }
+}
+
+/// `octet` with its case flipped when it is an ASCII letter and the low
+/// bit of `bits` is set.
+const fn flip(octet: u8, bits: u8) -> u8 {
+    let letter = ((octet >= b'a') & (octet <= b'z')) | ((octet >= b'A') & (octet <= b'Z'));
+    if letter & ((bits & 1) == 1) {
+        octet ^ 0x20
+    } else {
+        octet
     }
 }
 

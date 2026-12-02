@@ -13,7 +13,7 @@
 
 use super::names;
 use super::read::Query;
-use super::{Memory, Outcome, Server, Transport};
+use super::{Memory, Outcome, Server, Transport, Truncate};
 use fictionet_codec::Emit;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{
@@ -61,6 +61,28 @@ pub(crate) struct Reply {
     pub(crate) blocked: bool,
     /// Octets of the stage in use.
     pub(crate) staged: usize,
+    /// How much a QTYPE ANY query gets.
+    pub(crate) any: AnyAnswer,
+}
+
+/// How much a positive answer to QTYPE ANY holds (RFC 8482 section 4.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AnyAnswer {
+    /// Every RRset of the name: over TCP (RFC 8482 section 4.4).
+    All,
+    /// One RRset of the name, the first held: over UDP, as BIND's
+    /// `minimal-any` answers.
+    First,
+}
+
+impl AnyAnswer {
+    /// The answer to ANY a query on `on` gets.
+    pub(crate) const fn on(on: Transport) -> Self {
+        match on {
+            Transport::Udp => Self::First,
+            Transport::Tcp => Self::All,
+        }
+    }
 }
 
 impl Reply {
@@ -81,6 +103,7 @@ impl Reply {
             extra: 0,
             blocked: false,
             staged: 0,
+            any: AnyAnswer::All,
         }
     }
 
@@ -128,23 +151,31 @@ pub(crate) fn asked(query: &Query) -> usize {
 
 /// The channel limit (`responderLimit`): over TCP, a frame's; over UDP,
 /// the size the requestor can take, and no more than the server's own
-/// largest payload `own` (at least 512): the requestor's size may be more
+/// largest payload `own` nor its cap on replies to clients without a
+/// cookie `nocookie` (each at least 512): the requestor's size may be more
 /// than the path carries (RFC 6891 section 6.2.3: "Note that path MTU,
-/// with or without fragmentation, could be smaller than this"), and a
-/// longer reply is truncated (RFC 1035 section 4.1.1: TC "specifies that
-/// this message was truncated due to length greater than that permitted
-/// on the transmission channel").
-pub(crate) fn limit(on: Transport, query: &Query, own: u16) -> usize {
+/// with or without fragmentation, could be smaller than this"), the
+/// server keeps no cookies (RFC 7873), and a longer reply is truncated
+/// (RFC 1035 section 4.1.1: TC "specifies that this message was truncated
+/// due to length greater than that permitted on the transmission
+/// channel").
+pub(crate) fn limit(on: Transport, query: &Query, own: u16, nocookie: u16) -> usize {
     match on {
         Transport::Tcp => TCP_LIMIT,
         Transport::Udp => {
             let requestor = asked(query);
             let server = if own < 512 { 512 } else { own as usize };
-            if server < requestor {
+            let cap = if nocookie < 512 {
+                512
+            } else {
+                nocookie as usize
+            };
+            let offered = if server < requestor {
                 server
             } else {
                 requestor
-            }
+            };
+            if cap < offered { cap } else { offered }
         }
     }
 }
@@ -301,7 +332,15 @@ impl<M: Memory> Server<M> {
                 return Outcome::Dropped;
             }
         }
-        let room = limit(on, query, self.config.udp_payload);
+        let room = match self.truncate {
+            Truncate::AsNeeded => limit(
+                on,
+                query,
+                self.config.udp_payload,
+                self.config.nocookie_udp_bytes_max,
+            ),
+            Truncate::Always => 0,
+        };
         let head = self.head_size(&reply);
         let full = head.saturating_add(self.section_size(&reply, 0, reply.records()));
         if full <= room {

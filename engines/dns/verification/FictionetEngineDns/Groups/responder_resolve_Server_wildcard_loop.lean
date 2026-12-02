@@ -11,7 +11,8 @@ public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_resolve_Step
-public import FictionetEngineDns.Groups.responder_write_Reply
+public import FictionetEngineDns.Groups.responder_write_AnyAnswer
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Ask
@@ -26,6 +27,7 @@ public import FictionetEngineDns.Groups.responder_resolve_Server_negative
 public import FictionetEngineDns.Groups.responder_write_Server_stage_again_loop
 public import FictionetEngineDns.Groups.responder_store_CNAME
 public import FictionetEngineDns.Groups.responder_resolve_Server_additional
+public import FictionetEngineDns.Groups.responder_resolve_Server_answered_type
 public import FictionetEngineDns.Groups.responder_store_NXT
 public import FictionetEngineDns.Groups.responder_store_Server_is_blocked_loop
 @[expose] public section
@@ -57,8 +59,9 @@ def responder.resolve.Server.wildcard_loop
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
   (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize)
-  (len : Std.Usize) (star : Std.Usize) (qtype : Std.U16) (cname : Bool)
-  (next : Option (Std.Usize × Std.Usize)) (added : Std.I32) (i : Std.Usize) :
+  (len : Std.Usize) (star : Std.Usize) (qtype : Std.U16) (wanted : Std.U16)
+  (cname : Bool) (next : Option (Std.Usize × Std.Usize)) (added : Std.I32)
+  (i : Std.Usize) :
   Result ((core.result.Result responder.resolve.Step responder.resolve.Full) ×
     (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
@@ -66,7 +69,7 @@ def responder.resolve.Server.wildcard_loop
   if i < self.records_len
   then
     let row ← responder.store.Server.record MemoryInst self i
-    let b ← responder.resolve.selects qtype row.kind
+    let b ← responder.resolve.selects wanted row.kind
     if (row.zone = z) && (b || ((row.kind = responder.store.CNAME) && cname))
     then
       let s ← responder.store.Server.octets MemoryInst self
@@ -91,7 +94,7 @@ def responder.resolve.Server.wildcard_loop
             else ok next
           let i1 ← i + 1#usize
           responder.resolve.Server.wildcard_loop MemoryInst self1 reply1 z
-            «at» len star qtype cname next1 added1 i1
+            «at» len star qtype wanted cname next1 added1 i1
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r1 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -101,11 +104,11 @@ def responder.resolve.Server.wildcard_loop
       else
         let i1 ← i + 1#usize
         responder.resolve.Server.wildcard_loop MemoryInst self reply z «at»
-          len star qtype cname next added i1
+          len star qtype wanted cname next added i1
     else
       let i1 ← i + 1#usize
       responder.resolve.Server.wildcard_loop MemoryInst self reply z «at» len
-        star qtype cname next added i1
+        star qtype wanted cname next added i1
   else
     match next with
     | none =>
@@ -159,10 +162,12 @@ def responder.resolve.Server.wildcard
     (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
   := do
+  let wanted ←
+    responder.resolve.Server.answered_type MemoryInst self reply z star
   let b ←
-    responder.resolve.Server.beside_answers MemoryInst self z star reply.qtype
+    responder.resolve.Server.beside_answers MemoryInst self z star wanted
   responder.resolve.Server.wildcard_loop MemoryInst self reply z «at» len
-    star reply.qtype (¬ b) none 0#i32 0#usize
+    star reply.qtype wanted (¬ b) none 0#i32 0#usize
 
 /-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::closest]:
     Source: 'engines/dns/src/responder/resolve.rs' -/
@@ -221,9 +226,9 @@ def responder.resolve.Server.absent_loop
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
-  (i3 : Std.Usize) (c : responder.Config) (t : Clause0_Zones)
-  (t1 : Clause0_Records) (t2 : Clause0_Blocked) (t3 : Clause0_Octets)
-  (t4 : Clause0_Stage) (t5 : Clause0_Sections)
+  (i3 : Std.Usize) (c : responder.Config) (t : responder.Truncate)
+  (t1 : Clause0_Zones) (t2 : Clause0_Records) (t3 : Clause0_Blocked)
+  (t4 : Clause0_Octets) (t5 : Clause0_Stage) (t6 : Clause0_Sections)
   (s : fictionet_proto_dns.dns_message.Scratch) (reply : responder.write.Reply)
   (z : Std.Usize) («at» : Std.Usize) (len : Std.Usize) (ask : responder.Ask)
   (stage : Slice Std.U8) (labels : Std.Usize) (k : Std.Usize) :
@@ -242,14 +247,15 @@ def responder.resolve.Server.absent_loop
           blocked_len := i2,
           octets_len := i3,
           config := c,
+          truncate := t,
           arenas :=
             {
-              zones := t,
-              records := t1,
-              blocked := t2,
-              octets := t3,
-              stage := t4,
-              sections := t5
+              zones := t1,
+              records := t2,
+              blocked := t3,
+              octets := t4,
+              stage := t5,
+              sections := t6
             },
           scratch := s
         } z stage ancestor
@@ -262,21 +268,22 @@ def responder.resolve.Server.absent_loop
           blocked_len := i2,
           octets_len := i3,
           config := c,
+          truncate := t,
           arenas :=
             {
-              zones := t,
-              records := t1,
-              blocked := t2,
-              octets := t3,
-              stage := t4,
-              sections := t5
+              zones := t1,
+              records := t2,
+              blocked := t3,
+              octets := t4,
+              stage := t5,
+              sections := t6
             },
           scratch := s
         } reply z («at», len) ancestor ask
     else
       let k1 ← k + 1#usize
       responder.resolve.Server.absent_loop MemoryInst i i1 i2 i3 c t t1 t2 t3
-        t4 t5 s reply z «at» len ask stage labels k1
+        t4 t5 t6 s reply z «at» len ask stage labels k1
   else
     responder.resolve.Server.nxdomain MemoryInst
       {
@@ -285,14 +292,15 @@ def responder.resolve.Server.absent_loop
         blocked_len := i2,
         octets_len := i3,
         config := c,
+        truncate := t,
         arenas :=
           {
-            zones := t,
-            records := t1,
-            blocked := t2,
-            octets := t3,
-            stage := t4,
-            sections := t5
+            zones := t1,
+            records := t2,
+            blocked := t3,
+            octets := t4,
+            stage := t5,
+            sections := t6
           },
         scratch := s
       } reply z «at» len ask
@@ -318,7 +326,7 @@ def responder.resolve.Server.absent
     MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
   let labels ← zones.labels stage «at»
   responder.resolve.Server.absent_loop MemoryInst self.zones_len
-    self.records_len self.blocked_len self.octets_len self.config
+    self.records_len self.blocked_len self.octets_len self.config self.truncate
     self.arenas.zones self.arenas.records self.arenas.blocked
     self.arenas.octets self.arenas.stage self.arenas.sections self.scratch
     reply z «at» len ask stage labels 1#usize

@@ -110,6 +110,9 @@ fn soa(primary: &str) -> Vec<u8> {
     d
 }
 
+/// The responder offering `udp_payload` octets over UDP, and sending
+/// replies that long to clients without a cookie: the tests of the MTU
+/// need UDP replies longer than the default 1,232 octets.
 fn responder(udp_payload: u16) -> Server<Heap> {
     let l = layout(&Limits {
         zones: 4,
@@ -126,7 +129,14 @@ fn responder(udp_payload: u16) -> Server<Heap> {
         stage: vec![0; l.stage],
         sections: vec![EMPTY_RECORD; l.sections],
     };
-    let mut s = Server::new(ServerConfig { udp_payload }, arenas).unwrap();
+    let mut s = Server::new(
+        ServerConfig {
+            udp_payload,
+            nocookie_udp_bytes_max: udp_payload,
+        },
+        arenas,
+    )
+    .unwrap();
     let origin = name("example.");
     let ns1 = name("ns1.example.");
     let z = s
@@ -203,7 +213,8 @@ impl World {
         Self::with_payload(tcp_sockets, tcp_tx, 1232)
     }
 
-    /// As `new`, with the responder's largest UDP payload `udp_payload`.
+    /// As `new`, with the responder's largest UDP payload `udp_payload`,
+    /// which also caps its replies to clients without a cookie.
     fn with_payload(tcp_sockets: usize, tcp_tx: usize, udp_payload: u16) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
@@ -401,6 +412,43 @@ fn udp_ask(w: &mut World, sock: SocketHandle, q: &[u8]) -> Option<Vec<u8>> {
 }
 
 // --- UDP --------------------------------------------------------------------
+
+/// Response rate limiting as BIND's `rate-limit { responses-per-second 2; }`
+/// with its defaults (window 15 s, slip 2, per /24): of six queries from one
+/// client in the same second, two get whole replies, and of the four over
+/// the limit every other one gets a truncated reply (TC, no answer) and the
+/// rest none. The server sends no more than it is asked for.
+#[test]
+fn udp_replies_over_the_rate_are_truncated_or_dropped() {
+    use fictionet_engine_dns::responder::rate::{Account, RateConfig, RateLimit};
+    let mut w = World::new(1, 65535);
+    let accounts: &'static mut [Account] = Box::leak(vec![Account::EMPTY; 16].into_boxed_slice());
+    w.server.rate = RateLimit::new(RateConfig::with_rate(2), accounts).unwrap();
+    let sock = w.udp_client(5010);
+    for id in 1..=6u16 {
+        w.sc.get_mut::<udp::Socket>(sock)
+            .send_slice(
+                &query(id, "www.example.", 1, Some(1232)),
+                (IpAddress::v4(10, 0, 0, 2), 53),
+            )
+            .unwrap();
+    }
+    w.run(30);
+    let mut buf = vec![0; 65535];
+    let mut whole = 0;
+    let mut truncated = 0;
+    while let Ok((n, _)) = w.sc.get_mut::<udp::Socket>(sock).recv_slice(&mut buf) {
+        let r = &buf[..n];
+        if be16(r, 2) & 0x0200 != 0 {
+            assert_eq!(be16(r, 6), 0, "a truncated reply has no answer");
+            truncated += 1;
+        } else {
+            assert!(be16(r, 6) > 0, "a whole reply has the answer");
+            whole += 1;
+        }
+    }
+    assert_eq!((whole, truncated), (2, 2));
+}
 
 #[test]
 fn a_datagram_from_port_zero_does_not_stop_later_udp_queries() {

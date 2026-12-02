@@ -32,9 +32,9 @@ use fictionet_core::Time;
 use fictionet_engine_dns::message::{Message as EngineMessage, Octets, Record as EngineRecord};
 use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::{
-    Address as EngineAddress, Config as EngineConfig, Dns, EdnsMode, Endpoint as EngineEndpoint,
-    Input as EngineInput, Lookup as EngineLookup, Name as EngineName, Output as EngineOutput,
-    Question as EngineQuestion, Route as EngineRoute, Taken,
+    Address as EngineAddress, Config as EngineConfig, Dns, Draw, EdnsMode,
+    Endpoint as EngineEndpoint, Input as EngineInput, Lookup as EngineLookup, Name as EngineName,
+    Output as EngineOutput, Question as EngineQuestion, Route as EngineRoute, Taken,
 };
 use fictionet_proto_dns::dns_message::{
     Event, Message as ProtoMessage, Name as ProtoName, ReadMessage, Record as ProtoRecord, Scratch,
@@ -461,10 +461,14 @@ impl DnsRuntime {
             if !matches!(engine.wake(), Some(w) if w <= engine.now()) {
                 break;
             }
-            let Some((id, port)) = free_draw(sockets, kept, cx) else {
+            let Some(draw) = free_draw(sockets, kept, cx) else {
                 break;
             };
-            let _ = engine.step(EngineInput::Entropy { id, port });
+            let _ = engine.step(EngineInput::Entropy {
+                id: draw.id,
+                port: draw.port,
+                case: draw.case,
+            });
             let _ = engine.step(EngineInput::Tick { elapsed_ms: 0 });
             if !drained_any
                 && !engine.holds()
@@ -591,8 +595,9 @@ fn dns_sockets_ref<'s, 'a>(
 /// The most draws [`free_draw`] makes before it gives up.
 const DRAWS_MAX: usize = 64;
 
-/// A query ID and a source port from the interface's DNS keystream, the
-/// port one no UDP socket of the set is bound to, neither the caller's nor
+/// A query ID, a source port and the case bits of the query's name from
+/// the interface's DNS keystream, the port one no UDP socket of the set is
+/// bound to, neither the caller's nor
 /// one the set keeps (another query's): a reply to a port a UDP socket
 /// holds goes to that socket, never to this query (RFC 5452 section 9.2:
 /// ports "from the range of available ports"). Ports a socket holds are
@@ -602,13 +607,14 @@ fn free_draw<const ADDRESSES: usize>(
     sockets: &[SocketStorage<'_>],
     kept: &ServiceSockets<'_>,
     cx: &mut Context<ADDRESSES>,
-) -> Option<(u16, u16)> {
+) -> Option<Draw> {
     let mut tries = 0;
     while tries < DRAWS_MAX {
         tries += 1;
-        let (id, port) = cx.dns_draw()?;
+        let draw = cx.dns_draw()?;
+        let port = draw.port;
         if !udp_bound(sockets, port) && !kept.iter().any(|k| k.socket.endpoint().port == port) {
-            return Some((id, port));
+            return Some(draw);
         }
     }
     None
@@ -2151,11 +2157,13 @@ mod tests {
     fn a_port_another_query_holds_is_drawn_again() {
         // The first draw of the keystream, then the same keystream with a
         // query socket already on that port: the draw skips it.
-        let (id, port) = context(7).dns_draw().unwrap();
+        let first = context(7).dns_draw().unwrap();
+        let (id, port) = (first.id, first.port);
         let mut kept: ServiceSockets<'_> = Vec::new();
         query_socket(&mut kept, from(port)).unwrap();
         let mut cx = context(7);
-        let (id2, port2) = free_draw(&[], &kept, &mut cx).unwrap();
+        let again = free_draw(&[], &kept, &mut cx).unwrap();
+        let (id2, port2) = (again.id, again.port);
         assert_ne!(port2, port);
         assert_ne!((id2, port2), (id, port));
     }
