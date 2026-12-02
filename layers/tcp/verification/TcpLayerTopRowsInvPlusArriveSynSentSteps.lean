@@ -502,7 +502,7 @@ theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     h.2.2.2.of_same_hist id rfl (fun _ => by
       rw [hag, hlog, sackedBlocksSinceRto_snoc, sackedBlocksSinceRto_snoc]
       simp [sackHistStep, hact]) rfl (Nat.le_refl _) rfl
-      (fun four hf hiss hmax => (h.2.2.2.first_owed four hf hiss hmax).elim
+      (fun four hf hmax => (h.2.2.2.first_owed four hf hmax).elim
         (fun fast => absurd fast.1 (h.2.1.syn_sent hss).not_fast) Or.inr)⟩
 
 /-- `RecordsInv` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/
@@ -1499,11 +1499,13 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       row.agreed.receive_shift = ok (.None, after))
     (path : RowPathCong row inc) (sack : RowSackCong (runsLaw laws) row inc)
     (noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto)
-    (unaIss : row.send.una = row.send.iss) :
+    (unaIss : row.send.una = row.send.iss)
+    (readsAfter : RowReads after (crossingInc inc a' x m)) :
     RowPathCong after (crossingInc inc a' x m) ∧
       RowSackCong (runsLaw laws) after (crossingInc inc a' x m) := by
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨after', arrival', _, _, endsAfter, _, _, _, _, _, _, issAfter, unaAfter, _⟩ :=
+  obtain ⟨after', arrival', stateAfter, _, endsAfter, _, _, _, _, _, _, issAfter, unaAfter, _, _,
+      nextAfter, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1654,16 +1656,18 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       split
       · simp
       · rfl
-    -- the crossing keeps SND.UNA = ISS: no first resend is owed past the ISS
+    -- the crossing rewinds SND.NXT to the ISS, where SND.UNA is, and a SYN-RECEIVED row is
+    -- not in fast recovery
     have firstAfter : TcpLayerTopRowSack.FirstOwed (runsLaw laws) after (crossingInc inc a' x m) := by
-      apply TcpLayerTopRowSack.FirstOwed.of_una_iss
+      refine TcpLayerTopRowSack.FirstOwed.of_go_back
+        (readsAfter.syn_recv_fresh stateAfter).not_fast ?_
       have h1 : after.incarnation.send.una.val = row.incarnation.send.una.val :=
         congrArg UScalar.val unaAfter
-      have h2 : after.incarnation.send.iss.val = row.incarnation.send.iss.val :=
-        congrArg UScalar.val issAfter
+      have h2 : after.incarnation.send.next.val = row.incarnation.send.iss.val :=
+        congrArg UScalar.val nextAfter
       have h3 : row.incarnation.send.una.val = row.incarnation.send.iss.val :=
         congrArg UScalar.val unaIss
-      show after.incarnation.send.una.val ≤ after.incarnation.send.iss.val
+      show after.incarnation.send.next.val ≤ after.incarnation.send.una.val
       omega
     exact sack.of_hist_nil (fun _ => fourTuple) (by rw [hsacked_after]) (fun _ => hnil inc.agreed)
       (fun _ => hnil') firstAfter

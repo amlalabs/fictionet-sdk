@@ -1195,7 +1195,7 @@ theorem arrive_synSent_crossing_taken_plus
         (oldRec.1.syn_resent_timeout state)
         oldClock decode segment header rfl noAck noRst synSet room positive shiftBound arrival
     exact ⟨hR1, hR2, crossing_path_sack state stampsEq noAck noRst synSet room positive shiftBound
-      arrival oldRec.2.2.1 oldRec.2.2.2 noProc una⟩
+      arrival oldRec.2.2.1 oldRec.2.2.2 noProc una hR2⟩
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     synSent_crossing_step_records (s' := afterHost) (x := x) (m := m)
       baseRel reads rows notBefore due slot state list matched rfl specSynOn

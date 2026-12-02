@@ -1793,7 +1793,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (TcpLayerTopRowSack.FirstOwed.frame_cut sack.first_owed (by rw [hshape]; exact id)
-        (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]; exact id) (fun _ => by rw [hshape]) (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]; exact hcmle) (by rw [hshape]; exact hcpos) hag hlog
         (fun e he => TcpLayerTopRowSackFirst.Calm.of_quiet (quiet e he))

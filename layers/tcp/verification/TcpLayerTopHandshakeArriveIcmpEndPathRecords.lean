@@ -503,7 +503,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
       (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])) (by rw [ha_shape])
       (TcpLayerTopRowSack.FirstOwed.frame_cut hsack0.first_owed (by rw [ha_shape]; exact id)
-        (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]; exact id) (fun _ => by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]; exact hcmle) (by rw [ha_shape]; exact hcpos)
         hag' hent'

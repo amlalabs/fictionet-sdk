@@ -72,7 +72,7 @@ def PartialSince (a : Agreed) (tr : List (Entry Msg)) : Prop :=
 
 set_option linter.unusedVariables false in
 /-- A pending resend of the first unacknowledged segment (`resend = First`) with data
-outstanding past ISS. In fast recovery (RFC 5681 section 3.2 step 3, RFC 6582 section 3.2
+outstanding. In fast recovery (RFC 5681 section 3.2 step 3, RFC 6582 section 3.2
 step 3, RFC 6675 section 5) the spec's loss episode is open, HighRxt is at or below SND.UNA,
 and the loss evidence holds: SND.UNA was not resent in the episode and three duplicate ACKs
 arrived or the loss detection that opened the episode found SND.UNA lost and SND.UNA has not
@@ -80,12 +80,12 @@ moved (`EntryLost`; the scoreboard now may no longer show it lost, since later b
 merge the runs counted); or a partial ACK moved SND.UNA to where it is and nothing was resent
 since (`PartialSince`; the position can have been resent before that ACK: a fast retransmit
 that carried our FIN, then a partial ACK that stops at the FIN). Outside fast recovery the
-go-back the retransmission timer owes starts at SND.UNA (SND.NXT <= SND.UNA). -/
+go-back the retransmission timer owes starts at SND.UNA (SND.NXT <= SND.UNA), also while our
+SYN is unacknowledged (`retransmit_timeout` sets SND.NXT to the ISS then). -/
 def FirstOwed {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → row.resend = .First →
-    row.send.iss.val < row.send.una.val → row.send.una.val < row.send.max.val →
+  HasFourTuple row.state → row.resend = .First → row.send.una.val < row.send.max.val →
     (row.congestion.recovery = .Fast ∧
       (lossEpisode inc.agreed (entries inc.log)).1.isSome = true ∧
       row.send_cold.rxt.val ≤ row.send.una.val ∧
@@ -107,21 +107,13 @@ theorem FirstOwed.of_go_back {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} (hrec : row.congestion.recovery ≠ .Fast)
     (hnxt : row.send.next.val ≤ row.send.una.val) : FirstOwed lwE row inc :=
-  fun _ _ _ _ => Or.inr ⟨hrec, hnxt⟩
+  fun _ _ _ => Or.inr ⟨hrec, hnxt⟩
 
 /-- A row with nothing outstanding (SND.MAX at or below SND.UNA) holds the rule. -/
 theorem FirstOwed.of_none_out {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.send.max.val ≤ row.send.una.val) :
-    FirstOwed lwE row inc :=
-  fun _ _ _ hlt => absurd hlt (Nat.not_lt.mpr h)
-
-/-- A row at SND.UNA = ISS (the SYN unacknowledged) holds the rule. -/
-theorem FirstOwed.of_una_iss {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.send.una.val ≤ row.send.iss.val) :
     FirstOwed lwE row inc :=
   fun _ _ hlt => absurd hlt (Nat.not_lt.mpr h)
 
