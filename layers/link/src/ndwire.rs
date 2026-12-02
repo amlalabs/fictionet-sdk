@@ -355,17 +355,6 @@ pub enum LinkOption {
     Target,
 }
 
-/// Whether an owed ND message's destination link-layer address is already
-/// known (multicast or resolved) or awaits Neighbor Discovery resolution
-/// (RFC 4861 section 7.2.4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TargetLink {
-    /// Destination link-layer address is known (`to`).
-    Known,
-    /// Unicast destination awaits Neighbor Cache resolution.
-    Resolve,
-}
-
 /// A message this host owes: its fixed fields, its IPv6 addresses, the
 /// link address its frame goes to, and its option.
 #[derive(Clone, Copy, Debug)]
@@ -382,8 +371,6 @@ pub struct NdOut {
     pub option: LinkOption,
     /// When an anycast solicitation this NA answers arrived (`Never` for non-anycast).
     pub anycast_at: crate::When,
-    /// Whether `to` is known or awaiting address resolution.
-    pub target_link: TargetLink,
 }
 
 /// The octets of a message's fixed part (RFC 4861 sections 4.1 to 4.4).

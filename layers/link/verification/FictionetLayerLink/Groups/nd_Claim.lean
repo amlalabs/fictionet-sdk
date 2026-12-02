@@ -21,12 +21,21 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::ndwire::TargetLink]
-    Source: 'layers/link/src/ndwire.rs'
+/-- [fictionet_layer_link::nd::Claim]
+    Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive ndwire.TargetLink where
-| Known : ndwire.TargetLink
-| Resolve : ndwire.TargetLink
+inductive nd.Claim where
+| Peer : nd.Claim
+| Send : nd.Claim
+| Router : nd.Claim
+
+/-- [fictionet_layer_link::nd::claim_most]:
+    Source: 'layers/link/src/nd.rs' -/
+def nd.claim_most (claim : nd.Claim) : Result Std.U8 := do
+  match claim with
+  | nd.Claim.Peer => ok 1#u8
+  | nd.Claim.Send => ok 2#u8
+  | nd.Claim.Router => ok 5#u8
 
 end fictionet_layer_link

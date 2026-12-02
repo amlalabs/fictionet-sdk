@@ -5,12 +5,10 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.Link_owe_up
-public import FictionetLayerLink.Groups.discovery_Link_prune_owed_loop0
-public import FictionetLayerLink.Groups.when_elapsed
-public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
+public import FictionetLayerLink.Groups.nd_Nd_resolved
+public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.Link_request_header
@@ -61,8 +59,7 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
     if self2.owed_len > 0#usize
     then discovery.Link.prune_owed memoryMemoryInst self2 self1.now
     else ok self2
-  let ready ← discovery.Link.ready_owed_offset memoryMemoryInst self3
-  if ready = self3.owed_len
+  if self3.owed_len = 0#usize
   then
     if self1.now >= self3.due
     then
@@ -81,10 +78,8 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   else
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self3.owed
-    let i := Slice.len s
-    let idx ← ring_at self3.owed_start ready i
-    let o ← Slice.index_usize s idx
-    let i1 ← Link.owed_len_of memoryMemoryInst o
-    ok (some { len := i1, requested := (), least := 0#usize }, self3)
+    let o ← Slice.index_usize s self3.owed_start
+    let i ← Link.owed_len_of memoryMemoryInst o
+    ok (some { len := i, requested := (), least := 0#usize }, self3)
 
 end fictionet_layer_link

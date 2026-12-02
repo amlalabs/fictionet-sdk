@@ -5,7 +5,6 @@ public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_ALL_NODES
@@ -94,13 +93,7 @@ def discovery.Link.resolve_owed_na_loop
               self.owed
           let s2 ←
             Slice.update s1 idx (Owed.Nd
-              {
-                out
-                  with
-                  «to» := link,
-                  anycast_at := w,
-                  target_link := ndwire.TargetLink.Known
-              })
+              { out with «to» := link, anycast_at := w })
           let k1 ← k + 1#usize
           let t := as_mut_back s2
           discovery.Link.resolve_owed_na_loop memoryMemoryInst

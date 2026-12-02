@@ -593,7 +593,7 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
 }
 
 #[test]
-fn unresolved_unicast_na_in_owed_does_not_block_egress() {
+fn a_solicitation_from_an_unresolved_peer_does_not_block_egress() {
     let mut w = World::new(Medium::Ethernet);
     // Complete DAD on both A and B and resolve B's MAC on A via NA.
     w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
@@ -615,8 +615,8 @@ fn unresolved_unicast_na_in_owed_does_not_block_egress() {
     w.a.poll(Instant::from_millis(1100), &mut w.da, &mut w.sa);
 
     // Now inject a unicast NS from unknown peer C (fe80::99) with NO SLLA option.
-    // Link queues a unicast NA to C with target_link=Resolve (owed_len=1,
-    // ready_owed_offset()=1) and sends an NS for C.
+    // The link starts no resolution for a peer's solicitation and owes C no
+    // answer.
     let c_ip: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0099;
     let mut ns_c = vec![135, 0, 0, 0, 0, 0, 0, 0];
     ns_c.extend_from_slice(&A.to_be_bytes());
@@ -625,8 +625,7 @@ fn unresolved_unicast_na_in_owed_does_not_block_egress() {
     w.a.poll(Instant::from_millis(1200), &mut w.da, &mut w.sa);
     w.log.borrow_mut().clear();
 
-    // While the unresolved NA to C sits in link.owed, send a UDP datagram to
-    // resolved peer B: egress must NOT break early on has_link_owed().
+    // Send a UDP datagram to resolved peer B: egress goes.
     w.sa.get_mut::<udp::Socket<'_>>(uh)
         .send_slice(b"live", (v6(B), 5001))
         .unwrap();
@@ -639,7 +638,7 @@ fn unresolved_unicast_na_in_owed_does_not_block_egress() {
     });
     assert!(
         sent_udp_to_b,
-        "an unresolved unicast NA in link.owed must not block UDP/TCP egress to resolved peers"
+        "a solicitation from an unresolved peer must not block UDP/TCP egress to resolved peers"
     );
 }
 

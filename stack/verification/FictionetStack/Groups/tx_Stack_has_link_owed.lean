@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
 public import FictionetStack.Groups.Stack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -53,12 +52,6 @@ def tx.Stack.has_link_owed
   Clause1_OwedUp) :
   Result Bool
   := do
-  if self.link.owed_len > 0#usize
-  then
-    let i ←
-      fictionet_layer_link.discovery.Link.ready_owed_offset
-        fictionet_layer_linkmemoryMemoryInst self.link
-    ok (i < self.link.owed_len)
-  else ok false
+  ok (self.link.owed_len > 0#usize)
 
 end fictionet_stack

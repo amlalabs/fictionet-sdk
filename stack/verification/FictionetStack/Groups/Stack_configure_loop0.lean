@@ -105,7 +105,7 @@ def Stack.configure_loop0
     Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
     Clause1_Owed Clause1_OwedUp) × Clause1_Owed × Std.Usize × Std.Usize ×
     Clause1_OwedUp × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64
-    × fictionet_layer_link.When × Std.U64)
+    × Std.U64)
   := do
   if link.addresses_len > 0#usize
   then
@@ -125,7 +125,7 @@ def Stack.configure_loop0
       link.neighbours_used, link.neighbour_hint, link.keep_ms,
       link.unreachable_ms, link.nd, link.owed, link.owed_start, link.owed_len,
       link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices,
-      link.now, link.due, link.unheld_since, link.arp_due)
+      link.now, link.due, link.arp_due)
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::configure]: loop 1:
@@ -256,8 +256,7 @@ def Stack.configure_loop3
     × Clause1_Destinations6 × fictionet_layer_link.nd.Enabled × Std.U64 ×
     Std.U64 × fictionet_layer_link.When × fictionet_layer_link.When ×
     Std.Usize × Clause1_Owed × Std.Usize × Std.Usize × Clause1_OwedUp ×
-    Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
-    fictionet_layer_link.When × Std.U64)
+    Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64)
   := do
   if «at» < link.nd.own_len
   then
@@ -291,7 +290,7 @@ def Stack.configure_loop3
       link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
       link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start,
       link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-      link.upward_notices, link.now, link.due, link.unheld_since, link.arp_due)
+      link.upward_notices, link.now, link.due, link.arp_due)
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::configure]:
@@ -368,7 +367,7 @@ def Stack.configure
   let s6 := index_mut_back s5
   let t := as_mut_back s6
   let (m, i10, i11, a, t1, i12, t2, i13, i14, t3, i15, nh, i16, i17, n, t4,
-    i18, i19, t5, i20, i21, i22, i23, i24, w, i25) ←
+    i18, i19, t5, i20, i21, i22, i23, i24, i25) ←
     Stack.configure_loop0 fictionet_layer_ipmemoryMemoryInst
       fictionet_layer_linkmemoryMemoryInst self.link
   let link ←
@@ -399,7 +398,6 @@ def Stack.configure
         upward_notices := i22,
         now := i23,
         due := i24,
-        unheld_since := w,
         arp_due := i25
       }
   let (host, link1) ←
@@ -411,8 +409,7 @@ def Stack.configure
       self.last_now len6 link1 0#usize
   let (m1, i26, i27, a1, t6, i28, t7, i29, i30, t8, i31, nh1, i32, i33, t9,
     i34, t10, t11, i35, i36, i37, i38, i39, i40, l, i41, i42, s7, i43, t12, e,
-    i44, i45, w1, w2, i46, t13, i47, i48, t14, i49, i50, i51, i52, i53, w3,
-    i54) ←
+    i44, i45, w, w1, i46, t13, i47, i48, t14, i49, i50, i51, i52, i53, i54) ←
     Stack.configure_loop3 fictionet_layer_linkmemoryMemoryInst addrs6
       self.last_now len6 link2 0#usize
   let i55 ←
@@ -468,8 +465,8 @@ def Stack.configure
                   enabled := e,
                   enabled_at := i44,
                   rs_delay := i45,
-                  last_rs := w1,
-                  ns_unheld := w2,
+                  last_rs := w,
+                  ns_unheld := w1,
                   dest_next := i46
                 },
               owed := t13,
@@ -481,7 +478,6 @@ def Stack.configure
               upward_notices := i51,
               now := i52,
               due := i53,
-              unheld_since := w3,
               arp_due := i54
             },
           ip := i55

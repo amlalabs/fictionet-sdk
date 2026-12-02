@@ -4,9 +4,6 @@ public import Aeneas
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.nd_Nd_cache_len
-public import FictionetLayerLink.Groups.nd_Nd_earliest_inactive_loop
-public import FictionetLayerLink.Groups.nd_Nd_first_stale_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,30 +60,5 @@ def nd.Nd.first_empty
     memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
       self.cache
   nd.Nd.first_empty_loop cache 0#usize
-
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::victim]:
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-def nd.Nd.victim
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) :
-  Result Std.Usize
-  := do
-  let count ← nd.Nd.cache_len memoryMemoryInst self
-  let empty ← nd.Nd.first_empty memoryMemoryInst self
-  if empty < count
-  then ok empty
-  else
-    let stale ← nd.Nd.first_stale memoryMemoryInst self
-    if stale < count
-    then ok stale
-    else nd.Nd.earliest_inactive memoryMemoryInst self
 
 end fictionet_layer_link

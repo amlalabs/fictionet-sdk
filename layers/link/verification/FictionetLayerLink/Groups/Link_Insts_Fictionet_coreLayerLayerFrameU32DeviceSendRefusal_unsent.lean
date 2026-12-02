@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.when_elapsed
-public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
+public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
 public import FictionetLayerLink.Groups.discovery_Link_dad_refused
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_write_request
@@ -48,13 +47,12 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
     Clause0_OwedUp)
   := do
   let self1 ← Link.advance memoryMemoryInst self now
-  let ready ← discovery.Link.ready_owed_offset memoryMemoryInst self1
-  if ready = self1.owed_len
+  if self1.owed_len = 0#usize
   then
     let dad ← discovery.Link.ready_dad memoryMemoryInst self1 self1.now
     if dad < self1.nd.own_len
     then discovery.Link.dad_refused memoryMemoryInst self1 self1.now dad
-    else Link.drop_unsent memoryMemoryInst self1 self1.now ready
-  else Link.drop_unsent memoryMemoryInst self1 self1.now ready
+    else Link.drop_unsent memoryMemoryInst self1 self1.now
+  else Link.drop_unsent memoryMemoryInst self1 self1.now
 
 end fictionet_layer_link

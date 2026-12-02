@@ -163,12 +163,12 @@ fn drain_udp_pulls<M: UdpMemory>(udp: &mut Udp<M>, now: u64) {
 }
 
 impl<A: IpMemory, L: fictionet_layer_link::Memory> Stack<A, L> {
-    /// Whether the link layer currently owes one or more ready frames.
+    /// Whether the link layer currently owes one or more frames.
     #[must_use]
     #[cold]
     #[inline(never)]
-    pub fn has_link_owed(&self) -> bool {
-        (self.link.owed_len > 0) && (self.link.ready_owed_offset() < self.link.owed_len)
+    pub const fn has_link_owed(&self) -> bool {
+        self.link.owed_len > 0
     }
 
     /// Whether Ethernet link frames or link timers need draining at

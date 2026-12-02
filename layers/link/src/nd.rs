@@ -932,6 +932,55 @@ pub const fn first_hop_router_in(
     }
 }
 
+/// Who a new Neighbor Cache entry is for, which says what places it may
+/// take (RFC 4861 section 5.3 leaves the choice to the host).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Claim {
+    /// A peer's message (a solicitation's or advertisement's source, a
+    /// Redirect's target): an empty or STALE place.
+    Peer,
+    /// A packet of this host's to a neighbour: also an INCOMPLETE one.
+    Send,
+    /// A packet of this host's to a router on the Default Router List:
+    /// any place but another listed router's.
+    Router,
+}
+
+/// How many ranks [`place_rank`] gives.
+const PLACE_RANKS: u8 = 6;
+
+/// The rank of a taken place, lower given up first: STALE with nothing to
+/// send 1, INCOMPLETE 2, REACHABLE 3, DELAY, PROBE or STALE with a
+/// solicitation owed 4, a failed resolution's 5.
+#[must_use]
+pub const fn place_rank(n: Neighbour6) -> u8 {
+    if n.failed {
+        return 5;
+    }
+    let idle = matches!(n.want_ns, Solicit::Nothing);
+    match n.entry.reach {
+        Reach::Stale => {
+            if idle {
+                1
+            } else {
+                4
+            }
+        }
+        Reach::Incomplete => 2,
+        Reach::Reachable => 3,
+        Reach::Delay | Reach::Probe => 4,
+    }
+}
+
+/// The highest rank `claim` may take.
+const fn claim_most(claim: Claim) -> u8 {
+    match claim {
+        Claim::Peer => 1,
+        Claim::Send => 2,
+        Claim::Router => 5,
+    }
+}
+
 /// A host's Neighbor Discovery state on one interface, its tables in the
 /// arenas `M` names.
 pub struct Nd<M: Memory> {
@@ -1254,21 +1303,36 @@ impl<M: Memory> Nd<M> {
         count
     }
 
-    /// The place a new neighbour takes: an empty one, else a STALE one,
-    /// else the earliest REACHABLE one (RFC 4861 section 5.3). Active
-    /// entries (`Incomplete`, `Delay`, `Probe`) are never evicted.
+    /// The place a new neighbour takes for `claim`: an empty one, else the
+    /// lowest ranked ([`place_rank`]) that `claim` may take, the oldest of
+    /// equals; `cache_len()` for none. The entry of a router on the
+    /// Default Router List is never taken: its places are kept for it.
     #[must_use]
-    pub fn victim(&self) -> usize {
+    pub fn victim(&self, claim: Claim) -> usize {
         let count = self.cache_len();
         let empty = self.first_empty();
         if empty < count {
             return empty;
         }
-        let stale = self.first_stale();
-        if stale < count {
-            return stale;
+        let most = claim_most(claim);
+        let cache = self.cache.as_ref();
+        let mut best = count;
+        let mut best_rank = PLACE_RANKS;
+        let mut best_since = u64::MAX;
+        let mut at = 0;
+        while at < count {
+            let n = cache[at];
+            let rank = place_rank(n);
+            let listed = self.is_router(n.address);
+            let better = (rank < best_rank) | ((rank == best_rank) & (n.since < best_since));
+            if !listed & (rank <= most) & better {
+                best = at;
+                best_rank = rank;
+                best_since = n.since;
+            }
+            at += 1;
         }
-        self.earliest_inactive()
+        best
     }
 
     /// The first empty place, or `cache_len()`.
@@ -1283,45 +1347,6 @@ impl<M: Memory> Nd<M> {
             at += 1;
         }
         cache.len()
-    }
-
-    /// The first STALE place with no pending solicitation, or `cache_len()`.
-    #[must_use]
-    pub fn first_stale(&self) -> usize {
-        let cache = self.cache.as_ref();
-        let mut at = 0;
-        while at < cache.len() {
-            let n = cache[at];
-            if matches!(n.entry.reach, Reach::Stale) & matches!(n.want_ns, Solicit::Nothing) {
-                return at;
-            }
-            at += 1;
-        }
-        cache.len()
-    }
-
-    /// The REACHABLE or STALE place with no pending solicitation whose timer
-    /// runs out first, or `cache_len()` when none is inactive.
-    #[must_use]
-    pub fn earliest_inactive(&self) -> usize {
-        let cache = self.cache.as_ref();
-        let mut best = cache.len();
-        let mut best_deadline = u64::MAX;
-        let mut at = 0;
-        while at < cache.len() {
-            let n = cache[at];
-            if matches!(n.entry.reach, Reach::Stale | Reach::Reachable)
-                & matches!(n.want_ns, Solicit::Nothing)
-            {
-                let deadline = n.deadline;
-                if (best == cache.len()) | (deadline < best_deadline) {
-                    best = at;
-                    best_deadline = deadline;
-                }
-            }
-            at += 1;
-        }
-        best
     }
 
     /// Whether `address` is on the Default Router List.

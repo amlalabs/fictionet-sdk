@@ -32,7 +32,7 @@ use fictionet_interface_packets::{
 
 pub use memory::{Arenas, Arrays, Config, Layout, Memory, layout, owed_up_places};
 pub use nd::{Nd, OwnState};
-pub use ndwire::{LinkOption, NdOut, TargetLink};
+pub use ndwire::{LinkOption, NdOut};
 
 /// Ethernet's header: two addresses and the type.
 pub const HEADER: usize = 14;
@@ -1518,22 +1518,18 @@ impl<M: Memory> Link<M> {
     }
 
     /// An ARP packet from a frame, read at the link's time. While the queue
-    /// of frames owed is full with a ready frame, the packet is not read: the
-    /// link owes the layer below a frame and has no room for a reply, and the
-    /// packet is lost as one lost on the wire. If every queued frame is an
-    /// unresolved Neighbor Advertisement awaiting resolution, the oldest one
-    /// is reclaimed so ARP admission never stalls behind unready replies.
+    /// of frames owed is full, the packet is not read: the link owes the
+    /// layer below a frame and has no room for a reply, and the packet is
+    /// lost as one lost on the wire.
     fn arp_frame(&mut self, p: &[u8]) {
         let now = self.now;
         if self.owed_len == self.owed.as_ref().len() {
             if now >= self.due {
                 self.timers(now);
             }
-            if self.owed_len > 0 {
-                self.prune_owed(now);
-            }
+            self.prune_owed(now);
         }
-        if !self.reclaim_unready_owed(now) {
+        if self.owed_len == self.owed.as_ref().len() {
             return;
         }
         self.arp(now, p);
@@ -1608,11 +1604,10 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Drops the frame `prepare` offered, `ready` the offset of the first
-    /// owed frame ready to go: it is written to a scratch buffer as `emit`
-    /// writes it, so its state moves on as if it went.
-    fn drop_unsent(&mut self, now: u64, ready: usize) {
-        let len = if ready == self.owed_len {
+    /// Drops the frame `prepare` offered: it is written to a scratch buffer
+    /// as `emit` writes it, so its state moves on as if it went.
+    fn drop_unsent(&mut self, now: u64) {
+        let len = if self.owed_len == 0 {
             let nd_len = self.nd_ready_len(now);
             if nd_len > 0 {
                 nd_len
@@ -1622,8 +1617,7 @@ impl<M: Memory> Link<M> {
                 return;
             }
         } else {
-            let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
-            Self::owed_len_of(&self.owed.as_ref()[idx])
+            Self::owed_len_of(&self.owed.as_ref()[self.owed_start])
         };
         let mut scratch = [0u8; 96];
         if len <= scratch.len() {
@@ -1887,8 +1881,7 @@ impl<M: Memory> Layer for Link<M> {
         if self.owed_len > 0 {
             self.prune_owed(now);
         }
-        let ready = self.ready_owed_offset();
-        if ready == self.owed_len {
+        if self.owed_len == 0 {
             if now >= self.due {
                 let len = self.nd_ready_len(now);
                 if len > 0 {
@@ -1905,9 +1898,8 @@ impl<M: Memory> Layer for Link<M> {
             }
             return self.request_header();
         }
-        let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
         Some(Header {
-            len: Self::owed_len_of(&self.owed.as_ref()[idx]),
+            len: Self::owed_len_of(&self.owed.as_ref()[self.owed_start]),
             requested: Device,
             least: 0,
         })
@@ -1918,15 +1910,14 @@ impl<M: Memory> Layer for Link<M> {
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         self.advance(now);
         let now = self.now;
-        let ready = self.ready_owed_offset();
-        if ready == self.owed_len {
+        if self.owed_len == 0 {
             if self.write_nd_ready(now, out) {
                 return;
             }
             self.write_request(out);
             return;
         }
-        let owed = self.pop_owed(ready);
+        let owed = self.pop_owed(0);
         match owed {
             Owed::Arp(arp) => self.write_arp(&arp, out),
             Owed::Nd(message) => {
@@ -1945,15 +1936,14 @@ impl<M: Memory> Layer for Link<M> {
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
         self.advance(now);
         let now = self.now;
-        let ready = self.ready_owed_offset();
-        if ready == self.owed_len {
+        if self.owed_len == 0 {
             let dad = self.ready_dad(now);
             if dad < self.nd.own_len {
                 self.dad_refused(now, dad);
                 return;
             }
         }
-        self.drop_unsent(now, ready);
+        self.drop_unsent(now);
     }
 
     #[allow(
@@ -1973,7 +1963,7 @@ impl<M: Memory> Layer for Link<M> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if (self.ready_owed_offset() < self.owed_len) | (self.owed_up_len > 0) {
+        if (self.owed_len > 0) | (self.owed_up_len > 0) {
             0
         } else if self.arp_due < self.due {
             self.arp_due
