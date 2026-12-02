@@ -224,7 +224,9 @@ theorem rowRecords_open_rto_backoff
         change txs afterInc.proto = txs inc.proto
         rw [hproto_cw, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw]
       rw [htx]; rfl
-    exact old.1.of_rto (iwCount := sorry) (ltCredit := sorry) fields (fun _ => hft) heo hnxt hiss huna hsmax (span_of_room flightLe) hrec_max
+    exact old.1.of_rto (iwCount := sorry)
+      (ltCredit := fun _ => TcpLayerTopRowIwCount.LtCredit.of_zero (fields.limited_zero (old.1.fast_gate hft).2.2.1))
+      fields (fun _ => hft) heo hnxt hiss huna hsmax (span_of_room flightLe) hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding hrewind (fun hss => absurd hss hnotSs1)
       (fun e _ => containsAfter (e hft))
       (fun ls => lastSendLe_of_same ls (fun _ => hft) hlast_send hlastText)

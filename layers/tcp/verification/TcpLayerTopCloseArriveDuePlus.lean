@@ -883,7 +883,9 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
     have hlastText : TcpLayerTopRowRecovery.lastTextSendAt (entries afterInc.log) =
         TcpLayerTopRowRecovery.lastTextSendAt (entries inc.log) :=
       lastTextSendAt_of_txs_eq (by change txs afterInc.proto = txs inc.proto; rw [hlogEq, txs_cw])
-    exact rowRecovery_backoff_not_synSent (iwCount := sorry) (ltCredit := sorry) old.1 fields (by rw [hstate]; exact hco.ne_synSent)
+    exact rowRecovery_backoff_not_synSent (iwCount := sorry)
+      (ltCredit := fun _ => TcpLayerTopRowIwCount.LtCredit.of_zero (fields.limited_zero (old.1.fast_gate hft).2.2.1))
+      old.1 fields (by rw [hstate]; exact hco.ne_synSent)
       (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
       (by rw [hnext_rto, huna]; split_ifs with hui <;> simp [hui])
