@@ -3,6 +3,7 @@ import TcpLayerTopStreamR1
 import TcpLayerTopRowRecoveryR1
 import TcpLayerTopRowRecovery
 import TcpLayerTopTimersTickEcnRfc
+import TcpLayerTopTimersTickRtoCond
 
 /-! # TcpLayerTopStreamR1Emit: `R1AtSend` at the row emit, from the R1 row facts
 
@@ -83,6 +84,38 @@ theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf 
   exact advice four (sendsUna hoccx) hcount hpa
     (fun first => hnsa ⟨(firstSynAck first hoccx).1, (firstSynAck first hoccx).2, first.2.2.2⟩)
     i s n hi hss1 hocc1 hmid
+
+/-- A backoff that issues negative advice places it after every earlier wire send. -/
+theorem r1Advice_after_backoff {row after : conn.Conn Bf Rn} {inc : Inc Msg}
+    {now : U64} {cong : congestion.Congestion}
+    (hit : TcpLayerTopTimersTickRtoCond.rtoR1Hit row now = true) :
+    R1Advice after (TcpLayerTopFrame.Inc.appendOwn inc
+      ((TcpLayerTopTimersTickRtoCond.rtoEntries inc row cong now).map Ev.entry)) := by
+  let es := TcpLayerTopTimersTickRtoCond.rtoEntries inc row cong now
+  let next := TcpLayerTopFrame.Inc.appendOwn inc (es.map Ev.entry)
+  have entriesNext : entries next.log = entries inc.log ++ es := by
+    rw [show next = TcpLayerTopFrame.Inc.appendOwn inc (es.map Ev.entry) from rfl,
+      TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]
+  have event : (Entry.negativeAdvice now.val : Entry Msg) ∈ es := by
+    simp [es, TcpLayerTopTimersTickRtoCond.rtoEntries, hit,
+      TcpLayerTopTimersRtoRfc.rtoBackoffEntries]
+  obtain ⟨k, atAdvice⟩ := List.mem_iff_getElem?.mp event
+  have inTail := (List.getElem?_eq_some_iff.mp atAdvice).1
+  intro _ _ _ _ _ i sent more atSend _ _ _
+  change (entries next.log)[i]? = some (.sent sent more) at atSend
+  rw [entriesNext] at atSend
+  have before : i < (entries inc.log).length := by
+    by_contra later
+    rw [List.getElem?_append_right (Nat.le_of_not_lt later)] at atSend
+    have sentInTail := List.mem_iff_getElem?.mpr ⟨_, atSend⟩
+    exact (TcpLayerTopTimersTickRtoRmiLog.backoff_nonTxRx sentInTail).1 sent more rfl
+  change ∃ j t, i < j ∧ j < (entries next.log).length ∧
+    (entries next.log)[j]? = some (.negativeAdvice t)
+  refine ⟨(entries inc.log).length + k, now.val, by omega, ?_, ?_⟩
+  · rw [entriesNext, List.length_append]
+    omega
+  · rw [entriesNext, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+    exact atAdvice
 
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
