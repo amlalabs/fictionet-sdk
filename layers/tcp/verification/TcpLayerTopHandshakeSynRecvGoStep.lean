@@ -646,7 +646,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         hadvA hle hlowA
     have hwfR := hRows.slot_wf at_ row hslot
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, hroomR, -⟩ := hwfR.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      -, -, -, -, -, hroomR, -⟩ := hwfR.connected hft
     have hlo : 4294967296 ≤ row.recv.next.val := by
       have hc := env.recv_cycle
       have hi := env.recv_irs_nxt

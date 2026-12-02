@@ -274,7 +274,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                       if j = at_ then ok (some r_new) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
                   fun r_new => laws.rows.2.1 s.rows at_ row row_mut_back hrmut r_new
                 have hwf_i := hrows.slot_wf at_ row hslot
-                have hf_i := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+                have hf_i := hwf_i.connected hft
                 have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
                 have huna_lt : row.send.una.val < 2 ^ 62 := by
                   have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega

@@ -112,7 +112,7 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, w_wn, w_mw, w_ss, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    w_txm, -, oldFin, -, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    w_txm, -, oldFin, -, -, -⟩ := hwf.connected hft
   simp only [ackView, Prod.mk.injEq] at hv
   obtain ⟨⟨e_sk, e_buffer⟩, e_send, e_ad, ⟨e_ch, e_limit⟩, e_cg, e_cc, e_ends, e_tbs, e_tml,
     rowRttConfig, _, _, _, _, _⟩ := hv
@@ -312,7 +312,7 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -, -, hroom, -, -⟩ :=
-    hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    hwf.connected hft
   obtain ⟨view, rtt, -, -, -, -, -, isnView⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
       hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
@@ -530,7 +530,7 @@ theorem slot_keeps_no_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, room, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, room, -, -⟩ := hwf.connected hft
   exact TcpLayerTopDataGeneralGo.go_slice_keeps_no_fin (bufLaw laws) (runsLaw laws) env hmatch0
     hwf.1 hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
     hkf1 hrfin hfin0 hverd hbytes hnoKept
@@ -620,7 +620,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    outstanding, -, -, -, -, room, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    outstanding, -, -, -, -, room, -, -⟩ := hwf.connected hft
   obtain ⟨-, -, una, -, now, state, -, -, -, -, iss, maxSeq, buffer, fin, rtt, -, urgent, -⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
@@ -743,7 +743,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have w_er := hwf.2.2.2.2.1
   obtain ⟨-, -, -, -, -, -, -, -, w_ss, w_rs, w_cirs, w_in, hle, w_e30,
     w_esh, hedge, -, -, -, -, -, -, o_os, -, -, -, w_fin, hroom, -, w_ex⟩ :=
-    hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    hwf.connected hft
   obtain ⟨_, -, -, w_gpos⟩ := w_ex
   obtain ⟨c5, c6, -, hk, -, hx, htIn, htOut⟩ := goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata

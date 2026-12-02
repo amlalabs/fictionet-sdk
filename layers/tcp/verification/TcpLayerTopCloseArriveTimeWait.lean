@@ -1178,13 +1178,13 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
       rw [hcs'_ne _ hne_n] at hlast'
       have hwfj := hRows.slot_wf j r' hsl0
       by_cases hlis : r'.state = .Listen
-      · obtain ⟨-, c1, hlast1, hrmi1, -⟩ := hwfj.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+      · obtain ⟨-, c1, hlast1, hrmi1, -⟩ := hwfj.listener hlis
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
       · have hftj : HasFourTuple r'.state := by
           cases h0 : r'.state <;> first | exact absurd h0 hne_cl' | exact absurd h0 hlis | trivial
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          c1, hlast1, hrmi1, -⟩ := hwfj.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hftj
+          c1, hlast1, hrmi1, -⟩ := hwfj.connected hftj
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
   -- `ClockInv`
@@ -2016,13 +2016,13 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       rw [hcs'_ne _ hne_n] at hlast'
       have hwfj := hRows.slot_wf j r' hsl0
       by_cases hlis : r'.state = .Listen
-      · obtain ⟨-, c1, hlast1, hrmi1, -⟩ := hwfj.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+      · obtain ⟨-, c1, hlast1, hrmi1, -⟩ := hwfj.listener hlis
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
       · have hftj : HasFourTuple r'.state := by
           cases h0 : r'.state <;> first | exact absurd h0 hne_cl' | exact absurd h0 hlis | trivial
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          c1, hlast1, hrmi1, -⟩ := hwfj.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hftj
+          c1, hlast1, hrmi1, -⟩ := hwfj.connected hftj
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
   -- `ClockInv`
@@ -2261,7 +2261,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · refine ⟨fun _ => ?_, (fun h0 => by rw [hrst.state] at h0; cases h0), (fun h0 => by rw [hrst.state] at h0; cases h0)⟩
           rw [hrst.recv_edge, hrst.recv_next]
-          exact (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          exact (hwf0.connected h4t).2.2.2.2.2.2.2.2.2.2.2.2.2.1
         · exact hRows.pre_sync_clean j r' hsl0
       send_max_le_buf := fun j r' hsl' hft => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
@@ -2949,7 +2949,7 @@ theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨hiss_lo, _, _, _, hmax_lim, -, -, maxWin, hsh_snd, -,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, _, hedge_lim, -, -, -, -, fromTime, _, outTime,
     heardTime, -, -, -, -, -, inc, hinc_last, hrmi, _⟩ :=
-    hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    hwf0.connected h4t
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
   obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, -⟩ :=
@@ -3273,7 +3273,7 @@ theorem arrive_phase3_timeWait_taken {M Bf Rn Rw Ow : Type}
   have hwf0 := hRows.slot_wf i row hslot
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, -, -, -, hsh_snd, -,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, hshift_wnd, hedge_lim, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    inc, hinc_last, hrmi, _⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    inc, hinc_last, hrmi, _⟩ := hwf0.connected h4t
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
   obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, -⟩ :=

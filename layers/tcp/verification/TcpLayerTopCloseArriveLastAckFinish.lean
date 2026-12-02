@@ -584,13 +584,13 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
       rw [hcs'_ne _ hne_n] at hlast'
       have hwfj := hRows.slot_wf j r' hsl0
       by_cases hlis : r'.state = .Listen
-      · obtain ⟨-, c1, hlast1, hrmi1, -⟩ := hwfj.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+      · obtain ⟨-, c1, hlast1, hrmi1, -⟩ := hwfj.listener hlis
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
       · have hftj : HasFourTuple r'.state := by
           cases h0 : r'.state <;> first | exact absurd h0 hne_cl' | exact absurd h0 hlis | trivial
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          c1, hlast1, hrmi1, -⟩ := hwfj.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hftj
+          c1, hlast1, hrmi1, -⟩ := hwfj.connected hftj
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
   -- `ClockInv`

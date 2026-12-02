@@ -125,12 +125,12 @@ theorem call_abort_records
       cases hst : r.state with
       | Closed => exact absurd hst hne_cl
       | Listen =>
-        obtain ⟨_, inc, hlast, hrmi, _⟩ := hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+        obtain ⟨_, inc, hlast, hrmi, _⟩ := hwfI.listener hst
         exact ⟨inc, hlast, hrmi⟩
       | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
         have hft : HasFourTuple r.state := by simp [HasFourTuple, hst]
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hrmi, _⟩ :=
-          hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          hwfI.connected hft
         exact ⟨inc, hlast, hrmi⟩
     obtain ⟨inc, hlast, hm⟩ := hinc_ex
     obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
@@ -306,7 +306,7 @@ theorem call_abort_records
           change (r.send.max.val % 4294967296) % 4294967296 = r.send.max.val % 4294967296
           exact Nat.mod_mod _ _
         · simp only [hgt, ↓reduceIte] at hwv
-          have hwf4 := hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have hwf4 := hwfI.connected hft
           have his_le : r.send.iss.val ≤ r.send.max.val := by
             have h1 := hwf4.2.1; have h2 := hwf4.2.2.1; have h3 := hwf4.2.2.2.1; omega
           have heq_im : r.send.max.val = r.send.iss.val := by omega
@@ -989,7 +989,7 @@ theorem call_abort_records
             | Closed => exact absurd hst_r hne_cl
             | Listen => exact ((hrows.pre_sync_clean nm.row r hslI).2.1 hst_r).2.2.2
             | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-              exact (hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (by simp [HasFourTuple, hst_r])).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+              exact (hwfI.connected (by simp [HasFourTuple, hst_r])).2.2.2.2.2.2.2.2.2.2.2.2.2.1
           · exact hrows.pre_sync_clean j r' hsl0
         send_max_le_buf := fun j r' hsl hft => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

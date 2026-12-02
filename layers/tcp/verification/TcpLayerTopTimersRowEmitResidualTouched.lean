@@ -1424,7 +1424,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     have hwfA := hRows.slot_wf at_ row hslot
     have hkaf : row.incarnation.keep_alive_from.val ≤ row.now.val := by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h, _⟩ :=
-        hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        hwfA.connected hft
       exact h
     have hlen : row.sacked.len.val ≤ ((runsLaw laws).view row.sacked.rows).length :=
       hwfA.2.2.2.2.2.2.1.len_le

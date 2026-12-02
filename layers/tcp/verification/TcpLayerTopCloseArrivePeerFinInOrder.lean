@@ -140,7 +140,7 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨ack, hlift, hlo, hhi⟩ :=
@@ -399,7 +399,7 @@ theorem peerFin_in_order_urgent {M Bf Rn Rw Ow : Type}
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -⟩ :=
-    hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    hwf.connected hft
   obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, hynext, hylt, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -,

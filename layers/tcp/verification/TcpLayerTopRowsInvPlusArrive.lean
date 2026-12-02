@@ -639,12 +639,12 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
             hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
-          · intro hlis; obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+          · intro hlis; obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
             exact ⟨hwk, inc, hlast, hrm_mp _ _ _ hrm, hpos⟩
           · intro hft
             obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
               f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-              inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+              inc, hlast, hrm, hpos⟩ := hwf.connected hft
             exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
               f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
               inc, hlast, hrm_mp _ _ _ hrm, hpos⟩
@@ -946,12 +946,12 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
           hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           fun hl => by
-            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hl
+            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hl
             exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩,
           fun hf => by
             obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
               c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29,
-              inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hf
+              inc, hlast, hrm, hpos⟩ := hwf.connected hf
             exact ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
               c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27,
               by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact c28, c29,
@@ -1945,7 +1945,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
           (fun hc => False.elim (conn.State.noConfusion (hlis.symm.trans hc))),
           (fun _ => by
-            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+            obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
             exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩),
           fun hf => False.elim (noPair hf)⟩
       reopen_saved_sync := fun inc ha hftw => by
@@ -3891,7 +3891,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     cases read : row.reopen.from_tw
     · rfl
     · have hwf := hrows.slot_wf at_ row hslot
-      obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+      obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf.listener hlis
       have h0 := hrows.reopen_saved_sync at_ row inc0
         ⟨hslot, (by rw [hlis]; exact conn.State.noConfusion), hlast0, hrm0⟩ read
       rw [hlis] at h0; cases h0.1

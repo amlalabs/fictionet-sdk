@@ -289,7 +289,7 @@ theorem synRecv_arm_process_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot sack sack_len h1 h2 h3 h4
   have hwfR := hRows.slot_wf at_ row hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, hroomR, -⟩ := hwfR.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroomR, -⟩ := hwfR.connected hft
   have hlo : 4294967296 ≤ row.recv.next.val := by
     have hc := env.recv_cycle
     have hi := env.recv_irs_nxt

@@ -214,11 +214,11 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
         hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
         hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
         hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, fun hst => ?_, fun hft0 => ?_⟩
-      · obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+      · obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.listener hst
         exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, close_matchOther H i r0 inc0 hne_i hm0, hg⟩
       · obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19,
           b20, b21, b22, b23, b24, b25, b26, b27, b28, b29, inc0, hgl, hm0, hg⟩ :=
-          hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
+          hwf.connected hft0
         exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19,
           b20, b21, b22, b23, b24, b25, b26, b27, b28, b29, inc0, by rw [hcs_eq]; exact hgl,
           close_matchOther H i r0 inc0 hne_i hm0, hg⟩

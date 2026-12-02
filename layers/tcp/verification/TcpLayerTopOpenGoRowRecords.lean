@@ -1165,7 +1165,7 @@ theorem tail_out
       · exfalso; rcases hop with e | e | e <;> rw [e] at e1 <;> cases e1
     have hwf := hRows.slot_wf at_ c hslot
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, edgeLimit, -, -, -, -, -, -, -, -, -, -,
-      -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hst.four
+      -, hroom, -⟩ := hwf.connected hst.four
     have hedge : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le edgeLimit (Nat.sub_le _ _)
     have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hst.four)
     refine Or.inr ⟨h2st', hrfin, ?_⟩

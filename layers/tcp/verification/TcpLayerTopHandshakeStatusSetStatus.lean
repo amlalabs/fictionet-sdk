@@ -66,7 +66,7 @@ theorem call_status_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         last_heard_ok := fun hon => Or.inr ⟨hon, rfl⟩,
         ka_from_ok := fun hon => Or.inr ⟨hon, rfl⟩,
         out_sync := fun hft hlt hon => by
-          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+          rcases hwf_i.connected hft with
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
           exact (hm.retrans_sync hft hlt).2.1 hon,
         r1_adv_reports := fun _ h => h,
@@ -76,9 +76,9 @@ theorem call_status_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         keep_alive_ms := hwf_i.2.2.2.2.2.2.2.2.2.2.1,
         user_timeout_ms := hwf_i.2.2.2.2.2.2.2.2.2.2.2.1,
         idle_off_iff := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        listen_wake := fun hlis => (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis).1,
+        listen_wake := fun hlis => (hwf_i.listener hlis).1,
         idle_times_le := fun hft => by
-          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+          rcases hwf_i.connected hft with
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, t1, _, t2, t3, _⟩
           exact ⟨t1, t2, t3⟩,
         idle_deadlines := hnb.idle_deadlines_exact nm.row row hslot,

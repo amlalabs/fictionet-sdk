@@ -1147,7 +1147,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
     hwf0.2.2.2.2.2.2.2.2.2.1
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, -, -, hmaxw_le, hsh_snd, -,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, -, hedge_lim, -, -, -, -, hkaf_le, -, hos_le, hlh_le, -⟩ :=
-    hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    hwf0.connected h4t
   have hB : 4294967296 ≤ row.recv.next.val := by
     have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
     omega

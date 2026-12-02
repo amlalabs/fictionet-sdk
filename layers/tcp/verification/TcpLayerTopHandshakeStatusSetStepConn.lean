@@ -103,9 +103,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧ row.generation.val > 0 := by
     cases hst : row.state with
     | Closed => exact absurd hst hne_cl
-    | Listen => exact (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst).2
+    | Listen => exact (hwf_i.listener hst).2
     | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-      rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (by simp [HasFourTuple, hst]) with
+      rcases hwf_i.connected (by simp [HasFourTuple, hst]) with
         ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, hgp⟩
       exact ⟨inc, hlast, hm, hgp⟩
   obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ := hinc_ex
@@ -681,9 +681,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
           have hlt0 : row.send.una.val < row.send.max.val := hpres.send ▸ hlt
           have hgap0 : row.send.max.val - row.send.una.val ≤ 1073741826 :=
-            span_of_room (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0).2.2.2.2.2.1
+            span_of_room (hwf_i.connected hft0).2.2.2.2.2.1
           obtain ⟨hs_iss, hs_una, hs_nxt, _, _, _⟩ := hrm.snd_sync hft0 (by
-            have := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0).2.1; omega)
+            have := (hwf_i.connected hft0).2.1; omega)
           have hout : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true :=
             outstanding_una_of_snd_sync (by rw [hs_iss]; rfl) hs_una hs_nxt hlt0 (by omega)
           rw [hinc'_entries, hpres.send]
@@ -981,7 +981,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 by rw [hslot_id_eq]; simp [cs'], by rw [hslot_id_eq]; exact hrm',
                 by rw [hpres.generation]; exact hgen_pos⟩,
               fun hft => ?_⟩
-            rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (hst_eq ▸ hft) with
+            rcases hwf_i.connected (hst_eq ▸ hft) with
               ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
                a16, a17, a18, a19, a20, _, a22, _, _, a25, a26, a27, a28, a29, _⟩
             have htm := hstep.idle_times_le hft
@@ -1010,10 +1010,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               hwf_j.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.2.1,
               hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
               fun hlis => by
-                obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+                obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf_j.listener hlis
                 exact ⟨hw, c0, by simp [cs', hne_id, hlast], hrm_other _ _ _ hne_id hm, hgp⟩,
               fun hft => by
-                rcases hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+                rcases hwf_j.connected hft with
                   ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
                    a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hgp⟩
                 exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,

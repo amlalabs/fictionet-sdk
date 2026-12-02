@@ -173,7 +173,7 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ⟨hslot, hncl, by rw [hcs_nm]; simp, hmatch0⟩
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_rlo, o_rhi, o_kaf, o_us,
-    o_os, o_lh, -, -, -, -, o_ps, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    o_os, o_lh, -, -, -, -, o_ps, -⟩ := hwf.connected hft
   have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
   have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
   have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1

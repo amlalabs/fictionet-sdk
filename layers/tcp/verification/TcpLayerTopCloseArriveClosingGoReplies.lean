@@ -754,7 +754,7 @@ theorem close_go_alive_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   -- the old row's clocks and its idle settings
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -,
-    -, o_lh, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, o_lh, -⟩ := hwf.connected hft
   have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
   -- the ACK stage and the tail
   obtain ⟨-, a_pu, a_idle, a_now, hans, hzero, hsend⟩ := close_go_stage (bufLaw laws) (runsLaw laws)

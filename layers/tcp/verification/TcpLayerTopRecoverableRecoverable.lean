@@ -215,7 +215,7 @@ theorem recoverable_of_rel_at
           cases hst : row.state with
           | Closed => exact absurd hst hne_cl
           | Listen =>
-            obtain ⟨inc, hgl, hm, -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst).2
+            obtain ⟨inc, hgl, hm, -⟩ := (hwf.listener hst).2
             exact ⟨inc, hgl, hm⟩
           | _ =>
             have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]
@@ -493,7 +493,7 @@ theorem recoverable_of_rel_at
             cases hst : row.state with
             | Closed => exact absurd hst hne
             | Listen =>
-              obtain ⟨inc, hgl, hm', -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst).2
+              obtain ⟨inc, hgl, hm', -⟩ := (hwf.listener hst).2
               exact ⟨inc, hgl, hm'⟩
             | _ =>
               have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]

@@ -139,7 +139,7 @@ theorem step_local_setting_bump_plus
       cases hst0 : r0.state with
       | Closed => exact absurd hst0 hst
       | Listen =>
-        obtain ⟨_, inc0, hlast0, hm0, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst0
+        obtain ⟨_, inc0, hlast0, hm0, _⟩ := hwf.listener hst0
         rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0; exact hm0
       | _ =>
         have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst0]

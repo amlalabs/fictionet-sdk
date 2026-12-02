@@ -918,7 +918,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       (listenRow { row with now := n' } rs).timers.idle = seq.FAR := by
     simp only [listenRow]; unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have hwf := hRows.slot_wf at_ row hslot
-  have hwfF := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwfF := hwf.connected hft
   refine
     { slot := hslot, syn_recv := hst, cs_nm := hcs_nm, match0 := hm, act := hact, xt := hxt,
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,

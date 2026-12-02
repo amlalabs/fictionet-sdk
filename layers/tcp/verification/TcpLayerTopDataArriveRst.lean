@@ -1222,10 +1222,10 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
         · intro hst
-          obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+          obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.listener hst
           exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
         · intro hft0
-          have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
+          have hft_wf := hwf.connected hft0
           have clocks := hRows.connected_clock_bounds hs hft0
           have receiveBounds := hRows.connected_receive_bounds hs hft0
           have rttBounds := hRows.connected_rtt_bounds hs hft0
@@ -1315,7 +1315,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
           cases hst : r0.state with
           | Closed => exact absurd hst hact_i.2.1
           | Listen =>
-            obtain ⟨_, inc1', hgl1, hm1, _⟩ := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+            obtain ⟨_, inc1', hgl1, hm1, _⟩ := hwf_i.listener hst
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
@@ -1339,7 +1339,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
         cases hst : r0.state with
         | Closed => exact absurd hst hact_i.2.1
         | Listen =>
-          obtain ⟨_, inc1', hgl1, hm1, _⟩ := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+          obtain ⟨_, inc1', hgl1, hm1, _⟩ := hwf_i.listener hst
           rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
           have hft_i : HasFourTuple r0.state := by rw [hst]; trivial

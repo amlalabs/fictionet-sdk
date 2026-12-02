@@ -595,7 +595,7 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
           cases hstj : rj.state with
           | Closed => exact absurd hstj hne_cl
           | Listen =>
-            obtain ⟨-, inc2, hlast2, hrm2, -⟩ := hwf2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hstj
+            obtain ⟨-, inc2, hlast2, hrm2, -⟩ := hwf2.listener hstj
             have hnm_ne : slotRecordId j rj ≠ nm := by
               intro heq_id
               have h2 := tcpNameId_inj heq_id
@@ -619,7 +619,7 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
           | _ =>
             have hftj : HasFourTuple rj.state := by simp [HasFourTuple, hstj]
             obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-                inc2, hlast2, hrm2, -⟩ := hwf2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hftj
+                inc2, hlast2, hrm2, -⟩ := hwf2.connected hftj
             have hnm_ne : slotRecordId j rj ≠ nm := by
               intro heq_id
               have h2 := tcpNameId_inj heq_id
@@ -666,12 +666,12 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
         cases hstj : rj.state with
         | Closed => exact absurd hstj hne_cl
         | Listen =>
-          obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf_old.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hstj
+          obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf_old.listener hstj
           rw [hlastj] at hlast0; obtain rfl := Option.some.inj hlast0; exact hrm0
         | _ =>
           have hftj : HasFourTuple rj.state := by simp [HasFourTuple, hstj]
           obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-              inc0, hlast0, hrm0, -⟩ := hwf_old.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hftj
+              inc0, hlast0, hrm0, -⟩ := hwf_old.connected hftj
           rw [hlastj] at hlast0; obtain rfl := Option.some.inj hlast0; exact hrm0
       rcases hlive_t j rj incj ⟨hs_old, hne_cl, hlastj, hrm_old_j⟩ idx r0 hi hna with
         ⟨k, tx, hik, hk, htime, hacks⟩ | hlt | hdb

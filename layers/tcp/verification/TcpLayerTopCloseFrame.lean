@@ -223,13 +223,13 @@ theorem activeRowInc_back {key : Std.Array U8 32#usize}
   have hlast0_eq : slotRecordId i { r with now := x } = slotRecordId i r := rfl
   rw [hlast0_eq] at hlast
   by_cases hst_l : r.state = conn.State.Listen
-  · obtain ⟨-, inc0, hlast0, hm0, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst_l
+  · obtain ⟨-, inc0, hlast0, hm0, -⟩ := hwf.listener hst_l
     rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0
     exact ⟨r, x, rfl, hx, hsl0, hst, hlast, hm0⟩
   · have hft : HasFourTuple r.state := by
       cases h0 : r.state <;> simp_all [HasFourTuple]
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc0, hlast0, hm0, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      inc0, hlast0, hm0, -⟩ := hwf.connected hft
     rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0
     exact ⟨r, x, rfl, hx, hsl0, hst, hlast, hm0⟩
 

@@ -341,10 +341,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     cases hst : row.state with
     | Closed => exact absurd hst hne_cl
     | Listen =>
-      obtain ⟨-, inc0, hl0, hm0, -⟩ := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+      obtain ⟨-, inc0, hl0, hm0, -⟩ := hwf_i.listener hst
       rw [hl0] at hlast; obtain rfl := Option.some.inj hlast; exact hm0
     | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-      rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (by simp [HasFourTuple, hst]) with
+      rcases hwf_i.connected (by simp [HasFourTuple, hst]) with
         ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc0, hl0, hm0, -⟩
       rw [hl0] at hlast; obtain rfl := Option.some.inj hlast; exact hm0
   have hneu : TcpLayerTopCloseLog.Neutral ev := neutral_localSetting t (tcpNameId nm)
@@ -559,11 +559,11 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                 hwf.ack_delay_le, hwf.challenge_le, hwf.keep_alive_ms, hwf.user_timeout_ms, hwf.idle_off_iff,
                 fun hcl => absurd (hst_eq ▸ hcl) hne_cl,
                 fun hlis => by
-                  obtain ⟨-, c0, hlast, hm, hgp⟩ := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (hst_eq ▸ hlis)
+                  obtain ⟨-, c0, hlast, hm, hgp⟩ := hwf_i.listener (hst_eq ▸ hlis)
                   exact ⟨hwf.listen_wake hlis, c0, by rw [hslot_id_eq]; exact hlast,
                     hrm_row'_mpr c0 hm, by rw [hpres.generation]; exact hgp⟩,
                 fun hft => by
-                  rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (hst_eq ▸ hft) with
+                  rcases hwf_i.connected (hst_eq ▸ hft) with
                     ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
                      a16, a17, a18, a19, a20, _, a22, _, _, a25, a26, a27, a28, a29, c0, hlast, hm, hgp⟩
                   have htm := hwf.idle_times_le hft
@@ -591,10 +591,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                 hwf_j.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.2.1,
                 hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.1, hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                 fun hlis => by
-                  obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+                  obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf_j.listener hlis
                   exact ⟨hw, c0, hlast, rowMatchesInc_of_toHostLog_eq hthl hm, hgp⟩,
                 fun hft => by
-                  rcases hwf_j.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+                  rcases hwf_j.connected hft with
                     ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
                      a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hgp⟩
                   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,

@@ -1991,7 +1991,7 @@ theorem synRecv_nonProcess_step_plus
       hinc'_ok hfits ⟨by rcases hact with h0 | h0 <;> simp [h0], by rcases hact with h0 | h0 <;> simp [h0]⟩
       hreop_nm' hdispatch
   have hwf0 := hRows.slot_wf at_ row hslot
-  have hfw0 := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hfw0 := hwf0.connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
     ⟨hfw0.2.1, Nat.le_trans hfw0.2.2.1 hfw0.2.2.2.1, (span_of_room hfw0.2.2.2.2.2.1)⟩
