@@ -1715,7 +1715,7 @@ private theorem reasmV6_witness :
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
   (pin := 6095275519616026694)
 
-#rfc_coverage (spec := IpProtoSpec, IpRoutingSpec)
+#rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc
   FictionetSpec.Ip.Ipv4Fragmentation => IpLayerSend.ipv4_send_current_path_rfc
   FictionetSpec.Ip.Ipv4Reassembly => IpLayerTop.reasm4_delivers_rfc
