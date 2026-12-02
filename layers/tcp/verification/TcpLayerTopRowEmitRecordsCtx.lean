@@ -22,7 +22,7 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitCallsEvs
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil RowEmitStepResidual
   rowMatchesInc_after_emit)
 open TcpLayerTopTimersRowEmitResidual (SentPost PlanFlagFacts HeldBelow sent_post_spec
-  prepare_row_plan_facts rowEmitStep_of_minimal RowEmitMinimalResidual)
+  prepare_row_plan_facts rowEmitStep_of_minimal)
 set_option autoImplicit false
 
 namespace TcpLayerTopRowEmitRecords
@@ -107,8 +107,8 @@ section Build
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- **The context of a row emit**, from the step's hypotheses and the minimal residual. -/
-theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
+/-- **The context of a row emit**, from the step's hypotheses. -/
+theorem emitRecCtx_of
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -125,8 +125,6 @@ theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
     (hclk : s''.clock = s'.clock)
-    (hro : s''.reports_owed = s'.reports_owed)
-    (hao : s''.advice_owed = s'.advice_owed)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -176,8 +174,8 @@ theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
   obtain ⟨end1, hcur, hpost⟩ := sent_post_spec (bufLaw laws) (runsLaw laws) row row' s'.built hd.len s'.clock
     ready (hRows.cold_mask_sound at_ row hslot) w_rb f_rsh f_ed_rm f_ed_1g f_ed_sh
     f_nxt_ed f_ed_lim hka_off hspan hsent
-  have hbase := rowEmitStep_of_minimal res hR hRows hNB hDue
-    hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
+  have hbase := rowEmitStep_of_minimal hR hRows hNB hDue
+    hslot hslot'' hclk ready hfinOk hspan hnow hwr hsent hcore
     hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
     (hRowsP.reads hslot (by rw [hcs_nm]; simp))
     ((hRowsP.2 at_ row hslot).last inc (by rw [hcs_nm]; simp)).1

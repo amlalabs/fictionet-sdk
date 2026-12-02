@@ -116,7 +116,7 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag 
   prepare_row_origin_spec emit_row_exec_spec emit_row_wire_spec changedPairs_of_fourTuple)
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil emit_ports_from_pair
   rowMatchesInc_after_emit)
-open TcpLayerTopTimersRowEmitResidual (RowEmitMinimalResidual rowEmitStep_of_minimal)
+open TcpLayerTopTimersRowEmitResidual (rowEmitStep_of_minimal)
 open TcpLayerTopTimersRowUnsent (HostLinkMtuZero refused_chosen_row_eq_unsent_chosen)
 open TcpLayerTopTimersRowUnsentCond (WithHostLinkMtuZero meetsRfc_pair_hostLinkMtuZero
   rowMatchesInc_unsent_of_emit
@@ -428,27 +428,20 @@ section Phase4MinimalHz
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- `RowEmitPlusResidual` from `TcpLayerTopTimersRowEmitResidual.RowEmitMinimalResidual` alone: the
-changed row's `RowRecovery` (`TcpLayerTopRowEmitRecords.emit_recovery`) and `RowReads`
-(`TcpLayerTopRowEmitRecords.emit_reads_after`) across `output.Conn.sent` are proved. -/
-structure RowEmitMinimalPlusResidual (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  minimal : RowEmitMinimalResidual mem laws config key
-
-/-- Build `TcpLayerTopRowsInvPlusPrepare.RowEmitPlusResidual` directly from
-`RowEmitMinimalPlusResidual` via `TcpLayerTopTimersRowEmitResidual.rowEmitStep_of_minimal`
-(the row's `RowReads` from `RowsInvPlus`). -/
-theorem rowEmitPlusResidual_of_minimal
-    (res : RowEmitMinimalPlusResidual mem laws config key) :
+/-- `TcpLayerTopRowsInvPlusPrepare.RowEmitPlusResidual`, via
+`TcpLayerTopTimersRowEmitResidual.rowEmitStep_of_minimal` (the row's `RowReads` from
+`RowsInvPlus`): the changed row's `RowRecovery` (`TcpLayerTopRowEmitRecords.emit_recovery`) and
+`RowReads` (`TcpLayerTopRowEmitRecords.emit_reads_after`) across `output.Conn.sent`. -/
+theorem rowEmitPlusResidual_of_minimal :
     RowEmitPlusResidual mem laws config key where
   step := by
     intro s' s'' cs l at_ row row' init inc hd out out' seg
     dsimp only
-    intro hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
+    intro hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk _ _
       ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
       hrel hprepare hselected htw_live
-    obtain ⟨end1, C⟩ := TcpLayerTopRowEmitRecords.emitRecCtx_of res.minimal hR hRowsP hNB hDue
-      hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
+    obtain ⟨end1, C⟩ := TcpLayerTopRowEmitRecords.emitRecCtx_of hR hRowsP hNB hDue
+      hslot hslot'' hcnt hother hclk ready hfinOk hspan hnow hwr hsent hcore
       hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected htw_live
     exact
       { toRowEmitStepResidual := C.hbase
@@ -476,11 +469,10 @@ def TimerRowUnsentPlusHz (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
 
 /-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_` from
-`RowEmitMinimalPlusResidual` and `HostLinkMtuZero s'`. -/
-theorem timer_row_unsent_plus_of_minimal
-    (resMin : RowEmitMinimalPlusResidual mem laws config key) :
+`HostLinkMtuZero s'`. -/
+theorem timer_row_unsent_plus_of_minimal :
     TimerRowUnsentPlusHz mem laws config key := by
-  let res : RowEmitPlusResidual mem laws config key := rowEmitPlusResidual_of_minimal resMin
+  let res : RowEmitPlusResidual mem laws config key := rowEmitPlusResidual_of_minimal
   intro s s' l es h now hd at_
   dsimp only
   intro H prep selected H' hz f
@@ -1181,17 +1173,16 @@ theorem phase_four_timers_plus_hz (prepare : PrepareStepPlusHz mem laws config k
       obtain ⟨o, s', es, run, kept, _⟩ := prepare now H
       exact ⟨o, s', es, run, kept⟩)
 
-/-- Unified `PrepareStepPlusHz` composer powered by `RowEmitMinimalPlusResidual` and
+/-- Unified `PrepareStepPlusHz` composer powered by `rowEmitPlusResidual_of_minimal` and
 `timer_row_unsent_plus_of_minimal` (no `hostLinkMtuZero`, no `timerRowUnsentCond`, no
 `RowEmitResidual`, no Phase-4 `RecordsPreserved`). -/
 theorem prepareStepPlusHz_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
-    (idleRestart : IdleRestartReceiptPlus mem laws config key)
-    (rowEmitMinimal : RowEmitMinimalPlusResidual mem laws config key) :
+    (idleRestart : IdleRestartReceiptPlus mem laws config key) :
     PrepareStepPlusHz mem laws config key := by
   have dueOffer : DueOfferReceiptPlus mem laws config key :=
     dueOfferPlus_of_plus_inputs tickDeferred
-  let rowEmitPlus := rowEmitPlusResidual_of_minimal rowEmitMinimal
+  let rowEmitPlus : RowEmitPlusResidual mem laws config key := rowEmitPlusResidual_of_minimal
   intro s l h now H
   have rel := H.toRel
   by_cases hcase : s.owed_len.val > 0 ∧
@@ -1246,22 +1237,19 @@ theorem prepareStepPlusHz_of_minimal
       · exact ⟨TcpLayerTopTimersBurstHost.prepare_row_payload_bound rel run hrow,
           trivial, onTime,
           timer_row_emit_plus rowEmitPlus now hd at_ H run hrow kept,
-          timer_row_unsent_plus_of_minimal rowEmitMinimal now hd at_ H run hrow kept hz',
+          timer_row_unsent_plus_of_minimal now hd at_ H run hrow kept hz',
           timerRowDeferred_plus now hd at_ H run hrow kept⟩
     · intro eq
       subst o
       exact prepare_none_continuations_plus now H run kept onTime
 
-/-- Complete `Phase4TimersPlusHz` builder from minimal `RowsInvPlus` inputs powered by
-`RowEmitMinimalPlusResidual`. -/
+/-- Complete `Phase4TimersPlusHz` builder from minimal `RowsInvPlus` inputs. -/
 theorem phaseFourTimersPlusHz_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
-    (idleRestart : IdleRestartReceiptPlus mem laws config key)
-    (rowEmitMinimal : RowEmitMinimalPlusResidual mem laws config key) :
+    (idleRestart : IdleRestartReceiptPlus mem laws config key) :
     Phase4TimersPlusHz mem laws config key :=
   phase_four_timers_plus_hz
-    (prepareStepPlusHz_of_minimal tickDeferred idleRestart
-      rowEmitMinimal)
+    (prepareStepPlusHz_of_minimal tickDeferred idleRestart)
 
 end Phase4MinimalHz
 
@@ -1731,7 +1719,7 @@ theorem tcp_meets_rfc_discharged
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀))
+    (start : Tcp.new mem config arenas key = ok (some s₀)) :
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` leaves; `prepareTotal`, `rowReads`, `savedTwRecords`,
     -- `synSentUnsent`, `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`,
     -- `crossingExtra`, `react`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
@@ -1742,8 +1730,9 @@ theorem tcp_meets_rfc_discharged
     -- `peerFinGoInputs` deleted: `peerFinGoInputsResidual_holds`; `closeGoInputs` deleted:
     -- `TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds`):
     -- Phase 4 (`r2Guarded`, `timerRowUnsent`, `hostLinkMtuZero`, `timerRowUnsentCond`,
-    -- `timerHeldFuture` & `deferredOrigin` deleted):
-    (rowEmitMinimal : RowEmitMinimalPlusResidual mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
+    -- `timerHeldFuture` & `deferredOrigin` deleted; `rowEmitMinimal` deleted: the row emit takes
+    -- `SendOk` from `TcpLayerTopEmitSendOk.sendOk_of_ctx` and `retrans_sync` from
+    -- `TcpLayerTopEmitRetransSync.retrans_sync_of_ctx`):
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
@@ -1777,7 +1766,6 @@ theorem tcp_meets_rfc_discharged
     phaseFourTimersPlusHz_of_minimal
       hTickDefPlus
       idleRestartReceiptPlus
-      rowEmitMinimal
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by

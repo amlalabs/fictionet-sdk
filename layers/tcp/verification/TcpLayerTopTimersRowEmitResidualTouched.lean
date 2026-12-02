@@ -20,7 +20,6 @@ import TcpLayerTopTimersRowEmitResidualPlanFlags
 import TcpLayerTopTimersRowEmitResidualObsKept
 import TcpLayerTopTimersRowEmitResidualRtoFields
 import TcpLayerTopTimersRowEmitResidualRcvSync
-import TcpLayerTopTimersRowEmitResidualTouchedDefs
 import TcpLayerTopTimersRtoRfc
 import TcpLayerTopTimersRowEmitResidualCongWrap
 import TcpLayerTopTimersRowEmitResidualCongGateEmit
@@ -947,9 +946,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     (hgateRow : TcpLayerTopRowRecovery.FastGate row inc)
     (harm : row.send.una.val < row.send.max.val →
       row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s'.clock ∨ row.state = .Listen)
-    (htr_res : EmitTouchedResidual (bufLaw laws) (runsLaw laws)
+    (hretrans : Fld.holds (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
-      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .retrans_sync)
     (hkarn : Fld.holds (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .karn_sync)
@@ -1647,7 +1646,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       show row'.incarnation.last_keep_alive = row.incarnation.last_keep_alive
       rw [TcpLayerTopTimersBurstSent.sent_last_keep_alive _ _ _ _ s'.clock row row' s'.built _hsent
         ready.rto_ge, ite_eq_right (fun h => hn h.2)]
-  case retrans_sync => exact htr_res.retrans_sync
+  case retrans_sync => exact hretrans
   case probe_at_sync =>
     show ProbeAtSync row' inc2.agreed inc2.proto
     rw [hproto']

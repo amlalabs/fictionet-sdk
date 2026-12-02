@@ -15,7 +15,6 @@ import TcpLayerTopTimersRowEmitActive
 import TcpLayerTopRowPeerFinSynAcked
 import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualSentPostSpec
-import TcpLayerTopTimersRowEmitResidualTouchedDefs
 
 /-! # TcpLayerTopTimersRowEmitResidual: the SYN,ACK Timestamps readback -/
 
