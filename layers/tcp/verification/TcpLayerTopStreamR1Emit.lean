@@ -35,13 +35,6 @@ variable {Bf Rn : Type}
   {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
-/-- R1 of this host is three counted timeouts, for the SYN and for data. -/
-theorem r1_threshold (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) :
-    (thresholds tcpEndpointConfig a tr y).1 = .timeouts 3 := by
-  unfold thresholds
-  dsimp only
-  split <;> rfl
-
 /-- **`R1AtSend` at the row emit**, from the row's two R1 facts. -/
 theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Tx}
@@ -57,7 +50,7 @@ theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf 
       x.seg.isSynAck = true ∧ (sndState inc.agreed inc.proto).iss = some (r1Pos row)) :
     R1AtSend tcpEndpointConfig inc.agreed (entries inc.log) x := by
   intro i s n y hi hss1 hocc1 _ hoccx hnsa hreach hpa hmid
-  rw [r1_threshold] at hreach
+  rw [TcpLayerTopRowRecovery.r1_threshold] at hreach
   have hcount : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log) y := by
     simpa only [reached, decide_eq_true_eq] using hreach
   have hpos : earliestRtoPosition inc.agreed (entries inc.log) = some y := by

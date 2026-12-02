@@ -148,23 +148,77 @@ private theorem quiet_not_received {e : Entry Msg} (q : Quiet e) : ∀ x m, e �
   · simp [Entry.event?] at h
   · cases h
 
-/-- Quiet entries keep a stall that runs to the end of the log. -/
-theorem sameR1Stall_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UInt32) (k : Nat)
-    (q : ∀ e ∈ es, Quiet e) (h : sameR1Stall a tr y k tr.length) :
+/-- Entries that leave the sender's sequence state, the deferred origin, the oldest RTO
+position and its clock as they were, none of them an arrival. -/
+structure Calm (a : Agreed) (tr es : List (Entry Msg)) : Prop where
+  snd : ∀ n, sndState a (proj (tr ++ es.take n)) = sndState a (proj tr)
+  norx : ∀ e ∈ es, ∀ x m, e ≠ .received x m
+  origin : ∀ n, deferredRtoOrigin a (tr ++ es.take n) = deferredRtoOrigin a tr
+  pos : ∀ y, earliestRtoPosition a tr = some y → ∀ n,
+    earliestRtoPosition a (tr ++ es.take n) = some y ∧
+      ordinaryRtoStallSince a (tr ++ es.take n) y = ordinaryRtoStallSince a tr y
+
+/-- Quiet entries are calm. -/
+theorem Calm.of_quiet {a : Agreed} {tr es : List (Entry Msg)} (q : ∀ e ∈ es, Quiet e) :
+    Calm a tr es := by
+  have qt : ∀ n, ∀ e ∈ es.take n, Quiet e := fun n e he => q e (List.mem_of_mem_take he)
+  exact ⟨fun n => sndState_append_quiet a tr _ (qt n),
+    fun e he => quiet_not_received (q e he),
+    fun n => append_quiet_of_snoc _ (deferredRtoOrigin_snoc_quiet a) _ _ (qt n),
+    fun y hpos n => ⟨(rto_append_quiet a tr _ (qt n) y hpos).1,
+      (rto_append_quiet a tr _ (qt n) y hpos).2.1⟩⟩
+
+theorem proj_snoc_timer' (tr : List (Entry Msg)) (t : Nat) :
+    proj (tr ++ [.timerExpired t]) = proj tr := by
+  unfold proj
+  rw [List.filterMap_append]
+  simp [Entry.event?]
+
+/-- A timer expiry and quiet entries after it are calm. -/
+theorem Calm.timer {a : Agreed} {tr es : List (Entry Msg)} {t : Nat} (q : ∀ e ∈ es, Quiet e) :
+    Calm a tr (.timerExpired t :: es) := by
+  have c := Calm.of_quiet (a := a) (tr := tr ++ [.timerExpired t]) q
+  have shape : ∀ n, tr ++ (Entry.timerExpired t :: es).take (n + 1) =
+      (tr ++ [.timerExpired t]) ++ es.take n := fun n => by simp
+  refine ⟨fun n => ?_, fun e he x m h => ?_, fun n => ?_, fun y hpos n => ?_⟩
+  · cases n with
+    | zero => simp
+    | succ n => rw [shape, c.snd, proj_snoc_timer']
+  · rcases List.mem_cons.mp he with rfl | he
+    · cases h
+    · exact quiet_not_received (q e he) x m h
+  · cases n with
+    | zero => simp
+    | succ n => rw [shape, c.origin, deferredRtoOrigin_snoc_timer]
+  · cases n with
+    | zero => simpa using hpos
+    | succ n =>
+      have hpos1 : earliestRtoPosition a (tr ++ [.timerExpired t]) = some y := by
+        rw [earliestRtoPosition_snoc_timer]; exact hpos
+      rw [shape]
+      exact ⟨(c.pos y hpos1 n).1,
+        (c.pos y hpos1 n).2.trans (ordinaryRtoStallSince_snoc_timer a tr t y hpos)⟩
+
+theorem take_late (tr es : List (Entry Msg)) (l : Nat) (hl : tr.length ≤ l) :
+    (tr ++ es).take l = tr ++ es.take (l - tr.length) := by
+  rw [List.take_append, List.take_of_length_le hl]
+
+/-- Calm entries keep a stall that runs to the end of the log. -/
+theorem sameR1Stall_append_calm {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32} {k : Nat}
+    (c : Calm a tr es) (h : sameR1Stall a tr y k tr.length) :
     sameR1Stall a (tr ++ es) y k (tr ++ es).length := by
   have hlen : (tr ++ es).length = tr.length + es.length := List.length_append
-  have takeLate : ∀ l, tr.length ≤ l → (tr ++ es).take l = tr ++ es.take (l - tr.length) := by
-    intro l hl
-    rw [List.take_append, List.take_of_length_le hl]
-  have quietTake : ∀ n, ∀ e ∈ es.take n, Quiet e := fun n e he => q e (List.mem_of_mem_take he)
   have noRx : ∀ l r m, tr.length ≤ l → (tr ++ es)[l]? = some (.received r m) → False := by
     intro l r m hl hget
     rw [List.getElem?_append_right hl] at hget
-    exact quiet_not_received (q _ (List.mem_of_getElem? hget)) r m rfl
+    exact c.norx _ (List.mem_of_getElem? hget) r m rfl
   rcases h with ⟨hkj, st, win⟩ | ⟨hkj, ⟨o, ho, hseq, act⟩, win⟩
   · refine Or.inl ⟨by omega, fun l hkl hlj => ?_, fun l r m hkl hlj hget => ?_⟩
     · have full : sndState a (proj ((tr ++ es).take (tr ++ es).length)) = sndState a (proj tr) := by
-        rw [List.take_length, sndState_append_quiet a tr es q]
+        have full0 := c.snd es.length
+        rw [List.take_length] at full0
+        rw [List.take_length]
+        exact full0
       have old := st tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)
       rw [List.take_length] at old
       rw [full]
@@ -173,7 +227,7 @@ theorem sameR1Stall_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UI
         obtain ⟨h1, h2⟩ := st l hkl hle
         rw [List.take_length] at h2
         exact ⟨h1, h2⟩
-      · rw [takeLate l (by omega), sndState_append_quiet a tr _ (quietTake _)]
+      · rw [take_late tr es l (by omega), c.snd]
         exact ⟨old.1, rfl⟩
     · by_cases hlt : l < tr.length
       · rw [List.getElem?_append_left hlt] at hget
@@ -193,9 +247,8 @@ theorem sameR1Stall_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UI
     · by_cases hle : l ≤ tr.length
       · rw [List.take_append_of_le_length hle]
         exact act l hkl hle
-      · rw [takeLate l (by omega)]
-        obtain ⟨p1, p2, _⟩ := rto_append_quiet a tr _ (quietTake (l - tr.length)) y pos
-        exact ⟨p1, p2.trans clock⟩
+      · rw [take_late tr es l (by omega)]
+        exact ⟨(c.pos y pos _).1, (c.pos y pos _).2.trans clock⟩
     · by_cases hlt : l < tr.length
       · rw [List.getElem?_append_left hlt] at hget
         rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
@@ -203,30 +256,77 @@ theorem sameR1Stall_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UI
         exact win l r m hkl hlt hget
       · exact (noRx l r m (by omega) hget).elim
 
+/-- Quiet entries keep a stall that runs to the end of the log. -/
+theorem sameR1Stall_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UInt32) (k : Nat)
+    (q : ∀ e ∈ es, Quiet e) (h : sameR1Stall a tr y k tr.length) :
+    sameR1Stall a (tr ++ es) y k (tr ++ es).length :=
+  sameR1Stall_append_calm (Calm.of_quiet q) h
+
+/-- A stall that is running at the end of the log, read from an index among calm entries
+appended to it: `y` is outstanding, or the first segment at `y` is held with its clock. -/
+theorem sameR1Stall_tail {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32} {j : Nat}
+    (c : Calm a tr es)
+    (run : outstanding (sndState a (proj tr)) y = true ∨
+      ∃ o, deferredRtoOrigin a tr = some o ∧ o.seq = y ∧
+        earliestRtoPosition a tr = some y ∧ ordinaryRtoStallSince a tr y = some o.time)
+    (hj : tr.length ≤ j) (hlt : j < (tr ++ es).length) :
+    sameR1Stall a (tr ++ es) y j (tr ++ es).length := by
+  have noRx : ∀ l r m, j ≤ l → (tr ++ es)[l]? = some (.received r m) → False := by
+    intro l r m hl hget
+    rw [List.getElem?_append_right (by omega)] at hget
+    exact c.norx _ (List.mem_of_getElem? hget) r m rfl
+  rcases run with out | ⟨o, ho, hseq, pos, clock⟩
+  · refine Or.inl ⟨hlt, fun l hkl _ => ?_, fun l r m hkl _ hget => (noRx l r m hkl hget).elim⟩
+    rw [take_late tr es l (by omega), c.snd, take_late tr es _ (by omega), c.snd]
+    exact ⟨out, rfl⟩
+  · refine Or.inr ⟨hlt, ⟨o, ?_, hseq, fun l hkl _ => ?_⟩,
+      fun l r m hkl _ hget => (noRx l r m hkl hget).elim⟩
+    · rw [take_late tr es j hj, c.origin]
+      exact ho
+    · rw [take_late tr es l (by omega)]
+      exact ⟨(c.pos y pos _).1, (c.pos y pos _).2.trans clock⟩
+
 /-! ## The report of the stall -/
+
+/-- Entries that keep the stall keep its report, when each expiry among them that is in the
+stall and reached R1 with reports on has the report in the stall (`new`). -/
+theorem ReportInStall.append_with {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32}
+    (h : ReportInStall a tr y)
+    (ext : ∀ k, sameR1Stall a tr y k tr.length →
+      sameR1Stall a (tr ++ es) y k (tr ++ es).length)
+    (new : ∀ k₀ t₀, tr.length ≤ k₀ → (tr ++ es)[k₀]? = some (.timerExpired t₀) →
+      reached a ((tr ++ es).take (k₀ + 1)) y t₀
+        (thresholds tcpEndpointConfig a ((tr ++ es).take (k₀ + 1)) y).1 = true →
+      reportsOn tcpEndpointConfig ((tr ++ es).take k₀) = true →
+      ∃ k t, sameR1Stall a (tr ++ es) y k (tr ++ es).length ∧
+        reached a ((tr ++ es).take k) y t
+          (thresholds tcpEndpointConfig a ((tr ++ es).take k) y).1 = true ∧
+        (tr ++ es)[k]? = some (.report t .excessiveRetransmission)) :
+    ReportInStall a (tr ++ es) y := by
+  intro k₀ t₀ stall timer hit on
+  by_cases hlt : k₀ < tr.length
+  · have same : (tr ++ es).take tr.length = tr.take tr.length := by simp
+    have st0 : sameR1Stall a tr y k₀ tr.length :=
+      sameR1Stall_of_take_eq a (tr ++ es) tr y k₀ tr.length same
+        (sameR1Stall_shrink hlt (by simp) stall)
+    rw [List.getElem?_append_left hlt] at timer
+    rw [List.take_append_of_le_length (Nat.succ_le_of_lt hlt)] at hit
+    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at on
+    obtain ⟨k, t, st, hr, rep⟩ := h k₀ t₀ st0 timer hit on
+    have hk := sameR1Stall_lt st
+    exact ⟨k, t, ext k st, by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,
+      by rw [List.getElem?_append_left hk]; exact rep⟩
+  · exact new k₀ t₀ (Nat.le_of_not_lt hlt) timer hit on
 
 /-- Entries that are no timer expiry and keep the stall keep its report. -/
 theorem ReportInStall.append {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32}
     (h : ReportInStall a tr y) (nt : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t)
     (ext : ∀ k, sameR1Stall a tr y k tr.length →
       sameR1Stall a (tr ++ es) y k (tr ++ es).length) :
-    ReportInStall a (tr ++ es) y := by
-  intro k₀ t₀ stall timer hit on
-  have hlt : k₀ < tr.length := by
-    by_contra hge
-    rw [List.getElem?_append_right (Nat.le_of_not_lt hge)] at timer
-    exact nt _ (List.mem_of_getElem? timer) t₀ rfl
-  have same : (tr ++ es).take tr.length = tr.take tr.length := by simp
-  have st0 : sameR1Stall a tr y k₀ tr.length :=
-    sameR1Stall_of_take_eq a (tr ++ es) tr y k₀ tr.length same
-      (sameR1Stall_shrink hlt (by simp) stall)
-  rw [List.getElem?_append_left hlt] at timer
-  rw [List.take_append_of_le_length (Nat.succ_le_of_lt hlt)] at hit
-  rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at on
-  obtain ⟨k, t, st, hr, rep⟩ := h k₀ t₀ st0 timer hit on
-  have hk := sameR1Stall_lt st
-  exact ⟨k, t, ext k st, by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,
-    by rw [List.getElem?_append_left hk]; exact rep⟩
+    ReportInStall a (tr ++ es) y :=
+  h.append_with ext (fun k₀ t₀ hge timer _ _ => by
+    rw [List.getElem?_append_right hge] at timer
+    exact absurd rfl (nt _ (List.mem_of_getElem? timer) t₀))
 
 /-- Quiet entries keep the stall's report. -/
 theorem ReportInStall.append_quiet {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32}
@@ -264,6 +364,13 @@ theorem peerSyn_snoc_quiet' (tr : List (Entry Msg)) (e : Entry Msg) (q : Quiet e
   · rw [proj_snoc_none' tr e h]
   · rw [proj_snoc_cwnd', TcpLayerTopDataRfcLossHost.peerSyn_snoc_cwndReduced]
 
+/-- R1 of this host is three counted timeouts, for the SYN and for data. -/
+theorem r1_threshold (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) :
+    (thresholds tcpEndpointConfig a tr y).1 = .timeouts 3 := by
+  unfold thresholds
+  dsimp only
+  split <;> rfl
+
 variable {Bf Rn : Type}
 
 /-- **The quiet frame of the R1 facts.** A step that keeps the row parts they read and appends
@@ -281,14 +388,16 @@ theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e)
     (reports : reportsOn tcpEndpointConfig (entries inc'.log) = true →
-      reportsOn tcpEndpointConfig (entries inc.log) = true) :
+      reportsOn tcpEndpointConfig (entries inc.log) = true)
+    (clock : R1Clock row → R1Clock row') :
     R1Row row' inc' := by
   have hy : r1Pos row' = r1Pos row := by
     show UInt32.ofNat row'.send.una.val = UInt32.ofNat row.send.una.val
     rw [una]
   have nt : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t := fun e he => (quiet e he).2.1
   have count := retransmissionTimeouts_append_le inc.agreed (entries inc.log) es (r1Pos row) nt
-  refine ⟨fun f lt pos => ?_, fun f nx cnt pa nsa => ?_, fun f => ?_, fun f run adv on => ?_⟩
+  refine ⟨fun f lt pos => ?_, fun f nx cnt pa nsa => ?_, fun f => ?_, fun f run adv on => ?_,
+    clock h.clock⟩
   · rw [agreed, log, hy] at pos
     rw [una, recover, recovery]
     exact h.guard (four f) (by rw [← una, ← smax]; exact lt) (by omega)
@@ -324,7 +433,8 @@ theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 /-- A row without a four-tuple has no R1 facts to keep. -/
 theorem R1Row.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : R1Row row inc :=
-  ⟨fun f => absurd f h, fun f => absurd f h, fun f => absurd f h, fun f => absurd f h⟩
+  ⟨fun f => absurd f h, fun f => absurd f h, fun f => absurd f h, fun f => absurd f h,
+    fun f => absurd f h⟩
 
 #print axioms R1Row.append_quiet
 #print axioms retransmissionTimeouts_append_le
