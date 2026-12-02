@@ -470,6 +470,7 @@ private theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
       subst hr_eq
       simp only [uncurry_apply_pair] at hs
       obtain ⟨hold, -, hs⟩ := bind_ok_inv hs
+      obtain ⟨_, -, hs⟩ := bind_ok_inv hs
       have handle_tail : ∀ (c1 : conn.Conn B E),
           c1.incarnation.send = c'.incarnation.send →
           (do

@@ -1434,7 +1434,7 @@ theorem close_step_plus
   have hNB' := TcpLayerTopHandshakeSynRecvCloseRows.close_notBefore H hRowsPlus.1 hNB
   have hDue' := TcpLayerTopHandshakeSynRecvCloseRows.close_due H hRowsPlus.1 hDue
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨_, hR', hRowsPlus', hNB', hDue'⟩, hRel'.no_wire_close, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨_, hR', hRowsPlus', hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 
 /-- Carried `EndNextStep`: combines `endNext_step_rel` with `endNext_rowsInvPlus`. -/
 theorem endNext_step_plus
@@ -1483,7 +1483,7 @@ theorem endNext_step_plus
   have hNB' := TcpLayerTopHandshakeSynRecvEndNextRows.endNext_notBefore H hRowsPlus.1 hNB
   have hDue' := TcpLayerTopHandshakeSynRecvEndNextRows.endNext_due H hRowsPlus.1 hDue
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨_, hR', hRowsPlus', hNB', hDue'⟩, hRel'.no_wire_close, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨_, hR', hRowsPlus', hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 
 /-- Carried `<RST>`-reply step on a `SYN-RECEIVED` row (`replyRst` or `replyRst0`). -/
 theorem synRecv_connRst_step_plus
@@ -1702,7 +1702,7 @@ theorem synRecv_connRst_step_plus
         exact old.of_snoc (ReopenKept.of_same rfl rfl hn) (fun holdRec =>
           rowRecords_synRecv_rstInc (tsval := tsval) n' ow holdRec hmatch0 hsr hn hact hack hnc))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 
 /-- Carried non-processing arrival step (`nonProc`) on a `SYN-RECEIVED` row. -/
 theorem synRecv_nonProcess_step_plus
@@ -2076,7 +2076,7 @@ theorem synRecv_nonProcess_step_plus
           rowRecords_synRecv_nonProc eff ak ow ch ece cm hold hsr hle hne hnc
             rfl hent_inc' hextra.1 hpeer hack_mono hextra.2 hlim'))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 
 /-- Carried active `<RST>` refusal step (`reset`) on a `SYN-RECEIVED` row. -/
 theorem synRecv_reset_step_plus
@@ -2171,7 +2171,7 @@ theorem synRecv_reset_step_plus
   have records' := recordsInv_gone hRowsPlus.2 hs'_cnt hs'_other hslot hs'_at
     (by rw [hstate]; exact id) off
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨cs', hR', ⟨rows', records'⟩, nb', due'⟩, hRel'.no_wire_close, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨cs', hR', ⟨rows', records'⟩, nb', due'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 
 /-- `TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out` upgraded with `RecordsStep`
 via `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`. -/

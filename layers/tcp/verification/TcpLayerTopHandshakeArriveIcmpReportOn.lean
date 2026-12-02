@@ -1,4 +1,5 @@
 
+import TcpLayerTopStreamClosed
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopHandshakeArriveIcmpHelpers
 import TcpLayerTopHandshakeArriveIcmpObservers
@@ -305,6 +306,9 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       syn_sent_edge := hrm.syn_sent_edge
       syn_ack_ts_stamps := by rw [hinc'_proto]; exact hrm.syn_ack_ts_stamps
       syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm rfl rfl rfl rfl (by rw [hinc'_proto]) (by rw [hinc'_proto]) ⟨_, hinc'_ent⟩
+      stream_closed := hrm.stream_closed.append_eq rfl hinc'_ent
+        (by intro e he; simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+            rcases he with rfl | rfl <;> trivial)
       unacked_rx_le := unackedRxLe_congr hrm.unacked_rx_le rfl rfl rfl rfl hinc'_proto
       syn_recv_crossing_offer := by rw [hinc'_proto]; exact hrm.syn_recv_crossing_offer
       in_names := (hnames_iff nm).mpr hrm.in_names
@@ -1058,6 +1062,11 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         exact hRel.no_wire_close.append
           ((NoWireClose.conn (by intro _ equal; cases equal)).append
             (NoWireClose.conn (by intro _ equal; cases equal)))
+      no_rtt_cleared := by
+        rw [hthl]
+        exact hRel.no_rtt_cleared.append
+          ((NoRttClearLog.conn (by intro _ equal; cases equal)).append
+            (NoRttClearLog.conn (by intro _ equal; cases equal)))
       open_first := by
         rw [hthl]
         exact hRel.open_first.append

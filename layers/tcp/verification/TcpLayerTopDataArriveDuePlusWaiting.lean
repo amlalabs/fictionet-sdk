@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
@@ -22,6 +23,7 @@ import TcpLayerTopRowSack
 import TcpLayerTopRowPath
 import TcpLayerTopRowReads
 import TcpLayerTopRowRecovery
+import TcpLayerTopRowRecoveryRtoIdle
 import TcpLayerTopDataArriveDuePlusHelpers
 
 /-! # TcpLayerTopDataArriveDuePlus: WaitingRowFields, the idle bounds and RowMatchesInc of a waiting deferred backoff -/
@@ -100,7 +102,9 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   ends : row1.ends = row.ends
   bound : row1.bound = row.bound
   reset : row1.reset = row.reset
-  congestion : row1.congestion = row.congestion
+  /-- A held expiry is a retransmission timeout: `recover` := SND.UNA (RFC 6582 section 3.2
+  step 4). -/
+  congestion : row1.congestion = { row.congestion with recover := row.send.una }
   cc : row1.cc = row.cc
   agreed : row1.agreed = row.agreed
   send_cold : row1.send_cold = { row.send_cold with
@@ -366,7 +370,8 @@ theorem waiting_rowMatchesInc
       simpa only [appendOwn_agreed, appendOwn_start, appendOwn_entries, entries_map_entry,
         hwb_def] using hno')
   let waitingChangedParts : List Part :=
-    [.keepAliveFrom, .keepAliveOwed, .ecnState, .retransState, .timersRetransmit, .rtt, .ackOwed, .timersAck]
+    [.keepAliveFrom, .keepAliveOwed, .ecnState, .retransState, .timersRetransmit, .rtt, .ackOwed, .timersAck,
+    .congestion]
   have hpartsSame : ∀ part, part ∉ waitingChangedParts → part.Same row row1 := by
     intro part hnot
     cases part <;>
@@ -438,7 +443,11 @@ theorem waiting_rowMatchesInc
       (by rw [hdup', ← hdup0]; exact c4), (by rw [hdup', ← hdup0]; exact c5),
       (by rw [hir', hloss', ← hir0]; exact c6), (by rw [hir', hloss', ← hir0]; exact c7),
       (fun ep hep => by rw [hloss', hle0] at hep; cases hep),
-      (by rw [hrtorec']; exact c9),
+      (by
+        -- a held expiry: RowRecovery.rto_sync puts a standing RecoveryPoint past SND.UNA = SND.MAX,
+        -- so there is none
+        rw [hrtorec', TcpLayerTopRowRecovery.rtoRecoveryPoint_none_of_idle hm hrec four hest0 hiss huna]
+        exact ⟨fun h => absurd rfl h, fun _ h => by cases h⟩),
       (by change row.has_rx_ack_window = true ↔ ((rxs inc'.proto).filter _).isEmpty = false; rw [hproto']; exact c10),
       (by intro r hr; change ((rxs inc'.proto).filter _).getLast? = some r at hr; rw [hproto'] at hr; exact c11 r hr),
       (by rw [hloss']; exact c12),
@@ -559,6 +568,15 @@ theorem waiting_rowMatchesInc
     refine ⟨(fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna] at a1; omega),
       (fun _ _ _ _ _ _ _ _ _ _ hy1 hy2 _ => by rw [huna] at hy1; omega),
       (fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna] at a1; omega)⟩
+  case stream_closed =>
+    show StreamClosed (network (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).pair)
+      inc.agreed (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log)
+    rw [appendOwn_entries, entries_map_entry, appendOwn_pair, hwb_def]
+    -- nothing outstanding (SND.UNA = SND.MAX): the expiry is no `tim` / `cwndTim` trigger
+    have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
+    exact hm.stream_closed.backoff (by intro h; cases h)
+      (fun _ _ hne _ => absurd heo hne) (fun _ _ hne _ => absurd heo hne)
 
 end OpenDueTickPlus
 

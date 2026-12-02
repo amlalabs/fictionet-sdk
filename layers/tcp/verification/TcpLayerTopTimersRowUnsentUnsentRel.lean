@@ -929,13 +929,17 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     refine NoWireClose.appendCalls hRel'.no_wire_close ?_
     rw [hev_log]
     exact NoWireClose.conn (fun _ h => by cases h)
+  have hnw2_nrc : NoRttClearLog (toHostLog (l ++ es ++ [ev])) := by
+    refine NoRttClearLog.appendCalls hRel'.no_rtt_cleared ?_
+    rw [hev_log]
+    exact NoRttClearLog.conn (fun _ h => by cases h)
   have hOpen2 : OpenFirstLog (toHostLog (l ++ es ++ [ev])) := by
     refine OpenFirstLog.appendCalls hRel'.open_first ?_
     rw [hev_log]
     exact NoActiveOpen.conn (fun _ _ _ _ impossible => by cases impossible)
   have hRel2 : TcpTopRel mem laws config key s'' (l ++ es ++ [ev])
       (h ++ [.down (.request hd.requested), .unsent f]) :=
-    ⟨hKept2, hci2, hq2, ⟨cs', hreads2, hRows2, hNB2, hDue2⟩, hnw2, hOpen2⟩
+    ⟨hKept2, hci2, hq2, ⟨cs', hreads2, hRows2, hNB2, hDue2⟩, hnw2, hnw2_nrc, hOpen2⟩
   have hAt2 : (tcpHostForm config.receive_bytes key).At
       ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) [ev] := by
     intro e he t' ht'

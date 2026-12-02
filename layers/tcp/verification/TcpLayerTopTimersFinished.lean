@@ -1388,6 +1388,7 @@ theorem prepare_quiet_and_time_wait_due
       host_queue := { kept.host_queue with }
       witness := ⟨cs, reads, { finalRows with }, { notBefore with }, { due with }⟩
       no_wire_close := kept.no_wire_close
+      no_rtt_cleared := kept.no_rtt_cleared
       open_first := kept.open_first }
   exact ⟨after, es, run, finalKept, timed, onTime⟩
 

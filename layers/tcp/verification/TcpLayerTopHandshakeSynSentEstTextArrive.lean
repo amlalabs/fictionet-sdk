@@ -522,6 +522,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none matched state sent maxBound una
       traceOld
   have hrs := TcpLayerTopHandshakeSynSentEstPreLog.receivedStream_nil_of_noProc traceOld noProcE
+  have hnoCong := TcpLayerTopHandshakeSynSentEstPreLog.congestionNow_take_none_of_noProc traceOld noProcE
   have hcn := TcpLayerTopHandshakeSynSentEstPreLog.congestionNow_none_of_noProc traceOld noProcE
   have hnoLoss := TcpLayerTopHandshakeSynSentEstPreLog.no_lossDetected_of_noProc traceOld noProcE
   have hrp := TcpLayerTopHandshakeSynSentEstPreLog.synSent_rtoRecoveryPoint fx.recovery state sent
@@ -841,7 +842,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     simp only [show x.seg.isSyn = true from specSynOn, ↓reduceIte,
       core.convert.num.FromU64U16.from_val_eq]
     exact hwin
-  have matchedAfter := TcpLayerTopHandshakeSynSentEstTextRow.synAck_plainOff_rowMatchesInc
+  have matchedAfter := TcpLayerTopHandshakeSynSentEstTextRow.synAck_plainOff_rowMatchesInc (hnoCong := hnoCong)
     (bytes := bytes) (es := es) matchedC state sent maxBound una early0 rfin0 hf good o_recv
     o_early hnxtv hedge hA hrtA hnextA hlenA hbytesA hun1 hackt haoA hkf noProc phaseEq hfin0 hrs hsa0
     rfl specAckOn specUrgOff specSynOn htaken rfl hnofin hpos (by omega)
@@ -1240,6 +1241,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none matched state sent maxBound una
       traceOld
   have hrs := TcpLayerTopHandshakeSynSentEstPreLog.receivedStream_nil_of_noProc traceOld noProcE
+  have hnoCong := TcpLayerTopHandshakeSynSentEstPreLog.congestionNow_take_none_of_noProc traceOld noProcE
   have hcn := TcpLayerTopHandshakeSynSentEstPreLog.congestionNow_none_of_noProc traceOld noProcE
   have hnoLoss := TcpLayerTopHandshakeSynSentEstPreLog.no_lossDetected_of_noProc traceOld noProcE
   have hrp := TcpLayerTopHandshakeSynSentEstPreLog.synSent_rtoRecoveryPoint fx.recovery state sent
@@ -1454,7 +1456,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       hedgeO, hcongA,
       hrttA, hgenA, hendsA, hnowA, hrepA, hretA, hdefA, hlimA, hsmss, hfinO, hsendK, hscK, hagK, hkaK,
       hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, haoK, hisnK, hrtxK, hresK, matchOf⟩ :=
-    TcpLayerTopHandshakeSynSentEstTextRun.synAck_fin_run_rowMatchesInc (lwB := bufLaw laws)
+    TcpLayerTopHandshakeSynSentEstTextRun.synAck_fin_run_rowMatchesInc (hnoCong := hnoCong) (lwB := bufLaw laws)
       (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := none) (x := x) (a' := a')
       matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded

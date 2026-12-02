@@ -373,6 +373,7 @@ theorem call_open_passive_refused_port_in_use_plus
         pending_reset_tracked := hDue.pending_reset_tracked,
         pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }⟩,
       (by rw [hthl]; exact H.no_wire_close.append (NoWireClose.nonConn (fun _ _ eq => by simp [he] at eq))),
+      (by rw [hthl]; exact H.no_rtt_cleared.append (NoRttClearLog.nonConn (fun _ _ eq => by simp [he] at eq))),
       (by rw [hthl]; exact H.open_first.append (NoActiveOpen.nonConn (by intro _ _ eq; simp [he] at eq)))⟩
   have hOT_ev : OnTime r l [ev] t t := by
     intro recoverable

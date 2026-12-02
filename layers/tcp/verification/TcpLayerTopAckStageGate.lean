@@ -428,6 +428,7 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
       · by_cases over : ack > x1.incarnation.congestion.recover
         · simp only [over, ↓reduceIte] at hx4
           obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
+          obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
           rw [← ok_inj hx4]
           exact ⟨rfl, CB.of_keep rfl rfl, fun _ notOver _ => absurd over notOver⟩
         · simp only [over, ↓reduceIte] at hx4

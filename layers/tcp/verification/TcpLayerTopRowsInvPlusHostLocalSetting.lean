@@ -149,7 +149,7 @@ theorem step_local_setting_bump_plus
   have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ (l ++ [ev]) :=
     fun _ _ hx => List.mem_append_left _ hx
   refine ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
-    hRel'.no_wire_close, hRel'.open_first⟩
+    hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩
   · rw [hsame]; exact hR
   · refine
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_eq.trans hn, hle⟩

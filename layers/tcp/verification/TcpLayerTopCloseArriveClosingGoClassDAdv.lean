@@ -257,7 +257,27 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
     (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
-      inc.start.isReopened _) (no_third H hiu hnf2 _ _) hreact0 hcong ?_⟩
+      inc.start.isReopened _) (no_third H hiu hnf2 _ _) hreact0 hcong ?_ ?_
+    (adv_es_closed H _ true (Or.inl rfl))⟩
+  rotate_left
+  · -- `stream_closed`: the arrival closes its own closures (`rxClosed_cut_of_cong`: the cut's
+    -- record within the cut, `adv_cut_cong`, then `.cwndReduced`)
+    obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.adv_cut_cong (runsLaw laws)
+      H.env.sacked hlim H.env.cong hnsr hntw H.env.next_lim H.env.send_shift H.go H.lift hadv
+      hack_le hnf hcut
+    rw [← hkeep] at bm bcw bss
+    refine TcpLayerTopStreamClosedRxCut.rxClosed_cut_of_cong H.match0 hft hestL hiu
+      H.env.una_le_max H.env.flight_le _
+      (k := (TcpLayerTopDataProcBurst.optEntry (rttOf c sg.stamps ack tv)
+        (Entry.rtt (X).t) : List (Entry Msg)).length) (t := (X).t) (cv := congOf c') ?_ ?_ bcw bss
+      ⟨(TcpLayerTopDataProcBurst.optEntry (rttOf c sg.stamps ack tv)
+        (Entry.rtt (X).t) : List (Entry Msg)).length + 1, (X).t, ?_⟩
+    · cases rttOf c sg.stamps ack tv <;>
+        simp [burstEs, congOf, TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd]
+    · show c'.congestion.mss.val = _
+      rw [bm]
+    · cases rttOf c sg.stamps ack tv <;>
+        simp [burstEs, TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd]
   intro hrto
   have h0 := adv_ecn_cut H hiu hadv hno_ent (fun _ => hmay)
     (by rw [decide_eq_true hcut]; exact hrto)

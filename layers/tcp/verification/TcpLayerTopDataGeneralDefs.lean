@@ -99,7 +99,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
     funext nm inc
     unfold ActiveRowOwns
     rw [hS]
-  obtain ⟨hkept, hclk, hq, _, noWireClose, openFirst⟩ := hrel
+  obtain ⟨hkept, hclk, hq, _, noWireClose, noRttCleared, openFirst⟩ := hrel
   have nextClock : ClockInv mem laws config.receive_bytes key a l :=
       { key_eq := hclk.key_eq
         non_decreasing := hclk.non_decreasing
@@ -175,7 +175,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
         unsent_progress := by xfer hDue.unsent_progress
         pending_reset_tracked := by xfer hDue.pending_reset_tracked
         pending_report_pullable := by xfer hDue.pending_report_pullable }
-  exact ⟨⟨hkept, nextClock, nextQueue, ⟨cs, hR, nextRows, nextNotBefore, nextDue⟩, noWireClose,
+  exact ⟨⟨hkept, nextClock, nextQueue, ⟨cs, hR, nextRows, nextNotBefore, nextDue⟩, noWireClose, noRttCleared,
     openFirst⟩,
     nextRows, nextNotBefore, nextDue⟩
 

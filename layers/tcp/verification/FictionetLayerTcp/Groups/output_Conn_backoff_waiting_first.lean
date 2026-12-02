@@ -88,6 +88,12 @@ def output.Conn.backoff_waiting_first
             {
               self.incarnation
                 with
+                congestion :=
+                  {
+                    self.incarnation.congestion
+                      with
+                      recover := self.incarnation.send.una
+                  },
                 rtt := t,
                 ecn := { self.incarnation.ecn with reduced_until := i }
             }
@@ -106,6 +112,12 @@ def output.Conn.backoff_waiting_first
                 with
                 keep_alive_owed := conn.KeepAlive.No,
                 timers := { self.incarnation.timers with retransmit := i2 },
+                congestion :=
+                  {
+                    self.incarnation.congestion
+                      with
+                      recover := self.incarnation.send.una
+                  },
                 rtt := t,
                 ecn := { self.incarnation.ecn with reduced_until := i }
             }
@@ -125,6 +137,12 @@ def output.Conn.backoff_waiting_first
                   with
                   keep_alive_owed := conn.KeepAlive.No,
                   timers := { self.incarnation.timers with retransmit := i2 },
+                  congestion :=
+                    {
+                      self.incarnation.congestion
+                        with
+                        recover := self.incarnation.send.una
+                    },
                   rtt := t,
                   ecn := { self.incarnation.ecn with reduced_until := i }
               }
@@ -151,6 +169,12 @@ def output.Conn.backoff_waiting_first
                 with
                 keep_alive_owed := conn.KeepAlive.No,
                 timers := { self.incarnation.timers with retransmit := i2 },
+                congestion :=
+                  {
+                    self.incarnation.congestion
+                      with
+                      recover := self.incarnation.send.una
+                  },
                 rtt := t,
                 ecn := { self.incarnation.ecn with reduced_until := i }
             }

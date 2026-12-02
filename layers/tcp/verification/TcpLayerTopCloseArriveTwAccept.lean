@@ -715,7 +715,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       (by exact accept_syn_una_max (row := row) (row' := row') laws hacc)
   have hRel2 : TcpTopRel mem laws config key s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
-      hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal)),
+      hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal)), hRel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; cases equal)),
       hRel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))⟩
   have receivedLog : entries inc'.log = entries inc.log ++ [.received rx more] := by
     change entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)])) = _

@@ -448,6 +448,7 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     raiseFlags_ao rfl savedEnds rfl rfl hst (Or.inr (Or.inl rfl)) (fun h0 => by cases h0)
     (fun _ hb => hmask hb)
     hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close
+      (TcpLayerTopTimersTickReturnEnded.retAll_close now.val fresh)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close
       (TcpLayerTopTimersTickReturnEnded.retAll_close now.val fresh))
     hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
     (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend (by

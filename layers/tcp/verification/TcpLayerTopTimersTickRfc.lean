@@ -236,6 +236,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       syn_unacked_fin_sent := hrm.syn_unacked_fin_sent
       syn_unacked_syn_acks := hrm.syn_unacked_syn_acks
       syn_ack_ts_offer := hrm.syn_ack_ts_offer
+      stream_closed := hrm.stream_closed
       unacked_rx_le := hrm.unacked_rx_le
       syn_unacked_no_text := hrm.syn_unacked_no_text
       syn_ack_peer_sync := hrm.syn_ack_peer_sync

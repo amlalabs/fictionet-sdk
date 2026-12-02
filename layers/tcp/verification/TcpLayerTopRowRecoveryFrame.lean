@@ -94,7 +94,9 @@ def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
       e = UInt32.ofNat (row.congestion.recover.val + 1) ∧
       row.send.una.val ≤ row.congestion.recover.val + 1 ∧
-      row.congestion.recover.val + 1 ≤ row.send.max.val) ∧
+      (row.congestion.recover.val + 1 ≤ row.send.max.val ∨
+        (row.send.una.val = row.send.max.val ∧ row.congestion.recover.val = row.send.una.val ∧
+          row.congestion.recovery ≠ .Fast))) ∧
     (newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
       row.congestion.recover.val + 1 < row.send.una.val)
   | .limited_sync, row, inc => HasFourTuple row.state → established inc.agreed inc.proto = true →
@@ -140,7 +142,7 @@ def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
 
 /-- The row parts field `f` reads. -/
 def RFld.reads : RFld → List RPart
-  | .newreno_sync => [.state, .sendIss, .sendUna, .sendMax, .recover]
+  | .newreno_sync => [.state, .sendIss, .sendUna, .sendMax, .recover, .recovery]
   | .limited_sync => [.state, .limitedSent]
   | .retrans_origin_sync => [.state, .sendUna, .sendMax, .retryClock]
   | .rto_sync => [.state, .sendIss, .sendUna, .sendMax, .recover]
@@ -209,7 +211,8 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
     have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
     have r : row'.congestion.recover = row.congestion.recover := e .recover (by simp [RFld.reads])
-    simpa only [RFld.holds, s, i, u, m, r] using h
+    have v : row'.congestion.recovery = row.congestion.recovery := e .recovery (by simp [RFld.reads])
+    simpa only [RFld.holds, s, i, u, m, r, v] using h
   | limited_sync =>
     have s : row'.state = row.state := e .state (by simp [RFld.reads])
     have l : row'.send_cold.limited_sent = row.send_cold.limited_sent :=

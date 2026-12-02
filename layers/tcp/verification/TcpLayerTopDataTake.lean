@@ -1562,15 +1562,19 @@ theorem output_tick_open_spec {B E : Type}
                       rtt_cfg := hrttc2
                       rtt_b := hrttb2
                       cong_wf := ⟨by rw [hm2]; exact hwf1.cong_wf.1,
-                        hrec2.elim (fun h => by rw [h]; exact hwf1.cong_wf.2.1)
+                        hrec2.elim (fun hr => hr.elim (fun h => by rw [h]; exact hwf1.cong_wf.2.1)
                           (fun h => by
                             rw [h.2]; have := hwf1.send_cycle; have := hwf1.send_iss_una
                             have := hwf1.send_una_nxt; have := hwf1.send_nxt_max
                             have : c1.incarnation.send.max.val ≠ c1.incarnation.send.una.val :=
                               fun e => h.1 (UScalar.eq_of_val_eq e)
-                            omega),
-                        hrec2.elim (fun h => by rw [h]; exact hwf1.cong_wf.2.2)
-                          (fun h => by rw [h.2]; have := hwf1.send_max_lim; omega)⟩
+                            omega))
+                          (fun h => by rw [h.2]; have := hwf1.send_cycle; have := hwf1.send_iss_una; omega),
+                        hrec2.elim (fun hr => hr.elim (fun h => by rw [h]; exact hwf1.cong_wf.2.2)
+                          (fun h => by rw [h.2]; have := hwf1.send_max_lim; omega))
+                          (fun h => by
+                            rw [h.2]; have := hwf1.send_una_nxt; have := hwf1.send_nxt_max
+                            have := hwf1.send_max_lim; omega)⟩
                       tx_cache := by
                         have h := hwf1.tx_cache
                         unfold TxChecksumAndMtuOk at h ⊢
@@ -1689,15 +1693,19 @@ theorem output_tick_open_spec {B E : Type}
                         rtt_cfg := hrttc2
                         rtt_b := hrttb2
                         cong_wf := ⟨by rw [hm2]; exact hwf2.cong_wf.1,
-                          hrec2.elim (fun h => by rw [h]; exact hwf2.cong_wf.2.1)
+                          hrec2.elim (fun hr => hr.elim (fun h => by rw [h]; exact hwf2.cong_wf.2.1)
                             (fun h => by
                               rw [h.2]; have := hwf2.send_cycle; have := hwf2.send_iss_una
                               have := hwf2.send_una_nxt; have := hwf2.send_nxt_max
                               have : c2.incarnation.send.max.val ≠ c2.incarnation.send.una.val :=
                                 fun e => h.1 (UScalar.eq_of_val_eq e)
-                              omega),
-                          hrec2.elim (fun h => by rw [h]; exact hwf2.cong_wf.2.2)
-                            (fun h => by rw [h.2]; have := hwf2.send_max_lim; omega)⟩
+                              omega))
+                            (fun h => by rw [h.2]; have := hwf2.send_cycle; have := hwf2.send_iss_una; omega),
+                          hrec2.elim (fun hr => hr.elim (fun h => by rw [h]; exact hwf2.cong_wf.2.2)
+                            (fun h => by rw [h.2]; have := hwf2.send_max_lim; omega))
+                            (fun h => by
+                              rw [h.2]; have := hwf2.send_una_nxt; have := hwf2.send_nxt_max
+                              have := hwf2.send_max_lim; omega)⟩
                         tx_cache := by
                           have h := hwf2.tx_cache
                           unfold TxChecksumAndMtuOk at h ⊢

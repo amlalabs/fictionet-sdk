@@ -577,6 +577,80 @@ theorem classB_nonadv_step (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       · rw [hnoEp] at h2; cases h2)
     (fun h0 => by cases h0) hsmssCap
 
+/-- **The congestion closures of class B on an ACK of nothing new**: the quiet reaction's record,
+when it lowers cwnd, is the SACK recovery window (RFC 6675 section 5, `sack_window`), so in fast
+recovery with SACK agreed (`same_ack_quiet_drop_sack`) it is the recovery's deflation
+(`deflation_of_sack`); otherwise it does not lower cwnd. -/
+theorem classB_nonadv_closed (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+    (hf : c.congestion.recovery = .Fast) (hle : ack.val ≤ c.send.una.val) :
+    ∀ j e, (burstEs (X).t (rttOf c sg.stamps ack tv) none none false ++
+        TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)[j]? = some e →
+      TcpLayerTopStreamClosed.QuietEntry e ∨
+        TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log)
+          (Entry.received X m :: (burstEs (X).t (rttOf c sg.stamps ack tv) none none false ++
+            TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)) (j + 1) e := by
+  obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
+    (by rw [← H.bts_eq]; exact H.recv) H.rep
+  have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
+  have hst3 : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := H.st
+  have hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
+    rcases H.st with h0 | h0 | h0 <;> simp [h0]
+  have hreads := H.recs.2.1
+  have hnc : ¬ eceCut c sg := TcpLayerTopReducedWindowCut.not_eceCut_of_fast hreads hft hf
+  obtain ⟨hnoadv, -⟩ := nonadv_noadv H hle hf
+  have hkept := fast_recovery_kept H hiu hle hf
+  obtain ⟨-, -, hst', -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env hst3
+      (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
+  have vcong : c'.congestion = c2.congestion := by rw [hshape]
+  have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
+  have hrst : c'.state = c.state := by
+    obtain ⟨rst, -⟩ :=
+      TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
+        H.env hst3 (ctx_recv_fin H) (ctx_cw_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
+        H.lift hle (fun at' hs => by
+          rcases H.st with h0 | h0 | h0
+          · exact absurd hs (ctx_cw_fin H h0 at')
+          · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight H.reads H.rows H.slot H.cs_nm
+              H.match0 (Or.inl h0) at' hs
+          · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight H.reads H.rows H.slot H.cs_nm
+              H.match0 (Or.inr (Or.inl h0)) at' hs)
+    exact rst
+  have hclose : c.state = .Closing → c2.state ≠ .TimeWait := by
+    intro hcl h2
+    have e : c2.state = c.state := hst'.symm.trans hrst
+    rw [e, hcl] at h2
+    cases h2
+  obtain ⟨⟨c0, h0, hcw, -⟩, -⟩ := H.match0.cong_sync hft hestL
+  have hb : ∀ e ∈ (burstEs (X).t (rttOf c sg.stamps ack tv) none none false : List (Entry Msg)),
+      TcpLayerTopStreamClosed.QuietEntry e ∧ (e.isReaction = true ∧ e.isCongestion = false) ∧
+        ((∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c)) := by
+    intro e he
+    cases hr : rttOf c sg.stamps ack tv <;>
+      simp [hr, burstEs, TcpLayerTopDataProcBurst.optEntry] at he
+    subst he
+    exact ⟨trivial, ⟨rfl, rfl⟩, by simp, by simp⟩
+  unfold TcpLayerTopDataGeneralGoSameAckCong.quietReaction
+  split
+  · rw [List.append_nil]
+    exact TcpLayerTopStreamClosedClose.esClosed_quiet (fun e he => (hb e he).1)
+  · rw [TcpLayerTopDataProcBurst.optCwnd_false]
+    refine TcpLayerTopStreamClosedClose.esClosed_one (fun e he => (hb e he).1)
+      (fun _ he => nomatch he) ?_
+    by_cases hlt : c'.congestion.cwnd.val < c.congestion.cwnd.val
+    · obtain ⟨hrec, hsack⟩ := TcpLayerTopDataGeneralGoSameAckFields.same_ack_quiet_drop_sack
+        (x := X) (bufLaw laws) (runsLaw laws) H.env H.match0 hseg H.go hopen hclose hnoadv
+        (fun _ g => g.2.2.1.2.2.1 hf) hkept (hreads.cwnd_le_largest hft).1 hnc
+        (by rw [vcong] at hlt; exact hlt)
+      exact Or.inr (Or.inr (Or.inl (TcpLayerTopStreamClosedClose.deflation_of_sack
+        (fun e he => (hb e he).2.1) hsack hrec)))
+    · refine Or.inr (Or.inl fun pc hpc => ?_)
+      rw [TcpLayerTopStreamClosedClose.congestionNow_rx_pre (fun e he => (hb e he).2.2), h0] at hpc
+      cases hpc
+      show c0.cwnd ≤ c'.congestion.cwnd.val
+      omega
+
 /-- **Class B on an ACK of nothing new** (SEG.ACK ≤ SND.UNA in fast recovery): the reaction after
 the receive is the quiet reaction (`classB_nonadv_step`), with `nonadv_reaction`,
 `classB_nonadv_cong` and `classB_nonadv_ecn`. -/
@@ -596,7 +670,10 @@ theorem classB_nonadv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (classB_nonadv_step H hiu hle hf)
     (fun _ _ _ h3 => (h3.2.2.2.2.2.2.1 hf).elim)
     (nonadv_reaction H hiu hle) (classB_nonadv_cong H hiu hle hf)
-    (fun _ => classB_nonadv_ecn H hiu hle hf)⟩
+    (fun _ => classB_nonadv_ecn H hiu hle hf)
+    (sc_rx_noCut H hiu (TcpLayerTopReducedWindowCut.not_eceCut_of_fast H.recs.2.1
+      (by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial) hf) _)
+    (classB_nonadv_closed H hiu hf hle)⟩
 
 end Classes
 

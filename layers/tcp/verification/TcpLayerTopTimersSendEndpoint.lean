@@ -222,7 +222,7 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
         c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss
   cwndRed_new_cong :
     ∀ i t c pc, i < tr.length → tr[i]? = some (.congestion t c) →
-      congestionNow (tr.take i) = some pc → c.cwnd < pc.cwnd →
+      congestionNow (tr.take i) = some pc → (c.cwnd < pc.cwnd ∧ c.cwnd < pc.cwnd * c.smss / pc.smss) →
       isRecoveryDeflation a (tr.take i) = false → ectEver (proj (tr.take i)) = true →
       x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
       isProbe a (proj tr) x.seg = false →

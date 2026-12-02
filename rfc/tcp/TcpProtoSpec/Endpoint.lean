@@ -2306,7 +2306,8 @@ def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
 /-- The exclusive end of the sequence range protected by NewReno's
 `recover` check. RFC 6582 section 3.2 initializes `recover` to ISS and
 sets it to the highest sequence number transmitted on fast retransmit or
-RTO. Eligibility requires the highest cumulatively acknowledged sequence
+RTO (an RTO while the stall's first segment is held by the layer below
+counts that segment as transmitted: the end is one past its first position). Eligibility requires the highest cumulatively acknowledged sequence
 number to exceed `recover`, so an ACK exactly at this end leaves it blocked.
 A loss detection that opens a recovery episode (a SACK loss entry, RFC 6675
 section 5, or the fast retransmit that follows its own duplicate ACK) also
@@ -2322,7 +2323,10 @@ def newRenoRecoveryEnd (a : Agreed) (tr : List (Entry Message)) : Option UInt32 
     | .sent x _ =>
       if st.iss.isNone && x.seg.isSyn then some (x.seg.header.seq + 1) else bound
     | .timerExpired _ =>
-      if (earliestOutstanding a q).isSome then some st.nxt else bound
+      if (earliestOutstanding a q).isSome then some st.nxt
+      else match deferredRtoOrigin a pe.1 with
+        | some o => some (o.seq + 1)
+        | none => bound
     | .received x _ =>
       if acksNew a q x then
         match bound with
@@ -6139,13 +6143,15 @@ def EcnResponseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 congestion reduction (excluding fast-recovery exit deflation, and including
 timeout or fresh processed `ECE = 1` at `cwnd ≤ smss`) emits
 `.wire (.cwndReduced _)` before the next new non-probe data segment is sent
-(so `cwrPending` becomes `true` and `SendRules` sets `CWR`), and every
+(so `cwrPending` becomes `true` and `SendRules` sets `CWR`); a cut to no less
+than the old window rescaled to the new SMSS (`pc.cwnd * c.smss / pc.smss`,
+rounded down: the path-MTU rescale of the initial window) is no reduction; and every
 `.wire (.cwndReduced _)` must be justified by a fresh reduction, timeout,
 loss, or fresh processed `ECE = 1` (`reducedThisWindow = false`) since the
 previous `.wire (.cwndReduced _)` (preventing repeated fake `CWR = 1`). -/
 def CwndReducedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ i t c pc, tr[i]? = some (.congestion t c) → congestionNow (tr.take i) = some pc →
-    c.cwnd < pc.cwnd → isRecoveryDeflation a (tr.take i) = false →
+    (c.cwnd < pc.cwnd ∧ c.cwnd < pc.cwnd * c.smss / pc.smss) → isRecoveryDeflation a (tr.take i) = false →
     ectEver (proj (tr.take i)) = true →
     ∀ j x m, i < j → tr[j]? = some (.sent x m) →
       x.seg.header.flags.syn = false → newData a (proj (tr.take j)) x.seg = true →

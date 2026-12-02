@@ -766,6 +766,14 @@ theorem call_abort_tw_expired
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl
           all_goals (intro equal; cases equal)
+        no_rtt_cleared := by
+          rw [hhost_eq]
+          apply hrel.no_rtt_cleared.append
+          apply NoRttClearLog.taggedList
+          intro tag member _
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+          rcases member with rfl | rfl
+          all_goals (intro equal; cases equal)
         open_first := by
           rw [hhost_eq]
           apply hrel.open_first.append

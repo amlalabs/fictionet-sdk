@@ -103,7 +103,7 @@ theorem tcpTopInvPlus_of_rowsEquiv {s0 s : Tcp M Bf Rn Rw Ow}
   exact ⟨rel0.kept, rel0.clock_inv, rel0.host_queue,
     ⟨cs, reads, rowsInvPlus_of_rowsEquiv heq rowsPlus,
       notBeforeInv_of_rowsEquiv heq nb, dueInv_of_rowsEquiv heq due⟩,
-    rel0.no_wire_close, rel0.open_first⟩
+    rel0.no_wire_close, rel0.no_rtt_cleared, rel0.open_first⟩
 
 /-- Every `SYN-SENT` row under `TcpTopInvPlus` has `12 < row.send_cold.path_mss.val`
 from `RowPathCong.path_floor`, discharging `PathRoomOk` automatically. -/
@@ -2755,7 +2755,7 @@ theorem finish_synSent_due_closed_plus
             (h ++ [.below (.Upward (.Transport proto dg))]) :=
           ⟨hRel2.kept, hRel2.clock_inv, hRel2.host_queue,
             ⟨csA, hreads1, ⟨hrows2, recordsInv_of_rows_eq recA hs2_rows⟩, hnb2, hdue2⟩,
-            hRel2.no_wire_close, hRel2.open_first⟩
+            hRel2.no_wire_close, hRel2.no_rtt_cleared, hRel2.open_first⟩
         rw [hclkAfter] at hAt_f hOT_f
         exact finish_after_tick_plus now eff _ heff_clk hAt hOT harr_f hPlus_f hAt_f hOT_f
     · obtain ⟨owed', view, raw⟩ :=
@@ -2836,7 +2836,7 @@ theorem finish_synSent_due_closed_plus
           (l ++ events ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) :=
         ⟨rel2.kept, rel2.clock_inv, rel2.host_queue,
           ⟨csA, reads1, ⟨rows2, recordsInv_of_rows_eq recA rfl⟩, nb2, due2⟩,
-          rel2.no_wire_close, rel2.open_first⟩
+          rel2.no_wire_close, rel2.no_rtt_cleared, rel2.open_first⟩
       rw [hclkAfter] at at1 ot1
       exact finish_after_tick_plus now eff _ heff_clk hAt hOT arrived hPlus2 at1 ot1
 

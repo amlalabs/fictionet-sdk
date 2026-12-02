@@ -64,7 +64,7 @@ theorem tcpTopInvPlus_of_obsEq {a b : Tcp M Bf Rn Rw Ow}
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus hobs H.toRel hR hRows hNB hDue
   exact ⟨relA.kept, relA.clock_inv, relA.host_queue, ⟨cs, hR, rowsA, nbA, dueA⟩,
-    relA.no_wire_close, relA.open_first⟩
+    relA.no_wire_close, relA.no_rtt_cleared, relA.open_first⟩
 
 private theorem mem_of_mem_eraseFirstAbort_local (nm : Nat) :
     ∀ (l : List (Nat × QueuedReply)) (p : Nat × QueuedReply),
@@ -807,7 +807,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     by change 0 < s2.owed_len.val; rw [h2_ol]; omega,
     h2_clk.trans hs1_clk, h2_dm.trans hs1_dm, h2_da.trans hs1_da,
     ⟨hKept', hClk', hQ', ⟨cs, hR', ⟨hRows', hRec'⟩, hnb', hdue'⟩,
-      hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.open_first⟩,
+      hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.no_rtt_cleared, hsame.symm ▸ H.open_first⟩,
     hAt, hOnTime, ?_⟩
   change Slice.index_usize ((owedLaw laws).view s2.owed) s2.owed_start = _
   rw [ho1, ho1_eq]

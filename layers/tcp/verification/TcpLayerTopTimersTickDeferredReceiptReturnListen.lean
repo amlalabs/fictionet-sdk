@@ -402,7 +402,7 @@ theorem deferred_return_listen_branch
       (by rw [hrow2]; exact hR_gen) (by rw [hrow2]; exact hR_ends)
       (by rw [hrow2]; exact hR_bound) (by rw [hrow2]; exact hR_reset)
       (ne_closed_of_ft hft) (Or.inr hrow2Closed) (fun h0 => absurd hrow2Closed h0)
-      hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) hxopen
+      hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
       (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
       (TcpLayerTopTimersTickReturnEvents.retEvs_prs (by simpa only [rowPendingReports, hrow2Rep] using hrpr))
       (by simpa only [rowPendingReports, hrow2Rep] using hpend)
@@ -553,7 +553,7 @@ theorem deferred_return_listen_branch
       (fun _ j r2 hj hslot2 hst2 hp2' => by
         rw [hR_lp] at hp2'; rw [hR_bound]; exact hlisten j r2 hj hslot2 hst2 hp2')
       (fun _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
-      hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) hxopen
+      hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
       (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
       (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend (by
         refine ⟨by rw [toHostLog_append, hhost]; exact hR',

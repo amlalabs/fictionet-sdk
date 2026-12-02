@@ -514,6 +514,7 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
     obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
     intro pl hpl hpos
     split at h
     · obtain ⟨⟨s, _, text⟩, hst, h⟩ := bind_ok_inv h

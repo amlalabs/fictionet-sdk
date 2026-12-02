@@ -81,7 +81,7 @@ theorem offer_tail_records_plus
   intro r
   have H_s : TcpTopInvPlus mem laws config key s l h :=
     ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows, notBefore, due⟩,
-      rel.no_wire_close, rel.open_first⟩
+      rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
   by_cases quiet : row.owes = false ∨ row.reset ≠ .None
   · exact offer_tail_reset_or_quiet_plus now H_s slot mutable quiet
   · have owes : row.owes = true := by
@@ -133,7 +133,7 @@ theorem offer_tail_records_plus
         rw [← hlt, hEff2, hEffClk]
       have H_s2 : TcpTopInvPlus mem laws config key s2 ((l ++ es) ++ esIdle) h :=
         ⟨hRel2.kept, hRel2.clock_inv, hRel2.host_queue, ⟨csIdle, hReads2, hRows2, hNb2, hDue2⟩,
-          hRel2.no_wire_close, hRel2.open_first⟩
+          hRel2.no_wire_close, hRel2.no_rtt_cleared, hRel2.open_first⟩
       rcases offer_tail_single_pass_plus now hRel2 hReads2 hRows2 hNb2 hDue2 hSlot2 mut2 hOwes2 hNoReset2
           (offerInputs now H_s2 hSlot2) with
         ⟨_, selected2, nextBuilt2, _, after2, events2, hPlan2, hF01, hF0, hF1, _, hPlusF, hAtF, hOnF⟩ |
