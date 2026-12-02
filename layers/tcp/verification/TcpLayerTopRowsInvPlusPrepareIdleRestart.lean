@@ -344,6 +344,26 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [hrest_eq]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcw_le hss_eq
+    case cwnd_floor =>
+      -- the restart keeps SMSS, ssthresh, the recovery phase, SND.UNA and the probe, and leaves
+      -- cwnd as it was or at the initial window, at least one SMSS
+      have o := hrd0.cwnd_floor
+      rw [hrest_eq]
+      intro four
+      obtain ⟨ss0, cw0, ord0⟩ := o four
+      refine ⟨?_, fun hp => ?_, ord0⟩
+      · show c2.mss.val ≤ c2.ssthresh.val
+        rw [hmss_eq, hss_eq]; exact ss0
+      · show c2.mss.val ≤ c2.cwnd.val
+        have hp' : row.congestion.recovery ≠ .Fast ∨ row.retrans.probe_at = row.send.una := by
+          rcases hp with hp | hp
+          · left; intro h; apply hp; show c2.recovery = .Fast; rw [hrec_eq]; exact h
+          · exact Or.inr hp
+        have c0 := cw0 hp'
+        rw [hmss_eq]
+        rcases hcw_or with e | e
+        · rw [e]; exact c0
+        · rw [e]; exact TcpLayerTopRowReads.le_initialWindow _
     case mss_pos =>
       -- the restart keeps SMSS
       intro four

@@ -122,6 +122,7 @@ theorem deferred_backoff_rowRecords
     (probeSeen : row1.retrans.probe_seen = row.retrans.probe_seen)
     (probeSince : row1.retrans.probe_since = row.retrans.probe_since)
     (count : row1.retrans.retransmissions = rtoExpiryCount row)
+    (probeAt : row1.retrans.probe_at = row.retrans.probe_at)
     (estimate : (RttProofs.tcp row1.rtt).estimate = (RttProofs.tcp row.rtt).estimate)
     (lastSend : row1.incarnation.last_send = row.incarnation.last_send)
     (_isn : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR) :
@@ -275,6 +276,7 @@ theorem deferred_backoff_rowRecords
           | exact handoff
           | exact hwf.challenge
           | exact probeSeen
+          | exact probeAt
           | exact _isn
           | exact g_ecn_ece
           | (show row1.incarnation.resend = row.incarnation.resend

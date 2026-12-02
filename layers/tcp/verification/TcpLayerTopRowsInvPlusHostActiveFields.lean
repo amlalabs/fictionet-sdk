@@ -43,7 +43,7 @@ theorem open_active_records_fields {B E : Type}
     (h : user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c')) :
     c'.congestion.recover = c'.send.iss ∧
     c'.retrans.first_handoff = .None ∧
-    c'.retrans.probe_seen = false ∧
+    c'.retrans.probe_seen = false ∧ c'.retrans.probe_at = seq.FAR ∧
     c'.send_cold.path_mss = seq.FAR ∧
     c'.send_cold.ts_bytes = 0#u32 ∧
     c'.send_cold.ts_bytes_at = 0#u64 ∧
@@ -56,7 +56,8 @@ theorem open_active_records_fields {B E : Type}
     c'.send_cold.timer_resent_end = 0#u64 ∧
     c'.congestion.cwnd.val ≤ 1073725440 ∧ c'.congestion.ssthresh.val ≤ 1073725440 ∧
     c'.congestion.mss.val < c'.congestion.cwnd.val ∧ 0 < c'.congestion.mss.val ∧
-    c'.send_cold.limited_credit = 0#u8 := by
+    c'.send_cold.limited_credit = 0#u8 ∧
+    c'.congestion.mss.val ≤ c'.congestion.ssthresh.val := by
   unfold user.Conn.open_active at h
   rw [href, bind_ok] at h
   obtain ⟨m0, hres, -⟩ := TcpLayerTopHandshakeConnSpecs.reset_settings_spec bR bM eR eM c
@@ -70,6 +71,7 @@ theorem open_active_records_fields {B E : Type}
   rw [hml, bind_ok] at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   have hs1_f : s1.retrans.first_handoff = .None ∧ s1.retrans.probe_seen = false ∧
+      s1.retrans.probe_at = seq.FAR ∧
       s1.send_cold.path_mss = seq.FAR ∧ s1.send_cold.ts_bytes = 0#u32 ∧
       s1.send_cold.ts_bytes_at = 0#u64 ∧ s1.send_cold.prev_loss_end = 0#u64 ∧
       s1.recv.unacknowledged = 0#u8 ∧ s1.recv_cold.urgent_signaled = false ∧
@@ -99,7 +101,7 @@ theorem open_active_records_fields {B E : Type}
     obtain ⟨m1, hm1, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
     rw [hm1] at hs1
     obtain rfl := ok_inj hs1
-    exact ⟨by simp [conn.RetransLimits.DEFAULT], rfl,
+    exact ⟨by simp [conn.RetransLimits.DEFAULT], rfl, rfl,
       by simp [conn.SendCold.EMPTY], by simp [conn.SendCold.EMPTY],
       by simp [conn.SendCold.EMPTY], by simp [conn.SendCold.EMPTY],
       rfl, by simp [conn.RecvCold.EMPTY], by simp [conn.RecvCold.EMPTY], by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
@@ -149,9 +151,11 @@ theorem open_active_records_fields {B E : Type}
   obtain ⟨m2, hm2, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
   rw [hm2, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩ := hs1_f
+  obtain ⟨f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩ := hs1_f
   have hmpos : 0 < cg1.mss.val := by rw [hceq, hcgo_mss]; exact hsm2.2
-  exact ⟨hrec1, f1, f2, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12⟩
+  have hmss_ss : cg1.mss.val ≤ cg1.ssthresh.val := by rw [hceq, hcgo_mss, hcgo_ss]; omega
+  exact ⟨hrec1, f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12,
+    hmss_ss⟩
 
 /-- Every freshly active-opened `SynSent` row satisfies `RowRecords` and `SavedEst`
 against any singleton `[inc]` with `inc.carried = []` and
@@ -180,7 +184,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   obtain ⟨_, _, _, _, _, _, hr'_rto_eq, _, _, _, _, _, _, _, hr'_stamps_off, _, _, _, hr'_ps, _, _,
     hr'_prb, hr'_pa, hr'_karn, _, hr'_ecn_off, _⟩ :=
     TcpLayerTopHandshakeOpen.open_active_extra_spec bR bM eR eM lwB c row' ends eff hcl href hoa
-  obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin, hr'_recovery, hr'_offer, hr'_tre, hr'_cwL, hr'_ssL, hr'_wide, hr'_mpos, hr'_lc⟩ :=
+  obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pat, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin, hr'_recovery, hr'_offer, hr'_tre, hr'_cwL, hr'_ssL, hr'_wide, hr'_mpos, hr'_lc, hr'_mss_ss⟩ :=
     open_active_records_fields bR bM eR eM lwB c row' ends eff hcl href hoa
   have hent : entries inc.log = [.user t (.openActive la b rem)] := by
     show entries (inc.carried ++ inc.own) = _; rw [hcar, hown]; rfl
@@ -262,6 +266,11 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; exact fun e => nomatch e)
     case cwnd_le_largest =>
       exact TcpLayerTopRowReads.cwndLeLargest_of_le hr'_cwL hr'_ssL
+    case cwnd_floor =>
+      -- OPEN starts ssthresh at the largest window and cwnd at the initial window
+      intro _
+      refine ⟨hr'_mss_ss, fun _ => Nat.le_of_lt hr'_wide, ?_⟩
+      exact Or.inl hr'_pat
     case mss_pos =>
       exact fun _ => hr'_mpos
     case timer_resend_cursor =>

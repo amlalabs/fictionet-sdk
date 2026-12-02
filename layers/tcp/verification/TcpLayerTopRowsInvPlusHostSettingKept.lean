@@ -44,6 +44,7 @@ structure SettingRecordsKept {B E : Type} (c c' : conn.Conn B E) : Prop where
     c.keep_alive_ms = seq.FAR ∨ c'.probes_unanswered = 0#u8
   limited       : (c.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
     (c'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0
+  probe_at      : c'.retrans.probe_at = c.retrans.probe_at
 
 /-- The row parts a status or setting call can change, beyond the parts no row
 read reads: the keep-alive interval and its probe count, the R1-advised flag
@@ -91,11 +92,11 @@ theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat
   have r2 : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end :=
     congrArg (·.timer_resent_end) hstep.preserves.send_cold
   xparts_by [hkept.first_handoff, hkept.probe_seen, hstep.preserves.isn, hstep.ecn_ece, hstep.ecn_th,
-    hstep.ecn_red, hstep.preserves.timer_persist, r1, r2]
+    hstep.ecn_red, hstep.preserves.timer_persist, r1, r2, hkept.probe_at]
 
 theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=
-  ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h, id⟩
+  ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h, id, rfl⟩
 
 private theorem settingRecordsKept_trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SettingRecordsKept a b) (h2 : SettingRecordsKept b c)
@@ -109,7 +110,7 @@ private theorem settingRecordsKept_trans {B E : Type} {a b c : conn.Conn B E}
        · exact Or.inl ha
        · exact Or.inr (UScalar.eq_of_val_eq (by rw [h0b] at hprobes_le; exact Nat.eq_zero_of_le_zero hprobes_le))
      · exact Or.inr h0,
-   fun h => h2.limited (h1.limited h)⟩
+   fun h => h2.limited (h1.limited h), h2.probe_at.trans h1.probe_at⟩
 
 theorem settingRecordsKept_arm_after_settle {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -129,7 +130,7 @@ theorem settingRecordsKept_arm_after_settle {B E : Type}
   obtain ⟨ka, ut, idle1, w, harm, -⟩ := TcpLayerTopTimersTickRow.arm_idle_spec bR bM eR eM settled hiss
   change alive.Conn.arm_idle bR bM eR eM settled = ok c' at hrun
   rw [harm] at hrun; obtain rfl := ok_inj hrun
-  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩, rfl, rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩, rfl, rfl⟩
 
 theorem settingRecordsKept_start_keeping {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -143,12 +144,12 @@ theorem settingRecordsKept_start_keeping {B E : Type}
   · rw [h] at hrun; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hrun
     split at hrun
     · obtain rfl := ok_inj hrun
-      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id⟩, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id, rfl⟩, rfl, rfl, rfl⟩
     · obtain rfl := ok_inj hrun
-      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id⟩, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id, rfl⟩, rfl, rfl, rfl⟩
   · rw [h] at hrun; simp only [bind_ok, ↓reduceIte] at hrun
     obtain rfl := ok_inj hrun
-    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩, rfl, rfl, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩, rfl, rfl, rfl⟩
 
 theorem settingRecordsKept_refresh {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -157,8 +158,8 @@ theorem settingRecordsKept_refresh {B E : Type}
     (hrun : conn.Conn.refresh_cold_mask bR bM eR eM c = ok c') :
     SettingRecordsKept c c' ∧ c'.probes_unanswered = c.probes_unanswered := by
   obtain ⟨m, rfl, hbit⟩ := TcpLayerTopAckStageGate.refresh_gate bR bM eR eM c c' hrun
-  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, fun h => by
-    change TcpLayerTopAckStageGate.limBit _ ≠ 0; rw [hbit]; exact h⟩, rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, (fun h => by
+    change TcpLayerTopAckStageGate.limBit _ ≠ 0; rw [hbit]; exact h), rfl⟩, rfl⟩
 
 end StatusSet
 

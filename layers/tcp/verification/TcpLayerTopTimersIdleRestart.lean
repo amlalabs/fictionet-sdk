@@ -3365,6 +3365,15 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           case cwnd_le_largest =>
               exact TcpLayerTopRowReads.cwndLeLargest_of_lower hOldRec.2.1.cwnd_le_largest
                 hframe.state (Nat.le_of_lt hframe.cwnd_lt) hframe.ssthresh
+          case cwnd_floor =>
+              -- RFC 5681 section 4.1: the restart window is the initial window, at least SMSS
+              intro four
+              obtain ⟨ss0, -, ord0⟩ := hOldRec.2.1.cwnd_floor (hframe.state ▸ four)
+              have hr : restarted.retrans = row.retrans := by rw [hframe.eq]
+              refine ⟨?_, fun _ => ?_, ?_⟩
+              · rw [hframe.mss, hframe.ssthresh]; exact ss0
+              · rw [hframe.cwnd_iw, hframe.mss]; exact TcpLayerTopRowReads.le_initialWindow _
+              · rw [hr, hframe.send]; exact ord0
           case mss_pos =>
               exact TcpLayerTopRowReads.mssPos_of_kept hOldRec.2.1.mss_pos
                 (fun h => hframe.state ▸ h) hframe.mss

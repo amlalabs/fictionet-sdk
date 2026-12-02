@@ -690,6 +690,13 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       intro _
       rw [hcong1]
       exact savedRec.cwnd_le_largest
+    case cwnd_floor =>
+      -- the restored row is the saved TIME-WAIT incarnation
+      intro _
+      have hs1 : row1.send = sv.send := by rw [hrow1]; rfl
+      have hr1 : row1.retrans.probe_at = sv.retrans.probe_at := by rw [hrow1]; rfl
+      rw [hcong1, hs1, hr1]
+      exact savedRec.cwnd_floor
     case mss_pos =>
       intro _
       rw [hcong1]

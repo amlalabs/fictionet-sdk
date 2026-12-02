@@ -425,6 +425,20 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
     case cwnd_le_largest =>
         rw [hSeatNowEq]
         exact TcpLayerTopRowReads.cwndLeLargest_of_kept hrd0.cwnd_le_largest rfl rfl rfl
+    case cwnd_floor =>
+      -- seating keeps the congestion window and ssthresh and the probe position, which is
+      -- unset while our SYN is unacknowledged (SND.UNA = ISS)
+      intro _
+      obtain ⟨ss0, cw0, ord0⟩ := hrd0.cwnd_floor four0
+      rw [hSeatNowEq]
+      have nf : row.congestion.recovery ≠ .Fast := by
+        rcases hState with h | h
+        · exact (hrd0.syn_sent h).not_fast
+        · exact (hrd0.syn_recv_fresh h).not_fast
+      refine ⟨ss0, fun _ => cw0 (Or.inl nf), ?_⟩
+      · rcases ord0 with o | ⟨o, -⟩
+        · exact Or.inl o
+        · rw [hUnaIss] at o; exact absurd o (Nat.lt_irrefl _)
     case mss_pos =>
         -- seating keeps SMSS
         intro _

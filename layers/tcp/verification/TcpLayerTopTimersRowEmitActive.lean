@@ -5116,6 +5116,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       fin_past_iss := hfin_past_iss
       fast_una_le := hfast_una_le
       cwnd_le_largest := hcwnd_le
+      cwnd_floor := sorry -- CWNDFLOOR-HAND
       fast_recover_lt_ru := hfast_recover_lt_ru
       iss_guard := hiss_guard
       syn_sent_timeout := hsst
