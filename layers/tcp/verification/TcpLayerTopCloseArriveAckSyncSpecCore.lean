@@ -975,20 +975,25 @@ theorem accept_ack_stage_core
       exact probe.trans take
     have gateIngest : (self1.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
         self1.send_cold.ep_seg_sent = 0#u64) ∧
-        TcpLayerTopAckStageGate.limBit self1 = TcpLayerTopAckStageGate.limBit c := by
+        TcpLayerTopAckStageGate.limBit self1 = TcpLayerTopAckStageGate.limBit c ∧
+        TcpLayerTopAckStageGate.iwBit self1 = TcpLayerTopAckStageGate.iwBit c := by
       split at hs1_ok
       · obtain ⟨⟨f, n⟩, run, done⟩ := TcpLayerArrive.bind_ok_inv hs1_ok
         obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj done)
-        obtain ⟨-, -, -, g4, g5, -⟩ :=
+        obtain ⟨-, -, -, g4, g5, -, g7⟩ :=
           TcpLayerTopAckStageGate.ingest_gate iR iM eR eM _ _ _ _ _ _ run
-        exact ⟨g4, g5⟩
+        exact ⟨g4, g5, g7⟩
       · obtain ⟨e, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs1_ok)
         exact ⟨Or.inl (congrArg (fun r : conn.Conn B E => r.send_cold.ep_seg_sent) e).symm,
-          (congrArg TcpLayerTopAckStageGate.limBit e).symm⟩
-    have gateEce : TcpLayerTopAckStageGate.limBit self2 = TcpLayerTopAckStageGate.limBit self1 := by
+          (congrArg TcpLayerTopAckStageGate.limBit e).symm,
+          (congrArg TcpLayerTopAckStageGate.iwBit e).symm⟩
+    have gateEce : TcpLayerTopAckStageGate.limBit self2 = TcpLayerTopAckStageGate.limBit self1 ∧
+        TcpLayerTopAckStageGate.iwBit self2 = TcpLayerTopAckStageGate.iwBit self1 := by
       split at hs2_ok
       · exact (TcpLayerTopAckStageGate.handle_ece_gate iR iM eR eM _ _ hs2_ok).2.2.2
-      · exact congrArg TcpLayerTopAckStageGate.limBit (TcpLayerArrive.ok_inj hs2_ok).symm
+      · have same := (TcpLayerArrive.ok_inj hs2_ok).symm
+        exact ⟨congrArg TcpLayerTopAckStageGate.limBit same,
+          congrArg TcpLayerTopAckStageGate.iwBit same⟩
     have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack_len := by
       refine ⟨self2, acked, self3, h2_frame, rfl, rfl, nativeAdvance, ackedDuplicate, recoveryRun,
         ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
@@ -996,7 +1001,8 @@ theorem accept_ack_stage_core
         h3_una, h3_max, rfl, ?_, ⟨self1, rfl, rfl, rfl, rfl, hs2_ok⟩, h3_ecnAdv,
         fun hn => ⟨fun hd => ⟨_, (h3_dupRun hn).1 hd⟩, (h3_dupRun hn).2⟩, h3_ag, rfl, rfl,
         rfl, rfl, rfl, gateRow, rfl, rfl, rfl, gateIngest.1,
-        fun hl => hl.of_eq rfl (gateEce.trans gateIngest.2), repair, rfl, initialBit⟩
+        fun hl => hl.of_eq rfl (gateEce.1.trans gateIngest.2.1), repair, rfl, initialBit,
+        gateEce.2.trans gateIngest.2.2⟩
       have source : duplicateAckTest self2 seg ack = duplicateAckTest c seg ack := rfl
       have windowSeen : self2.incarnation.has_rx_ack_window = c.incarnation.has_rx_ack_window := rfl
       have window : self2.incarnation.last_rx_ack_window = c.incarnation.last_rx_ack_window := rfl
