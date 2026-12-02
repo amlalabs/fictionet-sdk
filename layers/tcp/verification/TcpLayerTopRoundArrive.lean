@@ -104,7 +104,7 @@ theorem advancing_ack_round_reason {B E : Type}
   dsimp only at stage
   obtain ⟨prepared, acked, selected, frame, _, _, advance, _, _, outcome, ackedUna, _, rowCongestion,
     _, _, _, _, _, _, _, rowResend, rowCold, _, _, _, _, preparedCold,
-    ⟨_, preparedClock, preparedCount⟩, _, rowRepair⟩ := stage
+    ⟨_, preparedClock, preparedCount⟩, _, rowRepair, _⟩ := stage
   obtain ⟨run, ackedRecover, _⟩ := advance advancing
   have selectedAcked : selected = acked := by
     rcases outcome with same | ⟨_, _, _, _, guard, _⟩
@@ -121,7 +121,7 @@ theorem advancing_ack_round_reason {B E : Type}
     rw [frame.2.1]
     exact Nat.not_lt.mpr within
   obtain ⟨ackedFacts, feedback⟩ :=
-    (TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM prepared acked ack _ _ run).2.2
+    (TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM prepared acked ack _ _ run).2.2.1
       preparedFast preparedWithin ackedFast
   have oldTiming : TcpLayerTopAckStageGate.RoundTiming before prepared :=
     ⟨by rw [preparedCold], by rw [preparedCold]⟩
@@ -189,7 +189,7 @@ theorem same_ack_round_reason {B E : Type}
       cases none
   have duplicateFacts : TcpLayerTopAckStageGate.DupFast prepared acked := by
     by_cases isDuplicate : duplicateAckTest prepared seg ack = true
-    · obtain ⟨newSack, run⟩ := (duplicateRun noAdvance).1 isDuplicate
+    · obtain ⟨newSack, run, _⟩ := (duplicateRun noAdvance).1 isDuplicate
       have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
       exact (TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared acked _ _ newSack
         preparedMss run).2.2.1 preparedFast
