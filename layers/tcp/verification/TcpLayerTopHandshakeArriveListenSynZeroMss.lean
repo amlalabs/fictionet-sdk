@@ -527,7 +527,7 @@ theorem listener_slot_wf_after_zero_mss
     (by rw [shape, layout]; exact (congrArg conn.Ends.local_port endpoints).trans port)
     (by rw [shape, layout]; exact keepSettings)
     (by rw [shape, layout]; exact opened)
-    (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts)
+    (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far oldMatches.probe_at_sync listening))
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear recvRing
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear sendRing
@@ -624,7 +624,7 @@ theorem listener_slot_inv_after_zero_mss
         (by rw [shape, layout]; exact bound.symm) newPort.symm
         (by rw [shape, layout]; exact settings.symm)
         (by rw [shape, layout]; exact opened.symm)
-        (by rw [shape, layout]; exact (accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts).symm)⟩
+        (by rw [shape, layout]; exact (accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (by obtain ⟨_, _, _, m, _⟩ := (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listening; exact TcpLayerTopFrame.probeAt_listen_far m.probe_at_sync listening)).symm)⟩
   have noProto (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt laws cs log slot listener inc) :
       inc.proto = [] := (this.2.2.listen_sync state).2.2.1
   have rtConfig := timers.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -786,7 +786,7 @@ theorem replace_listener_after_zero_mss
     exact (h clear).elim
   · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
-      (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts)
+      (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))
   · simpa only [update.clock, reports, advice] using newFacts
 
 /-- With room in the host's reply queue, a rejected SYN writes the reset

@@ -340,7 +340,7 @@ theorem rto_settles (X row2 : conn.Conn B E) (now : U64) (prem : TickPremises X)
   · have p10' : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X :=
       fun h => (p10.2.2 h).2
     rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
-        retrans', -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
+        retrans', -, -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
         exact waiting_settles bR bM eR eM _ X row2 now hw rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

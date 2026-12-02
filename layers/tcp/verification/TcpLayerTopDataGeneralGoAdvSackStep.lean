@@ -108,6 +108,7 @@ theorem histOk_prune {U U' M D D' : Nat} {b b' : List (Nat × Nat)} {H : List Sa
     (hok : TcpLayerTopRowSackNative.HistOk U M D b H)
     (hap : TcpProtoSpec.SackRecovery.Apart b) (hD : D ≤ D')
     (hkeep : ∀ q ∈ b', U' < q.1 → q ∈ b)
+    (habove : ∀ q ∈ b', U' < q.1)
     (hfate : ∀ q ∈ b, q ∈ b' ∨ q.2 ≤ U' ∨ q.2 ≤ D') :
     TcpLayerTopRowSackNative.HistOk U' M D' b'
       (H.filter (fun blk => lt32 (UInt32.ofNat U') blk.right)) := by
@@ -133,7 +134,9 @@ theorem histOk_prune {U U' M D D' : Nat} {b b' : List (Nat × Nat)} {H : List Sa
   exact ⟨TcpLayerTopRowSack.right_after_prune hUU hU'M hsub hok.right,
     TcpLayerTopRowSack.above_after_prune hUU hkeep hH' hok.above,
     TcpLayerTopRowSack.hist_after_prune hUU hU'M hspan hap hD hfate hsub hok.right
-      hok.hist⟩
+      hok.hist,
+    TcpLayerTopRowSack.crossedSackCovered_after_prune hUU hap hD habove hfate hsub
+      hok.crossed hok.hist⟩
 
 #print axioms sackedBlocks_snoc_adv
 #print axioms histOk_prune
@@ -228,7 +231,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hok0 : TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val c.sacked.dropped.val
       (boardOf (lwE.view c.sacked.rows) c.sacked.len)
       (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
-    ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft⟩
+    ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft, hsc.sack_crossed hft⟩
   have hing1 : RunsInv lwE sk1 (c.send.una.val + 1) c.send.max.val ∧
       TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val sk1.dropped.val
         (boardOf (lwE.view sk1.rows) sk1.len)
@@ -279,7 +282,8 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       rw [hb0] at this ⊢
       exact this
   obtain ⟨hinv2, hdrop, hkeep, hfate⟩ := hprune
-  have hok2 := histOk_prune (Nat.le_of_lt hadv) hle hspan hok1 hinv1.apart hdrop hkeep hfate
+  have hok2 := histOk_prune (Nat.le_of_lt hadv) hle hspan hok1 hinv1.apart hdrop hkeep
+    (fun q member => (hinv2.within q member).1) hfate
   -- the spec's history after the receive and the entries after it
   have hprojRx : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [.received x] :=
     TcpLayerTopDataRfcRx.proj_snoc_received _ _ _

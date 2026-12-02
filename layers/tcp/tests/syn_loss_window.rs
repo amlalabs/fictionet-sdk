@@ -397,3 +397,51 @@ fn lost_syn_ack_small_writes_send_one_segment() {
     let sizes = small_writes(&mut w.b, now, 4, false);
     assert_one_segment("B", smss, &sizes);
 }
+
+/// A Packet Too Big after a lost SYN: the path MSS falls while SND.UNA =
+/// ISS + 1, and the initial window is still one segment (RFC 5681 section
+/// 3.1). A sends one small segment, the path then shrinks to 576, and the
+/// application writes more: nothing new goes before an ACK of new data.
+#[test]
+fn lost_syn_then_packet_too_big_keeps_one_segment() {
+    let mut w = World::new();
+    active_open(&mut w);
+    w.handshake(&mut lose_first(Dir::AtoB, initial_syn));
+    let now = w.now;
+    let mut out = vec![0u8; 70_000];
+    assert_eq!(w.a.rows[0].send(&[9u8; 100]).unwrap(), 100);
+    let (n, _) = w.a.pull(&mut out, now).expect("the first segment");
+    assert_eq!(shape(&out[..n]).1, 100);
+    let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
+    let m = 576u16.to_be_bytes();
+    let too_big = fictionet_interface_datagrams::IcmpMessage {
+        kind: 3,
+        code: 4,
+        rest: [0, 0, m[0], m[1]],
+    };
+    let _ = w.a.rows[0].icmp_error(too_big, false, seq);
+    assert_eq!(w.a.rows[0].incarnation.congestion.mss, 536);
+    let r = &w.a.rows[0].incarnation.congestion;
+    assert!(
+        r.cwnd <= r.mss,
+        "the lost SYN's one-segment window follows the new SMSS: cwnd {} mss {}",
+        r.cwnd,
+        r.mss
+    );
+    let data = vec![7u8; 4000];
+    assert_eq!(w.a.rows[0].send(&data).unwrap(), data.len());
+    let mut sizes = Vec::new();
+    while let Some((n, _)) = w.a.pull(&mut out, now) {
+        let (_, len) = shape(&out[..n]);
+        if len > 0 {
+            sizes.push(len);
+        }
+    }
+    let c = w.a.rows[0].incarnation.congestion;
+    assert!(
+        sizes.is_empty(),
+        "after a lost SYN the initial window is one segment, already sent; then sent {sizes:?} (cwnd {} mss {})",
+        c.cwnd,
+        c.mss
+    );
+}

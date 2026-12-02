@@ -104,6 +104,12 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   fast_una_le : sv.congestion.recovery = .Fast → sv.send.una.val ≤ sv.congestion.recover.val
   /-- cwnd and ssthresh within the largest window (`RowReads.cwnd_le_largest`). -/
   cwnd_le_largest : sv.congestion.cwnd.val ≤ 1073725440 ∧ sv.congestion.ssthresh.val ≤ 1073725440
+  /-- ssthresh at least SMSS, and cwnd too outside fast recovery (`RowReads.cwnd_floor`). -/
+  cwnd_floor : sv.congestion.mss.val ≤ sv.congestion.ssthresh.val ∧
+    (sv.congestion.recovery ≠ .Fast ∨ sv.retrans.probe_at = sv.send.una →
+      sv.congestion.mss.val ≤ sv.congestion.cwnd.val) ∧
+    (sv.retrans.probe_at = seq.FAR ∨
+      sv.send.iss.val < sv.send.una.val ∧ sv.retrans.probe_at.val ≤ sv.send.una.val)
   /-- SMSS is positive (`RowReads.mss_pos`). -/
   mss_pos : 0 < sv.congestion.mss.val
   /-- In fast recovery with ECN on, `recover` is below `reduced_until`

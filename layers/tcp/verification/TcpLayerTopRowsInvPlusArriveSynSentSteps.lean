@@ -476,6 +476,20 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           rw [hproto, TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet _ tx hq,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
           exact hs)
+  case iw_count =>
+    exact TcpLayerTopRowIwCount.IwCount.of_not_est (by
+      rw [hag, hproto, TcpLayerTopHandshakeSynRecvRstObs.established_snoc_quiet _ _ tx hq,
+        TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne]
+      unfold established
+      rw [hpeer]
+      rfl)
+  case lt_credit =>
+    exact TcpLayerTopRowIwCount.LtCredit.of_not_est (by
+      rw [hag, hproto, TcpLayerTopHandshakeSynRecvRstObs.established_snoc_quiet _ _ tx hq,
+        TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne]
+      unfold established
+      rw [hpeer]
+      rfl)
 
 /-- `RowReads` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`,
 `x.d.action = .replyRst`, `QuietRst tx`). -/
@@ -513,7 +527,7 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case syn_sent =>
     have oldF := old.syn_sent
     intro st
-    exact TcpLayerTopRowReads.synSent_of_same (row' := { row with now := eff, owes := ow }) oldF id rfl rfl rfl rfl rfl rfl rfl
+    exact TcpLayerTopRowReads.synSent_of_same (row' := { row with now := eff, owes := ow }) oldF id id rfl rfl rfl rfl rfl rfl rfl
         (fun ho => by rw [hag, hproto, howed]; exact ho) rfl rfl hle rfl rfl rfl
         (fun hb t => by
           rw [hproto, TcpLayerTopHandshakeSynRecvRstObs.bytesSent_snoc_quiet _ tx hq t,

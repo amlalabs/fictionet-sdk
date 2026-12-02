@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwFrames
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopRowRecoveryFrame
@@ -159,6 +160,14 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     rw [hrow1, hr2eq]
     refine h.trans ?_
     rw [hrI]
+  have hiwRow : (row1.cold_mask.val &&& conn.COLD_IW.val) =
+      (row.cold_mask.val &&& conn.COLD_IW.val) := by
+    have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hm
+    obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    rw [hrow1, hr2eq]
+    refine h.trans ?_
+    rw [hrI]
+  obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   have hI_fields :
       rowI.state = row.state ∧ rowI.reopen = row.reopen ∧ rowI.now = now ∧
       rowI.send = row.send ∧ rowI.congestion = row.congestion ∧
@@ -304,6 +313,15 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               (by change earliestOutstanding inc'.agreed inc'.proto = none
                   rw [hinc'_ag, hinc'_proto]; exact heo)
               (by rw [hinc'_ag, hinc'_ent]; exact deferredRtoOrigin_snoc_timer_none _ _ _ hdef0)
+            iw_count := by
+              iw_same hrec0.iw_count [hiwRow, hrow1, hr2eq, hrI]
+                (TcpLayerTopRowRecovery.iwLogKept_append_silent hinc'_ag hinc'_ent
+                  (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))
+            lt_credit := TcpLayerTopRowIwFrames.ltCredit_of_idle hrec0.lt_credit hrec0.dup_idle (fun hf => g_st ▸ hf)
+              huna_max (by rw [g_sc])
+              (TcpLayerTopRowIwFrames.est_of_append_silent hinc'_ag hinc'_ent
+                (TcpLayerTopRowIwFrames.silent_singleton (TcpLayerTopRowIwFrames.silent_timer _)))
+              (fun t e => t (g_st.trans e))
             newreno_sync := fun _ hsyn => by
               rw [g_send, g_cong]
               rw [g_send] at hsyn
@@ -453,7 +471,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               handoff_sent := by rw [g_send, g_ret]; exact sf0.handoff_sent
               not_fast := by rw [g_cong]; exact sf0.not_fast
               unsent_ts_offer := by rw [g_send, g_sc]; exact sf0.unsent_ts_offer
-              rewound_timeout := by rw [g_send, g_cong]; exact sf0.rewound_timeout }
+              rewound_timeout := by rw [g_send, g_cong]; exact sf0.rewound_timeout
+              limited_credit_zero := by rw [g_sc]; exact sf0.limited_credit_zero }
         case fin_ack_owed =>
           exact g_fao hrd0.fin_ack_owed
         case synack_ack =>
@@ -502,6 +521,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                  sack_right := fun _ blk hb => ?_
                  sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
                  sack_hist := fun _ blk hb => ?_
+                 sack_crossed := fun _ blk hb => ?_
                  first_owed := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [g_send]; exact Nat.le_of_not_lt hnot_lt) }
         · rw [g_sack] at hrn
           obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
@@ -511,6 +531,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
         · rw [g_sack] at hrn
           obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
           exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+        · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
+          cases hb
         · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
           cases hb
   exact ⟨out, es, keptRel, atNow, own, timed, frame, cs', reads', ⟨rows', hRecords'⟩,

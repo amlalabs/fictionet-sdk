@@ -1849,7 +1849,7 @@ private theorem tick_quiet_timers {B E : Type}
                   have tw := (congrArg conn.Timers.time_wait markedTimers).trans
                     hidle_basic.2.2.2.2.2.2.2.2.2.2.1
                   rcases backoff with ⟨_, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
-                    ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, rttFloor, _, _, _, deadlineValue,
+                    ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, _, deadlineValue,
                       _, _, _, _, shape, _⟩
                   · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ka, ut, idle, wake, hko, arm, shape⟩
                     · rw [shape]
@@ -2032,7 +2032,7 @@ private theorem tick_quiet_timers {B E : Type}
                 have tw := (congrArg conn.Timers.time_wait markedTimers).trans
                   hidle_basic.2.2.2.2.2.2.2.2.2.2.1
                 rcases backoff with ⟨_, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
-                  ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, rttFloor, _, _, _, deadlineValue,
+                  ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, _, deadlineValue,
                     _, _, _, _, shape, _⟩
                 · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ka, ut, idle, wake, hko, arm, shape⟩
                   · rw [shape]

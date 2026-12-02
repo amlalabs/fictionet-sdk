@@ -568,7 +568,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
       obtain ⟨f1, f2, f3, f4, f5, -, -, f8, f9, -⟩ := full hgt
       obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.entry_core (by rw [f3]; exact env.cong.1) f1 f4 xuna xmax
-          hadv tail hent.1 branch xfin
+          hadv tail hent.1 branch xfin.1
       obtain ⟨x', hxc, hxk, hxs, hxa, hxe, hxst, hxw, hxl⟩ := mkX bE
       have hxuna : x'.send.una = ack := by rw [hxs, hua]
       have hfa : TcpLayerTopDataGeneralGoAdvCongCc.FullAck c x' x'.send.una := by

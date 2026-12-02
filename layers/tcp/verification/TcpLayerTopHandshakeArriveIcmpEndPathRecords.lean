@@ -101,6 +101,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hcmle : cmss.val ≤ row.congestion.mss.val)
     (hcwle : cwnd.val ≤ row.congestion.cwnd.val)
     (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val)
+    (hfloor : row.congestion.mss.val ≤ row.congestion.cwnd.val → cmss.val ≤ cwnd.val)
+    (honeSegment : row.send.una.val = row.send.iss.val + 1 →
+      row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ cmss.val)
     (hsent : row.send.max ≠ row.send.iss) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
@@ -135,7 +138,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- 1. `RowRecovery after inc'`
     refine TcpLayerTopRowRecovery.rowRecovery_frame hrec0
-      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit] (by rr_parts_by [ha_shape])
+      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .cwnd, .mss] (by rr_parts_by [ha_shape])
       [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag' [e] hent' (by simp [e])) ?_
     rr_fields
     case r1 =>
@@ -392,6 +395,54 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     case go_back_pending =>
       exact TcpLayerTopRowRecovery.GoBackPending.of_same hrec0.go_back_pending
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e]) hos_eq
+    case iw_count =>
+      intro four live est dataAcked entered queued
+      have beforeEst : established inc.agreed inc.proto = true := by
+        rwa [hag', hest_eq] at est
+      have beforeData : firstDataAcked inc.agreed inc.proto = false := by
+        change firstDataAcked inc'.agreed (proj (entries inc'.log)) = false at dataAcked
+        rw [hag', hent'] at dataAcked
+        exact TcpLayerTopRowRecovery.firstDataAcked_snoc_false _ _ _ dataAcked
+      have beforeEntered : recoveryEntered inc.agreed (entries inc.log) = false := by
+        rw [hag', hent'] at entered
+        exact TcpLayerTopRowRecovery.recoveryEntered_false_of_append _ _ _ entered
+      have sameLost : synLost inc'.proto = synLost inc.proto :=
+        TcpLayerTopRowReads.synLost_congr hos_eq
+          (by rw [hproto']; exact TcpProtoSpec.Progress.rxs_quiet hq_ev inc.proto)
+      have sentCount : TcpLayerTopRowIwCount.iwSends inc'.agreed (entries inc'.log) =
+          TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log) := by
+        rw [hag', hent', TcpLayerTopRowIwCount.iwSends_snoc_not_sent]
+        intro _ _ impossible
+        change Entry.wire (.pathMtuReduced t n) = _ at impossible
+        cases impossible
+      rw [ha_shape] at four live queued ⊢
+      obtain ⟨bit, una, count, lost⟩ := hrec0.iw_count four live beforeEst beforeData beforeEntered queued
+      refine ⟨bit, una, by rw [sentCount]; exact count, fun hs => ?_⟩
+      obtain ⟨small, recovery⟩ := lost (by rwa [sameLost] at hs)
+      exact ⟨honeSegment una small, recovery⟩
+    case lt_credit =>
+      refine TcpLayerTopRowIwCount.LtCredit.of_same hrec0.lt_credit (by rw [ha_shape]; exact id)
+        (by rw [ha_shape]) ?_ (by rw [ha_shape]; exact id)
+      intro he
+      change established inc'.agreed inc'.proto = true at he
+      rw [hag', hest_eq] at he
+      refine ⟨he, fun hl => ?_⟩
+      have hp : proj (entries inc.log ++ [e]) = inc'.proto := by rw [← hent']; rfl
+      have hr : inRecovery inc.agreed (entries inc.log ++ [e]) = inRecovery inc.agreed (entries inc.log) := by
+        unfold inRecovery
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      have hd : dupAcks inc.agreed (entries inc.log ++ [e]) = dupAcks inc.agreed (entries inc.log) := by
+        unfold dupAcks
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      have hn : newSackInfo inc.agreed (entries inc.log ++ [e]) = newSackInfo inc.agreed (entries inc.log) :=
+        TcpLayerTopRowRecovery.newSackInfo_snoc_not_received _ _ _ (fun _ _ h => by
+          change Entry.wire (.pathMtuReduced t n) = _ at h; cases h)
+      have hs : sackAgreed (proj (entries inc.log ++ [e])) = sackAgreed (proj (entries inc.log)) := by
+        rw [hp]; unfold sackAgreed; rw [hos_eq, hps_eq]; rfl
+      rw [hag', hent']
+      unfold limitedTransmitAllowed at hl ⊢
+      simp only at hl ⊢
+      rw [hr, hd, hs, hn]; exact hl
   · -- 2. `RowReads after inc'`
     refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.agreed, .congestion] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [ha_shape, TcpLayerUser.connSynTimestampOffer])
@@ -426,6 +477,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     case syn_sent =>
       have hold_ss := hrd0.syn_sent
       exact TcpLayerTopRowReads.synSent_of_same hold_ss
+          (fun h0 => by rw [ha_shape]; exact h0)
           (fun h0 => by rw [ha_shape]; exact h0)
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
@@ -521,6 +573,14 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [ha_shape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcwle rfl
+    case cwnd_floor =>
+      -- a path cut keeps ssthresh, SND.UNA and the probe and lowers SMSS; the window it leaves
+      -- is at least one new SMSS when the old one was at least one old SMSS (`hfloor`)
+      have o := hrd0.cwnd_floor
+      rw [ha_shape]
+      intro four'
+      obtain ⟨ss0, cw0, ord0⟩ := o four'
+      exact ⟨Nat.le_trans hcmle ss0, fun hp => hfloor (cw0 hp), ord0⟩
     case iss_guard =>
       exact issGuard_of_path_cut hrd0.iss_guard ha_shape hwin hcmle hcpos
     case seat_reads =>

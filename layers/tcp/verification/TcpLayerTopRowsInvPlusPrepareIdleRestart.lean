@@ -155,7 +155,19 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         exact hout l hl1 hl2)
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := hr0
   refine ⟨?_, ?_, ?_, ?_⟩
-  · refine TcpLayerTopRowRecovery.RowRecovery.append_quiet hrec0
+  · refine TcpLayerTopRowRecovery.RowRecovery.append_quiet
+      (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hrest_eq]; exact id)
+        (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]; exact id) (by rw [hrest_eq]; exact id)
+        (by rw [hrest_eq])
+        (fun a b => by
+          rw [hrest_eq]
+          refine ⟨?_, ?_⟩
+          · show c2.cwnd.val ≤ c2.mss.val
+            rw [hmss_eq]; exact Nat.le_trans hcw_le a
+          · show c2.recovery ≠ _
+            rw [hrec_eq]; exact b)
+        (TcpLayerTopRowIwCount.IwLogKept.rfl _) (by rw [hrest_eq]; exact id))
+      hrec0
       (by rw [hrest_eq]; exact id) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]; exact hrv_eq) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) hag hent (fun e he => (hquiet e he).1)
@@ -256,6 +268,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
             rw [hrest_eq]
             exact (show c2.recovery ≠ .Fast by rw [hrec_eq]; exact sf0.not_fast)
           unsent_ts_offer := by rw [hrest_eq]; exact sf0.unsent_ts_offer
+          limited_credit_zero := by rw [hrest_eq]; exact sf0.limited_credit_zero
           rewound_timeout := by
             rw [hrest_eq]
             intro a b
@@ -347,6 +360,26 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [hrest_eq]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcw_le hss_eq
+    case cwnd_floor =>
+      -- the restart keeps SMSS, ssthresh, the recovery phase, SND.UNA and the probe, and leaves
+      -- cwnd as it was or at the initial window, at least one SMSS
+      have o := hrd0.cwnd_floor
+      rw [hrest_eq]
+      intro four
+      obtain ⟨ss0, cw0, ord0⟩ := o four
+      refine ⟨?_, fun hp => ?_, ord0⟩
+      · show c2.mss.val ≤ c2.ssthresh.val
+        rw [hmss_eq, hss_eq]; exact ss0
+      · show c2.mss.val ≤ c2.cwnd.val
+        have hp' : row.congestion.recovery ≠ .Fast ∨ row.retrans.probe_at = row.send.una := by
+          rcases hp with hp | hp
+          · left; intro h; apply hp; show c2.recovery = .Fast; rw [hrec_eq]; exact h
+          · exact Or.inr hp
+        have c0 := cw0 hp'
+        rw [hmss_eq]
+        rcases hcw_or with e | e
+        · rw [e]; exact c0
+        · rw [e]; exact TcpLayerTopRowReads.le_initialWindow _
     case mss_pos =>
       -- the restart keeps SMSS
       intro four

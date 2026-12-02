@@ -255,14 +255,15 @@ theorem rowRecords_crossing
       (k.ch.window_ms.val ≤ eff.val ∧
         ∀ (rb : Usize) (key : Std.Array U8 32#usize), k.ch.count.val ≤
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
-            (entries inc.log ++ [.received x m]) k.ch.window_ms.val)) :
+            (entries inc.log ++ [.received x m]) k.ch.window_ms.val))
+    (hnest : established inc.agreed inc.proto = false) :
     RowRecords lwE (finalRow row eff k) (crossingInc inc a' x m) := by
   obtain ⟨recovery, reads, path, sack⟩ := old
   obtain ⟨path', sack'⟩ :=
     TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing.pathSack_crossing (m := m) path sack hsame hne RF
       (reads.syn_recv_fresh RF.state).not_fast
   exact ⟨TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing.rowRecovery_crossing recovery hsame hne RF
-    (reads.syn_recv_fresh RF.state).not_fast,
+    (reads.syn_recv_fresh RF.state).not_fast hnest,
     rowReads_crossing reads RF hsame hne hc hsa hpeer hchal, path', sack'⟩
 
 end Records
@@ -357,6 +358,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
             (arrOf srcA dstA segIn seg).arrival rs.queued) segIn.ip) :=
     fun old => rowRecords_crossing (m := segIn.ip) old RF hsame
     (by show RxAction.replyAck ≠ .process; decide) hcross hsa hpeer hchal
+    (TcpLayerTopHandshakeSynRecvCrossingRowStep.established_false_of_sr env.phase)
   have hkept : ReopenKept row (finalRow row eff k) := ReopenKept.of_same rfl rfl hle
   -- the host step (as `synRecv_crossing_arm_taken`), carried
   obtain ⟨hgen', hends', hst', hnow', hrep', hretr', -, hdef', -, -, -⟩ :=

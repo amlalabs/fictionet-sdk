@@ -1636,7 +1636,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     (hlog : entries inc'.log = entries inc.log ++ [.icmp t ie])
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val)
-    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
+    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val)
+    (unchanged : established inc.agreed inc.proto = true →
+      cmss = row.congestion.mss ∧ cwnd = row.congestion.cwnd) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, _, sack⟩ := h
   have hproto : inc'.proto = inc.proto := by
@@ -1650,8 +1652,19 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
   have htx : txs inc'.proto = txs inc.proto := by rw [hproto]
   have hrx : rxs inc'.proto = rxs inc.proto := by rw [hproto]
   have passive : passiveOpen inc'.proto = passiveOpen inc.proto := by rw [hproto]
+  have keepIw : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by
+    intro prior four live establishedNow dataAcked entered queued
+    have establishedBefore : established inc.agreed inc.proto = true := by
+      rwa [hag, hproto] at establishedNow
+    obtain ⟨mssEq, cwndEq⟩ := unchanged establishedBefore
+    rw [hshape] at four live queued ⊢
+    obtain ⟨bit, una, count, lost⟩ := prior four live establishedNow dataAcked entered queued
+    exact ⟨bit, una, count, fun hs => by
+      change cwnd.val ≤ cmss.val ∧ row.congestion.recovery ≠ .Timeout
+      rw [cwndEq, mssEq]
+      exact lost hs⟩
   refine ⟨?_, ?_, hpath', ?_⟩
-  · exact recovery.append_quiet (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
+  · exact recovery.append_quiet (iwRow := keepIw) (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) hag hlog quiet (by rw [hshape]; exact id) (by rw [hshape])
@@ -1691,7 +1704,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case syn_sent =>
       have old := reads.syn_sent
       intro st
-      exact TcpLayerTopRowReads.synSent_of_same old (fun h0 => by rw [hshape]; exact h0) (by rw [hshape]) (by rw [hshape])
+      exact TcpLayerTopRowReads.synSent_of_same old (fun h0 => by rw [hshape]; exact h0)
+          (fun h0 => by rw [hshape]; exact h0) (by rw [hshape]) (by rw [hshape])
           (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
           (by rw [hag, hproto]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
           (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
@@ -1759,6 +1773,24 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case cwnd_le_largest =>
       have o := reads.cwnd_le_largest
       rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
+    case cwnd_floor =>
+      -- the update keeps ssthresh, SND.UNA and the probe and lowers SMSS; the window it leaves
+      -- is the old one or capped at one new SMSS or the new initial window (`PathMtuWindow`)
+      have o := reads.cwnd_floor
+      rw [hshape]
+      intro four'
+      obtain ⟨ss0, cw0, ord0⟩ := o four'
+      refine ⟨Nat.le_trans hcmle ss0, fun hp => ?_, ord0⟩
+      have c0 : row.congestion.mss.val ≤ row.congestion.cwnd.val := cw0 hp
+      show cmss.val ≤ cwnd.val
+      by_cases low : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
+          cmss < row.congestion.mss
+      · by_cases one : row.congestion.cwnd.val ≤ row.congestion.mss.val
+        · rw [(hwin.1 low).1 one]; omega
+        · rw [(hwin.1 low).2 (Nat.lt_of_not_le one)]
+          have := TcpLayerTopRowReads.le_initialWindow cmss.val
+          omega
+      · rw [hwin.2 low]; omega
     case iss_guard =>
       exact issGuard_of_pmtu_no_reduce reads.iss_guard hshape hwin hcmle hcpos
     case seat_reads =>
@@ -3410,7 +3442,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         exact hpath_next inc' hinc'_proto
       have hrec_new : RowRecords (runsLaw laws) row' inc' :=
         rowRecords_of_pmtu_no_reduce t ie old.snoc_last hpath'_inc' rfl rfl hinc'_ent hsm_eq
-          hwindow hcm hcm_pos
+          hwindow hcm hcm_pos hcm_est
       exact LastRecords.snoc hrec_new (old.saved.of_snoc (ReopenKept.of_same rfl rfl))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]

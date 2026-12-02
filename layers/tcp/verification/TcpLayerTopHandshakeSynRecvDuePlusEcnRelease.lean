@@ -247,6 +247,10 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
             TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil _ _ hnil])
         (by rw [hag, hent, deferredRtoOrigin_snoc_timer]
             exact (old.1.handoff_sync hft hunaMax).2 hnoHf)
+      iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (by
+        rw [hag, hproto]; exact hest_false)
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_not_est (by
+        rw [hag, hproto]; exact hest_false)
       newreno_sync := fun _ hlt => by
         rw [hsend, hmaxIss] at hlt; exact (Nat.lt_irrefl _ hlt).elim
       limited_sync := fun _ hest => by

@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryFrame
 import TcpLayerTopRowDeferredOriginNative
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
@@ -39,7 +40,8 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (o : Bool) (c : U8) (rep : conn.Reports) (h : LastRecords lwE row L)
     (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (c.val &&& conn.COLD_LIMITED.val) ≠ 0) :
+      (c.val &&& conn.COLD_LIMITED.val) ≠ 0)
+    (iw : (c.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
     LastRecords lwE { row with owes := o, incarnation.cold_mask := c, reports := rep } L :=
   ⟨fun inc hlast =>
     let ⟨h1, h2, h3, h4⟩ := h.last inc hlast
@@ -53,6 +55,8 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
           go_back := h1.go_back
           go_back_pending := h1.go_back_pending
           resent_sync := h1.resent_sync.of_same id rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl)
+          iw_count := h1.iw_count.of_same id rfl rfl rfl rfl rfl iw rfl rfl rfl rfl
+            (TcpLayerTopRowIwCount.IwLogKept.rfl inc)
           r1 := h1.r1.of_same },
       -- `owes`, the cold mask and the reports are read by no row read.
       TcpLayerTopRowReads.RowReads.frame h2 [] (by parts_same) [] (by xparts_same)
@@ -67,9 +71,11 @@ private theorem lastRecords_walkRow {Bf Rn : Type}
     (h : LastRecords lwE row L) :
     LastRecords lwE (TcpLayerTopTimersDeferred.walkRow b row) L := by
   have hlim := TcpLayerTopTimersDeferred.walkRow_limited b row
+  have hiw := TcpLayerTopTimersDeferred.walkRow_iw b row
   obtain ⟨o, c, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-  rw [heq] at hlim ⊢
+  rw [heq] at hlim hiw ⊢
   exact lastRecords_with_owes_cold_reports o c row.reports h (fun h0 => by rw [← hlim] at h0; exact h0)
+    (by rw [← hiw])
 
 private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}

@@ -1,3 +1,4 @@
+import TcpLayerTopArriveTextIw
 import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentEstTextRow
 import TcpLayerTopHandshakeSynSentEstTextNative
@@ -1514,7 +1515,10 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (offered.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         (after.cold_mask.val &&& conn.COLD_LIMITED.val) =
-          (offered.cold_mask.val &&& conn.COLD_LIMITED.val) ∧ smss.val ≤ 1460 ∧
+          (offered.cold_mask.val &&& conn.COLD_LIMITED.val) ∧
+        (after.cold_mask.val &&& conn.COLD_IW.val) =
+          (offered.cold_mask.val &&& conn.COLD_IW.val) ∧
+        after.send_buffer = offered.send_buffer ∧ smss.val ≤ 1460 ∧
         offered.recv.fin = false ∧
         after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
         after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧
@@ -1671,6 +1675,10 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], hdefA,
     TcpLayerTopArriveTextGate.arrive_text_bit bR bM eR eM offered after seg bytes
       (by rw [hf.state]; intro e; cases e) htextRun,
+    (TcpLayerTopArriveTextIw.arrive_text_iw_buf bR bM eR eM offered after seg bytes
+      (by rw [hf.state]; intro e; cases e) htextRun (by rw [hAM]; trivial)).1,
+    (TcpLayerTopArriveTextIw.arrive_text_iw_buf bR bM eR eM offered after seg bytes
+      (by rw [hf.state]; intro e; cases e) htextRun (by rw [hAM]; trivial)).2,
     by rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
        exact o_mss,
     by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,

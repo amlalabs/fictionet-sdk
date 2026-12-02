@@ -531,7 +531,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
           subst hans
           have hwin_rx : row0.recv.edge.val - row0.recv.next.val ≤ 1073741824 :=
             (hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.1 hcl
-          obtain ⟨row1, hcons1, hrow'_eq, hwf_rbuf', hst_rbuf', hlen_rbuf', hrb_drop', hdef', hlim',
+          obtain ⟨row1, hcons1, hrow'_eq, hwf_rbuf', hst_rbuf', hlen_rbuf', hrb_drop', hdef', hlim', hiw',
             howes_mono, hack_mono, hwindow_credit⟩ :=
             user_consume_spec
               mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1277,7 +1277,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             have fresh : (row.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row last) →
                 row1.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row1 last' := by
               intro oldFresh st
-              obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut, rt⟩ := oldFresh (hr_state ▸ st)
+              obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut, rt, lc⟩ := oldFresh (hr_state ▸ st)
               refine ⟨by rw [hr_timers]; exact a, by rw [show row1.recv = row.recv from by rw [hrow'_eq]]; exact u,
                 hurg0 g, by rw [hr_rnext, hr_redge, marker]; exact f, by rw [hproto']; exact o,
                 by rw [hsc]; exact tb, by rw [hsc, hr_now]; exact Nat.le_trans ta hnow_mono,
@@ -1291,13 +1291,22 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 by rw [show row1.retrans = row.retrans from by rw [hrow'_eq], hr_send]; exact hs,
                 by rw [show row1.congestion = row.congestion from by rw [hrow'_eq]]; exact nf,
                 by rw [hsc, hr_send]; exact ut,
-                by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], hr_send]; exact rt⟩
+                by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], hr_send]; exact rt,
+                by rw [hsc]; exact lc⟩
             have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row1 L := by
               intro L hL
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq])
                 (by rw [hr_now]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (rxtEq := by rw [hrow'_eq]) (advisedKept := fun _ a s => ⟨by rw [hrow'_eq] at a; exact a, by rw [hrow'_eq] at s; exact s⟩) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du hr_state hr_send
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser
+                  (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun f => hr_state ▸ f)
+                    (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])
+                    (by rw [hr_sbuf]) hiw' (by rw [hsc]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                    (by rw [hrow'_eq]) (TcpLayerTopRowIwCount.IwLogKept.rfl _)
+                    (fun t => by rw [hr_state] at t; exact t))
+                  (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun f => hr_state ▸ f)
+                    (by rw [hrow'_eq]) (TcpLayerTopRowIwCount.LtLogKept.rfl _)
+                    (fun t => by rw [hr_state] at t; exact t)) (rxtEq := by rw [hrow'_eq]) (advisedKept := fun _ a s => ⟨by rw [hrow'_eq] at a; exact a, by rw [hrow'_eq] at s; exact s⟩) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du hr_state hr_send
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq hsc) hr_agreed hr_ends (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) hecn (by rw [hr_now]; exact hnow_mono) (by rw [hrow'_eq]) fresh
