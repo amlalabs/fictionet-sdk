@@ -6397,7 +6397,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
                   exact (TcpLayerArrive.ok_inj run).trans (exactAck.mp hak)
                 have hlim : c.send.una.val < seq.LIMIT.val :=
                   Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-                obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, sameRound⟩ :=
+                obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, sameRound, _⟩ :=
                   TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
                     (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
                     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
@@ -6460,7 +6460,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
     · -- A retained FIN, a quiet ACK of nothing new without an ECN-Echo cut, and text that stops
       -- before the FIN's run or no text (`TailGeometry`): the quiet same-ACK producer. The
       -- round's send count is kept, or SEG.ACK = SND.UNA with recovery kept: then
-      -- `same_ack_congestion`'s last conjunct reads the round (`SackRoundRead`).
+      -- The same-ACK frame reads the round (`SackRoundRead`).
       obtain ⟨hest, kept, hverd, geom, whichAck, hrecKept, hsentOr, hncut⟩ := hbq
       have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
       have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
@@ -6471,7 +6471,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
         · have hackEq : ack = c.send.una := UScalar.eq_of_val_eq hav
           have hlim : c.send.una.val < seq.LIMIT.val :=
             Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, sameRound⟩ :=
+          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, sameRound, _⟩ :=
             TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
               (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
               (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim

@@ -317,6 +317,26 @@ theorem refresh_cold_mask_lim_of {B E : Type}
     unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
   rw [← sixteen, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
+/-- A cold-mask refresh keeps the `COLD_IW` bit. -/
+theorem refresh_cold_mask_iw_of {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (m : U8)
+    (h : conn.Conn.refresh_cold_mask bR bM eR eM c = ok { c with incarnation.cold_mask := m }) :
+    (m.val &&& conn.COLD_IW.val) = (c.incarnation.cold_mask.val &&& conn.COLD_IW.val) := by
+  obtain ⟨i2, _, run, _, kept⟩ := refresh_cold_mask_eval bR bM eR eM c
+  rw [run] at h
+  have same := congrArg conn.Conn.cold_mask (ok_inj h)
+  have km : (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) =
+      (c.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) :=
+    (congrArg (· &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) same).symm.trans kept
+  have kv := congrArg UScalar.val km
+  rw [UScalar.val_and, UScalar.val_and] at kv
+  have eight : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
+      conn.COLD_IW.val = conn.COLD_IW.val := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
+  rw [← eight, ← Nat.and_assoc, ← Nat.and_assoc, kv]
+
 theorem refresh_cold_mask_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

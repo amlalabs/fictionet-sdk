@@ -472,7 +472,7 @@ theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     have hsent : TcpLayerTopDataGeneralGoReactCong.SackRoundRead c c2 := by
       rcases Nat.lt_or_ge ack.val c.send.una.val with hlt | hge
       · exact quietRound.2.2.2.1 hlt
-      · exact quietRound.2.2.2.2 (UScalar.eq_of_val_eq (by omega)) hkept
+      · exact quietRound.2.2.2.2.1 (UScalar.eq_of_val_eq (by omega)) hkept
           (H.match0.repair_sack_sync hft)
     rw [vcold]
     rcases hsent with same | ⟨reset, on⟩

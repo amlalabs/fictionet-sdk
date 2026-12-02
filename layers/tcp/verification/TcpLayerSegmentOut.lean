@@ -220,7 +220,10 @@ theorem sendable_counted_bounds (c : conn.Conn B E) (unsent mss v : U64)
     (h : output.Conn.sendable_counted iR iM eR eM c unsent mss = ok v) :
     ∃ t, output.Conn.sendable_unsent iR iM eR eM c unsent mss = ok t ∧ v.val ≤ t.val ∧
       (c.incarnation.congestion.recovery ≠ .Fast → c.incarnation.send.una.val = c.incarnation.send.iss.val + 1 →
-        TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val ≤ c.incarnation.send_cold.iw_sent.val →
+        (if c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+            c.incarnation.congestion.recovery ≠ .Timeout
+          then 1 else TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val) ≤
+            c.incarnation.send_cold.iw_sent.val →
         v.val ≤ c.incarnation.send.max.val - c.incarnation.send.next.val) := by
   unfold output.Conn.sendable_counted at h
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
@@ -233,15 +236,27 @@ theorem sendable_counted_bounds (c : conn.Conn B E) (unsent mss v : U64)
   obtain ⟨fast, hfast, h⟩ := bind_ok_inv h
   rw [samePhase] at hfast
   have edgeVal := add_ok _ _ _ hedge
-  -- The count is one segment after a lost SYN (RFC 5681 section 3.1), else
-  -- the initial window's count; never more than the latter.
-  have limitVal : limit.val ≤ TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val := by
+  have notTimeout : timeout = false ↔ c.incarnation.congestion.recovery ≠ .Timeout := by
+    cases phase : c.incarnation.congestion.recovery <;> rw [phase] at hphase0 <;>
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hphase0) <;> simp
+  -- The counted planner uses one segment while the initial window fits in one SMSS.
+  have limitVal : limit.val =
+      if c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+          c.incarnation.congestion.recovery ≠ .Timeout
+      then 1 else TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val := by
+    have guard : (((c.incarnation.congestion.cwnd ≤ c.incarnation.congestion.mss) &&
+        !timeout) = true) ↔ c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+        c.incarnation.congestion.recovery ≠ .Timeout := by
+      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+      exact and_congr Iff.rfl notTimeout
     split at hlimit
-    · obtain rfl := ok_inj hlimit
-      have one : (1#u64).val = 1 := rfl
-      unfold TcpProtoSpec.initialWindowSegments
-      split_ifs <;> omega
-    · exact (initial_window_segments_val _ _ hlimit).le
+    · rename_i small
+      rw [ite_eq_left (guard.mp small)]
+      obtain rfl := ok_inj hlimit
+      rfl
+    · rename_i large
+      rw [ite_eq_right (fun small => large (guard.mpr small))]
+      exact initial_window_segments_val _ _ hlimit
   have noFast (outside : c.incarnation.congestion.recovery ≠ .Fast) : fast = false := by
     cases phase : c.incarnation.congestion.recovery with
     | None => rw [phase] at hfast; exact (ok_inj hfast).symm
@@ -263,7 +278,8 @@ theorem sendable_counted_bounds (c : conn.Conn B E) (unsent mss v : U64)
       exact edgeEq)
     have nativeCount : c.incarnation.send_cold.iw_sent >= limit := by
       change limit.val ≤ c.incarnation.send_cold.iw_sent.val
-      omega
+      rw [limitVal]
+      exact exhausted
     have fastFalse := noFast outside
     exact (uncapped (by simp [sameEdge, fastFalse, nativeCount])).elim
 
@@ -284,7 +300,13 @@ theorem sendable_counted_initial_cap (c : conn.Conn B E) (unsent mss v : U64)
     (run : output.Conn.sendable_counted iR iM eR eM c unsent mss = ok v) :
     v.val ≤ c.incarnation.send.max.val - c.incarnation.send.next.val := by
   obtain ⟨_, _, _, cap⟩ := sendable_counted_bounds iR iM eR eM c unsent mss v run
-  exact cap outside edge exhausted
+  apply cap outside edge
+  split
+  · have positive : 1 ≤ TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val := by
+      unfold TcpProtoSpec.initialWindowSegments
+      split_ifs <;> omega
+    exact positive.trans exhausted
+  · exact exhausted
 
 #print axioms sendable_counted_bounds
 #print axioms sendable_counted_initial_cap

@@ -456,7 +456,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
   · have hgt : c.congestion.recover.val < ack.val := by
       by_contra h
       exact hnp ⟨hf, by omega⟩
-    obtain ⟨ece, x, d, -, full, -, xuna, xmax, -, xsk, tail, branch, -, xfin⟩ :=
+    obtain ⟨ece, x, d, -, full, -, xuna, xmax, -, xsk, tail, branch, -, xfin, _⟩ :=
       adv_ack_fast_cases lwE hsacked hlim hwfc notSynReceived notTimeWait
         hiu hgo hlift hadv hle hf hcms (hsum hf)
     obtain ⟨f1, f2, f3, f4, f5, -, -, f8, f9, -⟩ := full hgt

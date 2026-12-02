@@ -285,9 +285,17 @@ theorem deferred_backoff_branch
           rw [hready.limited_bit, hrI]
           exact hl (by rw [rr.send_cold] at c; exact c))
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hz
+      have hmiw : (marked.cold_mask.val &&& conn.COLD_IW.val) =
+          (row.cold_mask.val &&& conn.COLD_IW.val) := by
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_iw ready
+        have hr : (ready.cold_mask.val &&& conn.COLD_IW.val) =
+            (row.cold_mask.val &&& conn.COLD_IW.val) := by rw [hready.iw_bit, hrI]
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hz.trans hr
       rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hafter] <;>
         exact {
           marked_credit_zero := hmz,
+          cold_iw := hmiw,
           state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
           opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
           user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,
@@ -776,14 +784,16 @@ theorem deferred_backoff_branch
         row1.retrans.first_handoff = row.retrans.first_handoff ∧
         row1.retrans.probe_seen = row.retrans.probe_seen ∧
         row1.retrans.probe_since = row.retrans.probe_since ∧
-        row1.retrans.retransmissions = rtoExpiryCount row := by
+        row1.retrans.retransmissions = rtoExpiryCount row ∧
+        row1.retrans.probe_at = row.retrans.probe_at := by
       have hexp : rtoExpiryCount ready = rtoExpiryCount row := by
         unfold rtoExpiryCount
         simp only [rr.send, rr.retrans, rr.probe_answered]
       rw [hwf.retrans]
       by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
         exact ⟨congrArg (·.retry_since) rr.retrans, congrArg (·.first_handoff) rr.retrans,
-          congrArg (·.probe_seen) rr.retrans, congrArg (·.probe_since) rr.retrans, hexp⟩
+          congrArg (·.probe_seen) rr.retrans, congrArg (·.probe_since) rr.retrans, hexp,
+          congrArg (·.probe_at) rr.retrans⟩
     have hest : (RttProofs.tcp row1.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by
       rw [hafter, ← rr.rtt]
       change (RttProofs.tcp rowRto.rtt).estimate = (RttProofs.tcp ready.rtt).estimate
@@ -806,7 +816,7 @@ theorem deferred_backoff_branch
             (by simpa [TcpLayerTopRowReads.syncedStates] using
               TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
           hdef horig htr0 hS.slot_wf.2.2.2.2.2.2.1 hwf hle hretr.1 hretr.2.1
-          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls hisn1 harmed)
+          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2.1 hretr.2.2.2.2.2 hest hls hisn1 harmed)
         (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle))
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
       (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait

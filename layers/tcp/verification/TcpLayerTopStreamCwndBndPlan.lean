@@ -28,9 +28,34 @@ theorem plan_cwnd_walk {B E : Type}
     (hnext_max : HasFourTuple c.incarnation.state → c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (huna_max : HasFourTuple c.incarnation.state → c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) :
-    PlanNew c pl ∨
+    (PlanNew c pl ∧ PlanRespectsInitialWindow c pl) ∨
       (c.incarnation.resend = .First ∧ output.Conn.plan_first iR iM eR eM c = ok (some pl)) ∨
       (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
+  have ack {p : output.Plan} (four : HasFourTuple c.incarnation.state)
+      (run : output.Conn.plan_ack iR iM eR eM c = ok (some p)) :
+      PlanNew c p ∧ PlanRespectsInitialWindow c p := by
+    obtain ⟨facts, new⟩ := plan_ack_facts iR iM eR eM c p (hiss four) (huna_max four)
+      (hiss_next four) (hnext_max four) run
+    exact ⟨new, plan_initial_of_quiet facts.seq_le_max (plan_ack_quiet iR iM eR eM c p run).1⟩
+  have syn {flags : U8} {p : output.Plan} (four : HasFourTuple c.incarnation.state)
+      (bit : (((flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true)
+      (run : output.Conn.plan_syn iR iM eR eM c flags = ok (some p)) :
+      PlanNew c p ∧ PlanRespectsInitialWindow c p := by
+    obtain ⟨facts, new⟩ := plan_syn_facts iR iM eR eM c flags p (hiss four) (huna_max four)
+      (hiss_next four) (hnext_max four) bit run
+    refine ⟨new, plan_initial_of_quiet facts.seq_le_max ?_⟩
+    unfold output.Conn.plan_syn at run
+    split at run
+    · obtain rfl := Option.some.inj (ok_inj run)
+      rfl
+    · exact (plan_ack_quiet iR iM eR eM c p run).1
+  have newPlan {p : output.Plan} (four : HasFourTuple c.incarnation.state)
+      (openState : c.incarnation.state ≠ .TimeWait)
+      (run : output.Conn.plan_new iR iM eR eM c = ok (.Segment p)) :
+      PlanNew c p ∧ PlanRespectsInitialWindow c p := by
+    obtain ⟨⟨_, new⟩, count⟩ := plan_new_counted_facts iR iM eR eM c p (hiss four)
+      (huna_max four) (hiss_next four) (hnext_max four) openState run
+    exact ⟨new, count⟩
   unfold output.Conn.plan at h
   cases hst : c.incarnation.state <;> simp only [hst] at h
   · -- Closed
@@ -49,7 +74,7 @@ theorem plan_cwnd_walk {B E : Type}
     | none => cases (ok_inj h)
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      exact Or.inl <| And.right <| plan_syn_facts iR iM eR eM c arrive.SYN p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
+      exact Or.inl <| syn hft
         (by unfold arrive.SYN arrive.FIN; decide) ho
   · -- SynReceived
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
@@ -62,7 +87,7 @@ theorem plan_cwnd_walk {B E : Type}
       | none => cases (ok_inj h)
       | some p =>
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inl <| And.right <| plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
+        exact Or.inl <| syn hft
           (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
     · obtain ⟨⟨f, b⟩, hfb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have hf_eq : f = c.incarnation.send.fin := by
@@ -76,26 +101,26 @@ theorem plan_cwnd_walk {B E : Type}
             unfold arrive.SYN arrive.ACK arrive.FIN; decide
           have hsynb : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
             unfold arrive.SYN arrive.ACK arrive.FIN; decide
-          exact Or.inl (fun _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, this, hsynb⟩))⟩)
+          exact Or.inl ⟨fun _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, this, hsynb⟩))⟩,
+            plan_initial_of_quiet (hnext_max hft) rfl⟩
         · obtain ⟨o, ho, h⟩ := bind_ok_inv h; rw [hc_eq] at ho
           unfold output.segment_or_nothing at h
           cases o with
           | none => cases (ok_inj h)
           | some p =>
             obtain rfl := output.Planned.Segment.inj (ok_inj h)
-            exact Or.inl <| And.right <| plan_ack_facts iR iM eR eM c p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) ho
+            exact Or.inl (ack hft ho)
       · obtain ⟨o, ho, h⟩ := bind_ok_inv h; rw [hc_eq] at ho
         unfold output.segment_or_nothing at h
         cases o with
         | none => cases (ok_inj h)
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          exact Or.inl <| And.right <| plan_ack_facts iR iM eR eM c p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) ho
+          exact Or.inl (ack hft ho)
   -- Established, FinWait1, FinWait2, CloseWait, Closing, LastAck
   any_goals (
     have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
     have hntw : c.incarnation.state ≠ .TimeWait := by rw [hst]; intro hc; cases hc
-    have hiss_nx : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val := hiss_next hft
     unfold output.Conn.plan_open at h
     split at h
     · simp only [lift, bind_ok] at h
@@ -105,7 +130,7 @@ theorem plan_cwnd_walk {B E : Type}
       | none => cases (ok_inj h)
       | some p =>
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inl <| And.right <| plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
+        exact Or.inl <| syn hft
           (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho
     · obtain ⟨⟨r_res, b_res⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have hr_eq : r_res = c.incarnation.resend := by
@@ -115,7 +140,7 @@ theorem plan_cwnd_walk {B E : Type}
       | No =>
         rw [hres] at hrb; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrb)
         simp only [↓reduceIte, hc_id] at h
-        exact Or.inl <| And.right <| plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h
+        exact Or.inl (newPlan hft hntw h)
       | First =>
         rw [hres] at hrb; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrb)
         simp only [Bool.false_eq_true, ↓reduceIte, hc_id] at h
@@ -123,7 +148,7 @@ theorem plan_cwnd_walk {B E : Type}
         obtain ⟨op, hop, h⟩ := bind_ok_inv h
         cases op with
         | none =>
-          exact Or.inl <| And.right <| plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h
+          exact Or.inl (newPlan hft hntw h)
         | some p =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
@@ -132,7 +157,7 @@ theorem plan_cwnd_walk {B E : Type}
             | none => cases ok_inj h
             | some a =>
               obtain rfl := output.Planned.Segment.inj (ok_inj h)
-              exact Or.inl <| And.right <| plan_ack_facts iR iM eR eM c _ (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1
+              exact Or.inl (ack hft ho1)
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
           unfold output.Conn.plan_resend at hop
           obtain ⟨⟨r2, b2⟩, hrb2, hop⟩ := bind_ok_inv hop; simp only [uncurry_apply_pair] at hop
@@ -148,7 +173,7 @@ theorem plan_cwnd_walk {B E : Type}
         obtain ⟨op, hop, h⟩ := bind_ok_inv h
         cases op with
         | none =>
-          exact Or.inl <| And.right <| plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h
+          exact Or.inl (newPlan hft hntw h)
         | some p =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
@@ -157,7 +182,7 @@ theorem plan_cwnd_walk {B E : Type}
             | none => cases ok_inj h
             | some a =>
               obtain rfl := output.Planned.Segment.inj (ok_inj h)
-              exact Or.inl <| And.right <| plan_ack_facts iR iM eR eM c _ (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1
+              exact Or.inl (ack hft ho1)
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
           unfold output.Conn.plan_resend at hop
           obtain ⟨⟨r2, b2⟩, hrb2, hop⟩ := bind_ok_inv hop; simp only [uncurry_apply_pair] at hop
@@ -174,7 +199,7 @@ theorem plan_cwnd_walk {B E : Type}
     | none => cases (ok_inj h)
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      exact Or.inl <| And.right <| plan_ack_facts iR iM eR eM c p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) ho
+      exact Or.inl (ack hft ho)
 
 section Resends
 variable {B E : Type}

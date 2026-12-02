@@ -422,7 +422,7 @@ structure PreparedRowReady {Bf Rn : Type}
   after retransmission was denied. -/
   planner_source : (∃ source : conn.Conn Bf Rn,
     ({ source with incarnation.congestion.cwnd := c.incarnation.congestion.cwnd, incarnation.cc := c.incarnation.cc, now := c.now } : conn.Conn Bf Rn) = c ∧
-    source.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.cwnd.val ∧
+    source.incarnation.congestion.cwnd.val = c.incarnation.congestion.cwnd.val ∧
     output.Conn.plan iR iM eR eM source = ok (.Segment built.plan)) ∨
     (built.plan.text = 0#u64 ∧ built.plan.flags = arrive.ACK ∧
       built.plan.seq = c.incarnation.send.max ∧ c.incarnation.ack_owed = true)
@@ -436,7 +436,7 @@ theorem PreparedRowReady.plan_source {Bf Rn : Type}
       (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) :
     ∃ source : conn.Conn Bf Rn,
       ({ source with incarnation.congestion.cwnd := c.incarnation.congestion.cwnd, incarnation.cc := c.incarnation.cc, now := c.now } : conn.Conn Bf Rn) = c ∧
-      source.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.cwnd.val ∧
+      source.incarnation.congestion.cwnd.val = c.incarnation.congestion.cwnd.val ∧
       output.Conn.plan iR iM eR eM source = ok (.Segment built.plan) := by
   rcases ready.planner_source with source | ⟨text, ack, _, _⟩
   · exact source
@@ -1770,7 +1770,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
         source.sacked = r_in.sacked ∧ output.Conn.plan iR iM eR eM source = ok (.Segment pl)) →
       ((∃ source : conn.Conn B E,
         ({ source with incarnation.congestion.cwnd := r_in.incarnation.congestion.cwnd, incarnation.cc := r_in.incarnation.cc } : conn.Conn B E) = r_in ∧
-        source.incarnation.congestion.cwnd.val ≤ r_in.incarnation.congestion.cwnd.val ∧
+        source.incarnation.congestion.cwnd.val = r_in.incarnation.congestion.cwnd.val ∧
         output.Conn.plan iR iM eR eM source = ok (.Segment pl)) ∨
         (pl.text = 0#u64 ∧ pl.flags = arrive.ACK ∧
           pl.seq = r_in.incarnation.send.max ∧ r_in.incarnation.ack_owed = true)) →
@@ -1808,8 +1808,8 @@ private theorem plan_row_ready_or_retry {B E : Type}
         exact Nat.lt_irrefl 0 positive
       · exact flags control
     · rw [hpl_eq]
-      rcases source with ⟨src, srcEq, srcLe, srcPlan⟩ | ack
-      · refine Or.inl ⟨src, ?_, srcLe, srcPlan⟩
+      rcases source with ⟨src, srcEq, srcCwnd, srcPlan⟩ | ack
+      · refine Or.inl ⟨src, ?_, srcCwnd, srcPlan⟩
         exact congrArg (fun r : conn.Conn B E => ({ r with now := i_now } : conn.Conn B E)) srcEq
       · exact Or.inr ack
   obtain ⟨p, hp, hplan⟩ := bind_ok_inv hplan
@@ -1868,10 +1868,11 @@ private theorem plan_row_ready_or_retry {B E : Type}
       have eq : planned = row1 := rfl
       rw [← eq] at hplan
       have plannedFrame : ∃ cwnd cc, planned =
-          { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
-        ⟨row1.congestion.cwnd, row1.incarnation.cc, rfl⟩
-      have cwndLe : row1.incarnation.congestion.cwnd.val ≤ planned.incarnation.congestion.cwnd.val :=
-        Nat.le_refl _
+          { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
+          cwnd.val ≤ row1.incarnation.congestion.cwnd.val :=
+        ⟨row1.congestion.cwnd, row1.incarnation.cc, rfl, Nat.le_refl _⟩
+      have cwndEq : row1.incarnation.congestion.cwnd.val = planned.incarnation.congestion.cwnd.val :=
+        rfl
     case' pos =>
       rw [ite_eq_left hasText] at hplan
       obtain ⟨idle, -, hplan⟩ := bind_ok_inv hplan
@@ -1883,10 +1884,11 @@ private theorem plan_row_ready_or_retry {B E : Type}
         have eq : planned = row1 := rfl
         rw [← eq] at hplan
         have plannedFrame : ∃ cwnd cc, planned =
-            { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
-          ⟨row1.congestion.cwnd, row1.incarnation.cc, rfl⟩
-        have cwndLe : row1.incarnation.congestion.cwnd.val ≤ planned.incarnation.congestion.cwnd.val :=
-          Nat.le_refl _
+            { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
+            cwnd.val ≤ row1.incarnation.congestion.cwnd.val :=
+          ⟨row1.congestion.cwnd, row1.incarnation.cc, rfl, Nat.le_refl _⟩
+        have cwndEq : row1.incarnation.congestion.cwnd.val = planned.incarnation.congestion.cwnd.val :=
+          rfl
       case' pos =>
         rw [ite_eq_left idleDue] at hplan
         obtain ⟨⟨again, planned⟩, restartRun, hplan⟩ := bind_ok_inv hplan
@@ -1907,47 +1909,56 @@ private theorem plan_row_ready_or_retry {B E : Type}
           simp only [decide_eq_false_iff_not, UScalar.lt_equiv, not_lt] at ha
           exact ha
         have plannedFrame : ∃ cwnd cc, planned =
-            { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } := by
+            { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
+            cwnd.val ≤ row1.incarnation.congestion.cwnd.val := by
           unfold output.Conn.restart_after_idle at restartRun
           obtain ⟨_, -, restartRun⟩ := bind_ok_inv restartRun
           obtain ⟨_, -, restartRun⟩ := bind_ok_inv restartRun
           obtain ⟨⟨cong, cc⟩, update, restartRun⟩ := bind_ok_inv restartRun
           simp only [uncurry_apply_pair] at restartRun
           have stateEq := (Prod.mk.inj (ok_inj restartRun)).2.symm
-          have changed : ∃ cwnd, cong = { row1.congestion with cwnd := cwnd } := by
+          have changed : ∃ cwnd, cong = { row1.congestion with cwnd := cwnd } ∧
+              cwnd.val ≤ row1.incarnation.congestion.cwnd.val := by
             cases algorithm : row1.settings.algorithm <;> rw [algorithm] at update
             · obtain ⟨result, run, write⟩ := bind_ok_inv update
               rw [← (Prod.mk.inj (ok_inj write)).1]
               unfold congestion.idle_restart at run
               split at run
               · obtain ⟨_, -, run⟩ := bind_ok_inv run
-                obtain ⟨cwnd, -, run⟩ := bind_ok_inv run
-                exact ⟨cwnd, (ok_inj run).symm⟩
-              · exact ⟨_, (ok_inj run).symm⟩
+                obtain ⟨cwnd, minRun, run⟩ := bind_ok_inv run
+                exact ⟨cwnd, (ok_inj run).symm,
+                  (TcpLayerScoreboard.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
+              · exact ⟨_, (ok_inj run).symm, Nat.le_refl _⟩
             · obtain ⟨⟨result, cubic⟩, run, write⟩ := bind_ok_inv update
               simp only [uncurry_apply_pair] at write
               rw [← (Prod.mk.inj (ok_inj write)).1]
               unfold congestion.cubic_idle_restart at run
               split at run
               · obtain ⟨_, -, run⟩ := bind_ok_inv run
-                obtain ⟨cwnd, -, run⟩ := bind_ok_inv run
-                exact ⟨cwnd, (Prod.mk.inj (ok_inj run)).1.symm⟩
-              · exact ⟨_, (Prod.mk.inj (ok_inj run)).1.symm⟩
-          obtain ⟨cwnd, congrFrame⟩ := changed
-          exact ⟨cwnd, cc, by rw [stateEq, congrFrame]⟩
+                obtain ⟨cwnd, minRun, run⟩ := bind_ok_inv run
+                exact ⟨cwnd, (Prod.mk.inj (ok_inj run)).1.symm,
+                  (TcpLayerScoreboard.min64_val minRun).trans_le (Nat.min_le_right _ _)⟩
+              · exact ⟨_, (Prod.mk.inj (ok_inj run)).1.symm, Nat.le_refl _⟩
+          obtain ⟨cwnd, congFrame, nonincrease⟩ := changed
+          exact ⟨cwnd, cc, by rw [stateEq, congFrame], nonincrease⟩
         by_cases retry : again = true
         case' neg =>
           rw [ite_eq_right retry] at hplan
-          have cwndLe := againLe (Bool.eq_false_iff.mpr retry)
+          have noIncrease : planned.incarnation.congestion.cwnd.val ≤
+              row1.incarnation.congestion.cwnd.val := by
+            obtain ⟨_, _, same, nonincrease⟩ := plannedFrame
+            rw [same]
+            exact nonincrease
+          have cwndEq := Nat.le_antisymm (againLe (Bool.eq_false_iff.mpr retry)) noIncrease
         case' pos =>
           rw [ite_eq_left retry] at hplan
           obtain ⟨rfl, rfl, -⟩ := Prod.mk.inj (ok_inj hplan)
-          obtain ⟨_, _, eq⟩ := plannedFrame
+          obtain ⟨_, _, eq, _⟩ := plannedFrame
           refine ⟨fun _ => ?_, fun code => (oneNotAgain code.symm).elim⟩
           rw [eq]
           exact restartWf _ _
     all_goals
-      obtain ⟨_, _, plannedEq⟩ := plannedFrame
+      obtain ⟨_, _, plannedEq, _⟩ := plannedFrame
       have hwfPlanned : BurstRowWf lwE clk planned := plannedEq.symm ▸ restartWf _ _
       have hftPlanned : HasFourTuple planned.state := by rw [plannedEq]; exact hft1
       have planFacts : PlanFacts planned pl := by
@@ -2064,7 +2075,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
               obtain ⟨al', r2', hcr', _, hcr_t⟩ := TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM planned now
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
               rw [(hcr_t rfl).1] at ho ⊢
-              exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndLe, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
+              exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
         · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
           obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
           cases o with
@@ -2075,7 +2086,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
             simp only [lift, bind_ok] at hplan
             obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
             refine built_output one.symm ?_
-            exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndLe, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
+            exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
       · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
         obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
         cases o with
@@ -2086,7 +2097,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
           simp only [lift, bind_ok] at hplan
           obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
           refine built_output one.symm ?_
-          exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndLe, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
+          exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
 
 /-! ## 3. `offer_burst_le` and loop-level `choose_len_retryBurst_le` -/
 

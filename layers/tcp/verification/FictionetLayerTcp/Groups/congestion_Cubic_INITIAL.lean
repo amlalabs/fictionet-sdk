@@ -156,6 +156,7 @@ def user.Conn.start_sending
                       retransmissions := 0#u8,
                       r1_advised := false,
                       probe_seen := false,
+                      probe_at := seq.FAR,
                       negative_advice_owed := false
                   },
                 karn := { self1.incarnation.karn with active := false },

@@ -21,6 +21,7 @@ import TcpLayerTopTimersRowEmitResidualPostSlot
 import TcpLayerTopTimersRowEmitResidualRowEcn
 import TcpLayerTopTimersRowEmitResidualTouched
 import TcpLayerTopStreamR2
+import TcpLayerTopStreamCwndBnd
 import TcpLayerTopStreamRetx
 import TcpLayerTopNoRttCleared
 import TcpLayerTopTimersRowEmitResidualSynAckTs
@@ -1014,6 +1015,22 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     cases episode
   have round := TcpLayerTopRoundEmit.row_recovery_round_ok (x := tx) (more := more)
     hRows hslot hft hreads ready hrecRow hrecRow.spec_round hrm0 episodeEstablished hdlen hsyn hfin hLR.2.1
+
+  have noTextInTimeWait (wait : row.state = .TimeWait) : tx.seg.data = [] :=
+    List.eq_nil_of_length_eq_zero (by rw [hdlen, (hff.tw_ack_only wait).1]; rfl)
+  have dataWindow : DataWindowOk inc.agreed inc.proto tx.seg := by
+    have rules := hmin.hsend.2.1
+    unfold SendRules at rules
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, window, _⟩ := rules
+    exact window
+  have cwnd := TcpLayerTopStreamCwndBnd.row_cwndBnd_new (x := tx) hRows hslot hft ready
+    hspan hcur hend_span hrm0 hvu0 dataWindow hseq hdlen hsyn
+    (TcpLayerTopStreamCwndBndRow.floor_of_row hreads.cwnd_floor hft)
+    (TcpLayerTopStreamCwndBndRow.pos_of_row hreads.cwnd_floor hreads.mss_pos
+      hreads.fast_una_le hrecRow hft)
+    noTextInTimeWait (TcpLayerTopStreamCwndBndRow.hlt_of_row hrecRow.lt_credit hft)
+    (TcpLayerTopStreamCwndBnd.row_initial_count hRows hslot ready hspan hcur hend_span
+      hrm0 hrecRow hno_rst hseq hdlen hsyn)
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
@@ -1043,9 +1060,17 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopTimersSendEndpoint.entryTimesOk_snoc_sent htr0.2.1 hht_le)
       hno_rtt_clear
       round
-      hmin.hstream_obl
-      (fun htwS => List.eq_nil_of_length_eq_zero (by
-        rw [hdlen, (hff.tw_ack_only (by exact htwS)).1]; rfl))
+      (by
+        dsimp only
+        intro stream data live
+        obtain ⟨c, seen, len, count, bound⟩ := cwnd stream data live
+        refine ⟨c, seen, len, ?_, bound⟩
+        intro first entered fresh ordinary
+        have old := count first entered fresh ordinary
+        convert old using 2
+        apply iff_of_eq
+        congr 3)
+      hmin.hstream_obl noTextInTimeWait
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →

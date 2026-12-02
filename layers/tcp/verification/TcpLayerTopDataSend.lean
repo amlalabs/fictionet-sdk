@@ -464,6 +464,52 @@ theorem ackedStreamOffset_eq_of_finSent {B E : Type}
 
 #print axioms ackedStreamOffset_eq_of_finSent
 
+/-- A SEND keeps the initial window's bit: the urgent path's `refresh_cold_mask` keeps
+`COLD_IW`, the plain path keeps the mask. -/
+private theorem send_data_iw_kept {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (data : Slice U8) (urgent : Bool)
+    (res : core.result.Result Unit user.CallError) (hwf : RingWf lw c.send_buffer)
+    (h : user.Conn.send_data bR bM eR eM c data urgent = ok (res, c')) :
+    (c'.cold_mask.val &&& conn.COLD_IW.val) = (c.cold_mask.val &&& conn.COLD_IW.val) := by
+  unfold user.Conn.send_data at h
+  obtain ⟨o, ho, -, -, -, -⟩ := user_send_refusal_spec c
+  rw [ho, bind_ok] at h
+  cases o with
+  | some e => simp only at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]
+  | none =>
+    simp only at h
+    obtain ⟨pl, hpl, -⟩ := user_send_past_limit_spec eR eM lw c
+    rw [hpl, bind_ok] at h
+    rcases Bool.eq_false_or_eq_true pl with rfl | rfl
+    · simp only [↓reduceIte] at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨rm, hrm, -⟩ := ring_room_spec lw c.send_buffer hwf
+    rw [hrm, bind_ok] at h
+    by_cases hgt : Slice.len data > rm
+    · simp only [hgt, ↓reduceIte] at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]
+    simp only [hgt, ↓reduceIte] at h
+    obtain ⟨taken, r', hwr, -⟩ := ring_write_spec lw c.send_buffer data hwf
+    simp only [hwr, bind_ok, uncurry_apply_pair] at h
+    cases urgent with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]
+    | true =>
+      simp only [↓reduceIte, lift, bind_ok] at h
+      set i2 := core.num.U64.saturating_add c.incarnation.send.iss 1#u64
+      obtain ⟨text_start, hts, -⟩ := max64_spec c.incarnation.send.una i2
+      set endU := core.num.U64.saturating_add text_start (UScalar.cast .U64 r'.len)
+      obtain ⟨m, hc1, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
+        { c with
+          owes := true
+          send_buffer := r'
+          incarnation.send_cold := { c.incarnation.send_cold with urgent := endU, urgent_active := (r'.len > 0#usize) } }
+      have hiw := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of bR bM eR eM _ m hc1
+      rw [hts, bind_ok, hc1, bind_ok] at h
+      rw [← (Prod.mk.inj (TcpLayerArrive.ok_inj h)).2]
+      exact hiw
+
 /-- Phase 2 `call_send`: `Tcp.host_call` on `TcpHostCall.Send nm urgent`. -/
 theorem call_send_records {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -1040,7 +1086,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (rxtEq := by rw [hrow'_eq]) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h => by rw [hrow'_eq]; exact h) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
-                  (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                  (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun o => by rw [hproto']; exact o) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun b => by rw [hproto']; exact b) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun o => by rw [hproto']; exact TcpLayerTopRowReads.ourSynIss_of_send o (by rw [hrow'_eq]))
@@ -1712,14 +1758,24 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (rxtEq := by rw [hrow'_eq]) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser
+                  (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hrow'_eq]; exact id)
+                    (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun _ => Or.inl hfin_none)
+                    (fun b => by
+                      rw [send_data_iw_kept _ _ (bufLaw laws) row0 row0' data urgent _ hwf0.2.1 hsd0]
+                      exact b)
+                    (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact fun a b => ⟨a, b⟩)
+                    (TcpLayerTopRowIwCount.IwLogKept.rfl _) (by rw [hrow'_eq]; exact id))
+                  (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (by rw [hrow'_eq]; exact id)
+                    (by rw [hrow'_eq]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) (by rw [hrow'_eq]; exact id))
+                  (rxtEq := by rw [hrow'_eq]) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
                    by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
                    by rw [hrow'_eq], by rw [hrow'_eq]⟩
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
-                  (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                  (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun o => by rw [hproto']; exact o) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun b => by rw [hproto']; exact b) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun o => by rw [hproto']; exact TcpLayerTopRowReads.ourSynIss_of_send o (by rw [hrow'_eq]))

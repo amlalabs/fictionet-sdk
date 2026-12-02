@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwFrames
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopRowsInvPlusKit
@@ -369,7 +370,9 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     isDuplicateAck_false_of_idle inc.agreed _ x hidle_p
   refine
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
-    { newreno_sync := fun _ hsyn => by
+    { iw_count := TcpLayerTopRowIwCount.IwCount.of_tw stay.state
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_tw stay.state
+      newreno_sync := fun _ hsyn => by
         rw [stay.send_iss, stay.send_max] at hsyn
         have hnre : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
             newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -491,6 +494,9 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       stay.send_iss stay.send_max
   case cwnd_le_largest =>
     exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq stay.congestion
+  case cwnd_floor =>
+    exact TcpLayerTopRowReads.cwndFloor_of_same old.cwnd_floor hst_eq stay.congestion
+      stay.send_una stay.send_iss (by rw [stay.retrans])
   case mss_pos =>
     exact mssPos_of_same old.mss_pos hst_eq stay.congestion
   case fast_recover_lt_ru =>
@@ -699,7 +705,9 @@ theorem rowRecords_tw_preserved
     rw [zero] at bound ⊢
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
-  exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (rxtEq := by rw [keeps.send_cold])
+  exact rowRecords_of_append_finAckOwed (iwRow := fun _ => TcpLayerTopRowIwCount.IwCount.of_tw keeps.state)
+    (ltRow := fun _ => TcpLayerTopRowIwCount.LtCredit.of_tw keeps.state)
+    (inc' := inc) (es := []) (rxtEq := by rw [keeps.send_cold])
     (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
     (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
@@ -973,6 +981,11 @@ theorem savedEst_tw_reopen
         cwnd_le_largest := by
           rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.cwnd_le_largest
+        cwnd_floor := by
+          rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
+            show live.incarnation.send = row.incarnation.send from pres.send,
+            show live.incarnation.retrans = row.incarnation.retrans from pres.retrans]
+          exact saved.cwnd_floor
         mss_pos := by
           rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.mss_pos
@@ -1188,6 +1201,7 @@ theorem rowRecovery_tw_reopen
       intro _ _ _ fast
       rw [facts.cong_recovery] at fast
       cases fast)
+    (by rw [hproto]; simp [established, sndState, withPrefix, withPrefixAux, SndState.init]; intro _; simp [sndStep])
 
 /-- The setting calls a reopen carries record no reduction. -/
 private theorem noRed_entries_settingsCarried :
@@ -1259,6 +1273,15 @@ theorem rowReads_tw_reopen
     rw [facts.cong_mss] at hm
     refine ⟨?_, by rw [facts.cong_ssthresh]⟩
     rw [facts.cong_cwnd]
+    split_ifs <;> omega
+  case cwnd_floor =>
+    -- the reopened row opens with ssthresh at the largest window and cwnd at the initial window
+    intro _
+    have hm := facts.cg_wf.1
+    rw [facts.cong_mss] at hm
+    refine ⟨by rw [facts.cong_ssthresh, facts.cong_mss]; omega, fun _ => ?_,
+      Or.inl facts.probe_at⟩
+    rw [facts.cong_cwnd, facts.cong_mss]
     split_ifs <;> omega
   case ka_off_probes =>
     exact kaOffProbes_of_zero facts.probes_unanswered

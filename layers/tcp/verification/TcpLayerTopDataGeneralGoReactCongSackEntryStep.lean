@@ -279,7 +279,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
   have hok : TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val c.sacked.dropped.val
       (TcpLayerSackInv.boardOf (lwE.view c.sacked.rows) c.sacked.len)
       (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
-    ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft⟩
+    ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft, hsc.sack_crossed hft⟩
   obtain ⟨hinv2, hok2⟩ := TcpLayerTopRowSackNative.sack_step_hist iR iM lwE c c2.sacked sack
     sack_len mw hr hlen env.sacked hU hlim env.una_le_max hspan hok hadd hnone
   have hhist' : sackedBlocksSinceRto inc.agreed rxLog =

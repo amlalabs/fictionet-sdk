@@ -139,7 +139,19 @@ private theorem rowRecords_open_deferred_backoff
   have hmax1 : row1.send.max = row.send.max := congrArg (·.max) hwf.send
   have hRec1 : RowRecovery row1 inc' :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-    { newreno_sync := fun _ _ =>
+    { iw_count := TcpLayerTopRowIwCount.IwCount.of_same old.1.iw_count (fun f => hst1 ▸ f)
+        (by rw [hiss1]) (by rw [huna1]) (by rw [hmax1]) (congrArg (·.fin) hwf.send)
+        (by rw [hwf.send_buffer]) hwf.cold_iw (by rw [hwf.send_cold]) (by rw [hwf.congestion])
+        (by rw [hwf.congestion]) (by rw [hwf.congestion])
+        (TcpLayerTopRowRecovery.iwLogKept_append_silent hagreed hlog_cons (fun e he => by
+          rcases List.mem_cons.mp he with rfl | h
+          · exact Or.inl rfl
+          · exact (hquiet e h).silent))
+        (fun t => by rw [← hst1]; exact t)
+      lt_credit := fun f _ _ c => absurd (by
+          rw [hwf.send_cold]
+          exact hwf.marked_credit_zero (old.1.fast_gate (hwf.state ▸ f)).2.2.1) c
+      newreno_sync := fun _ _ =>
         TcpLayerTopRowRecovery.newreno_sync_heldExpiry (t := now.val) old.1 old.2.1.fast_una_le
           hft hsynSent huna hdef heo huna1 hmax1 (by rw [hwf.congestion]) (by rw [hwf.congestion])
           hagreed hlog_cons hquiet
@@ -247,8 +259,8 @@ private theorem rowRecords_open_deferred_backoff
           hwf.now, hle, hwf.congestion, hwf.agreed, hwf.send_cold, hwf.recv, hwf.recv_cold,
           hwf.send_buffer, hwf.probes_unanswered, hwf.last_ack_sent, hwf.settings, hwf.probe_at,
           TcpLayerUser.connSynTimestampOffer])
-      [.ecnHold, .reducedUntil, .persist]
-      (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1, hres1])
+      [.ecnHold, .reducedUntil, .persist, .limitedCredit]
+      (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1, hres1, hwf.probe_at])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
         rcases List.mem_cons.mp ho with rfl | ho
@@ -298,6 +310,11 @@ private theorem rowRecords_open_deferred_backoff
     case fast_una_le =>
       intro _ _
       rw [hwf.congestion, hwf.send]
+    case cwnd_floor =>
+      exact TcpLayerTopRowReads.cwndFloor_of_kept old.2.1.cwnd_floor (fun f => hst1 ▸ f)
+        (by rw [hwf.congestion]) (by rw [hwf.congestion]) (by rw [hwf.congestion])
+        (by rw [hwf.congestion]) (congrArg (·.una) hwf.send) (congrArg (·.iss) hwf.send)
+        hwf.probe_at
     case cwnd_le_largest =>
       intro f
       rw [hwf.congestion]
@@ -653,9 +670,26 @@ theorem deferred_backoff_step_plus
         exact hl (by rw [rb47] at c; exact c))
       by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
         simp only [marked, h1, ↓reduceIte] <;> exact hz
+    have hmiw : (marked.cold_mask.val &&& conn.COLD_IW.val) =
+        (row.cold_mask.val &&& conn.COLD_IW.val) := by
+      have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_iw ready
+      have hr : (ready.cold_mask.val &&& conn.COLD_IW.val) =
+          (row.cold_mask.val &&& conn.COLD_IW.val) := by rw [hready.iw_bit, hrI]
+      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
+      · simp only [marked, h1, ↓reduceIte]
+        split
+        · exact hz.trans hr
+        · have separate : conn.COLD_RX.val &&& conn.COLD_IW.val = 0 := by
+            unfold conn.COLD_RX conn.COLD_IW
+            decide
+          rw [UScalar.val_or, Nat.and_or_distrib_right, separate, Nat.or_zero]
+          exact hz.trans hr
+      · simp only [marked, h1, ↓reduceIte]
+        exact hz.trans hr
     rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hrow1Eq] <;>
       exact {
         marked_credit_zero := hmz,
+        cold_iw := hmiw,
         state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
         opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
         user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,

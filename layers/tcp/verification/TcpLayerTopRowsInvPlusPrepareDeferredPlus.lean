@@ -402,7 +402,20 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       · rw [disarmed, Nat.min_eq_right (Nat.le_add_left _ _)]
       · rfl
     have hRecov_after : RowRecovery marked inc2 := by
-      refine TcpLayerTopRowRecovery.RowRecovery.lowerDeferred hRec0.1
+      have m_iw : (marked.cold_mask.val &&& conn.COLD_IW.val) =
+          (row.cold_mask.val &&& conn.COLD_IW.val) := by
+        rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩
+        · exact TcpLayerTopTimersChosen.deferRow_iw _
+        · rw [TcpLayerTopTimersChosen.deferRow_iw, ha]
+      refine TcpLayerTopRowRecovery.RowRecovery.lowerDeferred
+        (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun hf => hmarked_state ▸ hf)
+          (by rw [hmarked_send]) (by rw [hmarked_send]) (by rw [hmarked_send]) (by rw [hmarked_send])
+          (by rw [m_buf]) m_iw (by rw [m_sc]) (by rw [m_cong]) (by rw [m_cong]) (by rw [m_cong])
+          (TcpLayerTopRowIwCount.IwLogKept.rfl _) (fun t => by rw [hmarked_state] at t; exact t))
+        (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun hf => hmarked_state ▸ hf)
+          (by rw [m_sc]) (TcpLayerTopRowIwCount.LtLogKept.rfl _)
+          (fun t => by rw [hmarked_state] at t; exact t))
+        hRec0.1
         (fun hf => hmarked_state ▸ hf) heo_none
         (congrArg (·.iss) hmarked_send)
         (congrArg (·.una) hmarked_send)
@@ -530,7 +543,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
               exact (Nat.lt_irrefl _ flight).elim
             not_fast := by rw [m_cong]; exact sf0.not_fast
             unsent_ts_offer := by rw [hmarked_send, m_sc]; exact sf0.unsent_ts_offer
-            rewound_timeout := by rw [hmarked_send, m_cong]; exact sf0.rewound_timeout }
+            rewound_timeout := by rw [hmarked_send, m_cong]; exact sf0.rewound_timeout
+            limited_credit_zero := by rw [m_sc]; exact sf0.limited_credit_zero }
       case seat_reads =>
         exact TcpLayerTopRowReads.seatReads_of_armed hmarked_state
           (congrArg (·.max) hmarked_send) (congrArg (·.iss) hmarked_send) m_isn hseated
@@ -644,6 +658,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       intro hold_lr
       exact hold_lr.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ hr0 =>
         rowRecords_of_same_fields
+          (hiw := TcpLayerTopTimersChosen.deferRow_iw _)
           (hlim := fun h h0 => h ((TcpLayerTopTimersChosen.deferRow_lim _).symm.trans h0))
           hr0 rfl (Nat.le_refl _) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
           rfl rfl rfl rfl rfl rfl rfl

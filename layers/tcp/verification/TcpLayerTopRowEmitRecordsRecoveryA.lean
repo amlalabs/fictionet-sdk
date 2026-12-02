@@ -1,4 +1,5 @@
 import TcpLayerTopRowEmitRecordsReads
+import TcpLayerTopStreamCwndBndRow
 
 /-! # TcpLayerTopRowEmitRecordsRecoveryA: `newreno_sync` and `flight_cover` of the changed row across a row emit
 
@@ -990,8 +991,6 @@ theorem sndState_synAcked_of_ourSyns_nil (a : Agreed) (p : List Event)
   rw [h] at this
   cases this
 
-/-- New data octets sent are at most SND.MAX: they are the octets of the send stream below
-SND.MAX (`written_eq`, `send_buf_bytes`), counted from ISS + 1. -/
 theorem sentNew_le_max {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -999,16 +998,8 @@ theorem sentNew_le_max {Bf Rn : Type}
     {l0 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {i : Inc Msg}
     (hrm : RowMatchesInc lwB lwE l0 nm r i) (hf : HasFourTuple r.state)
     (hum : r.send.una.val ≤ r.send.max.val) :
-    sentNew i.agreed (entries i.log) ≤ r.send.max.val := by
-  have w := hrm.written_eq hf
-  have b := (hrm.send_buf_bytes hf).1
-  unfold TcpProtoSpec.written at w
-  simp only [textStart] at w b
-  generalize (sendStream (entries i.log)).length = L at w b
-  generalize (match r.send.fin with
-    | .Sent at' => if at'.val < r.send.una.val then 1 else 0
-    | _ => 0) = fa at b
-  omega
+    sentNew i.agreed (entries i.log) ≤ r.send.max.val :=
+  (TcpLayerTopStreamCwndBndRow.sentNew_le_max_sub_iss hrm hf hum).trans (Nat.sub_le ..)
 
 private theorem u32_sub_toNat {x y : Nat} (hle : y ≤ x) (hlt : x - y < 2 ^ 32) :
     (UInt32.ofNat x - UInt32.ofNat y).toNat = x - y := by
@@ -1018,8 +1009,7 @@ private theorem u32_sub_toNat {x y : Nat} (hle : y ≤ x) (hlt : x - y < 2 ^ 32)
 
 /-- **A segment with text at SND.MAX past cwnd is Limited Transmit**, whatever resend is owed
 (`plan_text_at_max`: a resend owed plans below SND.MAX or falls back to `plan_new`): it was
-planned (`PreparedRowReady.plan_source`) on this row before the restart after idle, whose cwnd is
-no larger, and of the planner's sources (`PlanKind`) only Limited Transmit sends new text at
+planned (`PreparedRowReady.plan_source`) with the same cwnd as the prepared row, and of the planner's sources (`PlanKind`) only Limited Transmit sends new text at
 SND.MAX with the flight at or above cwnd and data outstanding: the SYN carries no text, sendable
 text ends within cwnd of SND.UNA, a FIN alone has none, and a persist probe needs SND.MAX = SND.UNA.
 Limited Transmit spends credit and is planned only with a cold bit set (`plan_new_cold`). -/
@@ -1030,7 +1020,7 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
     (hfl : row.incarnation.send.una.val < row.incarnation.send.max.val) :
     row.incarnation.send_cold.limited_credit ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 := by
-  obtain ⟨src, srcEq, srcLe, srcPlan⟩ := C.ready.plan_source (Or.inl htext)
+  obtain ⟨src, srcEq, srcCwnd, srcPlan⟩ := C.ready.plan_source (Or.inl htext)
   have esend : src.incarnation.send = row.incarnation.send :=
     by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send) srcEq; exact e
   have eresend : src.incarnation.resend = row.incarnation.resend :=

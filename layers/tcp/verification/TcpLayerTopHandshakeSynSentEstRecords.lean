@@ -157,6 +157,50 @@ theorem ne_succ (n : Nat) : UInt32.ofNat n ≠ UInt32.ofNat n + 1 := by
   simp only [UInt32.toNat_add, UInt32.toNat_ofNat', UInt32.toNat_one] at h0
   omega
 
+/-! ## The initial window's count at the `<SYN,ACK>` -/
+
+/-- No send of new text is counted on a log with no processed arrival: no prefix of it is
+established. -/
+theorem iwSends_noProc (a : Agreed) {tr : List (Entry Msg)} (h : NoProc (proj tr)) :
+    TcpLayerTopRowIwCount.iwSends a tr = 0 := by
+  unfold TcpLayerTopRowIwCount.iwSends
+  rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
+  intro pe hpe
+  have hnp := TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefixes h hpe
+  rcases pe with ⟨q, e⟩
+  cases e <;> simp [TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false a hnp]
+
+/-- After a processed `<SYN,ACK>` on a log with no processed arrival and no `<SYN,ACK>` of
+ours, a lost SYN (`synLost`, RFC 5681 section 3.1) means our initial SYN was sent more than
+once. -/
+theorem synLost_synAck_noSynAck {p : List Event} {x : Rx} (hnp : NoProc p)
+    (hsa : (ourSyns p).filter (·.isSynAck) = [])
+    (hl : synLost (p ++ [.received x]) = true) :
+    1 < ((ourSyns p).filter (·.isInitialSyn)).length := by
+  have hn1 : (rxs p).filter (fun r => r.d.action == .process && r.seg.isInitialSyn) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro r hr h
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    exact hnp r hr h.1
+  have hn2 : (rxs p).filter (fun r => r.d.action == .process && r.seg.isSynAck) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro r hr h
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    exact hnp r hr h.1
+  have hone : ∀ f : Rx → Bool, ([x].filter f).length ≤ 1 := by
+    intro f
+    simp only [List.filter_cons, List.filter_nil]
+    split <;> simp
+  unfold synLost at hl
+  rw [TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx, TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx,
+    List.filter_append, List.filter_append, hsa, hn1, hn2] at hl
+  simp only [List.nil_append, List.length_nil, Bool.or_eq_true, decide_eq_true_eq] at hl
+  rcases hl with ((h | h) | h) | h
+  · exact h
+  · omega
+  · have := hone (fun r => r.d.action == .process && r.seg.isInitialSyn); omega
+  · have := hone (fun r => r.d.action == .process && r.seg.isSynAck); omega
+
 /-! ## The ECN agreement -/
 
 section
@@ -420,8 +464,39 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
             TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
           simp [hacksE])
         (by rw [hrecA]; exact fun h0 => nomatch h0)
+    -- the initial window's count (RFC 5681 section 3.1): COLD_IW set, SND.UNA = ISS + 1,
+    -- no new text sent before ESTABLISHED, and a lost SYN only after a SYN-SENT timeout
+    have iwC : TcpLayerTopRowIwCount.IwCount after (synAckInc inc a' x m rtt cg urg) := by
+      intro _ _ _ _ _ _
+      refine ⟨?_, ?_, ?_, fun hl => ?_⟩
+      · show (after.incarnation.cold_mask.val &&& conn.COLD_IW.val) ≠ 0
+        rw [h.cold_iw]; unfold conn.COLD_IW; decide
+      · rw [hunaA, hissA]; exact hack
+      · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
+          TcpLayerTopRowIwCount.iwSends_append_not_sent _ _ _
+            (fun e he => (tailQ e he).silent.not_sent),
+          TcpLayerTopRowIwCount.iwSends_snoc_not_sent _ _ _ (fun _ _ h => by cases h),
+          iwSends_noProc a' hnpE]
+        exact Nat.zero_le _
+      · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto] at hl
+        have hsa : (ourSyns inc.proto).filter (·.isSynAck) = [] := by
+          apply List.filter_eq_nil_iff.mpr
+          intro s hs hsa
+          cases hf : (ourSyns inc.proto).find? (·.isSynAck) with
+          | none => exact absurd hsa (by simpa using List.find?_eq_none.mp hf s hs)
+          | some s0 => exact (hm.syn_ack_ts_stamps fourC s0 hf).1 hst
+        have hto := oldRec.syn_resent_timeout hst (synLost_synAck_noSynAck hnp hsa hl)
+        show after.incarnation.congestion.cwnd.val ≤ after.incarnation.congestion.mss.val ∧
+          after.incarnation.congestion.recovery ≠ .Timeout
+        rw [h.congestion]
+        change c.incarnation.congestion.recovery = .Timeout at hto
+        rw [hto]
+        exact ⟨by dsimp only; rw [hc0m], by dsimp only; rw [hc0rec]; exact fun h0 => nomatch h0⟩
     refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq heqA.symm)
-      { newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
+      { iw_count := iwC, lt_credit := TcpLayerTopRowIwCount.LtCredit.of_zero
+          ((congrArg conn.SendCold.limited_credit h.send_cold).trans
+            fresh.limited_credit_zero),
+        newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
@@ -583,6 +658,28 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       split
       · exact ⟨by show smss.val ≤ _; omega, hss⟩
       · exact ⟨by rw [hc0cw]; omega, hss⟩
+    case cwnd_floor =>
+      -- the SYN,ACK opens ssthresh at the largest window and cwnd at the initial window, or
+      -- one SMSS after a lost SYN; SND.UNA moves to ISS + 1 and the probe position is kept
+      intro _
+      obtain ⟨-, -, ord0⟩ := oldReads.cwnd_floor fourC
+      have hpa : after.retrans.probe_at = c.retrans.probe_at := by show after.incarnation.retrans.probe_at = _; rw [h.retrans]
+      have hiw := TcpLayerTopRowReads.le_initialWindow smss.val
+      refine ⟨?_, fun _ => ?_, ?_⟩
+      · show after.incarnation.congestion.mss.val ≤ after.incarnation.congestion.ssthresh.val
+        rw [h.congestion]
+        split
+        · show cg'.mss.val ≤ cg'.ssthresh.val; rw [hc0m, hc0s]; omega
+        · show cg'.mss.val ≤ cg'.ssthresh.val; rw [hc0m, hc0s]; omega
+      · show after.incarnation.congestion.mss.val ≤ after.incarnation.congestion.cwnd.val
+        rw [h.congestion]
+        split
+        · show cg'.mss.val ≤ smss.val; rw [hc0m]
+        · show cg'.mss.val ≤ cg'.cwnd.val; rw [hc0m, hc0cw]; exact hiw
+      · rw [hpa]
+        rcases ord0 with o | o
+        · exact Or.inl o
+        · exfalso; rw [huna] at o; exact Nat.lt_irrefl _ o.1
     case ka_off_probes =>
       intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by

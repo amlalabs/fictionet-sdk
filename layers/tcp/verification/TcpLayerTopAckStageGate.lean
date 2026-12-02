@@ -23,6 +23,10 @@ open TcpLayerArrive (ok_inj bind_ok_inv)
 /-- The `COLD_LIMITED` bit of a row's cold mask. -/
 abbrev limBit {B E : Type} (x : conn.Conn B E) : Nat := x.cold_mask.val &&& conn.COLD_LIMITED.val
 
+/-- The `COLD_IW` bit of a row. -/
+abbrev iwBit {B E : Type} (x : conn.Conn B E) : Nat :=
+  x.incarnation.cold_mask.val &&& conn.COLD_IW.val
+
 /-- A Limited Transmit credit is owed only with `COLD_LIMITED` set (`duplicate` sets both,
 `clear_limited_transmit` clears both). -/
 def LimitedMask {B E : Type} (x : conn.Conn B E) : Prop :=
@@ -85,6 +89,20 @@ theorem ep_round_check_reason {x d : conn.Conn B E} {covered : Bool}
       · exact Or.inr ⟨rfl, Or.inl ⟨cov, late⟩⟩
       · exact Or.inr ⟨rfl, Or.inr ⟨rfl, late⟩⟩
     · exact Or.inl rfl
+
+theorem refresh_gate_iw (x d : conn.Conn B E)
+    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
+    ∃ m : U8, d = { x with incarnation.cold_mask := m } ∧ iwBit d = iwBit x := by
+  obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM x d h
+  have kept := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_kept iR iM eR eM x m h
+  refine ⟨m, rfl, ?_⟩
+  have kv := congrArg UScalar.val kept
+  rw [UScalar.val_and, UScalar.val_and] at kv
+  have eight : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
+      conn.COLD_IW.val = conn.COLD_IW.val := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
+  change m.val &&& conn.COLD_IW.val = x.incarnation.cold_mask.val &&& conn.COLD_IW.val
+  rw [← eight, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
 /-- `ep_round_check` keeps the round's send count or restarts it. -/
 theorem ep_round_check_gate (x d : conn.Conn B E) (covered : Bool)
@@ -220,6 +238,10 @@ theorem CB.of_keep {x d : conn.Conn B E}
     (credit : d.send_cold.limited_credit = x.send_cold.limited_credit) (mask : limBit d = limBit x) :
     CB x d := Or.inl ⟨credit, mask⟩
 
+theorem CB.zero {x d : conn.Conn B E} (h : CB x d)
+    (credit : x.send_cold.limited_credit = 0#u8) : d.send_cold.limited_credit = 0#u8 :=
+  h.elim (fun kept => kept.1.trans credit) id
+
 theorem Keeps.cb {x d : conn.Conn B E} (h : Keeps x d) : CB x d :=
   Or.inl ⟨by rw [h.cold], by unfold limBit; rw [h.mask]⟩
 
@@ -341,6 +363,20 @@ theorem clear_limited_gate (x d : conn.Conn B E)
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, ⟨rfl, rfl⟩, rfl⟩
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, CB.refl _, ⟨rfl, rfl⟩, rfl⟩
 
+theorem clear_limited_iw (x d : conn.Conn B E)
+    (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
+    iwBit d = iwBit x := by
+  unfold conn.Conn.clear_limited_transmit at h
+  simp only [lift, bind_ok] at h
+  split at h
+  · rw [← ok_inj h]
+    change (x.incarnation.cold_mask &&& ~~~conn.COLD_LIMITED).val &&& conn.COLD_IW.val = iwBit x
+    have preserved : (~~~conn.COLD_LIMITED).val &&& conn.COLD_IW.val = conn.COLD_IW.val := by
+      unfold conn.COLD_LIMITED conn.COLD_IW
+      decide
+    rw [UScalar.val_and, Nat.and_assoc, preserved]
+  · rw [← ok_inj h]
+
 /-- `recovery_acked`: SND.NXT, the credit, its bit, the budget, the round's count and the
 recovery state kept; in fast recovery a partial ACK without SACK records the partial ACK and owes
 no lost segment, and with SACK the scoreboard's answer (`sack_recovery_gate`). -/
@@ -434,7 +470,7 @@ theorem FastAcked.of_recovery_acked {x y d : conn.Conn B E}
 theorem recovery_ack_gate (y d : conn.Conn B E) (acked ack : U64)
     (h : arrive.Conn.recovery_ack iR iM eR eM y acked ack = ok d) :
     d.send = y.send ∧ CB y d ∧
-      (¬ y.congestion.recover.val < ack.val → d.congestion.recovery = .Fast → FastAcked y d ∧ RoundFeedback y d ack) := by
+      (¬ y.congestion.recover.val < ack.val → d.congestion.recovery = .Fast → FastAcked y d ∧ RoundFeedback y d ack) ∧ iwBit d = iwBit y := by
   unfold arrive.Conn.recovery_ack at h
   obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
   have feedback := ep_round_ack_feedback iR iM eR eM y y1 ack hy1
@@ -447,11 +483,13 @@ theorem recovery_ack_gate (y d : conn.Conn B E) (acked ack : U64)
   · simp only [over, ↓reduceIte] at h
     obtain ⟨fin, hfin, h⟩ := bind_ok_inv h
     obtain ⟨endEst, rfl, _⟩ := TcpLayerArrive.finish_fast_recovery_result iR iM eR eM d1 fin ack hfin
+    obtain ⟨_, _, iw⟩ := refresh_gate_iw iR iM eR eM _ d h
     obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM _ d h
-    exact ⟨a1, pre.trans (CB.of_keep rfl bit), fun notOver _ => absurd over notOver⟩
+    exact ⟨a1, pre.trans (CB.of_keep rfl bit), fun notOver _ => absurd over notOver,
+      iw.trans (congrArg (fun mask : U8 => mask.val &&& conn.COLD_IW.val) a3)⟩
   · simp only [over, ↓reduceIte] at h
     obtain rfl := (ok_inj h).symm
-    refine ⟨a1, pre, fun _ fast => ?_⟩
+    refine ⟨a1, pre, fun _ fast => ?_, congrArg (fun mask : U8 => mask.val &&& conn.COLD_IW.val) a3⟩
     have repaired := recovery_acked_timing iR iM eR eM _ _ hd1
     refine ⟨?_, feedback.post ⟨repaired.last, repaired.until_⟩ a5⟩
     refine FastAcked.of_recovery_acked iR iM eR eM ?_ ?_ ?_ ?_ ?_ hd1
@@ -461,15 +499,32 @@ theorem recovery_ack_gate (y d : conn.Conn B E) (acked ack : U64)
     · rfl
     · exact a6.symm.trans fast
 
-/-- `advance_una_cold`, the cold path of an ACK of new data: SND.NXT kept, the credit cleared with
-its bit (`clear_limited_transmit`) or kept, and a partial ACK in fast recovery as
-`FastAcked`. -/
+/-- `clear_limited_transmit` leaves no credit on a row whose credit implies its bit. -/
+theorem clear_limited_zero (x d : conn.Conn B E) (hl : LimitedMask x)
+    (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
+    d.send_cold.limited_credit = 0#u8 := by
+  unfold conn.Conn.clear_limited_transmit at h
+  simp only [lift, bind_ok] at h
+  split at h
+  · rw [← ok_inj h]
+  · rename_i nb
+    rw [← ok_inj h]
+    by_contra c
+    apply hl c
+    simp only [bne_iff_ne, ne_eq, Decidable.not_not] at nb
+    have := congrArg UScalar.val nb
+    rw [UScalar.val_and] at this
+    exact this
+
+/-- `advance_una_cold`, the cold path of an ACK of new data: SND.NXT kept, the credit cleared
+when its cold-mask invariant holds, and a partial ACK in fast recovery as `FastAcked`. -/
 theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
     (stamps : Option (U32 × U32)) (ece : Bool)
     (h : arrive.Conn.advance_una_cold iR iM eR eM y una ack acked stamps ece = ok d) :
     d.send = y.send ∧ CB y d ∧
       (y.congestion.recovery = .Fast → ¬ y.congestion.recover.val < ack.val →
-        d.congestion.recovery = .Fast → FastAcked y d ∧ RoundFeedback y d ack) := by
+        d.congestion.recovery = .Fast → FastAcked y d ∧ RoundFeedback y d ack) ∧
+      (LimitedMask y → d.send_cold.limited_credit = 0#u8) ∧ iwBit d = iwBit y := by
   unfold arrive.Conn.advance_una_cold at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
   obtain ⟨c1, c2, c3, c4, c5, c6, cb1, clearTiming, clearClock⟩ := clear_limited_gate iR iM eR eM y cleared clearRun
@@ -485,7 +540,8 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
     rw [k1.cold]; exact c4
   have x1sent : x1.send_cold.ep_seg_sent = y.send_cold.ep_seg_sent := by rw [k1.cold]; exact c5
   have x1partial : x1.send_cold.ep_partial = y.send_cold.ep_partial := by rw [k1.cold]; exact c6
-  have cbx1 : CB y x1 := cb1.trans (CB.of_keep (by rw [k1.cold]) (by unfold limBit; rw [k1.mask]))
+  have cbx1 : CB cleared x1 :=
+    CB.of_keep (by rw [k1.cold]) (by unfold limBit; rw [k1.mask])
   obtain ⟨⟨r1, wf⟩, hrw, h⟩ := bind_ok_inv h
   have hr : r1 = x1.incarnation.congestion.recovery ∧
       (wf = true ↔ x1.incarnation.congestion.recovery = .Fast) := by
@@ -515,7 +571,8 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
         x4.congestion.recovery = .Fast →
         ∃ y4 : conn.Conn B E, y4.send_cold = x3.send_cold ∧
           y4.incarnation.resend = x3.incarnation.resend ∧
-          y4.congestion.recovery = .Fast ∧ arrive.Conn.recovery_acked iR iM eR eM y4 = ok x4) := by
+          y4.congestion.recovery = .Fast ∧ arrive.Conn.recovery_acked iR iM eR eM y4 = ok x4) ∧
+      x4.cold_mask = x3.cold_mask := by
     cases ece <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx4
     · obtain ⟨x5', hx5', hx4⟩ := bind_ok_inv hx4
       have k5 : x5'.send = x3.send ∧ x5'.incarnation.resend = x3.incarnation.resend ∧
@@ -527,26 +584,26 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
       cases wf <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx4
       · rw [← ok_inj hx4]
         exact ⟨k5.1, CB.of_keep (by rw [k5.2.2.1]) (by unfold limBit; rw [k5.2.2.2]),
-          fun e => by cases e⟩
+          (fun e => by cases e), k5.2.2.2⟩
       · obtain ⟨a1, a2, a3, -, -, a6, -⟩ := recovery_acked_gate iR iM eR eM _ _ hx4
         exact ⟨a1.trans k5.1, CB.of_keep (by rw [a2, k5.2.2.1]) (by unfold limBit; rw [a3, k5.2.2.2]),
-          fun _ _ fast => ⟨x5', k5.2.2.1, k5.2.1, a6.symm.trans fast, hx4⟩⟩
+          fun _ _ fast => ⟨x5', k5.2.2.1, k5.2.1, a6.symm.trans fast, hx4⟩, a3.trans k5.2.2.2⟩
     · cases wf <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx4
       · rw [← ok_inj hx4]
-        exact ⟨rfl, CB.of_keep rfl rfl, fun e => by cases e⟩
+        exact ⟨rfl, CB.of_keep rfl rfl, (fun e => by cases e), rfl⟩
       · by_cases over : ack > x1.incarnation.congestion.recover
         · simp only [over, ↓reduceIte] at hx4
           obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
           obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
           rw [← ok_inj hx4]
-          exact ⟨rfl, CB.of_keep rfl rfl, fun _ notOver _ => absurd over notOver⟩
+          exact ⟨rfl, CB.of_keep rfl rfl, fun _ notOver _ => absurd over notOver, rfl⟩
         · simp only [over, ↓reduceIte] at hx4
           obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
           obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4
           obtain ⟨a1, a2, a3, -, -, a6, -⟩ := recovery_acked_gate iR iM eR eM _ _ hx4
           exact ⟨a1, CB.of_keep a2 (by unfold limBit; rw [a3]),
-            fun _ _ fast => by refine ⟨_, ?_, ?_, a6.symm.trans fast, hx4⟩ <;> rfl⟩
-  obtain ⟨s4send, cbx4, s4fast⟩ := s4
+            fun _ _ fast => by refine ⟨_, ?_, ?_, a6.symm.trans fast, hx4⟩ <;> rfl, a3⟩
+  obtain ⟨s4send, cbx4, s4fast, s4mask⟩ := s4
   obtain ⟨x5, hx5, h⟩ := bind_ok_inv h
   have s5 : x5.send = x4.send ∧ CB x4 x5 ∧ x5.congestion.recovery = x4.congestion.recovery ∧
       (¬ (wf = true ∧ x1.incarnation.congestion.recover.val < ack.val) →
@@ -554,19 +611,29 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
         x5.send_cold.ep_seg_sent = x4.send_cold.ep_seg_sent ∧
         x5.send_cold.ep_partial = x4.send_cold.ep_partial ∧
         x5.incarnation.resend = x4.incarnation.resend ∧
-        x5.congestion.repair = x4.congestion.repair ∧ RoundTiming x4 x5) := by
+        x5.congestion.repair = x4.congestion.repair ∧ RoundTiming x4 x5) ∧ x5.cold_mask = x4.cold_mask := by
     split at hx5 <;> rename_i fin
     · obtain ⟨endEst, rfl, _⟩ := TcpLayerArrive.finish_fast_recovery_result iR iM eR eM x4 x5 ack hx5
-      refine ⟨rfl, CB.of_keep rfl rfl, rfl, fun nf => absurd ?_ nf⟩
+      refine ⟨rfl, CB.of_keep rfl rfl, rfl, fun nf => absurd ?_ nf, rfl⟩
       simp only [Bool.and_eq_true, decide_eq_true_eq] at fin
       exact ⟨fin.1, fin.2⟩
     · obtain ⟨_, _, hx5⟩ := bind_ok_inv hx5
       rw [← ok_inj hx5]
-      exact ⟨rfl, CB.of_keep rfl rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩⟩
-  obtain ⟨s5send, cbx5, s5rec, s5keep⟩ := s5
+      exact ⟨rfl, CB.of_keep rfl rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩, rfl⟩
+  obtain ⟨s5send, cbx5, s5rec, s5keep, s5mask⟩ := s5
+  obtain ⟨_, _, iw⟩ := refresh_gate_iw iR iM eR eM x5 d h
   obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM x5 d h
-  refine ⟨s5send.trans (s4send.trans (s3send.trans x1send)),
-    cbx1.trans (cbx3.trans (cbx4.trans (cbx5.trans (CB.of_keep rfl bit)))), fun fast notOver dfast => ?_⟩
+  have remaining : CB cleared { x5 with incarnation.cold_mask := m } :=
+    cbx1.trans (cbx3.trans (cbx4.trans (cbx5.trans (CB.of_keep rfl bit))))
+  refine ⟨s5send.trans (s4send.trans (s3send.trans x1send)), cb1.trans remaining,
+    fun fast notOver dfast => ?_,
+    fun mask => remaining.zero (clear_limited_zero iR iM eR eM y cleared mask clearRun),
+    iw.trans ?_⟩
+  swap
+  ·
+    change x5.cold_mask.val &&& conn.COLD_IW.val = iwBit y
+    rw [s5mask, s4mask, s3mask, k1.mask]
+    exact clear_limited_iw iR iM eR eM y cleared clearRun
   have wft : wf = true := hwf.mpr ((congrArg congestion.Congestion.recovery x1cong).trans fast)
   have notOver1 : ¬ x1.incarnation.congestion.recover.val < ack.val := by
     have e := congrArg congestion.Congestion.recover x1cong
@@ -630,14 +697,14 @@ theorem FastAcked.post_fields {x d e : conn.Conn B E} (h : FastAcked x d) (k : G
 theorem left_handshake_gate (y d : conn.Conn B E) (una ack : U64)
     (h : arrive.Conn.left_handshake_edge iR iM eR eM y una ack = ok d) :
     d.send = y.send ∧ d.incarnation.resend = y.incarnation.resend ∧ d.send_cold = y.send_cold ∧
-      d.congestion = y.congestion ∧ d.now = y.now ∧ limBit d = limBit y := by
+      d.congestion = y.congestion ∧ d.now = y.now ∧ limBit d = limBit y ∧
+      (ack.val = y.send.iss.val + 1 → iwBit d = conn.COLD_IW.val) := by
   unfold arrive.Conn.left_handshake_edge at h
   obtain ⟨t, _, h⟩ := bind_ok_inv h
-  obtain ⟨i, _, h⟩ := bind_ok_inv h
+  obtain ⟨i, add, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
-  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
   have hcb : ∀ b : Bool, (UScalar.cast_fromBool .U8 b).val ≤ 1 := by intro b; cases b <;> decide
   obtain ⟨i4', hi4', hi4v, -⟩ := TcpLayerAcceptable.ok_of_spec
     (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 (decide (ack = i))) 3#i32
@@ -653,21 +720,36 @@ theorem left_handshake_gate (y d : conn.Conn B E) (una ack : U64)
       (UScalar.cast_fromBool .U8 (decide (ack = i))).val = 1) with h0 | h0 <;> rw [h0] <;> decide
   have hn : (~~~conn.COLD_IW : U8).val = 247 := by unfold conn.COLD_IW; decide
   have h16 : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
-  change ((y.incarnation.cold_mask &&& ~~~conn.COLD_IW) ||| i4').val &&& conn.COLD_LIMITED.val =
-    y.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
-  rw [UScalar.val_or, UScalar.val_and, hn, h16, Nat.and_or_distrib_right, Nat.and_assoc]
-  rcases hi4c with e | e <;> rw [e] <;> simp
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  · change ((y.incarnation.cold_mask &&& ~~~conn.COLD_IW) ||| i4').val &&& conn.COLD_LIMITED.val =
+      y.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
+    rw [UScalar.val_or, UScalar.val_and, hn, h16, Nat.and_or_distrib_right, Nat.and_assoc]
+    rcases hi4c with e | e <;> rw [e] <;> simp
+  · intro initial
+    have iVal := TcpLayerScoreboard.add_ok _ _ _ add
+    have same : ack = i := UScalar.eq_of_val_eq (by rw [initial, iVal]; rfl)
+    have shifted : i4'.val = 8 := by
+      rw [hi4v, hsz, hto, Nat.shiftLeft_eq, same, decide_eq_true (rfl : i = i)]
+      decide
+    have hw : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
+    change ((y.incarnation.cold_mask &&& ~~~conn.COLD_IW) ||| i4').val &&& conn.COLD_IW.val =
+      conn.COLD_IW.val
+    rw [UScalar.val_or, UScalar.val_and, hn, hw, Nat.and_or_distrib_right, Nat.and_assoc, shifted]
+    simp
 
 /-- `advance_una_inner`, an ACK of new data: SND.NXT moves up to the ACK, the credit is cleared
-with its bit or kept, and a partial ACK in fast recovery is `FastAcked`. -/
+when its cold-mask invariant holds, and a partial ACK in fast recovery is `FastAcked`. -/
 theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (ece : Bool) (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d) :
     d.send.next = (if x.send.next < ack then ack else x.send.next) ∧ CB x d ∧
       (x.congestion.recovery = .Fast → ¬ x.congestion.recover.val < ack.val →
-        d.congestion.recovery = .Fast → FastAcked x d ∧ RoundFeedback x d ack) := by
+        d.congestion.recovery = .Fast → FastAcked x d ∧ RoundFeedback x d ack) ∧
+      (LimitedMask x → d.send_cold.limited_credit = 0#u8) ∧
+      (x.send.una.val < ack.val → ack.val = x.send.iss.val + 1 → iwBit d = conn.COLD_IW.val) := by
   unfold arrive.Conn.advance_una_inner at h
   obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨edge, edgeRun, h⟩ := bind_ok_inv h
+  have edgeVal := TcpLayerScoreboard.add_ok _ _ _ edgeRun
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -678,20 +760,44 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
     split at hi2 <;> rename_i c <;> rw [← ok_inj hi2] <;> simp only [c, ↓reduceIte]
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   have sy : y.send.next = i2 ∧ y.incarnation.resend = x.incarnation.resend ∧
-      y.send_cold = x.send_cold ∧ y.congestion = x.congestion ∧ y.now = x.now ∧ limBit y = limBit x := by
+      y.send_cold = x.send_cold ∧ y.congestion = x.congestion ∧ y.now = x.now ∧ limBit y = limBit x ∧
+      (x.send.una.val < ack.val → ack.val = x.send.iss.val + 1 → iwBit y = conn.COLD_IW.val) := by
     split at hy
-    · obtain ⟨a1, a2, a3, a4, a5, a6⟩ := left_handshake_gate iR iM eR eM _ y _ _ hy
-      exact ⟨by rw [a1], a2, a3, a4, a5, a6⟩
-    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨yn, yr, yc, ycg, yclock, yb⟩ := sy
+    · obtain ⟨a1, a2, a3, a4, a5, a6, iw⟩ := left_handshake_gate iR iM eR eM _ y _ _ hy
+      exact ⟨by rw [a1], a2, a3, a4, a5, a6, fun _ initial => iw initial⟩
+    · rename_i beyond
+      rw [← ok_inj hy]
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun advances initial => (beyond ?_).elim⟩
+      change x.send.una.val ≤ edge.val
+      have value : edge.val = x.send.iss.val + 1 := edgeVal
+      omega
+  obtain ⟨yn, yr, yc, ycg, yclock, yb, yIw⟩ := sy
   have cby : CB x y := CB.of_keep (by rw [yc]) yb
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have s1 : x1.send = y.send ∧ CB y x1 ∧
       (y.congestion.recovery = .Fast → ¬ y.congestion.recover.val < ack.val →
-        x1.congestion.recovery = .Fast → FastAcked y x1 ∧ RoundFeedback y x1 ack) := by
+        x1.congestion.recovery = .Fast → FastAcked y x1 ∧ RoundFeedback y x1 ack) ∧
+      (LimitedMask y → x1.send_cold.limited_credit = 0#u8) ∧ iwBit x1 = iwBit y := by
     split at hx1
     · exact advance_una_cold_gate iR iM eR eM y x1 _ ack _ stamps ece hx1
-    · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
+    · rename_i hot
+      have maskZero : y.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8 := by
+        by_contra nonzero
+        exact hot (Bool.or_eq_true_iff.mpr (Or.inl (bne_iff_ne.mpr nonzero)))
+      have intersection : (conn.COLD_RX ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val =
+          conn.COLD_LIMITED.val := by
+        unfold conn.COLD_RX conn.COLD_LIMITED
+        decide
+      have nativeZero := congrArg UScalar.val maskZero
+      rw [UScalar.val_and] at nativeZero
+      have bitZero : limBit y = 0 := by
+        unfold limBit conn.Conn.cold_mask
+        rw [← intersection, ← Nat.and_assoc, nativeZero]
+        exact Nat.zero_and _
+      have creditZero (limited : LimitedMask y) : y.send_cold.limited_credit = 0#u8 := by
+        by_contra owes
+        exact limited owes bitZero
+      obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
       have k2 := sample_from_ack_keeps iR iM eR eM y x2 stamps ack hx2
       obtain ⟨⟨r1, b⟩, hrb, hx1⟩ := bind_ok_inv hx1
       have hr : r1 = x2.incarnation.congestion.recovery ∧
@@ -704,15 +810,16 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx1
       · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
         rw [← ok_inj hx1]
-        refine ⟨k2.send, (k2.cb).trans (CB.of_keep rfl rfl), fun fast _ _ => ?_⟩
+        refine ⟨k2.send, k2.cb.trans (CB.of_keep rfl rfl), fun fast _ _ => ?_, k2.cb.zero ∘ creditZero, congrArg (fun mask : U8 => mask.val &&& conn.COLD_IW.val) k2.mask⟩
         exact absurd (hb.mpr ((congrArg congestion.Congestion.recovery k2.cong).trans fast)) (by simp)
-      · obtain ⟨a1, a2, a3⟩ := recovery_ack_gate iR iM eR eM _ x1 _ ack hx1
-        refine ⟨a1.trans k2.send, k2.cb.trans a2, fun _ notOver fast => ?_⟩
+      · obtain ⟨a1, a2, a3, aIw⟩ := recovery_ack_gate iR iM eR eM _ x1 _ ack hx1
+        refine ⟨a1.trans k2.send, k2.cb.trans a2, fun _ notOver fast => ?_, (k2.cb.trans a2).zero ∘ creditZero,
+          aIw.trans (congrArg (fun mask : U8 => mask.val &&& conn.COLD_IW.val) k2.mask)⟩
         have e := congrArg congestion.Congestion.recover k2.cong
         obtain ⟨ackedFast, feedback⟩ := a3 (fun o => notOver (by rw [← e]; exact o)) fast
         exact ⟨ackedFast.pre (by rw [k2.cold]) (by rw [k2.cold]) (by rw [k2.cold]) k2.resend,
           feedback.pre k2.roundTiming (by rw [k2.cold]) k2.clock⟩
-  obtain ⟨s1send, cb1, s1fast⟩ := s1
+  obtain ⟨s1send, cb1, s1fast, s1zero, s1Iw⟩ := s1
   have tail : GateFields x1 d := by
     split at h
     · split at h
@@ -746,7 +853,9 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h <;> (rw [← ok_inj h]; exact GateFields.trans k2 ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩)
   obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, timing⟩ := tail
-  refine ⟨?_, cby.trans (cb1.trans (CB.of_keep t5 (by unfold limBit; rw [t3]))), fun fast notOver dfast => ?_⟩
+  refine ⟨?_, cby.trans (cb1.trans (CB.of_keep t5 (by unfold limBit; rw [t3]))),
+    fun fast notOver dfast => ?_, fun limited => t5.trans (s1zero (cby.limited limited)),
+    fun advances initial => ?_⟩
   · rw [t1, s1send, yn, hi2v]
   · have yfast : y.congestion.recovery = .Fast := (congrArg congestion.Congestion.recovery ycg).trans fast
     have ynot : ¬ y.congestion.recover.val < ack.val := by
@@ -756,6 +865,10 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
     obtain ⟨ackedFast, feedback⟩ := s1fast yfast ynot x1fast
     exact ⟨(ackedFast.post t6 t7 t8 t2 (by rw [t4])).pre (by rw [yc]) (by rw [yc]) (by rw [yc]) yr,
       (feedback.post timing t7).pre ⟨by rw [yc], by rw [yc]⟩ (by rw [yc]) yclock⟩
+  · change d.cold_mask.val &&& conn.COLD_IW.val = conn.COLD_IW.val
+    rw [t3]
+    exact s1Iw.trans (yIw advances initial)
+
 
 /-- `init_recovery_budget`: a round budget of at least one segment, nothing sent in it yet, no
 partial ACK seen. -/
@@ -858,6 +971,15 @@ theorem DupFast.step {x y z : conn.Conn B E} (h : DupFast x y)
   · exact Or.inl (by rw [sent, budget]; exact e)
   · exact Or.inr e
 
+/-- A duplicate that retains credit either bypassed duplicate counting on a window
+change, or counted below three and carried new SACK information if SACK is on. -/
+def DuplicateCredit (x d : conn.Conn B E) (window : U16) (newSack : Bool) : Prop :=
+  d.send_cold.limited_credit ≠ 0#u8 →
+    (¬ (x.has_rx_ack_window = true ∧ x.last_rx_ack_window = window) ∧
+      d.send_cold.limited_credit = x.send_cold.limited_credit) ∨
+    ((x.has_rx_ack_window = true ∧ x.last_rx_ack_window = window) ∧
+      d.congestion.duplicate_acks.val < 3 ∧ (x.agreed.sack = .Off ∨ newSack = true))
+
 /-- `duplicate`, a duplicate ACK (RFC 5681 section 3.2, RFC 6675 section 5): SND.NXT kept, the
 credit and its bit in step (`LimitedMask`), in fast recovery `DupFast`, and a new fast recovery
 `Entered`. -/
@@ -866,7 +988,10 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
     d.send.next = x.send.next ∧ (LimitedMask x → LimitedMask d) ∧
       (x.congestion.recovery = .Fast → DupFast x d) ∧
-      (x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → Entered d) := by
+      (x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → Entered d) ∧
+      (d.congestion.recovery ≠ .Fast →
+        (iwBit d = iwBit x ∧ d.send_cold.iw_sent = x.send_cold.iw_sent) ∧
+        DuplicateCredit x d window newSack) := by
   unfold arrive.Conn.duplicate at h
   obtain ⟨⟨r, fast⟩, hrf, h⟩ := bind_ok_inv h
   have hr : r = x.incarnation.congestion.recovery ∧
@@ -894,7 +1019,8 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
   have s1next : s1.send.next = x.send.next := by rw [e1]
   have s1lim : LimitedMask x → LimitedMask s1 := fun hl => by rw [e1]; exact hl
   split at h
-  · obtain ⟨⟨r1, b⟩, hrb, h⟩ := bind_ok_inv h
+  · rename_i changedWindow
+    obtain ⟨⟨r1, b⟩, hrb, h⟩ := bind_ok_inv h
     have hrb' : r1 = s1.incarnation.congestion.repair ∧
         (b = true ↔ s1.incarnation.congestion.repair = .Sack) := by
       cases hx : s1.incarnation.congestion.repair <;> rw [hx] at hrb <;>
@@ -908,11 +1034,22 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := sack_recovery_gate iR iM eR eM _ d h
       refine ⟨by rw [a1]; exact s1next,
         fun hl => CB.limited (CB.of_keep a2 (by unfold limBit; rw [a6])) (s1lim hl),
-        fun _ => fast1.sack_step iR iM eR eM (hb.mp bb) h, fun nf => absurd (hfa.mp ff) nf⟩
+        fun _ => fast1.sack_step iR iM eR eM (hb.mp bb) h, fun nf => absurd (hfa.mp ff) nf, ?_⟩
+      intro nf
+      exact (nf (a7.trans ((congrArg congestion.Congestion.recovery s1rec).trans
+        (hfa.mp ff)))).elim
     · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
       rw [← ok_inj h]
-      refine ⟨s1next, s1lim, fun _ => fast1, fun nf df => absurd (s1rec ▸ df) nf⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      refine ⟨s1next, s1lim, fun _ => fast1, fun nf df => absurd (s1rec ▸ df) nf, ?_⟩
+      intro _
+      rw [e1]
+      refine ⟨⟨rfl, rfl⟩, fun _ => Or.inl ⟨?_, rfl⟩⟩
+      intro same
+      have seen : s1.incarnation.has_rx_ack_window = true := by rw [e1]; exact same.1
+      have last : s1.incarnation.last_rx_ack_window = window := by rw [e1]; exact same.2
+      simp [seen, last] at changedWindow
+  · rename_i sameWindow
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨r1, wf⟩, hrw, h⟩ := bind_ok_inv h
     have hr' : r1 = s1.incarnation.congestion.recovery ∧
         (wf = true ↔ s1.incarnation.congestion.recovery = .Fast) := by
@@ -935,7 +1072,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       rw [e]; exact hmss
     obtain ⟨⟨c, c1, resend⟩, hcc, h⟩ := bind_ok_inv h
     have hres : (s1.incarnation.congestion.recovery = .Fast → resend ≠ .First) ∧
-        (resend = .First → c.duplicate_acks.val = 3) ∧
+        (resend = .First → c.duplicate_acks.val = 3 ∧ c.recovery = .Fast) ∧
         (resend ≠ .First → c.recovery = s1.incarnation.congestion.recovery) ∧
         c.repair = s1.incarnation.congestion.repair := by
       split at hcc
@@ -948,7 +1085,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         have t := ok_inj hcc
         simp only [Prod.mk.injEq] at t
         obtain ⟨rfl, -, rfl⟩ := t
-        exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hfirst e).2.1, fun e => (hkeep e).2, repair⟩
+        exact ⟨fun f e => (hiff.mp e).1 f, fun e => ⟨(hfirst e).2.1, (hfirst e).1⟩, fun e => (hkeep e).2, repair⟩
       · obtain ⟨⟨cg, cb, res⟩, hd, hcc⟩ := bind_ok_inv hcc
         obtain ⟨cg', cb', res', hd', -, -, repair, -, -, hiff, hfirst, hkeep⟩ :=
           TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec _ s1.incarnation.cc.cubic lf
@@ -960,7 +1097,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         have t := ok_inj hcc
         simp only [Prod.mk.injEq] at t
         obtain ⟨rfl, -, rfl⟩ := t
-        exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hfirst e).2.1, fun e => (hkeep e).2, repair⟩
+        exact ⟨fun f e => (hiff.mp e).1 f, fun e => ⟨(hfirst e).2.1, (hfirst e).1⟩, fun e => (hkeep e).2, repair⟩
     obtain ⟨resFast, resThree, resKeep, repair⟩ := hres
     obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
     have hc2' : c2.duplicate_acks = c.duplicate_acks ∧ c2.recovery = c.recovery ∧ c2.repair = c.repair := by
@@ -977,14 +1114,21 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         self2.send_cold.ep_partial = s1.send_cold.ep_partial ∧
         (LimitedMask s1 → LimitedMask self2) ∧
         (3 ≤ c2.duplicate_acks.val → self2.send_cold.limited_credit = 0#u8) ∧
-        (wf = true → CB s1 self2) ∧ RoundTiming s1 self2 := by
+        (wf = true → CB s1 self2) ∧ RoundTiming s1 self2 ∧
+        iwBit self2 = iwBit s1 ∧ self2.send_cold.iw_sent = s1.send_cold.iw_sent ∧
+        (self2.send_cold.limited_credit ≠ 0#u8 →
+          self2.congestion.duplicate_acks.val < 3 ∧ (s1.agreed.sack = .Off ∨ newSack = true)) := by
       split at hself2
       · unfold conn.Conn.end_limited_credit at hself2
         rw [← ok_inj hself2]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl, fun _ => rfl,
-          fun _ => Or.inr rfl, ⟨rfl, rfl⟩⟩
+          fun _ => Or.inr rfl, ⟨rfl, rfl⟩, rfl, rfl, fun nonzero => (nonzero rfl).elim⟩
       · rename_i notThree
-        obtain ⟨⟨sk, sb⟩, _, hself2⟩ := bind_ok_inv hself2
+        obtain ⟨⟨sk, sb⟩, hsack, hself2⟩ := bind_ok_inv hself2
+        have sackFields : sk = s1.agreed.sack ∧ (sb = true ↔ s1.agreed.sack = .Off) := by
+          cases eq : s1.incarnation.agreed.sack <;> rw [eq] at hsack <;>
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsack) <;> simp
+        obtain ⟨rfl, sackOff⟩ := sackFields
         simp only [uncurry_apply_pair] at hself2
         obtain ⟨i, _, hself2⟩ := bind_ok_inv hself2
         obtain ⟨⟨i1, sk1, i2⟩, hii, hself2⟩ := bind_ok_inv hself2
@@ -998,7 +1142,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           simp only [Prod.mk.injEq] at e
           obtain ⟨rfl, rfl, rfl⟩ := e
           refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ?_, fun three => absurd three notThree,
-            (fun wft => ?_), ⟨rfl, rfl⟩⟩
+            (fun wft => ?_), ⟨rfl, rfl⟩, ?_, rfl, fun _ => ⟨Nat.lt_of_not_ge notThree, ?_⟩⟩
           · change ((s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val) ≠ 0
             have h16 : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
             rw [UScalar.val_or, h16]
@@ -1008,19 +1152,37 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
             simp at this
           · rw [wft] at cond
             simp at cond
-        · obtain ⟨b1, -, hii⟩ := bind_ok_inv hii
+          · change (s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_IW.val
+                = iwBit s1
+            have disjoint : conn.COLD_LIMITED.val &&& conn.COLD_IW.val = 0 := by
+              unfold conn.COLD_LIMITED conn.COLD_IW
+              decide
+            rw [UScalar.val_or, Nat.and_or_distrib_right, disjoint, Nat.or_zero]
+          · simp only [Bool.and_eq_true, Bool.or_eq_true] at cond
+            exact cond.1.1.2.imp sackOff.mp id
+        · obtain ⟨b1, hb1, hii⟩ := bind_ok_inv hii
           obtain ⟨i3, hi3, hii⟩ := bind_ok_inv hii
           have e := ok_inj hii
           simp only [Prod.mk.injEq] at e
           obtain ⟨rfl, rfl, rfl⟩ := e
           split at hi3
-          · obtain rfl := ok_inj hi3
+          · rename_i keepsCredit
+            obtain rfl := ok_inj hi3
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hl => hl.of_eq rfl rfl,
-              fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl, ⟨rfl, rfl⟩⟩
+              fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl, ⟨rfl, rfl⟩, rfl, rfl,
+              fun _ => ⟨Nat.lt_of_not_ge notThree, by
+                simp only [Bool.or_eq_true] at keepsCredit
+                refine keepsCredit.imp (fun enabled => ?_) id
+                cases setting : s1.incarnation.agreed.sack
+                · rfl
+                · rw [setting] at hb1
+                  have impossible : false = true := (ok_inj hb1).trans enabled
+                  cases impossible⟩⟩
           · obtain rfl := ok_inj hi3
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl,
-              fun three => absurd three notThree, fun _ => Or.inr rfl, ⟨rfl, rfl⟩⟩
-    obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2, timing2⟩ := h2
+              fun three => absurd three notThree, fun _ => Or.inr rfl, ⟨rfl, rfl⟩, rfl, rfl,
+              fun nonzero => (nonzero rfl).elim⟩
+    obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2, timing2, iw2, iwSent2, credit2⟩ := h2
     obtain ⟨b, hb, h⟩ := bind_ok_inv h
     have hbv : b = true ↔ resend = .First := by
       cases resend <;> simp at hb <;> subst hb <;> simp
@@ -1063,7 +1225,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         subst hs'
         obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM _ self3 hself3
         have credit2 : self2.send_cold.limited_credit = 0#u8 :=
-          zero2 (by rw [hc2'.1, resThree rf])
+          zero2 (by rw [hc2'.1, (resThree rf).1])
         have credit4 : self4.send_cold.limited_credit = 0#u8 := by
           rcases cb4 with ⟨e4, -⟩ | e4
           · rw [e4, credit2]
@@ -1097,7 +1259,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         (b1 = true ↔ self3.incarnation.congestion.recovery = .Fast) := by
       cases hx : self3.incarnation.congestion.recovery <;> rw [hx] at hr2 <;>
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hr2) <;> simp
-    obtain ⟨hr2e, -⟩ := hr2'
+    obtain ⟨hr2e, hFast⟩ := hr2'
     subst hr2e
     simp only [uncurry_apply_pair] at h
     obtain ⟨⟨r3, b2⟩, hr3, h⟩ := bind_ok_inv h
@@ -1110,19 +1272,23 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     simp only [uncurry_apply_pair] at h
     have fin : d.send.next = self3.send.next ∧ (LimitedMask self3 → LimitedMask d) ∧
         (∀ y, DupFast y self3 → DupFast y d) ∧ (Entered self3 → Entered d) ∧
-        d.congestion.recovery = self3.congestion.recovery := by
+        d.congestion.recovery = self3.congestion.recovery ∧ (d.congestion.recovery ≠ .Fast → d = self3) := by
       by_cases both : (b1 && b2) = true
       · simp only [both, ↓reduceIte] at h
         obtain ⟨a1, a2, -, -, -, a6, a7, -⟩ := sack_recovery_gate iR iM eR eM _ d h
         exact ⟨by rw [a1], fun hl => CB.limited (CB.of_keep a2 (by unfold limBit; rw [a6])) hl,
-          fun _ hy => hy.sack_step iR iM eR eM (isSack.mp ((Bool.and_eq_true _ _).mp both).2) h, fun he => he.sack_step iR iM eR eM h, a7⟩
+          fun _ hy => hy.sack_step iR iM eR eM (isSack.mp ((Bool.and_eq_true _ _).mp both).2) h, fun he => he.sack_step iR iM eR eM h, a7,
+          fun nf => (nf (a7.trans (hFast.mp (by
+            simp only [Bool.and_eq_true] at both
+            exact both.1)))).elim⟩
       · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
-        rw [← ok_inj h]; exact ⟨rfl, id, fun _ hy => hy, id, rfl⟩
-    obtain ⟨fn, fl, fd, fe, frec⟩ := fin
+        rw [← ok_inj h]; exact ⟨rfl, id, fun _ hy => hy, id, rfl, fun _ => rfl⟩
+    obtain ⟨fn, fl, fd, fe, frec, equal⟩ := fin
     have s1fast : x.incarnation.congestion.recovery = .Fast →
         s1.incarnation.congestion.recovery = .Fast := fun f =>
       (congrArg congestion.Congestion.recovery s1rec).trans f
-    refine ⟨fn.trans (n3.trans s1next), fun hl => fl (lim3 (s1lim hl)), fun xf => ?_, fun xnf df => ?_⟩
+    refine ⟨fn.trans (n3.trans s1next), fun hl => fl (lim3 (s1lim hl)), (fun xf => ?_),
+      (fun xnf df => ?_), ?_⟩
     · have rnf := resFast (s1fast xf)
       apply fd x
       rw [eq3 rnf]
@@ -1141,24 +1307,29 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         have : self2.incarnation.congestion.recovery = s1.incarnation.congestion.recovery := by
           rw [show self2.incarnation.congestion = c2 from cg2, hc2'.2.1, resKeep rf]
         exact absurd (this.symm.trans f3) s1nf
+    · intro nf
+      have notFirst : resend ≠ .First := by
+        intro rf
+        have notFast : wf = false := by
+          cases wf
+          · rfl
+          · exact absurd rf (resFast (hwf.mp rfl))
+        exact nf (frec.trans ((ent3 rf notFast).2.trans
+          (hc2'.2.1.trans (resThree rf).2)))
+      rw [equal nf, eq3 notFirst]
+      refine ⟨by rw [iw2, iwSent2, e1]; exact ⟨rfl, rfl⟩, fun credit => Or.inr ⟨?_, ?_⟩⟩
+      · have known : s1.has_rx_ack_window = true ∧ s1.last_rx_ack_window = window := by
+          constructor
+          · by_contra unseen
+            exact sameWindow (Bool.or_eq_true_iff.mpr (Or.inl (decide_eq_true unseen)))
+          · by_contra different
+            exact sameWindow (Bool.or_eq_true_iff.mpr (Or.inr (bne_iff_ne.mpr different)))
+        rw [e1] at known
+        exact known
+      · obtain ⟨counted, sack⟩ := credit2 credit
+        rw [e1] at sack
+        exact ⟨counted, sack⟩
 
-
-/-- `clear_limited_transmit` leaves no credit on a row whose credit implies its bit. -/
-theorem clear_limited_zero (x d : conn.Conn B E) (hl : LimitedMask x)
-    (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
-    d.send_cold.limited_credit = 0#u8 := by
-  unfold conn.Conn.clear_limited_transmit at h
-  simp only [lift, bind_ok] at h
-  split at h
-  · rw [← ok_inj h]
-  · rename_i nb
-    rw [← ok_inj h]
-    by_contra c
-    apply hl c
-    simp only [bne_iff_ne, ne_eq, Decidable.not_not] at nb
-    have := congrArg UScalar.val nb
-    rw [UScalar.val_and] at this
-    exact this
 
 /-- `enter_sack_recovery` (RFC 6675 section 5): SND.NXT kept, the credit in step with its bit,
 and a new fast recovery `Entered` (the credit cleared by `clear_limited_transmit`). -/
@@ -1232,31 +1403,32 @@ theorem enter_sack_gate (x d : conn.Conn B E) (ece adv : Bool)
   · show self4.send_cold.limited_credit = 0#u8
     rw [d45]; exact zero3 hl
 
-/-- A step that leaves SND.NXT, the resend owed, the cold send fields, the `COLD_LIMITED` bit
+/-- A step that leaves SND.NXT, the resend owed, the cold send fields, the `COLD_LIMITED` and `COLD_IW` bits,
 and the congestion state as they were (window, timer and mask-summary writes). -/
 def SideKeep (x d : conn.Conn B E) : Prop :=
   d.send.next = x.send.next ∧ d.incarnation.resend = x.incarnation.resend ∧
-    d.send_cold = x.send_cold ∧ limBit d = limBit x ∧ d.congestion = x.congestion
+    d.send_cold = x.send_cold ∧ limBit d = limBit x ∧ d.congestion = x.congestion ∧ iwBit d = iwBit x
 
 theorem SideKeep.trans {x y z : conn.Conn B E} (h1 : SideKeep x y) (h2 : SideKeep y z) :
     SideKeep x z :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.1.trans h1.2.2.2.1,
-    h2.2.2.2.2.trans h1.2.2.2.2⟩
+    h2.2.2.2.2.1.trans h1.2.2.2.2.1, h2.2.2.2.2.2.trans h1.2.2.2.2.2⟩
 
 theorem SideKeep.of_refresh {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : SideKeep x d := by
+  obtain ⟨_, _, iw⟩ := refresh_gate_iw iR iM eR eM x d h
   obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM x d h
-  exact ⟨rfl, rfl, rfl, bit, rfl⟩
+  exact ⟨rfl, rfl, rfl, bit, rfl, iw⟩
 
 theorem zwp_acked_gate (x d : conn.Conn B E)
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : SideKeep x d := by
   unfold alive.Conn.zwp_acked at h
   split at h
   · refine SideKeep.trans ?_ (SideKeep.of_refresh iR iM eR eM h)
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     refine SideKeep.trans ?_ (SideKeep.of_refresh iR iM eR eM h)
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem update_window_scaled_gate (x d : conn.Conn B E) (position ack window : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x position ack window = ok d) :
@@ -1266,7 +1438,7 @@ theorem update_window_scaled_gate (x d : conn.Conn B E) (position ack window : U
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
+  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
 
 theorem take_window_gate (x d : conn.Conn B E) (position una ack window : U64)
     (h : arrive.Conn.take_window iR iM eR eM x position una ack window = ok d) :
@@ -1279,35 +1451,38 @@ theorem take_window_gate (x d : conn.Conn B E) (position una ack window : U64)
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · refine k.trans (SideKeep.trans ?_ (zwp_acked_gate iR iM eR eM _ d h))
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · rw [← ok_inj h]; exact k.trans ⟨rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [← ok_inj h]; exact k.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · rw [← ok_inj h]; exact k
 
 theorem handle_ece_gate (x d : conn.Conn B E)
     (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
     d.send.next = x.send.next ∧ d.incarnation.resend = x.incarnation.resend ∧
-      d.send_cold = x.send_cold ∧ limBit d = limBit x := by
+      d.send_cold = x.send_cold ∧ limBit d = limBit x ∧ iwBit d = iwBit x := by
   unfold arrive.Conn.handle_ece at h
   rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
       have k1 : x1.send.next = x.send.next ∧ x1.incarnation.resend = x.incarnation.resend ∧
-          x1.send_cold = x.send_cold ∧ limBit x1 = limBit x := by
+          x1.send_cold = x.send_cold ∧ limBit x1 = limBit x ∧ iwBit x1 = iwBit x := by
         split at hx1
         · have kk := set_retransmit_keeps iR iM eR eM _ _ _ hx1
-          exact ⟨by rw [kk.send], by rw [kk.resend], by rw [kk.cold], by unfold limBit; rw [kk.mask]⟩
-        · rw [← ok_inj hx1]; exact ⟨rfl, rfl, rfl, rfl⟩
+          exact ⟨by rw [kk.send], by rw [kk.resend], by rw [kk.cold],
+            by unfold limBit; rw [kk.mask],
+            congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) kk.mask⟩
+        · rw [← ok_inj hx1]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
       have k := SideKeep.of_refresh iR iM eR eM h
-      exact ⟨k.1.trans k1.1, k.2.1.trans k1.2.1, k.2.2.1.trans k1.2.2.1, k.2.2.2.1.trans k1.2.2.2⟩
+      exact ⟨k.1.trans k1.1, k.2.1.trans k1.2.1, k.2.2.1.trans k1.2.2.1,
+        k.2.2.2.1.trans k1.2.2.2.1, k.2.2.2.2.2.trans k1.2.2.2.2⟩
     · obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
       have k := SideKeep.of_refresh iR iM eR eM h
-      exact ⟨k.1, k.2.1, k.2.2.1, k.2.2.2.1⟩
+      exact ⟨k.1, k.2.1, k.2.2.1, k.2.2.2.1, k.2.2.2.2.2⟩
 
 theorem ingest_loop_send (s : conn.Sending)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (insp : Bool) (limit : Usize)
@@ -1354,7 +1529,7 @@ theorem ingest_gate (x d : conn.Conn B E)
     d.send.next = x.send.next ∧ d.incarnation.resend = x.incarnation.resend ∧
       d.send_cold = { x.send_cold with ep_seg_sent := d.send_cold.ep_seg_sent } ∧
       (d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨ d.send_cold.ep_seg_sent = 0#u64) ∧
-      limBit d = limBit x ∧ d.congestion = x.congestion := by
+      limBit d = limBit x ∧ d.congestion = x.congestion ∧ iwBit d = iwBit x := by
   unfold arrive.Conn.ingest_sack_blocks at h
   simp only [lift, bind_ok] at h
   obtain ⟨limit, _, h⟩ := bind_ok_inv h
@@ -1377,14 +1552,14 @@ theorem ingest_gate (x d : conn.Conn B E)
   have gy : y.send.next = x.send.next ∧ y.incarnation.resend = x.incarnation.resend ∧
       y.send_cold = { x.send_cold with ep_seg_sent := y.send_cold.ep_seg_sent } ∧
       (y.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨ y.send_cold.ep_seg_sent = 0#u64) ∧
-      limBit y = limBit x ∧ y.congestion = x.congestion := by
+      limBit y = limBit x ∧ y.congestion = x.congestion ∧ iwBit y = iwBit x := by
     split at hy
     · obtain ⟨cnt, rfl, hc⟩ := ep_round_check_gate iR iM eR eM _ y _ hy
-      exact ⟨rfl, rfl, rfl, hc, rfl, rfl⟩
-    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, Or.inl rfl, rfl, rfl⟩
-  obtain ⟨g1, g2, g3, g4, g5, g6⟩ := gy
+      exact ⟨rfl, rfl, rfl, hc, rfl, rfl, rfl⟩
+    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl⟩
+  obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := gy
   refine ⟨k.1.trans g1, k.2.1.trans g2, ?_, by rw [k.2.2.1]; exact g4, k.2.2.2.1.trans g5,
-    k.2.2.2.2.trans g6⟩
+    k.2.2.2.2.1.trans g6, k.2.2.2.2.2.trans g7⟩
   rw [k.2.2.1]; exact g3
 
 /-- A `Go` outcome of `after_ack` changes only the state (FIN-WAIT-2, TIME-WAIT), the timers and

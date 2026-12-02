@@ -42,6 +42,7 @@ inductive RPart where
   | repair | sackAgreed | resend | limitedCredit | epBudget | epSent | epPartial | limitedBit
   | epRoundUntil | epLastSeq
   | rxt | four
+  | sendBufLen | iwBit | iwSent | cwnd | mss | ntw
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -83,6 +84,12 @@ def RPart.Same {Bf Rn : Type} : RPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
     (r'.cold_mask.val &&& conn.COLD_LIMITED.val) = (r.cold_mask.val &&& conn.COLD_LIMITED.val)
   | .rxt, r, r' => r'.send_cold.rxt = r.send_cold.rxt
   | .four, r, r' => HasFourTuple r'.state → HasFourTuple r.state
+  | .ntw, r, r' => r'.state ≠ .TimeWait → r.state ≠ .TimeWait
+  | .sendBufLen, r, r' => r'.send_buffer.len = r.send_buffer.len
+  | .iwBit, r, r' => (r'.cold_mask.val &&& conn.COLD_IW.val) = (r.cold_mask.val &&& conn.COLD_IW.val)
+  | .iwSent, r, r' => r'.send_cold.iw_sent = r.send_cold.iw_sent
+  | .cwnd, r, r' => r'.congestion.cwnd = r.congestion.cwnd
+  | .mss, r, r' => r'.congestion.mss = r.congestion.mss
 
 /-- A field of `RowRecovery`. -/
 inductive RFld where
@@ -90,6 +97,7 @@ inductive RFld where
   | syn_resent_timeout | karn_unsampled | rto_est_sync | last_send_sync | deferred_origin
   | una_since_far | flight_cover | resent_sync | dup_idle | fast_gate | go_back | go_back_pending
   | rxt_high | lost_owed | spec_round
+  | iw_count | lt_credit
   deriving DecidableEq, Repr
 
 section
@@ -100,7 +108,7 @@ def RFld.all : List RFld :=
   [.newreno_sync, .limited_sync, .retrans_origin_sync, .rto_sync, .handoff_sync,
     .syn_resent_timeout, .karn_unsampled, .rto_est_sync, .last_send_sync, .deferred_origin,
     .una_since_far, .flight_cover, .resent_sync, .dup_idle, .fast_gate, .go_back,
-    .go_back_pending, .rxt_high, .lost_owed, .spec_round]
+    .go_back_pending, .rxt_high, .lost_owed, .spec_round, .iw_count, .lt_credit]
 
 /-- The statement of field `f` for `row` against `inc`. -/
 def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
@@ -156,6 +164,8 @@ def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
   | .rxt_high, row, inc => RxtHigh row inc
   | .lost_owed, row, _ => LostFast row
   | .spec_round, row, inc => SpecRound row inc
+  | .iw_count, row, inc => TcpLayerTopRowIwCount.IwCount row inc
+  | .lt_credit, row, inc => TcpLayerTopRowIwCount.LtCredit row inc
 
 /-- The row parts field `f` reads. -/
 def RFld.reads : RFld → List RPart
@@ -182,6 +192,9 @@ def RFld.reads : RFld → List RPart
   | .lost_owed => [.four, .sendUna, .sendMax, .resend, .recovery]
   | .spec_round => [.four, .recovery, .repair, .sendUna, .epBudget, .epSent, .epPartial,
       .epRoundUntil, .epLastSeq, .resend]
+  | .iw_count => [.four, .sendIss, .sendUna, .sendMax, .sendFin, .sendBufLen, .iwBit, .iwSent,
+      .cwnd, .mss, .recovery, .ntw]
+  | .lt_credit => [.four, .limitedCredit, .ntw]
 
 /-- Field `f` holds against `inc'` for every row it holds for against `inc`. -/
 def RFld.LogKept (f : RFld) (inc inc' : Inc Msg) : Prop :=
@@ -214,6 +227,8 @@ theorem RFld.of_rec {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowRecovery row
   | .rxt_high => h.rxt_high
   | .lost_owed => h.lost_owed
   | .spec_round => h.spec_round
+  | .iw_count => h.iw_count
+  | .lt_credit => h.lt_credit
 
 /-- A record from its fields. -/
 theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -221,7 +236,7 @@ theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
   ⟨h .newreno_sync, h .limited_sync, h .retrans_origin_sync, h .rto_sync, h .handoff_sync,
     h .syn_resent_timeout, h .karn_unsampled, h .rto_est_sync, h .last_send_sync,
     h .deferred_origin, h .una_since_far, h .flight_cover, h .resent_sync, h .dup_idle,
-    h .fast_gate, h .go_back, h .go_back_pending, h .rxt_high, h .lost_owed, h .spec_round⟩
+    h .fast_gate, h .go_back, h .go_back_pending, h .rxt_high, h .lost_owed, h .spec_round, h .iw_count, h .lt_credit⟩
 
 /-- Every field holds for a row without a four-tuple (CLOSED, LISTEN), against any log: each
 is about a connected row. -/
@@ -419,6 +434,18 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     intro live established episode fast
     rw [repair, una, budget, count, phase, deadline, last, resend]
     exact h (four live) established episode (recovery ▸ fast)
+  | iw_count =>
+    exact TcpLayerTopRowIwCount.IwCount.of_same h (e .four (by simp [RFld.reads]))
+      (e .sendIss (by simp [RFld.reads])) (e .sendUna (by simp [RFld.reads]))
+      (e .sendMax (by simp [RFld.reads])) (e .sendFin (by simp [RFld.reads]))
+      (e .sendBufLen (by simp [RFld.reads])) (e .iwBit (by simp [RFld.reads]))
+      (e .iwSent (by simp [RFld.reads])) (e .cwnd (by simp [RFld.reads]))
+      (e .mss (by simp [RFld.reads])) (e .recovery (by simp [RFld.reads]))
+      (TcpLayerTopRowIwCount.IwLogKept.rfl inc) (e .ntw (by simp [RFld.reads]))
+  | lt_credit =>
+    exact TcpLayerTopRowIwCount.LtCredit.of_same h (e .four (by simp [RFld.reads]))
+      (e .limitedCredit (by simp [RFld.reads])) (TcpLayerTopRowIwCount.LtLogKept.rfl inc)
+      (e .ntw (by simp [RFld.reads]))
 
 /-- **The frame theorem.** A step that changes only the row parts in `changed`
 and keeps the log reading of the fields in `logKept` keeps every field that reads

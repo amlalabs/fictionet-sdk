@@ -3108,7 +3108,13 @@ private theorem crossing_recovery_unsent {B E : Type}
     exact oldDef.syn_prefix_sync pre hpre o ho
   refine
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
-    { newreno_sync := fun _ sent => absurd sent notSent
+    { iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (by
+        change established a (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).proto = false
+        rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]; exact notEst)
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_not_est (by
+        change established a (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).proto = false
+        rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]; exact notEst)
+      newreno_sync := fun _ sent => absurd sent notSent
       limited_sync := fun _ est => by
         change established a
           (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).proto = true at est
@@ -3323,6 +3329,16 @@ private theorem crossing_row_reads_unsent {B E : Type}
     exact TcpLayerTopRowReads.cwndLeLargest_of_iw opened.2.2.1
       (Nat.le_trans opened.2.2.2.2.2.2.1 (by decide))
       (by rw [opened.2.2.2.2.2.1]; decide)
+  case cwnd_floor =>
+    -- the crossing opens ssthresh at the largest window and cwnd at least SMSS; SND.UNA and the
+    -- probe position are kept
+    intro _
+    obtain ⟨-, -, ord0⟩ := old.cwnd_floor four
+    refine ⟨?_, fun _ => opened.2.2.2.2.2.2.2.2, ?_⟩
+    · rw [opened.2.2.2.2.2.1]; have := opened.2.2.2.2.2.2.1; omega
+    · rw [TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_probe_at bR bM eR eM row clock
+        oldClock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound after run, una, iss]
+      exact ord0
   case ka_off_probes =>
     intro _ off
     cases hid : row.idle

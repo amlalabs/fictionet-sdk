@@ -207,7 +207,15 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hSeatNowEq]))
-      { newreno_sync := fun _ hlt => by
+      { iw_count := fun _ _ e d r _ => by
+          have ntw0 : row.state ≠ .TimeWait := by rcases hState with h | h <;> rw [h] <;> nofun
+          have u := (hrec0.iw_count four0 ntw0 e d r
+            (Or.inr (by unfold textStart; rw [hMaxIss, hUnaIss]; omega))).2.1
+          rw [hUnaIss] at u; omega
+        lt_credit := TcpLayerTopRowIwCount.LtCredit.of_same hrec0.lt_credit (fun _ => four0)
+          (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (TcpLayerTopRowIwCount.LtLogKept.rfl inc)
+          (by rw [hSeatNowEq]; exact id)
+        newreno_sync := fun _ hlt => by
           rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
         limited_sync := fun _ he hl hd => by
           rw [hsc_lim]; exact hrec0.limited_sync four0 he hl hd
@@ -362,6 +370,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
               have hsc_offer : seatedNow.send_cold.active_ts_offer = row.send_cold.active_ts_offer := by
                 rw [hSeatNowEq]; dsimp only; split <;> rfl
               exact hsc_offer.trans (sf0.unsent_ts_offer hMaxIss)
+            limited_credit_zero := by rw [hSeatNowEq]; dsimp only; split <;> exact sf0.limited_credit_zero
             rewound_timeout := fun flight => by
               rw [hSeatNowEq] at flight
               exact (Nat.lt_irrefl _ flight).elim }
@@ -432,6 +441,20 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
     case cwnd_le_largest =>
         rw [hSeatNowEq]
         exact TcpLayerTopRowReads.cwndLeLargest_of_kept hrd0.cwnd_le_largest rfl rfl rfl
+    case cwnd_floor =>
+      -- seating keeps the congestion window and ssthresh and the probe position, which is
+      -- unset while our SYN is unacknowledged (SND.UNA = ISS)
+      intro _
+      obtain ⟨ss0, cw0, ord0⟩ := hrd0.cwnd_floor four0
+      rw [hSeatNowEq]
+      have nf : row.congestion.recovery ≠ .Fast := by
+        rcases hState with h | h
+        · exact (hrd0.syn_sent h).not_fast
+        · exact (hrd0.syn_recv_fresh h).not_fast
+      refine ⟨ss0, fun _ => cw0 (Or.inl nf), ?_⟩
+      · rcases ord0 with o | ⟨o, -⟩
+        · exact Or.inl o
+        · rw [hUnaIss] at o; exact absurd o (Nat.lt_irrefl _)
     case mss_pos =>
         -- seating keeps SMSS
         intro _

@@ -1,3 +1,4 @@
+import TcpLayerTopRowIwFrames
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowSackFirst
 import TcpLayerTopRowDeferredOriginRx
@@ -824,7 +825,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
     RowRecords (runsLaw laws) { row with recv_buffer := r_buf } inc :=
   TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (es := []) h rfl rfl rfl rfl
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
-    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
+    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
@@ -2230,7 +2231,7 @@ theorem replace_listener_after_zero_mss_with
     rw [shape] at h; exact (h clear).elim
   · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
-      (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts)
+      (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))
   · simpa only [update.clock, reports, advice] using newFacts
 
 /-- `arrive_transport_listener_zero_mss` at a named witness `cs`. -/
@@ -3521,6 +3522,9 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       change ((txs inc'.proto).filter _).getLast?.map _ = none
       rw [hproto']; rfl)
   exact TcpLayerTopRowRecovery.RowRecovery.of_presyn
+    (notEst := by
+      have hf := sndState_synAcked_false_of_ourSyns_nil inc'.agreed inc'.proto (by rw [hproto']; rfl)
+      unfold established; rw [hf]; simp)
     (by change row'.send.max.val ≤ row'.send.iss.val; rw [hmax, hiss])
     hlim
     (by change row'.send.max.val ≤ row'.send.una.val; rw [hmax, huna])
@@ -3598,6 +3602,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
+    (hprobe_at : row'.retrans.probe_at = seq.FAR)
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
@@ -3654,6 +3659,13 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact timeoutResendCursor_of_not_timeout (by rw [congRecovery]; intro h; cases h)
   case cwnd_le_largest =>
     exact cwndLeLargest_of_iw (Nat.le_of_eq congWindow) accCongWf.1 (by rw [congSs]; decide)
+  case cwnd_floor =>
+    -- the accept opens ssthresh at the largest window and cwnd at the initial window
+    intro _
+    have hiw := TcpLayerTopRowReads.le_initialWindow finalRow.congestion.mss.val
+    have hm := accCongWf.1
+    refine ⟨by rw [congSs]; exact Nat.le_trans hm (by decide), fun _ => by rw [congWindow]; exact hiw, ?_⟩
+    exact Or.inl hprobe_at
   case iss_guard =>
     exact TcpLayerTopRowReads.issGuard_of_iw (row := finalRow) hth0 hpos congWindow
   case mss_pos =>
@@ -3756,6 +3768,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
+    (hprobe_at : row'.retrans.probe_at = seq.FAR)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
@@ -3767,7 +3780,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     RowRecords (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' :=
   ⟨rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto',
-   rowReads_accept_syn laws hlis hacc hmss0 hhandoff hprobe_seen hproto' hece_off hchal_win hchal_cnt
+   rowReads_accept_syn laws hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hproto' hece_off hchal_win hchal_cnt
      (by
        -- the LISTEN log holds only calls (`ListenEntryOk`), then the SYN: no reduction
        rw [hlog']
@@ -3801,6 +3814,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
+    (hprobe_at : row'.retrans.probe_at = seq.FAR)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
@@ -3821,7 +3835,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
       _, _, _, _, _, _, _, _, _,
       _, hro_eq, _⟩ := acceptedFacts
   exact LastRecords.snoc
-    (rowRecords_accept_syn hlis hacc hmss0 hhandoff hprobe_seen hent_ok hproto0 hlog' hproto' hece_off
+    (rowRecords_accept_syn hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto' hece_off
       hchal_win hchal_cnt hopened)
     (SavedEst.of_not_from_tw (by
       change row'.reopen.from_tw = false
@@ -3852,6 +3866,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
+    (hprobe_at : row'.retrans.probe_at = seq.FAR)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
@@ -3885,7 +3900,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
     show row.opened = conn.Opened.Passive
     exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
-  exact lastRecords_accept_syn hlis hftw hacc hmss0 hhandoff hprobe_seen hent_ok hproto0 hlog' hproto'
+  exact lastRecords_accept_syn hlis hftw hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto'
     hece_off hchal_win hchal_cnt hopened
 
 /-- Taken-branch `listenSynUsable` leaf over `TcpTopInvPlus`:
@@ -3944,7 +3959,7 @@ theorem listenSynAcceptPlus :
     decoded.options.sack_permitted sg ends eff listens run).1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     challenge, _, ece, _⟩ := runFields
-  obtain ⟨probe, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair
+  obtain ⟨probe, probeAt, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
@@ -3956,7 +3971,7 @@ theorem listenSynAcceptPlus :
     rw [challenge]
     unfold conn.ChallengeLimit.DEFAULT; rfl
   have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
-    otherCS run nzMss marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
+    otherCS run nzMss marker probe probeAt clean protoOld logNew protoNew (fun _ => ece) window challengeZero
   exact ⟨after, events, arrived,
     ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', ⟨rows', records'⟩, nb', due'⟩,
       rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩, atTime, onTime⟩
@@ -4150,6 +4165,11 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case go_back_pending =>
     exact TcpLayerTopRowRecovery.GoBackPending.of_same old.go_back_pending id rfl hag _
         hlog (by simp) (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
+  case iw_count =>
+    exact old.iw_count.of_same id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (TcpLayerTopRowIwFrames.iwLogKept_snoc_np hne hag hlog)
+  case lt_credit =>
+    exact old.lt_credit.of_same id rfl (TcpLayerTopRowIwFrames.ltLogKept_snoc_np hne hag hlog)
 
 /-- `RowReads` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -4184,7 +4204,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case syn_sent =>
     have oldF := old.syn_sent
     intro st
-    exact TcpLayerTopRowReads.synSent_of_same oldF id rfl rfl rfl rfl rfl rfl rfl
+    exact TcpLayerTopRowReads.synSent_of_same oldF id id rfl rfl rfl rfl rfl rfl rfl
         (fun ho => by rw [howed]; exact ho) rfl rfl hle rfl rfl rfl
         (fun hb t => by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]; exact hb t)
         rfl rfl

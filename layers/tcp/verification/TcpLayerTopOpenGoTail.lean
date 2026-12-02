@@ -1,3 +1,4 @@
+import TcpLayerTopArriveTextIw
 import TcpLayerTopHandshakeSynRecvGoTail
 import TcpLayerTopCloseArriveClosingGoKeep
 import TcpLayerTopArriveTextGate
@@ -208,20 +209,39 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
     rw [hst']
     rcases h2st with e | e | e | e <;> rw [e] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
-  have bitLim : (c2.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (c'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by
+  have ⟨bitsIw, bitLim⟩ :
+      TcpLayerTopArriveTextIw.iwBit c' = TcpLayerTopArriveTextIw.iwBit c2 ∧
+      ((c2.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+        (c'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) := by
     obtain ⟨-, -, hm', hpass⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hrst hsyn hverd
     have hfl : s.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
+    have noSynRecv : c2.incarnation.state ≠ .SynReceived := by
+      change c2.state ≠ .SynReceived
+      rcases h2st with e | e | e | e <;> rw [e] <;> intro h <;> cases h
+    have hrst' : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := hfl ▸ hrst
+    have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := hfl ▸ hsyn
+    have hack' : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true := hfl ▸ hack
+    refine ⟨TcpLayerTopArriveTextIw.go_tail_iw iR iM eR eM c c' c2 sg bytes sack sack_len ce _
+      hrun hrst' hm' hpass hsyn' hack' hgo noSynRecv st'.1, ?_⟩
     have e := TcpLayerTopArriveTextGate.go_tail_bit iR iM eR eM c c' c2 sg bytes sack sack_len ce _
-      hrun (by rw [← hfl]; exact hrst) hm' hpass (by rw [← hfl]; exact hsyn)
-      (by rw [← hfl]; exact hack) hgo (by
-        change c2.state ≠ .SynReceived
-        rcases h2st with e | e | e | e <;> rw [e] <;> intro h <;> cases h)
+      hrun hrst' hm' hpass hsyn' hack' hgo noSynRecv
     intro hb
     change TcpLayerTopAckStageGate.limBit c' ≠ 0
     rw [e]; exact hb
-  refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer
+  have len : c'.send_buffer.len = c2.send_buffer.len := by rw [hshape]
+  have ntw2 (ntw : c'.state ≠ .TimeWait) : c2.state ≠ .TimeWait :=
+    fun h2 => ntw (hst'.trans h2)
+  refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state
+      (iwRow := fun h => h.of_same (fun _ => four2)
+        (congrArg (·.iss) keep.send) (congrArg (·.una) keep.send)
+        (congrArg (·.max) keep.send) (congrArg (·.fin) keep.send)
+        len bitsIw (congrArg (·.iw_sent) keep.cold) (congrArg (·.cwnd) keep.cong)
+        (congrArg (·.mss) keep.cong) (congrArg (·.recovery) keep.cong)
+        (TcpLayerTopRowIwCount.IwLogKept.rfl _) ntw2)
+      (ltRow := fun h => h.of_same (fun _ => four2) (congrArg (·.limited_credit) keep.cold)
+        (TcpLayerTopRowIwCount.LtLogKept.rfl _) ntw2)
+      four2 hst' keep timer
       (fun o => o.of_tailKeep (fun _ => four2) (by rw [hst']) keep (by rw [hshape]) bitLim)
       (by rw [hshape]), st'.1,
     st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩⟩
@@ -345,7 +365,17 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have ns5 : c5.state ≠ .SynReceived := by
     rw [g.state]; rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
   have bit6 := TcpLayerTopArriveTextGate.arrive_text_bit iR iM eR eM c5 c6 sg bytes ns5 a6
-  have r5 : RowRecovery c5 inc := h2.of_tail_state four2 g.state g.keep g.timer
+  have ntw5 : c5.state ≠ .TimeWait → c2.state ≠ .TimeWait := fun _ => by
+    rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
+  have iw5 := TcpLayerTopArriveTextIw.pre_text_iw iR iM eR eM a1 a2 a3 a4 a5
+  have r5 : RowRecovery c5 inc := h2.of_tail_state
+    (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun _ => four2)
+      (by rw [g.keep.send]) (by rw [g.keep.send]) (by rw [g.keep.send]) (by rw [g.keep.send])
+      (by rw [shape]) iw5.1 (by rw [g.keep.cold]) (by rw [g.keep.cong]) (by rw [g.keep.cong])
+      (by rw [g.keep.cong]) (TcpLayerTopRowIwCount.IwLogKept.rfl _) ntw5)
+    (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun _ => four2)
+      (by rw [g.keep.cold]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) ntw5)
+    four2 g.state g.keep g.timer
     (fun o => o.of_tailKeep (fun _ => four2) (by rw [g.state]) g.keep (by rw [shape])
       (fun hb => by
         change TcpLayerTopAckStageGate.limBit c5 ≠ 0
@@ -363,14 +393,28 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       (fun hb => by
         change TcpLayerTopAckStageGate.limBit c6 ≠ 0
         rw [bit6]; exact hb)
-  have r6 : RowRecovery c6 inc :=
-    TcpLayerTopHandshakeSynRecvGoTail.rowRecovery_of_open_tail lwB lwE env hgo g.state
-      g.keep.send r5 four5 a13 k6 timer6 fg6 (by have f := a12; unfold TailFrame at f; rw [f])
   have four6 : HasFourTuple c6.state := by
     rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
     · exact four5
     all_goals trivial
-  exact r6.of_tail_state four6 last.2.2.1 last.1 (Or.inl last.2.2.2)
+  have ntw6 : c6.state ≠ .TimeWait → c5.state ≠ .TimeWait := fun _ => by
+    rw [g.state]; rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
+  have iw6 := TcpLayerTopArriveTextIw.arrive_text_iw iR iM eR eM c5 c6 sg bytes ns5 a6 four6
+  have r6 : RowRecovery c6 inc :=
+    TcpLayerTopHandshakeSynRecvGoTail.rowRecovery_of_open_tail
+      (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun _ => four5)
+        (by rw [k6.send]) (by rw [k6.send]) (by rw [k6.send]) (by rw [k6.send])
+        (by have f := a12; unfold TailFrame at f; rw [f]) iw6 (by rw [k6.cold])
+        (by rw [k6.cong]) (by rw [k6.cong]) (by rw [k6.cong])
+        (TcpLayerTopRowIwCount.IwLogKept.rfl _) ntw6)
+      (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun _ => four5)
+        (by rw [k6.cold]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) ntw6)
+      lwB lwE env hgo g.state
+      g.keep.send r5 four5 a13 k6 timer6 fg6 (by have f := a12; unfold TailFrame at f; rw [f])
+  exact r6.of_tail_state
+    (iwRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact h)
+    (ltRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact h)
+    four6 last.2.2.1 last.1 (Or.inl last.2.2.2)
     (fun o => o.of_tailKeep (fun _ => four6) (by rw [last.2.2.1]) last.1
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact id))

@@ -292,6 +292,10 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   limited_zero : (row.send_cold.limited_credit ≠ 0#u8 →
       (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
     after.send_cold.limited_credit = 0#u8
+  /-- The mask refresh keeps the `COLD_IW` bit. -/
+  iw_eq : (after.cold_mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)
+  /-- Only Limited Transmit's fields of `send_cold` are cleared: the initial window's count stays. -/
+  iw_sent_eq : after.send_cold.iw_sent = row.send_cold.iw_sent
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -514,7 +518,7 @@ theorem tick_rto_shape_with_estimate
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨cg, cb, _, mask, cwr, red, lossStart, lossEnd, _, resendAfter, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
+  obtain ⟨cg, cb, _, mask, cwr, red, lossStart, lossEnd, _, resendAfter, _, maskKept, maskIw, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
     lossWindow, zeroWindow, openWindow, resendValue, afterRto, coldSound⟩ :=
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
@@ -736,6 +740,14 @@ theorem tick_rto_shape_with_estimate
       (TcpLayerTopTimersTickRto.clearLimitedTransmit rowI).send_cold.limited_credit = 0#u8 :=
     fun hl => TcpLayerTopTimersTickRto.clearLimitedTransmit_credit_zero rowI
       (by rw [idleMask, coldSame]; exact hl)
+  have iwKept : (mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val) := by
+    rw [← idleMask]
+    exact maskIw
+  have iwSent : (TcpLayerTopTimersTickRto.clearLimitedTransmit rowI).send_cold.iw_sent =
+      row.send_cold.iw_sent := by
+    unfold TcpLayerTopTimersTickRto.clearLimitedTransmit
+    dsimp only
+    rw [coldSame]
   refine ⟨finalEstimate, hft, rowI, row2, a', at', pt', wt', ⟨hk, idleFields⟩, hstep', hack_s, hpers_s, hwt, hrow1, ?_⟩
   have before := idle_preserves_backoff_parts hk hle hlt
   have after : row1.karn.active = false ∧
@@ -783,7 +795,7 @@ theorem tick_rto_shape_with_estimate
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           Or.inl (tailPersist.elim id id), ?_, timeWait, f21,
           closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, idleChosen, cubicProbe, lkaI, limitedZero⟩
+          congrArg (·.first_handoff) f7, idleIsn, idleChosen, cubicProbe, lkaI, limitedZero, iwKept, iwSent⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -824,7 +836,7 @@ theorem tick_rto_shape_with_estimate
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
           idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, idleChosen, cubicProbe, lkaI, limitedZero⟩
+          congrArg (·.first_handoff) f7, idleIsn, idleChosen, cubicProbe, lkaI, limitedZero, iwKept, iwSent⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part

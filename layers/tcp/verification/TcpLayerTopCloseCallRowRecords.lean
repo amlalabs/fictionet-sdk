@@ -181,7 +181,9 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     (next : row'.send.next = row.send.next)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
     (resend : row'.incarnation.resend = row.incarnation.resend)
-    (roundCold : TcpLayerTopRowRecovery.RoundColdKept row row') :
+    (roundCold : TcpLayerTopRowRecovery.RoundColdKept row row')
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
     TcpLayerTopRowRecovery.RowRecovery row' inc' := by
   obtain ⟨four0, _, _, ss', _, _⟩ := finQueued_facts sync state
   have four : HasFourTuple row'.state → HasFourTuple row.state := fun _ => four0
@@ -213,7 +215,7 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
       (by rw [congestion]) (by rw [congestion]) una roundCold resend agreed log
       (fun he => by rwa [hproto, agreed, established_snoc_closeRequested] at he)
       (fun hep => by rwa [agreed, log, lossEpisode_snoc_close] at hep)
-      (by simp)⟩
+      (by simp), iwCount h.iw_count, ltCredit h.lt_credit⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
@@ -301,7 +303,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -535,6 +537,36 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
   · -- CLOSE keeps the congestion state, the send sequence, the resend owed and `send_cold`
     exact TcpLayerTopRowReads.timeoutResendCursor_of_kept old.timer_resend_cursor (fun _ => four0)
       (by rw [congestion]) una sendNext smax resend (by rw [sendCold])
+  · -- CLOSE keeps the congestion state, SND.UNA and the probe position
+    exact TcpLayerTopRowReads.cwndFloor_of_kept old.cwnd_floor (fun _ => four0) (by rw [congestion])
+      (by rw [congestion]) (by rw [congestion]) (by rw [congestion]) una iss (by rw [retrans])
+
+/-- A Limited Transmit send the log allows is still allowed after a CLOSE call: the call is no
+arrival, no send and no timeout, and our and the peer's SYNs are kept. -/
+private theorem ltLogKept_snoc_close {inc inc' : Inc Msg} {t : Nat}
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [.user t .close]) :
+    TcpLayerTopRowIwCount.LtLogKept inc inc' := by
+  intro e
+  change established inc'.agreed (proj (entries inc'.log)) = true at e
+  rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at e
+  refine ⟨e, fun hl => ?_⟩
+  rw [agreed, log]
+  have hr : inRecovery inc.agreed (entries inc.log ++ [.user t .close]) =
+      inRecovery inc.agreed (entries inc.log) := by
+    unfold inRecovery
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have hd : dupAcks inc.agreed (entries inc.log ++ [.user t .close]) = dupAcks inc.agreed (entries inc.log) := by
+    unfold dupAcks
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have hn : newSackInfo inc.agreed (entries inc.log ++ [.user t .close]) =
+      newSackInfo inc.agreed (entries inc.log) :=
+    TcpLayerTopRowRecovery.newSackInfo_snoc_not_received _ _ _ (fun _ _ h => by cases h)
+  have hs : sackAgreed (proj (entries inc.log ++ [.user t .close])) = sackAgreed (proj (entries inc.log)) := by
+    rw [proj_snoc_close_user]; unfold sackAgreed
+    rw [ourSyns_snoc_closeRequested, peerSyn_snoc_closeRequested]
+  unfold limitedTransmitAllowed at hl ⊢
+  simp only at hl ⊢
+  rw [hr, hd, hs, hn]; exact hl
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -581,12 +613,47 @@ theorem rowRecords_snoc_close
     (finQ : row'.send.fin = conn.Fin.Queued)
     (openedEq : row'.opened = row.opened)
     (persistTimer : row'.timers.persist = row.timers.persist)
+    (sendLen : row'.send_buffer.len = row.send_buffer.len)
+    (keepIwBit : row.send.una.val = row.send.iss.val + 1 →
+      row.send.max.val < textStart row + row.send_buffer.len.val →
+      (row.cold_mask.val &&& conn.COLD_IW.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_IW.val) ≠ 0)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rfl)
     (limitedBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
+  have iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc' := by
+    intro prior _ _ est dataAcked entered queued
+    have beforeEst : established inc.agreed inc.proto = true := by
+      change established inc'.agreed (proj (entries inc'.log)) = true at est
+      rwa [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at est
+    have beforeData : firstDataAcked inc.agreed inc.proto = false := by
+      change firstDataAcked inc'.agreed (proj (entries inc'.log)) = false at dataAcked
+      rw [agreed, log] at dataAcked
+      exact TcpLayerTopRowRecovery.firstDataAcked_snoc_false _ _ _ dataAcked
+    have beforeEntered : recoveryEntered inc.agreed (entries inc.log) = false := by
+      rw [agreed, log] at entered
+      exact TcpLayerTopRowRecovery.recoveryEntered_false_of_append _ _ _ entered
+    have countEq : TcpLayerTopRowIwCount.iwSends inc'.agreed (entries inc'.log) =
+        TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log) := by
+      rw [agreed, log, TcpLayerTopRowIwCount.iwSends_snoc_not_sent]
+      intro _ _ impossible
+      cases impossible
+    have sameLost : synLost inc'.proto = synLost inc.proto := by
+      change synLost (proj (entries inc'.log)) = synLost inc.proto
+      rw [log, proj_snoc_close_user]
+      exact TcpLayerTopRowReads.synLost_congr (ourSyns_snoc_closeRequested _ _) (rxs_snoc_closeRequested _ _)
+    have pending := queued.resolve_left (by rw [finQ]; nofun)
+    unfold textStart at pending
+    rw [una, iss, smax, sendLen] at pending
+    obtain ⟨bit, oldUna, count, lost⟩ := prior four0 tw0 beforeEst beforeData beforeEntered (Or.inl finNone)
+    refine ⟨keepIwBit oldUna pending bit, by rw [una, iss]; exact oldUna, ?_, fun hs => ?_⟩
+    · rw [countEq, sendCold]
+      exact count
+    · rw [congestion]
+      exact lost (by rwa [sameLost] at hs)
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rowRecovery_snoc_close recovery sync state iss una smax congestion retrans
       (by rw [sendCold]) agreedRow karn rtt lastSend window retransmit (by rw [ecn]) agreed log finNone (by rw [sendCold])
@@ -601,7 +668,10 @@ theorem rowRecords_snoc_close
           change established inc'.agreed (proj (entries inc'.log)) = true at he
           rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at he
           exact he) limitedBit) sendNext (by rw [sendCold]) resend
-      (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [sendCold]; simp)
+      (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [sendCold]; simp) iwCount
+      (fun lt => TcpLayerTopRowIwCount.LtCredit.of_same lt (fun _ => four0) (by rw [sendCold])
+        (ltLogKept_snoc_close agreed log)
+        (fun _ => by rcases sync with st | st | st <;> rw [st] <;> nofun))
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
