@@ -940,6 +940,91 @@ private theorem arrive_ack_with_sync_take_spec
     ⟨a1, a2', a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14', rest⟩, harmed, hpers, hAck, hTimeWait,
     ⟨hwin', fun hlt => absurd hlt hnot_low, hbadv, hbkeep⟩, hExactPersist, hProbe, repair, mss⟩
 
+abbrev AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c c' : conn.Conn B E) (seg : arrive.Seg) (ack : U64) (step : arrive.Step) : Prop :=
+  ColdMaskSound c' ∧
+  (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+    (match c'.state with | .Closed => 0 | _ => (c.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∧
+  CongestionWf c'.congestion c'.cc.cubic ∧
+  (RttProofs.tcp c'.rtt).Bounded ∧ c'.rtt_config = c.rtt_config ∧
+  RingWf lwB c'.send_buffer ∧
+  (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
+  TcpLayerSackInv.RunsInv lwE c'.sacked (c'.send.una.val + 1) c'.send.max.val ∧
+  (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
+  c'.send.iss = c.send.iss ∧
+  c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+  c'.send.max = c.send.max ∧
+  c'.send.next = (if c.send.una.val < ack.val then
+    (if c.send.next < ack then ack else c.send.next) else c.send.next) ∧
+  c'.send.max_window.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+  c'.recv = c.recv ∧
+  c'.now = c.now ∧ c'.ends = c.ends ∧ c'.agreed = c.agreed ∧
+  c'.tx_base_sum = c.tx_base_sum ∧ c'.tx_max_len = c.tx_max_len ∧
+  c'.nagle = c.nagle ∧ c'.idle = c.idle ∧ c'.ts_recent = c.ts_recent ∧
+  c'.last_ack_sent = c.last_ack_sent ∧ c'.last_send = c.last_send ∧
+  c'.ack_delay_ms = c.ack_delay_ms ∧ c'.opened = c.opened ∧ c'.isn = c.isn ∧
+  c'.probes_unanswered = c.probes_unanswered ∧ c'.bound = c.bound ∧ c'.reset = c.reset ∧
+  c'.keep_alive_ms = c.keep_alive_ms ∧ c'.user_timeout_ms = c.user_timeout_ms ∧
+  c'.last_heard = c.last_heard ∧ c'.keep_alive_from = c.keep_alive_from ∧
+  c'.soft_error = c.soft_error ∧ c'.generation = c.generation ∧
+  c'.tos = c.tos ∧ c'.hop_limit = c.hop_limit ∧ c'.challenge = c.challenge ∧
+  c'.recv_cold = c.recv_cold ∧ c'.settings.algorithm = c.settings.algorithm ∧
+  c'.offer_timestamps = c.offer_timestamps ∧
+  c'.settings = c.settings ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
+  c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+  c'.retrans.probe_seen = c.retrans.probe_seen ∧
+  c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
+  c'.send_cold.urgent = c.send_cold.urgent ∧ c'.send_cold.path_mss = c.send_cold.path_mss ∧
+  c'.send_cold.ts_bytes_at = c.send_cold.ts_bytes_at ∧
+  c'.send_cold.ts_bytes = c.send_cold.ts_bytes ∧
+  c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
+  c'.ecn.enabled = c.ecn.enabled ∧ c'.ecn.ece_owed = c.ecn.ece_owed ∧
+  c'.has_rx_ack_window = true ∧ c'.last_rx_ack_window = seg.window ∧
+  (let finAcked : Bool := match c.send.fin with
+     | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+     | _ => false
+   (finAcked = false →
+     step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+     c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed) ∧
+   (finAcked = true →
+     (c.state = .FinWait1 →
+       step = .Go ∧ c'.state = .FinWait2 ∧ c'.changed = true ∧ c'.owes = c.owes ∧
+       c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
+       c'.keep_alive_owed = c.keep_alive_owed) ∧
+     (c.state = .Closing →
+       step = .Go ∧ c'.state = .TimeWait ∧ c'.changed = true ∧ c'.owes = c.owes ∧
+       c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
+       c'.keep_alive_owed = c.keep_alive_owed ∧
+       c'.timers.retransmit = seq.FAR ∧ c'.timers.ack = seq.FAR ∧
+       c'.timers.persist = seq.FAR ∧ c'.timers.idle = seq.FAR ∧
+       c'.timers.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
+       c'.timers.wake = c'.timers.time_wait ∧
+       c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
+       c'.incarnation.tw_at_far = decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) ∧
+     (c.state = .LastAck →
+       step = .Drop ∧ c'.state = .Closed ∧ c'.changed = true ∧
+       c'.owes = resetOwes c.reset ∧ c'.ack_owed = false ∧
+       c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
+       c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
+       c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
+       c'.reports = { c.reports with close := .Normal, pending := true } ∧
+       c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
+     (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
+       step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+       c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))
+
+theorem AckInRange.iss_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c c' : conn.Conn B E} {seg : arrive.Seg} {ack : U64} {step : arrive.Step}
+    (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step) : c'.send.iss = c.send.iss := by
+  iterate 9 (replace facts := facts.2)
+  exact facts.1
+
+theorem AckInRange.idle_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c c' : conn.Conn B E} {seg : arrive.Seg} {ack : U64} {step : arrive.Step}
+    (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step) : c'.idle = c.idle := by
+  iterate 21 (replace facts := facts.2)
+  exact facts.1
+
 /-- Total 2H spec for `arrive.Conn.arrive_ack_with` on any non-`TimeWait`
 synchronized state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`,
 `Closing`, `LastAck`). Returns the exact outcome (`Drop` out-of-range vs
@@ -970,76 +1055,7 @@ theorem arrive_ack_with_sync_total_detail_spec
         step = .Drop ∧ c' = { c with incarnation.ack_owed := true }) ∧
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val →
-        ColdMaskSound c' ∧
-        (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-          (match c'.state with | .Closed => 0 | _ => (c.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∧
-        CongestionWf c'.congestion c'.cc.cubic ∧
-        (RttProofs.tcp c'.rtt).Bounded ∧ c'.rtt_config = c.rtt_config ∧
-        RingWf lwB c'.send_buffer ∧
-        (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
-        TcpLayerSackInv.RunsInv lwE c'.sacked (c'.send.una.val + 1) c'.send.max.val ∧
-        (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
-        c'.send.iss = c.send.iss ∧
-        c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
-        c'.send.max = c.send.max ∧
-        c'.send.next = (if c.send.una.val < ack.val then
-          (if c.send.next < ack then ack else c.send.next) else c.send.next) ∧
-        c'.send.max_window.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
-        c'.recv = c.recv ∧
-        c'.now = c.now ∧ c'.ends = c.ends ∧ c'.agreed = c.agreed ∧
-        c'.tx_base_sum = c.tx_base_sum ∧ c'.tx_max_len = c.tx_max_len ∧
-        c'.nagle = c.nagle ∧ c'.idle = c.idle ∧ c'.ts_recent = c.ts_recent ∧
-        c'.last_ack_sent = c.last_ack_sent ∧ c'.last_send = c.last_send ∧
-        c'.ack_delay_ms = c.ack_delay_ms ∧ c'.opened = c.opened ∧ c'.isn = c.isn ∧
-        c'.probes_unanswered = c.probes_unanswered ∧ c'.bound = c.bound ∧ c'.reset = c.reset ∧
-        c'.keep_alive_ms = c.keep_alive_ms ∧ c'.user_timeout_ms = c.user_timeout_ms ∧
-        c'.last_heard = c.last_heard ∧ c'.keep_alive_from = c.keep_alive_from ∧
-        c'.soft_error = c.soft_error ∧ c'.generation = c.generation ∧
-        c'.tos = c.tos ∧ c'.hop_limit = c.hop_limit ∧ c'.challenge = c.challenge ∧
-        c'.recv_cold = c.recv_cold ∧ c'.settings.algorithm = c.settings.algorithm ∧
-        c'.offer_timestamps = c.offer_timestamps ∧
-        c'.settings = c.settings ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
-        c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
-        c'.retrans.probe_seen = c.retrans.probe_seen ∧
-        c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
-        c'.send_cold.urgent = c.send_cold.urgent ∧ c'.send_cold.path_mss = c.send_cold.path_mss ∧
-        c'.send_cold.ts_bytes_at = c.send_cold.ts_bytes_at ∧
-        c'.send_cold.ts_bytes = c.send_cold.ts_bytes ∧
-        c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
-        c'.ecn.enabled = c.ecn.enabled ∧ c'.ecn.ece_owed = c.ecn.ece_owed ∧
-        c'.has_rx_ack_window = true ∧ c'.last_rx_ack_window = seg.window ∧
-        (let finAcked : Bool := match c.send.fin with
-           | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-           | _ => false
-         (finAcked = false →
-           step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
-           c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed) ∧
-         (finAcked = true →
-           (c.state = .FinWait1 →
-             step = .Go ∧ c'.state = .FinWait2 ∧ c'.changed = true ∧ c'.owes = c.owes ∧
-             c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
-             c'.keep_alive_owed = c.keep_alive_owed) ∧
-           (c.state = .Closing →
-             step = .Go ∧ c'.state = .TimeWait ∧ c'.changed = true ∧ c'.owes = c.owes ∧
-             c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
-             c'.keep_alive_owed = c.keep_alive_owed ∧
-             c'.timers.retransmit = seq.FAR ∧ c'.timers.ack = seq.FAR ∧
-             c'.timers.persist = seq.FAR ∧ c'.timers.idle = seq.FAR ∧
-             c'.timers.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
-             c'.timers.wake = c'.timers.time_wait ∧
-             c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
-             c'.incarnation.tw_at_far = decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) ∧
-           (c.state = .LastAck →
-             step = .Drop ∧ c'.state = .Closed ∧ c'.changed = true ∧
-             c'.owes = resetOwes c.reset ∧ c'.ack_owed = false ∧
-             c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
-             c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
-             c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
-             c'.reports = { c.reports with close := .Normal, pending := true } ∧
-             c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
-           (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
-             step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
-             c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
+        AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
