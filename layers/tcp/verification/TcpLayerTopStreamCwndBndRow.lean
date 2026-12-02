@@ -88,9 +88,9 @@ theorem one_le_initialWindowSegments (m : Nat) : 1 ≤ initialWindowSegments m :
   unfold initialWindowSegments
   split_ifs <;> omega
 
-/-- `hiw` from `RowRecovery.iw_count`, given the native planner's count at the emit (`cap`: with
-`COLD_IW` set, SND.UNA = ISS + 1 and no fast recovery, a send of new text finds `iw_sent` below
-`sendable_counted`'s count) and that new text is queued past SND.MAX (`queued`). -/
+/-- `hiw` from `RowRecovery.iw_count` and new text queued past SND.MAX. A normal new text
+send finds `iw_sent` below the native cap. A persist send can instead use a log with no prior
+sends of new text. -/
 theorem hiw_of_row {row : conn.Conn Bf Rn} {inc : Inc Msg} {x : Tx}
     (iw : TcpLayerTopRowIwCount.IwCount row inc) (four : HasFourTuple row.state)
     (ntw : row.state ≠ .TimeWait) (est : established inc.agreed inc.proto = true)
@@ -103,6 +103,7 @@ theorem hiw_of_row {row : conn.Conn Bf Rn} {inc : Inc Msg} {x : Tx}
       row.send.una.val = row.send.iss.val + 1 → row.congestion.recovery ≠ .Fast →
       0 < newOctets inc.agreed inc.proto x.seg →
       limitedTransmitSend inc.agreed (entries inc.log) x.seg = false →
+      TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log) = 0 ∨
       row.send_cold.iw_sent.val <
         (if row.congestion.cwnd.val ≤ row.congestion.mss.val ∧ row.congestion.recovery ≠ .Timeout
          then 1 else initialWindowSegments row.congestion.mss.val)) :
@@ -121,18 +122,19 @@ theorem hiw_of_row {row : conn.Conn Bf Rn} {inc : Inc Msg} {x : Tx}
     have hr := recoveryEntered_of_lossEpisode inc.agreed (entries inc.log) est (fastEp hF)
     rw [re] at hr; cases hr
   obtain ⟨bit, una, sends, lost⟩ := iw four ntw est fda re (queued hnew)
-  have hcap := cap bit una notFast hnew hnlt
   have hle := specCount_le_iwSends inc.agreed (entries inc.log)
+  have one := one_le_initialWindowSegments row.congestion.mss.val
   rw [smss c hc]
   dsimp only
-  by_cases hs : synLost inc.proto = true
-  · obtain ⟨lc, lr⟩ := lost hs
-    rw [ite_eq_left ⟨lc, lr⟩] at hcap
-    rw [ite_eq_left hs]
-    omega
-  · rw [ite_eq_right hs]
-    have one := one_le_initialWindowSegments row.congestion.mss.val
-    split_ifs at hcap <;> omega
+  rcases cap bit una notFast hnew hnlt with noSends | hcap
+  · split_ifs <;> omega
+  · by_cases hs : synLost inc.proto = true
+    · obtain ⟨lc, lr⟩ := lost hs
+      rw [ite_eq_left ⟨lc, lr⟩] at hcap
+      rw [ite_eq_left hs]
+      omega
+    · rw [ite_eq_right hs]
+      split_ifs at hcap <;> omega
 
 end TcpLayerTopStreamCwndBndRow
 
