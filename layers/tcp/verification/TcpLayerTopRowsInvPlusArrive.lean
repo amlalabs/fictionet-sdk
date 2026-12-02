@@ -3579,6 +3579,11 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
         change row'.send_cold.limited_credit = 0#u8; rw [hsc0]; simp [conn.SendCold.EMPTY]))
       (by change row'.congestion.recovery ≠ .Fast; rw [hrecov0]; exact fun h0 => nomatch h0))
+    (by
+      intro _ _ _ fast
+      change row'.congestion.recovery = .Fast at fast
+      rw [hrecov0] at fast
+      cases fast)
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}

@@ -584,6 +584,19 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       simp only [hgt, ↓reduceIte]; omega
     · simp only [hgt, ↓reduceIte]; exact Nat.le_refl _
   have hsacked1 : row1.sacked.len = 0#usize := by rw [hrow1]; rfl
+  have hnotFast : sv.congestion.recovery ≠ .Fast := fun hf => by
+    have hle := savedRec.fast_una_le hf
+    obtain ⟨at', hfin, _⟩ := saved_fin_sent savedTw
+    have hiss := (savedRec.fin_past_iss at' hfin).1
+    have hlt2 := (savedRec.fin_past_iss at' hfin).2
+    obtain ⟨hsome, hnone⟩ := savedRec.newreno_sync (by omega)
+    have hu := congrArg UScalar.val hunaMax
+    cases he : newRenoRecoveryEnd prev.agreed (entries prev.log.dropLast) with
+    | none => have := hnone he; omega
+    | some e =>
+      rcases (hsome e he).2.2 with h3 | ⟨_, _, h3⟩
+      · omega
+      · exact h3 hf
   have hRec1 : RowRecovery row1 d :=
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
     { newreno_sync := fun _ hlt => by
@@ -628,20 +641,8 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         rcases hcase with hout | held
         · rw [hsend1, hunaMax] at hout; exact (Nat.lt_irrefl _ hout).elim
         · rw [hhf1, savedRec.no_handoff] at held; cases held
+      spec_round := fun _ _ _ fast => (hnotFast (by rw [← hcong1]; exact fast)).elim
       fast_gate :=
-        have hnotFast : sv.congestion.recovery ≠ .Fast := fun hf => by
-          have hle := savedRec.fast_una_le hf
-          obtain ⟨at', hfin, _⟩ := saved_fin_sent savedTw
-          have hiss := (savedRec.fin_past_iss at' hfin).1
-          have hlt2 := (savedRec.fin_past_iss at' hfin).2
-          obtain ⟨hsome, hnone⟩ := savedRec.newreno_sync (by omega)
-          have hu := congrArg UScalar.val hunaMax
-          cases he : newRenoRecoveryEnd prev.agreed (entries prev.log.dropLast) with
-          | none => have := hnone he; omega
-          | some e =>
-            rcases (hsome e he).2.2 with h3 | ⟨_, _, h3⟩
-            · omega
-            · exact h3 hf
         TcpLayerTopRowRecovery.FastGate.of_not_fast
           (fun _ hne => by
             rw [hcong1, hsend1]
