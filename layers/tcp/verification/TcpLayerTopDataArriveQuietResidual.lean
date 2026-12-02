@@ -2709,7 +2709,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           have hunest := unestIss hui
           have hnoCong : congestionNow (entries inc.log) = none := by
             have h0 := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-              htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hunest (entries inc.log).length
+              htr.congestion_records hunest (entries inc.log).length
             rwa [List.take_length] at h0
           refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (x := x) hmatch0 hft
             (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
@@ -2833,7 +2833,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           obtain ⟨net0, -, -, htr0⟩ :=
             (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
           have hnone := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-            htr0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (unestIss hui)
+            htr0.congestion_records (unestIss hui)
           refine StreamClosed.noCong_rx hnone
             (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hne) (unestIss hui) ?_ ?_
           · intro e he
