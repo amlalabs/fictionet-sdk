@@ -3102,7 +3102,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+            hwf.closed, ?_, ?_⟩
           · intro hl; obtain ⟨hw, c0, hgl, hm, hgp⟩ := hwf.listener hl
             exact ⟨hw, c0, by simp [cs', hne_id, hgl], hrm_other _ _ _ hne_id hm, hgp⟩
           · intro hft0

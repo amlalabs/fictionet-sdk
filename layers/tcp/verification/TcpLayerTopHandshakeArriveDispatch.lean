@@ -713,7 +713,7 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
             refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+              hwf.closed, ?_, ?_⟩
             · intro hlis
               obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
               exact ⟨hwk, inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
@@ -1093,7 +1093,7 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+              hwf.closed, ?_, ?_⟩
             · intro hlis; obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
               exact ⟨hwk, inc, hlast, hrm_mp _ _ _ hrm, hpos⟩
             · intro hft

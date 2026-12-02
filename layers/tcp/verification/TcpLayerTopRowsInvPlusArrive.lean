@@ -638,7 +638,7 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+            hwf.closed, ?_, ?_⟩
           · intro hlis; obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
             exact ⟨hwk, inc, hlast, hrm_mp _ _ _ hrm, hpos⟩
           · intro hft
@@ -944,7 +944,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
           by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact hwf.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          hwf.closed,
           fun hl => by
             obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hl
             exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩,

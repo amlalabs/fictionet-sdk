@@ -213,7 +213,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
           hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
           fun hcl => ?_, fun hl => ?_, fun hf => ?_⟩
-        · obtain ⟨hc1, hc2, hcd0⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl
+        · obtain ⟨hc1, hc2, hcd0⟩ := hwf.closed hcl
           have hsame_cl : TcpLayerTopTimersDeferred.walkRow b row = row :=
             TcpLayerTopTimersDeferred.walkRow_of_clear b row hcd0
           rw [← heq, hsame_cl]

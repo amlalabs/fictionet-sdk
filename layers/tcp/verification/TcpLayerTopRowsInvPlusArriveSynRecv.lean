@@ -2006,7 +2006,7 @@ theorem synRecv_nonProcess_step_plus
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     TcpLayerTopDataArriveRfcCore.rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws)
       hft hmatch0 hact hnc hq hflt_at hflt_row
-      hfw0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrn hack_mono
+      hfw0.receive_bounds.window_limit hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

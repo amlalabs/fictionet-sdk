@@ -262,7 +262,7 @@ theorem call_open_passive_refused_port_in_use_plus
         refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, fun hl => ?_, fun hft => ?_⟩
+          hwf.closed, fun hl => ?_, fun hft => ?_⟩
         · obtain ⟨w, c0, hlast, hm, hgp⟩ := hwf.listener hl
           exact ⟨w, c0, hlast, hrm_mp _ _ _ hm, hgp⟩
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,

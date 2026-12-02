@@ -1165,7 +1165,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
         have hfw := (hRows.slot_wf at_ row hslot).connected hft
-        exact ⟨(fun _ => by rw [hrx_edge, hrx_next]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
+        exact ⟨(fun _ => by rw [hrx_edge, hrx_next]; exact hfw.receive_bounds.window_limit),
           (fun h => by rw [hstate] at h; cases h),
           (fun h => by rw [hstate] at h; cases h)⟩
       · exact hRows.pre_sync_clean i r0 hs
@@ -1220,7 +1220,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
         refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+          hwf.closed, ?_, ?_⟩
         · intro hst
           obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.listener hst
           exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩

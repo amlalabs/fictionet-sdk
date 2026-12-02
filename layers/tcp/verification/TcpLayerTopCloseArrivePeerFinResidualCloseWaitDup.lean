@@ -921,7 +921,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     peerFin_closeWait_dup_owed_sync hmatch0 env hft hiu
       (by obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).connected hft; exact o_un)
       rfl hverd rfl
-      ((hRows.slot_wf at_ c hslot).connected hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      ((hRows.slot_wf at_ c hslot).connected hft).receive_bounds.window_limit
       hes hack_owed' (by rw [hrecv']) (by rw [hrecv'])
   have hrecv_f := peerFin_closeWait_dup_recv_fields (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (bts := bts) (m := m) (es := es) hR hRows hslot hcs_nm hmatch0 env offers hcw hrfin hseg hrst hsyn hack hfin

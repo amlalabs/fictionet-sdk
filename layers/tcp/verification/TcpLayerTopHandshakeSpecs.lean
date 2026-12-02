@@ -1420,7 +1420,7 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
             refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+              hwf.closed, ?_, ?_⟩
             · intro hlis
               obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
               exact ⟨hwk, inc, hlast, rowMatchesInc_of_toHostLog_eq htohl_eq hrm, hpos⟩

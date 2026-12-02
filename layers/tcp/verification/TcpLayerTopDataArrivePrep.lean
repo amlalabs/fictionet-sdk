@@ -1135,7 +1135,7 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
         refine ⟨hw.1, hw.2.1, hw.2.2.1, hw.2.2.2.1, hw.2.2.2.2.1, hw.2.2.2.2.2.1,
           hw.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.1,
           hw.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hw.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+          hw.closed, ?_, ?_⟩
         · intro hli
           obtain ⟨hw1, inc, hgl, hm, hg⟩ := hw.listener hli
           exact ⟨hw1, inc, hgl, (hmatch_iff _ _ _).mpr hm, hg⟩

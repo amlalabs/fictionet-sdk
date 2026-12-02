@@ -661,7 +661,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
               refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
                 hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
                 hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+                hwf.closed, ?_, ?_⟩
               · intro hl; obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf.listener hl
                 exact ⟨hw, c0, by simp [cs', hne_id, cs, hm.in_names, hlast], hrm_other _ _ _ hne_id hm, hgp⟩
               · intro hft

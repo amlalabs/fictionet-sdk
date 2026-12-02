@@ -580,7 +580,7 @@ theorem wake_far_no_deferred
     ∀ i row, SlotSome mem s i row → (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   intro i row slot
   by_cases closed : row.incarnation.state = .Closed
-  · exact ((rows.slot_wf i row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.1 closed).2.2
+  · exact ((rows.slot_wf i row slot).closed closed).2.2
   · by_contra deferred
     have mask := queue.deferred_rows_sync ⟨i, row, slot, closed, deferred⟩
     have hasDef : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true := bne_iff_ne.mpr mask

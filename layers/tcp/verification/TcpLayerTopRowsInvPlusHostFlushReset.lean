@@ -173,7 +173,7 @@ theorem step_flush_row_reset_owed_plus
         slot_wf := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
           · have hwf := hRows.slot_wf at_ row hslot
-            obtain ⟨_, hw, hcd⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl
+            obtain ⟨_, hw, hcd⟩ := hwf.closed hcl
             exact ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,

@@ -176,7 +176,7 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · have hft : HasFourTuple row.state := by rw [H.syn_recv]; trivial
       have hfw := (hRows.slot_wf i row H.slot).connected hft
-      exact ⟨fun _ => by rw [H.recv_edge, H.recv_next]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      exact ⟨fun _ => by rw [H.recv_edge, H.recv_next]; exact hfw.receive_bounds.window_limit,
         (fun h => by rw [H.closed] at h; cases h), (fun h => by rw [H.closed] at h; cases h)⟩
     · exact hRows.pre_sync_clean i r0 hs
   · intro i r0 hs' hft0
@@ -213,7 +213,7 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
       refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
         hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
         hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, fun hst => ?_, fun hft0 => ?_⟩
+        hwf.closed, fun hst => ?_, fun hft0 => ?_⟩
       · obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.listener hst
         exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, close_matchOther H i r0 inc0 hne_i hm0, hg⟩
       · obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19,

@@ -1038,7 +1038,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 refine ⟨hwf0.1, hwf0.2.1, hwf0.2.2.1, hwf0.2.2.2.1, hwf0.2.2.2.2.1, hwf0.2.2.2.2.2.1,
                   hwf0.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.1,
                   hwf0.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  hwf0.closed,
                   fun hst => ⟨(hwf0.listener hst).1, hgen_pos⟩,
                   fun hft => ?_⟩
                 have hfw := hwf0.connected hft

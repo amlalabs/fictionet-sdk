@@ -585,7 +585,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     exact ⟨hwf0.2.1, Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1, span_of_room hwf0.2.2.2.2.2.1⟩
   have hrwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824 :=
-    ((hRows.slot_wf at_ row hslot).connected hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    ((hRows.slot_wf at_ row hslot).connected hft).receive_bounds.window_limit
   have hrn : row.state ≠ .SynSent → ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro hne_ss rs hrs
     obtain ⟨net0, hnet0, _, _⟩ := (hR.1 nm hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
@@ -804,7 +804,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+          hwf.closed, ?_, ?_⟩
         · intro hst
           obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.listener hst
           exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩

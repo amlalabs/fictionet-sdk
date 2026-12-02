@@ -87,7 +87,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
       | Listen => exact (hrows.pre_sync_clean nm.row row hslot).2.1 hst |>.2.2.2
       | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
         have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-        exact ((hrows.slot_wf nm.row row hslot).connected hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        exact ((hrows.slot_wf nm.row row hslot).connected hft).receive_bounds.window_limit
     · intro synchronized
       have hft : HasFourTuple row.state := by
         rcases synchronized with state | state | state <;> simp [HasFourTuple, state]
@@ -445,7 +445,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 refine ⟨hwf0.1, hwf0.2.1, hwf0.2.2.1, hwf0.2.2.2.1, hwf0.2.2.2.2.1, hwf0.2.2.2.2.2.1,
                   hwf0.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.1,
                   hwf0.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  hwf0.closed,
                   fun hst => absurd hst hnot_lis,
                   fun hft' => ?_⟩
                 have hfw := hwf0.connected hft'

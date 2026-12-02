@@ -551,7 +551,7 @@ theorem call_abort_no_sends
         | Closed => exact absurd hst_r hne_cl
         | Listen => exact ((hrows.pre_sync_clean nm.row r hslI).2.1 hst_r).2.2.2
         | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-          exact (hwfI.connected (by simp [HasFourTuple, hst_r])).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          exact (hwfI.connected (by simp [HasFourTuple, hst_r])).receive_bounds.window_limit
       · exact hrows.pre_sync_clean j r' hsl0
     send_max_le_buf := fun j r' hsl hft => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

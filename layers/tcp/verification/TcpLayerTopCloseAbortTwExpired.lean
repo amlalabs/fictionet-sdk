@@ -591,7 +591,7 @@ theorem call_abort_tw_expired
       · exact hrows.receive_shift_sync j r' hsl0 hft'
     pre_sync_clean := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · refine ⟨(fun _ => by rw [hr1_eq]; exact (hwfI.connected hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1),
+      · refine ⟨(fun _ => by rw [hr1_eq]; exact (hwfI.connected hft).receive_bounds.window_limit),
           (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
       · exact hrows.pre_sync_clean j r' hsl0
     send_max_le_buf := fun j r' hsl hft' => by

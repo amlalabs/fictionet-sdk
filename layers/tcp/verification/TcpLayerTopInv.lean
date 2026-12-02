@@ -4231,6 +4231,15 @@ theorem RowSlotWf.connected {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := wf
   exact connected four
 
+theorem RowSlotWf.closed {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    (wf : RowSlotWf laws config last l nm row) (state : row.state = .Closed) :
+    row.owes = (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
+      row.timers.wake = seq.FAR ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, closed, _⟩ := wf
+  exact closed state
+
 theorem RowSlotWf.listener {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
     {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
@@ -4381,17 +4390,22 @@ structure ConnectedReceiveBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop w
   window_fits_shift : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val
   edge_lt_limit : row.recv.edge.val < seq.LIMIT.val - 1
 
+theorem ConnectedRowWf.receive_bounds {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    (facts : ConnectedRowWf laws last l nm row) : ConnectedReceiveBounds row := by
+  iterate 10 (replace facts := facts.2)
+  obtain ⟨irs, next, edge, window, shift, limit, _⟩ := facts
+  exact ⟨irs, next, edge, window, shift, limit⟩
+
 theorem RowsInv.connected_receive_bounds {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    ConnectedReceiveBounds row := by
-  have facts := (rows.slot_wf i row slot).connected four
-  iterate 10 (replace facts := facts.2)
-  obtain ⟨irs, next, edge, window, shift, limit, _⟩ := facts
-  exact ⟨irs, next, edge, window, shift, limit⟩
+    ConnectedReceiveBounds row :=
+  ((rows.slot_wf i row slot).connected four).receive_bounds
 
 structure ConnectedRttBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
   config_valid : (RttProofs.config row.rtt_config).Valid
