@@ -395,7 +395,7 @@ theorem r1_threshold (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) :
 variable {Bf Rn : Type}
 
 /-- **The quiet frame of the R1 facts.** A step that keeps the row parts they read and appends
-only quiet entries that leave the report switch as it was keeps them. -/
+only quiet entries keeps them. -/
 theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {es : List (Entry Msg)} (h : R1Row row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
@@ -408,8 +408,7 @@ theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (advised : row'.retrans.r1_advised = row.retrans.r1_advised)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e)
-    (reports : reportsOn tcpEndpointConfig (entries inc'.log) = true →
-      reportsOn tcpEndpointConfig (entries inc.log) = true)
+    (settings : row'.settings.reports = .On → row.settings.reports = .On)
     (clock : R1Clock row → R1Clock row') :
     R1Row row' inc' := by
   have hy : r1Pos row' = r1Pos row := by
@@ -444,7 +443,7 @@ theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     exact (h.report (four f)).append_quiet quiet
   · rw [advised] at adv
     obtain ⟨k, t, st, hr, rep⟩ := h.advised (four f) (by rw [← una, ← smax, ← handoff]; exact run)
-      adv (reports on)
+      adv (settings on)
     have hk := sameR1Stall_lt st
     rw [agreed, log, hy]
     exact ⟨k, t, sameR1Stall_append_quiet _ _ _ _ _ quiet st,

@@ -83,12 +83,12 @@ def R1Guard (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   row.send.una.val ≤ row.congestion.recover.val ∧ row.congestion.recovery ≠ .Fast
 
 /-- (d) The native "R1 already reported" mark of a running stall (data outstanding, or the
-first segment held), while reports are on: the report is in the stall. -/
+first segment held), while the row's report switch is on: the report is in the stall. -/
 def R1Advised (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state →
   (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
   row.retrans.r1_advised = true →
-  reportsOn tcpEndpointConfig (entries inc.log) = true →
+  row.settings.reports = .On →
   ∃ k t, sameR1Stall inc.agreed (entries inc.log) (r1Pos row) k (entries inc.log).length ∧
     reached inc.agreed ((entries inc.log).take k) (r1Pos row) t
       (thresholds tcpEndpointConfig inc.agreed ((entries inc.log).take k) (r1Pos row)).1 = true ∧

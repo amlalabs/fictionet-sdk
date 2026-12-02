@@ -84,17 +84,17 @@ theorem R1Row.backoff {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat
     (adviceIn : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired t])
         (r1Pos row) →
       probesAnswered inc.agreed inc.proto = false → ∃ ta, Entry.negativeAdvice ta ∈ es)
+    (switch : reportsOn tcpEndpointConfig (entries inc.log) = true → row.settings.reports = .On)
+    (settings : row'.settings.reports = .On → row.settings.reports = .On)
     (reportIn : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired t])
         (r1Pos row) →
-      reportsOn tcpEndpointConfig (entries inc.log) = true →
+      row.settings.reports = .On →
       row.retrans.r1_advised = true ∨ ∃ t', Entry.report t' .excessiveRetransmission ∈ es)
     (advisedIn : row'.retrans.r1_advised = true →
-      reportsOn tcpEndpointConfig (entries inc.log) = true →
+      row.settings.reports = .On →
       row.retrans.r1_advised = true ∨
         (3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired t]) (r1Pos row) ∧
-          ∃ t', Entry.report t' .excessiveRetransmission ∈ es))
-    (reports : reportsOn tcpEndpointConfig (entries inc'.log) = true →
-      reportsOn tcpEndpointConfig (entries inc.log) = true) :
+          ∃ t', Entry.report t' .excessiveRetransmission ∈ es)) :
     R1Row row' inc' := by
   have hy : r1Pos row' = r1Pos row := by
     show UInt32.ofNat row'.send.una.val = UInt32.ofNat row.send.una.val
@@ -164,13 +164,13 @@ theorem R1Row.backoff {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat
     have cnt : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired t])
         (r1Pos row) := by
       simpa only [reached, decide_eq_true_eq] using hit
-    rcases reportIn cnt on with adv | ⟨t', rep⟩
-    · obtain ⟨k, tk, st, hr, rp⟩ := h.advised (four f) running adv on
+    rcases reportIn cnt (switch on) with adv | ⟨t', rep⟩
+    · obtain ⟨k, tk, st, hr, rp⟩ := h.advised (four f) running adv (switch on)
       exact oldWitness k tk st hr rp
     · exact burst_report quiet hpos run cnt rep
   · rw [agreed, log, hy]
-    rcases advisedIn adv (reports on) with old | ⟨cnt, t', rep⟩
-    · obtain ⟨k, tk, st, hr, rp⟩ := h.advised (four f) running old (reports on)
+    rcases advisedIn adv (settings on) with old | ⟨cnt, t', rep⟩
+    · obtain ⟨k, tk, st, hr, rp⟩ := h.advised (four f) running old (settings on)
       exact oldWitness k tk st hr rp
     · exact burst_report quiet hpos run cnt rep
 
