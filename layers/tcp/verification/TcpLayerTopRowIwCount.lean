@@ -92,6 +92,25 @@ theorem firstDataAcked_append (a : Agreed) (p q : List Event) (h : firstDataAcke
   obtain ⟨pe, hm, hv⟩ := h
   exact ⟨pe, TcpProtoSpec.SendStream.withPrefix_append_mem hm, hv⟩
 
+/-- An advancing ACK on an established connection ends initial-window accounting. -/
+theorem firstDataAcked_snoc_ack (a : Agreed) (p : List Event) (rx : Rx)
+    (live : established a p = true) (advances : acksNew a p rx = true) :
+    firstDataAcked a (p ++ [.received rx]) = true := by
+  unfold firstDataAcked
+  rw [TcpProtoSpec.Progress.withPrefix_append, List.any_append]
+  simp [live, advances]
+
+/-- An established row with an open loss episode has already entered recovery. -/
+theorem recoveryEntered_of_episode (a : Agreed) (tr : List (Entry Msg))
+    (live : established a (proj tr) = true) (episode : (lossEpisode a tr).1.isSome = true) :
+    recoveryEntered a tr = true := by
+  cases tr using List.reverseRecOn with
+  | nil => cases (show false = true from episode)
+  | append_singleton tr entry =>
+    unfold recoveryEntered
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.any_append]
+    simp [live, episode]
+
 /-! ## Frames -/
 
 theorem IwCount.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}

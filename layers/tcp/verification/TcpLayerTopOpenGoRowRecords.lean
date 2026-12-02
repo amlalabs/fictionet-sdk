@@ -16,6 +16,7 @@ import TcpLayerTopDataGeneralGoSameAckFieldsWalk
 import TcpLayerTopDataGeneralGoSameAckFieldsObservers
 import TcpLayerTopOpenGoReads
 import TcpLayerTopHandshakeSynRecvGoCong
+import TcpLayerTopHandshakeSynRecvGoReact
 import TcpLayerTopCongFloor
 set_option warningAsError false -- HOLES: remove when this file has no sorry
 
@@ -4297,6 +4298,69 @@ theorem ack_firstOwed (k : TailKeep c2 c')
         · rcases nextCases with h | h
           · omega
           · exact h
+
+omit hrel hNB hDue hrec hrun in
+/-- The arrival adds no initial-window sends. With no new data acknowledged since
+establishment, its ACK advances only when it first establishes the connection. -/
+theorem ack_initial_history (segment : SegRel sg arv.segment)
+    (notSyn : arv.segment.header.flags.syn = false) (ackFlag : arv.segment.header.flags.ack = true) :
+    (established inc'.agreed inc'.proto = true → firstDataAcked inc'.agreed inc'.proto = false →
+      (established inc.agreed inc.proto = true ↔ c2.send.una = c.send.una)) ∧
+    TcpLayerTopRowIwCount.iwSends inc'.agreed (entries inc'.log) =
+      TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log) ∧ synLost inc'.proto = synLost inc.proto := by
+  have reactions : ∀ e ∈ es, Reaction e := fun e he => reaction_of_react (hes e he)
+  have agreed := go_agreed henv hout
+  have logAfter : entries inc'.log = (entries inc.log ++ [Entry.received x m]) ++ es := by
+    rw [hlog]; simp
+  have noSyn : x.seg.header.flags.syn = false := by rw [hx]; exact notSyn
+  have isAck : x.seg.header.flags.ack = true := by rw [hx]; exact ackFlag
+  have processed : x.d.action = .process := by rw [hx]; rfl
+  have sends : TcpLayerTopRowIwCount.iwSends inc'.agreed (entries inc'.log) =
+      TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log) := by
+    rw [agreed, hlog, TcpLayerTopRowIwCount.iwSends_append_not_sent _ _ _
+      (burst_entries_no_sent hes)]
+  have lost : synLost inc'.proto = synLost inc.proto := by
+    change synLost (proj (entries inc'.log)) = synLost inc.proto
+    rw [logAfter, TcpLayerTopRowRecovery.append_of_snoc TcpLayerTopRowRecovery.Silent
+      (fun tr => synLost (proj tr)) TcpLayerTopRowRecovery.synLost_snoc_silent]
+    · rw [TcpLayerTopRowRecovery.proj_snoc_received]
+      exact TcpLayerTopHandshakeSynRecvGoReact.synLost_snoc_nonsyn inc.proto x noSyn
+    · intro e he
+      rcases reactions e he with silent | ⟨_, _, rfl⟩
+      · exact silent.silent
+      · exact Or.inl rfl
+  refine ⟨?_, sends, lost⟩
+  intro live data
+  have sent := (ack_snd_before hR hRows hslot hst hcs hm henv).2.2.2.2.2
+  have estEq : established inc'.agreed inc'.proto =
+      (established inc.agreed inc.proto || acksNew inc.agreed inc.proto x) := by
+    change established inc'.agreed (proj (entries inc'.log)) = _
+    rw [agreed, logAfter, established_append_reaction _ _ _ reactions, TcpLayerTopDataRfc.proj_append]
+    exact TcpLayerTopDataGeneralGoAckSndRow.established_after_processed_ack henv hm hst.four
+      sent noSyn isAck processed
+  obtain ⟨ack, lifted, _, _, _, _, _, una, _, _⟩ := ack_stage henv hack
+  obtain ⟨_, _, _, _, _, _, ack', lifted', _, _, _, acksEq, _⟩ :=
+    TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (x := x) (bufLaw laws) (runsLaw laws)
+      henv hm sent (by rw [hx]; exact segment) processed isAck hack
+  rw [TcpLayerArrive.ok_inj (lifted'.symm.trans lifted)] at acksEq
+  change acksNew inc.agreed inc.proto x = _ at acksEq
+  by_cases adv : c.send.una.val < ack.val
+  · rw [una, ite_eq_left adv]
+    refine ⟨fun old => ?_, fun same => ?_⟩
+    · change firstDataAcked inc'.agreed (proj (entries inc'.log)) = false at data
+      rw [agreed, logAfter] at data
+      have head := TcpLayerTopRowRecovery.firstDataAcked_append_false _ es _ data
+      rw [TcpLayerTopRowRecovery.proj_snoc_received] at head
+      change firstDataAcked inc.agreed (inc.proto ++ [.received x]) = false at head
+      have newAck : acksNew inc.agreed inc.proto x = true := by rw [acksEq]; exact decide_eq_true adv
+      rw [TcpLayerTopRowIwCount.firstDataAcked_snoc_ack _ _ _ old newAck] at head
+      cases head
+    · rw [same] at adv
+      exact (Nat.lt_irrefl _ adv).elim
+  · have noNew : acksNew inc.agreed inc.proto x = false := by rw [acksEq]; exact decide_eq_false adv
+    rw [estEq, noNew, Bool.or_false] at live
+    rw [una, ite_eq_right adv]
+    exact ⟨fun _ => rfl, fun _ => live⟩
 
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
