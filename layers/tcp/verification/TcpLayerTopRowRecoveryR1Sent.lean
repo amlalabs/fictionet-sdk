@@ -135,6 +135,69 @@ theorem R1Row.sent {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Tx} {m
     exact ⟨k, t, stall k st, by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,
       by rw [List.getElem?_append_left hk]; exact rep⟩
 
+/-- **A send that keeps the row's R1 parts and the stall** (no stream send of SND.UNA, the
+sender's state kept: a reset reply). -/
+theorem R1Row.snoc_sent_keep {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Tx}
+    {m : SendMore} (h : R1Row row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (next : row'.send.next = row.send.next)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (advised : row'.retrans.r1_advised = row.retrans.r1_advised)
+    (settings : row'.settings.reports = row.settings.reports)
+    (clock : R1Clock row → R1Clock row')
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.sent x m])
+    (noOcc : streamSend inc.agreed (proj (entries inc.log)) x.seg = true →
+      occupies x.seg (r1Pos row) = false)
+    (calm : Calm inc.agreed (entries inc.log) [.sent x m])
+    (answered : probesAnswered inc'.agreed inc'.proto = false →
+      probesAnswered inc.agreed inc.proto = false)
+    (peer : (peerSyn inc.proto).isSome = true → (peerSyn inc'.proto).isSome = true)
+    (syns : ourSyns inc'.proto = ourSyns inc.proto) :
+    R1Row row' inc' := by
+  have hy : r1Pos row' = r1Pos row := by
+    show UInt32.ofNat row'.send.una.val = UInt32.ofNat row.send.una.val
+    rw [una]
+  have nt : ∀ t, (Entry.sent x m : Entry Msg) ≠ .timerExpired t := fun t h => by cases h
+  have count := retransmissionTimeouts_snoc_le inc.agreed (entries inc.log) (.sent x m)
+    (r1Pos row) nt
+  have running : (row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred) →
+      (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) := by
+    rw [una, smax, handoff]; exact id
+  have ext : ∀ k, sameR1Stall inc.agreed (entries inc.log) (r1Pos row) k (entries inc.log).length →
+      sameR1Stall inc.agreed (entries inc.log ++ [Entry.sent x m]) (r1Pos row) k
+        (entries inc.log ++ [Entry.sent x m]).length :=
+    fun k st => sameR1Stall_append_calm calm st
+  refine ⟨fun f run pos => ?_, fun f nx cnt pa nsa => ?_, fun f => ?_, fun f run adv on => ?_,
+    clock h.clock⟩
+  · rw [agreed, log, hy] at pos
+    rw [una, recover, recovery]
+    exact h.guard (four f) (running run) (by omega)
+  · rw [agreed, log, hy] at cnt
+    show AdviceSince inc'.agreed (entries inc'.log) (r1Pos row')
+    rw [agreed, log, hy]
+    refine (h.advice (four f) (by rw [← next, ← una]; exact nx) (by omega) (answered pa) ?_).snoc_sent
+      noOcc
+    intro s
+    exact nsa ⟨by rw [una, iss]; exact s.1, by rw [iss, smax]; exact s.2.1, peer s.2.2.1,
+      by rw [syns]; exact s.2.2.2⟩
+  · show ReportInStall inc'.agreed (entries inc'.log) (r1Pos row')
+    rw [agreed, log, hy]
+    exact (h.report (four f)).append (fun e he t heq => by
+      rw [List.mem_singleton] at he
+      subst he
+      cases heq) ext
+  · obtain ⟨k, t, st, hr, rep⟩ := h.advised (four f) (running run) (by rw [← advised]; exact adv)
+      (by rw [← settings]; exact on)
+    have hk := sameR1Stall_lt st
+    rw [agreed, log, hy]
+    exact ⟨k, t, ext k st, by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,
+      by rw [List.getElem?_append_left hk]; exact rep⟩
+
 #print axioms sameR1Stall_snoc_sent
 #print axioms R1Row.sent
 
