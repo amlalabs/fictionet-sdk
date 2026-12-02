@@ -909,7 +909,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-            obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc1, hgl1, hm1, _⟩ := hRows.four_tuple_incarnation hs hft_i
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
         obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body, bodySeat⟩ :=
@@ -936,7 +936,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
           have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-          obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          obtain ⟨inc1, hgl1, hm1, _⟩ := hRows.four_tuple_incarnation hs hft_i
           rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
       exact ⟨hne_i, hs, hact_i.2.1, hgl, hm0⟩
   have hact0_at : ActiveRowInc mem laws s cs l at_ row inc :=
