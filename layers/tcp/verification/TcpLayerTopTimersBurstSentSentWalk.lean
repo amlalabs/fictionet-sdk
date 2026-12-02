@@ -546,6 +546,24 @@ theorem sent_keeps_first {B E : Type}
     c1.incarnation.resend = .First :=
   (sent_first_frame iR iM eR eM now c c1 built run rto).2 text waits first
 
+/-- A pure owed ACK leaves the first fast retransmission pending. -/
+theorem sent_owed_ack_keeps_first_fast {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (row after : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM row built now = ok after)
+    (rto : 1000 ≤ row.incarnation.rtt.rto.val)
+    (state : row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨
+      row.incarnation.state = .FinWait2 ∨ row.incarnation.state = .CloseWait ∨
+      row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck)
+    (fast : row.incarnation.congestion.recovery = .Fast)
+    (first : row.incarnation.resend = .First)
+    (text : built.plan.text = 0#u64) (ack : built.plan.flags = arrive.ACK)
+    (sequence : built.plan.seq = row.incarnation.send.max) (owed : row.incarnation.ack_owed = true) :
+    after.incarnation.resend = .First :=
+  sent_keeps_first iR iM eR eM now row after built run rto text
+    (resend_waits_first_fast iR iM eR eM row built.plan state fast first ack sequence owed) first
+
 /-- HighRxt after a send: the end of the resent text when a resend with text went below
 SND.MAX, and kept otherwise. -/
 theorem sent_rxt_frame {B E : Type}
@@ -628,5 +646,6 @@ theorem sent_rxt_frame {B E : Type}
 
 #print axioms sent_first_kept
 #print axioms sent_keeps_first
+#print axioms sent_owed_ack_keeps_first_fast
 
 end TcpLayerTopTimersBurstSent
