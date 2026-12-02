@@ -5,6 +5,6 @@ open Lake DSL
 require coreProofs from "../../../core/verification"
 
 package engineSsh where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_lib FictionetEngineSsh

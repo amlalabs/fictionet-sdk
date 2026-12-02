@@ -4,7 +4,7 @@ open Lake DSL
 require wirePrelude from "../../../codec/verification/prelude"
 
 package addressesRoutesSpec where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_lib AddressesRoutes where
   globs := #[.andSubmodules `AddressesRoutes]

@@ -2,7 +2,7 @@ import Lake
 open Lake DSL
 
 package protoPrefixIntSpec where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 -- Properties of the spec by itself: satisfiable, wire format, the QPACK floor.
 

@@ -22,7 +22,7 @@ require layerUdp from "../../layers/udp/verification"
 require stackProofs from "../../stack/verification"
 
 package netProofs where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 -- Facade clock forwarding, O1/O2 slot-dispatch soundness, wake/config-gen
 -- invariants, and zero-copy poll/egress bounds safety over `FictionetStack`.

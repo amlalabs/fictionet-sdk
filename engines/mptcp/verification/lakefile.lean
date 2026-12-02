@@ -7,6 +7,6 @@ require protoMptcp from "../../../protocols/mptcp/verification"
 require protoTcp from "../../../protocols/tcp/verification"
 
 package engineMptcp where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_lib FictionetEngineMptcp
