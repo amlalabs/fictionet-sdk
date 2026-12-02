@@ -1,4 +1,6 @@
 import TcpLayerTopStreamCwndBndPlan
+import TcpLayerTopStreamCwndBndRow
+import TcpLayerTopStreamClosedRxCut
 import TcpLayerTopStreamR2
 
 /-! # TcpLayerTopStreamCwndBnd: a stream send stays within cwnd (`cwndBnd_new`)
@@ -31,7 +33,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
-open TcpLayerTopTimersBurstSent (SentCursor PlanNew PlanKind)
+open TcpLayerTopTimersBurstSent (SentCursor PlanNew PlanKind InitialWindowExhausted)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -114,6 +116,176 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {inc : Inc Msg} {built : output.Built} {len : Usize} {end1 : U64}
+
+/-- Apply the native initial-window gate to a prepared emit of fresh text. -/
+theorem row_initial_count {nm : Nat} {x : Tx}
+    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
+    (span : TcpLayerSegmentFin.PlanTextSpan row built.plan)
+    (cursor : SentCursor row built.plan row' end1)
+    (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (recovery : TcpLayerTopRowRecovery.RowRecovery row inc)
+    (noRst : x.seg.header.flags.rst = false)
+    (wire : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
+    (length : x.seg.data.length = built.plan.text.val)
+    (syn : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)
+    (est : established inc.agreed inc.proto = true)
+    (cv : CongestionVars) (seen : congestionNow (entries inc.log) = some cv)
+    (dataAck : firstDataAcked inc.agreed inc.proto = false)
+    (entered : recoveryEntered inc.agreed (entries inc.log) = false)
+    (fresh : 0 < newOctets inc.agreed inc.proto x.seg)
+    (notLimited : limitedTransmitSend inc.agreed (entries inc.log) x.seg = false) :
+    let iwSegs := if synLost inc.proto then 1 else initialWindowSegments cv.smss
+    (((prefixes (entries inc.log)).filter fun q => match q.2 with
+      | .sent t _ => established inc.agreed (proj q.1) && streamSend inc.agreed (proj q.1) t.seg &&
+          0 < newOctets inc.agreed (proj q.1) t.seg && !limitedTransmitSend inc.agreed q.1 t.seg
+      | _ => false).length) < iwSegs := by
+  have four : HasFourTuple row.state := ready.live
+  have acked := TcpLayerTopTimersBurstHost.established_row_una_gt_iss matched four est
+    ready.iss_una ready.una_max
+  have start : textStart row = row.incarnation.send.una.val := by
+    unfold textStart conn.Conn.send at *
+    omega
+  have planMax := ready.plan_facts.seq_le_max
+  have maxSpan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 := by
+    have bounds := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    exact span_of_room bounds.2.2.2.2.2.1
+  have extentLe : built.plan.seq.val + built.plan.text.val ≤ end1.val := by
+    rw [cursor.end_val]
+    split <;> split <;> omega
+  have newCount : newOctets inc.agreed inc.proto x.seg =
+      built.plan.seq.val + built.plan.text.val -
+        max row.incarnation.send.max.val built.plan.seq.val := by
+    apply TcpLayerTopTimersRowEmitActive.newOctets_of_sentBefore four matched noRst wire length
+    · intro withSyn
+      by_contra textNotZero
+      have positive : 0 < built.plan.text.val := by
+        apply Nat.pos_of_ne_zero
+        intro zero
+        exact textNotZero (UScalar.eq_of_val_eq zero)
+      rw [syn, (span positive).2.2] at withSyn
+      cases withSyn
+    · intro positive
+      rw [start]
+      exact (span positive).1
+    · exact fun _ => planMax
+    · intro positive
+      rw [start]
+      exact (span positive).2.1
+    · intro _
+      change built.plan.seq.val + built.plan.text.val ≤ row.incarnation.send.una.val + 2147483648
+      omega
+    · change row.incarnation.send.max.val - row.incarnation.send.una.val < 2147483648
+      omega
+  have grows : row.incarnation.send.max.val < built.plan.seq.val + built.plan.text.val := by
+    rw [newCount] at fresh
+    omega
+  have positive : 0 < built.plan.text.val := by omega
+  have occupied := ready.occupied_not_time_wait (Or.inl positive)
+  obtain ⟨⟨observed, recorded, cwnd, _, smss⟩, _, _, _, _, fast, active, _⟩ :=
+    matched.cong_sync four est
+  have fastEp (mode : row.congestion.recovery = .Fast) :
+      (lossEpisode inc.agreed (entries inc.log)).1.isSome = true := by
+    rcases fast.mp mode with recovering | episode
+    · exact active recovering
+    · exact episode
+  have smssEq : ∀ c, congestionNow (entries inc.log) = some c →
+      c.smss = row.congestion.mss.val := by
+    intro c same
+    rw [recorded] at same
+    exact (congrArg CongestionVars.smss (Option.some.inj same)).symm.trans smss
+  have queued : row.send.fin = .None ∨
+      row.send.max.val < textStart row + row.send_buffer.len.val := by
+    right
+    rw [start]
+    have inBuffer := (span positive).2.1
+    unfold conn.Conn.send
+    omega
+  refine TcpLayerTopStreamCwndBndRow.hiw_of_row recovery.iw_count four occupied est smssEq
+    fastEp (fun _ => queued) ?_ cv seen dataAck entered fresh notLimited
+  intro iwBit initial notFast _ _
+  by_cases room : row.send_cold.iw_sent.val <
+      (if row.congestion.cwnd.val ≤ row.congestion.mss.val ∧ row.congestion.recovery ≠ .Timeout
+        then 1 else initialWindowSegments row.congestion.mss.val)
+  · exact Or.inr room
+  · left
+    obtain ⟨source, sourceEq, sourceCwnd, plan⟩ := ready.plan_source (Or.inl positive)
+    have send : source.incarnation.send = row.incarnation.send := by
+      have projection := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send) sourceEq
+      exact projection
+    have mask : source.incarnation.cold_mask = row.incarnation.cold_mask := by
+      have projection := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.cold_mask) sourceEq
+      exact projection
+    have cold : source.incarnation.send_cold = row.incarnation.send_cold := by
+      have projection := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send_cold) sourceEq
+      exact projection
+    have mss : source.incarnation.congestion.mss = row.incarnation.congestion.mss := by
+      have projection := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.congestion.mss) sourceEq
+      exact projection
+    have mode : source.incarnation.congestion.recovery = row.incarnation.congestion.recovery := by
+      have projection := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.congestion.recovery) sourceEq
+      exact projection
+    have exhausted : InitialWindowExhausted source := by
+      unfold InitialWindowExhausted
+      rw [send, cold, sourceCwnd, mss, mode]
+      exact ⟨notFast, initial, Nat.le_of_not_gt room⟩
+    have on : (source.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 := by
+      rw [mask]
+      intro zero
+      apply iwBit
+      have vals := congrArg UScalar.val zero
+      rw [UScalar.val_and] at vals
+      exact vals
+    rcases plan_cwnd_walk _ _ _ _ source built.plan
+      (fun _ => by rw [send]; exact ready.iss_una)
+      (fun _ => by rw [send]; exact ready.iss_next)
+      (fun _ => by rw [send]; exact ready.next_max)
+      (fun _ => by rw [send]; exact ready.una_max) plan with
+      ⟨_, count⟩ | ⟨_, first⟩ | ⟨lost, rerun⟩
+    · rcases count on exhausted with kept | ⟨atNext, limited⟩
+      · rcases kept with bound | idle
+        · rw [send] at bound
+          omega
+        · rw [send] at idle
+          exact TcpLayerTopStreamCwndBndRow.iwSends_eq_zero_of_idle matched four idle initial
+      · obtain ⟨atMax, credit, _, flightLe, _⟩ := limited
+        rw [send] at atMax flightLe
+        rw [cold] at credit
+        rw [sourceCwnd] at flightLe
+        have atSeq : built.plan.seq = row.incarnation.send.max := by
+          rw [atNext, send, atMax]
+        have flight := TcpLayerTopStreamClosedRxCut.flightSize_of_row_le
+          matched four acked ready.una_max maxSpan
+        have sent : row.send.iss.val < row.send.max.val := by
+          have unaMax := ready.una_max
+          omega
+        have nxt := (matched.snd_sync four sent).2.2.1
+        have allow := recovery.lt_credit four occupied est credit
+        have limited : limitedTransmitSend inc.agreed (entries inc.log) x.seg = true := by
+          unfold limitedTransmitSend
+          rw [allow, recorded]
+          change (true && decide (observed.cwnd ≤ flightSize inc.agreed inc.proto) &&
+            (x.seg.header.seq == (sndState inc.agreed inc.proto).nxt)) = true
+          rw [cwnd, flight, wire, atSeq, nxt]
+          simp [flightLe]
+        rw [notLimited] at limited
+        cases limited
+    · have bound := (TcpLayerSegmentOut.plan_first_ok _ _ _ _ source built.plan first).2.1
+      rw [send] at bound
+      omega
+    · have resend : source.incarnation.resend = row.incarnation.resend := by
+        have projection := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.resend) sourceEq
+        exact projection
+      have sack : source.sacked = row.sacked := congrArg (·.sacked) sourceEq
+      obtain ⟨runs, apart, before⟩ := hlost_of_rowsInv rows slot (resend.symm.trans lost)
+      have bound := (TcpLayerSackRecovery.plan_lost_within _ _ _ _ runs source built.plan rerun
+        (by rw [sack]; exact apart) (by rw [sack, show source.send = row.send from send]; exact before)).2.1
+      change built.plan.seq.val + built.plan.text.val < source.incarnation.send.max.val at bound
+      rw [send] at bound
+      omega
 
 /-- **`EmitStreamOblResidual.cwndBnd_new` at the emit**, from the row's facts: `floor` (a resend
 owed outside fast recovery has cwnd >= SMSS), `pos` (cwnd is not zero outside fast recovery or
@@ -316,7 +488,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
         exact hfreshAt _ (by omega) (by omega)
       · exact hlt credit
       · omega
-    rcases hwalk with hnew | ⟨hres, hfirstP⟩ | ⟨hres, hlostP⟩
+    rcases hwalk with ⟨hnew, _⟩ | ⟨hres, hfirstP⟩ | ⟨hres, hlostP⟩
     · -- new text, a persist probe, or Limited Transmit
       obtain ⟨atNext, kind⟩ := hnew (Or.inl htext)
       have seqNext : built.plan.seq.val = row.incarnation.send.next.val := by

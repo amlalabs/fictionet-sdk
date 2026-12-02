@@ -71,6 +71,68 @@ theorem hlt_of_row {row : conn.Conn Bf Rn} {inc : Inc Msg}
       limitedTransmitAllowed inc.agreed (entries inc.log) = true :=
   lt four ntw est
 
+/-- New data octets are the octets of the send stream below SND.MAX, counted from ISS + 1. -/
+theorem sentNew_le_max_sub_iss {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l0 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {i : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l0 nm r i) (hf : HasFourTuple r.state)
+    (hum : r.send.una.val ≤ r.send.max.val) :
+    sentNew i.agreed (entries i.log) ≤ r.send.max.val - (r.send.iss.val + 1) := by
+  have w := hrm.written_eq hf
+  have b := (hrm.send_buf_bytes hf).1
+  unfold TcpProtoSpec.written at w
+  simp only [textStart] at w b
+  have start : max r.send.max.val (max r.send.una.val (r.send.iss.val + 1)) =
+      max r.send.max.val (r.send.iss.val + 1) := by omega
+  rw [start] at w
+  generalize (sendStream (entries i.log)).length = L at w b
+  generalize (match r.send.fin with
+    | .Sent at' => if at'.val < r.send.una.val then 1 else 0
+    | _ => 0) = fa at b
+  omega
+
+private theorem length_filter_le_sum {α : Type} (L : List α) (p : α → Bool) (f : α → Nat)
+    (h : ∀ q, p q = true → 1 ≤ f q) : (L.filter p).length ≤ (L.map f).sum := by
+  induction L with
+  | nil => simp
+  | cons x xs ih =>
+    rw [List.map_cons, List.sum_cons]
+    by_cases hp : p x = true
+    · rw [List.filter_cons_of_pos hp, List.length_cons]
+      have := h x hp
+      omega
+    · rw [List.filter_cons_of_neg hp]
+      omega
+
+/-- Each counted send carries a new octet, so the count is at most the new octets sent. -/
+theorem iwSends_le_sentNew (a : Agreed) (tr : List (Entry Msg)) :
+    TcpLayerTopRowIwCount.iwSends a tr ≤ sentNew a tr := by
+  unfold TcpLayerTopRowIwCount.iwSends sentNew
+  apply length_filter_le_sum
+  intro q hq
+  rcases q with ⟨pre, e⟩
+  cases e with
+  | sent t m =>
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hq
+    exact hq.2
+  | _ => exact absurd hq (by simp)
+
+/-- A persist send at the initial sequence point follows no earlier sends of new text. -/
+theorem iwSends_eq_zero_of_idle
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matchRow : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (idle : row.send.max = row.send.una) (initial : row.send.una.val = row.send.iss.val + 1) :
+    TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log) = 0 := by
+  have octets := sentNew_le_max_sub_iss matchRow four (by rw [idle])
+  have sends := iwSends_le_sentNew inc.agreed (entries inc.log)
+  rw [idle, initial, Nat.sub_self] at octets
+  omega
+
 /-- The spec's count leaves out the Limited Transmit sends `iwSends` counts. -/
 theorem specCount_le_iwSends (a : Agreed) (tr : List (Entry Msg)) :
     ((prefixes tr).filter fun q => match q.2 with
