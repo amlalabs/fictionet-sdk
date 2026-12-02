@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
+public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.ToIp
@@ -69,7 +70,8 @@ def Link.arrive_ethernet
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
     Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
   := do
-  let self1 ← Link.advance memoryMemoryInst self now
+  let now1 ← fictionet_core.layer.call_time now
+  let self1 ← Link.advance memoryMemoryInst self now1
   let r ← fictionet_proto_link.ethernet.decode_with_limit octets limit
   match r with
   | core.result.Result.Ok frame =>

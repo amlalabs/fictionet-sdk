@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetProtoIp.Groups.ipv4_put64
 public import FictionetProtoIp.Groups.ipv6_FRAGMENT
@@ -64,8 +65,9 @@ def Ip.wrap_packet
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
     Clause0_Groups6) × (Slice Std.U8))
   := do
-  let i ← if now > self.host.now
-            then ok now
+  let now1 ← fictionet_core.layer.call_time now
+  let i ← if now1 > self.host.now
+            then ok now1
             else ok self.host.now
   let (c, hops) ←
     match request.hop_limit with
@@ -130,7 +132,7 @@ def Ip.wrap_packet
         if self.host.routes6_len != 0#usize
         then
           Host.set_now memoryMemoryInst
-            { self.host with config := c, now := i } now
+            { self.host with config := c, now := i } now1
         else ok { self.host with config := c, now := i }
       match fragment with
       | none =>

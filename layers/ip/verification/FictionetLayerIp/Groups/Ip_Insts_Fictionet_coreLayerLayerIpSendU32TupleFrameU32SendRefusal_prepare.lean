@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.icmp_Icmp_first
@@ -53,12 +54,13 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6))
   := do
+  let now1 ← fictionet_core.layer.call_time now
   let i ←
     if self.host.want_wake != core.num.U64.MAX
     then
       do
-      let eff ← if now > self.host.now
-                  then ok now
+      let eff ← if now1 > self.host.now
+                  then ok now1
                   else ok self.host.now
       if self.host.want_wake = 0#u64
       then
@@ -74,18 +76,18 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   let i1 ← lift (self.host.routes4_len ||| self.host.routes6_len)
   let h ←
     if i1 != 0#usize
-    then Host.set_now memoryMemoryInst { self.host with want_wake := i } now
+    then Host.set_now memoryMemoryInst { self.host with want_wake := i } now1
     else ok { self.host with want_wake := i }
   let h1 ←
     if h.icmp.len != 0#usize
-    then Host.settle_owed memoryMemoryInst h now
+    then Host.settle_owed memoryMemoryInst h now1
     else ok h
   let self1 ←
     if self.reasm.earliest != core.num.U64.MAX
     then
       do
-      let eff ← if now > h1.now
-                  then ok now
+      let eff ← if now1 > h1.now
+                  then ok now1
                   else ok h1.now
       let i2 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
       if i2 <= eff
