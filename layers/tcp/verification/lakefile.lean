@@ -952,6 +952,7 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitStreamSendData,
     `TcpLayerTopLossRec7OfRound, `TcpLayerTopRoundSpecLog, `TcpLayerTopRoundSpecEpisode, `TcpLayerTopRoundPlan, `TcpLayerTopRoundSentUntil,
     `TcpLayerTopRoundIngest, `TcpLayerTopRowRecoveryRound, `TcpLayerTopRoundArrive, `TcpLayerTopRoundEmit,
+    `TcpLayerTopRoundEmitBound,
     `TcpLayerTopNoRttCleared,
     `TcpLayerTopTimersRowEmitResidualCongGatePlan,
     `TcpLayerTopTimersRowEmitResidualCongGateSpec,
