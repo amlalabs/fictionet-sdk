@@ -2186,8 +2186,10 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   have bumped := TcpLayerTopTimersTickNow.slotInv_now_bump slot slot.row_now_le (le_refl clk.val)
   have ready := TcpLayerTopTimersTickCalmIdle.slotInv_owes_true bumped four
   have before := TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept ready four rfl idle
-  obtain ⟨priorState, _, _, _, _, _, _, _, _, sendKept, _, _, _, beforeNow, _⟩ :=
-    TcpLayerTopTimersTickCalmIdle.idleKept_fields idle
+  have idleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields idle
+  have priorState := idleFields.state
+  have sendKept := idleFields.send
+  have beforeNow := idleFields.now
   obtain ⟨priorAnswered, _, _, _, _, _, _, _, _, priorIdle, priorUserMs, priorKeepMs,
     priorOutstanding, _⟩ := idleKept_more idle
   have state : row.state = prior.state :=

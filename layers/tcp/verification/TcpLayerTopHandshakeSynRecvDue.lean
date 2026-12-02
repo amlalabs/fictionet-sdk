@@ -2051,7 +2051,7 @@ theorem synRecv_arrival_due_tick_cs {M Bf Rn Rw Ow : Type}
                 rw [hcurEq, hr1eq, hrow']
                 change rowR1.bound = row.bound
                 rw [r1Marked_bound hmark]
-                exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).2.2.2.1
+                exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).bound
               exact ⟨false, after, cur, events, cs', htick, frame, currentSlot, kept, reads',
                 rows', nb', due', atNow, onTime',
                 .listen cur hlis hnowEq hwakeFar hportEq hboundEq hpassive hnotTwRow⟩

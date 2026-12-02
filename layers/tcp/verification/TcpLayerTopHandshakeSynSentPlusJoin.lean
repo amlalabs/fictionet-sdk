@@ -5089,8 +5089,12 @@ private theorem arrive_synSent_unsent_due_plus {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         ({ ({ row with now := s0.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
         rowI s0.clock p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10) hI'
-      obtain ⟨f1, _, f3, _, _, _, _, _, _, f10, _, _, _, f14, f15, _⟩ :=
-        TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
+      have idleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
+      have f1 := idleFields.state
+      have f3 := idleFields.ends
+      have f10 := idleFields.send
+      have f14 := idleFields.now
+      have f15 := idleFields.timers_retransmit
       have idleKeep : rowI.settings = row.settings ∧ rowI.send_cold = row.send_cold := by
         rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
         · exact ⟨rfl, rfl⟩

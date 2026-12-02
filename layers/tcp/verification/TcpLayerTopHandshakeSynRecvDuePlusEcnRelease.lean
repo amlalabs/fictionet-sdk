@@ -127,16 +127,16 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
   have hest_false : established inc.agreed inc.proto = false :=
     synRecv_established_false matched hsr
   have hstate : row1.state = row.state := by
-    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).1
+    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
   have hstSr : row1.state = .SynReceived := hstate.trans hsr
   have hsend : row1.send = row.send := by
-    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).2.2.2.2.2.2.2.2.2.1
+    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).send
   have hretrans : row1.retrans = row.retrans := by
-    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).2.2.2.2.2.2.1
+    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).retrans
   have hcong : row1.congestion = row.congestion := by
-    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).congestion
   have hrtt : row1.rtt = row.rtt := by
-    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).rtt
   have hkarn : row1.karn = row.karn := by
     rw [hrow1, hr2]
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
@@ -153,7 +153,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hends : row1.ends = row.ends := by
-    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).2.2.1
+    rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).ends
   have hka_ms : row1.keep_alive_ms = row.keep_alive_ms := by
     rw [hrow1, hr2]
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩

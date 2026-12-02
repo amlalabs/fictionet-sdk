@@ -974,7 +974,9 @@ theorem tick_unheld_retransmit_shape
   obtain ⟨kept, _⟩ := idle_due_kept bR bM eR eM
     ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now
     (fun _ => iss) idleWf keptRun
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, ecn, _, _, timer, _⟩ := idleKept_fields kept
+  have idleFields := idleKept_fields kept
+  have ecn := idleFields.ecn
+  have timer := idleFields.timers_retransmit
   obtain ⟨rtoRow, selected, ack, ackAt, persistAt, wakeAt, tail⟩ := finish rfl
   have ready : idleRow.timers.retransmit.val ≤ now.val ∧ idleRow.timers.retransmit.val < seq.FAR.val := by
     rw [timer]; exact retransmit

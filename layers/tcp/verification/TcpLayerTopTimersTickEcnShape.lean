@@ -359,7 +359,7 @@ theorem tick_ecn_shape
         incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } } := by
   obtain ⟨hft, rowI, r2, ack, ackAt, persist, wake, kept, release, tail⟩ :=
     tick_ecn_shape_native bR bM eR eM h hnow hbr hrun
-  obtain ⟨_, _, _, _, _, _, retrans, _⟩ := idleKept_fields kept
+  have retrans := (idleKept_fields kept).retrans
   have noHandoff' : rowI.retrans.first_handoff = .None := by
     rw [retrans]
     exact noHandoff

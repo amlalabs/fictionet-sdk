@@ -459,7 +459,7 @@ theorem deferred_return_tw_branch
   have hnames' : nm ∈ names (toHostLog (l ++ retEvs at_ row now fresh)) := by
     rw [toHostLog_append, hhost, TcpLayerTopRecoverable.names_append]
     exact List.mem_append_left _ hnm
-  have hstI : rowI.state = .SynReceived := (idleKept_fields hready.idle).1.trans hst
+  have hstI : rowI.state = .SynReceived := (idleKept_fields hready.idle).state.trans hst
   have hm' := TcpLayerTopTimersTickReturnTwSlot.restored_match
     (l' := l ++ retEvs at_ row now fresh) saved mask0 hsvI hmI hstI y my hlastp ⟨z, my, hcarry⟩
     hdPending hnames' savedPath hrx_t hka_t

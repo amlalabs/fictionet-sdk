@@ -1546,7 +1546,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hmask; exact h
             have hstate1 : row1.state = row.state := by
               rw [hrow1_eq, hr2_eq]
-              exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).1
+              exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
             have hunaEq : row.send.una = row.send.max :=
               UScalar.eq_of_val_eq (by have := hpre.una; omega)
             obtain ⟨inc0, hlast0, matched0, _⟩ :=
