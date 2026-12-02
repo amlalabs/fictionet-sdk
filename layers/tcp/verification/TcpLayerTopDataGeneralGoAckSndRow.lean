@@ -255,7 +255,7 @@ theorem go_ack_sender_log
       (x.seg.header.ack = UInt32.ofNat c.send.una.val ↔ ack = c.send.una) ∧
       TcpLayerTopCloseArriveAckSyncSpec.AckStall c c2 ack ∧
       ∃ row : conn.Conn B E, c2.congestion = row.congestion ∧
-        TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE c row sg ack sack_len := by
+        TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE c row sg ack sack sack_len := by
   have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le

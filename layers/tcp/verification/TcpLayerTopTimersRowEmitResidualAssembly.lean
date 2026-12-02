@@ -1,3 +1,5 @@
+import TcpLayerTopRoundEmitBound
+import TcpLayerTopRowRecoveryAck
 import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopDataGeneralGoReadsReopens
 import TcpLayerTopDataSend
@@ -1002,6 +1004,17 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       subst e
       intro impossible
       cases impossible
+  have episodeEstablished (episode : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) :
+      established inc.agreed inc.proto = true := by
+    by_contra unestablished
+    obtain ⟨_, records⟩ := TcpLayerTopRowRecoveryAck.congestionRecords_of_hostReads
+      (inc := inc) hR hrm0.in_names (by rw [hcs_nm]; simp)
+    have none := TcpLayerTopDataGeneralGoReactInputs.lossEpisode_none_before_establishment records
+      (Bool.eq_false_iff.mpr unestablished) hrm0.no_pending_obl
+    rw [none] at episode
+    cases episode
+  have round := TcpLayerTopRoundEmit.row_recovery_round_ok (x := tx) (more := more)
+    hRows hslot hft hreads ready hrecRow hrecRow.spec_round hrm0 episodeEstablished hdlen hsyn hfin hLR.2.1
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
@@ -1032,6 +1045,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         hplanF.2 hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked hR1 hrecRow.r1)
       (TcpLayerTopTimersSendEndpoint.entryTimesOk_snoc_sent htr0.2.1 hht_le)
       hno_rtt_clear
+      round
       hmin.hstream_obl
       (fun htwS => List.eq_nil_of_length_eq_zero (by
         rw [hdlen, (hff.tw_ack_only (by exact htwS)).1]; rfl))

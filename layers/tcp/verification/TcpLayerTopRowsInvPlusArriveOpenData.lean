@@ -763,6 +763,16 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
           exact he) (fun hb => by
           change (cm.val &&& conn.COLD_LIMITED.val) ≠ 0
           rw [hlim]; exact hb)
+  case spec_round =>
+    exact TcpLayerTopRowRecovery.specRound_append_kept old.spec_round id rfl rfl rfl
+      ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl hag hlog
+      (fun he => by
+        rw [hag, hproto, TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne] at he
+        exact he)
+      (fun hep => by
+        rw [hag, hlog, TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ x m hno_ack] at hep
+        exact hep)
+      (by simp)
   case go_back =>
     exact TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _ hlog (by simp)
   case go_back_pending =>

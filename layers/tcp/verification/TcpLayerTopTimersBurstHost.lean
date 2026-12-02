@@ -418,14 +418,30 @@ structure PreparedRowReady {Bf Rn : Type}
   /-- An occupying plan with no resend owed starts at SND.NXT and is a SYN, text within the
   send window, a FIN alone, a persist probe or Limited Transmit (`PlanStart`). -/
   plan_start : TcpLayerTopTimersBurstSent.PlanStart c built.plan
-  /-- The row a segment with text was planned on (`plan_row`, lib.rs): this row before the
-  restart after idle (RFC 5681 section 4.1), which changes only cwnd and the CUBIC state and
-  answers a lower cwnd by planning again, so its cwnd is no larger. -/
-  plan_source : (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
-    ∃ source : conn.Conn Bf Rn,
+  /-- The plan was made before the idle restart, or selected as the owed ACK
+  after retransmission was denied. -/
+  planner_source : (∃ source : conn.Conn Bf Rn,
     ({ source with incarnation.congestion.cwnd := c.incarnation.congestion.cwnd, incarnation.cc := c.incarnation.cc, now := c.now } : conn.Conn Bf Rn) = c ∧
     source.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.cwnd.val ∧
-    output.Conn.plan iR iM eR eM source = ok (.Segment built.plan)
+    output.Conn.plan iR iM eR eM source = ok (.Segment built.plan)) ∨
+    (built.plan.text = 0#u64 ∧ built.plan.flags = arrive.ACK ∧
+      built.plan.seq = c.incarnation.send.max ∧ c.incarnation.ack_owed = true)
+
+theorem PreparedRowReady.plan_source {Bf Rn : Type}
+    {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {c : conn.Conn Bf Rn} {built : output.Built} {len : Usize}
+    (ready : PreparedRowReady iR iM eR eM c built len)
+    (occupies : 0 < built.plan.text.val ∨
+      (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) :
+    ∃ source : conn.Conn Bf Rn,
+      ({ source with incarnation.congestion.cwnd := c.incarnation.congestion.cwnd, incarnation.cc := c.incarnation.cc, now := c.now } : conn.Conn Bf Rn) = c ∧
+      source.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.cwnd.val ∧
+      output.Conn.plan iR iM eR eM source = ok (.Segment built.plan) := by
+  rcases ready.planner_source with source | ⟨text, ack, _, _⟩
+  · exact source
+  · rw [text, ack, ack_bits_syn_fin] at occupies
+    exact (occupies.elim (Nat.lt_irrefl 0) (fun h => h rfl)).elim
 
 private theorem refresh_cold_mask_coldTx {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1752,10 +1768,12 @@ private theorem plan_row_ready_or_retry {B E : Type}
       PlanFacts r_in pl →
       (0 < pl.text.val → ∃ source : conn.Conn B E, source.send = r_in.send ∧
         source.sacked = r_in.sacked ∧ output.Conn.plan iR iM eR eM source = ok (.Segment pl)) →
-      ((0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) → ∃ source : conn.Conn B E,
+      ((∃ source : conn.Conn B E,
         ({ source with incarnation.congestion.cwnd := r_in.incarnation.congestion.cwnd, incarnation.cc := r_in.incarnation.cc } : conn.Conn B E) = r_in ∧
         source.incarnation.congestion.cwnd.val ≤ r_in.incarnation.congestion.cwnd.val ∧
-        output.Conn.plan iR iM eR eM source = ok (.Segment pl)) →
+        output.Conn.plan iR iM eR eM source = ok (.Segment pl)) ∨
+        (pl.text = 0#u64 ∧ pl.flags = arrive.ACK ∧
+          pl.seq = r_in.incarnation.send.max ∧ r_in.incarnation.ack_owed = true)) →
       HasFourTuple r_in.state →
       (r_in.state = .TimeWait → pl.text = 0#u64 ∧
         (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) →
@@ -1790,10 +1808,10 @@ private theorem plan_row_ready_or_retry {B E : Type}
         exact Nat.lt_irrefl 0 positive
       · exact flags control
     · rw [hpl_eq]
-      intro positive
-      obtain ⟨src, srcEq, srcLe, srcPlan⟩ := source positive
-      refine ⟨src, ?_, srcLe, srcPlan⟩
-      exact congrArg (fun r : conn.Conn B E => ({ r with now := i_now } : conn.Conn B E)) srcEq
+      rcases source with ⟨src, srcEq, srcLe, srcPlan⟩ | ack
+      · refine Or.inl ⟨src, ?_, srcLe, srcPlan⟩
+        exact congrArg (fun r : conn.Conn B E => ({ r with now := i_now } : conn.Conn B E)) srcEq
+      · exact Or.inr ack
   obtain ⟨p, hp, hplan⟩ := bind_ok_inv hplan
   cases p with
   | Held =>
@@ -2005,10 +2023,15 @@ private theorem plan_row_ready_or_retry {B E : Type}
                 have quiet := plan_ack_quiet iR iM eR eM { row2 with incarnation.timers := timers } ack hAck
                 exact hbuild_ready { row2 with incarnation.timers := timers } ack i_now cleaned ackFacts.1
                   (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
-                  (fun positive => by
-                    rcases positive with positive | flags
-                    · rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive)
-                    · exact False.elim (flags quiet.2))
+                  (Or.inr (by
+                    unfold output.Conn.plan_ack at hAck
+                    obtain ⟨_, _, hAck⟩ := bind_ok_inv hAck
+                    split at hAck
+                    · rename_i guard
+                      have owed := ((Bool.and_eq_true _ _).mp guard).1
+                      obtain rfl := Option.some.inj (ok_inj hAck)
+                      exact ⟨rfl, rfl, rfl, owed⟩
+                    · cases ok_inj hAck))
                   hft2 (fun _ => quiet) seat2 (fun hni hmi hntw => by
                     exfalso
                     have hsend : row2.incarnation.send = planned.incarnation.send := by
@@ -2041,7 +2064,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
               obtain ⟨al', r2', hcr', _, hcr_t⟩ := TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM planned now
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
               rw [(hcr_t rfl).1] at ho ⊢
-              exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (fun _ => ⟨row1, srcEq, cwndLe, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
+              exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndLe, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
         · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
           obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
           cases o with
@@ -2052,7 +2075,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
             simp only [lift, bind_ok] at hplan
             obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
             refine built_output one.symm ?_
-            exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (fun _ => ⟨row1, srcEq, cwndLe, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
+            exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndLe, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
       · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
         obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
         cases o with
@@ -2063,7 +2086,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
           simp only [lift, bind_ok] at hplan
           obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
           refine built_output one.symm ?_
-          exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (fun _ => ⟨row1, srcEq, cwndLe, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
+          exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) (Or.inl ⟨row1, srcEq, cwndLe, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) startPlanned ho
 
 /-! ## 3. `offer_burst_le` and loop-level `choose_len_retryBurst_le` -/
 

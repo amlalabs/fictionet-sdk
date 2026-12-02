@@ -349,16 +349,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         (p.text > 0) & (p.text > self.ts_byte_room())
     }
 
-    /// Whether this pure ACK was selected while a data resend was held.
-    /// The prepare clock can advance after planning. The pending resend
-    /// still identifies the fallback even if the byte budget has renewed.
+    /// Whether this pure ACK leaves a resend pending. The first fast
+    /// retransmission remains owed until a send uses sequence space.
+    /// The prepare clock can advance after planning a timestamp fallback.
     #[cold]
     #[inline(never)]
     fn resend_waits(&self, plan: &Plan) -> bool {
         if plan.flags != ACK
             || plan.seq != self.incarnation.send.max
             || !self.incarnation.ack_owed
-            || !matches!(self.incarnation.agreed.stamps, Stamps::On)
             || matches!(
                 self.incarnation.state,
                 State::Closed
@@ -370,7 +369,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             return false;
         }
-        matches!(self.plan_resend(), Some(resend) if resend.text > 0)
+        if matches!(
+            self.incarnation.congestion.recovery,
+            congestion::Recovery::Fast
+        ) && matches!(self.incarnation.resend, Resend::First)
+        {
+            return true;
+        }
+        matches!(self.incarnation.agreed.stamps, Stamps::On)
+            && matches!(self.plan_resend(), Some(resend) if resend.text > 0)
     }
 
     /// New text, the FIN, a probe, a keep-alive or an owed acknowledgment.
@@ -519,11 +526,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Without SACK, whether a partial ACK of this episode (RFC 6582 section
-    /// 3.2 step 3) showed the repair goes on: the rest of the round's budget
-    /// is kept for the repairs still owed.
+    /// 3.2 step 3) showed the repair goes on, or the first unacknowledged
+    /// segment is still owed (the fast retransmit a closed window holds
+    /// back): the rest of the round's budget is kept for the repairs still
+    /// owed.
     const fn ep_repairing(&self) -> bool {
         matches!(self.incarnation.congestion.repair, Repair::Partial)
-            & matches!(self.incarnation.send_cold.ep_partial, PartialAck::Seen)
+            & (matches!(self.incarnation.send_cold.ep_partial, PartialAck::Seen)
+                | matches!(self.incarnation.resend, Resend::First))
     }
 
     /// Cold path of [`plan_new`](Self::plan_new) when `COLD_TX` or `COLD_IW`
@@ -1956,4 +1966,30 @@ const fn round_sent(
     out.ep_min_until = max64(out.ep_min_until, now.saturating_add(min_rtt));
     out.ep_round_until = max64(out.ep_round_until, now.saturating_add(max64(round_rtt, 1)));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Conn, Plan};
+    use crate::arrive::ACK;
+    use crate::assemble::Run;
+    use crate::congestion::Recovery;
+    use crate::conn::{Resend, Stamps, State};
+
+    #[test]
+    fn pure_ack_keeps_first_fast_retransmission_owed() {
+        let mut row: Conn<[u8; 0], [Run; 0]> = Conn::closed([], [], [], []);
+        row.incarnation.state = State::Established;
+        row.incarnation.congestion.recovery = Recovery::Fast;
+        row.incarnation.resend = Resend::First;
+        row.incarnation.agreed.stamps = Stamps::Off;
+        row.incarnation.ack_owed = true;
+
+        let ack = Plan {
+            seq: row.incarnation.send.max,
+            text: 0,
+            flags: ACK,
+        };
+        assert!(row.resend_waits(&ack));
+    }
 }

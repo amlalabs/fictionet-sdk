@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -40,7 +41,12 @@ def output.Conn.ep_repairing
     match self.incarnation.send_cold.ep_partial with
     | conn.PartialAck.NotYet => ok false
     | conn.PartialAck.Seen => ok true
-  ok (b && b1)
+  let b2 ←
+    match self.incarnation.resend with
+    | conn.Resend.No => ok false
+    | conn.Resend.First => ok true
+    | conn.Resend.Lost => ok false
+  ok (b && (b1 || b2))
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::ep_holds_new]:
     Source: 'layers/tcp/src/output.rs' -/

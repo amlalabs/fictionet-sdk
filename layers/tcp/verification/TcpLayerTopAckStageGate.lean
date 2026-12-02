@@ -55,18 +55,66 @@ theorem refresh_gate (x d : conn.Conn B E)
   change m.val &&& conn.COLD_LIMITED.val = x.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
   rw [← sixteen, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
+/-- **`ep_round_check` with its reason.** Only the round's send count can change: it is kept,
+or it is zero and either the round's last send was covered no sooner than `ep_min_until`, or
+the repair is by SACK and the clock is at or past a finite round deadline. -/
+theorem ep_round_check_reason {x d : conn.Conn B E} {covered : Bool}
+    (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :
+    d = { x with incarnation.send_cold :=
+        { x.incarnation.send_cold with ep_seg_sent := d.incarnation.send_cold.ep_seg_sent } } ∧
+      (d.incarnation.send_cold.ep_seg_sent = x.incarnation.send_cold.ep_seg_sent ∨
+        (d.incarnation.send_cold.ep_seg_sent = 0#u64 ∧
+          ((covered = true ∧ x.incarnation.send_cold.ep_min_until.val ≤ x.now.val) ∨
+            (x.incarnation.congestion.repair = .Sack ∧
+              x.incarnation.send_cold.ep_round_until.val < seq.FAR.val ∧
+              x.incarnation.send_cold.ep_round_until.val ≤ x.now.val)))) := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨count, rfl⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM x d covered h
+    rfl
+  · unfold arrive.Conn.ep_round_check at h
+    cases repair : x.incarnation.congestion.repair <;>
+      rw [repair, bind_ok] at h <;> simp only [uncurry_apply_pair] at h <;>
+      split at h <;> rw [← ok_inj h]
+    · rename_i reset
+      simp only [Bool.false_and, Bool.or_false, Bool.and_eq_true, decide_eq_true_eq] at reset
+      exact Or.inr ⟨rfl, Or.inl ⟨reset.1, reset.2⟩⟩
+    · exact Or.inl rfl
+    · rename_i reset
+      simp only [Bool.true_and, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at reset
+      rcases reset with ⟨cov, late⟩ | late
+      · exact Or.inr ⟨rfl, Or.inl ⟨cov, late⟩⟩
+      · exact Or.inr ⟨rfl, Or.inr ⟨rfl, late⟩⟩
+    · exact Or.inl rfl
+
 /-- `ep_round_check` keeps the round's send count or restarts it. -/
 theorem ep_round_check_gate (x d : conn.Conn B E) (covered : Bool)
     (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :
     ∃ count : U64, d = { x with incarnation.send_cold.ep_seg_sent := count } ∧
       (count = x.send_cold.ep_seg_sent ∨ count = 0#u64) := by
-  unfold arrive.Conn.ep_round_check at h
-  cases hrp : x.incarnation.congestion.repair <;> simp only [hrp, bind_ok, uncurry_apply_pair] at h <;>
-    split at h <;> rw [← ok_inj h] <;> rw [← hrp]
-  · exact ⟨0#u64, rfl, Or.inr rfl⟩
-  · exact ⟨x.incarnation.send_cold.ep_seg_sent, rfl, Or.inl rfl⟩
-  · exact ⟨0#u64, rfl, Or.inr rfl⟩
-  · exact ⟨x.incarnation.send_cold.ep_seg_sent, rfl, Or.inl rfl⟩
+  obtain ⟨shape, kept | ⟨zero, _⟩⟩ := ep_round_check_reason iR iM eR eM h
+  · exact ⟨d.send_cold.ep_seg_sent, shape, Or.inl kept⟩
+  · exact ⟨d.send_cold.ep_seg_sent, shape, Or.inr zero⟩
+
+/-- **`ep_round_ack` with its reason**: `ep_round_check`, covered when the ACK is past the
+round's last send. -/
+theorem ep_round_ack_reason {x d : conn.Conn B E} {ack : U64}
+    (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
+    d = { x with incarnation.send_cold :=
+        { x.incarnation.send_cold with ep_seg_sent := d.incarnation.send_cold.ep_seg_sent } } ∧
+      (d.incarnation.send_cold.ep_seg_sent = x.incarnation.send_cold.ep_seg_sent ∨
+        (d.incarnation.send_cold.ep_seg_sent = 0#u64 ∧
+          ((x.incarnation.send_cold.ep_last_seq.val < ack.val ∧
+              x.incarnation.send_cold.ep_min_until.val ≤ x.now.val) ∨
+            (x.incarnation.congestion.repair = .Sack ∧
+              x.incarnation.send_cold.ep_round_until.val < seq.FAR.val ∧
+              x.incarnation.send_cold.ep_round_until.val ≤ x.now.val)))) := by
+  unfold arrive.Conn.ep_round_ack at h
+  obtain ⟨shape, reason⟩ := ep_round_check_reason iR iM eR eM h
+  refine ⟨shape, ?_⟩
+  rcases reason with kept | ⟨zero, ⟨cov, late⟩ | timed⟩
+  · exact Or.inl kept
+  · exact Or.inr ⟨zero, Or.inl ⟨by simpa using cov, late⟩⟩
+  · exact Or.inr ⟨zero, Or.inr timed⟩
 
 theorem ep_round_ack_gate (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
@@ -146,12 +194,13 @@ structure Keeps (x d : conn.Conn B E) : Prop where
   cold : d.send_cold = x.send_cold
   mask : d.cold_mask = x.cold_mask
   cong : d.congestion = x.congestion
+  clock : d.now = x.now
 
-theorem Keeps.refl (x : conn.Conn B E) : Keeps x x := ⟨rfl, rfl, rfl, rfl, rfl⟩
+theorem Keeps.refl (x : conn.Conn B E) : Keeps x x := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Keeps.trans {x y z : conn.Conn B E} (h1 : Keeps x y) (h2 : Keeps y z) : Keeps x z :=
   ⟨h2.send.trans h1.send, h2.resend.trans h1.resend, h2.cold.trans h1.cold, h2.mask.trans h1.mask,
-    h2.cong.trans h1.cong⟩
+    h2.cong.trans h1.cong, h2.clock.trans h1.clock⟩
 
 /-- The Limited Transmit credit and its mask bit kept, or the credit cleared. -/
 def CB (x d : conn.Conn B E) : Prop :=
@@ -185,17 +234,17 @@ theorem sample_keeps (x d : conn.Conn B E) (echo : U32)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sample_karn_keeps (x d : conn.Conn B E)
     (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) : Keeps x d := by
   unfold arrive.Conn.sample_karn at h
   split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Keeps x d := by
@@ -207,23 +256,23 @@ theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32
     split at h
     · have k := sample_karn_keeps iR iM eR eM _ _ h
       refine Keeps.trans ?_ k
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · simp only [↓reduceIte] at h
     cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     | some p =>
       obtain ⟨v, echo⟩ := p
       rw [hs] at h; dsimp only at h
       have k := sample_keeps iR iM eR eM _ _ _ h
       refine Keeps.trans ?_ k
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem set_retransmit_keeps (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) : Keeps x d := by
   unfold conn.Conn.set_retransmit at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem advance_una_cubic_keeps (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) :
@@ -237,18 +286,60 @@ theorem advance_una_cubic_keeps (x d : conn.Conn B E) (ack acked next : U64)
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- ACK processing preserves the last send and the deadline of the current round. -/
+structure RoundTiming (x d : conn.Conn B E) : Prop where
+  last : d.send_cold.ep_last_seq = x.send_cold.ep_last_seq
+  until_ : d.send_cold.ep_round_until = x.send_cold.ep_round_until
+
+theorem RoundTiming.trans {x y z : conn.Conn B E} (first : RoundTiming x y)
+    (second : RoundTiming y z) : RoundTiming x z :=
+  ⟨second.last.trans first.last, second.until_.trans first.until_⟩
+
+theorem Keeps.roundTiming {x d : conn.Conn B E} (kept : Keeps x d) : RoundTiming x d :=
+  ⟨by rw [kept.cold], by rw [kept.cold]⟩
+
+/-- A partial ACK keeps the round timing and resets the count only after coverage or expiry. -/
+structure RoundFeedback (x d : conn.Conn B E) (ack : U64) : Prop where
+  timing : RoundTiming x d
+  count : d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨
+    (d.send_cold.ep_seg_sent = 0#u64 ∧
+      (x.send_cold.ep_last_seq.val < ack.val ∨
+        (x.send_cold.ep_round_until.val < seq.FAR.val ∧ x.send_cold.ep_round_until.val ≤ x.now.val)))
+
+theorem RoundFeedback.pre {x y d : conn.Conn B E} {ack : U64} (feedback : RoundFeedback y d ack)
+    (timing : RoundTiming x y) (count : y.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent)
+    (clock : y.now = x.now) : RoundFeedback x d ack :=
+  ⟨timing.trans feedback.timing, by
+    rw [← count, ← timing.last, ← timing.until_, ← clock]
+    exact feedback.count⟩
+
+theorem RoundFeedback.post {x d e : conn.Conn B E} {ack : U64} (feedback : RoundFeedback x d ack)
+    (timing : RoundTiming d e) (count : e.send_cold.ep_seg_sent = d.send_cold.ep_seg_sent) :
+    RoundFeedback x e ack :=
+  ⟨feedback.timing.trans timing, by rw [count]; exact feedback.count⟩
+
+theorem ep_round_ack_feedback (x d : conn.Conn B E) (ack : U64)
+    (run : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
+    RoundFeedback x d ack := by
+  obtain ⟨shape, reason⟩ := ep_round_ack_reason iR iM eR eM run
+  refine ⟨⟨by rw [shape], by rw [shape]⟩, ?_⟩
+  rcases reason with kept | ⟨zero, ⟨covered, _⟩ | ⟨_, finite, expired⟩⟩
+  · exact Or.inl kept
+  · exact Or.inr ⟨zero, Or.inl covered⟩
+  · exact Or.inr ⟨zero, Or.inr ⟨finite, expired⟩⟩
+
 /-- `clear_limited_transmit` clears the credit with its bit, or changes nothing. -/
 theorem clear_limited_gate (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
     d.send = x.send ∧ d.incarnation.resend = x.incarnation.resend ∧ d.congestion = x.congestion ∧
       d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget ∧
       d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∧
-      d.send_cold.ep_partial = x.send_cold.ep_partial ∧ CB x d := by
+      d.send_cold.ep_partial = x.send_cold.ep_partial ∧ CB x d ∧ RoundTiming x d ∧ d.now = x.now := by
   unfold conn.Conn.clear_limited_transmit at h
   simp only [lift, bind_ok] at h
   split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, CB.refl _⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, ⟨rfl, rfl⟩, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, CB.refl _, ⟨rfl, rfl⟩, rfl⟩
 
 /-- `recovery_acked`: SND.NXT, the credit, its bit, the budget, the round's count and the
 recovery state kept; in fast recovery a partial ACK without SACK records the partial ACK and owes
@@ -285,6 +376,19 @@ theorem recovery_acked_gate (x d : conn.Conn B E)
       exact ⟨s1, s2, s6, s3, s4, s7, s8, s9, fun _ e => absurd e hp, fun _ _ => ⟨s5, s10, s11⟩⟩
   · rw [notFast hf]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun e => absurd e hf, fun e => absurd e hf⟩
+
+theorem recovery_acked_timing (x d : conn.Conn B E)
+    (run : arrive.Conn.recovery_acked iR iM eR eM x = ok d) : RoundTiming x d := by
+  obtain ⟨slow, partialAck, sackAck⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM x d run
+  by_cases fast : x.incarnation.congestion.recovery = .Fast
+  · cases mode : x.incarnation.congestion.repair with
+    | Partial => rw [partialAck fast mode]; exact ⟨rfl, rfl⟩
+    | Sack =>
+      obtain ⟨_, _, _, shape, _⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d
+        (sackAck fast mode)
+      rw [shape]
+      exact ⟨rfl, rfl⟩
+  · rw [slow fast]; exact ⟨rfl, rfl⟩
 
 /-- A partial ACK in fast recovery: the budget kept, the round's count kept or restarted;
 without SACK the partial ACK recorded and no lost segment owed; with SACK the scoreboard's
@@ -330,9 +434,10 @@ theorem FastAcked.of_recovery_acked {x y d : conn.Conn B E}
 theorem recovery_ack_gate (y d : conn.Conn B E) (acked ack : U64)
     (h : arrive.Conn.recovery_ack iR iM eR eM y acked ack = ok d) :
     d.send = y.send ∧ CB y d ∧
-      (¬ y.congestion.recover.val < ack.val → d.congestion.recovery = .Fast → FastAcked y d) := by
+      (¬ y.congestion.recover.val < ack.val → d.congestion.recovery = .Fast → FastAcked y d ∧ RoundFeedback y d ack) := by
   unfold arrive.Conn.recovery_ack at h
   obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
+  have feedback := ep_round_ack_feedback iR iM eR eM y y1 ack hy1
   obtain ⟨cnt, rfl, hcnt⟩ := ep_round_ack_gate iR iM eR eM y y1 ack hy1
   obtain ⟨c, hc, h⟩ := bind_ok_inv h
   obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
@@ -347,6 +452,8 @@ theorem recovery_ack_gate (y d : conn.Conn B E) (acked ack : U64)
   · simp only [over, ↓reduceIte] at h
     obtain rfl := (ok_inj h).symm
     refine ⟨a1, pre, fun _ fast => ?_⟩
+    have repaired := recovery_acked_timing iR iM eR eM _ _ hd1
+    refine ⟨?_, feedback.post ⟨repaired.last, repaired.until_⟩ a5⟩
     refine FastAcked.of_recovery_acked iR iM eR eM ?_ ?_ ?_ ?_ ?_ hd1
     · rfl
     · exact hcnt
@@ -362,10 +469,10 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
     (h : arrive.Conn.advance_una_cold iR iM eR eM y una ack acked stamps ece = ok d) :
     d.send = y.send ∧ CB y d ∧
       (y.congestion.recovery = .Fast → ¬ y.congestion.recover.val < ack.val →
-        d.congestion.recovery = .Fast → FastAcked y d) := by
+        d.congestion.recovery = .Fast → FastAcked y d ∧ RoundFeedback y d ack) := by
   unfold arrive.Conn.advance_una_cold at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
-  obtain ⟨c1, c2, c3, c4, c5, c6, cb1⟩ := clear_limited_gate iR iM eR eM y cleared clearRun
+  obtain ⟨c1, c2, c3, c4, c5, c6, cb1, clearTiming, clearClock⟩ := clear_limited_gate iR iM eR eM y cleared clearRun
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨o, b1⟩, _, h⟩ := bind_ok_inv h
@@ -393,12 +500,14 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
       x3.send_cold.limited_credit = x1.send_cold.limited_credit ∧
       x3.send_cold.ep_seg_budget = x1.send_cold.ep_seg_budget ∧
       x3.send_cold.ep_partial = x1.send_cold.ep_partial ∧
-      (x3.send_cold.ep_seg_sent = x1.send_cold.ep_seg_sent ∨ x3.send_cold.ep_seg_sent = 0#u64) := by
+      RoundFeedback x1 x3 ack := by
     split at hx3
-    · obtain ⟨cnt, rfl, hc⟩ := ep_round_ack_gate iR iM eR eM _ x3 ack hx3
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hc⟩
-    · rw [← ok_inj hx3]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
-  obtain ⟨s3send, s3resend, s3cong, s3mask, s3credit, s3budget, s3partial, s3sent⟩ := s3
+    · have feedback := ep_round_ack_feedback iR iM eR eM x1 x3 ack hx3
+      obtain ⟨cnt, rfl, _⟩ := ep_round_ack_gate iR iM eR eM _ x3 ack hx3
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, feedback⟩
+    · rw [← ok_inj hx3]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨⟨rfl, rfl⟩, Or.inl rfl⟩⟩
+  obtain ⟨s3send, s3resend, s3cong, s3mask, s3credit, s3budget, s3partial, feedback⟩ := s3
+  have s3sent := feedback.count
   have cbx3 : CB x1 x3 := CB.of_keep s3credit (by unfold limBit; rw [s3mask])
   obtain ⟨x4, hx4, h⟩ := bind_ok_inv h
   have s4 : x4.send = x3.send ∧ CB x3 x4 ∧
@@ -445,7 +554,7 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
         x5.send_cold.ep_seg_sent = x4.send_cold.ep_seg_sent ∧
         x5.send_cold.ep_partial = x4.send_cold.ep_partial ∧
         x5.incarnation.resend = x4.incarnation.resend ∧
-        x5.congestion.repair = x4.congestion.repair) := by
+        x5.congestion.repair = x4.congestion.repair ∧ RoundTiming x4 x5) := by
     split at hx5 <;> rename_i fin
     · obtain ⟨endEst, rfl, _⟩ := TcpLayerArrive.finish_fast_recovery_result iR iM eR eM x4 x5 ack hx5
       refine ⟨rfl, CB.of_keep rfl rfl, rfl, fun nf => absurd ?_ nf⟩
@@ -453,7 +562,7 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
       exact ⟨fin.1, fin.2⟩
     · obtain ⟨_, _, hx5⟩ := bind_ok_inv hx5
       rw [← ok_inj hx5]
-      exact ⟨rfl, CB.of_keep rfl rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+      exact ⟨rfl, CB.of_keep rfl rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩⟩
   obtain ⟨s5send, cbx5, s5rec, s5keep⟩ := s5
   obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM x5 d h
   refine ⟨s5send.trans (s4send.trans (s3send.trans x1send)),
@@ -467,33 +576,40 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
   have y4sent : y4.send_cold.ep_seg_sent = y.send_cold.ep_seg_sent ∨
       y4.send_cold.ep_seg_sent = 0#u64 := by
     rw [y4cold]
-    rcases s3sent with e | e
+    rcases s3sent with e | ⟨e, _⟩
     · rw [e, x1sent]; exact Or.inl rfl
     · exact Or.inr e
   have fa := FastAcked.of_recovery_acked iR iM eR eM (x := y)
     (by rw [y4cold, s3budget, x1budget]) y4sent
     (by rw [y4cold, s3partial, x1partial]) (by rw [y4resend, s3resend, x1resend]) y4fast y4run
-  obtain ⟨k1', k2', k3', k4', k5'⟩ := s5keep (fun ⟨_, o⟩ => notOver1 o)
-  exact fa.post k1' k2' k3' k4' k5'
+  obtain ⟨k1', k2', k3', k4', k5', timing⟩ := s5keep (fun ⟨_, o⟩ => notOver1 o)
+  have repairedTiming := recovery_acked_timing iR iM eR eM _ _ y4run
+  have repairedCount := (recovery_acked_gate iR iM eR eM _ _ y4run).2.2.2.2.1
+  have sameTiming : RoundTiming x3 y4 := ⟨by rw [y4cold], by rw [y4cold]⟩
+  have sameCount : y4.send_cold.ep_seg_sent = x3.send_cold.ep_seg_sent := by rw [y4cold]
+  have sampleTiming : RoundTiming cleared x1 := ⟨k1.roundTiming.last, k1.roundTiming.until_⟩
+  have checked := feedback.pre (clearTiming.trans sampleTiming) x1sent (k1.clock.trans clearClock)
+  have repaired := checked.post (sameTiming.trans repairedTiming) (repairedCount.trans sameCount)
+  exact ⟨fa.post k1' k2' k3' k4' k5', repaired.post ⟨timing.last, timing.until_⟩ k2'⟩
 
-/-- The gate's fields: SND.NXT (in `send`), the resend owed, the cold mask, the congestion
-state, the credit, the budget, the round's count and the partial-ACK flag. -/
+/-- The gate's fields include the send state, resend, cold mask, congestion state,
+and the round's credit, budget, count, partial-ACK flag and timing. -/
 def GateFields (x d : conn.Conn B E) : Prop :=
   d.send = x.send ∧ d.incarnation.resend = x.incarnation.resend ∧ d.cold_mask = x.cold_mask ∧
     d.congestion = x.congestion ∧ d.send_cold.limited_credit = x.send_cold.limited_credit ∧
     d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget ∧
     d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∧
-    d.send_cold.ep_partial = x.send_cold.ep_partial
+    d.send_cold.ep_partial = x.send_cold.ep_partial ∧ RoundTiming x d
 
 theorem Keeps.fields {x d : conn.Conn B E} (h : Keeps x d) : GateFields x d :=
-  ⟨h.send, h.resend, h.mask, h.cong, by rw [h.cold], by rw [h.cold], by rw [h.cold], by rw [h.cold]⟩
+  ⟨h.send, h.resend, h.mask, h.cong, by rw [h.cold], by rw [h.cold], by rw [h.cold], by rw [h.cold], h.roundTiming⟩
 
 theorem GateFields.trans {x y z : conn.Conn B E} (h1 : GateFields x y) (h2 : GateFields y z) :
     GateFields x z := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := h1
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8⟩ := h2
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, atime⟩ := h1
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, btime⟩ := h2
   exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6, b7.trans a7,
-    b8.trans a8⟩
+    b8.trans a8, atime.trans btime⟩
 
 theorem FastAcked.pre {x y d : conn.Conn B E} (h : FastAcked y d)
     (budget : y.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget)
@@ -507,21 +623,21 @@ theorem FastAcked.pre {x y d : conn.Conn B E} (h : FastAcked y d)
 
 theorem FastAcked.post_fields {x d e : conn.Conn B E} (h : FastAcked x d) (k : GateFields d e) :
     FastAcked x e :=
-  h.post k.2.2.2.2.2.1 k.2.2.2.2.2.2.1 k.2.2.2.2.2.2.2 k.2.1 (by rw [k.2.2.2.1])
+  h.post k.2.2.2.2.2.1 k.2.2.2.2.2.2.1 k.2.2.2.2.2.2.2.1 k.2.1 (by rw [k.2.2.2.1])
 
 /-- `left_handshake_edge` writes the RTT state and the `COLD_IW` bit: the gate's fields and the
 `COLD_LIMITED` bit kept. -/
 theorem left_handshake_gate (y d : conn.Conn B E) (una ack : U64)
     (h : arrive.Conn.left_handshake_edge iR iM eR eM y una ack = ok d) :
     d.send = y.send ∧ d.incarnation.resend = y.incarnation.resend ∧ d.send_cold = y.send_cold ∧
-      d.congestion = y.congestion ∧ limBit d = limBit y := by
+      d.congestion = y.congestion ∧ d.now = y.now ∧ limBit d = limBit y := by
   unfold arrive.Conn.left_handshake_edge at h
   obtain ⟨t, _, h⟩ := bind_ok_inv h
   obtain ⟨i, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
-  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
   have hcb : ∀ b : Bool, (UScalar.cast_fromBool .U8 b).val ≤ 1 := by intro b; cases b <;> decide
   obtain ⟨i4', hi4', hi4v, -⟩ := TcpLayerAcceptable.ok_of_spec
     (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 (decide (ack = i))) 3#i32
@@ -548,7 +664,7 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
     (ece : Bool) (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d) :
     d.send.next = (if x.send.next < ack then ack else x.send.next) ∧ CB x d ∧
       (x.congestion.recovery = .Fast → ¬ x.congestion.recover.val < ack.val →
-        d.congestion.recovery = .Fast → FastAcked x d) := by
+        d.congestion.recovery = .Fast → FastAcked x d ∧ RoundFeedback x d ack) := by
   unfold arrive.Conn.advance_una_inner at h
   obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -562,17 +678,17 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
     split at hi2 <;> rename_i c <;> rw [← ok_inj hi2] <;> simp only [c, ↓reduceIte]
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   have sy : y.send.next = i2 ∧ y.incarnation.resend = x.incarnation.resend ∧
-      y.send_cold = x.send_cold ∧ y.congestion = x.congestion ∧ limBit y = limBit x := by
+      y.send_cold = x.send_cold ∧ y.congestion = x.congestion ∧ y.now = x.now ∧ limBit y = limBit x := by
     split at hy
-    · obtain ⟨a1, a2, a3, a4, a5⟩ := left_handshake_gate iR iM eR eM _ y _ _ hy
-      exact ⟨by rw [a1], a2, a3, a4, a5⟩
-    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨yn, yr, yc, ycg, yb⟩ := sy
+    · obtain ⟨a1, a2, a3, a4, a5, a6⟩ := left_handshake_gate iR iM eR eM _ y _ _ hy
+      exact ⟨by rw [a1], a2, a3, a4, a5, a6⟩
+    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨yn, yr, yc, ycg, yclock, yb⟩ := sy
   have cby : CB x y := CB.of_keep (by rw [yc]) yb
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have s1 : x1.send = y.send ∧ CB y x1 ∧
       (y.congestion.recovery = .Fast → ¬ y.congestion.recover.val < ack.val →
-        x1.congestion.recovery = .Fast → FastAcked y x1) := by
+        x1.congestion.recovery = .Fast → FastAcked y x1 ∧ RoundFeedback y x1 ack) := by
     split at hx1
     · exact advance_una_cold_gate iR iM eR eM y x1 _ ack _ stamps ece hx1
     · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
@@ -593,8 +709,9 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       · obtain ⟨a1, a2, a3⟩ := recovery_ack_gate iR iM eR eM _ x1 _ ack hx1
         refine ⟨a1.trans k2.send, k2.cb.trans a2, fun _ notOver fast => ?_⟩
         have e := congrArg congestion.Congestion.recover k2.cong
-        exact (a3 (fun o => notOver (by rw [← e]; exact o)) fast).pre
-          (by rw [k2.cold]) (by rw [k2.cold]) (by rw [k2.cold]) k2.resend
+        obtain ⟨ackedFast, feedback⟩ := a3 (fun o => notOver (by rw [← e]; exact o)) fast
+        exact ⟨ackedFast.pre (by rw [k2.cold]) (by rw [k2.cold]) (by rw [k2.cold]) k2.resend,
+          feedback.pre k2.roundTiming (by rw [k2.cold]) k2.clock⟩
   obtain ⟨s1send, cb1, s1fast⟩ := s1
   have tail : GateFields x1 d := by
     split at h
@@ -603,7 +720,7 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
         rw [← ok_inj h]
         refine GateFields.trans ?_
           (GateFields.trans (set_retransmit_keeps iR iM eR eM _ x2 _ hx2).fields ?_) <;>
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
       · split at h
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
@@ -611,24 +728,24 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
             rw [← ok_inj h]
             refine GateFields.trans ?_
               (GateFields.trans (set_retransmit_keeps iR iM eR eM _ x2 _ hx2).fields ?_) <;>
-              exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+              exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
+          · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
         · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
           rw [← ok_inj h]
           refine GateFields.trans ?_
             (GateFields.trans (set_retransmit_keeps iR iM eR eM _ x2 _ hx2).fields ?_) <;>
-            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
       have k2 : GateFields x1 x2 := by
         split at hx2 <;> (try split at hx2) <;> (try split at hx2) <;> (try split at hx2) <;>
           first
-          | (rw [← ok_inj hx2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+          | (rw [← ok_inj hx2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩)
           | (refine GateFields.trans ?_ (set_retransmit_keeps iR iM eR eM _ x2 _ hx2).fields
-             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩)
       obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h <;> (rw [← ok_inj h]; exact GateFields.trans k2 ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
-  obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8⟩ := tail
+      split at h <;> (rw [← ok_inj h]; exact GateFields.trans k2 ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩)
+  obtain ⟨t1, t2, t3, t4, t5, t6, t7, t8, timing⟩ := tail
   refine ⟨?_, cby.trans (cb1.trans (CB.of_keep t5 (by unfold limBit; rw [t3]))), fun fast notOver dfast => ?_⟩
   · rw [t1, s1send, yn, hi2v]
   · have yfast : y.congestion.recovery = .Fast := (congrArg congestion.Congestion.recovery ycg).trans fast
@@ -636,8 +753,9 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       have e := congrArg congestion.Congestion.recover ycg
       intro o; exact notOver (by rw [← e]; exact o)
     have x1fast : x1.congestion.recovery = .Fast := by rw [← t4]; exact dfast
-    exact ((s1fast yfast ynot x1fast).post_fields ⟨t1, t2, t3, t4, t5, t6, t7, t8⟩).pre
-      (by rw [yc]) (by rw [yc]) (by rw [yc]) yr
+    obtain ⟨ackedFast, feedback⟩ := s1fast yfast ynot x1fast
+    exact ⟨(ackedFast.post t6 t7 t8 t2 (by rw [t4])).pre (by rw [yc]) (by rw [yc]) (by rw [yc]) yr,
+      (feedback.post timing t7).pre ⟨by rw [yc], by rw [yc]⟩ (by rw [yc]) yclock⟩
 
 /-- `init_recovery_budget`: a round budget of at least one segment, nothing sent in it yet, no
 partial ACK seen. -/
@@ -689,10 +807,14 @@ segment only with budget left (or as before). -/
 def DupFast (x d : conn.Conn B E) : Prop :=
   d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget ∧
   d.send_cold.ep_partial = x.send_cold.ep_partial ∧ CB x d ∧
-  (d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨ d.send_cold.ep_seg_sent = 0#u64) ∧
+  (d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨
+    (d.send_cold.ep_seg_sent = 0#u64 ∧ x.congestion.repair = .Sack ∧
+      x.send_cold.ep_round_until.val < seq.FAR.val ∧ x.send_cold.ep_round_until.val ≤ x.now.val)) ∧
   (d.incarnation.resend = .First ↔ x.incarnation.resend = .First) ∧
   (d.incarnation.resend = .Lost →
-    d.send_cold.ep_seg_sent.val < d.send_cold.ep_seg_budget.val ∨ x.incarnation.resend = .Lost)
+    d.send_cold.ep_seg_sent.val < d.send_cold.ep_seg_budget.val ∨ x.incarnation.resend = .Lost) ∧
+  RoundTiming x d ∧ d.congestion.repair = x.congestion.repair ∧
+  (x.congestion.repair = .Partial → d.incarnation.resend = x.incarnation.resend)
 
 /-- The fresh episode of a loss entry: a fast retransmit owed, a round of at least one segment
 with nothing sent, no partial ACK seen and no Limited Transmit credit. -/
@@ -703,12 +825,18 @@ def Entered (d : conn.Conn B E) : Prop :=
 
 /-- The final scoreboard step of `duplicate` on a row in fast recovery with SACK, or nothing. -/
 theorem DupFast.sack_step {x y d : conn.Conn B E} (h : DupFast x y)
+    (sack : y.congestion.repair = .Sack)
     (run : arrive.Conn.sack_recovery iR iM eR eM y = ok d) : DupFast x d := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := sack_recovery_gate iR iM eR eM y d run
-  obtain ⟨b1, b2, b3, b4, b5, b6⟩ := h
+  obtain ⟨b1, b2, b3, b4, b5, _, timing, mode, _⟩ := h
+  obtain ⟨_, _, _, shape, _⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM y d run
   refine ⟨a3.trans b1, a5.trans b2, b3.trans (CB.of_keep a2 (by unfold limBit; rw [a6])),
-    by rw [a4]; exact b4, a10.trans b5, fun l => Or.inl ?_⟩
-  rw [a3, a4]; exact a11 l
+    by rw [a4]; exact b4, a10.trans b5, fun l => Or.inl ?_,
+    timing.trans ⟨by rw [shape], by rw [shape]⟩, a9.trans mode, ?_⟩
+  · rw [a3, a4]; exact a11 l
+  · intro partialRepair
+    rw [mode, partialRepair] at sack
+    cases sack
 
 theorem Entered.sack_step {y d : conn.Conn B E} (h : Entered y)
     (run : arrive.Conn.sack_recovery iR iM eR eM y = ok d) : Entered d := by
@@ -720,10 +848,12 @@ theorem DupFast.step {x y z : conn.Conn B E} (h : DupFast x y)
     (budget : z.send_cold.ep_seg_budget = y.send_cold.ep_seg_budget)
     (epPartial : z.send_cold.ep_partial = y.send_cold.ep_partial) (cb : CB y z)
     (sent : z.send_cold.ep_seg_sent = y.send_cold.ep_seg_sent)
-    (resend : z.incarnation.resend = y.incarnation.resend) : DupFast x z := by
-  obtain ⟨b1, b2, b3, b4, b5, b6⟩ := h
+    (resend : z.incarnation.resend = y.incarnation.resend)
+    (timing : RoundTiming y z) (mode : z.congestion.repair = y.congestion.repair) : DupFast x z := by
+  obtain ⟨b1, b2, b3, b4, b5, b6, oldTiming, oldMode, stillOwed⟩ := h
   refine ⟨budget.trans b1, epPartial.trans b2, b3.trans cb, by rw [sent]; exact b4,
-    by rw [resend]; exact b5, fun l => ?_⟩
+    by rw [resend]; exact b5, fun l => ?_, oldTiming.trans timing, mode.trans oldMode,
+    fun partialRepair => resend.trans (stillOwed partialRepair)⟩
   rcases b6 (by rw [← resend]; exact l) with e | e
   · exact Or.inl (by rw [sent, budget]; exact e)
   · exact Or.inr e
@@ -747,15 +877,19 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
   subst hr1
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   have g1 : ∃ cnt : U64, s1 = { x with incarnation.send_cold.ep_seg_sent := cnt } ∧
-      (cnt = x.send_cold.ep_seg_sent ∨ cnt = 0#u64) ∧
-      (x.incarnation.congestion.recovery ≠ .Fast → cnt = x.send_cold.ep_seg_sent) := by
+      (cnt = x.send_cold.ep_seg_sent ∨
+        (cnt = 0#u64 ∧ x.congestion.repair = .Sack ∧
+          x.send_cold.ep_round_until.val < seq.FAR.val ∧ x.send_cold.ep_round_until.val ≤ x.now.val)) := by
     cases fast <;> simp only [Bool.false_eq_true, ↓reduceIte] at hs1
-    · exact ⟨x.send_cold.ep_seg_sent, (ok_inj hs1).symm, Or.inl rfl, fun _ => rfl⟩
-    · obtain ⟨cnt, e, hc⟩ := ep_round_check_gate iR iM eR eM _ s1 false hs1
-      exact ⟨cnt, e, hc, fun nf => absurd (hfa.mp rfl) nf⟩
-  obtain ⟨cnt, e1, hcnt, hcnt2⟩ := g1
+    · exact ⟨x.send_cold.ep_seg_sent, (ok_inj hs1).symm, Or.inl rfl⟩
+    · have checked : arrive.Conn.ep_round_check iR iM eR eM x false = ok s1 := hs1
+      obtain ⟨shape, kept | ⟨zero, ⟨covered, _⟩ | elapsed⟩⟩ := ep_round_check_reason iR iM eR eM checked
+      · exact ⟨s1.send_cold.ep_seg_sent, shape, Or.inl kept⟩
+      · cases covered
+      · exact ⟨s1.send_cold.ep_seg_sent, shape, Or.inr ⟨zero, elapsed⟩⟩
+  obtain ⟨cnt, e1, hcnt⟩ := g1
   have fast1 : DupFast x s1 := by
-    rw [e1]; exact ⟨rfl, rfl, CB.refl _, hcnt, Iff.rfl, fun l => Or.inr l⟩
+    rw [e1]; exact ⟨rfl, rfl, CB.refl _, hcnt, Iff.rfl, fun l => Or.inr l, ⟨rfl, rfl⟩, rfl, fun _ => rfl⟩
   have s1rec : s1.congestion = x.congestion := by rw [e1]
   have s1next : s1.send.next = x.send.next := by rw [e1]
   have s1lim : LimitedMask x → LimitedMask s1 := fun hl => by rw [e1]; exact hl
@@ -770,11 +904,11 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     simp only [uncurry_apply_pair] at h
     by_cases both : (fast && b) = true
     · simp only [both, ↓reduceIte] at h
-      have ff : fast = true := by simp only [Bool.and_eq_true] at both; exact both.1
+      obtain ⟨ff, bb⟩ := (Bool.and_eq_true _ _).mp both
       obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := sack_recovery_gate iR iM eR eM _ d h
       refine ⟨by rw [a1]; exact s1next,
         fun hl => CB.limited (CB.of_keep a2 (by unfold limBit; rw [a6])) (s1lim hl),
-        fun _ => fast1.sack_step iR iM eR eM h, fun nf => absurd (hfa.mp ff) nf⟩
+        fun _ => fast1.sack_step iR iM eR eM (hb.mp bb) h, fun nf => absurd (hfa.mp ff) nf⟩
     · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
       rw [← ok_inj h]
       refine ⟨s1next, s1lim, fun _ => fast1, fun nf df => absurd (s1rec ▸ df) nf⟩
@@ -802,10 +936,11 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     obtain ⟨⟨c, c1, resend⟩, hcc, h⟩ := bind_ok_inv h
     have hres : (s1.incarnation.congestion.recovery = .Fast → resend ≠ .First) ∧
         (resend = .First → c.duplicate_acks.val = 3) ∧
-        (resend ≠ .First → c.recovery = s1.incarnation.congestion.recovery) := by
+        (resend ≠ .First → c.recovery = s1.incarnation.congestion.recovery) ∧
+        c.repair = s1.incarnation.congestion.repair := by
       split at hcc
       · obtain ⟨⟨cg, res⟩, hd, hcc⟩ := bind_ok_inv hcc
-        obtain ⟨cg', res', hd', -, -, -, -, -, hiff, hfirst, hkeep⟩ :=
+        obtain ⟨cg', res', hd', -, -, repair, -, -, hiff, hfirst, hkeep⟩ :=
           TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec _ lf s1.incarnation.send.una
             s1.incarnation.send.max hmss1
         rw [hd'] at hd
@@ -813,9 +948,9 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         have t := ok_inj hcc
         simp only [Prod.mk.injEq] at t
         obtain ⟨rfl, -, rfl⟩ := t
-        exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hfirst e).2.1, fun e => (hkeep e).2⟩
+        exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hfirst e).2.1, fun e => (hkeep e).2, repair⟩
       · obtain ⟨⟨cg, cb, res⟩, hd, hcc⟩ := bind_ok_inv hcc
-        obtain ⟨cg', cb', res', hd', -, -, -, -, -, hiff, hfirst, hkeep⟩ :=
+        obtain ⟨cg', cb', res', hd', -, -, repair, -, -, hiff, hfirst, hkeep⟩ :=
           TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec _ s1.incarnation.cc.cubic lf
             s1.incarnation.send.una s1.incarnation.send.max hmss1
         rw [hd'] at hd
@@ -825,15 +960,15 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         have t := ok_inj hcc
         simp only [Prod.mk.injEq] at t
         obtain ⟨rfl, -, rfl⟩ := t
-        exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hfirst e).2.1, fun e => (hkeep e).2⟩
-    obtain ⟨resFast, resThree, resKeep⟩ := hres
+        exact ⟨fun f e => (hiff.mp e).1 f, fun e => (hfirst e).2.1, fun e => (hkeep e).2, repair⟩
+    obtain ⟨resFast, resThree, resKeep, repair⟩ := hres
     obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-    have hc2' : c2.duplicate_acks = c.duplicate_acks ∧ c2.recovery = c.recovery := by
+    have hc2' : c2.duplicate_acks = c.duplicate_acks ∧ c2.recovery = c.recovery ∧ c2.repair = c.repair := by
       split at hc2
       · obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
         obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-        rw [← ok_inj hc2]; exact ⟨rfl, rfl⟩
-      · rw [← ok_inj hc2]; exact ⟨rfl, rfl⟩
+        rw [← ok_inj hc2]; exact ⟨rfl, rfl, rfl⟩
+      · rw [← ok_inj hc2]; exact ⟨rfl, rfl, rfl⟩
     obtain ⟨self2, hself2, h⟩ := bind_ok_inv h
     have h2 : self2.send.next = s1.send.next ∧
         self2.incarnation.resend = s1.incarnation.resend ∧ self2.congestion = c2 ∧
@@ -842,12 +977,12 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         self2.send_cold.ep_partial = s1.send_cold.ep_partial ∧
         (LimitedMask s1 → LimitedMask self2) ∧
         (3 ≤ c2.duplicate_acks.val → self2.send_cold.limited_credit = 0#u8) ∧
-        (wf = true → CB s1 self2) := by
+        (wf = true → CB s1 self2) ∧ RoundTiming s1 self2 := by
       split at hself2
       · unfold conn.Conn.end_limited_credit at hself2
         rw [← ok_inj hself2]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl, fun _ => rfl,
-          fun _ => Or.inr rfl⟩
+          fun _ => Or.inr rfl, ⟨rfl, rfl⟩⟩
       · rename_i notThree
         obtain ⟨⟨sk, sb⟩, _, hself2⟩ := bind_ok_inv hself2
         simp only [uncurry_apply_pair] at hself2
@@ -863,7 +998,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           simp only [Prod.mk.injEq] at e
           obtain ⟨rfl, rfl, rfl⟩ := e
           refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ?_, fun three => absurd three notThree,
-            fun wft => ?_⟩
+            (fun wft => ?_), ⟨rfl, rfl⟩⟩
           · change ((s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val) ≠ 0
             have h16 : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
             rw [UScalar.val_or, h16]
@@ -881,11 +1016,11 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           split at hi3
           · obtain rfl := ok_inj hi3
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hl => hl.of_eq rfl rfl,
-              fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl⟩
+              fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl, ⟨rfl, rfl⟩⟩
           · obtain rfl := ok_inj hi3
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl,
-              fun three => absurd three notThree, fun _ => Or.inr rfl⟩
-    obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2⟩ := h2
+              fun three => absurd three notThree, fun _ => Or.inr rfl, ⟨rfl, rfl⟩⟩
+    obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2, timing2⟩ := h2
     obtain ⟨b, hb, h⟩ := bind_ok_inv h
     have hbv : b = true ↔ resend = .First := by
       cases resend <;> simp at hb <;> subst hb <;> simp
@@ -903,7 +1038,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           · exact absurd rf (resFast (hwf.mp rfl))
         subst wff
         obtain ⟨self4, h4, hself3⟩ := bind_ok_inv hself3
-        obtain ⟨c41, c42, c43, c44, c45, c46, cb4⟩ := clear_limited_gate iR iM eR eM _ self4 h4
+        obtain ⟨c41, c42, c43, c44, c45, c46, cb4, _, _⟩ := clear_limited_gate iR iM eR eM _ self4 h4
         obtain ⟨self5, h5, hself3⟩ := bind_ok_inv hself3
         simp only [Bool.false_eq_true, ↓reduceIte] at h5
         obtain ⟨d51, d52, d53, d54, d55, d56, d57, d58⟩ := init_budget_gate iR iM eR eM _ self5 _ _ _ h5
@@ -966,10 +1101,12 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     subst hr2e
     simp only [uncurry_apply_pair] at h
     obtain ⟨⟨r3, b2⟩, hr3, h⟩ := bind_ok_inv h
-    have hr3' : r3 = self3.incarnation.congestion.repair := by
+    have hr3' : r3 = self3.incarnation.congestion.repair ∧
+        (b2 = true ↔ self3.incarnation.congestion.repair = .Sack) := by
       cases hx : self3.incarnation.congestion.repair <;> rw [hx] at hr3 <;>
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hr3) <;> rfl
-    subst hr3'
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hr3) <;> simp
+    obtain ⟨repairKind, isSack⟩ := hr3'
+    subst repairKind
     simp only [uncurry_apply_pair] at h
     have fin : d.send.next = self3.send.next ∧ (LimitedMask self3 → LimitedMask d) ∧
         (∀ y, DupFast y self3 → DupFast y d) ∧ (Entered self3 → Entered d) ∧
@@ -978,7 +1115,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       · simp only [both, ↓reduceIte] at h
         obtain ⟨a1, a2, -, -, -, a6, a7, -⟩ := sack_recovery_gate iR iM eR eM _ d h
         exact ⟨by rw [a1], fun hl => CB.limited (CB.of_keep a2 (by unfold limBit; rw [a6])) hl,
-          fun y hy => hy.sack_step iR iM eR eM h, fun he => he.sack_step iR iM eR eM h, a7⟩
+          fun _ hy => hy.sack_step iR iM eR eM (isSack.mp ((Bool.and_eq_true _ _).mp both).2) h, fun he => he.sack_step iR iM eR eM h, a7⟩
       · simp only [both, Bool.false_eq_true, ↓reduceIte] at h
         rw [← ok_inj h]; exact ⟨rfl, id, fun _ hy => hy, id, rfl⟩
     obtain ⟨fn, fl, fd, fe, frec⟩ := fin
@@ -989,7 +1126,8 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     · have rnf := resFast (s1fast xf)
       apply fd x
       rw [eq3 rnf]
-      exact fast1.step bud2 part2 (cb2 (hwf.mpr (s1fast xf))) sent2 r2e
+      exact fast1.step bud2 part2 (cb2 (hwf.mpr (s1fast xf))) sent2 r2e timing2
+        (by rw [cg2, hc2'.2.2]; exact repair)
     · have s1nf : s1.incarnation.congestion.recovery ≠ .Fast := fun f =>
         xnf ((congrArg congestion.Congestion.recovery s1rec).symm.trans f)
       have f3 : self3.incarnation.congestion.recovery = .Fast := frec.symm.trans df
@@ -1001,7 +1139,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         exact fe (ent3 rf wff).1
       · rw [eq3 rf] at f3
         have : self2.incarnation.congestion.recovery = s1.incarnation.congestion.recovery := by
-          rw [show self2.incarnation.congestion = c2 from cg2, hc2'.2, resKeep rf]
+          rw [show self2.incarnation.congestion = c2 from cg2, hc2'.2.1, resKeep rf]
         exact absurd (this.symm.trans f3) s1nf
 
 
@@ -1067,7 +1205,7 @@ theorem enter_sack_gate (x d : conn.Conn B E) (ece adv : Bool)
       rw [← ok_inj h2]; exact ⟨rfl, rfl, rfl⟩
     · rw [← ok_inj h2]; exact ⟨rfl, rfl, rfl⟩
   obtain ⟨self3, h3, h⟩ := bind_ok_inv h
-  obtain ⟨c31, -, -, -, -, -, -⟩ := clear_limited_gate iR iM eR eM _ self3 h3
+  obtain ⟨c31, -, -, -, -, -, -, _, _⟩ := clear_limited_gate iR iM eR eM _ self3 h3
   obtain ⟨i2, _, h⟩ := bind_ok_inv h
   obtain ⟨self4, h4, h⟩ := bind_ok_inv h
   obtain ⟨d41, d42, d43, d44, d45, d46, d47, d48⟩ := init_budget_gate iR iM eR eM _ self4 _ _ _ h4

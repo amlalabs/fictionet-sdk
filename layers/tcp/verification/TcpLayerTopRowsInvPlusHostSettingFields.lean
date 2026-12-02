@@ -263,6 +263,8 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         hagreed hlog (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e)
         hkept.limited)
       (by rw [hpres.send]) (by rw [hsc]) hpres.resend
+      (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [hsc]; simp)
+      (by rw [hpres.congestion])
   · -- `RowReads row' inc'`
     refine TcpLayerTopRowReads.RowReads.frame reads0 settingChangedParts (setting_parts_same hstep hnow_ge)
       settingChangedX (setting_xparts_same hstep hkept)

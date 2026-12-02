@@ -85,6 +85,25 @@ theorem recordId_of_generation {at_ : Usize} {row row' : conn.Conn Bf Rn}
 /-- **Carried** `rel_of_slot_update_with_records` and
 `rel_of_slot_update_observed_with_records`: the rewritten row keeps its
 records against the same logs (`hnew`, the record twin of their `hrmi`). -/
+theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    (H : TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
+      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l)
+    (hrec : RecordsInv laws s cs)
+    (hslot : SlotSome mem s at_ row)
+    (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row')
+    (hgen : row'.generation = row.generation)
+    (hnew : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
+      RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
+    (kept : ReopenKept row row') :
+    TcpTopRel mem laws config key s' l h ∧ RowsInvPlus mem laws config key s' cs l ∧
+      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
+  obtain ⟨rel, rows, notBefore, due⟩ := H
+  refine ⟨rel, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot (fun _ _ => rfl) ?_⟩, notBefore, due⟩
+  intro old
+  rw [recordId_of_generation hgen]
+  exact old.of_kept kept hnew
+
 theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (H : TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
@@ -96,12 +115,8 @@ theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (hnew : ∀ inc, RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
     (kept : ReopenKept row row') :
     TcpTopRel mem laws config key s' l h ∧ RowsInvPlus mem laws config key s' cs l ∧
-      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  obtain ⟨rel, rows, notBefore, due⟩ := H
-  refine ⟨rel, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot (fun _ _ => rfl) ?_⟩, notBefore, due⟩
-  intro old
-  rw [recordId_of_generation hgen]
-  exact old.of_kept kept (fun inc _ => hnew inc)
+      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l :=
+  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) kept
 
 /-! ## One slot rewritten, its record's logs grown -/
 
