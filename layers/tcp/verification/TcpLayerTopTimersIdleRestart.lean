@@ -3303,7 +3303,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
         TcpLayerTopRowRecovery.RowRecovery.append_quiet
           (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hframe.state]; exact id)
             (by rw [hframe.send]) (by rw [hframe.send]) (fun q => by rw [hframe.eq] at q; exact q)
-            (fun b => by rw [hframe.eq]; exact b) (by rw [hframe.send_cold]; exact Nat.le_refl _)
+            (fun b => by rw [hframe.eq]; exact b) (by rw [hframe.send_cold])
             (fun a b => ⟨by
                 show restarted.incarnation.congestion.cwnd.val ≤ restarted.incarnation.congestion.mss.val
                 rw [hframe.mss]; exact Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt) a,
