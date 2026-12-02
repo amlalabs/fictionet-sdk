@@ -2352,11 +2352,10 @@ impl<M: Memory> Tcp<M> {
                 } else {
                     // A row's abort reset waits while the owed ring is full
                     // (`offer_reset`): it goes once the deferred head does.
+                    let owed = matches!(row.reset, Reset::Owed { .. });
                     if row.owes
-                        && match row.reset {
-                            Reset::Owed { .. } => self.owed_len < self.owed.as_ref().len(),
-                            Reset::None => !matches!(row.plan(), Planned::Nothing),
-                        }
+                        && ((owed & (self.owed_len < self.owed.as_ref().len()))
+                            | (!owed & !matches!(row.plan(), Planned::Nothing)))
                     {
                         return 0;
                     }

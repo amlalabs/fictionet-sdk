@@ -173,32 +173,28 @@ def Tcp.earliest_deferred_loop
           Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a c t2 i3 p
             b b1 b2 i4 i5 i6 p1 a1 has_deferred_rows floor count wake1 at1
         else
+          let (r, owed) ←
+            match row.reset with
+            | conn.Reset.None => ok (conn.Reset.None, false)
+            | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
           if row.owes
           then
+            let s ←
+              memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t1
+            let i8 := Slice.len s
+            let p2 ←
+              output.Conn.plan
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                { row with reset := r }
             let b3 ←
-              match row.reset with
-              | conn.Reset.None =>
-                do
-                let p2 ←
-                  output.Conn.plan
-                    memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
-                let b4 ←
-                  match p2 with
-                  | output.Planned.Segment _ => ok false
-                  | output.Planned.Held => ok false
-                  | output.Planned.Nothing => ok true
-                ok (¬ b4)
-              | conn.Reset.Owed _ _ _ _ _ _ _ =>
-                do
-                let s ←
-                  memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-                    t1
-                let i8 := Slice.len s
-                ok (i2 < i8)
-            if b3
+              match p2 with
+              | output.Planned.Segment _ => ok false
+              | output.Planned.Held => ok false
+              | output.Planned.Nothing => ok true
+            if (owed && (i2 < i8)) || ((¬ owed) && (¬ b3))
             then ok 0#u64
             else
               let wake1 ←
@@ -218,32 +214,28 @@ def Tcp.earliest_deferred_loop
             Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a c t2 i3
               p b b1 b2 i4 i5 i6 p1 a1 has_deferred_rows floor count wake1 at1
       else
+        let (r, owed) ←
+          match row.reset with
+          | conn.Reset.None => ok (conn.Reset.None, false)
+          | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
         if row.owes
         then
+          let s ←
+            memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t1
+          let i7 := Slice.len s
+          let p2 ←
+            output.Conn.plan
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+              { row with reset := r }
           let b3 ←
-            match row.reset with
-            | conn.Reset.None =>
-              do
-              let p2 ←
-                output.Conn.plan
-                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
-              let b4 ←
-                match p2 with
-                | output.Planned.Segment _ => ok false
-                | output.Planned.Held => ok false
-                | output.Planned.Nothing => ok true
-              ok (¬ b4)
-            | conn.Reset.Owed _ _ _ _ _ _ _ =>
-              do
-              let s ←
-                memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-                  t1
-              let i7 := Slice.len s
-              ok (i2 < i7)
-          if b3
+            match p2 with
+            | output.Planned.Segment _ => ok false
+            | output.Planned.Held => ok false
+            | output.Planned.Nothing => ok true
+          if (owed && (i2 < i7)) || ((¬ owed) && (¬ b3))
           then ok 0#u64
           else
             let wake1 ←
