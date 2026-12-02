@@ -772,6 +772,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           fun _ => ?_⟩
         have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
         have clocks := hRows.connected_clock_bounds hslot hft
+        have receiveBounds := hRows.connected_receive_bounds hslot hft
         have rttBounds := hRows.connected_rtt_bounds hslot hft
         obtain ⟨_, _, _, hgen_pos⟩ := hRows.four_tuple_incarnation hslot hft
         refine ⟨by rw [hsend]; exact hfw.1, by rw [hsend]; exact hfw.2.1,
@@ -779,10 +780,10 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           by rw [hsend]; exact hfw.2.2.2.2.1, by rw [hsend, sendEnd_congr hsend hsendBuf, isnRoom_congr hisn]; exact hfw.2.2.2.2.2.1,
           by rw [hsend]; exact hfw.2.2.2.2.2.2.1, by rw [hsend]; exact hfw.2.2.2.2.2.2.2.1,
           by rw [hagreed]; exact hfw.2.2.2.2.2.2.2.2.1, by rw [hagreed]; exact hfw.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.1, by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.1, by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f, hagreed]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          by rw [hrecv_f]; exact receiveBounds.irs_min, by rw [hrecv_f]; exact receiveBounds.irs_le_next,
+          by rw [hrecv_f]; exact receiveBounds.next_le_edge, by rw [hrecv_f]; exact receiveBounds.window_limit,
+          by rw [hrecv_f, hagreed]; exact receiveBounds.window_fits_shift,
+          by rw [hrecv_f]; exact receiveBounds.edge_lt_limit,
           by rw [hrtt_cfg]; exact rttBounds.config_valid,
           by rw [hrtt]; exact rttBounds.estimate_bounded,
           by rw [hrtt]; exact rttBounds.rto_min,
@@ -810,13 +811,14 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         · intro hft0
           have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
           have clocks := hRows.connected_clock_bounds hs hft0
+          have receiveBounds := hRows.connected_receive_bounds hs hft0
           have rttBounds := hRows.connected_rtt_bounds hs hft0
           obtain ⟨inc0, hgl, hm0, hg⟩ := hRows.four_tuple_incarnation hs hft0
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            hft_wf.2.2.2.2.2.2.2.2.2.1, receiveBounds.irs_min, receiveBounds.irs_le_next,
+            receiveBounds.next_le_edge, receiveBounds.window_limit,
+            receiveBounds.window_fits_shift, receiveBounds.edge_lt_limit,
             rttBounds.config_valid, rttBounds.estimate_bounded,
             rttBounds.rto_min, rttBounds.rto_max,
             clocks.keep_alive_from, clocks.una_since,

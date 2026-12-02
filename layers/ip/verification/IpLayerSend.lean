@@ -2664,7 +2664,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               rw [← u32_from_be_bytes_wire sa, addr4_natBytes] at h1
               exact congrArg BitVec.toNat h1
             have htn : v4IsThisNetwork dg.header.src := by unfold v4IsThisNetwork; rw [hdg_src]; omega
-            rcases hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, hnt, _⟩ | ⟨hi, hs00, hlb, hp17⟩
+            rcases hb.may_send.2.1 with ⟨_, hnt, _⟩ | ⟨hi, hs00, hlb, hp17⟩
             · exact hnt htn
             · have hdg_dst : dg.header.dst.toNat = dst32.val := by
                 have h1 : dg.header.dst = addr4 (wire da.val) := by
@@ -2722,7 +2722,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 simpa [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.2.2.2.1
               rw [← u32_from_be_bytes_wire sa, addr4_natBytes] at h1
               exact congrArg BitVec.toNat h1
-            rcases hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨hown, _⟩ | ⟨_, hs00, _⟩
+            rcases hb.may_send.2.1 with ⟨hown, _⟩ | ⟨_, hs00, _⟩
             · simp only [hostAddresses, hostOf_local4, hdg_src, List.any_eq_true, beq_iff_eq] at hown
               obtain ⟨e, he, heq⟩ := hown
               have hval_eq := natBytes4_inj src32.val e.address.val (u32_lt _) (u32_lt _) heq

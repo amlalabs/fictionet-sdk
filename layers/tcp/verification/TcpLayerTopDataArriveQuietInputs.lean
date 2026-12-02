@@ -786,7 +786,8 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  have a_now : c2.now = c.now := (hin hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have a_now : c2.now = c.now :=
+    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.now_eq _ _ _ _ (hin hrange)
   obtain ⟨-, t_rtt, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hm hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin

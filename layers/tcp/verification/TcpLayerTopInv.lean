@@ -4345,6 +4345,27 @@ theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
   have facts := connected four
   repeat (first | exact facts | replace facts := facts.2)
 
+structure ConnectedReceiveBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
+  irs_min : seq.CYCLE.val ≤ row.recv.irs.val
+  irs_le_next : row.recv.irs.val ≤ row.recv.next.val
+  next_le_edge : row.recv.next.val ≤ row.recv.edge.val
+  window_limit : row.recv.edge.val - row.recv.next.val ≤ 1073741824
+  window_fits_shift : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val
+  edge_lt_limit : row.recv.edge.val < seq.LIMIT.val - 1
+
+theorem RowsInv.connected_receive_bounds {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
+    ConnectedReceiveBounds row := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
+  have facts := connected four
+  iterate 10 (replace facts := facts.2)
+  obtain ⟨irs, next, edge, window, shift, limit, _⟩ := facts
+  exact ⟨irs, next, edge, window, shift, limit⟩
+
 structure ConnectedRttBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
   config_valid : (RttProofs.config row.rtt_config).Valid
   estimate_bounded : (RttProofs.tcp row.rtt).Bounded
