@@ -62,6 +62,7 @@ package protoTcpSpec where
     `TcpProtoSpec.PeerEndpoint, `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses,
     `TcpProtoSpec.TcpAuditClaudeWitnesses, `TcpProtoSpec.OfferedEdgeWitnesses,
     `TcpProtoSpec.R1R2TimeWaitWitnesses, `TcpProtoSpec.RetransmitEntryWitnesses,
+    `TcpProtoSpec.RetransmitPartialWitnesses,
     `TcpProtoSpec.TcpSweepWitnesses]
 
 @[default_target] lean_lib TcpSynProbeWitnesses where
