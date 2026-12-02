@@ -430,12 +430,20 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         intro hadv hrep
         rw [hent, hset.2.2.2.2.2.1] at hrep
         obtain ⟨k, t, hst, hre, hk⟩ := r3 hadv hrep
+        have hk1 : k < (entries inc.log).length := hst.elim (·.1) (·.1)
         refine ⟨k, t, ?_, ?_, ?_⟩
         · rw [hent]
-          exact sameStall_snoc_drop hact inc.agreed (entries inc.log) m _ k hst
-        · rw [hent, TcpLayerTopHandshakeUserTrace.take_snoc_le _ _ (Nat.le_of_lt hst.1)]
+          exact TcpLayerTopFrame.sameR1Stall_snoc_of_stall
+            (sameStall_snoc_drop hact inc.agreed (entries inc.log) m _ k)
+            (fun r mm e hp => ne_process_of_drop hact ((Entry.received.inj e).1 ▸ hp.2))
+            (by unfold earliestOutstanding; rw [hsndD])
+            (TcpLayerTopFrame.deferredRtoOrigin_snoc_rx_np _ _ x m (ne_process_of_drop hact) hsndD)
+            (fun eoy => stalledSince_snoc_drop hact inc.agreed (entries inc.log) m _
+              (TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding eoy))
+            hst
+        · rw [hent, TcpLayerTopHandshakeUserTrace.take_snoc_le _ _ (Nat.le_of_lt hk1)]
           exact hre
-        · rw [hent, TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hst.1]
+        · rw [hent, TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hk1]
           exact hk
       rto_sync := fun h => by
         have hnest' : established inc.agreed (proj (entries inc.log) ++ [.received x]) = false := by

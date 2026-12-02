@@ -33,39 +33,6 @@ variable {Bf Rn : Type}
   {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
-/-- What a backoff logs after the expiry. -/
-def backoffTail (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) : List (Entry Msg) :=
-  (match cong with | some c => [Entry.congestion t c] | none => []) ++
-    (if cr then [.wire (.cwndReduced t)] else []) ++
-    (if na then [.negativeAdvice t] else []) ++
-    (if rep then [.report t .excessiveRetransmission] else [])
-
-theorem backoff_shape (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
-    (rtoBackoffEntries t cong cr na rep : List (Entry Msg)) =
-      .timerExpired t :: backoffTail t cong cr na rep := by
-  cases cong <;> rfl
-
-theorem backoffTail_quiet (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
-    ∀ e ∈ backoffTail t cong cr na rep, Quiet e := by
-  intro e he
-  simp only [backoffTail, List.mem_append] at he
-  rcases he with ((h1 | h2) | h3) | h4
-  · cases cong with
-    | none => simp at h1
-    | some c =>
-      simp at h1
-      subst h1
-      exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
-  · split at h2 <;> simp at h2
-    subst h2
-    exact ⟨Or.inr ⟨t, rfl⟩, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
-  · split at h3 <;> simp at h3
-    subst h3
-    exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
-  · split at h4 <;> simp at h4
-    subst h4
-    exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
-
 /-- An expiry the native does not count keeps the count. -/
 theorem rtoExpiryCount_of_stopped (row : conn.Conn Bf Rn) (acked : row.send.una ≠ row.send.iss)
     (zero : row.send.window = 0#u64)

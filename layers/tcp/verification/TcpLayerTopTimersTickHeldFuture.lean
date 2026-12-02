@@ -166,7 +166,8 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       inc.agreed y t es (entries inc.log) hstall_q hout
     exact ⟨hstall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
         (entries inc.log) hstall_q hout, fun k hss =>
-      TcpLayerTopTimersTickRtoRmiLog.sameStall_append inc.agreed _ es y k hquiet hss⟩
+      TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet inc.agreed _ es y k hstall_q hout
+        hss⟩
   case pfx => exact ⟨es, rfl⟩
   case karnF =>
     intro Bf Rn bR bM eR eM lwB lwE rw h hft

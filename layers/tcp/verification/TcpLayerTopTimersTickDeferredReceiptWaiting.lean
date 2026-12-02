@@ -453,7 +453,8 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
         (fun _ member => stallQuiet_of_backoff member) outstandingY
     exact ⟨stall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
         (entries inc.log) (fun _ member => stallQuiet_of_backoff member) outstandingY, fun k same =>
-      sameStall_append inc.agreed _ es y k (fun _ member => backoff_nonTxRx member) same⟩
+      TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet inc.agreed _ es y k
+        (fun _ member => stallQuiet_of_backoff member) outstandingY same⟩
   case pfx => exact ⟨es, rfl⟩
   case pathRoom =>
     intro old e member time mtu kind

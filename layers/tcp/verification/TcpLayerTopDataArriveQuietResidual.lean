@@ -3768,16 +3768,50 @@ theorem same_ack_retrans_sync_row {B E : Type}
       rcases hrs e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
     rw [hrep2, hrep1] at hrep'
     obtain ⟨k, t, hstall, hreach, hget⟩ := hret0.2.2.2 hr1 hrep'
+    have hk0 : k < (entries inc.log).length := hstall.elim (·.1) (·.1)
     have hk_lt1 : k < (entries inc.log ++ [Entry.received x m]).length :=
-      Nat.lt_trans hstall.1 (by simp)
+      Nat.lt_trans hk0 (by simp)
+    have zw0 := (Bool.or_eq_false_iff.mp hzeroNow).1
+    have zw1 := (Bool.or_eq_false_iff.mp hzeroNow).2
+    have heo : earliestOutstanding inc.agreed (proj (entries inc.log ++ [Entry.received x m])) =
+        earliestOutstanding inc.agreed (proj (entries inc.log)) := by
+      rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]
+      unfold earliestOutstanding
+      dsimp only
+      rw [hiss1, hnxt1, huna1', hbaseUna]
+    have horigin : deferredRtoOrigin inc.agreed (entries inc.log ++ [Entry.received x m]) =
+        deferredRtoOrigin inc.agreed (entries inc.log) :=
+      TcpLayerTopInv.deferredRtoOrigin_snoc_received_keep _ _ x m heo (by
+        rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx, zw0, zw1]; simp)
+    have hstalled : stalledSince inc.agreed (entries inc.log ++ [Entry.received x m]) y =
+        stalledSince inc.agreed (entries inc.log) y := by
+      rw [hstall_rx y]
+      simp only [hout1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hack_x, hact_x,
+        beq_self_eq_true, Bool.true_and, hzeroNow, huna_ne_false, Bool.false_or]
+    have one := TcpLayerTopRowRecovery.sameR1Stall_snoc_win (e := Entry.received x m)
+      (fun _ => by rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx, huna1', hbaseUna])
+      (fun _ => by rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]; exact hout1)
+      (fun _ _ _ _ _ => by rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]; exact ⟨zw0, zw1⟩)
+      (fun pos => by
+        refine ⟨?_, ?_⟩
+        · unfold earliestRtoPosition at pos ⊢
+          rw [heo, horigin]; exact pos
+        · unfold ordinaryRtoStallSince
+          rw [horigin, hstalled])
+      hstall
     refine ⟨k, t, ?_, ?_, ?_⟩
-    · exact sameStall_append_quiet inc.agreed (entries inc.log ++ [Entry.received x m]) rs k y hrs
-        (sameStall_snoc_received inc.agreed (entries inc.log) x m k y hstall hbaseUna huna1' hout1
-          (Bool.or_eq_false_iff.mp hzeroNow).1 (Bool.or_eq_false_iff.mp hzeroNow).2)
+    · exact TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet inc.agreed _ rs y k
+        (fun e he => by
+          refine ⟨?_, fun _ _ h => ?_, fun _ _ h => ?_, fun _ _ _ h => ?_⟩
+          · exact react_nonTxRx (hrs e he)
+          all_goals
+            rcases hrs e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+              cases h)
+        hout1' one
     · rw [List.take_append_of_le_length (Nat.le_of_lt hk_lt1),
-        List.take_append_of_le_length (Nat.le_of_lt hstall.1)]
+        List.take_append_of_le_length (Nat.le_of_lt hk0)]
       exact hreach
-    · rw [List.getElem?_append_left hk_lt1, List.getElem?_append_left hstall.1]
+    · rw [List.getElem?_append_left hk_lt1, List.getElem?_append_left hk0]
       exact hget
 
 /-- **Unconditional `Fld.retrans_sync` on `Established` pre-FIN `.accept` same-ACK `.Go` slices**
