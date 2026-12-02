@@ -46,8 +46,9 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (fin : row'.send.fin = row.send.fin := by rr_keep)
     (rxt : row'.send_cold.rxt = row.send_cold.rxt := by rr_keep)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rr_keep)
-    (advised : row'.retrans.r1_advised = row.retrans.r1_advised := by rr_keep)
-    (settings : row'.settings.reports = row.settings.reports := by rr_keep)
+    (advisedKept : (row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred) →
+      row'.retrans.r1_advised = true → row'.settings.reports = .On →
+      row.retrans.r1_advised = true ∧ row.settings.reports = .On := by rr_adv)
     (window : row'.send.window = row.send.window := by rr_keep)
     (probeSince : row'.retrans.probe_since = row.retrans.probe_since := by rr_keep)
     (answered : row'.probe_answered = row.probe_answered := by rr_keep) :
@@ -73,8 +74,7 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
       (fun p hp => by rw [fin]; exact hp) rxt).append_nosent agreed es
       log (fun e he => (quiet e he).not_sent),
     h.lost_owed.of_same four una smax resend recovery,
-    h.r1.append_quiet four iss una smax next recover recovery handoff advised agreed log quiet
-      (fun on => by rw [← settings]; exact on)
+    h.r1.append_quiet four iss una smax next recover recovery handoff agreed log quiet advisedKept
       (fun c => c.of_same four iss una smax handoff window probeSince answered count)⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
@@ -269,7 +269,7 @@ structure IdleFields {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pr
   resent_sync : ResentSync row inc
   dup_idle : DupIdle row inc
   fast_gate : FastGate row inc
-  r1 : R1Row row inc
+  r1 : HasFourTuple row.state → R1Row row inc
 
 /-- **A row with nothing outstanding** (SND.MAX at or below SND.UNA). Every clause about the
 outstanding range holds with nothing in it: the RTO origin, the flight cover, the go-back
@@ -283,7 +283,10 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (Nat.lt_irrefl _), h.rto_sync, h.handoff_sync, h.syn_resent_timeout, h.karn_unsampled,
     h.rto_est_sync, h.last_send_sync, h.deferred_origin, h.una_since_far, flightCover_of_idle idle,
     h.resent_sync, h.dup_idle, h.fast_gate, GoBackCover.of_idle idle, GoBackPending.of_idle idle,
-    RxtHigh.of_idle idle, LostFast.of_idle idle, h.r1⟩
+    RxtHigh.of_idle idle, LostFast.of_idle idle, by
+      by_cases four : HasFourTuple row.state
+      · exact h.r1 four
+      · exact R1Row.of_not_four four⟩
 
 /-- **A row before its SYN is sent.** No Limited Transmit octets, nothing
 outstanding, no first segment held below TCP: a fresh OPEN, a LISTEN row. -/
@@ -297,7 +300,8 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
     (karnUnsampled : KarnUnsampled row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
     (origin : DeferredOriginRowInv row inc)
     (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc)
-    (fast : FastGate row inc) (r1 : R1Row row inc) :
+    (fast : FastGate row inc)
+    (flight : earliestOutstanding inc.agreed inc.proto = none) :
     RowRecovery row inc :=
   RowRecovery.of_idle idle
     { newreno_sync := fun _ syn => by omega
@@ -315,7 +319,7 @@ theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
       resent_sync := resent
       dup_idle := dup
       fast_gate := fast
-      r1 := r1 }
+      r1 := fun _ => R1Row.of_idle idle handoff flight noOrigin }
 
 /-! ## A received segment -/
 
@@ -1831,7 +1835,7 @@ theorem Calm.of_reaction {a : Agreed} {tr es : List (Entry Msg)} (r : ∀ e ∈ 
   have rt : ∀ n, ∀ e ∈ es.take n, Reaction e := fun n e he => r e (List.mem_of_mem_take he)
   exact ⟨fun n => append_reaction_of_snoc (fun tr => sndState a (proj tr))
       (fun tr e q => sndState_snoc_reaction a tr e q) _ _ (rt n),
-    fun e he => (r e he).not_received,
+    fun e he x m h _ => (r e he).not_received x m h,
     fun n => append_reaction_of_snoc _ (deferredRtoOrigin_snoc_reaction a) _ _ (rt n),
     fun y hpos n => ⟨(rto_append_reaction a tr _ (rt n) y hpos).1,
       (rto_append_reaction a tr _ (rt n) y hpos).2.1⟩⟩
@@ -1899,7 +1903,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       (fun _ g => by rw [una, recover, recovery]; exact g)
       (fun _ pa => ?_) (fun s => ?_) ?_
       (Or.inl (fun k st => sameR1Stall_append_calm (Calm.of_reaction react) st))
-      (fun adv on => ⟨by rw [← advised]; exact adv, by rw [← settings]; exact on⟩)
+      (fun _ adv on => ⟨by rw [← advised]; exact adv, by rw [← settings]; exact on⟩)
       (h.r1.clock.of_same four iss una smax handoff window probeSince answered count)
     · have e : probesAnswered inc'.agreed (proj (entries inc'.log)) =
           probesAnswered inc.agreed (proj (entries inc.log)) := by
@@ -1978,6 +1982,8 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   · exact h.append_quiet four iss una smax next recover limited since count handoff agreed log
       (quiet_of_reaction react hl) synSent recovery karnUnsampled rtoEst lastSend origin
       sinceFar flightCover resentEnd fastGate fin rxt resend
+      (fun _ a s => ⟨by rw [← advised]; exact a, by rw [← settings]; exact s⟩) window probeSince
+      answered
 
 /-- The row parts the recovery record reads that the receive tail of a
 processed arrival keeps (`heard`, `note_timestamp`, the ECN echo, `arrive_text`,
@@ -2040,8 +2046,9 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     RowRecovery row' inc := by
   have r1 : R1Row row' inc :=
     h.r1.append_quiet (es := []) four (by rw [k.send]) (by rw [k.send]) (by rw [k.send])
-      (by rw [k.send]) (by rw [k.cong]) (by rw [k.cong]) (by rw [k.retrans]) (by rw [k.retrans])
-      rfl (by simp) (by simp) (fun on => by rw [← settings]; exact on)
+      (by rw [k.send]) (by rw [k.cong]) (by rw [k.cong]) (by rw [k.retrans])
+      rfl (by simp) (by simp)
+      (fun _ a s => ⟨by rw [← k.retrans]; exact a, by rw [← settings]; exact s⟩)
       (fun c => c.of_same four (by rw [k.send]) (by rw [k.send]) (by rw [k.send])
         (by rw [k.retrans]) (by rw [k.send]) (by rw [k.retrans]) answered (by rw [k.retrans]))
   have rxtHigh : RxtHigh row' inc := h.rxt_high.of_step four (by rw [k.send])

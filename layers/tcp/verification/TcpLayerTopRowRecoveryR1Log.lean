@@ -148,10 +148,11 @@ private theorem quiet_not_received {e : Entry Msg} (q : Quiet e) : ∀ x m, e �
   · cases h
 
 /-- Entries that leave the sender's sequence state, the deferred origin, the oldest RTO
-position and its clock as they were, none of them an arrival. -/
+position and its clock as they were, none of them a processed acknowledgment. -/
 structure Calm (a : Agreed) (tr es : List (Entry Msg)) : Prop where
   snd : ∀ n, sndState a (proj (tr ++ es.take n)) = sndState a (proj tr)
-  norx : ∀ e ∈ es, ∀ x m, e ≠ .received x m
+  norx : ∀ e ∈ es, ∀ x m, e = .received x m →
+    ¬ (x.seg.header.flags.ack = true ∧ x.d.action = .process)
   origin : ∀ n, deferredRtoOrigin a (tr ++ es.take n) = deferredRtoOrigin a tr
   pos : ∀ y, earliestRtoPosition a tr = some y → ∀ n,
     earliestRtoPosition a (tr ++ es.take n) = some y ∧
@@ -162,7 +163,7 @@ theorem Calm.of_quiet {a : Agreed} {tr es : List (Entry Msg)} (q : ∀ e ∈ es,
     Calm a tr es := by
   have qt : ∀ n, ∀ e ∈ es.take n, Quiet e := fun n e he => q e (List.mem_of_mem_take he)
   exact ⟨fun n => sndState_append_quiet a tr _ (qt n),
-    fun e he => quiet_not_received (q e he),
+    fun e he x m h _ => quiet_not_received (q e he) x m h,
     fun n => append_quiet_of_snoc _ (deferredRtoOrigin_snoc_quiet a) _ _ (qt n),
     fun y hpos n => ⟨(rto_append_quiet a tr _ (qt n) y hpos).1,
       (rto_append_quiet a tr _ (qt n) y hpos).2.1⟩⟩
@@ -185,7 +186,7 @@ theorem Calm.timer {a : Agreed} {tr es : List (Entry Msg)} {t : Nat} (q : ∀ e 
     | succ n => rw [shape, c.snd, proj_snoc_timer']
   · rcases List.mem_cons.mp he with rfl | he
     · cases h
-    · exact quiet_not_received (q e he) x m h
+    · exact fun _ => quiet_not_received (q e he) x m h
   · cases n with
     | zero => simp
     | succ n => rw [shape, c.origin, deferredRtoOrigin_snoc_timer]
@@ -202,15 +203,42 @@ theorem take_late (tr es : List (Entry Msg)) (l : Nat) (hl : tr.length ≤ l) :
     (tr ++ es).take l = tr ++ es.take (l - tr.length) := by
   rw [List.take_append, List.take_of_length_le hl]
 
+/-- One entry that keeps the sender's sequence state, the deferred origin and the oldest RTO
+position with its clock, and is no processed acknowledgment, is calm. -/
+theorem Calm.single {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
+    (snd : sndState a (proj (tr ++ [e])) = sndState a (proj tr))
+    (rx : ∀ x m, e = .received x m → ¬ (x.seg.header.flags.ack = true ∧ x.d.action = .process))
+    (origin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr)
+    (pos : ∀ y, earliestRtoPosition a tr = some y →
+      earliestRtoPosition a (tr ++ [e]) = some y ∧
+        ordinaryRtoStallSince a (tr ++ [e]) y = ordinaryRtoStallSince a tr y) :
+    Calm a tr [e] := by
+  have take : ∀ n, [e].take n = [] ∨ [e].take n = [e] := by
+    intro n; cases n <;> simp
+  refine ⟨fun n => ?_, fun e' he x m h => ?_, fun n => ?_, fun y hpos n => ?_⟩
+  · rcases take n with h | h <;> rw [h]
+    · simp
+    · exact snd
+  · rw [List.mem_singleton] at he
+    subst he
+    exact rx x m h
+  · rcases take n with h | h <;> rw [h]
+    · simp
+    · exact origin
+  · rcases take n with h | h <;> rw [h]
+    · simpa using hpos
+    · exact pos y hpos
+
 /-- Calm entries keep a stall that runs to the end of the log. -/
 theorem sameR1Stall_append_calm {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32} {k : Nat}
     (c : Calm a tr es) (h : sameR1Stall a tr y k tr.length) :
     sameR1Stall a (tr ++ es) y k (tr ++ es).length := by
   have hlen : (tr ++ es).length = tr.length + es.length := List.length_append
-  have noRx : ∀ l r m, tr.length ≤ l → (tr ++ es)[l]? = some (.received r m) → False := by
-    intro l r m hl hget
+  have noRx : ∀ l r m, tr.length ≤ l → (tr ++ es)[l]? = some (.received r m) →
+      r.seg.header.flags.ack = true → r.d.action = .process → False := by
+    intro l r m hl hget hack hproc
     rw [List.getElem?_append_right hl] at hget
-    exact c.norx _ (List.mem_of_getElem? hget) r m rfl
+    exact c.norx _ (List.mem_of_getElem? hget) r m rfl ⟨hack, hproc⟩
   rcases h with ⟨hkj, st, win⟩ | ⟨hkj, ⟨o, ho, hseq, act⟩, win⟩
   · refine Or.inl ⟨by omega, fun l hkl hlj => ?_, fun l r m hkl hlj hget => ?_⟩
     · have full : sndState a (proj ((tr ++ es).take (tr ++ es).length)) = sndState a (proj tr) := by
@@ -233,7 +261,7 @@ theorem sameR1Stall_append_calm {a : Agreed} {tr es : List (Entry Msg)} {y : UIn
         rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
           List.take_append_of_le_length (Nat.succ_le_of_lt hlt)]
         exact win l r m hkl hlt hget
-      · exact (noRx l r m (by omega) hget).elim
+      · exact fun hack hproc => (noRx l r m (by omega) hget hack hproc).elim
   · have pos : earliestRtoPosition a tr = some y := by
       have := (act tr.length (Nat.le_of_lt hkj) (Nat.le_refl _)).1
       rwa [List.take_length] at this
@@ -253,7 +281,7 @@ theorem sameR1Stall_append_calm {a : Agreed} {tr es : List (Entry Msg)} {y : UIn
         rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
           List.take_append_of_le_length (Nat.succ_le_of_lt hlt)]
         exact win l r m hkl hlt hget
-      · exact (noRx l r m (by omega) hget).elim
+      · exact fun hack hproc => (noRx l r m (by omega) hget hack hproc).elim
 
 /-- Quiet entries keep a stall that runs to the end of the log. -/
 theorem sameR1Stall_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UInt32) (k : Nat)
@@ -270,16 +298,18 @@ theorem sameR1Stall_tail {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32} {j
         earliestRtoPosition a tr = some y ∧ ordinaryRtoStallSince a tr y = some o.time)
     (hj : tr.length ≤ j) (hlt : j < (tr ++ es).length) :
     sameR1Stall a (tr ++ es) y j (tr ++ es).length := by
-  have noRx : ∀ l r m, j ≤ l → (tr ++ es)[l]? = some (.received r m) → False := by
-    intro l r m hl hget
+  have noRx : ∀ l r m, j ≤ l → (tr ++ es)[l]? = some (.received r m) →
+      r.seg.header.flags.ack = true → r.d.action = .process → False := by
+    intro l r m hl hget hack hproc
     rw [List.getElem?_append_right (by omega)] at hget
-    exact c.norx _ (List.mem_of_getElem? hget) r m rfl
+    exact c.norx _ (List.mem_of_getElem? hget) r m rfl ⟨hack, hproc⟩
   rcases run with out | ⟨o, ho, hseq, pos, clock⟩
-  · refine Or.inl ⟨hlt, fun l hkl _ => ?_, fun l r m hkl _ hget => (noRx l r m hkl hget).elim⟩
+  · refine Or.inl ⟨hlt, fun l hkl _ => ?_,
+      fun l r m hkl _ hget hack hproc => (noRx l r m hkl hget hack hproc).elim⟩
     rw [take_late tr es l (by omega), c.snd, take_late tr es _ (by omega), c.snd]
     exact ⟨out, rfl⟩
   · refine Or.inr ⟨hlt, ⟨o, ?_, hseq, fun l hkl _ => ?_⟩,
-      fun l r m hkl _ hget => (noRx l r m hkl hget).elim⟩
+      fun l r m hkl _ hget hack hproc => (noRx l r m hkl hget hack hproc).elim⟩
     · rw [take_late tr es j hj, c.origin]
       exact ho
     · rw [take_late tr es l (by omega)]
@@ -404,10 +434,11 @@ theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (recover : row'.congestion.recover = row.congestion.recover)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
-    (advised : row'.retrans.r1_advised = row.retrans.r1_advised)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e)
-    (settings : row'.settings.reports = .On → row.settings.reports = .On)
+    (advisedKept : (row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred) →
+      row'.retrans.r1_advised = true → row'.settings.reports = .On →
+      row.retrans.r1_advised = true ∧ row.settings.reports = .On)
     (clock : R1Clock row → R1Clock row') :
     R1Row row' inc' := by
   have hy : r1Pos row' = r1Pos row := by
@@ -440,14 +471,35 @@ theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   · show ReportInStall inc'.agreed (entries inc'.log) (r1Pos row')
     rw [agreed, log, hy]
     exact (h.report (four f)).append_quiet quiet
-  · rw [advised] at adv
+  · obtain ⟨adv0, on0⟩ := advisedKept run adv on
     obtain ⟨k, t, st, hr, rep⟩ := h.advised (four f) (by rw [← una, ← smax, ← handoff]; exact run)
-      adv (settings on)
+      adv0 on0
     have hk := sameR1Stall_lt st
     rw [agreed, log, hy]
     exact ⟨k, t, sameR1Stall_append_quiet _ _ _ _ _ quiet st,
       by rw [List.take_append_of_le_length (Nat.le_of_lt hk)]; exact hr,
       by rw [List.getElem?_append_left hk]; exact rep⟩
+
+/-- The R1 facts for a row that keeps the parts they read, against the same log. -/
+theorem R1Row.of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg} (h : R1Row row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state := by exact id)
+    (iss : row'.send.iss = row.send.iss := by rr_keep)
+    (una : row'.send.una = row.send.una := by rr_keep)
+    (smax : row'.send.max = row.send.max := by rr_keep)
+    (next : row'.send.next = row.send.next := by rr_keep)
+    (recover : row'.congestion.recover = row.congestion.recover := by rr_keep)
+    (recovery : row'.congestion.recovery = row.congestion.recovery := by rr_keep)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rr_keep)
+    (advised : row'.retrans.r1_advised = row.retrans.r1_advised := by rr_keep)
+    (settings : row'.settings.reports = row.settings.reports := by rr_keep)
+    (window : row'.send.window = row.send.window := by rr_keep)
+    (probeSince : row'.retrans.probe_since = row.retrans.probe_since := by rr_keep)
+    (answered : row'.probe_answered = row.probe_answered := by rr_keep)
+    (count : row'.retrans.retransmissions = row.retrans.retransmissions := by rr_keep) :
+    R1Row row' inc :=
+  h.append_quiet (es := []) four iss una smax next recover recovery handoff rfl
+    (by simp) (by simp) (fun _ a s => ⟨by rw [← advised]; exact a, by rw [← settings]; exact s⟩)
+    (fun c => c.of_same four iss una smax handoff window probeSince answered count)
 
 /-- A row without a four-tuple has no R1 facts to keep. -/
 theorem R1Row.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
