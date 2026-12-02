@@ -205,9 +205,7 @@ after it.
   (no `Lost` resend owed before): an ACK of new data marks the partial ACK and owes no `Lost`
   resend; an ACK of nothing new keeps the count, the mark, and whether the first resend is
   owed.
-* Fast recovery after with `recover` at SND.MAX - 1 and the old `recover` below the new SND.UNA
-  (a loss entry): the first resend is owed.
-* Without SACK no `Lost` resend is owed in fast recovery. -/
+* Fast recovery beginning past the old recovery point owes the first resend. -/
 structure StageRound {Bf Rn : Type} (c c2 : conn.Conn Bf Rn)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) : Prop where
   keep : c.congestion.recovery = .Fast → c2.congestion.recovery = .Fast →
@@ -231,10 +229,7 @@ structure StageRound {Bf Rn : Type} (c c2 : conn.Conn Bf Rn)
         (c2.incarnation.resend = .First ↔ c.incarnation.resend = .First) ∧
         c2.incarnation.resend ≠ .Lost))
   entry : c2.congestion.recovery = .Fast →
-    c2.congestion.recover.val + 1 = c.send.max.val →
     c.congestion.recover.val < c2.send.una.val → c2.incarnation.resend = .First
-  noLost : c2.congestion.recovery = .Fast → c2.congestion.repair = .Partial →
-    c2.incarnation.resend ≠ .Lost
 
 /-- **The four arms of the ACK stage** (`ack_cases`), as far as the rounds read them. -/
 def AckArms {Bf Rn : Type} (c c2 : conn.Conn Bf Rn) (inc inc' : Inc Msg) (x : Rx) (m : RecvMore) :
@@ -249,7 +244,6 @@ def AckArms {Bf Rn : Type} (c c2 : conn.Conn Bf Rn) (inc inc' : Inc Msg) (x : Rx
     ((established inc'.agreed inc'.proto = true → c2.congestion.recovery ≠ .Fast) ∨
       (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)) ∨
   ((lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none ∧
-    c2.congestion.recover.val + 1 = c.send.max.val ∧
     c.congestion.recover.val < c2.send.una.val)
 
 /-- **The log facts of the site**: the receipt is a processed ACK at the row's clock, the send
@@ -379,7 +373,6 @@ theorem specRound_ack {Bf Rn : Type} {c c2 : conn.Conn Bf Rn} {inc inc' : Inc Ms
     · exact hes e he z n
   -- the two arms that open a new episode: no round yet
   have entryArm : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none →
-      c2.congestion.recover.val + 1 = c.send.max.val →
       c.congestion.recover.val < c2.send.una.val →
       (c2.congestion.repair = .Sack →
         SackRounds inc.agreed (entries inc.log ++ .received x m :: es)
@@ -392,9 +385,14 @@ theorem specRound_ack {Bf Rn : Type} {c c2 : conn.Conn Bf Rn} {inc inc' : Inc Ms
         PartialRounds inc.agreed (entries inc.log ++ .received x m :: es)
           c2.send_cold.ep_seg_sent.val c2.send_cold.ep_seg_budget.val c2.send.una.val
           (c2.incarnation.resend = .First) (c2.send_cold.ep_partial = .NotYet)) := by
-    intro hnone recEnd recLt
+    intro hnone recLt
+    have first := stage.entry fast2 recLt
+    have notLost : c2.incarnation.resend ≠ .Lost := by
+      intro lost
+      rw [first] at lost
+      cases lost
     exact ⟨fun _ i s ho => absurd ho (no_round_after_none hes hnone),
-      fun part2 => ⟨stage.noLost fast2 part2, fun _ _ => stage.entry fast2 recEnd recLt,
+      fun _ => ⟨notLost, fun _ _ => first,
         fun i s ho => absurd ho (no_round_after_none hes hnone)⟩⟩
   -- the two arms that stay in the episode
   have keepArm : c.congestion.recovery = .Fast →
@@ -524,7 +522,7 @@ theorem specRound_ack {Bf Rn : Type} {c c2 : conn.Conn Bf Rn} {inc inc' : Inc Ms
         refine ⟨nl2, fun ny z0 => firstIff.mpr (ny0 (by rw [← pEq]; exact ny) (by rw [← nEq]; exact z0)),
           rounds.append_quiet hes' (Nat.le_refl _) firstIff.mp (fun ny => by rw [← pEq]; exact ny)
             (Nat.le_of_eq (by rw [nEq]))⟩
-  rcases arms with ⟨adv, -, recover, alt⟩ | ⟨same, recover, recovery, alt⟩ | ⟨hnone, recEnd, recLt⟩
+  rcases arms with ⟨adv, -, recover, alt⟩ | ⟨same, recover, recovery, alt⟩ | ⟨hnone, recLt⟩
   · rcases alt with nf | ⟨est, epsome⟩
     · exact absurd fast2 (nf est')
     · exact keepArm (hfastOld est epsome) est epsome recover (Or.inl adv)
@@ -532,6 +530,6 @@ theorem specRound_ack {Bf Rn : Type} {c c2 : conn.Conn Bf Rn} {inc inc' : Inc Ms
     rcases alt with nf | epsome
     · exact absurd fast2 (nf est')
     · exact keepArm cFast (hestOld cFast) epsome recover (Or.inr same)
-  · exact entryArm hnone recEnd recLt
+  · exact entryArm hnone recLt
 
 end TcpLayerTopRoundArrive
