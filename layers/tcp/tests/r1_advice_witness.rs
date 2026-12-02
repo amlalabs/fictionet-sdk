@@ -675,3 +675,71 @@ fn r1_stall_ends_at_an_ack_while_the_usable_window_is_zero() {
         "the stall ended: the R1 mark clears"
     );
 }
+
+/// R1's zero-window clock (`R1Clock`): once a zero-window probe is answered, the
+/// retransmission timeouts of the stall are not counted, so R1 is never reached for an
+/// answered probe (RFC 9293 section 3.8.6.1, MUST-37: answered probes are no delivery
+/// failure).
+#[test]
+fn r1_answered_zero_window_probes_count_no_timeouts() {
+    let mut a = make_host(1, RESETS, 73);
+    let mut b = make_host(1, RESETS, 74);
+    establish_pair(&mut a, &mut b, 0, 19037, 80, 100);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let n0 = a.rows[0].incarnation.recv.next;
+    let u0 = a.rows[0].incarnation.send.una;
+    let mut buf = [0u8; 1600];
+    // The peer closes its window.
+    let close = build_seg(&peer_net, 80, 19037, wire(n0), wire(u0), ACK, 0, &[]);
+    let _ = a.take(&peer_net, &close, Syns::Taken, 101);
+    assert_eq!(a.rows[0].incarnation.send.window, 0);
+    let _ = a.rows[0].send(b"hello").expect("send");
+    let mut now = 101;
+    while a.pull(&mut buf, now).is_some() {}
+    // Run until a probe is outstanding.
+    let mut steps = 0;
+    while a.rows[0].incarnation.send.max == u0 {
+        steps += 1;
+        assert!(
+            steps < 16,
+            "a probe goes: wake {}",
+            a.rows[0].incarnation.timers.wake
+        );
+        now = a.rows[0].incarnation.timers.wake.max(now + 1);
+        a.tick(now);
+        while a.pull(&mut buf, now).is_some() {}
+    }
+    // The peer answers the probe without taking it: the window stays closed.
+    let answer = build_seg(&peer_net, 80, 19037, wire(n0), wire(u0), ACK, 0, &[]);
+    let _ = a.take(&peer_net, &answer, Syns::Taken, now + 1);
+    assert_eq!(a.rows[0].incarnation.send.una, u0);
+    assert!(matches!(
+        a.rows[0].incarnation.probe_answered,
+        fictionet_layer_tcp::Answered::Yes
+    ));
+    now += 1;
+    // Each expiry while the probes are answered is not counted; the peer answers the
+    // next probe the same way.
+    for _ in 0..8 {
+        assert!(matches!(
+            a.rows[0].incarnation.probe_answered,
+            fictionet_layer_tcp::Answered::Yes
+        ));
+        now = a.rows[0].incarnation.timers.wake.max(now + 1);
+        a.tick(now);
+        while a.pull(&mut buf, now).is_some() {}
+        assert_eq!(
+            a.rows[0].incarnation.retrans.retransmissions, 0,
+            "no timeout counted while the probes are answered"
+        );
+        now += 1;
+        let _ = a.take(&peer_net, &answer, Syns::Taken, now);
+    }
+    assert!(
+        a.take_negative_advice().is_none(),
+        "no R1 for answered probes"
+    );
+}
