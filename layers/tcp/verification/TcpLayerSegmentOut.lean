@@ -57,6 +57,34 @@ def LimitedTransmitPlan {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
 section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- The conditions that reserve the recovery round for owed repairs. -/
+def episodeRepairing (c : conn.Conn B E) : Bool :=
+  (match c.incarnation.congestion.repair with | .Partial => true | .Sack => false) &&
+    ((match c.incarnation.send_cold.ep_partial with | .NotYet => false | .Seen => true) ||
+     (match c.incarnation.resend with | .First => true | .No | .Lost => false))
+
+theorem ep_repairing_spec (c : conn.Conn B E) :
+    output.Conn.ep_repairing iR iM eR eM c = ok (episodeRepairing c) := by
+  cases hr : c.incarnation.congestion.repair <;>
+    cases hp : c.incarnation.send_cold.ep_partial <;>
+    cases hs : c.incarnation.resend <;>
+    simp [output.Conn.ep_repairing, episodeRepairing, hr, hp, hs, bind_ok]
+
+theorem ep_holds_new_spec (c : conn.Conn B E) :
+    output.Conn.ep_holds_new iR iM eR eM c =
+      ok (decide (c.incarnation.send_cold.ep_seg_sent ≥ c.incarnation.send_cold.ep_seg_budget) ||
+        episodeRepairing c) := by
+  unfold output.Conn.ep_holds_new
+  rw [ep_repairing_spec, bind_ok]
+
+theorem episodeRepairing_eq_true (c : conn.Conn B E) :
+    episodeRepairing c = true ↔ c.incarnation.congestion.repair = .Partial ∧
+      (c.incarnation.send_cold.ep_partial = .Seen ∨ c.incarnation.resend = .First) := by
+  cases hr : c.incarnation.congestion.repair <;>
+    cases hp : c.incarnation.send_cold.ep_partial <;>
+    cases hs : c.incarnation.resend <;>
+    simp [episodeRepairing, hr, hp, hs]
+
 private theorem data_mss_cold_le (c : conn.Conn B E) (dm : U64)
     (h : output.Conn.data_mss_cold iR iM eR eM c = ok dm) : dm.val ≤ c.incarnation.agreed.send_mss.val := by
   unfold output.Conn.data_mss_cold at h
