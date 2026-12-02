@@ -690,7 +690,7 @@ theorem deferred_backoff_branch
             fun hc => absurd (hwf.state.symm.trans hc) hlive,
             fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft),
             fun _ => by
-              simp only [hwf.send, hwf.rtt, hwf.rtt_config, hwf.now, hwf.ends, hwf.congestion,
+              simp only [TcpLayerTopInv.ConnectedRowWf, hwf.send, hwf.rtt, hwf.rtt_config, hwf.now, hwf.ends, hwf.congestion,
                 hwf.cc, hwf.agreed, hwf.send_cold, hwf.recv, hwf.recv_cold, hwf.send_buffer,
                 hwf.recv_buffer, hwf.last_heard, hwf.outstanding_since, hunaSinceEq, hprobeSinceEq]
               refine ⟨h1, hiss, h3, h4, h5,
