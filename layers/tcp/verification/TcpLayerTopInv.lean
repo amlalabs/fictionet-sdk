@@ -4347,6 +4347,7 @@ theorem RowsInv.four_tuple_incarnation {M Bf Rn Rw Ow : Type}
 
 /-- Clocks recorded by a connected row do not exceed its current time. -/
 structure ConnectedClockBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
+  keep_alive_from : row.keep_alive_from.val ≤ row.now.val
   una_since : row.retrans.una_since.val ≤ row.now.val
   outstanding_since : row.outstanding_since.val ≤ row.now.val
   last_heard : row.last_heard.val ≤ row.now.val
@@ -4360,8 +4361,8 @@ theorem RowsInv.connected_clock_bounds {M Bf Rn Rw Ow : Type}
     ConnectedClockBounds row := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf i row slot
   have facts := connected four
-  iterate 21 (replace facts := facts.2)
-  exact ⟨facts.1, facts.2.1, facts.2.2.1⟩
+  iterate 20 (replace facts := facts.2)
+  exact ⟨facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1⟩
 
 /-- A connected row carries the checksum and MTU facts needed to transmit. -/
 theorem RowsInv.tx_checksum_mtu {M Bf Rn Rw Ow : Type}

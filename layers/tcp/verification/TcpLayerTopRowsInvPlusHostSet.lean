@@ -167,11 +167,11 @@ theorem call_set_plus
         hwf_i.2.2.2.2.2.2.2.2.2.2.2.1 hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1
         (fun hlis => (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis).1)
         (hNB.timers_wake_eq nm.row row hslot) hiss_row
-        (fun hft => Nat.le_trans (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge)
+        (fun hft => Nat.le_trans (hRows.1.connected_clock_bounds hslot hft).una_since hnow_ge)
         (fun hft => by
-          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
-            ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, t1, _, t2, t3, _⟩
-          exact ⟨Nat.le_trans t1 hnow_ge, Nat.le_trans t2 hnow_ge, Nat.le_trans t3 hnow_ge⟩)
+          have clocks := hRows.1.connected_clock_bounds hslot hft
+          exact ⟨Nat.le_trans clocks.keep_alive_from hnow_ge,
+            Nat.le_trans clocks.outstanding_since hnow_ge, Nat.le_trans clocks.last_heard hnow_ge⟩)
         (fun hft hlt0 hon => by
           rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
