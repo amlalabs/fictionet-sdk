@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryR1Tick
 import TcpLayerTopRowRecoveryRto
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowRecoveryFrame
@@ -565,6 +566,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             (by rw [hisMax]; exact hrecov_p1)
             (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
             (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion))
+          (TcpLayerTopRowRecovery.R1Row.tick_rto slot matched hrec0 branch run retry)
     · -- 2. `RowReads row after`
       have hmax_ne_iss_row : row.send.max ≠ row.send.iss := by
         rw [hisMax, ← hisIss]

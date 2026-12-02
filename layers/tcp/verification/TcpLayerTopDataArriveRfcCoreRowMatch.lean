@@ -562,8 +562,13 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         refine ⟨r1, r2, r3, fun hrad hrep => ?_⟩
         rw [hobs.2.2.2.2.2.1] at hrep
         obtain ⟨k, tk, hsame, hreach, hk⟩ := r4 hrad hrep
-        have hkl : k < (entries inc.log).length := hsame.1
-        refine ⟨k, tk, hrr.2.2.1 _ k hout hsame, ?_, by rw [getElem?_snoc_lt hkl]; exact hk⟩
+        have hkl : k < (entries inc.log).length := hsame.elim (·.1) (·.1)
+        refine ⟨k, tk, TcpLayerTopFrame.sameR1Stall_snoc_of_stall (hrr.2.2.1 _ k hout)
+            (fun r mm e hp => hne ((Entry.received.inj e).1 ▸ hp.2))
+            (by unfold earliestOutstanding; rw [hsndrx])
+            (TcpLayerTopFrame.deferredRtoOrigin_snoc_rx_np _ _ x m hne hsndrx)
+            (fun eoy => hrr.1 _ (TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding eoy))
+            hsame, ?_, by rw [getElem?_snoc_lt hkl]; exact hk⟩
         rw [take_snoc_of_le (Nat.le_of_lt hkl)]; exact hreach
       rto_sync := fun _ => by
         rw [hent_eq, hrtt, hrr.2.2.2.1]; exact hm.rto_sync hft

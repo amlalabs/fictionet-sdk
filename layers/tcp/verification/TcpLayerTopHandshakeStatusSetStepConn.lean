@@ -704,9 +704,17 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           have hrep0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
             rw [hrm.settings_sync.2.2.2.2.2.2.1, hrep_row]
           obtain ⟨k, tk, hss, hreach, hget⟩ := r4 hadv0 hrep0
-          have hklt : k < (entries inc.log).length := hss.1
+          have hklt : k < (entries inc.log).length := hss.elim (·.1) (·.1)
           dsimp only [inc']
-          refine ⟨k, tk, sameStall_snoc_user hnc_uc hss,
+          have horigin : deferredRtoOrigin inc.agreed (entries inc.log ++ [Entry.user t uc]) =
+              deferredRtoOrigin inc.agreed (entries inc.log) := by
+            unfold deferredRtoOrigin
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          refine ⟨k, tk, TcpLayerTopFrame.sameR1Stall_snoc_of_stall (sameStall_snoc_user hnc_uc)
+              (fun _ _ e => nomatch e)
+              (by rw [TcpLayerTopHandshakeUserTrace.proj_snoc_user _ _ _ hnc_uc]) horigin
+              (fun eoy => stalledSince_snoc_user _ _ _ _ _ hnc_uc
+                (TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding eoy)) hss,
             by rw [take_snoc_le _ _ (Nat.le_of_lt hklt)]; exact hreach,
             by rw [getElem?_snoc_lt hklt]; exact hget⟩
         rto_sync := fun hft => by

@@ -1769,9 +1769,15 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
   have hno_dup : isDuplicateAck inc.agreed (proj (entries inc.log)) x = false :=
     isDuplicateAck_false_of_idle inc.agreed _ x hidle_p
   have hnot_syn : tx.seg.isSyn = false := by simp [Segment.isSyn, htx_syn]
+  have flight0 : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := by
+    simp [earliestOutstanding, hidle_p]
   refine
     TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
-    { newreno_sync := fun _ hsyn => by
+    { r1 := fun _ => TcpLayerTopRowRecovery.R1Row.of_idle_append
+        (es := [.received x m, .sent tx more]) hag (rstInc_entries inc x m tx more)
+        (by simp) flight0 ((old.handoff_sync h4t huna_max).2 (oldHandoff htw))
+        (Nat.le_of_eq (by rw [R.send, huna_max])) (by rw [hhandoff]; exact oldHandoff htw)
+      newreno_sync := fun _ hsyn => by
         rw [R.send] at hsyn
         have hnre1 : newRenoRecoveryEnd inc.agreed (entries inc.log ++ [.received x m]) =
             newRenoRecoveryEnd inc.agreed (entries inc.log) := by

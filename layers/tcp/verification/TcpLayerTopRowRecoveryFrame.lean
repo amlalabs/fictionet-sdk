@@ -41,7 +41,7 @@ inductive RPart where
   | lastSend | timerRetransmit | timerHold | probeSince | largestFlight | resentEnd
   | repair | sackAgreed | resend | limitedCredit | epBudget | epSent | epPartial | limitedBit
   | epRoundUntil | epLastSeq
-  | rxt | four
+  | rxt | four | r1Advised | reportSwitch | probeAnswered
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -83,13 +83,16 @@ def RPart.Same {Bf Rn : Type} : RPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
     (r'.cold_mask.val &&& conn.COLD_LIMITED.val) = (r.cold_mask.val &&& conn.COLD_LIMITED.val)
   | .rxt, r, r' => r'.send_cold.rxt = r.send_cold.rxt
   | .four, r, r' => HasFourTuple r'.state → HasFourTuple r.state
+  | .r1Advised, r, r' => r'.retrans.r1_advised = r.retrans.r1_advised
+  | .reportSwitch, r, r' => r'.settings.reports = r.settings.reports
+  | .probeAnswered, r, r' => r'.probe_answered = r.probe_answered
 
 /-- A field of `RowRecovery`. -/
 inductive RFld where
   | newreno_sync | limited_sync | retrans_origin_sync | rto_sync | handoff_sync
   | syn_resent_timeout | karn_unsampled | rto_est_sync | last_send_sync | deferred_origin
   | una_since_far | flight_cover | resent_sync | dup_idle | fast_gate | go_back | go_back_pending
-  | rxt_high | lost_owed | spec_round
+  | rxt_high | lost_owed | spec_round | r1
   deriving DecidableEq, Repr
 
 section
@@ -100,7 +103,7 @@ def RFld.all : List RFld :=
   [.newreno_sync, .limited_sync, .retrans_origin_sync, .rto_sync, .handoff_sync,
     .syn_resent_timeout, .karn_unsampled, .rto_est_sync, .last_send_sync, .deferred_origin,
     .una_since_far, .flight_cover, .resent_sync, .dup_idle, .fast_gate, .go_back,
-    .go_back_pending, .rxt_high, .lost_owed, .spec_round]
+    .go_back_pending, .rxt_high, .lost_owed, .spec_round, .r1]
 
 /-- The statement of field `f` for `row` against `inc`. -/
 def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
@@ -156,6 +159,7 @@ def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
   | .rxt_high, row, inc => RxtHigh row inc
   | .lost_owed, row, _ => LostFast row
   | .spec_round, row, inc => SpecRound row inc
+  | .r1, row, inc => R1Row row inc
 
 /-- The row parts field `f` reads. -/
 def RFld.reads : RFld → List RPart
@@ -182,6 +186,8 @@ def RFld.reads : RFld → List RPart
   | .lost_owed => [.four, .sendUna, .sendMax, .resend, .recovery]
   | .spec_round => [.four, .recovery, .repair, .sendUna, .epBudget, .epSent, .epPartial,
       .epRoundUntil, .epLastSeq, .resend]
+  | .r1 => [.four, .sendIss, .sendUna, .sendNext, .sendMax, .sendWindow, .recover, .recovery,
+      .retryClock, .handoff, .probeSince, .r1Advised, .reportSwitch, .probeAnswered]
 
 /-- Field `f` holds against `inc'` for every row it holds for against `inc`. -/
 def RFld.LogKept (f : RFld) (inc inc' : Inc Msg) : Prop :=
@@ -214,6 +220,7 @@ theorem RFld.of_rec {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowRecovery row
   | .rxt_high => h.rxt_high
   | .lost_owed => h.lost_owed
   | .spec_round => h.spec_round
+  | .r1 => h.r1
 
 /-- A record from its fields. -/
 theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -221,7 +228,7 @@ theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
   ⟨h .newreno_sync, h .limited_sync, h .retrans_origin_sync, h .rto_sync, h .handoff_sync,
     h .syn_resent_timeout, h .karn_unsampled, h .rto_est_sync, h .last_send_sync,
     h .deferred_origin, h .una_since_far, h .flight_cover, h .resent_sync, h .dup_idle,
-    h .fast_gate, h .go_back, h .go_back_pending, h .rxt_high, h .lost_owed, h .spec_round⟩
+    h .fast_gate, h .go_back, h .go_back_pending, h .rxt_high, h .lost_owed, h .spec_round, h .r1⟩
 
 /-- Every field holds for a row without a four-tuple (CLOSED, LISTEN), against any log: each
 is about a connected row. -/
@@ -229,6 +236,7 @@ theorem RFld.of_not_four (f : RFld) {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : f.holds row inc := by
   cases f
   case syn_resent_timeout => exact fun st => absurd (by rw [st]; trivial) h
+  case r1 => exact R1Row.of_not_four h
   all_goals exact fun four => absurd four h
 
 /-- **Each field across a row change.** A field holds for a row that keeps
@@ -419,6 +427,31 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     intro live established episode fast
     rw [repair, una, budget, count, phase, deadline, last, resend]
     exact h (four live) established episode (recovery ▸ fast)
+  | r1 =>
+    have s : HasFourTuple row'.state → HasFourTuple row.state := e .four (by simp [RFld.reads])
+    have i : row'.send.iss = row.send.iss := e .sendIss (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have n : row'.send.next = row.send.next := e .sendNext (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have w : row'.send.window = row.send.window := e .sendWindow (by simp [RFld.reads])
+    have rc : row'.congestion.recover = row.congestion.recover := e .recover (by simp [RFld.reads])
+    have ry : row'.congestion.recovery = row.congestion.recovery :=
+      e .recovery (by simp [RFld.reads])
+    obtain ⟨-, c2⟩ : row'.retrans.retry_since = row.retrans.retry_since ∧
+        row'.retrans.retransmissions = row.retrans.retransmissions :=
+      e .retryClock (by simp [RFld.reads])
+    have d : row'.retrans.first_handoff = row.retrans.first_handoff :=
+      e .handoff (by simp [RFld.reads])
+    have p : row'.retrans.probe_since = row.retrans.probe_since :=
+      e .probeSince (by simp [RFld.reads])
+    have a : row'.retrans.r1_advised = row.retrans.r1_advised :=
+      e .r1Advised (by simp [RFld.reads])
+    have rs : row'.settings.reports = row.settings.reports := e .reportSwitch (by simp [RFld.reads])
+    have pa : row'.probe_answered = row.probe_answered := e .probeAnswered (by simp [RFld.reads])
+    have old : R1Row row inc := h
+    exact old.append_quiet (es := []) s i u m n rc ry d rfl (by simp) (by simp)
+      (fun _ a' s' => ⟨by rw [← a]; exact a', by rw [← rs]; exact s'⟩)
+      (fun c => c.of_same s i u m d w p pa c2)
 
 /-- **The frame theorem.** A step that changes only the row parts in `changed`
 and keeps the log reading of the fields in `logKept` keeps every field that reads

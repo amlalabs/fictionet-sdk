@@ -168,6 +168,44 @@ theorem ack_go_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
 
 #print axioms ack_go_facts
 
+/-- The ACK stage keeps the connection's settings, and SND.NXT when it keeps SND.UNA
+(`arrive_ack_with_sync_total_spec`). -/
+theorem ack_go_settings_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
+    c2.settings = c.settings ∧ (c2.send.una = c.send.una → c2.send.next = c.send.next) := by
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', -, hout, hin⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
+      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hr
+    have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
+      omega
+    exact absurd (hout hoor).1 (by intro h; cases h)
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, huna, -, hnext, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hset, -⟩ := hin hrange
+  refine ⟨hset, fun same => ?_⟩
+  rw [hnext]
+  by_cases adv : c.send.una.val < ack.val
+  · rw [huna] at same
+    simp only [adv, ↓reduceIte] at same
+    rw [same] at adv
+    exact absurd adv (Nat.lt_irrefl _)
+  · simp only [adv, ↓reduceIte]
+
 /-- **The receive tail of a row that took the peer's FIN** (CLOSE-WAIT, CLOSING,
 LAST-ACK; RFC 9293 section 3.10.7.4, seventh check: "Ignore the segment text"):
 `close_tail_any` gives the final row as the ACK stage's but for the timers,
@@ -223,7 +261,7 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     rw [e]; exact hb
   refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer
       (fun o => o.of_tailKeep (fun _ => four2) (by rw [hst']) keep (by rw [hshape]) bitLim)
-      (by rw [hshape]), st'.1,
+      (by rw [hshape]) (by rw [hshape]) (by rw [hshape]), st'.1,
     st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩⟩
   rcases timer with e | ⟨tw, -⟩
   · exact e
@@ -349,7 +387,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (fun o => o.of_tailKeep (fun _ => four2) (by rw [g.state]) g.keep (by rw [shape])
       (fun hb => by
         change TcpLayerTopAckStageGate.limBit c5 ≠ 0
-        rw [bit5.1]; exact hb)) (by rw [shape])
+        rw [bit5.1]; exact hb)) (by rw [shape]) (by rw [shape]) (by rw [shape])
   have ns6 : c6.state ≠ .SynSent ∧ c5.state ≠ .SynSent := by
     have n5 : c5.state ≠ .SynSent := by
       rw [g.state]; rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
@@ -366,6 +404,8 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have r6 : RowRecovery c6 inc :=
     TcpLayerTopHandshakeSynRecvGoTail.rowRecovery_of_open_tail lwB lwE env hgo g.state
       g.keep.send r5 four5 a13 k6 timer6 fg6 (by have f := a12; unfold TailFrame at f; rw [f])
+      (by have f := a12; unfold TailFrame at f; rw [f])
+      (by have f := a12; unfold TailFrame at f; rw [f])
   have four6 : HasFourTuple c6.state := by
     rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
     · exact four5
@@ -374,6 +414,8 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (fun o => o.of_tailKeep (fun _ => four6) (by rw [last.2.2.1]) last.1
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact id))
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
 
 #print axioms open_tail_facts

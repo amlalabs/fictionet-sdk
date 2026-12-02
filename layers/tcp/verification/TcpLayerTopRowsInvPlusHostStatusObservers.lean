@@ -648,8 +648,12 @@ theorem rmi_snoc_status_or_setting
         have hrep0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
           rw [hrm.settings_sync.2.2.2.2.2.2.1, hstep.r1_adv_reports hadv hrep_row']
         obtain ⟨k, tk, hss0, hreach, hget⟩ := r4 hadv0 hrep0
-        have hklt : k < (entries inc.log).length := hss0.1
-        refine ⟨k, tk, TcpLayerTopHandshakeStatusSet.sameStall_snoc_user hnc hss0,
+        have hklt : k < (entries inc.log).length := hss0.elim (·.1) (·.1)
+        refine ⟨k, tk, TcpLayerTopRowRecovery.sameR1Stall_append_quiet _ _ [_] _ _
+          (fun _ he => by
+            rw [List.mem_singleton] at he; subst he
+            exact ⟨Or.inl (by simp [Entry.event?, hnc]), fun _ => nofun, fun _ _ _ => nofun,
+              fun _ _ => nofun⟩) hss0,
           by rw [List.take_append_of_le_length (Nat.le_of_lt hklt)]; exact hreach,
           by rw [List.getElem?_append_left hklt]; exact hget⟩
       rto_sync := fun hft => by rw [hent, hrto, hpres.rtt]; exact hrm.rto_sync (hst ▸ hft)

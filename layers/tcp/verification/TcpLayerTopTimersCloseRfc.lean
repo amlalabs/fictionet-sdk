@@ -514,18 +514,18 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq hjlt], tk, r, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok
-    · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
+    · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
       have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw z n)
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
       rw [List.take_append_of_le_length (by omega)] at hss1
-      rw [List.take_append_of_le_length (by omega)] at hss2 hreach hpa
+      rw [List.take_append_of_le_length (by omega)] at hss2 hnsa hreach hpa
       have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
           streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
         fun k hik hkj w o hk hsw =>
           hmid k hik hkj w o (by rwa [List.getElem?_append_left (by omega)])
             (by rwa [List.take_append_of_le_length (by omega)])
-      obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
+      obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, r1Report_of_take_eq (List.take_append_of_le_length (Nat.le_of_lt hjlt)).symm hrep⟩
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩

@@ -637,10 +637,28 @@ theorem crossing_retrans_sync (hm : RowMatchesInc lwB lwE l nm row inc)
         m).2.2.2.2.2.1]
       exact hrep
     obtain ⟨k, t, hss, hreach, hk⟩ := r4 ha hrep'
-    have hklt : k < (entries inc.log).length := hss.1
+    have hklt : k < (entries inc.log).length := hss.elim (·.1) (·.1)
+    have horigin : deferredRtoOrigin a' (entries inc.log ++ [.received x m]) =
+        deferredRtoOrigin a' (entries inc.log) := by
+      refine TcpLayerTopInv.deferredRtoOrigin_snoc_received_keep a' _ x m ?_ ?_
+      · unfold earliestOutstanding
+        rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx, hp]
+        simp only [hsI, hsU, hsN, hsw]
+      · simp [hackf]
+    have heo : earliestOutstanding a' (proj (entries inc.log ++ [.received x m])) =
+        earliestOutstanding a' (proj (entries inc.log)) := by
+      unfold earliestOutstanding
+      rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx, hp]
+      simp only [hsI, hsU, hsN, hsw]
     refine ⟨k, t, ?_, ?_, ?_⟩
-    · exact sameStall_snoc_crossing a' _ x m _ k hackf hunaA houtA
-        ((TcpLayerTopHandshakeSynSentAgreedRttRules.sameStall_noProc inc.agreed a' hnp' _ k
+    · exact TcpLayerTopFrame.sameR1Stall_snoc_of_stall
+        (sameStall_snoc_crossing a' _ x m _ k hackf hunaA houtA)
+        (fun r mm e hp => by
+          obtain ⟨rfl, -⟩ := Entry.received.inj e
+          rw [hackf] at hp
+          exact Bool.false_ne_true hp.1)
+        heo horigin (fun _ => stalledSince_snoc_crossing a' _ x m _ hackf hunaA houtA)
+        ((TcpLayerTopHandshakeSynSentAgreedRttRules.sameR1Stall_noProc inc.agreed a' hnp' _ k
           _).mp hss)
     · rw [TcpLayerTopHandshakeUserTrace.take_snoc_le _ _ (Nat.le_of_lt hklt),
         ← TcpLayerTopHandshakeSynSentAgreedUserTimers.reached_noProc inc.agreed a'
