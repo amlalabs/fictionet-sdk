@@ -2,8 +2,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery, dead_code)]
 
 use fictionet_layer_tcp::{
-    Arenas, Arrived, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
-    layout, runs_for,
+    Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
+    runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
