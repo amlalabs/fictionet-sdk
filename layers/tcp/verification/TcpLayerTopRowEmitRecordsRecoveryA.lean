@@ -1066,8 +1066,7 @@ private theorem u32_sub_toNat {x y : Nat} (hle : y ≤ x) (hlt : x - y < 2 ^ 32)
 
 /-- **A segment with text at SND.MAX past cwnd is Limited Transmit**, whatever resend is owed
 (`plan_text_at_max`: a resend owed plans below SND.MAX or falls back to `plan_new`): it was
-planned (`PreparedRowReady.plan_source`) on this row before the restart after idle, whose cwnd is
-no larger, and of the planner's sources (`PlanKind`) only Limited Transmit sends new text at
+planned (`PreparedRowReady.plan_source`) with the same cwnd as the prepared row, and of the planner's sources (`PlanKind`) only Limited Transmit sends new text at
 SND.MAX with the flight at or above cwnd and data outstanding: the SYN carries no text, sendable
 text ends within cwnd of SND.UNA, a FIN alone has none, and a persist probe needs SND.MAX = SND.UNA.
 Limited Transmit spends credit and is planned only with a cold bit set (`plan_new_cold`). -/
@@ -1078,7 +1077,7 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
     (hfl : row.incarnation.send.una.val < row.incarnation.send.max.val) :
     row.incarnation.send_cold.limited_credit ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 := by
-  obtain ⟨src, srcEq, srcLe, srcPlan⟩ := C.ready.plan_source (Or.inl htext)
+  obtain ⟨src, srcEq, srcCwnd, srcPlan⟩ := C.ready.plan_source (Or.inl htext)
   have esend : src.incarnation.send = row.incarnation.send :=
     by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send) srcEq; exact e
   have eresend : src.incarnation.resend = row.incarnation.resend :=
