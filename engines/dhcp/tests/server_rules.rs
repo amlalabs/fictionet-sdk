@@ -633,3 +633,121 @@ fn an_empty_hardware_address_gets_a_broadcast() {
     let dest = offer.dest.expect("a destination");
     assert!(matches!(dest.link, Link::Hardware { length: 6, .. }));
 }
+
+/// The most clients one hardware address ('htype' and 'chaddr') holds
+/// offers or live leases for in the configurations above.
+const HARDWARE_CLIENTS: usize = 4;
+
+#[test]
+fn one_hardware_address_holds_at_most_its_quota_of_offers() {
+    // Many client identifiers behind one 'chaddr' take no more than the
+    // quota of the pool: the rest get no offer (RFC 2131 section 4.3.1:
+    // the server "may refuse to allocate an address to a particular client
+    // even though free addresses are available").
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut s = server(config(&pools), 8);
+    let mut offers = 0;
+    for n in 0..8u8 {
+        let mut d = msg(1, 1, 0x100 + u32::from(n));
+        d.client_id = Some(vec![0, 9, 9, n]);
+        if let Got::Offer(_) = send(&mut s, &d) {
+            offers += 1;
+        }
+    }
+    assert_eq!(offers, HARDWARE_CLIENTS);
+    // Another hardware address is not held back.
+    assert!(matches!(discover(&mut s, 2, 0x200), Got::Offer(_)));
+    // A client that has an offer gets it again.
+    let mut d = msg(1, 1, 0x100);
+    d.client_id = Some(vec![0, 9, 9, 0]);
+    assert!(matches!(send(&mut s, &d), Got::Offer(_)));
+}
+
+#[test]
+fn one_hardware_address_holds_at_most_its_quota_of_leases() {
+    // A DHCPREQUEST in the RENEWING form for an address the server may
+    // lease on its own authority commits a lease with no offer (RFC 2131
+    // section 4.3.2); one 'chaddr' still gets no more than its quota.
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut s = server(config(&pools), 11);
+    let mut leases = 0;
+    for n in 0..8u8 {
+        let mut r = msg(3, 1, 0x100 + u32::from(n));
+        r.client_id = Some(vec![0, 9, 9, n]);
+        r.ciaddr = FIRST + u32::from(n);
+        if let Got::Ack(_) = send(&mut s, &r) {
+            leases += 1;
+        }
+    }
+    assert_eq!(leases, HARDWARE_CLIENTS);
+    // A client that has a lease renews it.
+    let mut r = msg(3, 1, 0x200);
+    r.client_id = Some(vec![0, 9, 9, 0]);
+    r.ciaddr = FIRST;
+    assert_eq!(send(&mut s, &r), Got::Ack(FIRST));
+}
+
+/// A DHCPDISCOVER from client `n` of up to 2^16, with no client
+/// identifier.
+fn wide_discover(n: u16, xid: u32) -> Msg {
+    let mut d = msg(1, 0, xid);
+    d.hw[4..6].copy_from_slice(&n.to_be_bytes());
+    d
+}
+
+#[test]
+fn a_discover_does_not_walk_the_pool() {
+    // Each datagram costs at most a constant number of steps: a full
+    // front of the pool does not make a DHCPDISCOVER look at each of its
+    // addresses against every binding.
+    const LEASED: u16 = 3000;
+    const NEW: u16 = 200;
+    let first = ip(10, 0, 0, 10);
+    let pools = [Pool {
+        network: ip(10, 0, 0, 0),
+        mask: 0xffff_0000,
+        server_address: ip(10, 0, 0, 1),
+        first,
+        last: ip(10, 0, 255, 250),
+        authority: Authority::Extends,
+        renewal_time: None,
+        rebinding_time: None,
+    }];
+    let cfg = config(&pools);
+    let limits = Limits {
+        leases: usize::from(LEASED + NEW),
+        offers: usize::from(NEW),
+        declined: 4,
+    };
+    let l = layout(&limits, &pools).expect("the declined rows fit");
+    let mut bindings = vec![Binding::EMPTY; l.bindings];
+    for n in 0..LEASED {
+        let mut b = restored(0, first + u32::from(n));
+        b.key.octets[4..6].copy_from_slice(&n.to_be_bytes());
+        bindings[usize::from(n)] = b;
+    }
+    let arenas = Arenas {
+        bindings,
+        offers: vec![Offer::EMPTY; l.offers],
+        declined: vec![
+            Declined {
+                address: 0,
+                at_s: 0
+            };
+            l.declined
+        ],
+        joined: vec![0; l.joined],
+    };
+    let restored = Restored {
+        bindings: usize::from(LEASED),
+        declined: 0,
+    };
+    let mut s = Server::new(cfg, arenas, 0, restored).expect("a sound configuration");
+    let begun = std::time::Instant::now();
+    for n in 0..NEW {
+        let got = send_on(&mut s, &wide_discover(LEASED + n, u32::from(n)), ip(10, 0, 0, 1)).got;
+        assert!(matches!(got, Got::Offer(a) if a >= first + u32::from(LEASED)));
+    }
+    let spent = begun.elapsed();
+    assert!(spent.as_millis() < 2000, "{spent:?} for {NEW} DHCPDISCOVERs");
+}
