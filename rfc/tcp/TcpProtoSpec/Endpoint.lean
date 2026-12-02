@@ -2599,7 +2599,12 @@ to expire", and so is the first retransmission of each position `y` during an
 evidence-backed loss recovery episode of §4.3 (`(lossEpisode a pe.1).1.isSome
 ∧ episodeRetransmitted a pe.1 y = false`) when loss evidence exists for it:
 either RFC 6675 §4 `sackIsLost a pe.1 y = true`, or the segment starts at
-`SND.UNA` after 3 duplicate ACKs or a partial ACK in the current episode.
+`SND.UNA` after 3 duplicate ACKs or a partial ACK in the current episode, or
+on the evidence that opened the current episode: RFC 6675 §5 step (4.3),
+"Retransmit the first data segment presumed dropped -- the segment starting
+with sequence number HighACK + 1", is decided when recovery is entered, so
+the `.lossDetected` entry that opened the episode (open ever since) found
+`sackIsLost` of `SND.UNA`, and `SND.UNA` has not moved since.
 Any subsequent retransmission of the same position `y` in the same episode,
 or any retransmission without loss evidence outside fast recovery (other than
 a zero-window probe), requires at least one RTO and an intervening
@@ -2644,10 +2649,15 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
           (sackIsLost a pe.1 y = true ∨
            (x.seg.firstDataSeq = (sndState a q).una ∧
              (3 ≤ dupAcks a pe.1 ∨
-              ∃ j r m', j < pe.1.length ∧ pe.1[j]? = some (.received r m') ∧
+              (∃ j r m', j < pe.1.length ∧ pe.1[j]? = some (.received r m') ∧
                 (lossEpisode a (pe.1.take j)).1.isSome = true ∧
                 acksNew a (proj (pe.1.take j)) r = true ∧
-                (sndState a (proj (pe.1.take (j + 1)))).una = (sndState a q).una)))) ∨
+                (sndState a (proj (pe.1.take (j + 1)))).una = (sndState a q).una) ∨
+              ∃ k t z, k < pe.1.length ∧ pe.1[k]? = some (.lossDetected t z) ∧
+                (lossEpisode a (pe.1.take k)).1.isNone = true ∧
+                (∀ j, k < j → j ≤ pe.1.length → (lossEpisode a (pe.1.take j)).1.isSome = true) ∧
+                sackIsLost a (pe.1.take k) (sndState a q).una = true ∧
+                (sndState a (proj (pe.1.take k))).una = (sndState a q).una)))) ∨
         (∃ t0 r0, lastSend p a pe.1 y = some (t0, r0) ∧ (t0 : Rat) + r0 ≤ x.t ∧
           (isProbe a q x.seg = false →
             ∃ k e, k < pe.1.length ∧ pe.1[k]? = some e ∧ t0 ≤ e.time ∧
