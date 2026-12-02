@@ -1043,13 +1043,14 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   fun hft => ?_⟩
                 have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
                 have clocks := hrows.connected_clock_bounds hslot hft
+                have rttBounds := hrows.connected_rtt_bounds hslot hft
                 exact ⟨hfw.1, hfw.2.1, hfw.2.2.1, hfw.2.2.2.1, hfw.2.2.2.2.1, hfw.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, rttBounds.config_valid,
+                  rttBounds.estimate_bounded, rttBounds.rto_min,
+                  rttBounds.rto_max,
                   Nat.le_trans clocks.keep_alive_from hnow_mono,
                   Nat.le_trans clocks.una_since hnow_mono,
                   Nat.le_trans clocks.outstanding_since hnow_mono,
@@ -1167,6 +1168,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             rw [hfin_none] at hmb; simpa using hmb
           have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
           have clocks := hrows.connected_clock_bounds hslot hft
+          have rttBounds := hrows.connected_rtt_bounds hslot hft
           have hcold' : ColdMaskSound row0' :=
             user_send_data_cold_sound _ _ (bufLaw laws) row0 row0' data urgent (.Ok ())
               hwf0.2.1 hsd0 (hrows.cold_mask_sound nm.row row hslot)
@@ -1714,10 +1716,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     by rw [hr_recv]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     by rw [hr_recv, hr_agreed]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     by rw [hr_recv]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [show row0'.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [show row0'.rtt = row.rtt from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_rto]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_rto]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                    by rw [show row0'.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact rttBounds.config_valid,
+                    by rw [show row0'.rtt = row.rtt from by rw [hrow'_eq]]; exact rttBounds.estimate_bounded,
+                    by rw [hr_rto]; exact rttBounds.rto_min,
+                    by rw [hr_rto]; exact rttBounds.rto_max,
                     by rw [show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_now]
                        exact Nat.le_trans clocks.keep_alive_from hnow_mono,
                     by rw [show row0'.retrans = row.retrans from by rw [hrow'_eq], hr_now]

@@ -772,6 +772,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           fun _ => ?_⟩
         have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
         have clocks := hRows.connected_clock_bounds hslot hft
+        have rttBounds := hRows.connected_rtt_bounds hslot hft
         obtain ⟨_, _, _, hgen_pos⟩ := hRows.four_tuple_incarnation hslot hft
         refine ⟨by rw [hsend]; exact hfw.1, by rw [hsend]; exact hfw.2.1,
           by rw [hsend]; exact hfw.2.2.1, by rw [hsend]; exact hfw.2.2.2.1,
@@ -782,10 +783,10 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.1, by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hrecv_f, hagreed]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrtt_cfg]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          by rw [hrtt_cfg]; exact rttBounds.config_valid,
+          by rw [hrtt]; exact rttBounds.estimate_bounded,
+          by rw [hrtt]; exact rttBounds.rto_min,
+          by rw [hrtt]; exact rttBounds.rto_max,
           by rw [hka_from]; exact Nat.le_trans clocks.keep_alive_from hnow_ge,
           by rw [hretrans]; exact Nat.le_trans clocks.una_since hnow_ge,
           by rw [hout_since]; exact Nat.le_trans clocks.outstanding_since hnow_ge,
@@ -809,14 +810,15 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         · intro hft0
           have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
           have clocks := hRows.connected_clock_bounds hs hft0
+          have rttBounds := hRows.connected_rtt_bounds hs hft0
           obtain ⟨inc0, hgl, hm0, hg⟩ := hRows.four_tuple_incarnation hs hft0
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            rttBounds.config_valid, rttBounds.estimate_bounded,
+            rttBounds.rto_min, rttBounds.rto_max,
             clocks.keep_alive_from, clocks.una_since,
             clocks.outstanding_since, clocks.last_heard,
             hRows.tx_checksum_mtu hs hft0, hRows.congestion_wf hs hft0,

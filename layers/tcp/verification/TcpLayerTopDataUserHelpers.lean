@@ -1980,14 +1980,15 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         · intro hft
           have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
           have clocks := hrows.connected_clock_bounds hs hft
+          have rttBounds := hrows.connected_rtt_bounds hs hft
           obtain ⟨inc, hgl, hm, hg⟩ := hrows.four_tuple_incarnation hs hft
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            rttBounds.config_valid, rttBounds.estimate_bounded,
+            rttBounds.rto_min, rttBounds.rto_max,
             clocks.keep_alive_from, clocks.una_since,
             clocks.outstanding_since, clocks.last_heard,
             hrows.tx_checksum_mtu hs hft, hrows.congestion_wf hs hft,
