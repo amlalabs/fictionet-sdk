@@ -2249,7 +2249,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             · rw [hnone, hteq]; rfl
             · rw [hsome]; rfl
           rw [h1, h2, httl0]; rfl
-        exact hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 httl_v)
+        exact hb.may_send.1 httl_v)
     · have httl_nz : ttl.val ≠ 0 := fun e => httl0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
       obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show src32 >>> 24#i32 ⦃ r => r.val = src32.val / 2 ^ 24 ⦄ by
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
