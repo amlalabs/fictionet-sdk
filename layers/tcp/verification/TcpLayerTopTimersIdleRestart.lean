@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerAckStay
 import TcpLayerTopTimersOfferRow
 import TcpLayerTopTimersQuiet
@@ -261,6 +262,7 @@ private theorem plan_new_zero_of_empty {B E : Type}
       obtain ⟨ts_room, _, htx⟩ := bind_ok_inv htx
       obtain ⟨⟨r, in_fast⟩, _, htx⟩ := bind_ok_inv htx
       obtain ⟨b, _, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
       split at htx
       · simp only [hf0, show ¬(0#u64 > 0#u64) by decide, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htx
         obtain ⟨⟨s, r1, text⟩, htr, htx⟩ := bind_ok_inv htx
@@ -2298,7 +2300,7 @@ private theorem idleRestart_xsame {B E : Type} {row restarted : conn.Conn B E}
   cases p <;> (dsimp only [TcpLayerTopRowReads.XPart.Same]; rw [hframe.eq])
 
 private def idleRestartKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
    .pfx, .ecnF, .karnF, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch]
 
@@ -2356,8 +2358,9 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     rw [TcpLayerTopDataRfc.proj_append]
     simp [es, eIdle, proj, Entry.event?]
   intro o ho
-  cases o <;>
-    first
+  cases o
+  case closures => exact TcpLayerTopStreamClosed.closures_kept_one trivial
+  all_goals first
     | exact False.elim ((by decide : _ ∉ idleRestartKept) ho)
     | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
   case probeLatch => exact id

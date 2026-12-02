@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopCloseArrivePeerFinInOrderTimers
 import TcpLayerTopCloseArrivePeerFinInOrderState
 import TcpLayerTopCloseArrivePeerFinInOrderRecv
@@ -574,7 +575,29 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks.1 hchecks.2 hgo hrun htaken (arv.ce && ecnOn c) [] samp
-  have hmatch' := peerFin_rowMatchesInc_arm (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
+  have hmatch' := peerFin_rowMatchesInc_arm (hsc := by
+      -- `stream_closed`: the pinned reaction, with or without the SACK entry
+      dsimp only
+      have hnsr : c.state ≠ .SynReceived := by rw [hest]; intro h0; cases h0
+      have hntw : c.state ≠ .TimeWait := by rw [hest]; intro h0; cases h0
+      by_cases hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
+      · obtain ⟨hoc, hoe, hor⟩ := hpinE hent
+        rw [hoc, hoe, hor]
+        exact TcpLayerTopStreamClosedPeerFin.sc_adv_entry
+          (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp) env hmatch0
+          hrec.2.1 hft hntw hnsr hestL hiu hseg hgo hlift hadv hack_le hent htk.congestion
+          (fun hF => TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0
+            hft hestL hF) _ _ _
+      · obtain ⟨hoc, hoe, hor⟩ := hpin hent
+        rw [hoc, hoe, hor, List.append_nil]
+        exact TcpLayerTopStreamClosedPeerFin.sc_adv_noEntry
+          (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp) env hmatch0
+          hrec.2.1 hft hntw hnsr hestL hiu hseg
+          (by
+            rw [peerFin_go_acks_new (mem := mem) (laws := laws) env (by rw [hss0.1]; rfl) hseg
+              hack hgo hlift]
+            exact decide_eq_true hadv)
+          hgo hlift hadv hack_le hent htk.congestion _ _ _) (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hactOk hgo htk
     arv.ce (fun h0 => h0) (fun h0 _ _ => h0) samp hsamp_ok
     hrq (peerFin_crossingAckCompatible_of_not_finWait1 (mem := mem) (laws := laws) hRows hslot hopen

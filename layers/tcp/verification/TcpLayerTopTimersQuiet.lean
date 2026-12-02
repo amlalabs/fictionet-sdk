@@ -598,6 +598,7 @@ private theorem plan_text_le_1460 {B E : Type}
       obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨r, in_fast⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       obtain ⟨hold, _, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨⟨s, r1, txt⟩, htxt, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         have htxt_le : txt.val ≤ m.val := by

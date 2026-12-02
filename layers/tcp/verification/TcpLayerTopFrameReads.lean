@@ -154,7 +154,7 @@ theorem Part.same_trans {Bf Rn : Type} (p : Part) {r1 r2 r3 : conn.Conn Bf Rn}
 /-- The parts of the row field `f` reads. -/
 def Fld.rowReads : Fld → List Part
   | .in_names | .not_ended | .not_awaiting_rst | .not_pending_abort | .no_abort_call
-  | .no_owed_rst | .no_pending_obl | .our_syns_ws | .path_room => []
+  | .no_owed_rst | .no_pending_obl | .our_syns_ws | .path_room | .stream_closed => []
   | .sent_le_now => [.now]
   | .pair_eq => [.state, .ends]
   | .phase_eq => [.state, .sendIss, .sendMax]
@@ -320,8 +320,8 @@ private theorem ackOwedRead_row_frame {lwB : PoolProofs.Lawful bR bM}
 /-- The fields `Fld.row_frame` proves case by case; the rest go through their statement. -/
 def Fld.rowFrameExplicit : Fld → Bool
   | .snd_sync | .unsent_syn_no_syns | .repair_sack_sync | .sent_le_now | .syn_ack_ts_offer
-  | .unacked_rx_le | .ts_sync | .ack_allowance_sync | .ack_owed_read
-  | .ecn_sync | .probe_at_sync | .cubic_sync => true
+  | .unacked_rx_le | .ts_sync | .ecn_sync | .probe_at_sync | .cubic_sync
+  | .ack_allowance_sync | .ack_owed_read => true
   | _ => false
 
 private theorem Fld.row_frame_generic (f : Fld) {lwB : PoolProofs.Lawful bR bM}
@@ -558,7 +558,9 @@ inductive Obs where
   | names | awaits | live | owed | obl | bytesSent | phase | calls | syns | stateFlags
   | snd | streams | rcv | sentAcks | ts | rxProc | alive | rto | stall | pfx
   | congF | cubicCa | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
-  | ackSince | probeLatch
+  | closures
+  | ackSince
+  | probeLatch
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -666,6 +668,8 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   | .cubicCa =>
     (cubicCaBounds inc.agreed (entries inc.log)).2 ≤ (cubicCaBounds a' (entries inc'.log)).2
   | .ecnF => FieldKept .ecn_sync nm l l' inc inc'
+  | .closures => StreamClosed (network inc.pair) inc.agreed (entries inc.log) →
+    StreamClosed (network inc'.pair) a' (entries inc'.log)
   | .probeLatch => probeLatched inc.agreed inc.proto = true → probeLatched a' inc'.proto = true
   | .karnF => FieldKept .karn_sync nm l l' inc inc'
   | .pathRoom =>
@@ -703,6 +707,7 @@ def Fld.logReads : Fld → List Obs
   | .not_ended | .not_awaiting_rst | .not_pending_abort | .no_abort_call => [.live]
   | .no_owed_rst | .owed_sync => [.owed]
   | .no_pending_obl => [.obl]
+  | .stream_closed => [.closures]
   | .sent_le_now => [.bytesSent]
   | .pair_eq | .syn_recv_reopened | .syn_recv_not_resumed | .fin_in_closing | .receive_mss_ok
   | .repair_sack_sync

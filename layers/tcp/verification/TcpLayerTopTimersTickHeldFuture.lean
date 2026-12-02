@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopTimersTickEcnRel
 import TcpLayerTopTimersTickDeferredReceiptKeep
 import TcpLayerTopTimersTickDeferredReceiptWaiting
@@ -52,7 +53,7 @@ theorem no_timeWait_of_rowReads_deferred {Bf Rn : Type} {row : conn.Conn Bf Rn} 
   cases hnone
 
 private def holdReleaseKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
    .pfx, .karnF, .pathRoom, .ackAllowance, .settingsRead]
 
@@ -96,8 +97,9 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     rw [TcpLayerTopDataRfc.proj_append]
     simp [es, release, proj, Entry.event?]
   intro o ho
-  cases o <;>
-    first
+  cases o
+  case closures => exact TcpLayerTopStreamClosed.closures_kept_one trivial
+  all_goals first
     | exact False.elim ((by decide : _ ∉ holdReleaseKept) ho)
     | simp only [Obs.Kept, keptOf, hentries, hproto]
   case names =>

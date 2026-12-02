@@ -1014,6 +1014,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
           hend_span (TcpLayerTopStreamResendGate.prepare_resend_gate laws now0 hd at_ row hp0 hsel hslot)
           hrm0 hseq hdlen hsyn hfin rfl)
       hmin.hstream_obl
+      (fun htwS => List.eq_nil_of_length_eq_zero (by
+        rw [hdlen, (hff.tw_ack_only (by exact htwS)).1]; rfl))
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →

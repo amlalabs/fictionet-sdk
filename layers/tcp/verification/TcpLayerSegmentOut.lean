@@ -684,6 +684,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       subst hr_eq
       simp only [uncurry_apply_pair] at hs
       obtain ⟨hold, -, hs⟩ := bind_ok_inv hs
+      obtain ⟨_, -, hs⟩ := bind_ok_inv hs
       have handle_tail : ∀ (c1 : conn.Conn B E),
           c1.incarnation.send = c'.incarnation.send → c1.incarnation.congestion.cwnd = c'.incarnation.congestion.cwnd →
           c1.incarnation.agreed = c'.incarnation.agreed → c1.timers.persist = c'.timers.persist →

@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopRowDeferredOriginNative
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
@@ -497,6 +498,8 @@ theorem rmi_snoc_status_or_setting
       syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hrm hst (by rw [hpres.agreed]) (by rw [hproto])
       syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm hst (by rw [hpres.agreed]) (by rw [hpres.send])
         (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto]) ⟨_, hent⟩
+      stream_closed := hrm.stream_closed.append_eq rfl hent
+          (by intro e he; rw [List.mem_singleton] at he; subst he; trivial)
       unacked_rx_le := unackedRxLe_congr hrm.unacked_rx_le hst (by rw [hpres.recv]) (by rw [hpres.recv]) rfl hproto
       syn_unacked_fin_sent := fun hft hu hfw => by rw [hpres.send]; exact hrm.syn_unacked_fin_sent (hst ▸ hft) (hpres.send ▸ hu) (hst ▸ hfw)
       syn_unacked_no_text := fun hft hu hfw => by rw [hpres.send_buffer]; exact hrm.syn_unacked_no_text (hst ▸ hft) (hpres.send ▸ hu) (hst ▸ hfw)

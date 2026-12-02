@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopCloseArrivePeerFinInOrderTimers
 import TcpLayerTopCloseArrivePeerFinInOrderState
 import TcpLayerTopCloseArrivePeerFinInOrderRecv
@@ -589,7 +590,31 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks.1 hchecks.2 hgo hrun htaken (arv.ce && ecnOn c) [] none
-  have hmatch' := peerFin_rowMatchesInc_arm (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
+  have hmatch' := peerFin_rowMatchesInc_arm (hsc := by
+      -- `stream_closed`: the same-ACK quiet reaction (nothing outstanding: no SACK entry)
+      dsimp only
+      have hntw : c.state ≠ .TimeWait := by rw [hfw2]; intro h0; cases h0
+      have hncl : c.state ≠ .Closing := by rw [hfw2]; intro h0; cases h0
+      have hnss : c.state ≠ .SynSent := by rw [hfw2]; intro h0; cases h0
+      have hack_le' : ack.val ≤ c.send.max.val := by
+        have := Nat.le_of_not_lt hnadv; have := env.una_le_max; omega
+      obtain ⟨ack0, hlift0, hlo0, -⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
+      rw [hlift] at hlift0
+      have hlo1 : c.send.una.val - c.send.max_window.val ≤ ack.val := by
+        rw [TcpLayerArrive.ok_inj hlift0]; exact hlo0
+      obtain ⟨_, _, hrecv2, _, _, _, _, _, _⟩ :=
+        open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+          (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo1, hack_le'⟩ hgo
+      exact TcpLayerTopStreamClosedPeerFin.sc_nonAdv_quiet
+        (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none) env hmatch0
+        hrec.2.1 hft hntw hncl hnss hestL hiu hseg
+        (Or.inr (TcpLayerTopStreamClosedPeerFin.fin_u8_of hseg hfin)) hgo hlift hnadv
+        (TcpLayerTopStreamClosedPeerFin.noEnt_of_una_max env hrec.2.1 hft
+          (congrArg UScalar.val hum) hgo hlift hnadv)
+        htk.congestion
+        (TcpLayerTopStreamClosedPeerFin.ru_of_tail (peerFin_tail_ecn env hseg hrst hsyn hack hverd
+          hchecks.1 hchecks.2 hgo hrun (by rw [hrecv2]; exact env.next_lim)
+          (by rw [← htk.reopen]; exact hftw))) _ _) (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hactOk hgo htk
     arv.ce (fun h0 => h0) (fun h0 _ _ => h0) none
     (fun _ h => by cases h) hrq

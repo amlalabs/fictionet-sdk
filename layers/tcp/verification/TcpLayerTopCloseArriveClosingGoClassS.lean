@@ -447,7 +447,13 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr) →
       Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
-      (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr)) :
+      (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr))
+    (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
+      (Entry.received X m :: (burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ rr)) 0 (Entry.received X m))
+    (hscEs : ∀ j e, (burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ rr)[j]? = some e →
+      TcpLayerTopStreamClosed.QuietEntry e ∨
+        TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log)
+          (Entry.received X m :: (burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ rr)) (j + 1) e) :
     OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   have hRows := H.rows
   have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [H.cs_nm]; simp
@@ -621,7 +627,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
       (H.rel.clock_inv.row_ecn_hold_clock at_ c H.slot) o_rhi hs_le hnow' hlt)
     hretx hreads hnpo ⟨t_ts, hcong, hecn t_rto, t_rs, t_rto, t_rt, t_ls, t_karn⟩ hecn_hold_clock
     (Or.inr hepoch) (fun _ => hsingle)
-    (fun hf => absurd hf hnf)
+    (fun hf => absurd hf hnf) hscRx hscEs
 
 theorem adv_ecn_iss (H : CTX) (hui : c.send.una = c.send.iss)
     (hadv : c.send.una.val < ack.val)
@@ -858,7 +864,10 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _)
-    hreact hcong (adv_ecn_iss H hS hadv (fun h0 => n_nf h0.1) hnoCong)⟩
+    hreact hcong (adv_ecn_iss H hS hadv (fun h0 => n_nf h0.1) hnoCong)
+    (TcpLayerTopStreamClosedClose.rxClosed_noCong hnoCong)
+    (TcpLayerTopCloseArriveClosingGoClasses.adv_es_closed H _ _ (Or.inr (Or.inl fun pc hpc => by
+      rw [hnoCong] at hpc; cases hpc)))⟩
 
 /-- **Class S, an ACK of nothing new** (SEG.ACK ≤ SND.UNA = ISS): no duplicate is counted
 (`fw1_iss_dup_cong`), so the log stays unestablished: no congestion record, `cong_sync` holds
@@ -1027,7 +1036,8 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _)
-    hreact hcong (fun _ => hecn)⟩
+    hreact hcong (fun _ => hecn) (TcpLayerTopStreamClosedClose.rxClosed_noCong hnoCong)
+    (by rw [decide_eq_false hnc]; exact TcpLayerTopCloseArriveClosingGoClasses.quiet_es_closed _ _)⟩
 
 /-- **Class S**: SND.UNA = ISS, with or without an ECN-Echo cut. -/
 theorem classS_any_out (H : CTX) (hS : ClassS c c2 sg ack) :

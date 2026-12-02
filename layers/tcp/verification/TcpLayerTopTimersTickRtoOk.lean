@@ -1,4 +1,6 @@
 import TcpLayerTopFrameReads
+import TcpLayerTopStreamClosed
+import TcpLayerTopStreamClosedTim
 import TcpLayerTopFrameHostDue
 import TcpLayerTopTimersTickCloseLog
 import TcpLayerTopTimersTickRtoCond
@@ -1957,6 +1959,45 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   case karn_sync =>
     exact karn_sync_backoff clk.val (rtoCong inc r row.congestion)
       (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) karn
+  case stream_closed =>
+    show StreamClosed (network (Inc.appendOwn inc (es.map Ev.entry)).pair) inc.agreed
+      (entries (Inc.appendOwn inc (es.map Ev.entry)).log)
+    rw [appendOwn_entries, entries_map_entry, appendOwn_pair]
+    -- an expiry the closures count takes no persist-probe exemption, so its cut to one SMSS
+    -- and its CWR record are in its own entries
+    have noProbe : onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false →
+        TcpLayerTopTimersTickRtoShape.rtoProbe r = false := fun hz =>
+      TcpLayerTopStreamClosedTim.rtoProbe_false hrm four noTimeWait issUna outstanding hz
+    refine hrm.stream_closed.backoff ?_ ?_ ?_
+    · intro hsome hect
+      unfold rtoCong at hsome
+      split at hsome
+      · rename_i hc
+        simp only [Bool.and_eq_true] at hc
+        simp only [hc.1, Bool.true_and]
+        exact hect
+      · cases hsome
+    · intro hest _ _ hz
+      have hp := noProbe hz
+      have hest' : established inc.agreed inc.proto = true := hest
+      obtain ⟨hcw, hmss, hss⟩ := values hp hest'
+      refine ⟨⟨row.congestion.cwnd.val, row.congestion.ssthresh.val, row.congestion.mss.val⟩,
+        ?_, ?_, ?_⟩
+      · unfold rtoCong
+        rw [ite_eq_left (by rw [hp, hest']; rfl)]
+      · show row.congestion.cwnd.val ≤ row.congestion.mss.val
+        rw [hcw, hmss]
+      · intro hnr
+        rw [resent hest'] at hnr
+        have hnlt : ¬ r.send.una < r.send_cold.timer_resent_end := by simpa using hnr
+        show row.congestion.ssthresh.val ≤ lossThresholdFor (cubicOn (entries inc.log))
+          (flightSize inc.agreed inc.proto) row.congestion.mss.val
+        rw [flightSize_of_row hrm four issUna outstanding (span_of_room flight), hmss, hss,
+          ite_eq_right hnlt]
+    · intro _ hect _ hz
+      show (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) = true
+      rw [noProbe hz]
+      exact hect
 
 /-- The ordinary timeout updates the row's report flags and the host queue
 with the same first R1 report. -/

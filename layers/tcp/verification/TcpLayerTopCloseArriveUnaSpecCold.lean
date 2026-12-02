@@ -222,7 +222,8 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       (if ece_block then
         if was_fast then
           if ack > self1.incarnation.congestion.recover then do
-            let capped ← seq.min64 self1.incarnation.congestion.cwnd self1.incarnation.congestion.ssthresh
+            let i ← seq.max64 self1.incarnation.congestion.cwnd self1.incarnation.congestion.mss
+            let capped ← seq.min64 i self1.incarnation.congestion.ssthresh
             ok { self1 with
               incarnation.resend := conn.Resend.No,
               incarnation.congestion := { self1.incarnation.congestion with
@@ -276,13 +277,14 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       | true =>
         simp only [↓reduceIte]
         by_cases hgt : ack > self1.incarnation.congestion.recover
-        · obtain ⟨cap, hcap, _⟩ := seq_min64_total self1.incarnation.congestion.cwnd self1.incarnation.congestion.ssthresh
+        · obtain ⟨cap0, hcap0, _⟩ := seq_max64_total self1.incarnation.congestion.cwnd self1.incarnation.congestion.mss
+          obtain ⟨cap, hcap, _⟩ := seq_min64_total cap0 self1.incarnation.congestion.ssthresh
           refine ⟨conn.Resend.No, { self1.incarnation.congestion with
               cwnd := cap, ssthresh := cap, duplicate_acks := 0#u64,
               recovery := .None, round_end := self1.incarnation.send.max },
             ka1, { self1.incarnation.send_cold with ep_seg_sent := ep_s }, { c.incarnation.cc.cubic with epoch_active := false },
             ?_, hwf, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          simp only [hgt, ↓reduceIte, hcap, bind_ok]; rfl
+          simp only [hgt, ↓reduceIte, hcap0, hcap, bind_ok]; rfl
         · obtain ⟨advanced, advancedRun, _, _, _⟩ :=
             TcpLayerTopCloseArriveCcSpec.recovery_ack_total_spec
               { self1.incarnation.congestion with duplicate_acks := 0#u64 } acked ack

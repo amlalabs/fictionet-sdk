@@ -109,6 +109,7 @@ inductive Fld where
   | syn_sent_edge
   | syn_ack_ts_offer
   | unacked_rx_le
+  | stream_closed
   deriving DecidableEq, Repr
 
 section
@@ -587,6 +588,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         (match row.agreed.stamps with | .On => true | .Off => false) =
           (tsOfferSetting inc.agreed pre inc.start.isReopened && !syn.tsValues.isEmpty)
   | .unacked_rx_le => UnackedRxLe row.state row.recv.next.val row.recv.edge.val inc.agreed inc.proto
+  | .stream_closed => StreamClosed (network inc.pair) inc.agreed (entries inc.log)
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -612,7 +614,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
       h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks, h.syn_ack_ts_stamps,
-      h.syn_sent_edge, h.syn_ack_ts_offer, h.unacked_rx_le
+      h.syn_sent_edge, h.syn_ack_ts_offer, h.unacked_rx_le, h.stream_closed
       ]
   · intro h
     exact ⟨
@@ -635,7 +637,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor,
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
       h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks, h Fld.syn_ack_ts_stamps,
-      h Fld.syn_sent_edge, h Fld.syn_ack_ts_offer, h Fld.unacked_rx_le
+      h Fld.syn_sent_edge, h Fld.syn_ack_ts_offer, h Fld.unacked_rx_le, h Fld.stream_closed
       ⟩
 
 /-- Field `f` of a match. -/
