@@ -37,6 +37,7 @@ import TcpLayerTopStreamEceHold
 import TcpLayerTopStreamGoBackEmit
 import TcpLayerTopTimersRowEmitStreamSendData
 import TcpLayerTopEmitSendOk
+import TcpLayerTopEmitRetransSync
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -226,7 +227,7 @@ theorem emit_keepAlive_plan {Bf Rn : Type}
       cases hsa
   · exact h
 
-/-- **Build `RowEmitStepResidual` from `RowEmitMinimalStep`**, composing `SentPost`, `PostSlot`,
+/-- **Build `RowEmitStepResidual`** for one prepared row emit, composing `SentPost`, `PostSlot`,
 `rowMatchesInc_after_emit_of_minimal` (`rowMatchesInc_frame`), `syn_ack_ts_after_emit`,
 `reopens_ok_after_emit`, `valid_sent_of_minimal`, and `sent_obl_of_minimal`! -/
 theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
@@ -274,7 +275,6 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
-    (hmin : RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1)
     (hreads : RowReads row inc)
     (hrecRow : RowRecovery row inc)
     (hsackRow : RowSackCong (runsLaw laws) row inc)
@@ -300,11 +300,14 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     obtain ⟨s0, now0, hp0⟩ := hprep
     exact prepare_row_plan_facts laws now0 hd at_ row hp0 hsel hslot
   have hff : PlanFlagFacts row s'.built.plan := hplanF.1
-  have hsendP : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      inc.agreed inc.proto tx :=
-    TcpLayerTopEmitSendOk.sendOk_of_ctx ⟨hR, hRows, hNB, hDue, hslot, hslot'', hclk, ready, hfinOk,
+  have hctx : TcpLayerTopEmitSendCtx.EmitSendCtx mem laws config key s' s'' cs l at_ row row' init
+      inc hd out out' seg end1 :=
+    ⟨hR, hRows, hNB, hDue, hslot, hslot'', hclk, ready, hfinOk,
       hspan, hnow, hwr, hsent, hcore, hcur, hpost, hcs_nm, hrm0, hencs, hseq, hack, hdlen, hsyn,
       hfin, hrelE, hprep, hsel, hreads, hrecRow, hsackRow, htw_live⟩
+  have hsendP : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+      inc.agreed inc.proto tx :=
+    TcpLayerTopEmitSendOk.sendOk_of_ctx hctx
   obtain ⟨_, hrel⟩ := hrelE
   have hclkInv := hrel.clock_inv
   have hroute_free : userRoute (entries inc.log) = none ∧ returnRoutes (entries inc.log) = [] := by
@@ -1365,7 +1368,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hka_urg hreads.iss_guard hreads.fin_past_iss hrecRow.fast_gate
       (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
         ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)
-      hmin.touched_res
+      (TcpLayerTopEmitRetransSync.retrans_sync_of_ctx hctx)
       (emit_karn_sync hR hcs_nm hRows hslot ready hfinOk hspan hsent hcore hcur hff hrm0 rfl hno_rst
         hseq hdlen hsyn hfin hencs)
       (fun ho => by
@@ -1396,13 +1399,12 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
             rw [h1]
             exact TcpLayerTopDataProcPos.le32_ofNat_true h2' (by omega)) }
 
-/-- **Build `RowEmitStepResidual` from `RowEmitMinimalResidual`** for one prepared row emit
+/-- **Build `RowEmitStepResidual`** for one prepared row emit from the step's own hypotheses
 (producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`), given the row's
 `RowReads` (from `RowsInvPlus`). -/
 theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    (res : RowEmitMinimalResidual mem laws config key)
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -1414,13 +1416,7 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     (hDue : DueInv mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hslot'' : SlotSome mem s'' at_ row')
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
-    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
     (hclk : s''.clock = s'.clock)
-    (hro : s''.reports_owed = s'.reports_owed)
-    (hao : s''.advice_owed = s'.advice_owed)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1464,10 +1460,8 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
   obtain ⟨end1, hcur, hpost⟩ := sent_post_spec (bufLaw laws) (runsLaw laws) row row' s'.built hd.len s'.clock
     ready (hRows.cold_mask_sound at_ row hslot) w_rb f_rsh f_ed_rm f_ed_1g f_ed_sh
     f_nxt_ed f_ed_lim hka_off hspan hsent
-  have hmin := res.step hR hRows hNB hDue hslot hslot'' hcnt hother hclk hro hao
-    ready hfinOk hspan hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   exact rowEmitStepResidual_of_minimal hR hRows hNB hDue hslot hslot'' hclk ready hfinOk hspan
-    hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel hmin
+    hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
     hreads hrecRow hsackRow htw_live
 
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging

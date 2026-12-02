@@ -15,13 +15,12 @@ import TcpLayerTopTimersRowEmitActive
 import TcpLayerTopRowPeerFinSynAcked
 import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualSentPostSpec
-import TcpLayerTopTimersRowEmitResidualTouchedDefs
 import TcpLayerTopStreamOpenRefused
 import TcpLayerTopStreamClosed
 import TcpLayerTopStreamClosedTim
 import TcpLayerTopLossRec7OfRound
 
-/-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures -/
+/-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed and SentEndpointObl -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -434,90 +433,6 @@ theorem emitStep_hfin_cursor {B E : Type} {row : conn.Conn B E} {pl : output.Pla
     have hne : row.send.una.val ≠ row.send.iss.val := fun h => hu (UScalar.eq_of_val_eq h)
     show row.send.iss.val < row.send.una.val
     omega
-
-/-- **Ultra-minimal per-step residual** after discharging `PlanFlagFacts`/`no_rst_bit`, `SentPost`,
-`ChangedRows`, `ChangedNotBefore`, `ChangedDue`, 45/62 `RowMatchesInc` fields (via
-`rowMatchesInc_frame`), `write_syn_ack_ts_iff` + retransmitted `<SYN,ACK>`, `IncReopens`
-(non-reopened and non-first-SYN), `IsnClockOk`, `ValidTraceUntimed` scaffolding, and
-non-stream + stream-header `SentEndpointObl` fields! -/
-structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
-    (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
-    (init : List (Inc Msg)) (inc : Inc Msg)
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
-  -- 7. Irreducible `RowMatchesInc` touched fields (17 of 62; other 45 discharged via `rowMatchesInc_frame`!):
-  touched_res :
-    let nm := slotRecordId at_ row
-    let tx : Tx :=
-      { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
-        ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true
-        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
-        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
-    let more := rowSendMore row inc.pair
-    let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
-    let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
-    EmitTouchedResidual (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2
-
-/-- Host-wide minimal residual quantified over prepared row emit steps. -/
-structure RowEmitMinimalResidual {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  step :
-    ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {at_ : Usize}
-      {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-      {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-      {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64},
-      let nm := slotRecordId at_ row
-      let net := rowNet row.ends.network
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s' cs l →
-      NotBeforeInv mem laws s' cs l →
-      DueInv mem laws s' cs l →
-      SlotSome mem s' at_ row →
-      SlotSome mem s'' at_ row' →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows →
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) →
-      s''.clock = s'.clock →
-      s''.reports_owed = s'.reports_owed →
-      s''.advice_owed = s'.advice_owed →
-      PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len →
-      TcpLayerSegmentFin.FinOk row s'.built.plan →
-      TcpLayerSegmentFin.PlanTextSpan row s'.built.plan →
-      row.now = s'.clock →
-      output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out') →
-      output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok row' →
-      SentCorePreserved row row' →
-      SentCursor row s'.built.plan row' end1 →
-      SentPost (bufLaw laws) row row' s'.built s'.clock end1 →
-      cs nm = init ++ [inc] →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →
-      TcpProtoSpec.Encodes net seg (tcpOcts out'.val) →
-      seg.header.seq = UInt32.ofNat s'.built.plan.seq.val →
-      (seg.header.flags.ack = true → seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val) →
-      seg.data.length = s'.built.plan.text.val →
-      seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
-      seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
-      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
-      (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
-        (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
-      s'.prepared = .Row at_ →
-      RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1
 
 end ValidSentAndMinimalResidual
 

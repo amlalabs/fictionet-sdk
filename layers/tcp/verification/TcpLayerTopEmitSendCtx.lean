@@ -89,7 +89,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
-/-- The transmission the row emits, exactly as `RowEmitMinimalStep` and the assembly state it. -/
+/-- The transmission the row emits, exactly as the assembly states it. -/
 def emitTx (s' : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) : Tx :=

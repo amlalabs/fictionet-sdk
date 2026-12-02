@@ -49,7 +49,7 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
      and all preserved observables (`live`, `obl`, `calls`, `rcv`, `sack`, `cong`, `loss`, `rto`).
    * `rto_sync_after_emit`, `last_send_rto_after_emit`, `rcv_sync_after_emit`, and
      `rowMatchesInc_after_emit_of_minimal` (discharging 45 of 62 `RowMatchesInc` fields via
-     `rowMatchesInc_frame`, isolating the remaining 14 write-affected fields in `EmitTouchedResidual`).
+     `rowMatchesInc_frame`; `retrans_sync` is `TcpLayerTopEmitRetransSync.retrans_sync_of_ctx`).
 
 5. **Section 5 (`SynAckTsAndReopens`):**
    * `options_ts_of_syn_ack`, `outgoing_ts_of_syn_ack`, `write_syn_ack_ts_iff`: unconditional
@@ -60,8 +60,8 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
      and non-first-SYN sends, isolating only `ReopenIsnOk` on a reopened initial `<SYN>`.
 
 6. **Section 6 (`ValidSentAndMinimalResidual`):**
-   * `isnClockOk_tcp`, `valid_sent_of_minimal`, `sent_obl_of_minimal`, `RowEmitMinimalStep`,
-     `RowEmitMinimalResidual`, `rowEmitStepResidual_of_minimal`, `rowEmitStep_of_minimal`,
+   * `isnClockOk_tcp`, `valid_sent_of_minimal`, `sent_obl_of_minimal`,
+     `rowEmitStepResidual_of_minimal`, `rowEmitStep_of_minimal`,
      and `recordsInv_after_emit_of_sent`.
 -/
 
@@ -81,8 +81,7 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
 - `TcpLayerTopTimersRowEmitResidualRtoFields`: rtoAfter, lastSend, reopens, rto_sync and last_send_rto after the emit
 - `TcpLayerTopTimersRowEmitResidualRowEcn`: the row's ECN state after the emit of a prepared row
 - `TcpLayerTopTimersRowEmitResidualRcvSync`: rcv_sync and no owed RST after the emit
-- `TcpLayerTopTimersRowEmitResidualTouchedDefs`: EmitTouchedResidual: the touched fields the emit leaves to its caller
-- `TcpLayerTopTimersRowEmitResidualTouched`: RowMatchesInc after the emit from the minimal residual
+- `TcpLayerTopTimersRowEmitResidualTouched`: RowMatchesInc after the emit
 - `TcpLayerTopTimersRowEmitResidualSynAckTs`: the SYN,ACK Timestamps readback
 - `TcpLayerTopTimersRowEmitResidualReopens`: IncReopens after the emit
 - `TcpLayerTopTimersRowEmitResidualMinimalDefs`: ValidTraceUntimed, SentEndpointObl and the minimal residual structures
