@@ -65,8 +65,7 @@ theorem passive_open_timestamp_defaults {B E : Type}
     TcpLayerTopHandshakeConnSpecs.open_passive_spec bR bM eR eM row port bound
   have output := (Prod.mk.inj (TcpLayerArrive.ok_inj (operation.symm.trans run))).2
   subst actual
-  have result := completed closed
-  exact result.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  exact (completed closed).offer_timestamps
 
 theorem listen_again_timestamp_from_history {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

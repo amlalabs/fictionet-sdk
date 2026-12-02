@@ -636,8 +636,9 @@ theorem RowTwFacts.of_open_passive {B E : Type}
   obtain ⟨_, _, run, hcl⟩ := open_passive_spec bR bM eR eM c port bound
   rw [run] at h
   obtain rfl := (Prod.mk.inj (ok_inj h)).2
-  obtain ⟨_, hst, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, hftw, _⟩ := hcl.1 closed
+  have initialized := hcl.1 closed
+  have hst := initialized.state
+  have hftw := initialized.reopen_from_tw
   refine
     { keep_alive_off_probes := fun hft => by rw [hst] at hft; exact False.elim hft
       tw_probes := fun htw => by rw [hst] at htw; cases htw
