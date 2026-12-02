@@ -294,7 +294,7 @@ theorem ourFinSeq_none_of_listen {Secret : Type}
       simp [Entry.event?] at hen_ev; subst hen_ev
       obtain ⟨i, hi_at⟩ := List.mem_iff_getElem?.mp hen_mem
       have hfac : FinAfterCloseOk inc.agreed (entries inc.log) :=
-        htr_inc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+        htr_inc.fin_after_close
       have hcl_pre := (hfac _ (mem_prefixes_of_getElem? hi_at) hpr.1 hpr.2).1
       have hcl_all : (entries inc.log).any Entry.closeCall = true := by
         have hsp : entries inc.log = (entries inc.log).take i ++ (entries inc.log).drop i :=

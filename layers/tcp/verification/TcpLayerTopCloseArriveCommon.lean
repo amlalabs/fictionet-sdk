@@ -806,8 +806,8 @@ theorem written_le_sentNew_of_endpoint {Secret M : Type}
     {fs : UInt32} (hof : ourFinSeq (proj tr) = some fs) :
     written tr ≤ sentNew a tr := by
   have hShape := het.1
-  have hSendAfter := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hFinAfter := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hSendAfter := het.send_after_close
+  have hFinAfter := het.fin_after_close
   unfold ourFinSeq at hof
   obtain ⟨tx, hfind, _⟩ := Option.map_eq_some_iff.mp hof
   have hmem_tx := List.mem_of_find?_eq_some hfind
@@ -1541,7 +1541,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
     (sndState a (proj tr)).una ≠ iss0 := by
   have hShape := het.1
   have hValid := het.2.2.2.2.1
-  have hSendData := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hSendData := het.send_data
   have hEvs := hValid.2.2.2.2.2.2.2.2.2.2
   have hstream_nil : sendStream tr = [] := List.eq_nil_of_length_eq_zero hwr0
   -- Every `streamSend` in `tr` has `newOctets = 0` (so `data = []` on every new send).
