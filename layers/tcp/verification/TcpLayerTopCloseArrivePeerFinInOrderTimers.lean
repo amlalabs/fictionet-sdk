@@ -53,6 +53,36 @@ section InOrderTimers
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+private structure PeerFinTailKept {Bf Rn : Type} (c5 y : conn.Conn Bf Rn) : Prop where
+  now : y.now = c5.now
+  idle : y.idle = c5.idle
+  keep_alive_ms : y.keep_alive_ms = c5.keep_alive_ms
+  user_timeout_ms : y.user_timeout_ms = c5.user_timeout_ms
+  keep_alive_owed : y.keep_alive_owed = c5.keep_alive_owed
+  keep_alive_from : y.keep_alive_from = c5.keep_alive_from
+  last_heard : y.last_heard = c5.last_heard
+  probes_unanswered : y.probes_unanswered = c5.probes_unanswered
+  rtt : y.rtt = c5.rtt
+  retrans : y.retrans = c5.retrans
+  outstanding_since : y.outstanding_since = c5.outstanding_since
+  reopen : y.reopen = c5.reopen
+  send : y.send = c5.send
+  agreed : y.agreed = c5.agreed
+  ack_delay_ms : y.ack_delay_ms = c5.ack_delay_ms
+  challenge : y.challenge = c5.challenge
+  tx_base_sum : y.tx_base_sum = c5.tx_base_sum
+  tx_max_len : y.tx_max_len = c5.tx_max_len
+  nagle : y.nagle = c5.nagle
+  opened : y.opened = c5.opened
+  tos : y.tos = c5.tos
+  hop_limit : y.hop_limit = c5.hop_limit
+  recv_irs : y.recv.irs = c5.recv.irs
+  recv_edge : y.recv.edge = c5.recv.edge
+
+private structure PeerFinTailFacts {Bf Rn : Type} (c5 c6 : conn.Conn Bf Rn) : Prop where
+  cold_mask_sound : ColdMaskSound c6
+  kept : PeerFinTailKept c5 c6
+
 /-- **Timer, clock, `ColdMaskSound` and `from_tw_clear` bundle for a peer FIN taken in order**
 (other_fin case (A), `TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_step`), with or
 without text, on ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2: as
@@ -187,16 +217,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   have hyst : y.state = c5.state := (TcpLayerTopCloseArriveFinTake.textFrame_state hyT).1
   have hyopen : y.state = .Established ∨ y.state = .FinWait1 ∨ y.state = .FinWait2 := by
     rw [hyst]; exact hst5_open
-  have hy5 : y.now = c5.now ∧ y.idle = c5.idle ∧
-      y.keep_alive_ms = c5.keep_alive_ms ∧ y.user_timeout_ms = c5.user_timeout_ms ∧
-      y.keep_alive_owed = c5.keep_alive_owed ∧ y.keep_alive_from = c5.keep_alive_from ∧
-      y.last_heard = c5.last_heard ∧ y.probes_unanswered = c5.probes_unanswered ∧
-      y.rtt = c5.rtt ∧ y.retrans = c5.retrans ∧ y.outstanding_since = c5.outstanding_since ∧
-      y.reopen = c5.reopen ∧ y.send = c5.send ∧ y.agreed = c5.agreed ∧
-      y.ack_delay_ms = c5.ack_delay_ms ∧ y.challenge = c5.challenge ∧
-      y.tx_base_sum = c5.tx_base_sum ∧ y.tx_max_len = c5.tx_max_len ∧
-      y.nagle = c5.nagle ∧ y.opened = c5.opened ∧ y.tos = c5.tos ∧ y.hop_limit = c5.hop_limit ∧
-      y.recv.irs = c5.recv.irs ∧ y.recv.edge = c5.recv.edge := by
+  have hy5 : PeerFinTailKept c5 y := by
     rw [hyT]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -318,17 +339,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     · rw [h0]; intro h; cases h
     · rw [e]; intro h; cases h
   -- Common fields kept from `c5` to `c6` and `c'`.
-  have hkeep56 :
-      ColdMaskSound c6 ∧ c6.now = c5.now ∧ c6.idle = c5.idle ∧
-      c6.keep_alive_ms = c5.keep_alive_ms ∧ c6.user_timeout_ms = c5.user_timeout_ms ∧
-      c6.keep_alive_owed = c5.keep_alive_owed ∧ c6.keep_alive_from = c5.keep_alive_from ∧
-      c6.last_heard = c5.last_heard ∧ c6.probes_unanswered = c5.probes_unanswered ∧
-      c6.rtt = c5.rtt ∧ c6.retrans = c5.retrans ∧ c6.outstanding_since = c5.outstanding_since ∧
-      c6.reopen = c5.reopen ∧ c6.send = c5.send ∧ c6.agreed = c5.agreed ∧
-      c6.ack_delay_ms = c5.ack_delay_ms ∧ c6.challenge = c5.challenge ∧
-      c6.tx_base_sum = c5.tx_base_sum ∧ c6.tx_max_len = c5.tx_max_len ∧
-      c6.nagle = c5.nagle ∧ c6.opened = c5.opened ∧ c6.tos = c5.tos ∧ c6.hop_limit = c5.hop_limit ∧
-      c6.recv.irs = c5.recv.irs ∧ c6.recv.edge = c5.recv.edge := by
+  have hkeep56 : PeerFinTailFacts c5 c6 := by
     have hcms6 : ColdMaskSound c6 := by
       rcases h6case with ⟨hst6, ⟨_, e⟩ | ⟨_, _, _, e, _, _⟩⟩ | ⟨_, e, _⟩
       · refine ⟨fun h => ?_, fun h => ?_⟩
@@ -348,10 +359,13 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
           unfold coldTx at h ⊢; simp only [c1] at h ⊢
           rcases hyopen with h5 | h5 | h5 <;> (simp only [h5] at h ⊢; exact h)
         · rw [e] at h ⊢; exact hcms1.2 h
-    rcases h6case with ⟨_, ⟨_, e⟩ | ⟨_, _, _, e, _, _⟩⟩ | ⟨_, e, _⟩
-    · refine ⟨hcms6, ?_⟩; rw [e]; exact hy5
-    · refine ⟨hcms6, ?_⟩; rw [e]; exact hy5
-    · refine ⟨hcms6, ?_⟩; rw [e]; exact hy5
+    rcases h6case with ⟨_, ⟨_, e⟩ | ⟨_, _, _, e, _, _⟩⟩ | ⟨_, e, _⟩ <;>
+      refine ⟨hcms6, ?_⟩ <;> rw [e] <;>
+      exact ⟨hy5.now, hy5.idle, hy5.keep_alive_ms, hy5.user_timeout_ms, hy5.keep_alive_owed,
+        hy5.keep_alive_from, hy5.last_heard, hy5.probes_unanswered, hy5.rtt, hy5.retrans,
+        hy5.outstanding_since, hy5.reopen, hy5.send, hy5.agreed, hy5.ack_delay_ms, hy5.challenge,
+        hy5.tx_base_sum, hy5.tx_max_len, hy5.nagle, hy5.opened, hy5.tos, hy5.hop_limit,
+        hy5.recv_irs, hy5.recv_edge⟩
   have hpr5_on : c.idle = .On → c5.probes_unanswered = 0#u8 := by
     intro hon0
     obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec _ _ _ _ c2 c2.now
@@ -396,30 +410,30 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hn2, -, -, -, -, -, hop2, -,
       -, -, -, -, -, -, -, -, -, htos2, hhop2, -⟩ := hin2' hr
     rw [hc'eq]
-    exact ⟨by change c6.nagle = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape]; exact hn2,
-      by change c6.opened = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape]; exact hop2,
-      by change c6.tos = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape]; exact htos2,
-      by change c6.hop_limit = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape]; exact hhop2⟩
+    exact ⟨by change c6.nagle = _; rw [hkeep56.kept.nagle, hc5shape]; exact hn2,
+      by change c6.opened = _; rw [hkeep56.kept.opened, hc5shape]; exact hop2,
+      by change c6.tos = _; rw [hkeep56.kept.tos, hc5shape]; exact htos2,
+      by change c6.hop_limit = _; rw [hkeep56.kept.hop_limit, hc5shape]; exact hhop2⟩
   have hnow' : c'.now = c.now := by
-    rw [hc'eq]; change c6.now = _; rw [hkeep56.2.1, hc5shape]; exact hnow2
+    rw [hc'eq]; change c6.now = _; rw [hkeep56.kept.now, hc5shape]; exact hnow2
   have hidle' : c'.idle = c.idle := by
-    rw [hc'eq]; change c6.idle = _; rw [hkeep56.2.2.1, hc5shape]; exact hidle2
+    rw [hc'eq]; change c6.idle = _; rw [hkeep56.kept.idle, hc5shape]; exact hidle2
   have hkam' : c'.keep_alive_ms = c.keep_alive_ms := by
-    rw [hc'eq]; change c6.keep_alive_ms = _; rw [hkeep56.2.2.2.1, hc5shape]; exact hkam2
+    rw [hc'eq]; change c6.keep_alive_ms = _; rw [hkeep56.kept.keep_alive_ms, hc5shape]; exact hkam2
   have hutm' : c'.user_timeout_ms = c.user_timeout_ms := by
-    rw [hc'eq]; change c6.user_timeout_ms = _; rw [hkeep56.2.2.2.2.1, hc5shape]; exact hutm2
+    rw [hc'eq]; change c6.user_timeout_ms = _; rw [hkeep56.kept.user_timeout_ms, hc5shape]; exact hutm2
   have hrtt' : c'.rtt = c2.rtt := by
-    rw [hc'eq]; change c6.rtt = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.1, hc5shape]
+    rw [hc'eq]; change c6.rtt = _; rw [hkeep56.kept.rtt, hc5shape]
   have hretrans' : c'.retrans = c2.retrans := by
-    rw [hc'eq]; change c6.retrans = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.1, hc5shape]
+    rw [hc'eq]; change c6.retrans = _; rw [hkeep56.kept.retrans, hc5shape]
   have hos' : c'.outstanding_since = c2.outstanding_since := by
-    rw [hc'eq]; change c6.outstanding_since = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape]
+    rw [hc'eq]; change c6.outstanding_since = _; rw [hkeep56.kept.outstanding_since, hc5shape]
   have hreopen' : c'.reopen = c2.reopen := by
-    rw [hc'eq]; change c6.reopen = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape]
+    rw [hc'eq]; change c6.reopen = _; rw [hkeep56.kept.reopen, hc5shape]
   have hsend' : c'.send = c2.send := by
-    rw [hc'eq]; change c6.send = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape]
+    rw [hc'eq]; change c6.send = _; rw [hkeep56.kept.send, hc5shape]
   have hagr' : c'.agreed = c2.agreed := by
-    rw [hc'eq]; change c6.agreed = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape]
+    rw [hc'eq]; change c6.agreed = _; rw [hkeep56.kept.agreed, hc5shape]
   have hst'3 : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait := by
     rw [hc'eq]
     rcases h6case with ⟨h0 | h0, _⟩ | ⟨_, e, _⟩
@@ -433,7 +447,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     obtain ⟨-, -, -, e_kao, -, -, -⟩ := h5off (hidle2.trans hoff0)
     obtain ⟨-, -, d_off, -⟩ := hNB.idle_deadlines_exact at_ c hslot
     rw [hc'eq]; change c6.keep_alive_owed = _
-    rw [hkeep56.2.2.2.2.2.1, e_kao, hkao2]; exact (d_off hoff0).2.2
+    rw [hkeep56.kept.keep_alive_owed, e_kao, hkao2]; exact (d_off hoff0).2.2
   have hkao_on_all : c.idle = .On →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c.now ∧ c'.last_heard = c.now ∧
       c'.probes_unanswered = 0#u8 := by
@@ -443,10 +457,10 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       (by rw [hkam2, hutm2]; intro hb; rw [o_iff.mpr hb] at hon0; cases hon0)
       hisu2 (by rw [hnow2]; exact hos2)
     rw [hc'eq]
-    exact ⟨by change c6.keep_alive_owed = _; rw [hkeep56.2.2.2.2.2.1]; exact e_kao,
-      by change c6.keep_alive_from = _; rw [hkeep56.2.2.2.2.2.2.1, e_kaf]; exact hnow2,
-      by change c6.last_heard = _; rw [hkeep56.2.2.2.2.2.2.2.1, e_lh]; exact hnow2,
-      by change c6.probes_unanswered = _; rw [hkeep56.2.2.2.2.2.2.2.2.1]; exact hpr5_on hon0⟩
+    exact ⟨by change c6.keep_alive_owed = _; rw [hkeep56.kept.keep_alive_owed]; exact e_kao,
+      by change c6.keep_alive_from = _; rw [hkeep56.kept.keep_alive_from, e_kaf]; exact hnow2,
+      by change c6.last_heard = _; rw [hkeep56.kept.last_heard, e_lh]; exact hnow2,
+      by change c6.probes_unanswered = _; rw [hkeep56.kept.probes_unanswered]; exact hpr5_on hon0⟩
   have hkao_tw : c'.keep_alive_owed = .No := by
     cases hid0 : c.idle with
     | Off => exact hkao_no_all hid0
@@ -456,14 +470,14 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     | Off =>
       obtain ⟨-, -, -, -, e_kaf, -, -⟩ := h5off (hidle2.trans hid0)
       rw [hnow', hc'eq]; change c6.keep_alive_from.val ≤ _
-      rw [hkeep56.2.2.2.2.2.2.1, e_kaf, hkaf2]; exact o_kaf
+      rw [hkeep56.kept.keep_alive_from, e_kaf, hkaf2]; exact o_kaf
     | On => rw [(hkao_on_all hid0).2.1, hnow']
   have hlh_le' : c'.last_heard.val ≤ c'.now.val := by
     cases hid0 : c.idle with
     | Off =>
       obtain ⟨-, -, -, -, -, e_lh, -⟩ := h5off (hidle2.trans hid0)
       rw [hnow', hc'eq]; change c6.last_heard.val ≤ _
-      rw [hkeep56.2.2.2.2.2.2.2.1, e_lh, hlh2]; exact o_lh
+      rw [hkeep56.kept.last_heard, e_lh, hlh2]; exact o_lh
     | On => rw [(hkao_on_all hid0).2.2.1, hnow']
   -- Now finish all timer / idle clauses by splitting on `h6case`.
   have h6u : c'.recv.unacknowledged = y.recv.unacknowledged := by
@@ -510,7 +524,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     rcases h6case with ⟨hst6, h6off | h6on⟩ | ⟨tm, h6tw, htm_rt, htm_ack, htm_p, htm_i, htm_tw, htm_wk⟩
     · obtain ⟨h5off_id, h6eq⟩ := h6off
       have h5id : c5.idle = c2.idle := by rw [hc5shape]
-      have hoff0 : c.idle = .Off := by rw [← hidle2, ← h5id, ← hy5.2.1]; exact h5off_id
+      have hoff0 : c.idle = .Off := by rw [← hidle2, ← h5id, ← hy5.idle]; exact h5off_id
       obtain ⟨e_tm, e_ka, e_ut, -, -, -, -⟩ := h5off (hidle2.trans hoff0)
       obtain ⟨w1, w2, w3⟩ := hidleOff2 hoff0
       have hntw' : c'.state ≠ .TimeWait := by
@@ -554,7 +568,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         hwake'⟩
     · obtain ⟨h5on_id, idl, w, h6eq, hidlv, hwv⟩ := h6on
       have h5id : c5.idle = c2.idle := by rw [hc5shape]
-      have hon0 : c.idle = .On := by rw [← hidle2, ← h5id, ← hy5.2.1]; exact h5on_id
+      have hon0 : c.idle = .On := by rw [← hidle2, ← h5id, ← hy5.idle]; exact h5on_id
       have hntw' : c'.state ≠ .TimeWait := by
         rw [hc'eq]; rcases hst6 with h0 | h0 <;> (rw [h0]; intro h; cases h)
       have hrt' : c'.timers.retransmit = c2.timers.retransmit := by rw [hc'eq, h6eq]; exact hyK.retransmit.trans h5rt
@@ -585,7 +599,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
           fun _ => ⟨hcl'.ka_exact, hcl'.ut_exact⟩⟩,
         by rw [hc'eq, h6eq]; exact hwv⟩
     · have hst_tw : c'.state = .TimeWait := by rw [hc'eq, h6tw]
-      have h5now : y.now = c.now := by rw [hy5.1, hc5shape]; exact hnow2
+      have h5now : y.now = c.now := by rw [hy5.now, hc5shape]; exact hnow2
       have htw_ent : TwEntered c c' := by
         rw [hc'eq, h6tw]
         exact ⟨rfl, htm_rt, htm_ack, htm_p, htm_i, by rw [htm_tw, h5now], htm_wk, rfl, rfl,
@@ -613,7 +627,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     rcases h6case with ⟨_, ⟨_, e⟩ | ⟨_, _, _, e, _, _⟩⟩ | ⟨_, e, _⟩ <;> (rw [e]; exact hypa)
   have hpa' : c'.probe_answered = c2.probe_answered := by
     rw [hc'eq]; change c6.probe_answered = _; rw [h6pa, hc5shape]
-  refine ⟨by rw [hc'eq]; exact hkeep56.1, hst'3, htimers.1, htimers.2.1, htimers.2.2.1,
+  refine ⟨by rw [hc'eq]; exact hkeep56.cold_mask_sound, hst'3, htimers.1, htimers.2.1, htimers.2.2.1,
     htimers.2.2.2.1, htimers.2.2.2.2.1, htimers.2.2.2.2.2.1, htimers.2.2.2.2.2.2.1,
     ⟨htimers.2.2.2.2.2.2.2.1.1, htimers.2.2.2.2.2.2.2.1.2.1, htimers.2.2.2.2.2.2.2.1.2.2.1,
       htimers.2.2.2.2.2.2.2.1.2.2.2, KaOwedDue.of_no hkao_tw⟩, htimers.2.2.2.2.2.2.2.2,
@@ -625,14 +639,14 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     by rw [hos', hnow']; exact hos2, hlh_le',
     by rw [hretrans', hnow']; exact hps2,
     hidle',
-    by rw [hc'eq]; change c6.ack_delay_ms = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape],
-    by rw [hc'eq]; change c6.challenge = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape],
-    by rw [hc'eq]; change c6.tx_base_sum = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape],
-    by rw [hc'eq]; change c6.tx_max_len = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hc5shape],
+    by rw [hc'eq]; change c6.ack_delay_ms = _; rw [hkeep56.kept.ack_delay_ms, hc5shape],
+    by rw [hc'eq]; change c6.challenge = _; rw [hkeep56.kept.challenge, hc5shape],
+    by rw [hc'eq]; change c6.tx_base_sum = _; rw [hkeep56.kept.tx_base_sum, hc5shape],
+    by rw [hc'eq]; change c6.tx_max_len = _; rw [hkeep56.kept.tx_max_len, hc5shape],
     hcfg_keep.1, hcfg_keep.2.1, hcfg_keep.2.2.1, hcfg_keep.2.2.2,
     hkam', hutm',
-    by rw [hc'eq]; change c6.recv.irs = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hrecv5],
-    by rw [hc'eq]; change c6.recv.edge = _; rw [hkeep56.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, hrecv5],
+    by rw [hc'eq]; change c6.recv.irs = _; rw [hkeep56.kept.recv_irs, hrecv5],
+    by rw [hc'eq]; change c6.recv.edge = _; rw [hkeep56.kept.recv_edge, hrecv5],
     by rw [h6u]; exact hyD.2.2,
     fun hntw hne => by rw [h6u]; rw [h6ackY hntw] at hne; exact hyD.2.1 hne,
     fun _ => hkao_tw,
@@ -697,7 +711,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
     · exact Or.inr (Or.inr e)
     · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
   have hedge_lim : c.recv.edge.val < seq.LIMIT.val := by
-    have h1 := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft |>.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have h1 := (hRows.connected_receive_bounds hslot hft).edge_lt_limit
     omega
   have hylim : y.recv.next.val < seq.LIMIT.val := by omega
   obtain ⟨c6'', hrun'', -, hfreshSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec
@@ -738,7 +752,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
   · -- The run table's capacity, over the whole receive tail (`open_tail_shape_fin`).
     have hwf := hRows.slot_wf at_ c hslot
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-      -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      -, -, -, -, -, hroom, -⟩ := hwf.connected hft
     have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
     have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
     obtain ⟨hcms2, h2recv, -, -, -, -, -, -, h2st⟩ :=
@@ -868,7 +882,7 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     · exact Or.inr (Or.inr e)
     · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
   have hedge_lim : c.recv.edge.val < seq.LIMIT.val := by
-    have h1 := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft |>.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have h1 := (hRows.connected_receive_bounds hslot hft).edge_lt_limit
     omega
   have hylim : y.recv.next.val < seq.LIMIT.val := by omega
   obtain ⟨c6'', hrun'', -, hfreshSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec

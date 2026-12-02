@@ -2574,27 +2574,15 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
     change (do
       let p ← discovery.Link.timers_loop1 Mem s1 s.now 0#usize
-      let n1 ← discovery.Link.timers_loop2 Mem p.2.2.2.2.2.2.2.1 s.now 0#usize
+      let afterLoop := linkOfFields p
+      let n1 ← discovery.Link.timers_loop2 Mem afterLoop.nd s.now 0#usize
       let i32 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
       let b ← elapsed s.now n1.enabled_at i32
       let i33 ← if ((n1.solicit_at ≤ s.now) && (n1.solicitations = 0#u8)) && b then ok core.num.U64.MAX else ok n1.solicit_at
-      let i34 ← discovery.Link.next_due Mem {
-        medium := p.1, address := p.2.1, addresses := p.2.2.1, addresses_len := p.2.2.2.1, ipv4_broadcasts := p.2.2.2.2.1,
-        neighbours := p.2.2.2.2.2.1, keep_ms := p.2.2.2.2.2.2.1, nd := { n1 with solicit_at := i33 },
-        owed := p.2.2.2.2.2.2.2.2.1, owed_start := p.2.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.2.1,
-        owed_up := p.2.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
-      ok {
-        medium := p.1, address := p.2.1, addresses := p.2.2.1, addresses_len := p.2.2.2.1, ipv4_broadcasts := p.2.2.2.2.1,
-        neighbours := p.2.2.2.2.2.1, keep_ms := p.2.2.2.2.2.2.1, nd := { n1 with solicit_at := i33 },
-        owed := p.2.2.2.2.2.2.2.2.1, owed_start := p.2.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.2.1,
-        owed_up := p.2.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        due := i34, unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }) = ok s_out
-    rw [← hs1_now, hl1, Std.bind_ok]; dsimp only
+      let prepared := { afterLoop with nd := { n1 with solicit_at := i33 } }
+      let i34 ← discovery.Link.next_due Mem prepared
+      ok { prepared with due := i34 }) = ok s_out
+    rw [← hs1_now, hl1, Std.bind_ok]; dsimp only [linkOfFields]
     rw [hs1_now, ← hs2_now, hl2, Std.bind_ok, hs2_now, h1001, Std.bind_ok, hel_rs, Std.bind_ok]
     have hsol_bind : (if ((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)
         then ok core.num.U64.MAX else ok n3.solicit_at) = ok sol3 := by

@@ -127,7 +127,7 @@ theorem arrive_icmp_too_big_records
   have selectedFamily : quotedNetworkIpv6 row.ends.network = v6 := selectedFamily
   have below : ¬ (if v6 then mtu < icmp.MTU_MIN_V6 else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4) := below
   have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-  have hf_i := (hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hf_i := (hrows.slot_wf at_ row hslot).connected hft
   have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
   have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
   let final : Tcp M Bf Rn Rw Ow :=

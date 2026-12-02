@@ -908,7 +908,7 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
   obtain ⟨csBase, -, -, hNbBase, -⟩ := rel.witness
   have h4t0 : HasFourTuple row0.state := h4t
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row0 hslot1b).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t0
+    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row0 hslot1b).connected h4t0
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId at_ row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId at_ row0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -923,7 +923,7 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
     by_cases hu : row.send.una = row.send.iss
     · exact offers hu L _ inc hmatch
     · obtain ⟨_, hiss_una, hun, hnm, _⟩ :=
-        (hRows.slot_wf at_ row0 hslot1b).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t0
+        (hRows.slot_wf at_ row0 hslot1b).connected h4t0
       have hiss_lt_una : row0.send.iss.val < row0.send.una.val := by
         rcases Nat.lt_or_eq_of_le hiss_una with hlt | heq
         · exact hlt

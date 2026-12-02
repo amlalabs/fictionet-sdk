@@ -734,7 +734,7 @@ theorem emit_quiet (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' 
     have hge : s'.built.plan.seq.val ≤ end1.val := by
       rw [hend]; split <;> split <;> omega
     have hne' : end1.val ≠ s'.built.plan.seq.val := fun e => hne (UScalar.eq_of_val_eq e)
-    obtain ⟨_, _, una_next, next_max, _⟩ := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+    obtain ⟨_, _, una_next, next_max, _⟩ := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
     have hseq := C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ
     rw [hu] at hv
     omega
@@ -878,7 +878,7 @@ theorem emit_deferred_origin (C : EmitRecCtx mem laws config key s' s'' cs l at_
       by_cases occ : 0 < s'.built.plan.text.val ∨
           (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8
       · obtain ⟨_, _, una_next, next_max, _⟩ :=
-          (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+          (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
         have hseq := C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ
         exact sent_handoff_cleared _ _ _ _ s'.clock row row' s'.built C.hsent hidle occ hseq
       · exfalso

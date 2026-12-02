@@ -213,9 +213,9 @@ theorem take_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
   unfold arrive.Conn.take_text at h
   split at h
   · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, a2, _, _, a5⟩, _, _⟩ := hold_early_ack iR iM eR eM hc1
+    have kept := (hold_early_ack iR iM eR eM hc1).1
     rw [← (Prod.mk.inj (ok_inj h)).2]
-    exact ⟨a5, by rw [a2]; exact Nat.le_succ _⟩
+    exact ⟨kept.state, by rw [kept.unacknowledged]; exact Nat.le_succ _⟩
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     split at h
@@ -273,10 +273,9 @@ theorem take_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
         TcpLayerTopHandshakeSynRecvSpecs.text_taken_spec iR iM eR eM _
       rw [hd] at hc2
       obtain rfl := ok_inj hc2
-      obtain ⟨_, k2, _, _, k5⟩ := h1
-      refine ⟨k5, ?_⟩
+      refine ⟨h1.state, ?_⟩
       show unack.val ≤ _
-      rw [hun, ← k2]
+      rw [hun, ← h1.unacknowledged]
       have hmin := Nat.min_le_left (c1.recv.unacknowledged.val + 1) U8.max
       exact hmin
 
@@ -309,9 +308,8 @@ theorem arrive_text_unack_open {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes 
   obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
   have h1 : AckKeep c c1 := by
     split at hc1
-    · obtain ⟨⟨a1, a2, a3, a4, a5⟩, -, -⟩ := note_urgent_ack iR iM eR eM hc1
-      exact ⟨a1, a2, a3, a4, a5⟩
-    · rw [← ok_inj hc1]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · exact (note_urgent_ack iR iM eR eM hc1).1
+    · rw [← ok_inj hc1]; exact AckKeep.refl _
   have noStage : ¬ TcpLayerArrive.KeptFin c1 := by
     split at hc1
     · have fields := TcpLayerArrive.note_urgent_frame iR iM eR eM _ c1 _ _ hc1
@@ -349,9 +347,9 @@ theorem arrive_text_unack_open {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes 
   obtain rfl := ok_inj hc3
   split at h
   · exfalso
-    exact hst' (reset_closed_of_ne iR iM eR eM (by rw [h2.2, h1.2.2.2.2]; exact hne) h)
+    exact hst' (reset_closed_of_ne iR iM eR eM (by rw [h2.2, h1.state]; exact hne) h)
   · rw [← ok_inj h]
-    rw [← h1.2.1]
+    rw [← h1.unacknowledged]
     exact h2.1
 
 #print axioms arrive_text_unack_open

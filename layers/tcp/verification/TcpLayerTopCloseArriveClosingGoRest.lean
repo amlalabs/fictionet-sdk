@@ -686,7 +686,7 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   -- The send stream of the old log.
   have hissS := (hm.snd_sync hft hiss_max).1
   rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries inc.log)
-      htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+      htr.1 htr.events_ok with
     ⟨missing, -, -⟩ | ⟨s0, U, -, stream, -⟩
   · change (sndState inc.agreed inc.proto).iss = none at missing
     rw [missing] at hissS
@@ -705,8 +705,7 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   have hcw : sentBefore inc.agreed (inc.proto ++ [.received x] ++ proj es) (UInt32.ofNat y) =
       sentBefore inc.agreed (inc.proto ++ [.received x]) (UInt32.ofNat y) :=
     TcpLayerTopDataGeneralGoAdvRow.cwnd_list (fun p => sentBefore inc.agreed p (UInt32.ofNat y))
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (UInt32.ofNat y)) _ _ hws0
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).sent_before (UInt32.ofNat y)) _ _ hws0
   have hts' : c'.send.una.val ≤ textStart c' := by unfold textStart; omega
   have hhi2 := Nat.lt_of_lt_of_le hhi (Nat.min_le_right _ _)
   have hhi1 := Nat.lt_of_lt_of_le hhi (Nat.min_le_left _ _)
@@ -1464,7 +1463,7 @@ theorem close_go_window {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   obtain ⟨-, -, -, -, -, -, o_wn, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le

@@ -354,7 +354,7 @@ theorem emit_touched_state_sync {M Bf Rn Rw Ow : Type}
     intro hf
     change row.incarnation.send.iss.val < row.incarnation.send.max.val
     rcases hfin_cur2 hf with h | ⟨_, _, h, h'⟩ <;> omega
-  have hEvs := htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have hEvs := htr0.events_ok
   have hsr_rfin : row.state = .SynReceived → row.recv.fin = false := fun h =>
     TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws) hEvs hrm0 h
       (by rw [hrm0.phase_eq]; simp [rowPhase, h])
@@ -972,7 +972,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     hft hrm0 hloc hno_rst htr0 ht_le hvu' hobl hsyn_ack_ts opened
   have hobs' : ∀ o ∈ emitAllKeptObs, o.Kept nm l inc (l ++ evs) sfx := by
     intro o ho; simpa only [evs, hxt] using hobs o ho
-  have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
   obtain ⟨_, f_iss_una, f_una_nxt, f_nxt_max, _, f_max_span, _, _, _, _, _, _, _, _, _, f_ed_lim, _⟩ := hwf0
   dsimp only [conn.Conn.send, conn.Conn.recv] at f_iss_una f_una_nxt f_nxt_max f_max_span f_ed_lim
   have hedge_le : row.incarnation.recv.edge.val ≤ row'.incarnation.recv.edge.val := by
@@ -1136,7 +1136,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
         have hk := hno inc.proto.length tx hi (by rw [hlen]; omega)
           (by rw [List.getElem?_append_right (Nat.le_refl _)]; simp)
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -⟩ :=
-          (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          (hRows.slot_wf at_ row hslot).connected hft
         have h2' : n ≤ row.incarnation.recv.next.val := h2
         have h3' : row.incarnation.recv.edge.val < n + 2 ^ 31 := h3
         have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe
@@ -1424,7 +1424,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     have hwfA := hRows.slot_wf at_ row hslot
     have hkaf : row.incarnation.keep_alive_from.val ≤ row.now.val := by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h, _⟩ :=
-        hwfA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        hwfA.connected hft
       exact h
     have hlen : row.sacked.len.val ≤ ((runsLaw laws).view row.sacked.rows).length :=
       hwfA.2.2.2.2.2.2.1.len_le

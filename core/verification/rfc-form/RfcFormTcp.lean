@@ -528,6 +528,55 @@ def ValidTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   AckCountOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net (cfgOf secret) a pe
 
+theorem ValidTraceUntimed.event_ok {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {a : Agreed} {tr : List Event}
+    (trace : ValidTraceUntimed cfgOf secret net tolPpm a tr)
+    {pe : List Event × Event} (member : pe ∈ withPrefix tr) :
+    EventOk net (cfgOf secret) a pe := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := trace
+  exact events pe member
+
+theorem EventOk.received_action {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {x : Rx} (event : EventOk net cfg a (p, .received x)) :
+    if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
+      x.d.action = .dropSilent
+    else ActionOk cfg a p x := by
+  obtain ⟨_, _, _, _, _, _, received⟩ := event
+  have receive : RecvOk net cfg a p x := received
+  obtain ⟨_, _, _, _, _, _, _, action, _⟩ := receive
+  exact action
+
+theorem EventOk.sent_rules {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {tx : Tx} (event : EventOk net cfg a (p, .sent tx)) :
+    SendRules net cfg a p tx := by
+  obtain ⟨_, _, _, _, _, _, send⟩ := event
+  exact send.2.1
+
+structure SynchronizedSendForm (a : Agreed) (p : List Event) (seg : Segment) : Prop where
+  synchronized : synced a p = true
+  ack : seg.header.flags.ack = true
+  seq_le_next : le32 seg.header.seq (sndState a p).nxt = true
+  empty_seq : seg.segLen = 0 → keepAliveForm (sndState a p) seg = false →
+    seg.header.seq = (sndState a p).nxt
+  rcv_next : RcvNxtOk a p seg.header.ack
+
+theorem SendRules.synchronized_form {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {tx : Tx} (rules : SendRules net cfg a p tx)
+    (noSyn : tx.seg.header.flags.syn = false) (noRst : tx.seg.header.flags.rst = false) :
+    SynchronizedSendForm a p tx.seg := by
+  obtain ⟨_, _, _, _, _, _, synchronized, _⟩ := rules
+  obtain ⟨synced, ack, seq, empty, next⟩ := synchronized noSyn noRst
+  exact ⟨synced, ack, seq, empty, next⟩
+
+theorem EventOk.sent_held_queued {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {x : Tx} (event : EventOk net cfg a (p, .sent x))
+    {y : UInt32} (held : x.loc.held y = true) :
+    ∃ q, receiveState a p = some q ∧ y ∈ q.queued ∧ q.fin ≠ some y := by
+  have rules := event.sent_rules
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, held_queued, _⟩ := rules
+  exact held_queued y held
+
 /-- Exact bridge lemma: `ValidTrace` is `ValidTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/
 theorem validTrace_iff_untimed_and_ackDeadlines {Secret : Type}
@@ -564,6 +613,126 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
   TimestampOfferOk a tr reopened ∧
   ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened
+
+theorem EndpointTraceUntimed.valid_trace {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := by
+  obtain ⟨_, _, _, _, valid, _⟩ := trace
+  exact valid
+
+theorem EndpointTraceUntimed.events_ok {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    ∀ pe ∈ withPrefix (proj tr), EventOk net (cfgOf secret) a pe :=
+  fun _ member => trace.valid_trace.event_ok member
+
+theorem EndpointTraceUntimed.ece_timer {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    EceTimerOk cfg.rto a tr := by
+  unfold EndpointTraceUntimed at trace
+  iterate 17 (replace trace := trace.2)
+  exact trace.1
+
+theorem EndpointTraceUntimed.congestion_records {Message Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    CongestionRecordsOk (cfgOf secret) cfg.rto net a tr := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, records, _⟩ := trace
+  exact records
+
+theorem EndpointTraceUntimed.user_calls_state {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    UserCallsStateOk a tr reopened := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.open_ok {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    OpenOk net tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.icmp_path_mtu {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    IcmpPathMtuOk (cfgOf secret) a tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1.2 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.send_data {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    SendDataOk a tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.send_after_close {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    SendAfterCloseOk tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.fin_after_close {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    FinAfterCloseOk a tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.receive_data {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    ReceiveDataOk a tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.refused {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    RefusedOk net a tr reopened := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.close_call {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    CloseCallOk a tr reopened := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.loss_detected {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    LossDetectedOk a tr := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
+
+theorem EndpointTraceUntimed.syn_requires_open {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    SynRequiresOpenOk a tr reopened := by
+  unfold EndpointTraceUntimed at trace
+  repeat (first | exact trace.1 | replace trace := trace.2)
 
 /-- Exact bridge lemma: `EndpointTrace` is `EndpointTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/

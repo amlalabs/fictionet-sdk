@@ -108,8 +108,9 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
   have hne_cl : row.state ≠ .Closed := by rw [hst]; intro hc; cases hc
   have hwf_i := hrows.slot_wf at_ row hslot
-  have hf_i := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ := hf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have hf_i := hwf_i.connected hft
+  obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ :=
+    hrows.four_tuple_incarnation hslot hft
   have hrst_none : row.reset = conn.Reset.None := hrows.live_no_reset at_ row hslot hne_cl
   have hcs_split : ∃ init, cs nm = init ++ [inc] := by
     cases hcs : cs nm with
@@ -595,7 +596,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         · exact hrows.receive_shift_sync j rj hsj hft0
       pre_sync_clean := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · refine ⟨fun _ => hf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.1, (fun h => by cases h), (fun h => by cases h)⟩
+        · refine ⟨fun _ => hf_i.receive_bounds.window_limit, (fun h => by cases h), (fun h => by cases h)⟩
         · exact hrows.pre_sync_clean j rj hsj
       send_max_le_buf := fun j rj hsj hft0 => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -648,13 +649,13 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
             hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
-          · intro hl; obtain ⟨hw, c0, hgl, hm, hgp⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hl
+            hwf.closed, ?_, ?_⟩
+          · intro hl; obtain ⟨hw, c0, hgl, hm, hgp⟩ := hwf.listener hl
             exact ⟨hw, c0, by simp [cs', hne_id, hgl], hrm_other _ _ _ hne_id hm, hgp⟩
           · intro hft0
             obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17,
               f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, c0, hgl, hm, hgp⟩ :=
-              hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
+              hwf.connected hft0
             exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17,
               f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
               c0, by simp [cs', hne_id, hgl], hrm_other _ _ _ hne_id hm, hgp⟩

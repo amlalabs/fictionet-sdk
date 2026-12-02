@@ -2077,7 +2077,7 @@ theorem lastAck_finAckedLog {M Bf Rn Rw Ow : Type}
   have hwf0 := hRows0.slot_wf i row hslot
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-    hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    hwf0.connected h4t
   have hmax_buf := hRows0.send_max_le_buf i row hslot h4t
   have huna_iss := (hRows0.syn_una_iss_sync i row hslot h4t).2
   have hiss_lt_una : row.send.iss.val < row.send.una.val := by
@@ -2346,7 +2346,7 @@ theorem lastAck_fin_acked_closed {M Bf Rn Rw Ow : Type}
   have hwf0 := hRows.slot_wf i row hslot
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-    hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+    hwf0.connected h4t
   have hmax_buf := hRows.send_max_le_buf i row hslot h4t
   have huna_iss := (hRows.syn_una_iss_sync i row hslot h4t).2
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl

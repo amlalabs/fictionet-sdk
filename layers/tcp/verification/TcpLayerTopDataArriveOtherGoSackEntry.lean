@@ -157,7 +157,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     hnet hsyn
   have timerWf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, -, -, -, -,
-    -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, recvRoom, -⟩ := timerWf.connected hft
   have oldSynAcked : c.send.iss.val < c.send.una.val := by
     have states := (hRows.syn_una_iss_sync at_ c hslot hft).2
     by_contra notPast

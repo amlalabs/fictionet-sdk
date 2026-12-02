@@ -144,7 +144,7 @@ theorem kept_join_tail_keep
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, -, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   obtain ⟨sent, congested, closed⟩ :=
     TcpLayerTopDataGeneralGoHost.go_kept_join_send_cong (bufLaw laws) (runsLaw laws) env hwf.1
@@ -153,7 +153,7 @@ theorem kept_join_tail_keep
       (TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept
         hseg hsyn env.next_lim lifted textLifted inOrder newText (by
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          hroomK, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          hroomK, -⟩ := hwf.connected hft
         exact hroomK)
         (Nat.lt_of_le_of_lt hseg.text_le (by omega)))
       hverd hbytes lifted textLifted inOrder newText reaches
@@ -333,7 +333,7 @@ theorem kept_join_step
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, -, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
@@ -344,7 +344,7 @@ theorem kept_join_step
     TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
       env.next_lim lifted textLifted inOrder newText (by
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          hroomK, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          hroomK, -⟩ := hwf.connected hft
         exact hroomK)
         (Nat.lt_of_le_of_lt hseg.text_le (by omega))
   obtain ⟨hm, hpass⟩ :=
@@ -602,7 +602,7 @@ theorem kept_join_timers
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, o_kam, o_utm, o_iff, -, -, -⟩ := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -, -, -, -, o_kaf, -, -, o_lh,
-    -, -, -, -, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
@@ -613,7 +613,7 @@ theorem kept_join_timers
     TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
       env.next_lim lifted textLifted inOrder newText (by
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          hroomK, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          hroomK, -⟩ := hwf.connected hft
         exact hroomK)
         (Nat.lt_of_le_of_lt hseg.text_le (by omega))
   obtain ⟨hm, hpass⟩ :=
@@ -1694,15 +1694,15 @@ theorem peerFin_est_kept_adv_procRowOk
       hmatch0.alive_sync hft
       (cwndOnly_proj hes) rfl hack rfl
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_lh, -⟩ :=
-            (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_lh)
+            (hRows.slot_wf at_ c hslot).connected hft; exact o_lh)
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -⟩ :=
-            (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact o_kaf)
+            (hRows.slot_wf at_ c hslot).connected hft; exact o_kaf)
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) (fun _ => hzwp)
   have howed' : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_bare_owed_sync hmatch0 env hft
       (fun h => by
-        obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
         have := congrArg UScalar.val h; omega)
       rfl hverd hes hack_owed'
       (by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega)

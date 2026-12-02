@@ -1559,7 +1559,7 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2 :=
     ⟨hslot_emit, hne_cl, hgl, hrm_emit⟩
-  obtain ⟨_, issUna, unaNext, nextMax, _, flight, _⟩ := hCR.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨_, issUna, unaNext, nextMax, _, flight, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hCR.slot_wf) hft
   have nextBounds := unsentAfterSent_next_bounds (occ := occ) after nextMax
   have persist := unsentAfterSent_persist (occ := occ) nextMax
   have persist_of_no_progress (hle : (unsentAfterSent occ after).send.next.val ≤ after.send.una.val) :

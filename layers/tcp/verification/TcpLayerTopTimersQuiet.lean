@@ -1002,7 +1002,7 @@ private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type}
     row.send_buffer.len = 0#usize := by
   obtain ⟨cs, reads, rows, notBefore, _⟩ := hRel.witness
   have fourTuple : HasFourTuple row.incarnation.state := by rw [htw]; trivial
-  have facts := (rows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have facts := (rows.slot_wf i row hslot).connected fourTuple
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     inc, last, matched, _⟩ := facts
   have active : ActiveRowInc mem laws s cs l i row inc := by
@@ -1025,13 +1025,13 @@ theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hde := hNb.idle_deadlines_exact i row hslot
   have hwf := hRows.slot_wf i row hslot
   have hiss_una : HasFourTuple row.incarnation.state → row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := fun hft =>
-    (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
+    (hwf.connected hft).2.1
   refine ⟨burstRowWf_of_rel hRel hslot, hRows.live_no_reset i row hslot,
     hNb.time_wait_only i row hslot, hNb.timers_wake_eq i row hslot,
     ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2.1 hi).1, kaDeadline_eq_keepAliveDeadline],
       by rw [(hde.2.2.2.1 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
     fun hft hns => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw, ?_⟩
-  · have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  · have hf := hwf.connected hft
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc, _, hmatch, _⟩ := hf
     have hag := (hmatch.agreed_sync hft hns).1
@@ -1039,7 +1039,7 @@ theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     cases h1 : row.ends.network <;> cases h2 : row.agreed.stamps <;>
       rw [h1, h2] at hag <;> dsimp only at hag <;> omega
   · intro hft
-    have facts := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have facts := hwf.connected hft
     obtain ⟨_, _, _, _, _, span, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _, _, _, _, _,
       congestion, _⟩ := facts
     exact ⟨(span_of_room span), congestion.1, (hNb.rtt_min_floor i row hslot).2, cap⟩
@@ -1076,6 +1076,27 @@ private theorem timers_settle_wake (t t' : conn.Timers)
 
 /-- Helper: after `alive.Conn.idle_due` returns `(false, self1)`, `self1.incarnation.timers.idle` is strictly
 greater than `now` (when `now < FAR`). -/
+private structure QuietKeepAliveStep {B E : Type} (row before after : conn.Conn B E)
+    (now : U64) : Prop where
+  deadline_gt : now.val < kaDeadline after
+  state : after.incarnation.state = row.incarnation.state
+  now : after.now = row.now
+  owes : after.owes = row.owes
+  reset : after.reset = row.reset
+  send : after.incarnation.send = row.incarnation.send
+  rtt : after.incarnation.rtt = row.incarnation.rtt
+  rtt_config : after.incarnation.rtt_config = row.incarnation.rtt_config
+  agreed : after.incarnation.agreed = row.incarnation.agreed
+  timers : after.incarnation.timers = row.incarnation.timers
+  reopen : after.reopen = row.reopen
+  keep_alive_ms : after.settings.keep_alive_ms = row.settings.keep_alive_ms
+  user_timeout_ms : after.settings.user_timeout_ms = row.settings.user_timeout_ms
+  probes_unanswered : after.incarnation.probes_unanswered = row.incarnation.probes_unanswered
+  probe_answered : after.incarnation.probe_answered = row.incarnation.probe_answered
+  last_heard : after.incarnation.last_heard = row.incarnation.last_heard
+  outstanding_since : after.incarnation.outstanding_since = before.incarnation.outstanding_since
+  keep_alive_from_mono : row.incarnation.keep_alive_from.val ≤ after.incarnation.keep_alive_from.val
+
 private theorem idle_due_false_gt {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1142,14 +1163,7 @@ private theorem idle_due_false_gt {B E : Type}
       c0.incarnation.probes_unanswered = row.incarnation.probes_unanswered → c0.incarnation.probe_answered = row.incarnation.probe_answered →
       c0.incarnation.last_heard = row.incarnation.last_heard →
       c0.incarnation.last_keep_alive = row.incarnation.last_keep_alive →
-      now.val < kaDeadline c1 ∧
-      c1.incarnation.state = row.incarnation.state ∧ c1.now = row.now ∧ c1.owes = row.owes ∧ c1.reset = row.reset ∧
-      c1.incarnation.send = row.incarnation.send ∧ c1.incarnation.rtt = row.incarnation.rtt ∧ c1.incarnation.rtt_config = row.incarnation.rtt_config ∧ c1.incarnation.agreed = row.incarnation.agreed ∧
-      c1.incarnation.timers = row.incarnation.timers ∧ c1.reopen = row.reopen ∧
-      c1.settings.keep_alive_ms = row.settings.keep_alive_ms ∧ c1.settings.user_timeout_ms = row.settings.user_timeout_ms ∧
-      c1.incarnation.probes_unanswered = row.incarnation.probes_unanswered ∧ c1.incarnation.probe_answered = row.incarnation.probe_answered ∧
-      c1.incarnation.last_heard = row.incarnation.last_heard ∧ c1.incarnation.outstanding_since = c0.incarnation.outstanding_since ∧
-      row.incarnation.keep_alive_from.val ≤ c1.incarnation.keep_alive_from.val := by
+      QuietKeepAliveStep row c0 c1 now := by
     intro c0 c1 b4 hb4 hc1 hs hn ho hr hsn hrtt hrc hag htm hreo hkm hum hkf hko hpu hpa hlh hlka
     cases b4 with
     | false =>
@@ -1324,7 +1338,7 @@ private theorem idle_due_false_gt {B E : Type}
           hs_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         have hut_gt : now.val < utDeadline c1 := by
           unfold utDeadline
-          rw [hka_p.2.2.2.2.2.2.2.2.2.2.2.2.1, hka_p.2.1, hka_p.2.2.2.2.2.1, hka_p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+          rw [hka_p.user_timeout_ms, hka_p.state, hka_p.send, hka_p.probe_answered]
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hzw
           rw [hb_pa_eq] at hzw
           split
@@ -1341,11 +1355,11 @@ private theorem idle_due_false_gt {B E : Type}
                 cases hpa : row.incarnation.probe_answered with
                 | No => rw [hpa] at hzw; simp at hzw
                 | Yes => rfl
-        exact harm_gt c1 c2 hc2 hka_p.1 hut_gt hka_p.2.1 hka_p.2.2.1 hka_p.2.2.2.1 hka_p.2.2.2.2.1
-          hka_p.2.2.2.2.2.1 hka_p.2.2.2.2.2.2.1 hka_p.2.2.2.2.2.2.2.1 hka_p.2.2.2.2.2.2.2.2.1
-          (by rw [hka_p.2.2.2.2.2.2.2.2.2.1]) (by rw [hka_p.2.2.2.2.2.2.2.2.2.1])
-          (by rw [hka_p.2.2.2.2.2.2.2.2.2.1]) (by rw [hka_p.2.2.2.2.2.2.2.2.2.1])
-          hka_p.2.2.2.2.2.2.2.2.2.2.1
+        exact harm_gt c1 c2 hc2 hka_p.deadline_gt hut_gt hka_p.state hka_p.now hka_p.owes hka_p.reset
+          hka_p.send hka_p.rtt hka_p.rtt_config hka_p.agreed
+          (by rw [hka_p.timers]) (by rw [hka_p.timers])
+          (by rw [hka_p.timers]) (by rw [hka_p.timers])
+          hka_p.reopen
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -4157,7 +4171,7 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
       (r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
     intro hzero i r hi hr
     by_cases hcl_st : r.incarnation.state = .Closed
-    · exact ((hRows.slot_wf i r ⟨count, hcnt, hi, hr⟩).2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl_st).2.2
+    · exact ((hRows.slot_wf i r ⟨count, hcnt, hi, hr⟩).closed hcl_st).2.2
     · by_contra hne
       exact hRel.host_queue.deferred_rows_sync ⟨i, r, ⟨count, hcnt, hi, hr⟩, hcl_st, hne⟩ hzero
   intro j row hslot hnotdef

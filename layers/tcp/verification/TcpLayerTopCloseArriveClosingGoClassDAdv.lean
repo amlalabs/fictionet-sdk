@@ -88,7 +88,7 @@ theorem adv_lastAck_ofa (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     hmem
   have hq0 : rs.queued = [] :=
     TcpLayerTopCloseArriveTwSpec.receiveState_queued_empty_of_finDone
-      htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 H.env.rcv (hrfd.trans hrfin)
+      htr.events_ok H.env.rcv (hrfd.trans hrfin)
   obtain ⟨-, -, hpf', -⟩ :=
     TcpLayerTopDataProcRfc.receive_snoc_process_after_fin inc.agreed inc.proto X rs H.env.rcv
       (hrfd.trans hrfin) (hpf.trans hrfin) (by rw [hq0]; rfl)

@@ -1172,8 +1172,10 @@ theorem synRecv_ack_row {M B E Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans run'))
   rw [sameNext]
-  have hrecv : next'.recv = opened.recv := core.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterAck⟩ := core
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hrecv, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, afterAck⟩ := core
   dsimp only at afterAck
   refine ⟨hrecv, ?_⟩
   cases done : (match opened.send.fin with

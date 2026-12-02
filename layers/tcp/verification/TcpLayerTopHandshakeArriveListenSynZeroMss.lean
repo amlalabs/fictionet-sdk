@@ -191,7 +191,8 @@ theorem take_listener_zero_mss_with_room
       atClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
     rw [acceptedRun] at run'
     rw [TcpLayerArrive.ok_inj run']
-    exact facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, empty, _⟩ := facts
+    exact empty
   obtain ⟨listener, returned, state, keepSettings, keepClock, keepGen, keepBound, keepReports,
       keepEnds, _, listenerWake, cold, _, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=
     listen_zero_mss_readback bR bM eR eM atClock accepted clocked.key decoded.options.mss
@@ -309,7 +310,7 @@ theorem take_listen_room
   rw [update.at_row] at readSecond
   obtain rfl := ok_inj readSecond
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
-  have wake := ((rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 state).1
+  have wake := ((rows.slot_wf slot row selected).listener state).1
   have twFar : row.incarnation.tw_at_far = false :=
     (notBefore.time_wait_only slot row selected (by simp [state])).2
   have clockBound := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
@@ -518,7 +519,7 @@ theorem listener_slot_wf_after_zero_mss
   rw [restore] at restoreRun
   obtain rfl := ok_inj restoreRun
   obtain ⟨_, inc, historical, oldMatches, oldGen⟩ :=
-    (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listening
+    (rows.slot_wf slot row selected).listener listening
   have newState : listener.state = .Listen := by rw [shape, layout]
   have newGen : listener.generation = row.generation := by rw [shape, layout]; exact generation
   have sameOwner : slotRecordId slot listener = slotRecordId slot row := by simp [slotRecordId, newGen]
@@ -624,7 +625,7 @@ theorem listener_slot_inv_after_zero_mss
         (by rw [shape, layout]; exact bound.symm) newPort.symm
         (by rw [shape, layout]; exact settings.symm)
         (by rw [shape, layout]; exact opened.symm)
-        (by rw [shape, layout]; exact (accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (by obtain ⟨_, _, _, m, _⟩ := (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listening; exact TcpLayerTopFrame.probeAt_listen_far m.probe_at_sync listening)).symm)⟩
+        (by rw [shape, layout]; exact (accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (by obtain ⟨_, _, _, m, _⟩ := (rows.slot_wf slot row selected).listener listening; exact TcpLayerTopFrame.probeAt_listen_far m.probe_at_sync listening)).symm)⟩
   have noProto (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt laws cs log slot listener inc) :
       inc.proto = [] := (this.2.2.listen_sync state).2.2.1
   have rtConfig := timers.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -898,7 +899,7 @@ theorem arrive_transport_listener_zero_mss
   subst checkedEnds
   obtain ⟨initialCs, _, rows, _, _⟩ := rel.witness
   obtain ⟨wake, inc, latest, matched, _⟩ :=
-    (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listen
+    (rows.slot_wf slot row selected).listener listen
   have rowOpen : row.opened = .Passive := by
     have logListens := (matched.listen_sync listen).2.1
     unfold listening at logListens

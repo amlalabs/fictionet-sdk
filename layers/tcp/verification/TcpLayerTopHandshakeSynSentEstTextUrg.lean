@@ -544,7 +544,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _, _, _, _, _, _,
     rttValid, rttBounded, _⟩ := bound
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -644,7 +644,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
   obtain ⟨net0, hnet0, _, traceOld⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc incMember
   rw [pairNetwork] at hnet0
   obtain rfl := Option.some.inj hnet0
-  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have eventsOld := traceOld.events_ok
   have noProc : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
   have noProcE : NoProc (proj (entries inc.log)) := noProc
@@ -1217,7 +1217,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _, _, _, _, _, _,
     rttValid, rttBounded, _⟩ := bound
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -1318,7 +1318,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
   obtain ⟨net0, hnet0, _, traceOld⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc incMember
   rw [pairNetwork] at hnet0
   obtain rfl := Option.some.inj hnet0
-  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have eventsOld := traceOld.events_ok
   have noProc : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
   have noProcE : NoProc (proj (entries inc.log)) := noProc
@@ -1499,8 +1499,8 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
   -- No CLOSE and no FIN of ours before the `<SYN,ACK>`.
   have finNone : row.send.fin = .None :=
     TcpLayerTopHandshakeSynSentDropRow.fin_none_of_synSent state matched
-      traceOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-      traceOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      traceOld.user_calls_state
+      traceOld.close_call
   have noClose : ∀ t, Event.closeRequested t ∉ inc.proto := by
     apply matched.no_close_requested_of_fin_none fourTuple finNone
     intro t wire

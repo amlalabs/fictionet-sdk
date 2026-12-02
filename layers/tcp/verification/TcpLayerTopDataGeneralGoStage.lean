@@ -89,6 +89,12 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
   c'.congestion.repair = c.congestion.repair
 
+theorem StageKeep.recv_buffer {c c' : conn.Conn B E} (keep : StageKeep c c') :
+    c'.recv_buffer = c.recv_buffer := by
+  unfold StageKeep at keep
+  iterate 17 (replace keep := keep.2)
+  exact keep.1
+
 theorem StageKeep.repair {c c' : conn.Conn B E} (keep : StageKeep c c') :
     c'.congestion.repair = c.congestion.repair := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, repair⟩ := keep
@@ -530,7 +536,8 @@ theorem go_stage_mask (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     have h1 := (hout (by omega)).1
     cases h1
   have h2mask := (hin hrange).1
-  have h2recv : c2.recv = c.recv := (hin hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have h2recv : c2.recv = c.recv :=
+    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.recv_eq _ _ _ _ (hin hrange)
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'

@@ -200,7 +200,7 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none := by
     obtain ⟨_, _, _, traceOld⟩ := (hR.1 _ hm.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
     exact TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-      traceOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      traceOld.congestion_records
       (TcpLayerTopHandshakeSynRecvCrossingRowStep.established_false_of_sr env.phase)
   exact ⟨crossingAgreed inc.agreed c', hlog,
     TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm (hnoCong := hnoCong) F hRel hRows hNB hDue hslot

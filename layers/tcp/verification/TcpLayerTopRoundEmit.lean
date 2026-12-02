@@ -416,7 +416,7 @@ theorem emit_spec_round {s'' : Tcp M Bf Rn Rw Ow} {row' : conn.Conn Bf Rn}
   have time : tx.t = s'.clock.val := by rw [C.htx]
   have bounded : (RttProofs.tcp row.incarnation.rtt).Bounded := by
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, finite, -⟩ :=
-      slot.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+      slot.connected C.hfour
     exact finite
   have length : s'.built.plan.seq.val + tx.seg.segLen = end1.val := by
     rw [Nat.add_comm]

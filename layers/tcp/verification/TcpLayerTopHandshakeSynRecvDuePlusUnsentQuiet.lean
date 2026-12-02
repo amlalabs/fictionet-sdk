@@ -99,7 +99,7 @@ private theorem synRecv_unsent_quiet_selected {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := H.witness
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [state]; trivial
-  have hwf := (hRows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf := (hRows.slot_wf slot row selected).connected hft
   have hmax : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
     have h1 := hwf.2.1; have h2 := hwf.2.2.1; have h3 := hwf.2.2.2.1; omega
@@ -382,7 +382,7 @@ theorem arrive_synRecv_unsent_quiet_tick_plus {M Bf Rn Rw Ow : Type}
   have four : HasFourTuple row.state := by rw [hsr]; trivial
   have maxIss : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
-    have wf := (s0Rows.slot_wf slot row hslot_s0).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    have wf := (s0Rows.slot_wf slot row hslot_s0).connected four
     have hi := wf.2.1
     have hu := wf.2.2.1
     have hn := wf.2.2.2.1

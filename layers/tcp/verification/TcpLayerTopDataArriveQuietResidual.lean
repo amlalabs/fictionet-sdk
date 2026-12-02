@@ -628,7 +628,7 @@ theorem tail_ack_keep_of_geometry
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
@@ -1762,7 +1762,7 @@ theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opti
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinPos, -⟩ :=
-    (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    (hRows.slot_wf at_ c hslot).connected hft
   have hsaved : c.send_cold.loss_flight.val ≤ 1073741821 :=
     TcpLayerTopTimersTickRtoOk.saved_flight_from_log hmatch0
       ((hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem) hft hestL hf
@@ -2330,7 +2330,7 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have timerWf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, -, -, -, -,
-    -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, recvRoom, -⟩ := timerWf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le recvLimit (Nat.sub_le _ _)
   obtain ⟨view, -, -, sameTimer, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
@@ -2533,7 +2533,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
     hnet hsyn
   have timerWf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, -, -, -, -,
-    -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, recvRoom, -⟩ := timerWf.connected hft
   -- SND.UNA past ISS, or SND.UNA = ISS on the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left
   -- (RFC 9293 section 3.10.4), whose log is not established (`una_iss_not_established`)
   have hiss_or : c.send.iss.val < c.send.una.val ∨ c.send.una = c.send.iss := by
@@ -2709,7 +2709,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           have hunest := unestIss hui
           have hnoCong : congestionNow (entries inc.log) = none := by
             have h0 := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-              htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hunest (entries inc.log).length
+              htr.congestion_records hunest (entries inc.log).length
             rwa [List.take_length] at h0
           refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (x := x) hmatch0 hft
             (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
@@ -2833,7 +2833,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           obtain ⟨net0, -, -, htr0⟩ :=
             (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
           have hnone := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-            htr0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (unestIss hui)
+            htr0.congestion_records (unestIss hui)
           refine StreamClosed.noCong_rx hnone
             (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hne) (unestIss hui) ?_ ?_
           · intro e he
@@ -3570,8 +3570,10 @@ theorem same_ack_retrans_fields {B E : Type}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  have a_idle : c2.idle = c.idle := (hin2 hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have a_iss : c2.send.iss = c.send.iss := (hin2 hrange).2.2.2.2.2.2.2.2.2.1
+  have a_idle : c2.idle = c.idle :=
+    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.idle_eq _ _ _ _ (hin2 hrange)
+  have a_iss : c2.send.iss = c.send.iss :=
+    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.iss_eq _ _ _ _ (hin2 hrange)
   rw [t_retrans, t_os]
   have t_st' : c'.state = c.state := t_st.trans
     ((TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo hlift).trans
@@ -3853,7 +3855,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hiu : c.send.iss.val < c.send.una.val := by
     have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2
@@ -3953,7 +3955,7 @@ theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨_, hlift, unadvanced, _⟩ :=
@@ -3985,7 +3987,8 @@ theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  have a_idle : c2.idle = c.idle := (hin2 hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have a_idle : c2.idle = c.idle :=
+    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.idle_eq _ _ _ _ (hin2 hrange)
   have hack_x : x.seg.header.flags.ack = true := by
     show x.arrival.segment.header.flags.ack = true; rw [harr_x]; exact hack
   have hsyn_x : x.seg.header.flags.syn = false := by
@@ -4120,7 +4123,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
     hnet hsyn
   have timerWf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, -, -, -, -,
-    -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, recvRoom, -⟩ := timerWf.connected hft
   have oldSynAcked : c.send.iss.val < c.send.una.val := by
     have states := (hRows.syn_una_iss_sync at_ c hslot hft).2
     by_contra notPast
@@ -4527,7 +4530,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, hun_nx, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hiu_of : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg → c.send.iss.val < c.send.una.val := by
     intro hia
@@ -4842,7 +4845,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, hun_nx, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hiu : c.send.iss.val < c.send.una.val := by
     have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2

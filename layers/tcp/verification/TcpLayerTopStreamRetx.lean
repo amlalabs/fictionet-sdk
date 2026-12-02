@@ -96,7 +96,7 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
   have hproto : proj (entries inc.log) = inc.proto := rfl
   obtain ⟨_, issUna, unaNext, nextMax, _, maxSpan, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, finSlot, _⟩ :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (rows.slot_wf at_ row slot).connected four
   unfold retransmits at hret
   simp only [Bool.and_eq_true] at hret
   obtain ⟨⟨_, hocc⟩, hout⟩ := hret

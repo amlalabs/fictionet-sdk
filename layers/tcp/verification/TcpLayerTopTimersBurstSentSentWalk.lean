@@ -133,7 +133,7 @@ theorem sent_walk {B E : Type}
         rfl
       | true =>
         simp only [↓reduceIte] at hs6_op
-        exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).2.2.2.2.2.2.2.2.2.2.2.2.1
+        exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).timers_retransmit
     rw [tail_state]
     change self7.incarnation.timers.retransmit = c_tup.incarnation.timers.retransmit
     rw [tail_timer, arm_timer]
@@ -168,7 +168,7 @@ theorem sent_walk {B E : Type}
           rfl
         | true =>
           simp only [↓reduceIte] at hs6_op
-          exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).rtt
       rw [tail_state, tail_shape]
       change self6.incarnation.rtt = c.incarnation.rtt
       rw [arm_rtt]
@@ -255,7 +255,7 @@ theorem sent_walk {B E : Type}
         · simp only [hIdle, Bool.false_eq_true, ↓reduceIte] at hs6_op
           rw [← ok_inj hs6_op]
         · simp only [hIdle, ↓reduceIte] at hs6_op
-          exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).2.2.1
+          exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).reopen
       have htail := sent_tail_burst_eq now self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
       left
       rw [htail.1]

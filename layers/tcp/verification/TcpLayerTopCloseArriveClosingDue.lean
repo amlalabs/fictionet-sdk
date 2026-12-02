@@ -81,7 +81,7 @@ theorem close_due_tick {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, -, hRows, -, -⟩ := rel.witness
   have hwf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot
   have h4t : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
-  have hfr := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+  have hfr := (TcpLayerTopInv.RowSlotWf.connected hwf) h4t
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
     _, a26, _⟩ := hfr
   have hns : row0.incarnation.state ≠ .SynReceived := by

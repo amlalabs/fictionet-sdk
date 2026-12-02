@@ -171,7 +171,7 @@ theorem endpointTraceUntimed_agreed_of_peerSyn_none {Secret : Type}
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened ∧
       NoPendingEndpointObligations cfg a' tr reopened := by
-  have h : NoProc (proj tr) := noProc_of_peerSyn_none H.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
+  have h : NoProc (proj tr) := noProc_of_peerSyn_none H.events_ok hps
   exact ⟨endpointTraceUntimed_agreed_noProc cfgOf secret net tolPpm cfg a a' reopened h H hclk,
     noPendingEndpointObligations_agreed_noProc cfg a a' reopened h HN⟩
 

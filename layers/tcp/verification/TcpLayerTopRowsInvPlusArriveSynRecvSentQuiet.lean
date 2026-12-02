@@ -270,7 +270,7 @@ theorem synRecv_arm_process_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   obtain ⟨_, _, _, htrL⟩ := (hR.1 (slotRecordId at_ row) hm.in_names).2.2.2.2.2.2.2.2 inc hmem
   have hrfin : ({ row with now := eff } : conn.Conn Bf Rn).recv.fin = false :=
     TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws)
-      htrL.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hm1 hsr env.phase
+      htrL.events_ok hm1 hsr env.phase
   have hnoKept : ¬ TcpLayerArrive.KeptFin ({ row with now := eff } : conn.Conn Bf Rn) :=
     TcpLayerTopRowReads.noKeptFin_of_far ((readsR.syn_recv_fresh hsr).early_far)
   have hgv : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict ({ row with now := eff } : conn.Conn Bf Rn)
@@ -289,7 +289,7 @@ theorem synRecv_arm_process_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot sack sack_len h1 h2 h3 h4
   have hwfR := hRows.slot_wf at_ row hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, hroomR, -⟩ := hwfR.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroomR, -⟩ := hwfR.connected hft
   have hlo : 4294967296 ≤ row.recv.next.val := by
     have hc := env.recv_cycle
     have hi := env.recv_irs_nxt
@@ -605,7 +605,7 @@ theorem synRecv_sent_quiet_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
   -- The row's reset check, read when the ring is full.
-  have hwf := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf := (hRows.slot_wf at_ row hslot).connected hft
   have huna : row.send.una.val < 2 ^ 62 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
     have hmax_lt := hwf.2.2.2.2.1

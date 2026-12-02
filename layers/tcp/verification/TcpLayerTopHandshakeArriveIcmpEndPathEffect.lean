@@ -124,7 +124,7 @@ theorem path_reduction_no_congestion_before_established {M Secret : Type}
     congestionNow (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) = none := by
   have pending : established a (proj tr) = false := Bool.eq_false_iff.mpr preEstablished
   have noneBefore := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-    trace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 pending tr.length
+    trace.congestion_records pending tr.length
   rw [List.take_length] at noneBefore
   rw [show tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)] =
     (tr ++ [.icmp t ie]) ++ [.wire (.pathMtuReduced t limit)] by simp [List.append_assoc]]

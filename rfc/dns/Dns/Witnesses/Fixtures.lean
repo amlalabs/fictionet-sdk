@@ -1,3 +1,4 @@
+import Dns.Facts.Run
 import Dns.Facts.DoNothing
 import Dns.Facts.Liveness
 import Dns.Facts.Roles
@@ -1775,7 +1776,7 @@ theorem crit08_neg_inverted_and_empty :
   · intro h
     have ha : ({ l1 with result := some .nameError } : Lookup).Answers true 1 0 q1 r1 :=
       answers_of (by decide +kernel)
-    obtain ⟨res, hres, hgen⟩ := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 1 0 q1 r1 rfl ha
+    obtain ⟨res, hres, hgen⟩ := h.result_of_used_answer 1 0 q1 r1 rfl ha
     cases hres
     obtain ⟨rs, hne, -⟩ := (hgen.2.2 rfl).1 ⟨wwwA, by simp, ⟨.question _ rfl, Or.inr rfl, Or.inl rfl⟩⟩
     cases hne
@@ -2517,7 +2518,7 @@ theorem n8_neg_referral_not_dataNotFound :
     cases htf
   refine ⟨hnot, fun h => ?_⟩
   have ha : lRef.Answers true 1 0 q7 rRef := answers_of (by decide +kernel)
-  obtain ⟨res, hres, hgen⟩ := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 1 0 q7 rRef rfl ha
+  obtain ⟨res, hres, hgen⟩ := h.result_of_used_answer 1 0 q7 rRef rfl ha
   cases hres
   exact hnot hgen
 
@@ -3742,7 +3743,7 @@ def noNegativeCache : Lookup := { l2 with negative := ([], []) }
 theorem noNegativeCache_fails : ¬ LookupOk requestor noNegativeCache := by
   intro h
   have ha : noNegativeCache.Answers true 1 0 q2 r2 := answers_of (by decide +kernel)
-  have hn := (h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 1 rfl 0 q2 r2 ha).2
+  have hn := h.negative_cache_update rfl ha
   obtain ⟨e, he, _⟩ := hn.2.2 rfl rfl rfl nxN 1 .nameError
     ⟨by decide, nxQ, by simp, rfl, .question _ rfl, fun ⟨c, hc, _⟩ => by simp at hc⟩
     ⟨soaSent, by simp, rfl, rfl, by decide⟩ (fun _ h => by cases h)

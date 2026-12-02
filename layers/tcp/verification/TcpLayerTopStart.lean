@@ -446,6 +446,44 @@ theorem reset_rows_spec {B E R : Type}
 
 /-! ## Main base-case theorem: `tcp_new_inv` -/
 
+private structure InitialRowFacts {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (config : memory.Config) (row' : conn.Conn Bf Rn) : Prop where
+  recv_ring : RingWf (bufLaw laws) row'.recv_buffer
+  send_ring : RingWf (bufLaw laws) row'.send_buffer
+  recv_capacity : config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length
+  send_capacity : config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length
+  early_capacity : config.runs.val ≤ ((runsLaw laws).view row'.early.rows).length
+  sack_capacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length
+  sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row'
+  early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
+    (min row'.recv.edge.val
+      (row'.recv.next.val +
+        (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val)))
+  state : row'.state = conn.State.Closed
+  owes : row'.owes = false
+  cold_mask : row'.cold_mask = 0#u8
+  now : row'.now = 0#u64
+  ack_delay : row'.ack_delay_ms = 0#u64
+  timers : row'.timers = conn.Timers.NONE
+  reset : row'.reset = conn.Reset.None
+  reports : row'.reports = conn.Reports.EMPTY
+  default_settings : (row'.challenge = conn.ChallengeLimit.DEFAULT ∧ row'.settings = conn.Settings.DEFAULT)
+  keep_alive_ms : row'.keep_alive_ms = seq.FAR
+  user_timeout_ms : row'.user_timeout_ms = seq.FAR
+  idle : row'.idle = conn.Idle.Off
+  cold_mask_sound : ColdMaskSound row'
+  receive_shift : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length = tcpShiftFor config.receive_bytes.val
+  receive_span : row'.recv.edge.val - row'.recv.next.val ≤ 1073741824
+  keep_alive_at : row'.keep_alive_at = seq.FAR
+  user_timeout_at : row'.user_timeout_at = seq.FAR
+  tw_at_far : row'.incarnation.tw_at_far = false
+  keep_alive_owed : row'.keep_alive_owed = conn.KeepAlive.No
+  rtt_config : row'.rtt_config =
+    { granularity := 1#u64, initial_rto := 1000#u64,
+    minimum := 1000#u64, maximum := some 60000#u64 }
+  retrans : row'.retrans = conn.RetransLimits.DEFAULT
+
 /-- For every configuration `config`, arenas `arenas`, and ISN key `key` accepted
 by `Tcp.new`, under ONLY the four `StorageLaws` (`SliceLawful` × 3 + `RowsLawful`),
 the constructed host `s₀` satisfies `TcpTopRel` on the empty log `[]` and empty
@@ -519,40 +557,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   deferred_mask := 0#u8, deferred_at := seq.FAR,
                   clock := 0#u64, link_mtu := (0#u32, 0#u32) }
                 i row' →
-              RingWf lwB row'.recv_buffer ∧
-              RingWf lwB row'.send_buffer ∧
-              config.receive_bytes.val ≤ (lwB.view row'.recv_buffer.storage).length ∧
-              config.send_bytes.val ≤ (lwB.view row'.send_buffer.storage).length ∧
-              config.runs.val ≤ (lwE.view row'.early.rows).length ∧
-              config.runs.val ≤ (lwE.view row'.sacked.rows).length ∧
-              TcpLayerSackInv.SackBoardInv lwE row' ∧
-              TcpLayerSackInv.RunsInv lwE row'.early row'.recv.next.val
-                (min row'.recv.edge.val
-                  (row'.recv.next.val +
-                    ((lwB.view row'.recv_buffer.storage).length - row'.recv_buffer.len.val))) ∧
-              row'.state = conn.State.Closed ∧
-              row'.owes = false ∧
-              row'.cold_mask = 0#u8 ∧
-              row'.now = 0#u64 ∧
-              row'.ack_delay_ms = 0#u64 ∧
-              row'.timers = conn.Timers.NONE ∧
-              row'.reset = conn.Reset.None ∧
-              row'.reports = conn.Reports.EMPTY ∧
-              (row'.challenge = conn.ChallengeLimit.DEFAULT ∧ row'.settings = conn.Settings.DEFAULT) ∧
-              row'.keep_alive_ms = seq.FAR ∧
-              row'.user_timeout_ms = seq.FAR ∧
-              row'.idle = conn.Idle.Off ∧
-              ColdMaskSound row' ∧
-              tcpShiftFor (lwB.view row'.recv_buffer.storage).length = tcpShiftFor config.receive_bytes.val ∧
-              row'.recv.edge.val - row'.recv.next.val ≤ 1073741824 ∧
-              row'.keep_alive_at = seq.FAR ∧
-              row'.user_timeout_at = seq.FAR ∧
-              row'.incarnation.tw_at_far = false ∧
-              row'.keep_alive_owed = conn.KeepAlive.No ∧
-              row'.rtt_config =
-      { granularity := 1#u64, initial_rto := 1000#u64,
-        minimum := 1000#u64, maximum := some 60000#u64 } ∧
-              row'.retrans = conn.RetransLimits.DEFAULT := by
+              InitialRowFacts laws config row' := by
             intro i row' ⟨n, hn, hi_lt, hrow'⟩
             rw [hcnt'] at hn; obtain rfl := ok_inj hn
             obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
@@ -596,45 +601,44 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   turn_bound := fun n _ hpos => by simpa using hpos
                   deferred_clock := fun hne => absurd rfl hne
                   row_now_le := fun i row hslot => by
-                    have hf := hrow_facts i row hslot
-                    rw [hf.2.2.2.2.2.2.2.2.2.2.2.1]
+                    rw [(hrow_facts i row hslot).now]
                   row_ecn_hold_clock := fun i row hslot four _ _ _ => by
-                    obtain ⟨_, _, _, _, _, _, _, _, closed, _⟩ := hrow_facts i row hslot
+                    have closed := (hrow_facts i row hslot).state
                     rw [closed] at four
                     exact False.elim four
                   row_fresh_isn := fun i row hslot => by
-                    obtain ⟨_, _, _, _, _, _, _, _, closed, _⟩ := hrow_facts i row hslot
+                    have closed := (hrow_facts i row hslot).state
                     exact FreshIsnClock.of_closed closed }
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
                     fun i row _ _ _ _ _ _ _ hslot hrst => by
-                      have hr := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      have hr := (hrow_facts i row hslot).reset
                       rw [hr] at hrst; cases hrst⟩
                   deferred_rows_sync := by
                     rintro ⟨i, row, hslot, hne, -⟩
-                    exact absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
+                    exact absurd (hrow_facts i row hslot).state hne
                   deferred_row_logged := fun i row hslot hne _ =>
-                    absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
+                    absurd (hrow_facts i row hslot).state hne
                   deferred_tw_live := fun i row hslot hne _ =>
-                    absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
+                    absurd (hrow_facts i row hslot).state hne
                   deferred_owed_imp := fun h => by simp [DEFERRED_OWED] at h
                   deferred_mask_bits := by
                     change (0#u8 &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8
                     unfold DEFERRED_ROWS DEFERRED_OWED; decide
                   deferred_at_far := fun _ => rfl
                   reports_owed_sound := fun _ i row hslot => by
-                    rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+                    rw [(hrow_facts i row hslot).reports]
                     simp [conn.Reports.EMPTY]
                   advice_owed_sound := fun _ i row hslot => by
-                    rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]
+                    rw [(hrow_facts i row hslot).retrans]
                     simp [conn.RetransLimits.DEFAULT]
                   pending_reports_match := ⟨[], rfl, List.nodup_nil,
                     fun i row hslot => by
-                      have hrep := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      have hrep := (hrow_facts i row hslot).reports
                       simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE],
                     fun _ _ => ⟨fun hm => by simp at hm, fun ⟨i, row, hslot, _, hr⟩ => by
-                      have hrep := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      have hrep := (hrow_facts i row hslot).reports
                       simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE] at hr⟩⟩ }
               witness := ⟨fun _ => [], ?_, ?_, ?_, ?_⟩
               no_wire_close := NoWireClose.nil
@@ -655,125 +659,127 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩
                 gen_mono := fun _ _ _ _ hm => by simp [toHostLog, names] at hm
                 cold_mask_sound := fun i row hslot =>
-                  (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  (hrow_facts i row hslot).cold_mask_sound
                 live_no_reset := fun i row hslot _ =>
-                  (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  (hrow_facts i row hslot).reset
                 live_no_close_report := fun i row hslot hne =>
-                  absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
+                  absurd (hrow_facts i row hslot).state hne
                 est_fin_none := fun i row hslot established => by
-                  rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.1] at established
+                  rw [(hrow_facts i row hslot).state] at established
                   cases established
                 est_recv_fin := fun i row hslot established => by
-                  rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.1] at established
+                  rw [(hrow_facts i row hslot).state] at established
                   cases established
                 rx_shift_eq := fun i row hslot =>
-                  (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  (hrow_facts i row hslot).receive_shift
                 retrans_limits_wf := fun i row hslot => by
-                  rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]
+                  rw [(hrow_facts i row hslot).retrans]
                   unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
                   rfl
                 syn_una_iss_sync := fun i row hslot hft => by
-                  have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
+                  have hst := (hrow_facts i row hslot).state
                   rw [hst] at hft; exact False.elim hft
                 ts_offset_sync := fun i row hslot hft => by
-                  have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
+                  have hst := (hrow_facts i row hslot).state
                   rw [hst] at hft; exact False.elim hft
                 receive_shift_sync := fun i row hslot hft => by
-                  have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
+                  have hst := (hrow_facts i row hslot).state
                   rw [hst] at hft; exact False.elim hft
                 pre_sync_clean := fun i row hslot => by
-                  have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
-                  have hedge := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have hst := (hrow_facts i row hslot).state
+                  have hedge := (hrow_facts i row hslot).receive_span
                   simp [hst, hedge]
                 send_max_le_buf := fun i row hslot hft => by
-                  have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
+                  have hst := (hrow_facts i row hslot).state
                   rw [hst] at hft; exact False.elim hft
                 reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm
                 listen_start_clean := fun _ hm => by simp [toHostLog, names] at hm
                 all_syns_ws := fun _ hm => by simp [toHostLog, names] at hm
                 slot_wf := fun i row hslot => by
-                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal, hka, hut, hidle, _, _, _⟩ :=
-                    hrow_facts i row hslot
-                  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, ?_, ?_, Or.inl hka, Or.inl hut, by simp [hidle, hka, hut], ?_, ?_, ?_⟩
-                  · rw [had]; decide
-                  · rw [hchal.1, hchal.2]
+                  have facts := hrow_facts i row hslot
+                  refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,
+                    facts.early_capacity, facts.sack_capacity, facts.sack_board, facts.early_runs,
+                    ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
+                    by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_⟩
+                  · rw [facts.ack_delay]; decide
+                  · rw [facts.default_settings.1, facts.default_settings.2]
                     unfold conn.ChallengeLimit.DEFAULT conn.Settings.DEFAULT conn.DEFAULT_CHALLENGE_LIMIT
                     decide
                   · intro _
-                    refine ⟨by rw [howes, hrst],
-                      by rw [htim]; simp [conn.Timers.NONE],
-                      by rw [hcm]; simp [conn.COLD_DEFERRED]⟩
-                  · intro hlis; rw [hst] at hlis; cases hlis
-                  · intro hft; rw [hst] at hft; exact False.elim hft
+                    refine ⟨by rw [facts.owes, facts.reset],
+                      by rw [facts.timers]; simp [conn.Timers.NONE],
+                      by rw [facts.cold_mask]; simp [conn.COLD_DEFERRED]⟩
+                  · intro hlis; rw [facts.state] at hlis; cases hlis
+                  · intro hft; rw [facts.state] at hft; exact False.elim hft
                 closed_inc_ended := fun _ hm => by simp [toHostLog, names] at hm
                 unique_tcb := fun _ _ r1 _ _ hs1 _ hft1 => by
-                  have hst := (hrow_facts _ r1 hs1).2.2.2.2.2.2.2.2.1
+                  have hst := (hrow_facts _ r1 hs1).state
                   rw [hst] at hft1; exact False.elim hft1
                 unique_listen := fun _ _ r1 _ _ hs1 _ hlis1 => by
-                  have hst := (hrow_facts _ r1 hs1).2.2.2.2.2.2.2.2.1
+                  have hst := (hrow_facts _ r1 hs1).state
                   rw [hst] at hlis1; cases hlis1
                 reopen_saved_sync := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1 }
+                  absurd (hrow_facts i row hact.1).state hact.2.1 }
           · -- NotBeforeInv
             refine
               { rto_floor := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 persist_floor := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 persist_at_una := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 time_wait_exact := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 time_wait_only := fun i row hslot _ => by
-                  have htim := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                  have htwf := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have htim := (hrow_facts i row hslot).timers
+                  have htwf := (hrow_facts i row hslot).tw_at_far
                   exact ⟨by rw [htim]; simp [conn.Timers.NONE], htwf⟩
                 user_timeout_valid := fun i row hslot hne => by
-                  have huta := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have huta := (hrow_facts i row hslot).user_timeout_at
                   exact absurd huta hne
                 idle_positive_and_eligible := fun i row hslot hne => by
-                  have htim := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have htim := (hrow_facts i row hslot).timers
                   rw [htim] at hne; simp [conn.Timers.NONE] at hne
                 idle_deadlines_exact := fun i row hslot => by
-                  have htim := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                  have hidle := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                  have hkaa := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                  have huta := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                  have hkao := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have htim := (hrow_facts i row hslot).timers
+                  have hidle := (hrow_facts i row hslot).idle
+                  have hkaa := (hrow_facts i row hslot).keep_alive_at
+                  have huta := (hrow_facts i row hslot).user_timeout_at
+                  have hkao := (hrow_facts i row hslot).keep_alive_owed
                   refine ⟨by rw [htim, hkaa, huta]; simp [conn.Timers.NONE],
                     fun _ => hkao, fun _ => ⟨hkaa, huta, hkao⟩, (fun hon => by rw [hidle] at hon; cases hon),
                     KaOwedDue.of_no hkao⟩
                 rtt_min_floor := fun i row hslot => by
-                  have hrc := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have hrc := (hrow_facts i row hslot).rtt_config
                   exact ⟨by rw [hrc]; decide, hrc⟩
                 timers_wake_eq := fun i row hslot => by
-                  have htim := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have htim := (hrow_facts i row hslot).timers
                   rw [htim]; simp [conn.Timers.NONE] }
           · -- DueInv
             refine
               { owed_conn_replies := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 active_open_syn_due := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 ack_deadline_armed := fun i row _ _ _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 unacked_rto_armed := fun i row _ _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 unacked_retransmit_armed := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 zwp_armed := fun i row _ _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 fin_queued_progress := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 fin_queued_ready := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 unsent_progress := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                  absurd (hrow_facts i row hact.1).state hact.2.1
                 pending_reset_tracked := fun i row hslot hne => by
-                  have hrst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have hrst := (hrow_facts i row hslot).reset
                   exact absurd hrst hne
                 pending_report_pullable := fun i row _ hact =>
-                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1 }
+                  absurd (hrow_facts i row hact.1).state hact.2.1 }
         · cases ok_inj start
 
 /-! ## Check B2 closed witness: `tcp_starts_net_default` -/

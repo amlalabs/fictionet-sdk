@@ -517,14 +517,11 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     intro _
     rw [hproto, hagreed]
     have htw_cw := TcpLayerTopDataGeneralGoAdvRow.cwnd_list (timeWait inc.agreed)
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).time_wait) (inc.proto ++ [.received x]) (proj es) hws
     have hcl_cw := TcpLayerTopDataGeneralGoAdvRow.cwnd_list (closing inc.agreed)
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).closing) (inc.proto ++ [.received x]) (proj es) hws
     have hla_cw := TcpLayerTopDataGeneralGoAdvRow.cwnd_list (lastAck inc.agreed)
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).last_ack) (inc.proto ++ [.received x]) (proj es) hws
     have hfa_cw : ourFinAcked inc.agreed (inc.proto ++ [.received x] ++ proj es) =
         ourFinAcked inc.agreed (inc.proto ++ [.received x]) := by
       unfold ourFinAcked
@@ -1175,7 +1172,7 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       intro waiting
       exact (show IsOpenDataState .TimeWait from waiting ▸ hst)
     have o_rhi : c.rtt.rto.val ≤ 60000 :=
-      ((hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      (hRows.connected_rtt_bounds hslot hft).rto_max
     have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
       rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
       rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
@@ -1258,7 +1255,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, hncl, by rw [hcs_nm]; simp, hmatch0⟩
   have o_rhi : c.rtt.rto.val ≤ 60000 :=
-    ((hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    (hRows.connected_rtt_bounds hslot hft).rto_max
   have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega

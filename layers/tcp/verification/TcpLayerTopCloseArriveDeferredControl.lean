@@ -46,7 +46,7 @@ private theorem fourTuple_deferred_controlOnly_core {M Bf Rn Rw Ow : Type}
   obtain rfl := (Result.ok_injective hdata).symm
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, inc, last, matched, _⟩ :=
-    (rows.slot_wf i row hslot0).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    (rows.slot_wf i row hslot0).connected four
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by
     have nonempty : cs (slotRecordId i row) ≠ [] := by
       intro empty
@@ -177,7 +177,7 @@ theorem fourTuple_deferred_controlOnly_of_plus {M Bf Rn Rw Ow : Type}
     exact slot
   have unaLeMax : row.send.una.val ≤ row.send.max.val := by
     obtain ⟨_, _, unaNxt, nxtMax, _⟩ :=
-      (rowsPlus.1.slot_wf i row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+      (rowsPlus.1.slot_wf i row slot).connected four
     exact Nat.le_trans unaNxt nxtMax
   refine fourTuple_deferred_controlOnly_core reads rowsPlus.1 target four (fun inc last _ => ?_)
   exact rtoPos_of_deferredDue four unaLeMax (rowsPlus.recovery slot last)

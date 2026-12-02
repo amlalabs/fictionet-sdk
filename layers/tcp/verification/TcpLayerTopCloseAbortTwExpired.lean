@@ -64,7 +64,7 @@ theorem call_abort_tw_expired
   set nmId := slotRecordId nm.row r
   have hwfI := hrows.slot_wf nm.row r hslI
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
-    hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    hwfI.connected hft
   obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
   obtain ⟨X, hXdef⟩ : ∃ X : U64, X = if r.now.val < now1.val then now1 else r.now := ⟨_, rfl⟩
@@ -591,7 +591,7 @@ theorem call_abort_tw_expired
       · exact hrows.receive_shift_sync j r' hsl0 hft'
     pre_sync_clean := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · refine ⟨(fun _ => by rw [hr1_eq]; exact (hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1),
+      · refine ⟨(fun _ => by rw [hr1_eq]; exact (hwfI.connected hft).receive_bounds.window_limit),
           (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
       · exact hrows.pre_sync_clean j r' hsl0
     send_max_le_buf := fun j r' hsl hft' => by

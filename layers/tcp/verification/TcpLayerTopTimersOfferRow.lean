@@ -2078,7 +2078,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? ha.2.1
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc hmem
     rw [show slotRecordId i seated = slotRecordId i row by simp [slotRecordId, hEq]]
-    exact rmi_seat_syn_iss ha.2.2 trace.1 trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    exact rmi_seat_syn_iss ha.2.2 trace.1 trace.events_ok
       hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hPassive hEq
   have rd : RowReadyOrDeferred seated := Or.inl (by rw [hEq]; exact hOwes)
   have hSack : TcpLayerSackInv.SackBoardInv (runsLaw laws) seated := by
@@ -2198,7 +2198,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩
     have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
-    have hfinNotSent := fin_not_sent_of_pre_sync matched trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hState hMaxIss
+    have hfinNotSent := fin_not_sent_of_pre_sync matched trace.events_ok hState hMaxIss
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
       by dsimp only [conn.Conn.send]; omega,
       ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega),

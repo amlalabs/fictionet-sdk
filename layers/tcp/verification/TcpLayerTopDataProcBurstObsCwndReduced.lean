@@ -19,34 +19,38 @@ variable {Message : Type}
 
 /-! ## Protocol-level observers for `.cwndReduced t` -/
 
+/-- Protocol observations after appending a congestion-window reduction. -/
+structure CwndReducedProtoObs (a : Agreed) (p : List Event) (t : Nat) : Prop where
+  receive_state : receiveState a (p ++ [.cwndReduced t]) = receiveState a p
+  peer_fin_seq : peerFinSeq a (p ++ [.cwndReduced t]) = peerFinSeq a p
+  received_data : rcvdData a (p ++ [.cwndReduced t]) = rcvdData a p
+  recv_octets : recvOctets a (p ++ [.cwndReduced t]) = recvOctets a p
+  peer_octets : peerOctets a (p ++ [.cwndReduced t]) = peerOctets a p
+  accepted_bytes : acceptedBytes a (p ++ [.cwndReduced t]) = acceptedBytes a p
+  rcv_up_offset : rcvUpOffset a (p ++ [.cwndReduced t]) = rcvUpOffset a p
+  timestamp_state : tsState a (p ++ [.cwndReduced t]) = tsState a p
+  sent_acks : sentAcks a (p ++ [.cwndReduced t]) = sentAcks a p
+  owed_replies : owedReplies a (p ++ [.cwndReduced t]) = owedReplies a p
+  awaiting_rst_close : awaitingRstClose (p ++ [.cwndReduced t]) = awaitingRstClose p
+  pending_abort : pendingAbort a (p ++ [.cwndReduced t]) = false
+  peer_syns : peerSyns (p ++ [.cwndReduced t]) = peerSyns p
+  crossing_syns : crossingSyns (p ++ [.cwndReduced t]) = crossingSyns p
+  crossing_ack_seen : crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p
+  active_close : activeClose a (p ++ [.cwndReduced t]) = activeClose a p
+  established : established a (p ++ [.cwndReduced t]) = established a p
+  time_wait : timeWait a (p ++ [.cwndReduced t]) = timeWait a p
+  closing : closing a (p ++ [.cwndReduced t]) = closing a p
+  last_ack : lastAck a (p ++ [.cwndReduced t]) = lastAck a p
+  our_fin_acked : ourFinAcked a (p ++ [.cwndReduced t]) = ourFinAcked a p
+  ect_ever : ectEver (p ++ [.cwndReduced t]) = ectEver p
+  ecn_may_mark : ecnMayMark (p ++ [.cwndReduced t]) = ecnMayMark p
+  ece_on : eceOn (p ++ [.cwndReduced t]) = eceOn p
+  cwr_pending : cwrPending a (p ++ [.cwndReduced t]) = true
+  sent_before : (∀ y, sentBefore a (p ++ [.cwndReduced t]) y = sentBefore a p y)
+  acked_stream_offset : ackedStreamOffset a (p ++ [.cwndReduced t]) = ackedStreamOffset a p
+
 theorem cwndReduced_proto_obs (a : Agreed) (p : List Event) (t : Nat) :
-    receiveState a (p ++ [.cwndReduced t]) = receiveState a p ∧
-    peerFinSeq a (p ++ [.cwndReduced t]) = peerFinSeq a p ∧
-    rcvdData a (p ++ [.cwndReduced t]) = rcvdData a p ∧
-    recvOctets a (p ++ [.cwndReduced t]) = recvOctets a p ∧
-    peerOctets a (p ++ [.cwndReduced t]) = peerOctets a p ∧
-    acceptedBytes a (p ++ [.cwndReduced t]) = acceptedBytes a p ∧
-    rcvUpOffset a (p ++ [.cwndReduced t]) = rcvUpOffset a p ∧
-    tsState a (p ++ [.cwndReduced t]) = tsState a p ∧
-    sentAcks a (p ++ [.cwndReduced t]) = sentAcks a p ∧
-    owedReplies a (p ++ [.cwndReduced t]) = owedReplies a p ∧
-    awaitingRstClose (p ++ [.cwndReduced t]) = awaitingRstClose p ∧
-    pendingAbort a (p ++ [.cwndReduced t]) = false ∧
-    peerSyns (p ++ [.cwndReduced t]) = peerSyns p ∧
-    crossingSyns (p ++ [.cwndReduced t]) = crossingSyns p ∧
-    crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p ∧
-    activeClose a (p ++ [.cwndReduced t]) = activeClose a p ∧
-    established a (p ++ [.cwndReduced t]) = established a p ∧
-    timeWait a (p ++ [.cwndReduced t]) = timeWait a p ∧
-    closing a (p ++ [.cwndReduced t]) = closing a p ∧
-    lastAck a (p ++ [.cwndReduced t]) = lastAck a p ∧
-    ourFinAcked a (p ++ [.cwndReduced t]) = ourFinAcked a p ∧
-    ectEver (p ++ [.cwndReduced t]) = ectEver p ∧
-    ecnMayMark (p ++ [.cwndReduced t]) = ecnMayMark p ∧
-    eceOn (p ++ [.cwndReduced t]) = eceOn p ∧
-    cwrPending a (p ++ [.cwndReduced t]) = true ∧
-    (∀ y, sentBefore a (p ++ [.cwndReduced t]) y = sentBefore a p y) ∧
-    ackedStreamOffset a (p ++ [.cwndReduced t]) = ackedStreamOffset a p := by
+    CwndReducedProtoObs a p t := by
   have hrs : receiveState a (p ++ [.cwndReduced t]) = receiveState a p := by
     unfold receiveState; rw [withPrefix_snoc, List.foldl_append]; rfl
   have hpfin : peerFinSeq a (p ++ [.cwndReduced t]) = peerFinSeq a p := by

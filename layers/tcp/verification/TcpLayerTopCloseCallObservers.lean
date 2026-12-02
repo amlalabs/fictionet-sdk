@@ -446,6 +446,6 @@ theorem userCallsStateOk_of_endpoint {Secret M : Type}
     {tr : List (Entry M)} {reopened : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
     UserCallsStateOk a tr reopened :=
-  htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  htr.user_calls_state
 
 end TcpLayerTopCloseCall

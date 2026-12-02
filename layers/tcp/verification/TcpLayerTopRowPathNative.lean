@@ -433,7 +433,7 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
     live reset abort fin tw ⟨by unfold fixedHeaderLen; omega, limitBound⟩
   have wire := validTraceUntimed_append_icmp_path_reduction t (reported.val - 20) (tcpErroredOf e) valid
     (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj time) next
-  have oldPath := before.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2
+  have oldPath := before.icmp_path_mtu
   have appendedPath : IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (reported.val - 20))]) := by
     apply TcpLayerTopHandshakeIcmpTrace.icmpPathMtuOk_append_icmp oldPath

@@ -456,7 +456,7 @@ private theorem phase_ne_start_of_reopen_last {Secret : Type}
   have hmem : (pre, Event.received x) ∈ withPrefix p := by
     rw [hp, withPrefix_snoc]; exact List.mem_append_right _ (List.mem_singleton_self _)
   have hevok := hvu.2.2.2.2.2.2.2.2.2.2 (pre, .received x) hmem
-  have hx_act := hevok.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hx_act := hevok.received_action
   have hnot_disc : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false := by
     by_contra hdisc
     have hdt : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = true := by

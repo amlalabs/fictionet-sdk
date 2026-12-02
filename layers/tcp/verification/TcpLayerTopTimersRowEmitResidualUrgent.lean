@@ -134,7 +134,7 @@ theorem ackedStreamOffset_eq_una (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProo
         have hwr_eq : written (entries inc.log) = (sendStream (entries inc.log)).length := rfl
         have hlp : proj (entries inc.log) = inc.proto := rfl
         rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries inc.log)
-            htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+            htr.1 htr.events_ok with
           ⟨hiss0, -, -, -⟩ | ⟨s, U, -, hi, hU⟩
         · rw [hlp] at hiss0
           have h1 := hss.1
@@ -165,7 +165,7 @@ theorem ackedStreamOffset_eq_una (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProo
       rw [hss.2.2.2.1]
       exact decide_eq_false hiu
     have h0 := TcpLayerTopDataSend.ackedStreamOffset_zero_of_synAcked_false (entries inc.log)
-      htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hsa0
+      htr.1 htr.events_ok hsa0
     change ackedStreamOffset inc.agreed inc.proto = 0 at h0
     rw [h0]
     omega

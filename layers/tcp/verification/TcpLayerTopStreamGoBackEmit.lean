@@ -177,7 +177,7 @@ theorem row_seq_origin
     by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send) srcEq; exact e
   have esack : src.sacked = row.sacked :=
     by have e := congrArg (fun r : conn.Conn Bf Rn => r.sacked) srcEq; exact e
-  have hwf := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+  have hwf := (rows.slot_wf at_ row slot).connected four
   obtain ⟨_, issUna, unaNext, nextMax, _, _, _⟩ := hwf
   have issNext : row.send.iss.val ≤ row.send.next.val := Nat.le_trans issUna unaNext
   have unaMax : row.send.una.val ≤ row.send.max.val := Nat.le_trans unaNext nextMax
@@ -249,7 +249,7 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
     | nil => exact absurd hd' hdata
     | cons _ _ => rw [hd'] at hl; simp at hl; omega
   obtain ⟨hsu, -, hnoSyn⟩ := hspan htext
-  obtain ⟨_, _, hun, hnm, _, hspan5, _⟩ := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+  obtain ⟨_, _, hun, hnm, _, hspan5, _⟩ := (rows.slot_wf at_ row slot).connected four
   have hspanw : row.send.max.val - row.send.una.val ≤ 1073741826 := span_of_room hspan5
   have hissMax : row.send.iss.val < row.send.max.val := by
     have := htext_acked htext

@@ -1153,7 +1153,7 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
     OnTime r l [ev] t t := by
   intro r t nm ev
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hbounds := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hbounds := (hRows.slot_wf at_ row hslot).connected hft
   obtain ⟨-, hissa, hun, hnm, hmax, -⟩ := hbounds
   have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have huna : row.send.una.val < 2 ^ 62 := by rw [hlim] at hmax; omega

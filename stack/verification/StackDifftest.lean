@@ -3462,8 +3462,7 @@ theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               settledQ (.out (max emitNow.val ready.host.now.val) head) after := by
   obtain ⟨o, settled, q', ds, es, run, settledInv, _, facts⟩ :=
     IpLayerExpire.ip_prepare_spec mem c e4 e6 g4 g6 before q now inv inv6 unfinished
-  have emptyNone := facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have front := facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, emptyNone, _, front, _⟩ := facts
   rw [prepared, ok.injEq, Prod.mk.injEq] at run
   rcases run with ⟨rfl, rfl⟩
   cases owed : q'.owed with

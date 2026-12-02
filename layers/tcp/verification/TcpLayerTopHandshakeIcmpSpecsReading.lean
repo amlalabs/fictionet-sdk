@@ -408,7 +408,7 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
   have wire := validTraceUntimed_append_icmp_path_reduction t
     (mtu.val - (if v6 then 40 else 20)) (tcpErroredOf e) valid
     (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj time) next
-  have path := icmpPathMtuOk_append_explicit_reading before.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2
+  have path := icmpPathMtuOk_append_explicit_reading before.icmp_path_mtu
     t e msg v6 mtu message bounds reading version protocol flight floor (by rwa [← network])
   have soft : (tcpErroredOf e).soft = false := by
     obtain ⟨checked, checkedRun, checkedTags⟩ := errored_message_spec e

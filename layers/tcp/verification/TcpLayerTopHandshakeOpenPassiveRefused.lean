@@ -90,7 +90,7 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
   obtain ⟨bc, hbc, hbc_iff⟩ := listen_conflicts_spec laws.rows s n_cnt hcnt_s row lp cb
   rw [hconf] at hbc; obtain rfl := ok_inj hbc
   obtain ⟨j, rj, _, hsj, hjl, hjp, _⟩ := hbc_iff.mp rfl
-  obtain ⟨-, inc_j, hlast_j, hrm_j, -⟩ := (hrows.slot_wf j rj hsj).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hjl
+  obtain ⟨-, inc_j, hlast_j, hrm_j, -⟩ := (hrows.slot_wf j rj hsj).listener hjl
   let nm_j := slotRecordId j rj
   have hcur_j : current (cs nm_j) (subLog nm_j (toHostLog l)).length = some (inc_j, inc_j.log) := by
     have hrec_j := hreads.1 nm_j hrm_j.in_names
@@ -282,11 +282,11 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
             refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
-            · intro hl; obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hl
+              hwf.closed, ?_, ?_⟩
+            · intro hl; obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf.listener hl
               exact ⟨hw, c0, hlast, hrm_mp _ _ _ hm, hgp⟩
             · intro hft
-              rcases hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+              rcases hwf.connected hft with
                 ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
                  a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hlast, hm, hgp⟩
               exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,

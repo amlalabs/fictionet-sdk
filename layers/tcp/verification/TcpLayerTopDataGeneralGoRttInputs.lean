@@ -657,7 +657,7 @@ theorem sent_tsval_clock {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     apply TcpProtoSpec.SendStream.withPrefix_append_mem
     rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc]
     exact List.mem_append_right _ (List.mem_singleton_self _)
-  have ok := htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ mem
+  have ok := htr.events_ok _ mem
   obtain ⟨-, -, -, -, -, -, sendOk⟩ := ok
   have rules := sendOk.2.1
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, tsRule, -⟩ := rules

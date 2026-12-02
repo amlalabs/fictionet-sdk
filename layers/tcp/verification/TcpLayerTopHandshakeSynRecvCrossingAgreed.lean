@@ -821,7 +821,7 @@ theorem agreedOk_prefixes_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize
   rw [hnet] at hnet0
   obtain rfl := Option.some.inj hnet0
   intro pe hpe
-  exact (htr0.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 pe hpe).1
+  exact (htr0.events_ok pe hpe).1
 
 /-- A SYN-RECEIVED log has sent no FIN and had our SYN acknowledged by no
 processed segment. -/
@@ -1135,7 +1135,7 @@ theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
     have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
     have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)

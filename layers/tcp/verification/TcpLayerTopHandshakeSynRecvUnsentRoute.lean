@@ -368,7 +368,7 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := hRel.witness
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
-  have hwf := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf := (hRows.slot_wf at_ row hslot).connected hft
   have huna : row.send.una.val < 2 ^ 62 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
     have hmax_lt := hwf.2.2.2.2.1
@@ -453,7 +453,7 @@ theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
   -- SND.MAX = ISS (`slot_wf`: ISS =< SND.MAX).
   have hft : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨cs0, -, hRows0, -, -⟩ := rel.witness
-  have hwf := (hRows0.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hwf := (hRows0.slot_wf slot row selected).connected hft
   have hmax : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
     have h1 := hwf.2.1

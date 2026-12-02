@@ -1029,7 +1029,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, hR, hRows, hNb, hDue⟩ := rel1b.witness
   have h4t0 : HasFourTuple row0.state := h4t
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf i row0 hslot1b).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t0
+    inc, hlast, hmatch, _⟩ := (hRows.slot_wf i row0 hslot1b).connected h4t0
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId i row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId i row0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -1044,7 +1044,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
     by_cases hu : row.send.una = row.send.iss
     · exact offers hu L _ inc hmatch
     · obtain ⟨_, hiss_una, hun, hnm, _⟩ :=
-        (hRows.slot_wf i row0 hslot1b).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t0
+        (hRows.slot_wf i row0 hslot1b).connected h4t0
       have hiss_lt_una : row0.send.iss.val < row0.send.una.val := by
         rcases Nat.lt_or_eq_of_le hiss_una with hlt | heq
         · exact hlt
@@ -1512,7 +1512,7 @@ theorem open_data_due_tick {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, -, hRows, -, -⟩ := rel.witness
   have hwf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot
   have h4t : HasFourTuple row.state := open_data_has_four_tuple openRow
-  have hfr := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
+  have hfr := (TcpLayerTopInv.RowSlotWf.connected hwf) h4t
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
     _, a26, _⟩ := hfr
   have hns : row0.incarnation.state ≠ .SynReceived := (open_data_state_ne openRow).2.2.2.1

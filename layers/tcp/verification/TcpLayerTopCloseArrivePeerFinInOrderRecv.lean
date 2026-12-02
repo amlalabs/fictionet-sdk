@@ -100,7 +100,7 @@ theorem in_order_tail
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨hcms2, h2recv, cold2, -, -, -, -, -, h2st⟩ :=
@@ -195,7 +195,7 @@ theorem peerFin_in_order_recv_fields
   have hnss : c.state ≠ .SynSent := (TcpLayerTopCloseArrivePeerFin.open_data_state_ne hopen).2.2.2.2
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨c5, c6, y, h5st, h5recv, h5buf, h5early, h5fin, hu5, hcons5, hcms5, h2st', hrun6,
@@ -335,7 +335,7 @@ theorem peerFin_in_order_ring
   have hwf0 := hwf
   obtain ⟨-, -, w_rc, -, w_early_cap, -, -, -, -, -, -, -, -, -, -, -⟩ := hwf0
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   obtain ⟨c5, c6, y, h5st, h5recv, h5buf, h5early, h5fin, -, -, hcms5, h2st', hrun6,
     hc', hyfin, hynext, hylt, hyedge, hyfresh, hyst, -, hc6l, hyT, hyB, hkrows⟩ :=

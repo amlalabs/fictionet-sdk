@@ -1598,13 +1598,13 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
     intro h4
-    have h4w := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4
+    have h4w := hwf.connected h4
     simp only [conn.Conn.send, conn.Conn.congestion] at h4w
     have hsack := hwf.2.2.2.2.2.2.1
     have hnext : 1 ≤ row.incarnation.send.next.val := by omega
     have hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max := by omega
     have hiss : row.incarnation.send.iss.val < U64.max := by omega
-    have hmss : row.incarnation.congestion.mss.val ≤ 65535 := h4w.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
+    have hmss : row.incarnation.congestion.mss.val ≤ 65535 := (hRows.congestion_wf hslot h4).1
     unfold output.Conn.plan_open
     by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
     · simp only [hni, ↓reduceIte, lift, bind_ok]

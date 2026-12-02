@@ -406,7 +406,7 @@ private theorem time_wait_due_control {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, last, matched, _⟩ := (rows.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    inc, last, matched, _⟩ := (rows.slot_wf i row selected).connected four
   have active : ActiveRowInc mem laws s cs l i row inc :=
     ⟨selected, by rw [state]; exact conn.State.noConfusion, last, matched⟩
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by
@@ -918,7 +918,7 @@ theorem finish_time_wait_due_listener_ignored_cases
     exact prior.clock_inv.row_now_le index row slot
   obtain ⟨_, _, rows, _, _⟩ := prior.witness
   have wakeFar : row.incarnation.timers.wake = seq.FAR :=
-    ((rows.slot_wf index row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listens).1
+    ((rows.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, _, _, _⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨back, mutate, raw⟩ := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_ignore

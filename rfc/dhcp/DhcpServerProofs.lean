@@ -24,6 +24,17 @@ Properties of the server step of `DhcpBehavior` (RFC 2131 §3.1, §3.2, §3.4,
 
 namespace Dhcp
 
+theorem ServerSendMust.option_rules {self : IPv4 → Prop} {s : ServerSend} {m : Message}
+    (send : ServerSendMust self s m) : ∀ c, (serverOptionRule s c).mustHold (m.has c) := by
+  unfold ServerSendMust at send
+  iterate 14 (replace send := send.2)
+  exact send.1
+
+theorem ServerSendMust.transaction_id {self : IPv4 → Prop} {s : ServerSend} {m : Message}
+    (send : ServerSendMust self s m) : m.xid = s.req.xid := by
+  obtain ⟨_, _, _, _, _, xid, _⟩ := send
+  exact xid
+
 /-- The database after a DHCPDECLINE: if the message names this server
 (option 54) and an address that is the client's (`ServerDb.holds`), mark
 the declined address not available (§4.3.3) with timestamp `now` and mark

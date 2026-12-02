@@ -1,4 +1,5 @@
 import DhcpEngineServerStep
+import DhcpServerProofs
 
 /-! # RFC 2131's SHOULDs on a reply, from its MUSTs (`ServerSendShould`)
 
@@ -71,7 +72,7 @@ theorem must_of_facts {c : server.config.Config} {rx : Dhcp.IPv4} {db : Dhcp.Ser
       ((msgOf (octs (out'.val.take len.val))).has t)) ∧
     (msgOf (octs (out'.val.take len.val))).xid = send.req.xid := by
   obtain ⟨want, _, _, hsend, _⟩ := h.2.2.1
-  exact ⟨hsend.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hsend.2.2.2.2.2.1⟩
+  exact ⟨hsend.option_rules, hsend.transaction_id⟩
 
 /-- `ServerSendShould` with no earlier offer, from the MUSTs, the 'message'
 option, no timers and no 'yiaddr' in a DHCPACK to a DHCPINFORM, and

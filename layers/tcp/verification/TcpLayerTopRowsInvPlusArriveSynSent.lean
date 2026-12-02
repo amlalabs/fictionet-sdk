@@ -212,7 +212,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
       refine Bool.or_eq_false_iff.mpr ⟨?_, noIgnore⟩
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, _, _, maxLimit, _, _⟩ := bound
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   rw [cycleValue] at cycle
@@ -525,7 +525,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
       refine Bool.or_eq_false_iff.mpr ⟨?_, noIgnore⟩
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, _, _, maxLimit, _, _⟩ := bound
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   rw [cycleValue] at cycle
@@ -993,7 +993,7 @@ theorem arrive_synSent_crossing_taken_plus
       refine Bool.or_eq_false_iff.mpr ⟨?_, noIgnore⟩
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _⟩ := bound
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
@@ -1082,7 +1082,7 @@ theorem arrive_synSent_crossing_taken_plus
   have phaseEq := phase_synSent_of_row matched state sent
   have incMember : inc ∈ cs (slotRecordId at_ row) := by rw [list]; simp
   obtain ⟨_, _, _, traceOld⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc incMember
-  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have eventsOld := traceOld.events_ok
   have noProc := TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
   have oursNe : ourSyns inc.proto ≠ [] := by
     intro syns0; have ph := phaseEq; unfold phase at ph; rw [syns0] at ph
@@ -1353,7 +1353,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       refine Bool.or_eq_false_iff.mpr ⟨?_, noIgnore⟩
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
-  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have bound := (rows.slot_wf at_ row slot).connected fourTuple
   obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _, _, _, _, _, _,
     rttValid, rttBounded, _⟩ := bound
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -1422,7 +1422,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   let net' := netSwap (TcpSegmentRfc.netOf net)
   have netEq : netPair = net' := Option.some.inj (netPairEq.symm.trans pairNetwork)
   subst netEq
-  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have eventsOld := traceOld.events_ok
   have noProc := TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
   have hfin0 := TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none matched state sent
     maxBound una traceOld
@@ -1442,7 +1442,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
     synAck_bare_after (lwB := bufLaw laws) (runsLaw laws) (c := c) state maxBound early0 rfin0
       fx.early_far hwf rttValid rttBounded ackSet lifted good accepts noRst synSet roomAll shiftBound
       hlt hfit arrival bare
-  have hwfC := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  have hwfC := (rows.slot_wf at_ row slot).connected fourTuple
   have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hackmod : ack.val % 4294967296 = sg.ack.val := by
     have hl : ack.val = TcpLayerAcceptable.lifted row.send.una.val sg.ack.val := by
@@ -2086,7 +2086,7 @@ theorem arrive_synSent_due_sent_plus_obl
     have hclkAfter : (tcpHostForm config.receive_bytes key).clock (l ++ events) (effNow s now) =
         (effNow s now).val := by
       unfold Rfc.clock; rw [← hRel_after.clock_inv.clock_eq, hafter_clk, Nat.max_self]
-    have hwf' := (hRows_after.slot_wf slot current hslot_after).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hfour_ss1
+    have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_ss1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
       have hmax_lt := hwf'.2.2.2.2.1
@@ -2189,7 +2189,7 @@ theorem arrive_synSent_plus
     · obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records
       have tuple : HasFourTuple row.state := by rw [state]; trivial
       obtain ⟨_, _, unaNext, nextMax, limitBound, _⟩ :=
-        (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+        (rows.slot_wf slot row selected).connected tuple
       have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
       have unaBound : row.send.una.val < 2 ^ 62 := by rw [limit] at limitBound; omega
       rcases quiet_synSent_partition sent due unaBound H.clock_inv.owed_len_le

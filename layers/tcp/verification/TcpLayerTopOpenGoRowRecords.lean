@@ -1165,7 +1165,7 @@ theorem tail_out
       · exfalso; rcases hop with e | e | e <;> rw [e] at e1 <;> cases e1
     have hwf := hRows.slot_wf at_ c hslot
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, edgeLimit, -, -, -, -, -, -, -, -, -, -,
-      -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hst.four
+      -, hroom, -⟩ := hwf.connected hst.four
     have hedge : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le edgeLimit (Nat.sub_le _ _)
     have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hst.four)
     refine Or.inr ⟨h2st', hrfin, ?_⟩
@@ -3808,7 +3808,7 @@ theorem ack_spec_round {ds : fictionet_proto_tcp.segment.Summary}
       rw [value, decoded.ack]
       exact converted.symm
     obtain ⟨_, _, _, _, _, _, _, windowBound, _⟩ :=
-      (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hst.four
+      (hRows.slot_wf at_ c hslot).connected hst.four
     rw [wire]
     exact TcpLayerTopDataProcPos.le32_ofNat_true highAck (by omega)
   have logFacts : TcpLayerTopRoundArrive.AckLog c c2 inc x sack sack_len :=

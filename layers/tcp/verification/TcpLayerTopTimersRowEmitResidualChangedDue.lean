@@ -145,7 +145,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
       refine ⟨?_, ?_⟩
       · rw [hcore.send_una_eq, hcur.next_val]
         have h1 : row.send.una.val ≤ row.send.next.val :=
-          ((hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.1
+          ((hRows.slot_wf at_ row hslot).connected hft).2.2.1
         split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
       · rw [hcur.next_val, hcur.max_val]
         have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
@@ -351,7 +351,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
           have hiu : row'.send.iss.val ≤ row'.send.una.val := by
             dsimp only [conn.Conn.send]
             rw [hcore.send_iss_eq, hcore.send_una_eq]
-            exact ((hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
+            exact ((hRows.slot_wf at_ row hslot).connected hft).2.1
           have hmi : row'.send.max.val = row'.send.iss.val := by omega
           have hns := (hrm'.unsent_syn_no_syns hft' hmi).1
           have hnone := (sndState_iss_none_of_ourSyns_nil inc2.agreed inc2.proto hns).1

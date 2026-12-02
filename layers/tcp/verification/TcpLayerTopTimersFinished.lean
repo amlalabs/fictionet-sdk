@@ -810,8 +810,7 @@ theorem prepare_none_finished_of_rel
               have hsnd := sndState_init_of_ourSyns_empty inc.agreed inc.proto hlist.2
               unfold earliestOutstanding at heo; rw [hsnd] at heo; simp [SndState.init] at heo
             | _ => trivial
-          have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-          have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          have hrto_le : row.rtt.rto.val ≤ 60000 := (hRows'.connected_rtt_bounds hslot hft).rto_max
           have hhalf := hsat.near_max hrto_le
           have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft, Or.inr (Or.inl huna_lt)⟩
           exact hno_near hhalf hnw
@@ -843,8 +842,8 @@ theorem prepare_none_finished_of_rel
     -- Extract needed components of `EndpointTraceUntimed`
     have hshape_et := het.1
     have hvalid_et := het.2.2.2.2.1
-    have huser_et := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have hclose_et := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have huser_et := het.user_calls_state
+    have hclose_et := het.close_call
     have hproto_eq : inc.proto = proj (entries inc.log) := rfl
     -- Helper: `((lastAck && ourFinAcked) || timeWait) = true → ended = true`
     have htw_la : ((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
@@ -899,7 +898,7 @@ theorem prepare_none_finished_of_rel
           left; rw [(hmatch.fin_sent_iff hft).1 at' hf]; rfl
         | Queued =>
           exfalso
-          have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have hwf := (hRows'.slot_wf i row hslot).connected hft
           rcases hDue'.fin_queued_progress i row inc hact hf with hrd | huna_lt | hne_pers | hsat
           · exact hnr hrd
           · have hiss_lt : row.send.iss.val < row.send.max.val := by have := hwf.2.1; omega
@@ -933,7 +932,7 @@ theorem prepare_none_finished_of_rel
               have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
                 Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
               exact hno_near hhalf hnw
-          · have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          · have hrto_le : row.rtt.rto.val ≤ 60000 := (hRows'.connected_rtt_bounds hslot hft).rto_max
             have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
             have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
               Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
@@ -986,7 +985,7 @@ theorem prepare_none_finished_of_rel
           rw [hst] at hrp
           have hnot_lt : ¬ (row.send.iss.val < row.send.max.val) := by
             intro hlt; simp [hlt] at hrp
-          have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+          have hwf := (hRows'.slot_wf i row hslot).connected hft
           have hnx_eq : row.send.next = row.send.iss :=
             UScalar.eq_of_val_eq (by have := hwf.2.1; have := hwf.2.2.1; have := hwf.2.2.2.1; omega)
           rcases hDue'.active_open_syn_due i row inc hact hst hnx_eq with hrd | ⟨hlt, hne_ret | _⟩

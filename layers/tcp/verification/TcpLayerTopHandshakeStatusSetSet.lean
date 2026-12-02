@@ -83,21 +83,21 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         hwf_i.2.2.2.2.2.2.2.2.2.2.1
         hwf_i.2.2.2.2.2.2.2.2.2.2.2.1
         hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1
-        (fun hlis => (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis).1)
+        (fun hlis => (hwf_i.listener hlis).1)
         (hnb.timers_wake_eq nm.row row hslot)
         (fun hft => by
-          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with ⟨_, a2, _⟩
+          rcases hwf_i.connected hft with ⟨_, a2, _⟩
           exact a2)
         (fun hft => by
-          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+          rcases hwf_i.connected hft with
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, t2, _⟩
           exact Nat.le_trans t2 hnow_ge)
         (fun hft => by
-          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+          rcases hwf_i.connected hft with
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, t1, _, t2, t3, _⟩
           exact ⟨Nat.le_trans t1 hnow_ge, Nat.le_trans t2 hnow_ge, Nat.le_trans t3 hnow_ge⟩)
         (fun hft hlt hon => by
-          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+          rcases hwf_i.connected hft with
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
           exact (hm.retrans_sync hft hlt).2.1 hon)
         (by

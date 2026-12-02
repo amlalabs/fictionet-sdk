@@ -326,7 +326,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
   have hflt_at : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
     have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
     have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := span_of_room hwf0.2.2.2.2.2.1
@@ -582,10 +582,10 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
   -- 5. `RowMatchesInc` for `row'` and unchanged other rows:
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
-    have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
     exact ⟨hwf0.2.1, Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1, span_of_room hwf0.2.2.2.2.2.1⟩
   have hrwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824 :=
-    ((hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    ((hRows.slot_wf at_ row hslot).connected hft).receive_bounds.window_limit
   have hrn : row.state ≠ .SynSent → ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro hne_ss rs hrs
     obtain ⟨net0, hnet0, _, _⟩ := (hR.1 nm hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
@@ -770,30 +770,33 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           fun hcl => absurd (hstate ▸ hcl) hne_cl,
           fun hlis => absurd (hstate ▸ hlis) hnot_lis,
           fun _ => ?_⟩
-        have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-        obtain ⟨_, _, _, hgen_pos⟩ := hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+        have hfw := hwf0.connected hft
+        have clocks := hRows.connected_clock_bounds hslot hft
+        have receiveBounds := hRows.connected_receive_bounds hslot hft
+        have rttBounds := hRows.connected_rtt_bounds hslot hft
+        obtain ⟨_, _, _, hgen_pos⟩ := hRows.four_tuple_incarnation hslot hft
         refine ⟨by rw [hsend]; exact hfw.1, by rw [hsend]; exact hfw.2.1,
           by rw [hsend]; exact hfw.2.2.1, by rw [hsend]; exact hfw.2.2.2.1,
           by rw [hsend]; exact hfw.2.2.2.2.1, by rw [hsend, sendEnd_congr hsend hsendBuf, isnRoom_congr hisn]; exact hfw.2.2.2.2.2.1,
           by rw [hsend]; exact hfw.2.2.2.2.2.2.1, by rw [hsend]; exact hfw.2.2.2.2.2.2.2.1,
           by rw [hagreed]; exact hfw.2.2.2.2.2.2.2.2.1, by rw [hagreed]; exact hfw.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.1, by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.1, by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f, hagreed]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrtt_cfg]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hka_from]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by rw [hretrans]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by rw [hout_since]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by rw [hlast_heard]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by unfold TxChecksumAndMtuOk; rw [hends, htx_base, htx_max]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hcong, hcc]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by unfold textStart; rw [hsend, hsendBuf]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f, hrecvBuf]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hretrans]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.imp id (fun h => Nat.le_trans h hnow_ge),
+          by rw [hrecv_f]; exact receiveBounds.irs_min, by rw [hrecv_f]; exact receiveBounds.irs_le_next,
+          by rw [hrecv_f]; exact receiveBounds.next_le_edge, by rw [hrecv_f]; exact receiveBounds.window_limit,
+          by rw [hrecv_f, hagreed]; exact receiveBounds.window_fits_shift,
+          by rw [hrecv_f]; exact receiveBounds.edge_lt_limit,
+          by rw [hrtt_cfg]; exact rttBounds.config_valid,
+          by rw [hrtt]; exact rttBounds.estimate_bounded,
+          by rw [hrtt]; exact rttBounds.rto_min,
+          by rw [hrtt]; exact rttBounds.rto_max,
+          by rw [hka_from]; exact Nat.le_trans clocks.keep_alive_from hnow_ge,
+          by rw [hretrans]; exact Nat.le_trans clocks.una_since hnow_ge,
+          by rw [hout_since]; exact Nat.le_trans clocks.outstanding_since hnow_ge,
+          by rw [hlast_heard]; exact Nat.le_trans clocks.last_heard hnow_ge,
+          by unfold TxChecksumAndMtuOk; rw [hends, htx_base, htx_max]; exact hRows.tx_checksum_mtu hslot hft,
+          by rw [hcong, hcc]; exact hRows.congestion_wf hslot hft,
+          by unfold textStart; rw [hsend, hsendBuf]; exact hRows.fin_send_buffer hslot hft,
+          by rw [hrecv_f, hrecvBuf]; exact hRows.receive_window_storage hslot hft,
+          by rw [hretrans]; exact (hRows.probe_since_bound hslot hft).imp id (fun h => Nat.le_trans h hnow_ge),
           inc', hgl_at, by rw [hrec_id']; exact hmatch', by rw [hgen]; exact hgen_pos⟩
       · have hwf := hRows.slot_wf i r0 hs
         have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
@@ -801,26 +804,29 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+          hwf.closed, ?_, ?_⟩
         · intro hst
-          obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+          obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.listener hst
           exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
         · intro hft0
-          have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
-          obtain ⟨inc0, hgl, hm0, hg⟩ := hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          have hft_wf := hwf.connected hft0
+          have clocks := hRows.connected_clock_bounds hs hft0
+          have receiveBounds := hRows.connected_receive_bounds hs hft0
+          have rttBounds := hRows.connected_rtt_bounds hs hft0
+          obtain ⟨inc0, hgl, hm0, hg⟩ := hRows.four_tuple_incarnation hs hft0
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            hft_wf.2.2.2.2.2.2.2.2.2.1, receiveBounds.irs_min, receiveBounds.irs_le_next,
+            receiveBounds.next_le_edge, receiveBounds.window_limit,
+            receiveBounds.window_fits_shift, receiveBounds.edge_lt_limit,
+            rttBounds.config_valid, rttBounds.estimate_bounded,
+            rttBounds.rto_min, rttBounds.rto_max,
+            clocks.keep_alive_from, clocks.una_since,
+            clocks.outstanding_since, clocks.last_heard,
+            hRows.tx_checksum_mtu hs hft0, hRows.congestion_wf hs hft0,
+            hRows.fin_send_buffer hs hft0,
+            hRows.receive_window_storage hs hft0,
+            hRows.probe_since_bound hs hft0,
             inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
     · intro nm0 hnm0 inc0 hinc0 hno
       have hnm_l := (hnames_eq nm0).mp hnm0
@@ -905,11 +911,11 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           cases hst : r0.state with
           | Closed => exact absurd hst hact_i.2.1
           | Listen =>
-            obtain ⟨_, inc1, hgl1, hm1, _⟩ := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+            obtain ⟨_, inc1, hgl1, hm1, _⟩ := hwf_i.listener hst
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-            obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc1, hgl1, hm1, _⟩ := hRows.four_tuple_incarnation hs hft_i
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
         obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body, bodySeat⟩ :=
@@ -932,11 +938,11 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         cases hst : r0.state with
         | Closed => exact absurd hst hact_i.2.1
         | Listen =>
-          obtain ⟨_, inc1, hgl1, hm1, _⟩ := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+          obtain ⟨_, inc1, hgl1, hm1, _⟩ := hwf_i.listener hst
           rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
           have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-          obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          obtain ⟨inc1, hgl1, hm1, _⟩ := hRows.four_tuple_incarnation hs hft_i
           rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
       exact ⟨hne_i, hs, hact_i.2.1, hgl, hm0⟩
   have hact0_at : ActiveRowInc mem laws s cs l at_ row inc :=

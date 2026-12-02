@@ -1,4 +1,5 @@
 import DhcpEngineServerTop
+import DhcpServerProofs
 
 /-! # The server's SHOULDs over its runs
 
@@ -105,7 +106,7 @@ theorem opts_selected {self : Dhcp.IPv4 → Prop} {want : UInt8 → Option Dhcp.
     {v : Dhcp.Bytes} (hv : m.opts c = some v) : want c = some v := by
   cases s with
   | nak r =>
-    have hrule := hs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 c
+    have hrule := hs.option_rules c
     rw [hnak r] at hrule
     simp [Dhcp.Req.mustHold, Dhcp.Message.has, hv] at hrule
   | offer r | ackRequest r | ackInform r =>

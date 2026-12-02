@@ -381,8 +381,8 @@ theorem emit_new_count
       built.plan.seq.val + built.plan.text.val - max row.send.max.val built.plan.seq.val := by
   have four : HasFourTuple row.state := ready.live
   obtain ⟨_, _, _, _, _, flight, _⟩ :=
-    (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
-  have events := trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    (rows.slot_wf at_ row slot).connected four
+  have events := trace.events_ok
   apply TcpLayerTopTimersRowEmitActive.newOctets_of_sentBefore four matched noRst seqEq textEq
   · intro syn
     exact (flags.syn_at_iss (synBit.symm.trans syn)).2.1
@@ -506,7 +506,7 @@ theorem emit_eceTim_new
   let k := Nat.find expiry
   obtain ⟨hik, hkl, t, ht⟩ := Nat.find_spec expiry
   refine ⟨k, t, hik, hkl, ht, ?_⟩
-  have timer := trace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have timer := trace.ece_timer
   refine timer.2 i r m' hr hact hece hmay hred c hc hcw k t hik ht ?_
   intro j hij hjk e' hj
   cases he : e'.ecnHoldExpiry? with

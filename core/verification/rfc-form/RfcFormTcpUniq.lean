@@ -812,13 +812,13 @@ theorem receiveState_rel {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
             | sent t =>
               -- `SendRules` on `p₁` at `k` forces `t.loc.held y = false` for all `y`
               have hmem := mem_withPrefix_of_getElem? p₁ he1
-              have hev := hv1.2.2.2.2.2.2.2.2.2.2 (p₁.take k, .sent t) hmem
+              have hev := hv1.event_ok hmem
               have hheld : ∀ y, t.loc.held y = false := by
                 intro y
                 cases hb : t.loc.held y with
                 | false => rfl
                 | true =>
-                  have hsr := hev.2.2.2.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 y hb
+                  have hsr := hev.sent_held_queued hb
                   obtain ⟨q, hq, hy, -⟩ := hsr
                   rw [hq1] at hq; cases hq
                   rw [hqq1] at hy; cases hy
@@ -1820,7 +1820,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       rw [hx₁'] at this; cases this
                       have hev_x := hrop1.1.2.2.2.2.2.2.2.2.2.2 (init, .received x₁')
                         (by rw [hsp, withPrefix_snoc]; simp)
-                      have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      have hax := hev_x.received_action
                       cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b1.localGroup)) with
                       | false =>
                         simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
@@ -2017,7 +2017,7 @@ theorem activeOpen_pair {Secret Message : Type}
     c.pair = ⟨⟨localAddress, localPort⟩, remote⟩ := by
   obtain ⟨net, networkRead, _, trace⟩ := correct
   have openOk : OpenOk net (entries c.log) :=
-    trace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    trace.open_ok
   have event : Entry.user t (.openActive (some localAddress) b route) ∈ entries c.log := by
     rw [call] at member
     obtain ⟨pre, post, eq⟩ := List.append_of_mem member

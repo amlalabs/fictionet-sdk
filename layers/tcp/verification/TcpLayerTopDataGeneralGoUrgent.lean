@@ -247,7 +247,7 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       ∀ v, rcvUpOffset inc.agreed (inc.proto ++ [.received x]) = some v → v ≤ dl) :=
   go_text_urgent_open lwB lwE hm (by rcases hest with e | e | e <;> rw [e] <;> trivial) (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (by rw [env.phase]; intro h; cases h) hrfin hk.1 hk.2.1 hk.2.2.2.2.2.2.2.2.1
-    hk.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by rcases hk.2.2.2.1.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+    hk.recv_buffer (by rcases hk.2.2.2.1.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     hpost hseg rfl rfl hurgp hact hest_after hnxt
     (fun h => by rw [htail h]; exact ⟨rfl, rfl, rfl⟩)
 

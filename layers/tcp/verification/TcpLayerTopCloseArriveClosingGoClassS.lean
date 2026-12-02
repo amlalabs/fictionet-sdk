@@ -474,7 +474,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
   have hverd := ctx_verd H
   -- the old row's facts
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle_rcv, -, -, -, -, -, -, o_rhi, -⟩ :=
-    (hRows.slot_wf at_ c H.slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    (hRows.slot_wf at_ c H.slot).connected hft
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows H.reads H.slot hst6
     hlast H.match0
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
@@ -495,7 +495,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
   obtain rfl := Option.some.inj hrs1
   have hq0 : rs.queued = [] :=
     TcpLayerTopCloseArriveTwSpec.receiveState_queued_empty_of_finDone
-      htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 H.env.rcv (hrfd.trans hrfin)
+      htr.events_ok H.env.rcv (hrfd.trans hrfin)
   -- the clocks and the ECN hold
   have hs_le : s.clock.val ≤ s'.clock.val := by
     rw [H.clk, H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
@@ -754,7 +754,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
   have hss0 := H.match0.snd_sync hft hiss_max
   have hnest : established inc.agreed inc.proto = false := by
     unfold established; rw [hss0.2.2.2.1, hS]; simp
-  have records := htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have records := htr.congestion_records
   have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
     TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established records hnest
   have hnoCong : congestionNow (entries inc.log) = none := by
@@ -910,7 +910,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
   obtain ⟨net', -, -, htr⟩ := (H.reads.1 _ H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
   have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
     TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-      htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest
+      htr.congestion_records hnest
   have hnoCong : congestionNow (entries inc.log) = none := by
     have h0 := noCong (entries inc.log).length
     rwa [List.take_length] at h0

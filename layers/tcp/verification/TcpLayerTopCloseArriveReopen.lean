@@ -2563,13 +2563,13 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
       rw [hcs'_ne _ hne_n] at hlast'
       have hwfj := hRows.slot_wf j r' hsl0
       by_cases hlis : r'.state = .Listen
-      · obtain ⟨-, c0, hlast0, hrmi0, -⟩ := hwfj.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+      · obtain ⟨-, c0, hlast0, hrmi0, -⟩ := hwfj.listener hlis
         rw [hlast'] at hlast0; obtain rfl := Option.some.inj hlast0
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi0⟩
       · have hftj : HasFourTuple r'.state := by
           cases h0 : r'.state <;> first | exact absurd h0 hne_cl' | exact absurd h0 hlis | trivial
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          c0, hlast0, hrmi0, -⟩ := hwfj.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hftj
+          c0, hlast0, hrmi0, -⟩ := hwfj.connected hftj
         rw [hlast'] at hlast0; obtain rfl := Option.some.inj hlast0
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi0⟩
   -- Prove `ClockInv` on `s'`, `l'`

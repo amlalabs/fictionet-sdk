@@ -3878,7 +3878,7 @@ theorem synRecv_go_sent_before {bR : core.convert.AsRef B (Slice U8)} {bM : core
   have hss := hm.snd_sync hft hiss_max
   dsimp only at hss
   rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries inc.log)
-      htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+      htr.1 htr.events_ok with
     ⟨missing, -, -⟩ | ⟨s0, U, -, stream, -⟩
   · change (sndState inc.agreed inc.proto).iss = none at missing
     rw [missing] at hss
@@ -3895,8 +3895,7 @@ theorem synRecv_go_sent_before {bR : core.convert.AsRef B (Slice U8)} {bM : core
   have hcw : sentBefore inc.agreed (inc.proto ++ [.received x] ++ proj es) (UInt32.ofNat y) =
       sentBefore inc.agreed (inc.proto ++ [.received x]) (UInt32.ofNat y) :=
     TcpLayerTopDataGeneralGoAdvRow.cwnd_list (fun p => sentBefore inc.agreed p (UInt32.ofNat y))
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (UInt32.ofNat y)) _ _ hws
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).sent_before (UInt32.ofNat y)) _ _ hws
   have hts' : textStart c' = c.send.iss.val + 1 := by unfold textStart; omega
   have hts : textStart c = c.send.iss.val + 1 := by unfold textStart; omega
   rw [hts'] at hlo hhi
@@ -4225,7 +4224,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       · rfl
       · rw [phase_synchronized_of_established h] at hph; cases hph
     have hnoCong := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
-      htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest
+      htr.congestion_records hnest
     have hft0 : HasFourTuple c.state := by rw [hst]; trivial
     have htw0 : twLive inc.agreed (proj (entries inc.log)) = false := by
       have h := (hm.state_sync hft0).1

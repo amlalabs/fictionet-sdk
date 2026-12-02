@@ -342,7 +342,7 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
       hrst hack hsyn hrec_raw hseg_hdr usableMss htake_arr
   obtain ⟨hreads, hrows, hnb, hdue⟩ := pre
   have hwf_at := hrows.slot_wf at_ row hslot
-  obtain ⟨-, inc, hlast_inc, hrm_old, hgen_pos⟩ := hwf_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+  obtain ⟨-, inc, hlast_inc, hrm_old, hgen_pos⟩ := hwf_at.listener hlis
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hlast_inc
   have hrec_nm := hreads.1 (slotRecordId at_ row) hrm_old.in_names
   rw [hcs_nm] at hrec_nm
@@ -785,14 +785,14 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
           refine ⟨hw.1, hw.2.1, hw.2.2.1, hw.2.2.2.1, hw.2.2.2.2.1, hw.2.2.2.2.2.1,
             hw.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.1,
             hw.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hw.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+            hw.closed, ?_, ?_⟩
           · intro hl
-            obtain ⟨hwk, c0, hgl, hm, hg⟩ := hw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hl
+            obtain ⟨hwk, c0, hgl, hm, hg⟩ := hw.listener hl
             exact ⟨hwk, c0, by simp [cs', hnm_ne, hm.in_names, hgl], hrm_other _ _ _ hnm_ne hm, hg⟩
           · intro hft
             obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
                 a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, c0, hgl, hm, hg⟩ :=
-              hw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+              hw.connected hft
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
               c0, by simp [cs', hnm_ne, hm.in_names, hgl], hrm_other _ _ _ hnm_ne hm, hg⟩

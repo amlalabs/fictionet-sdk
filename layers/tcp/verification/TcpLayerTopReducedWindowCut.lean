@@ -80,7 +80,7 @@ theorem sentNew_le_of_trace {config : memory.Config} {key : Std.Array U8 32#usiz
   have hss := hm.snd_sync hft hism
   dsimp only at hss
   rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries inc.log)
-      htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+      htr.1 htr.events_ok with
     ⟨hiss0, -, -, -⟩ | ⟨s, U, -, hi, hU⟩
   · rw [hlp] at hiss0
     have h1 := hss.1

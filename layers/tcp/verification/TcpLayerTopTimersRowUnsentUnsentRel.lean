@@ -320,7 +320,7 @@ private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
     obtain rfl := Option.some.inj (ok_inj hsj_row)
     rw [hrow'_eq]
     change EcnHoldClock after (TcpLayerTopTimersChosen.effNow s' now)
-    have hwf := (hRows'.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    have hwf := (hRows'.slot_wf at_ row hslot).connected four
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ := hwf
     exact ecn_hold_clock_after_sent hsent hcore four lower cap
       (hci'.row_ecn_hold_clock at_ row hslot) hclk_le
@@ -359,7 +359,7 @@ private theorem unsent_row_fresh_isn {M Bf Rn Rw Ow : Type}
     rw [hrow'_eq]
     obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ row after s'.built hsent
     have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
-      obtain ⟨_, a, b, c, _⟩ := (hRows'.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+      obtain ⟨_, a, b, c, _⟩ := (hRows'.slot_wf at_ row hslot).connected four
       change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
       change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
       change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c

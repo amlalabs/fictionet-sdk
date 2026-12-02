@@ -213,17 +213,17 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
           hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
           hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
           fun hcl => ?_, fun hl => ?_, fun hf => ?_⟩
-        · obtain ⟨hc1, hc2, hcd0⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl
+        · obtain ⟨hc1, hc2, hcd0⟩ := hwf.closed hcl
           have hsame_cl : TcpLayerTopTimersDeferred.walkRow b row = row :=
             TcpLayerTopTimersDeferred.walkRow_of_clear b row hcd0
           rw [← heq, hsame_cl]
           exact ⟨hc1, hc2, hcd0⟩
-        · obtain ⟨w, inc, hlast, hm, hg⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hl
+        · obtain ⟨w, inc, hlast, hm, hg⟩ := hwf.listener hl
           exact ⟨w, inc, hlast,
             (TcpLayerTopTimersDeferred.rmi_with (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row o c inc).2 hm, hg⟩
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
             a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, hlast, hm, hg⟩ :=
-            hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hf
+            hwf.connected hf
           exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
             a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, hlast,
             (TcpLayerTopTimersDeferred.rmi_with (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row o c inc).2 hm, hg⟩
