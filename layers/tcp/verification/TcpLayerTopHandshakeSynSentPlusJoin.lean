@@ -2634,8 +2634,11 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
     · rw [h0]; simp [TcpLayerSackInv.boardOf, TcpProtoSpec.SackRecovery.Apart]
     · intro y hy; rw [h0] at hy; simp [TcpLayerSackInv.boardOf] at hy
   obtain ⟨d_min, -, d_off, -⟩ := hNB.idle_deadlines_exact at_ row hslot
-  obtain ⟨_, o_kaf, o_us, o_os, o_lh, _⟩ :=
-    (o_four hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have oldClocks := hRows.connected_clock_bounds hslot hft
+  have keepAliveFrom := oldClocks.keep_alive_from
+  have retransSince := oldClocks.una_since
+  have outstandingSince := oldClocks.outstanding_since
+  have lastHeard := oldClocks.last_heard
   have hidle : (after.keep_alive_from.val ≤ after.now.val ∧ after.last_heard.val ≤ after.now.val) ∧
       (after.user_timeout_at ≠ seq.FAR →
         after.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple after.state ∧
