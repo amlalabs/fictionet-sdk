@@ -1875,8 +1875,10 @@ private theorem timers_loop0_preserves_cache_now :
     intro x y now at' hle hm hl
     rw [discovery.Link.timers_loop0.eq_1, ite_eq_right (show ¬ (at' < x.nd.own_len) by scalar_tac), ok.injEq] at hl
     simp only [Prod.mk.injEq] at hl
-    exact ⟨hl.2.2.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm,
-      hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩
+    obtain ⟨cache, retransmit, clock⟩ :
+        x.nd.cache = y.nd.cache ∧ x.nd.retrans_ms = y.nd.retrans_ms ∧ x.now = y.now := by
+      tauto
+    exact ⟨cache.symm, retransmit.symm, clock.symm⟩
   | succ m ih =>
     intro x y now at' hle hm hl
     have hlt : at' < x.nd.own_len := by scalar_tac
