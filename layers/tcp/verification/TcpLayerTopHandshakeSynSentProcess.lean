@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentDue
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentZeroMssAbort
 import TcpLayerTopHandshakeSynSentEstArrive
 import TcpLayerTopHandshakeSynSentEstArriveRecords
@@ -222,7 +223,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1

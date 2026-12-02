@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecoveryFrame
+import TcpLayerStepClock
 import TcpLayerTopOpenGoSettle
 import TcpLayerTopStreamClosedRxCut
 import TcpLayerTopDataArriveQuiet
@@ -3411,7 +3412,7 @@ theorem dataQuiet_open_step_plus {M Bf Rn Rw Ow : Type}
         ok (.None, final) := by
     rw [hrow]; exact hopen_with
   have hclk_step : Tcp.step_clock mem base effective = ok (now1, { base with clock := now1 }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     dsimp only [now1, arrivalClock]
     split <;> rfl
   have hfind1 : Tcp.find_for mem { base with clock := now1 } net decoded.fields.source_port

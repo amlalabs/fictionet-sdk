@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecoveryR1Agreed
+import TcpLayerStepClock
 import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentDuePlus
 import TcpLayerTopHandshakeSynSentEstReact
@@ -1401,7 +1402,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly {M Bf Rn Rw Ow : T
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    unfold Tcp.step_clock; simp [startClock]
+    rw [TcpLayerStepClock.step_clock_eq]; simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
     rw [← wire.2.2.2.2.2.1, header] at fits
@@ -4891,7 +4892,7 @@ private theorem arrive_synSent_unsent_due_plus {M Bf Rn Rw Ow : Type}
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (TcpLayerTopTimersChosen.stepped_clock s now)
   have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    unfold Tcp.step_clock; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_eq]; simp [hs0_clk_eq]
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=

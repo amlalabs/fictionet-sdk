@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickCalmMask
+import TcpLayerStepClock
 import TcpLayerTopDataRing
 
 /-! # Per-function `*_spec` lemmas for `user.Conn` and `Tcp.{host_send, host_receive}`
@@ -1389,7 +1390,7 @@ theorem tcp_step_clock_spec {M Bf Rn Rw Ow : Type}
     now1.val = max now.val s.clock.val ∧
     s1 = { s with clock := now1 } := by
   intro now1 s1
-  unfold Tcp.step_clock
+  rw [TcpLayerStepClock.step_clock_eq]
   by_cases h : now > s.clock
   · have hv : s.clock.val < now.val := h
     have hnow1 : now1 = now := by simp [now1, h]

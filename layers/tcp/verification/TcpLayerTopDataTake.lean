@@ -1,4 +1,5 @@
 import TcpLayerTopDataCong
+import TcpLayerStepClock
 import TcpLayerArrive
 import TcpLayerTopCloseArriveAckOfSynSpec
 import TcpLayerTopCloseArriveAckSpec
@@ -492,7 +493,7 @@ theorem tcp_step_clock_spec {M Bf Rn Rw Ow : Type}
     Tcp.step_clock mem s now =
       ok (if now > s.clock then now else s.clock,
           if now > s.clock then { s with clock := now } else s) := by
-  unfold Tcp.step_clock
+  rw [TcpLayerStepClock.step_clock_eq]
   by_cases h : now > s.clock <;> simp only [h, ↓reduceIte]
 
 theorem conn_tx_tos_spec {B E : Type}

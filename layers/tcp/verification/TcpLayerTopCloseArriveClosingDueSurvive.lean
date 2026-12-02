@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveClosingArms
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveClosingDue
 import TcpLayerTopCloseArriveClosingGoStep
 import TcpLayerTopTimersTickRto
@@ -1068,7 +1069,7 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
     rw [hkey, hrow, hroute]; exact hrun
   -- the take
   have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_eq]
     have hng : ¬ (now1 > s1.clock) := Nat.lt_irrefl _
     simp only [hng, ↓reduceIte]
     rfl

@@ -493,6 +493,19 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 private theorem u64_max_eq_far : U64.max = seq.FAR.val := by
   rw [far_val]; simp [U64.max, UScalar.max, U64.numBits]
 
+/-- A row with nothing to do: every timer at `FAR`, no reset owed, nothing
+ready, and (past `FAR / 2`) no near work. What `wake = FAR` says of each row. -/
+structure FarRow {Bf Rn : Type} (clock : U64) (row : conn.Conn Bf Rn) : Prop where
+  wake : row.incarnation.timers.wake = seq.FAR
+  retransmit : row.incarnation.timers.retransmit = seq.FAR
+  ack : row.incarnation.timers.ack = seq.FAR
+  time_wait : row.incarnation.timers.time_wait = seq.FAR
+  persist : row.incarnation.timers.persist = seq.FAR
+  idle : row.incarnation.timers.idle = seq.FAR
+  no_reset : row.reset = conn.Reset.None
+  not_ready : row.incarnation.state ≠ .Closed → ¬ RowReadyOrDeferred row
+  no_near : seq.FAR.val / 2 ≤ clock.val → ¬ NearWork row
+
 private theorem wake_far_facts
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
@@ -507,16 +520,7 @@ private theorem wake_far_facts
     (hno_def : ∀ i row, SlotSome mem s' i row →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) :
     s'.owed_len = 0#usize ∧
-    (∀ i row, SlotSome mem s' i row →
-      row.incarnation.timers.wake = seq.FAR ∧
-      row.incarnation.timers.retransmit = seq.FAR ∧
-      row.incarnation.timers.ack = seq.FAR ∧
-      row.incarnation.timers.time_wait = seq.FAR ∧
-      row.incarnation.timers.persist = seq.FAR ∧
-      row.incarnation.timers.idle = seq.FAR ∧
-      row.reset = conn.Reset.None ∧
-      (row.incarnation.state ≠ .Closed → ¬ RowReadyOrDeferred row) ∧
-      (seq.FAR.val / 2 ≤ s'.clock.val → ¬ NearWork row)) := by
+    (∀ i row, SlotSome mem s' i row → FarRow s'.clock row) := by
   have hw_eq : w = seq.FAR := UScalar.eq_of_val_eq (hw_max.trans u64_max_eq_far)
   subst hw_eq
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
@@ -667,7 +671,10 @@ private theorem wake_far_facts
     rcases hrd with how | hdef
     · rw [hq.1] at how; cases how
     · exact hdef (hno_def i row ⟨count, hcnt', hilt, hrow⟩)
-  exact ⟨hwake_row, hret_far, hack_far, htw_far, hpers_far, hidle_far, hrst_none, hnot_ready, hno_near⟩
+  exact
+    { wake := hwake_row, retransmit := hret_far, ack := hack_far, time_wait := htw_far,
+      persist := hpers_far, idle := hidle_far, no_reset := hrst_none, not_ready := hnot_ready,
+      no_near := hno_near }
 
 end WakeFar
 
@@ -758,7 +765,7 @@ theorem prepare_none_finished_of_rel
         exfalso
         obtain ⟨i, row, ends, sq, tos, hop, ts_p, ts_v, ts_e, hslot, _, hrst, _⟩ :=
           hab_mem p.1 p.2 (by rw [hab]; exact List.mem_cons_self)
-        have hnone := (hslots i row hslot).2.2.2.2.2.2.1
+        have hnone := (hslots i row hslot).no_reset
         rw [hnone] at hrst; cases hrst
     have host_eq : ost = OwedState.empty := by
       cases ost; simp only [OwedState.empty]; congr 1
@@ -788,7 +795,12 @@ theorem prepare_none_finished_of_rel
     have hlast : (cs' (slotRecordId i row)).getLast? = some inc :=
       getLast?_of_not_ended (hR'.1 (slotRecordId i row) hnm).2.1 hinc hmatch.not_ended
     have hact : ActiveRowInc mem laws s' cs' (l ++ es) i row inc := ⟨hslot, hlive, hlast, hmatch⟩
-    obtain ⟨_, hret_far, hack_far, htw_far, hpers_far, _, _, hnot_ready, hno_near⟩ := hslots i row hslot
+    have hret_far := (hslots i row hslot).retransmit
+    have hack_far := (hslots i row hslot).ack
+    have htw_far := (hslots i row hslot).time_wait
+    have hpers_far := (hslots i row hslot).persist
+    have hnot_ready := (hslots i row hslot).not_ready
+    have hno_near := (hslots i row hslot).no_near
     have hnr := hnot_ready hlive
     obtain ⟨net, hnet, _, het⟩ := (hR'.1 (slotRecordId i row) hnm).2.2.2.2.2.2.2.2 inc hinc
     -- Helper: `earliestOutstanding inc.agreed inc.proto = none`

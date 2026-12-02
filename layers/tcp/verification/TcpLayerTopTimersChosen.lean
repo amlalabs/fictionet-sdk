@@ -1,4 +1,5 @@
 import TcpLayerTopTimersWake
+import TcpLayerStepClock
 import TcpLayerTopTimersTickRow
 import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 
@@ -286,7 +287,7 @@ def effNow (s : Tcp M Bf Rn Rw Ow) (now : U64) : U64 :=
 
 theorem step_clock_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     Tcp.step_clock mem s now = ok (effNow s now, stepped s now) := by
-  unfold Tcp.step_clock effNow stepped
+  unfold effNow stepped; rw [TcpLayerStepClock.step_clock_eq]
   split <;> rfl
 
 theorem effNow_val (s : Tcp M Bf Rn Rw Ow) (now : U64) :
