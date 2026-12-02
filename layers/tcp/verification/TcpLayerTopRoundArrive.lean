@@ -128,6 +128,47 @@ theorem same_ack_round_reason {B E : Type}
       by rw [preparedCold] at finite; exact finite,
       by rw [preparedCold, preparedNow] at elapsed; exact elapsed⟩⟩
 
+/-- Fast recovery entered after the old recovery point schedules the first repair. -/
+theorem ack_stage_entry_first {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (fast : row.congestion.recovery = .Fast)
+    (past : before.congestion.recover.val <
+      (if before.send.una.val < ack.val then ack else before.send.una).val)
+    (keptAdvance : before.send.una.val < ack.val →
+      row.congestion.recover = before.congestion.recover → ack.val ≤ before.congestion.recover.val)
+    (oldUna : before.congestion.recovery = .Fast → before.send.una.val ≤ before.congestion.recover.val) :
+    row.incarnation.resend = .First := by
+  unfold AckSackStage at stage
+  dsimp only at stage
+  obtain ⟨prepared, acked, selected, frame, _, _, advance, duplicate, _, outcome, _, _,
+    rowCongestion, _, _, _, _, _, _, _, rowResend, _⟩ := stage
+  rw [rowResend]
+  rcases outcome with same | ⟨_, _, _, _, _, _, _, first, _⟩
+  · rw [same]
+    by_cases advancing : before.send.una.val < ack.val
+    · have kept : row.congestion.recover = before.congestion.recover := by
+        rw [rowCongestion, same]
+        exact (advance advancing).2.1
+      have bound := keptAdvance advancing kept
+      simp only [advancing, ↓reduceIte] at past
+      omega
+    · obtain ⟨outcome, kept⟩ := duplicate advancing
+      by_cases entered : DuplicateAckEntry prepared seg ack
+      · exact (outcome.2.2.2.1 entered.1 entered.2).1
+      · have sameRecovery := (kept entered).2.trans frame.2.2.1
+        have beforeFast : before.congestion.recovery = .Fast := by
+          rw [rowCongestion, same] at fast
+          exact sameRecovery.symm.trans fast
+        have bound := oldUna beforeFast
+        simp only [advancing, ↓reduceIte] at past
+        omega
+  · exact first
+
 /-- Unchanged round fields preserve the bound when the log adds entries without sends,
 including a transition between states that both have a four-tuple. -/
 theorem specRound_append_kept {Bf Rn : Type} {row after : conn.Conn Bf Rn}
