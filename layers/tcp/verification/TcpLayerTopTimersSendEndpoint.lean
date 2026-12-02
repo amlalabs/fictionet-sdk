@@ -109,19 +109,23 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
     let q := proj tr
     fastRetransmit a tr x = false →
     ∀ y, retransmits a q x.seg y = true →
-      ((lossEpisode a tr).1.isSome = true ∧ episodeRetransmitted a tr y = false ∧
-        (sackIsLost a tr y = true ∨
+      ((lossEpisode a tr).1.isSome = true ∧
+        ((episodeRetransmitted a tr y = false ∧
+          (sackIsLost a tr y = true ∨
+           (x.seg.firstDataSeq = (sndState a q).una ∧
+             (3 ≤ dupAcks a tr ∨
+              ∃ k t z, k < tr.length ∧ tr[k]? = some (.lossDetected t z) ∧
+                (lossEpisode a (tr.take k)).1.isNone = true ∧
+                (∀ j, k < j → j ≤ tr.length → (lossEpisode a (tr.take j)).1.isSome = true) ∧
+                sackIsLost a (tr.take k) (sndState a q).una = true ∧
+                (sndState a (proj (tr.take k))).una = (sndState a q).una)))) ∨
          (x.seg.firstDataSeq = (sndState a q).una ∧
-           (3 ≤ dupAcks a tr ∨
-            (∃ j r m', j < tr.length ∧ tr[j]? = some (.received r m') ∧
-              (lossEpisode a (tr.take j)).1.isSome = true ∧
-              acksNew a (proj (tr.take j)) r = true ∧
-              (sndState a (proj (tr.take (j + 1)))).una = (sndState a q).una) ∨
-            ∃ k t z, k < tr.length ∧ tr[k]? = some (.lossDetected t z) ∧
-              (lossEpisode a (tr.take k)).1.isNone = true ∧
-              (∀ j, k < j → j ≤ tr.length → (lossEpisode a (tr.take j)).1.isSome = true) ∧
-              sackIsLost a (tr.take k) (sndState a q).una = true ∧
-              (sndState a (proj (tr.take k))).una = (sndState a q).una)))) ∨
+           ∃ j r m', j < tr.length ∧ tr[j]? = some (.received r m') ∧
+             (lossEpisode a (tr.take j)).1.isSome = true ∧
+             acksNew a (proj (tr.take j)) r = true ∧
+             (sndState a (proj (tr.take (j + 1)))).una = (sndState a q).una ∧
+             ∀ i s n, j < i → i < tr.length → tr[i]? = some (.sent s n) →
+               retransmits a (proj (tr.take i)) s.seg y = false))) ∨
       (∃ t0 r0, lastSend cfg.rto a tr y = some (t0, r0) ∧ (t0 : Rat) + r0 ≤ x.t ∧
         (isProbe a q x.seg = false →
           ∃ k e, k < tr.length ∧ tr[k]? = some e ∧ t0 ≤ e.time ∧

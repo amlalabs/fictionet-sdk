@@ -2599,13 +2599,23 @@ to expire", and so is the first retransmission of each position `y` during an
 evidence-backed loss recovery episode of §4.3 (`(lossEpisode a pe.1).1.isSome
 ∧ episodeRetransmitted a pe.1 y = false`) when loss evidence exists for it:
 either RFC 6675 §4 `sackIsLost a pe.1 y = true`, or the segment starts at
-`SND.UNA` after 3 duplicate ACKs or a partial ACK in the current episode, or
+`SND.UNA` after 3 duplicate ACKs, or
 on the evidence that opened the current episode: RFC 6675 §5 step (4.3),
 "Retransmit the first data segment presumed dropped -- the segment starting
 with sequence number HighACK + 1", is decided when recovery is entered, so
 the `.lossDetected` entry that opened the episode (open ever since) found
 `sackIsLost` of `SND.UNA`, and `SND.UNA` has not moved since.
-Any subsequent retransmission of the same position `y` in the same episode,
+
+RFC 6582 §3.2 step 3: "If this ACK does not acknowledge all of the data up
+to and including recover, then this is a partial ACK. In this case,
+retransmit the first unacknowledged segment." Every partial ACK asks for
+that retransmission, whatever was retransmitted before it. So a segment
+that starts at `SND.UNA`, while the episode is open and an ACK received in
+it moved `SND.UNA` to where it is, may be retransmitted at once when no
+position it retransmits was retransmitted since that ACK (the fast
+retransmit can have carried our FIN, and a partial ACK that stops at the
+FIN then asks for the FIN again).
+Any other retransmission of the same position `y` in the same episode,
 or any retransmission without loss evidence outside fast recovery (other than
 a zero-window probe), requires at least one RTO and an intervening
 `timerExpired`, so the backoff of §5.5 applies to it.
@@ -2645,19 +2655,23 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
       let q := proj pe.1
       fastRetransmit a pe.1 x = false →
       ∀ y, retransmits a q x.seg y = true →
-        ((lossEpisode a pe.1).1.isSome = true ∧ episodeRetransmitted a pe.1 y = false ∧
-          (sackIsLost a pe.1 y = true ∨
+        ((lossEpisode a pe.1).1.isSome = true ∧
+          ((episodeRetransmitted a pe.1 y = false ∧
+            (sackIsLost a pe.1 y = true ∨
+             (x.seg.firstDataSeq = (sndState a q).una ∧
+               (3 ≤ dupAcks a pe.1 ∨
+                ∃ k t z, k < pe.1.length ∧ pe.1[k]? = some (.lossDetected t z) ∧
+                  (lossEpisode a (pe.1.take k)).1.isNone = true ∧
+                  (∀ j, k < j → j ≤ pe.1.length → (lossEpisode a (pe.1.take j)).1.isSome = true) ∧
+                  sackIsLost a (pe.1.take k) (sndState a q).una = true ∧
+                  (sndState a (proj (pe.1.take k))).una = (sndState a q).una)))) ∨
            (x.seg.firstDataSeq = (sndState a q).una ∧
-             (3 ≤ dupAcks a pe.1 ∨
-              (∃ j r m', j < pe.1.length ∧ pe.1[j]? = some (.received r m') ∧
-                (lossEpisode a (pe.1.take j)).1.isSome = true ∧
-                acksNew a (proj (pe.1.take j)) r = true ∧
-                (sndState a (proj (pe.1.take (j + 1)))).una = (sndState a q).una) ∨
-              ∃ k t z, k < pe.1.length ∧ pe.1[k]? = some (.lossDetected t z) ∧
-                (lossEpisode a (pe.1.take k)).1.isNone = true ∧
-                (∀ j, k < j → j ≤ pe.1.length → (lossEpisode a (pe.1.take j)).1.isSome = true) ∧
-                sackIsLost a (pe.1.take k) (sndState a q).una = true ∧
-                (sndState a (proj (pe.1.take k))).una = (sndState a q).una)))) ∨
+             ∃ j r m', j < pe.1.length ∧ pe.1[j]? = some (.received r m') ∧
+               (lossEpisode a (pe.1.take j)).1.isSome = true ∧
+               acksNew a (proj (pe.1.take j)) r = true ∧
+               (sndState a (proj (pe.1.take (j + 1)))).una = (sndState a q).una ∧
+               ∀ i s n, j < i → i < pe.1.length → pe.1[i]? = some (.sent s n) →
+                 retransmits a (proj (pe.1.take i)) s.seg y = false))) ∨
         (∃ t0 r0, lastSend p a pe.1 y = some (t0, r0) ∧ (t0 : Rat) + r0 ≤ x.t ∧
           (isProbe a q x.seg = false →
             ∃ k e, k < pe.1.length ∧ pe.1[k]? = some e ∧ t0 ≤ e.time ∧

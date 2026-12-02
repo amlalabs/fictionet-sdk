@@ -90,8 +90,8 @@ theorem entry_first_resend_ok : RetransmitTimingOk rtoStd agreed entryTr := by
       have h2' : j ≤ 10 := h2
       rcases (show j = 9 ∨ j = 10 by omega) with rfl | rfl <;> decide +kernel
     rcases (show k = 0 ∨ k = 1 by omega) with rfl | rfl <;>
-      exact Or.inl ⟨by decide +kernel, by decide +kernel,
-        Or.inr ⟨by decide +kernel, Or.inr (Or.inr ⟨8, 20, 1001, by decide +kernel, rfl,
-          by decide +kernel, open_since, by decide +kernel, by decide +kernel⟩)⟩⟩
+      exact Or.inl ⟨by decide +kernel, Or.inl ⟨by decide +kernel,
+        Or.inr ⟨by decide +kernel, Or.inr ⟨8, 20, 1001, by decide +kernel, rfl,
+          by decide +kernel, open_since, by decide +kernel, by decide +kernel⟩⟩⟩⟩
 
 end TcpProtoSpec.RetransmitEntryWitnesses

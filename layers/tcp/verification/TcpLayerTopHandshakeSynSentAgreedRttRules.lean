@@ -221,7 +221,7 @@ theorem retransmitTimingOk_agreed_noProc (p : RtoProfile) {tr : List (Entry Mess
         dupAcks_noProc a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
         take_sndState a a' h1, lastSend_noProc a a' p h1, isProbe_noProc a a' h1,
         take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_noProc a a' h1,
-        take_sackIsLost a a' h1] using H'
+        take_sackIsLost a a' h1, take_retransmits a a' h1] using H'
 
 /-- RFC 2018 §5.1: after a timeout "the data sender MUST ignore prior SACK
 information in determining which data to retransmit", for any `Agreed`

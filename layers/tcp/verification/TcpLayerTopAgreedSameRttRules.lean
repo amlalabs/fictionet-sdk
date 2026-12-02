@@ -219,7 +219,7 @@ theorem retransmitTimingOk_agreed_same (p : RtoProfile) {tr : List (Entry Messag
         dupAcks_same a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
         take_sndState a a' h1, lastSend_same a a' p h1, isProbe_same a a' h1,
         take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_same a a' h1,
-        take_sackIsLost a a' h1] using H'
+        take_sackIsLost a a' h1, take_retransmits a a' h1] using H'
 
 /-- RFC 2018 §5.1: after a timeout "the data sender MUST ignore prior SACK
 information in determining which data to retransmit", under `a'` on a log `a` and `a'`

@@ -2757,7 +2757,7 @@ theorem h2_f7_retrans_backed_una_pos : RetransmitTimingOk rtoStd agreed f7PosBac
   · trivial
   · intro _ y _
     left
-    refine ⟨by decide +kernel, ?_, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩
+    refine ⟨by decide +kernel, Or.inl ⟨?_, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩⟩
     unfold episodeRetransmitted
     have hld : (prefixes (f7PosBackedUnaTr.take 9)).foldl (fun (acc : Option (LossEpisode × List UInt32)) pe =>
         match pe.2 with
@@ -2787,10 +2787,12 @@ theorem h2_f7_retrans_unbacked_hole_neg : ¬ RetransmitTimingOk rtoStd agreed f7
     have heq : f7NegUnbackedHoleTr = f7NegUnbackedHoleTr.take 6 ++ [.sent f7BogusHoleRetx sMore] := rfl
     rw [heq]; exact mem_prefixes_last _ _
   have hcl := h _ hmem (by decide +kernel) 1005 (by decide +kernel)
-  rcases hcl with ⟨_, _, hev⟩ | ⟨t0, r0, hls, htime, _⟩ | ⟨j, tj, nj, hj, _⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+  rcases hcl with ⟨_, ⟨_, hev⟩ | ⟨hpart, _⟩⟩ | ⟨t0, r0, hls, htime, _⟩ | ⟨j, tj, nj, hj, _⟩ | ⟨hsa, _⟩ |
+    ⟨gk, gt, _, hgk, _⟩
   · rcases hev with hsack | ⟨huna, _⟩
     · revert hsack; decide +kernel
     · revert huna; decide +kernel
+  · revert hpart; decide +kernel
   · have hls' : lastSend rtoStd agreed (f7NegUnbackedHoleTr.take 6) 1005 = some (11, 1000) := by
       decide +kernel
     rw [hls'] at hls
