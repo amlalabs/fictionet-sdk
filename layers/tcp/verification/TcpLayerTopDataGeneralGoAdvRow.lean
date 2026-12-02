@@ -388,23 +388,23 @@ theorem receive_obs_cwnd (a : Agreed) (p ws : List Event) (hws : CwndOnly ws) :
     closing a (p ++ ws) = closing a p ∧
     lastAck a (p ++ ws) = lastAck a p ∧
     ourFinAcked a (p ++ ws) = ourFinAcked a p :=
-  ⟨cwnd_list (receiveState a) (fun p t => (cwndReduced_proto_obs a p t).1) p ws hws,
-   cwnd_list (peerFinSeq a) (fun p t => (cwndReduced_proto_obs a p t).2.1) p ws hws,
-   cwnd_list (rcvdData a) (fun p t => (cwndReduced_proto_obs a p t).2.2.1) p ws hws,
-   cwnd_list (recvOctets a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.1) p ws hws,
-   cwnd_list (peerOctets a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.1) p ws hws,
-   cwnd_list (acceptedBytes a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.1) p ws hws,
-   cwnd_list (rcvUpOffset a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.1) p ws hws,
-   cwnd_list (sentAcks a) (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.1) p ws hws,
-   cwnd_list peerSyns (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws,
+  ⟨cwnd_list (receiveState a) (fun p t => (cwndReduced_proto_obs a p t).receive_state) p ws hws,
+   cwnd_list (peerFinSeq a) (fun p t => (cwndReduced_proto_obs a p t).peer_fin_seq) p ws hws,
+   cwnd_list (rcvdData a) (fun p t => (cwndReduced_proto_obs a p t).received_data) p ws hws,
+   cwnd_list (recvOctets a) (fun p t => (cwndReduced_proto_obs a p t).recv_octets) p ws hws,
+   cwnd_list (peerOctets a) (fun p t => (cwndReduced_proto_obs a p t).peer_octets) p ws hws,
+   cwnd_list (acceptedBytes a) (fun p t => (cwndReduced_proto_obs a p t).accepted_bytes) p ws hws,
+   cwnd_list (rcvUpOffset a) (fun p t => (cwndReduced_proto_obs a p t).rcv_up_offset) p ws hws,
+   cwnd_list (sentAcks a) (fun p t => (cwndReduced_proto_obs a p t).sent_acks) p ws hws,
+   cwnd_list peerSyns (fun p t => (cwndReduced_proto_obs a p t).peer_syns) p ws hws,
    cwnd_list (timeWait a)
-     (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws,
+     (fun p t => (cwndReduced_proto_obs a p t).time_wait) p ws hws,
    cwnd_list (closing a)
-     (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws,
+     (fun p t => (cwndReduced_proto_obs a p t).closing) p ws hws,
    cwnd_list (lastAck a)
-     (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws,
+     (fun p t => (cwndReduced_proto_obs a p t).last_ack) p ws hws,
    cwnd_list (ourFinAcked a)
-     (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws⟩
+     (fun p t => (cwndReduced_proto_obs a p t).our_fin_acked) p ws hws⟩
 
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry burstEntry_of_react cwndOnly_proj) in
 /-- `connectionLive` of an endpoint log does not change with reaction entries appended. -/
@@ -504,7 +504,7 @@ theorem ts_sync_react {Bf Rn : Type}
   have hts : tsState inc.agreed (inc.proto ++ [.received x] ++ proj es) =
       tsState inc.agreed (inc.proto ++ [.received x]) :=
     cwnd_list (tsState inc.agreed)
-      (fun p t => (cwndReduced_proto_obs inc.agreed p t).2.2.2.2.2.2.2.1) _ _ hws
+      (fun p t => (cwndReduced_proto_obs inc.agreed p t).timestamp_state) _ _ hws
   have hbs : ∀ t, bytesSent (inc.proto ++ [.received x] ++ proj es) t =
       bytesSent (inc.proto ++ [.received x]) t := by
     intro t; unfold bytesSent; rw [txs_cwnd _ _ hws]
@@ -1122,8 +1122,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     have hcw : sentBefore inc.agreed (inc.proto ++ [.received x] ++ proj es) (UInt32.ofNat y) =
         sentBefore inc.agreed (inc.proto ++ [.received x]) (UInt32.ofNat y) :=
       cwnd_list (fun p => sentBefore inc.agreed p (UInt32.ofNat y))
-        (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-          ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (UInt32.ofNat y)) _ _ hws0
+        (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).sent_before (UInt32.ofNat y)) _ _ hws0
     have hp1 : (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] := by
       rw [proto_procInc inc x m []]; exact List.append_nil _
     have hp2 : inc'.proto = inc.proto ++ [.received x] ++ proj es := by

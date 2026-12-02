@@ -286,7 +286,7 @@ theorem twAnchor_arrival_react (a : Agreed) (p : List Event) (x : Rx) (ws : List
     twAnchor a (p ++ [.received x] ++ ws) = x.t ∨
       (timeWait a p = true ∧ twAnchor a (p ++ [.received x] ++ ws) = twAnchor a p) := by
   have hT : ∀ q t, timeWait a (q ++ [.cwndReduced t]) = timeWait a q := fun q t =>
-    (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a q t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a q t).time_wait
   have key : ∀ ws : List Event, TcpLayerTopDataGeneralGoAckObs.CwndOnly ws →
       timeWait a (p ++ [.received x] ++ ws) = timeWait a (p ++ [.received x]) ∧
       twAnchor a (p ++ [.received x] ++ ws) = twAnchor a (p ++ [.received x]) := by

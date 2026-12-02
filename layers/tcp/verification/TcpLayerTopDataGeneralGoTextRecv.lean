@@ -110,9 +110,9 @@ theorem obs_append_cwnd (a : Agreed) (q0 evs : List Event)
     have ih' := ih (fun e' he => h e' (List.mem_append_left _ he))
     have hc := TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a (q0 ++ es) t
     rw [ht, ← List.append_assoc]
-    exact ⟨hc.1.trans ih'.1, hc.2.1.trans ih'.2.1, hc.2.2.1.trans ih'.2.2.1,
-      hc.2.2.2.1.trans ih'.2.2.2.1, hc.2.2.2.2.2.1.trans ih'.2.2.2.2.1,
-      hc.2.2.2.2.2.2.1.trans ih'.2.2.2.2.2.1, hc.2.2.2.2.2.2.2.2.1.trans ih'.2.2.2.2.2.2⟩
+    exact ⟨hc.receive_state.trans ih'.1, hc.peer_fin_seq.trans ih'.2.1, hc.received_data.trans ih'.2.2.1,
+      hc.recv_octets.trans ih'.2.2.2.1, hc.accepted_bytes.trans ih'.2.2.2.2.1,
+      hc.rcv_up_offset.trans ih'.2.2.2.2.2.1, hc.sent_acks.trans ih'.2.2.2.2.2.2⟩
 
 
 /-- The events of a burst after its `.received` entry are `cwndReduced`s. -/
@@ -272,9 +272,8 @@ theorem completed_fin_procInc_state {B E : Type}
       intro reactions
       obtain ⟨t, rfl⟩ := reactions event (List.mem_append_right _ (List.mem_singleton_self _))
       have previous := ih (fun e member => reactions e (List.mem_append_left _ member))
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, est, tw, cl, la, fin, _⟩ :=
-        TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed (head ++ prior) t
-      rw [← List.append_assoc, est, tw, cl, la, fin]
+      have obs := TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed (head ++ prior) t
+      rw [← List.append_assoc, obs.established, obs.time_wait, obs.closing, obs.last_ack, obs.our_fin_acked]
       exact previous
   intro inc'
   have hp : inc'.proto = head ++ proj rest := procInc_proto inc x m rest

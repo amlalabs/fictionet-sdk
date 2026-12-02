@@ -143,8 +143,7 @@ private theorem peerFin_sent_before_go {l l' : List (CallsEv Msg)} {nm nm' : Nat
   have hcw : sentBefore inc.agreed (inc.proto ++ [.received x] ++ proj es) (UInt32.ofNat y) =
       sentBefore inc.agreed (inc.proto ++ [.received x]) (UInt32.ofNat y) :=
     TcpLayerTopDataGeneralGoAdvRow.cwnd_list (fun p => sentBefore inc.agreed p (UInt32.ofNat y))
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (UInt32.ofNat y)) _ _ hws0
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).sent_before (UInt32.ofNat y)) _ _ hws0
   have hts' : c'.send.una.val ≤ textStart c' := by unfold textStart; omega
   have hhi2 := Nat.lt_of_lt_of_le hhi (Nat.min_le_right _ _)
   have hhi1 := Nat.lt_of_lt_of_le hhi (Nat.min_le_left _ _)

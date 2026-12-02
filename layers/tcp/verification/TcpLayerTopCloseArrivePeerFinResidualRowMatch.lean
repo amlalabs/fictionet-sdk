@@ -517,14 +517,11 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     intro _
     rw [hproto, hagreed]
     have htw_cw := TcpLayerTopDataGeneralGoAdvRow.cwnd_list (timeWait inc.agreed)
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).time_wait) (inc.proto ++ [.received x]) (proj es) hws
     have hcl_cw := TcpLayerTopDataGeneralGoAdvRow.cwnd_list (closing inc.agreed)
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).closing) (inc.proto ++ [.received x]) (proj es) hws
     have hla_cw := TcpLayerTopDataGeneralGoAdvRow.cwnd_list (lastAck inc.agreed)
-      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
-        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t).last_ack) (inc.proto ++ [.received x]) (proj es) hws
     have hfa_cw : ourFinAcked inc.agreed (inc.proto ++ [.received x] ++ proj es) =
         ourFinAcked inc.agreed (inc.proto ++ [.received x]) := by
       unfold ourFinAcked
