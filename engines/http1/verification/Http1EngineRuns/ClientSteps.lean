@@ -889,7 +889,7 @@ theorem client_response_head_step {ch : Choices} {config : Config}
     (htr : ClientTraceOk ch config.failed_pipeline true log)
     (hex : ExchangesOk s.exchanges s.oldest s.rules)
     (hseg : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val)
-    (hags : s.reading.again = true → s.reading.started = true)
+    (_hags : s.reading.again = true → s.reading.started = true)
     (hagseg : s.reading.again = true → s.segment ≠ none)
     (hml : ∀ m ∈ outstandingMethods log, m.length ≤ Usize.max)
     (hlive : s.connection.live = true)
@@ -2759,48 +2759,56 @@ theorem client_request_step {ch : Choices} {config : Config}
           ClientEvent.sendRequest (Http1Bridge.sb meth) c ∈ evs) := by
     intro hf; simp only [ok_eq_ok, Prod.mk.injEq] at hf; obtain ⟨rfl, rfl⟩ := hf
     exact ⟨[], by simpa using hI, fun _ => ⟨rfl, rfl⟩, fun hc => by cases hc⟩
+  rw [Http1EngineLengthBody.bind_eq_ok] at h
+  obtain ⟨⟨w, b⟩, hwb, h⟩ := h
+  rw [uncurry_apply_pair] at h
   cases hsw : s.write with
   | Body _ | Ended =>
-    rw [hsw] at h; rw [bind_ok, uncurry_apply_pair] at h; dsimp only at h
+    rw [hsw] at hwb; simp only [ok_eq_ok, Prod.mk.injEq] at hwb; obtain ⟨hw, rfl⟩ := hwb
+    have hws : w = s.write := hw.symm.trans hsw.symm; subst hws
     simp only [Bool.false_eq_true, not_false_eq_true, decide_true, Bool.or_true, ↓reduceIte] at h
-    rw [← hsw] at h; exact hfalse h
+    exact hfalse h
   | Ready =>
-    rw [hsw] at h; rw [bind_ok, uncurry_apply_pair] at h; dsimp only at h
+    rw [hsw] at hwb; simp only [ok_eq_ok, Prod.mk.injEq] at hwb; obtain ⟨hw, rfl⟩ := hwb
+    have hws : w = s.write := hw.symm.trans hsw.symm; subst hws
     have hcond : (s.server || decide ¬ true = true) = false := by simp [hI.is_client]
     rw [hcond] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+    rw [Http1EngineLengthBody.bind_eq_ok] at h
+    obtain ⟨⟨r, b1⟩, hrb, h⟩ := h
+    rw [uncurry_apply_pair] at h
     cases hsr : s.read with
     | Paused | Discard | Ended =>
-      rw [hsr] at h; rw [bind_ok, uncurry_apply_pair] at h
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      rw [← hsr, ← hsw] at h; exact hfalse h
+      rw [hsr] at hrb; simp only [ok_eq_ok, Prod.mk.injEq] at hrb; obtain ⟨hr, rfl⟩ := hrb
+      have hrs : r = s.read := hr.symm.trans hsr.symm; subst hrs
+      simp only [Bool.false_eq_true, ↓reduceIte] at h; exact hfalse h
     | Head | Body _ =>
-      rw [hsr] at h; rw [bind_ok, uncurry_apply_pair] at h
+      rw [hsr] at hrb; simp only [ok_eq_ok, Prod.mk.injEq] at hrb; obtain ⟨hr, rfl⟩ := hrb
+      have hrs : r = s.read := hr.symm.trans hsr.symm; subst hrs
       simp only [↓reduceIte] at h
-      (first | rw [Http1EngineLengthBody.bind_eq_ok] at h | rw [Http1EngineLengthBody.itree_bind_eq_ok] at h)
+      rw [Http1EngineLengthBody.bind_eq_ok] at h
       obtain ⟨b2, hb2, h⟩ := h
+      have hite_f : ∀ {α : Type} {a b : α}, (if false = true then a else b) = b := fun {_ _ _} => rfl
+      have hite_t : ∀ {α : Type} {a b : α}, (if true = true then a else b) = a := fun {_ _ _} => rfl
       cases b2 with
       | false =>
-        rw [if_neg (by decide)] at h
-        rw [← hsr, ← hsw] at h; exact hfalse h
+        rw [hite_f] at h; exact hfalse h
       | true =>
-        rw [if_pos rfl] at h
-        (first | rw [Http1EngineLengthBody.bind_eq_ok] at h | rw [Http1EngineLengthBody.itree_bind_eq_ok] at h)
+        rw [hite_t] at h
+        rw [Http1EngineLengthBody.bind_eq_ok] at h
         obtain ⟨b3, -, h⟩ := h
         cases b3 with
         | true =>
-          rw [if_pos rfl] at h
-          rw [← hsr, ← hsw] at h; exact hfalse h
+          rw [hite_t] at h; exact hfalse h
         | false =>
-          rw [if_neg (by decide)] at h
-          (first | rw [Http1EngineLengthBody.bind_eq_ok] at h | rw [Http1EngineLengthBody.itree_bind_eq_ok] at h)
+          rw [hite_f] at h
+          rw [Http1EngineLengthBody.bind_eq_ok] at h
           obtain ⟨facts, -, h⟩ := h
-          (first | rw [Http1EngineLengthBody.bind_eq_ok] at h | rw [Http1EngineLengthBody.itree_bind_eq_ok] at h)
+          rw [Http1EngineLengthBody.bind_eq_ok] at h
           obtain ⟨empty, -, h⟩ := h
-          rw [← hsr, ← hsw] at h
-          have hgo := client_request_commit aR aM cB hH kK cC hI hlive hb2 head line room kind wait rctx facts empty done
+          have hgo := client_request_commit aR aM cB hH kK cC (s' := s') hI hlive hb2 head line room kind wait rctx facts empty done
           have hite : ∀ {P : Prop} {c : Bool} {t e : Result (Bool × Http1 B H K C HEAD LINES PENDING USER WIRE)},
               (t = ok (done, s') → P) → (e = ok (done, s') → P) →
-              (if c then t else e) = ok (done, s') → P := fun ht he h => by
+              (if c then t else e) = ok (done, s') → P := fun {_ c _ _} ht he h => by
             cases c; exact he h; exact ht h
           revert h
           repeat (first | exact hfalse | exact hgo | apply hite)
