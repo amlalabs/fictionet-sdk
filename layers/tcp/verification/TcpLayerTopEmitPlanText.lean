@@ -47,7 +47,9 @@ theorem data_mss_hot (c : conn.Conn B E)
     output.Conn.data_mss iR iM eR eM c = ok c.incarnation.agreed.send_mss := by
   unfold output.Conn.data_mss
   simp only [lift, bind_ok]
-  rw [if_pos h0]
+  split
+  · rfl
+  · rename_i hne; exact absurd h0 hne
 
 /-- `data_mss` with `COLD_TX` set is `data_mss_cold`. -/
 theorem data_mss_cold_eq (c : conn.Conn B E)
@@ -55,7 +57,9 @@ theorem data_mss_cold_eq (c : conn.Conn B E)
     output.Conn.data_mss iR iM eR eM c = output.Conn.data_mss_cold iR iM eR eM c := by
   unfold output.Conn.data_mss
   simp only [lift, bind_ok]
-  rw [if_neg h1]
+  split
+  · rename_i heq; exact absurd heq h1
+  · rfl
 
 theorem fits_of_le_dm (c : conn.Conn B E) (pl : output.Plan) (d : U64)
     (hd : output.Conn.data_mss iR iM eR eM c = ok d) (h : pl.text.val ≤ d.val) :
@@ -158,16 +162,12 @@ theorem plan_lost_fits (c : conn.Conn B E) (pl : output.Plan)
 /-- `plan_first` takes at most `data_mss`, and its one-octet probe needs it positive. -/
 theorem plan_first_fits (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) : TextFits iR iM eR eM c pl := by
-  have hrec : ∀ r : congestion.Recovery, c.incarnation.congestion.recovery = r →
-      ({ c with incarnation := { c.incarnation with
-        congestion := { c.incarnation.congestion with recovery := r } } } : conn.Conn B E) = c := by
-    intro r hr; rw [← hr]
   unfold output.Conn.plan_first at h
   obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
   have hr : r = c.incarnation.congestion.recovery := by
     cases hc : c.incarnation.congestion.recovery <;> rw [hc] at hrb <;>
       exact (Prod.mk.inj (ok_inj hrb)).1.symm
-  rw [hrec r hr.symm] at h
+  subst hr
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨d0, hd0, h⟩ := bind_ok_inv h
   split at h
@@ -663,10 +663,6 @@ theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
     | (obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
        first | exact plan_ack_fits iR iM eR eM c pl ho | exact syn _ ho)
-    | (obtain ⟨i, -, h⟩ := bind_ok_inv h
-       obtain ⟨o, ho, h⟩ := bind_ok_inv h
-       have := son o h; subst this
-       exact syn _ ho)
 
 end plan
 
