@@ -34,6 +34,7 @@ package engineDns where
     `DnsResponderUdp,
     `DnsResponderRead,
     `DnsResponderError,
+    `DnsResponderErrorTruncated,
     `DnsResponderOverflow,
     `DnsQueryWire,
     `DnsResolverRun,

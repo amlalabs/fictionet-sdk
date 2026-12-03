@@ -2,6 +2,7 @@ import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import DnsResponderRead
 import DnsResponderError
+import DnsResponderErrorTruncated
 
 /-! # A standard query with more than one question, against `rfc/dns`
 
@@ -248,13 +249,29 @@ theorem answer_overflow_rfc {M Z R B O S X : Type} (MI : responder.Memory M Z R 
   obtain ⟨h12, hb2, Q, hread, hop, hqd, hid⟩ := overflow_query_reads query hmax qm hdec hqr hov
   obtain ⟨b, r0, hr0, hans⟩ := answer_overflow_finish MI self on query out ask Q h12 hb2 hread hop hqd
   have hform : responder.write.FORMERR.val = 1 := by unfold responder.write.FORMERR; rfl
-  obtain ⟨length, self', out', hfin, r, hr, hrc, hqr', hid', -, -, -, -, -, hq, -, -, -, hsr, -, -, -⟩ :=
-    DnsResponderError.finish_header_only_rfc MI self Q b r0 responder.write.FORMERR on out hr0
-      hlaw hstage hsect (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
-  refine ⟨length, self', out', by rw [hans]; exact hfin, r, hr, ?_, hqr', ?_, hq, hsr⟩
-  · intro _
-    rw [hrc, hform]; rfl
-  · apply Fin.ext
-    rw [hid', hid]
+  have hfrc : responder.write.FORMERR.val ≤ Dns.Rcode.yxDomain ∨ responder.write.FORMERR.val = 9 ∨
+      (responder.write.FORMERR.val = Dns.Rcode.badVers ∧ b = true) :=
+    Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)
+  -- The reply is the same header-only FORMERR whether the server truncates as
+  -- needed or, inside `Server::answer_truncated`, always (then with TC set).
+  cases htr : self.truncate with
+  | AsNeeded =>
+    obtain ⟨length, self', out', hfin, r, hr, hrc, hqr', hid', -, -, -, -, -, hq, -, -, -, hsr, -, -, -⟩ :=
+      DnsResponderError.finish_header_only_rfc MI self Q b r0 responder.write.FORMERR on out hr0
+        hlaw hstage hsect hfrc hout hout' htr
+    refine ⟨length, self', out', by rw [hans]; exact hfin, r, hr, ?_, hqr', ?_, hq, hsr⟩
+    · intro _
+      rw [hrc, hform]; rfl
+    · apply Fin.ext
+      rw [hid', hid]
+  | Always =>
+    obtain ⟨length, self', out', hfin, r, hr, hrc, hqr', hid', -, -, -, -, -, hq, -, -, -, hsr, -⟩ :=
+      DnsResponderErrorTruncated.finish_header_only_truncated_rfc MI self Q b r0 responder.write.FORMERR
+        on out hr0 hlaw hstage hsect hfrc hout hout' htr
+    refine ⟨length, self', out', by rw [hans]; exact hfin, r, hr, ?_, hqr', ?_, hq, hsr⟩
+    · intro _
+      rw [hrc, hform]; rfl
+    · apply Fin.ext
+      rw [hid', hid]
 
 end DnsResponderOverflow
