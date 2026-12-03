@@ -2028,7 +2028,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       exact hs
 
 /-- `seat_syn_iss` + `now := eff` preserves `SlotInv`. -/
-theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
@@ -2260,7 +2260,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
 
 /-! ## 4. `Planned.Held` slot preservation (`slotInv_held`) -/
 
-theorem plan_held_four_tuple {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem plan_held_four_tuple {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
     row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
       row.state ≠ .TimeWait ∧ HasFourTuple row.state := by
@@ -2282,7 +2282,7 @@ theorem plan_held_four_tuple {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn
 
 /-- `SYN-RECEIVED` never plans `Held`: `plan_syn_received` plans the SYN,ACK, a queued FIN,
 or an owed ACK (src/output.rs). -/
-theorem plan_held_not_synReceived {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem plan_held_not_synReceived {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
     row.state ≠ .SynReceived := by
   have neverHeld (res : Option output.Plan) (run : output.segment_or_nothing res = ok .Held) : False := by
@@ -2314,9 +2314,9 @@ theorem plan_held_not_synReceived {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
         exact neverHeld res run
 
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
-theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem slotInv_held {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {persist wake : U64}
     (rows : RowsInv mem laws config key s cs l)
     (h : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i row)
@@ -2503,7 +2503,7 @@ retransmission with no owed ACK preserves `SlotInv`. Outside SYN-SENT a
 `TcpLayerTopRowReads.SynAckAckOwed`), and this branch owes none.
 `active_open_syn_due` and `zwp_armed` need no premise: the retransmit timer that
 stays armed over the flight discharges them. -/
-theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem slotInv_denied_no_ack {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {wake : U64}
@@ -2717,14 +2717,14 @@ structure OfferRowInputs {Bf Rn : Type} (row : conn.Conn Bf Rn) (clk : U64) : Pr
 
 section OfferDischarge
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- Receipt for the idle-restart congestion reduction step (`restart_after_idle = ok (true, restarted)`
 → `plan_row = ok (PLAN_AGAIN, restarted, built)`), parameterized cleanly pending the RFC
 `CongestionStepOk` ruling after IPv4 Source Quench. -/
-def IdleRestartReceipt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def IdleRestartReceipt {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     {plan : output.Plan} (now : U64),
     TcpTopRel mem laws config key s l h →
@@ -2745,7 +2745,7 @@ def IdleRestartReceipt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (true, restarted) →
-    let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
+    let s' : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key
     ∃ esIdle cs',
       TcpTopRel mem laws config key s' (l ++ esIdle) h ∧
@@ -2758,9 +2758,9 @@ def IdleRestartReceipt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-- Receipt for the due non-deferred branch of `Tcp.offer` before `offerTail`,
 discharged directly by `TcpLayerTopTimersTickRtoOk.offer_due_records`. -/
-def DueOfferReceipt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def DueOfferReceipt {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} (now : U64),
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -2818,7 +2818,7 @@ private theorem latest_append_le {E B U W D : Type} (r : Rfc E B U W D) (t : Nat
 `now` or `effNow s now` leaves `r.clock (l ++ prior) asked = r.clock l now`. -/
 theorem r_clock_append_of_at
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l prior : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l prior : List (CallsEv Msg)} {h : List LayerEv}
     (now asked : U64) (rel : TcpTopRel mem laws config key s l h)
     (hAsked : asked = now ∨ asked = effNow s now)
     (priorAt : (tcpHostForm config.receive_bytes key).At

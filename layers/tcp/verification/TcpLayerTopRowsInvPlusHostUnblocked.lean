@@ -32,7 +32,7 @@ namespace TcpLayerTopRowsInvPlusHost
 
 section UnblockedReleaseRefused
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
@@ -77,7 +77,7 @@ private theorem lastRecords_walkRow {Bf Rn : Type}
   exact lastRecords_with_owes_cold_reports o c row.reports h (fun h0 => by rw [← hlim] at h0; exact h0)
     (by rw [← hiw])
 
-private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key s l h)
     (witness : RowsWitnessAt mem laws config key s l cs)
@@ -384,7 +384,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
   exact ⟨hR, ⟨hRows', hRec'⟩, hNB', hDue'⟩
 
 /-- Clearing the lower deferral preserves the carried row facts. -/
-theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hcd : Tcp.clear_deferred mem s = ok s')
     (hRel' : TcpTopRel mem laws config key s' l h) :
@@ -393,7 +393,7 @@ theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
   exact plus_of_rowsWitness (cs := cs) hRel' (clear_deferred_plus_at H.toRel witness hcd)
 
 /-- **Field 1 (`unblocked`) — EXACT `RecordsPreserved.unblocked` signature.** -/
-theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hunb : (tcpTakes mem).LayerInst.unblocked s = ok s')
     (hRel' : TcpTopRel mem laws config key s' l h) :
@@ -405,7 +405,7 @@ theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     exact H
 
 /-- Unblocking preserves the carried row facts at the selected host log reconstruction. -/
-theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key s l h)
     (witness : RowsWitnessAt mem laws config key s l cs) :
@@ -420,7 +420,7 @@ theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
     exact witness
 
 /-- Direct `TcpTopInvPlus` step for `Layer.unblocked`. -/
-theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopInvPlus mem laws config key s' l h := by
@@ -430,7 +430,7 @@ theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
 /-- **Field 2 (`release`)** over any host-log-neutral suffix `es'` (since
 `Holds.release s' now k? = ok s'`). -/
 theorem release_of_same_hostLog
-    {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
     {now : U64} {k?}
     (H : TcpTopInvPlus mem laws config key s' l' h')
     (hrel : (tcpTakes mem).HoldsInst.release s' now k? = ok s'')
@@ -449,7 +449,7 @@ theorem release_of_same_hostLog
 /-- **Field 3 (`refused`)** over any host-log-neutral suffix `es'` (since
 `Takes.refused s' now why = ok s'`). -/
 theorem refused_of_same_hostLog
-    {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
     {now : U64} {why}
     (H : TcpTopInvPlus mem laws config key s' l' h')
     (href : (tcpTakes mem).refused s' now why = ok s'')
@@ -467,7 +467,7 @@ theorem refused_of_same_hostLog
 
 /-- Direct `TcpTopInvPlus` step for `Takes.refused` emitting `[.upperRefusal t]`. -/
 theorem refused_upperRefusal_plus
-    {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     {why : Ur} {t' : Nat}
     (H : TcpTopInvPlus mem laws config key s' l' h')
     (hRel'' : TcpTopRel mem laws config key s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)])) :

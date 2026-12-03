@@ -53,11 +53,11 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section ResetLifecycle
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Unconditional `Layer.deferred` on `Prepared.Reset` over `TcpTopInvPlus`. -/
-theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (H : TcpTopInvPlus mem laws config key s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -75,7 +75,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     step_clock_rel_with_reads_plus now H.toRel hR hRows hnb hdue
   set es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
   let s1 := stepped s now
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s1 with
       prepared := Prepared.Nothing,
       deferred_mask := s.deferred_mask ||| DEFERRED_OWED,
@@ -169,7 +169,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     hAt, hOn⟩
 
 /-- Unconditional `Layer.emit` on `Prepared.Reset` over `TcpTopInvPlus`. -/
-theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8)
     (H : TcpTopInvPlus mem laws config key s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -480,7 +480,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn⟩
 
 /-- Unconditional `Layer.unsent` on `Prepared.Reset` over `TcpTopInvPlus`. -/
-theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (f : Nr)
     (H : TcpTopInvPlus mem laws config key s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -771,7 +771,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
 
 /-- All three `Prepared.Reset` continuations (`emit`, `unsent`, `deferred`) over `TcpTopInvPlus`. -/
 theorem prepare_selected_reset_plus
-    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (len : Usize)
     (selected : Tcp.choose_len mem s now = ok (some len, after))
     (afterPlus : TcpTopInvPlus mem laws config key after l h)
@@ -845,7 +845,7 @@ theorem prepare_selected_reset_plus
 /-- Unconditional immediate owed-reset `prepare` step over `TcpTopInvPlus`
 (`TcpLayerTopTimersProgressWrap.prepare_owed_reset_step`). -/
 theorem prepare_owed_reset_step_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (hpos : 0 < s.owed_len.val)
     (himm : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨ s.deferred_at ≠ effNow s now) :
@@ -889,7 +889,7 @@ theorem prepare_owed_reset_step_plus
     · obtain ⟨_, hcd0, hPlus_cd⟩ := clear_deferred_keeps_plus hPlus1
       obtain rfl := ok_inj (hcd0.symm.trans hcd)
       exact hPlus_cd
-  let s' : Tcp M Bf Rn Rw Ow := { s2 with prepared := .Reset }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s2 with prepared := .Reset }
   have hs'_plus : TcpTopInvPlus mem laws config key s' (l ++ es) h := by
     obtain ⟨cs2, hR2, hRows2, hnb2, hdue2⟩ := hs2_plus.witness
     obtain ⟨hRows2', hnb2', hdue2'⟩ := tcpWitness_congr (a := s2) (b := s') rfl rfl rfl hRows2 hnb2 hdue2
@@ -947,7 +947,7 @@ theorem prepare_owed_reset_step_plus
 /-- Unconditional `.Reset` fallback continuations over `TcpTopInvPlus`
 (`TcpLayerTopTimersColdReset.timerResetColdFallback_live`). -/
 theorem timerResetColdFallback_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (H : TcpTopInvPlus mem laws config key s l h)

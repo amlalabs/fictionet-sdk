@@ -61,7 +61,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptQuiet
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The round's send count across a quiet ACK that keeps recovery**: SEG.ACK at or below
@@ -120,7 +120,7 @@ theorem kept_quiet_adv_reaction_ok
 left**: `FinTailKeep` (`kept_join_step`), the tail's ECN steps (`peerFin_tail_ecn`), the
 retransmission timer (`kept_join_timers`); the ACK check keeps the row ESTABLISHED. -/
 theorem kept_join_ack_tail
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -195,7 +195,7 @@ fields of `TcpLayerTopCloseArrivePeerFinResidual.peerFin_est_bare_nonAdv_procRow
 and the same-ACK row lemmas over the receive tail (`same_ack_cong_sync_slice_tail`,
 `same_ack_ecn_sync_quiet_tail`). -/
 theorem peerFin_est_kept_quiet_procRowOk
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -740,7 +740,7 @@ the recovery state kept (`nonAdv_entered_of_nodup`; with an ECN-Echo cut
 `est_same_ack_quiet_step_and_latch_of_no_eceCut_tail`). The text carries octets, so it is no
 duplicate ACK. -/
 theorem kept_reaction_step
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -858,7 +858,7 @@ theorem kept_reaction_step
 `other_go_procOut_of_procRowOk`: no queued position, no urgent report (URG
 clear), the reports kept. -/
 theorem otherGoKeptJoinQuiet_kept : OtherGoKeptStepOf @KeptJoinQuietSlice (fun _ _ => KeptFinStepOk) := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun
@@ -960,7 +960,7 @@ theorem advReactionOk_urg_of_noCong {Message : Type} {lcfg : LocalConfig} {net :
 the send side the ACK check left, and the row ends in CLOSE-WAIT
 (`TcpLayerTopDataGeneralGoHost.go_kept_join_send_cong` reads no URG bit). -/
 theorem kept_urg_tail_keep
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
@@ -1006,7 +1006,7 @@ theorem kept_urg_tail_keep
 `adv_fast_reaction_ok_any`) with the tail facts of `kept_urg_tail_keep`; it holds for
 every urgent report. -/
 theorem kept_urg_adv_reaction_ok
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1099,7 +1099,7 @@ check left** (`kept_join_ack_tail`, which reads no URG bit): `note_urgent` write
 only RCV.UP, the reports, the cold receive fields and the cold mask, none of
 `FinTailKeep`'s fields, the ECN state or the timers. -/
 theorem kept_urg_ack_tail
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1157,7 +1157,7 @@ row is CLOSE-WAIT; when `note_urgent` signalled (`urgentReport = some n`) the ur
 report is set with `n` octets left to the urgent pointer (`UrgentSet`), otherwise the
 reports are kept (`arrive_fin` on ESTABLISHED and the final `owes` write no report). -/
 theorem kept_urg_reports
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1231,7 +1231,7 @@ RFC 9293 section 3.10.7.4, sixth check): `urgentReport c c' sg` is the report
 in the log (`peerFinSeq` is none), and the run's `note_urgent` reads the row the ACK
 and ECN steps left, whose RCV.NXT, RCV.UP, receive buffer and signalled flag are `c`'s. -/
 theorem kept_urg_report_log
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1327,7 +1327,7 @@ theorem kept_urg_report_log
 ACK**: `peerFin_est_kept_adv_procRowOk` with the urgent report
 `urgentReport c c' sg` in the burst. -/
 theorem kept_urg_adv_procRowOk
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1406,7 +1406,7 @@ theorem kept_urg_adv_procRowOk
 `peerFin_est_kept_quiet_procRowOk` with the urgent report
 `urgentReport c c' sg` in the burst. -/
 theorem kept_urg_quiet_procRowOk
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1501,7 +1501,7 @@ raised and the user is told of urgent data, then the eighth check takes the
 FIN), on the advancing ACK of `otherGoKeptJoinAdv` or the quiet ACK of
 `otherGoKeptJoinQuiet`; the urgent report is `urgentReport c c' sg`. -/
 theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf @KeptJoinUrgSlice (fun _ _ => KeptFinStepOk) := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun

@@ -581,9 +581,9 @@ theorem isnKeyedOk_tcp (receiveBytes : Usize) :
 
 /-- **100% unconditional TIME-WAIT non-expiry bound** (`ValidTraceUntimed` TIME-WAIT clause):
 whenever a TIME-WAIT row's 2-MSL timer is strictly ahead of `s'.clock`, `s'.clock < twAnchor + 2 * mslMs`. -/
-theorem not_timeWait_expired_after_emit {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem not_timeWait_expired_after_emit {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hNB : NotBeforeInv mem laws s' cs l)
     (hact : ActiveRowInc mem laws s' cs l at_ row inc)

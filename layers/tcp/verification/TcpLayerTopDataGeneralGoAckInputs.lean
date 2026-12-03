@@ -45,9 +45,9 @@ every arrival of the row's last log that owes an ACK whose 500 ms deadline
 has passed at the call's clock was acknowledged by a send before the
 deadline, or the layer below deferred the record inside the ACK's window
 (`AckDeferredBelow`). -/
-theorem old_ack_deadlines {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem old_ack_deadlines {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hrel : TcpTopRel mem laws config key s l h)

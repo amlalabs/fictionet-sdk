@@ -64,7 +64,7 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section PerSlice
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Unconditional `AdvReactionOk` on any non-advancing open-data peer-`<FIN>` arrival**
@@ -262,7 +262,7 @@ theorem peerFin_nonAdv_c2_kept {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : R
 non-advancing open-data peer-`<FIN>` arrival (`ack.val ≤ c.send.una.val`, `c'.rtt = c.rtt`,
 `c'.karn = c.karn`, `c'.send_cold.urgent/urgent_active` kept, `optRtt = none`, and `es`
 contains no `.rtt`/`.rttCleared`/`.timerExpired` entries). -/
-theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -495,7 +495,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
     intro _; rw [hrto_eq, hrtt']; exact old hft
 
 /-- `peerFin_nonAdv_rto_last_karn_urgent_gen` on a log established before and after the receive. -/
-theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}

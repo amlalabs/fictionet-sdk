@@ -202,9 +202,9 @@ theorem resetTimestampValue_tsValue {B E : Type} {rb : Usize} {key : Std.Array U
 record's log, as the reset traces take it (`SendRules`, RFC 7323 sections 3.2 and 4.3): with
 Timestamps in use, the RFC clock of the connection at `c`'s clock, with the timestamp clock
 bound of the log; otherwise 0 with no Timestamps in use on any log. -/
-theorem resetTsval_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem resetTsval_ok {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row c : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
     {dp sp : UInt16} {t : Nat}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ row)

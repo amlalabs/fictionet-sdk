@@ -80,9 +80,9 @@ private theorem idle_off_of_settings (ka ut : U64) :
     apply UScalar.eq_of_val_eq
     simp [UScalar.val_and]
 
-theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem accept_syn_row_wf {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}

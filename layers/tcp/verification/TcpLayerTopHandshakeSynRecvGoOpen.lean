@@ -64,7 +64,7 @@ open TcpLayerTopDataProcBurst (optCwnd optEntry)
 
 section Owed
 
-variable {M B E Rw Ow : Type}
+variable {M B E Rw Ow Ls : Type}
 
 /-- **`owed_sync` of the processed SYN-RECEIVED row.** The arrival
 enters ESTABLISHED (`synRecv_go_established`), so the replies owed after it are
@@ -77,7 +77,7 @@ kept edge (`synRecv_go_tail_rows`). The old row owes the ACK an owed <SYN,ACK>
 turns into: our SYN,ACK has gone (SND.MAX = ISS + 1 > SND.UNA = ISS), so
 `RowReads.synack_ack` gives `ack_owed`. -/
 theorem synRecv_go_owed_sync
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -226,7 +226,7 @@ end Owed
 
 section Ecn
 
-variable {M B E Rw Ow : Type}
+variable {M B E Rw Ow Ls : Type}
 
 /-- The SACK entry's marker (`TcpLayerTopDataGeneralGoAdvEcn.SackEntryMark`) on the
 processed SYN-RECEIVED row: with ECN on, CWR owed and `reduced_until` at SND.MAX, which
@@ -250,7 +250,7 @@ The receive tail takes the CE mark and `<CWR>` into `ece_owed`
 (`tailEcnCe`) and keeps the rest, the retransmission timer and the RTT state.
 The receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_ecn_native
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -520,7 +520,7 @@ the old row's `EcnHoldClock` at the old clock, or an RTO of at most 60 s).
 `prior` is the old row's clause at the old clock `clk`, `hrto` and `hrto'`
 the old and the processed row's RTO bounds, `hclk` and `hnow` the clocks. -/
 theorem synRecv_go_ecn_hold_clock
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {clk clk' : U64}
@@ -568,7 +568,7 @@ FIN (RFC 9293 section 3.10.4: CLOSE in SYN-RECEIVED moves to FIN-WAIT-1): the
 log is in SYN-RECEIVED (`phase_eq`), which holds no FIN of ours
 (`ourFinSeq = none`), so the row's FIN is not sent (`fin_sent_iff`) and its
 data end (`TcpLayerTier1.eceDataEnd`) is SND.MAX, past ISS. -/
-theorem synRecv_go_iss_lt_dataEnd {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_iss_lt_dataEnd {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {nm : Nat} {l : List (CallsEv Msg)} {c : conn.Conn B E} {inc : Inc Msg}
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (state : c.incarnation.state = .SynReceived)
@@ -610,7 +610,7 @@ ECN off owes no ECN-Echo, `hmay` a cut answers an ECN-Echo on a connection
 that may mark (RFC 3168 section 6.1.1), `hrto'` the processed row's
 `rto_sync`. -/
 theorem synRecv_go_ecn_sync
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
@@ -759,7 +759,7 @@ end Ecn
 
 section Fields
 
-variable {M B E Rw Ow : Type}
+variable {M B E Rw Ow Ls : Type}
 
 /-- The receive's own entries, in the order the log step writes them
 (`burstEs`), are its RTT sample and urgent report, the congestion record, and
@@ -782,7 +782,7 @@ old log's no-loss fact `noLoss_before_establishment` and the ACK stage's
 new `rto_sync`; a cut answers an ECN-Echo on a connection that may mark,
 `RowReads.ecn_may_mark`, our SYN,ACK having gone). -/
 theorem synRecv_go_open_fields
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}

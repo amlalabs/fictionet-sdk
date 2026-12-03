@@ -25,7 +25,7 @@ namespace TcpLayerTopTimersChosen
 
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 section FirstDeferred
 
@@ -332,7 +332,7 @@ theorem first_deferred_ecn_frame {B E : Type}
 
 #print axioms first_deferred_ecn_frame
 
-theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
+theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (hp : s.prepared = Prepared.Reset) :
     Tcp.deferred_chosen mem s now =
       ok { (stepped s now) with
@@ -349,7 +349,7 @@ theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
 
 theorem deferred_chosen_row
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (now : U64) (at_ : Usize) (c armed : conn.Conn Bf Rn) (n : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (at_ : Usize) (c armed : conn.Conn Bf Rn) (n : Usize)
     (hp : s.prepared = Prepared.Row at_)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hlt : at_.val < n.val)
@@ -395,7 +395,7 @@ theorem deferred_chosen_row
 
 /-- `Tcp::earliest` with no reset owed and nothing deferred: the walk over
 every row from `FAR`. -/
-theorem earliest_spec (s : Tcp M Bf Rn Rw Ow) (n : Usize)
+theorem earliest_spec (s : Tcp M Bf Rn Rw Ow Ls) (n : Usize)
     (howed : s.owed_len = 0#usize) (hdef : s.deferred_mask = 0#u8)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n) :
     Tcp.earliest mem s = TcpLayerHostWalks.walk mem s n seq.FAR 0#usize := by

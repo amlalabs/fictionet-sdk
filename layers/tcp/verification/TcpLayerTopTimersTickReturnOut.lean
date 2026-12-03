@@ -21,13 +21,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickReturnOut
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem}
 
 include laws in
 /-- A successful row tick preserves the host frame, including when a return to
 LISTEN closes the selected slot because another listener overlaps. -/
-theorem tick_frame_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+theorem tick_frame_of_run {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize}
     {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hslot : SlotSome mem s at_ row)
@@ -75,7 +75,7 @@ theorem tick_frame_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- A synchronized SYN-RECEIVED row has a successful actual timer tick. -/
-theorem syn_received_tick_exists {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem syn_received_tick_exists {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (hRel : TcpTopRel mem laws config key s l h) (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row) (hst : row.state = .SynReceived) :
@@ -100,7 +100,7 @@ theorem syn_received_tick_exists {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   exact ⟨row1, (output_tick_bumped _ _ _ _ row now).trans hr⟩
 
 /-- The row relation excludes an answered probe before the SYN is acknowledged. -/
-theorem syn_probe_not_answered {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem syn_probe_not_answered {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     (hRel : TcpTopRel mem laws config key s l h) (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state) (hsyn : row.send.una = row.send.iss) :
@@ -115,7 +115,7 @@ theorem syn_probe_not_answered {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   rw [hrm.syn_probe_unanswered hft hsyn] at hp
   cases hp.2
 
-theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -166,7 +166,7 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
     exact Or.inr (Or.inr ⟨hdue.1.1, Or.inl (by rw [hk hf]; exact hs)⟩)
 
 
-theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -206,7 +206,7 @@ theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} 
 #print axioms tick_row_out_return_listen_of_run_with_timing
 
 
-theorem tick_row_out_return_listen_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_of_run {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -228,7 +228,7 @@ theorem tick_row_out_return_listen_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (
 
 #print axioms tick_row_out_return_listen_of_run_with_reads
 
-theorem tick_row_out_return_tw_of_run_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_tw_of_run_with_timing_records {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -296,7 +296,7 @@ theorem tick_row_out_return_tw_of_run_with_timing_records {s s' : Tcp M Bf Rn Rw
   · exact Or.inr (Or.inr ⟨hdue.1.1, Or.inr ht⟩)
   · exact Or.inr (Or.inl hc)
 
-theorem tick_row_out_return_tw_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_tw_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -340,7 +340,7 @@ theorem tick_row_out_return_tw_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l 
     postDue, sameOther, timing⟩
 
 
-theorem tick_row_out_return_tw_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_tw_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -385,7 +385,7 @@ theorem tick_row_out_return_tw_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l :
 #print axioms tick_row_out_return_tw_of_run_with_timing
 
 
-theorem tick_row_out_return_tw_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_tw_of_run {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -407,7 +407,7 @@ theorem tick_row_out_return_tw_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
 
 #print axioms tick_row_out_return_tw_of_run_with_reads
 
-theorem tick_row_out_return_listen_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_with_timing {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -442,7 +442,7 @@ theorem tick_row_out_return_listen_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : L
   exact tick_row_out_return_listen_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
 
 
-theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -476,7 +476,7 @@ theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : Li
 #print axioms tick_row_out_return_listen_with_timing
 
 
-theorem tick_row_out_return_listen {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -492,7 +492,7 @@ theorem tick_row_out_return_listen {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
 
 #print axioms tick_row_out_return_listen_with_reads
 
-theorem tick_row_out_return_tw_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_tw_with_timing_records {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -534,7 +534,7 @@ theorem tick_row_out_return_tw_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l
   obtain ⟨row1, hrun⟩ := syn_received_tick_exists hRel hnow hslot hdue.1.1
   exact tick_row_out_return_tw_of_run_with_timing_records hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
 
-theorem tick_row_out_return_tw_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_tw_with_timing {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -572,7 +572,7 @@ theorem tick_row_out_return_tw_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     postDue, sameOther, timing⟩
 
 
-theorem tick_row_out_return_tw_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_tw_with_reads {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -611,7 +611,7 @@ theorem tick_row_out_return_tw_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (
 #print axioms tick_row_out_return_tw_with_timing
 
 
-theorem tick_row_out_return_tw {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_tw {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)

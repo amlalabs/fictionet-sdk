@@ -182,7 +182,7 @@ theorem crossingDecision_tsVal {B E : Type} (c : conn.Conn B E) (t : Nat) (bytes
 non-crossing case (vacuous on a crossed log), and the record's ACK deadlines
 after the event (the inputs `hR'`, `hsyns'` and `hack'` of
 `arrive_process_step_rel`). -/
-structure SynRecvCrossingLog {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure SynRecvCrossingLog {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (l : List (CallsEv Msg)) (now : U64) (cs : Nat → List (Inc Msg)) (nm : Nat)
     (init : List (Inc Msg)) (inc : Inc Msg) (x : Rx) (m : RecvMore) (inc' : Inc Msg) : Prop where
@@ -210,15 +210,15 @@ the record's last log with the decision appended (`SynRecvCrossingLog`), and
 the row `crossing_syn_ack` leaves meets every per-slot clause at its slot
 against that log (`ProcRowOk`) in the host state the take leaves. -/
 def SynRecvCrossingStepOk : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn}
@@ -283,7 +283,7 @@ def SynRecvCrossingStepOk : Prop :=
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
             rs.queued) segIn.ip) ∧
       ProcRowOk mem laws config key
-        { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+        { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow Ls) with
           reports_owed := c'.reports.pending || s2.reports_owed }
         (l ++ [procEv (slotRecordId at_ row) inc.pair
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -302,7 +302,7 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken := by
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
-  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
+  intro M Bf Rn Rw Ow Ls mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
     hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hseg hrep hopen hce' hgen
@@ -338,7 +338,7 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
       (x := crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)
       (m := segIn.ip)
-      (s' := { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+      (s' := { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow Ls) with
         reports_owed := c'.reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hxt hb
       (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0) (fun _ h0 => by cases h0)
@@ -366,7 +366,7 @@ theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk) :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm := by
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
-  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
+  intro M Bf Rn Rw Ow Ls mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
     hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hseg hrep hopen hce' hgen

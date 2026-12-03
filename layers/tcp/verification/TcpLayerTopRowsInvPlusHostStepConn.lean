@@ -30,11 +30,11 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section StatusSet
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem step_status_or_setting_conn_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (i : Usize) (row row' : conn.Conn Bf Rn) (uc : UserCall)
     (H : TcpTopInvPlus mem laws config key s l h)
     (heff : eff.val = max s.clock.val now.val)

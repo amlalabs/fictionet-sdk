@@ -78,9 +78,9 @@ section LeafResidual
 `est_bare_nonAdv_leaf` had): `peerFin_nonAdv_reaction_step`, the tail keeping the ACK check's
 state (`TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_step`), our FIN unsent (`est_fin_none`). -/
 theorem peerFin_est_bare_nonAdv_reaction :
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -135,7 +135,7 @@ theorem peerFin_est_bare_nonAdv_reaction :
     let rs := pinReaction c c2 c' ack sg c.now.val
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false) rs := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded ack hrel hR hRows hNB hDue hslot hest hfresh hnoKept hcs_nm hmatch0 hrec
     env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd hrst hsyn
     hack hfin htaken hchecks hingress hact hgo hrun hlift hnadv hready
@@ -185,9 +185,9 @@ and the ACK check keeps the recovery state (no SACK entry), and the pinned react
 one (`peerFin_nonAdv_reaction_step`; a cut on the way into TIME-WAIT is the receive's,
 `eventOk_cwndReduced_of_rx`). We closed first, so the receive leaves the log outside LAST-ACK. -/
 theorem peerFin_finWait2_reaction :
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -244,7 +244,7 @@ theorem peerFin_finWait2_reaction :
         (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false) rs := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hfw2 hfresh hnoKept hcs_nm hmatch0 hrec
     env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd hrst hsyn
     hack hfin htaken hchecks hingress hact hgo hrun hlift hack_le hready
@@ -353,7 +353,7 @@ theorem peerFin_finWait2_reaction :
 /-- **We closed first**: a FIN-WAIT-1 or FIN-WAIT-2 row that has not taken the peer's FIN has
 our CLOSE in its log before any peer FIN (`activeClose`), so a receive leaves the log outside
 LAST-ACK (RFC 9293 section 3.10.4: LAST-ACK follows a CLOSE in CLOSE-WAIT). -/
-theorem peerFin_lastAck_of_closed_first {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem peerFin_lastAck_of_closed_first {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -396,9 +396,9 @@ cut (`pin_facts`). The old log is not established, so the record is the first on
 ISS + 1, or SND.MAX is ISS + 1), so cwnd does not grow and stays within the initial window, one
 SMSS after a lost SYN or SYN,ACK. A cut needs the window not yet reduced
 (`cut_not_reduced_of_una_iss`); we closed first, so the log after the arrival is not LAST-ACK. -/
-theorem peerFin_fw1_iss_adv_reaction {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem peerFin_fw1_iss_adv_reaction {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -538,9 +538,9 @@ theorem peerFin_fw1_iss_adv_reaction {M Bf Rn Rw Ow : Type} {mem : memory.Memory
 the bare FIN's tail keeps the ACK check's congestion state (`FinTailKeep`), and the log after it
 is established: `peerFin_fw1_iss_adv_reaction`. -/
 theorem peerFin_finWait1_bare_adv_reaction :
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -615,7 +615,7 @@ theorem peerFin_finWait1_bare_adv_reaction :
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       x m optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hfw1 hui hfresh hnoKept hcs_nm hmatch0
     hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd hrst hsyn
     hack hfin htaken hchecks hingress hact hgo hrun hlift hlo hack_le htv hready
@@ -636,7 +636,7 @@ theorem peerFin_finWait1_bare_adv_reaction :
 /-- **`PeerFinGoInputsResidual` holds**: every peer-`<FIN>` `.Go` slice it routes is proved. -/
 theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
   closeWait_dup := by
-    intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hcw hrfin hcs_nm hmatch0 hrec env offers hnow
       hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin
       hchecks hingress hact hgo hrun hlift hlo hhi htv hclk _ _ _ _ _ _ _ _ _ _ _ _
@@ -720,7 +720,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
         (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c) hR hcs_nm hmatch0 hrec env hopen hiu
         hseg hsyn hack hfin hgo hlift htk (by rw [hcw']; trivial) none⟩
   est_bare_adv := by
-    intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hest hfresh hnoKept hcs_nm hmatch0 hrec
       env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hverd hrst hsyn
       hack hfin htaken hchecks hingress hact hgo hrun hlift hadv hack_le htv hready hclk
@@ -797,7 +797,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
         (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks.1 hchecks.2 hgo hrun
         htaken _ _ _, hftA⟩
   est_bare_same_ack := by
-    intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded hrel hR hRows hNB hDue hslot hest hfresh hnoKept hcs_nm hmatch0 hrec
       env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd hrst hsyn
       hack hfin htaken hchecks hingress hact hgo hrun hlift hready hclk
@@ -831,7 +831,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
         (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks.1 hchecks.2 hgo hrun
         htaken _ _ _, hftA⟩
   bare_in_order_fw := by
-    intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hst3 hest_old hfresh hnoKept
       hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr
       hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo hrun hlift hlo hack_le htv
@@ -1041,10 +1041,10 @@ theorem peerFinGoPlusStep_of_steps
   peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin
 
 /-- Quiet peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
-theorem peerFin_arrival_quiet_plus_of_steps {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_arrival_quiet_plus_of_steps {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)
@@ -1056,10 +1056,10 @@ theorem peerFin_arrival_quiet_plus_of_steps {M Bf Rn Rw Ow : Type}
   peerFin_arrival_quiet_plus now b relPlus selected openRow quiet (peerFinGoPlusStep_of_steps untaken keptJoin)
 
 /-- Full peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
-theorem peerFin_arrival_plus_of_steps {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_arrival_plus_of_steps {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)

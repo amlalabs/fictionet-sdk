@@ -77,10 +77,10 @@ theorem mayReport4Bool_elim (a : v4.Cast4) (l : fictionet_interface_packets.Link
 /-- Unconditional IPv4 transport refusal refinement (`v4.refused`): refines
 `Whole.Step.handBack4` (`HandBack4` with `Icmp4ErrorResponse`), preserving
 `IpInv` and leaving `host.limit` / `q.errors6` completely untouched. -/
-theorem v4_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (why : Refused) :
@@ -95,7 +95,7 @@ theorem v4_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   let hb : Whole.HandBack := match why with | .Protocol => .noTransport | .Port => .noPort
-  have hnone : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb),
+  have hnone : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
       v4.refused mem s.host now cast p why = ok h' →
       IpInv mem c e4 e6 g4 g6 { s with host := h' } q →
       h'.limit.last = s.host.limit.last → h'.now = s.host.now →
@@ -156,7 +156,7 @@ theorem v4_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hfo_w : v4FragmentOffset (wire p.val) = 0 := by rw [← hfo, hfo0]; rfl
     -- Run `icmp.Limit.take s.host.limit4 now` (leaves `s.host.limit` and `q.errors6` untouched!):
     obtain ⟨allowed, lim4', hlim4_ok, htok4'⟩ := limit_take_ok s.host.limit4 now hinv.limit4
-    let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with limit4 := lim4' }
+    let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with limit4 := lim4' }
     have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } q :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
         pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
@@ -381,10 +381,10 @@ theorem v4_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- Exact specification of `v4.held` on a whole (rejoined) IPv4 datagram `unit`:
 returns `some u` with `Recv4` (non-ICMP) or `RecvIcmp4 + Answer4` (ICMP error),
 or `none` when not destined for a transport. -/
-theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (hnoany : c.any_ip = false)
     (s4 : Slice Cidr4) (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)

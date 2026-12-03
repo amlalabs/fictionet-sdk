@@ -120,7 +120,7 @@ theorem r2_close_entries_rfc {Secret : Type}
   exact ⟨a1, a2, a6, a7⟩
 
 /-- The selected record carries the native retry clock and prospective count. -/
-def R2RetryMatches {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def R2RetryMatches {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (laws : TcpStorageLaws mem) (l : List (CallsEv Msg)) (at_ : Usize)
     (row : conn.Conn Bf Rn) (now : U64) : Prop :=
   ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
@@ -145,12 +145,12 @@ def R2RetryMatchesCs {Bf Rn : Type}
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The R2 abort of a row tick (scoped to `cs`).** -/
 theorem tick_row_r2_rel_with_timing_cs
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -461,7 +461,7 @@ theorem tick_row_r2_rel_with_timing_cs
 
 /-- **The R2 abort of a row tick.** -/
 theorem tick_row_r2_rel_with_timing
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -520,7 +520,7 @@ theorem tick_row_r2_rel_with_timing
   exact retry inc rmi0
 
 theorem tick_row_r2_rel_with_reads
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -567,7 +567,7 @@ theorem tick_row_r2_rel_with_reads
   exact ⟨es, holds, atNow, own, gen, ends, state, events, cs', reads, rows, notBefore, due, other⟩
 
 theorem tick_row_r2_rel
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -606,7 +606,7 @@ theorem tick_row_r2_rel
 
 /-- The direct R2 close of the actual arrival tick (scoped to `cs`), including an unacknowledged SYN. -/
 theorem tick_row_out_r2_with_timing_cs
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -671,7 +671,7 @@ theorem tick_row_out_r2_with_timing_cs
 
 /-- The direct R2 close of the actual arrival tick, including an unacknowledged SYN. -/
 theorem tick_row_out_r2_with_timing
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -718,7 +718,7 @@ theorem tick_row_out_r2_with_timing
   exact retry inc rmi0
 
 theorem tick_row_out_r2_with_reads
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -754,7 +754,7 @@ theorem tick_row_out_r2_with_reads
   exact ⟨out, es, holds, atNow, own, cs', reads, rows, notBefore, due, other⟩
 
 theorem tick_row_out_r2
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
     (slot : SlotSome mem s at_ row)
@@ -779,7 +779,7 @@ theorem tick_row_out_r2
 
 /-- Before SYN acknowledgment, the R2 clock and limit come from the actual SYN send fold. -/
 theorem tick_row_out_syn_r2
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
     (slot : SlotSome mem s at_ row)
@@ -808,7 +808,7 @@ theorem tick_row_out_syn_r2
 
 /-- A SYN-SENT R2 expiry closes directly; its invariant supplies the unacknowledged SYN. -/
 theorem tick_row_out_syn_sent_r2
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)

@@ -217,10 +217,10 @@ theorem ipv4_rejoin_eq_reassembledEcn4 (unit : Slice U8) (hl : Usize) (ecn : U8)
 /-- All invariants and RFC proof data carried when `v4.reassembled` returns
 `Arrival.Held` — lets `IpLayerTop` discharge `HeldThen` (`drop`, `held`,
 `release none`, `release (some k)`) in a few lines. -/
-structure V4HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+structure V4HeldData {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) where
   idx : Usize
   k : FictionetSpec.Ip.Host.Key
   r : FictionetSpec.Ip.Host.Reassembly
@@ -282,10 +282,10 @@ private theorem destination_bytes (packet : List UInt8) (destination : U32)
       rw [addr4, BitVec.toNat_ofNat, read, Nat.mod_eq_of_lt (u32_lt destination)])
 
 /-- The held IPv4 release changes only the observed cache, and only for ICMP. -/
-theorem V4HeldData.released_cache {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem V4HeldData.released_cache {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) :
     ∃ slots : Std.Array PathMtu4 61#usize,
       v4.released mem s.host hd.cast hd.unit = ok { s.host with pmtu4 := slots } ∧
@@ -422,10 +422,10 @@ theorem V4HeldData.released_cache {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       simp only [taken, bind_ok, notIcmp, ↓reduceIte]
 
 /-- The state after a held IPv4 datagram leaves its reassembly slot. -/
-def V4HeldData.releasedState {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+def V4HeldData.releasedState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) : Whole.State :=
   { q with
     reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none
@@ -433,10 +433,10 @@ def V4HeldData.releasedState {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       q.pmtu4.observeIcmp (hostOf c e4 e6 g4 g6) (wire hd.unit.val) (castOf hd.cast) else q.pmtu4 }
 
 /-- Letting the held datagram go observes its notice at release. -/
-theorem V4HeldData.released_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem V4HeldData.released_step {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat) :
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
       (.releaseHeld now hd.k (some (wire hd.unit.val, castOf hd.cast))) hd.releasedState := by
@@ -454,10 +454,10 @@ theorem V4HeldData.released_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       · exact False.elim (ineligible ⟨accepted.1, icmp⟩)
 
 /-- Passing up the held record observes the same notice at completion. -/
-theorem V4HeldData.completed_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem V4HeldData.completed_step {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat) :
     let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
     ∃ ev u, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev hd.releasedState ∧
@@ -478,10 +478,10 @@ theorem V4HeldData.completed_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       q.paths, q.owed, response, rerouted_refl _ _ _, by simp [releasedState, hd.heldEq, icmp]⟩
 
 /-- Unconditional specification of `v4.reassembled` on a completed IPv4 reassembly slot. -/
-theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (atIdx : Usize)
@@ -619,7 +619,7 @@ theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         hwf'.dataMaxBound hwf'.dataMaxAligned hwf'.holdingBound (by rw [hcnt']; exact hat)
         (by rw [hhold']; exact hhold_ne) hpw_rest hslices
     exact ⟨r1, hfree, hrinv1, hc1.trans hcnt', hd1.trans hdm', hh1.trans hhold'⟩
-  have hinv_drop0 : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+  have hinv_drop0 : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max →
       IpInv0 mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 hc1 hd1 =>
@@ -634,7 +634,7 @@ theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       sound := fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1,
       v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1,
       pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
-  have hinv_drop : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+  have hinv_drop : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max → r1.holding = s.reasm.holding →
       IpInv mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } :=
@@ -936,7 +936,7 @@ theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         exact ⟨.Done, { host := { s.host with pmtu4 := slots }, reasm := r1 }, hrun, rfl, rfl,
           Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act [], qNext, IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic,
             rfl, rfl, rfl, rfl, Or.inr rfl, inv, rfl, rfl⟩⟩
-      have hdrop_icmp_busy : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb),
+      have hdrop_icmp_busy : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
           v4Protocol (wire unit1.val) = 1 →
           s.host.icmp.len.val = s.host.icmp.count.val →
           h'.limit.last = s.host.limit.last → h'.now = s.host.now →
@@ -1355,9 +1355,9 @@ theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- Holding slot `idx` when no slot is currently held (`r.holding = r.count`) marks
 slot `idx` as `.Held` without altering its key, cast, header/total lengths, or data bytes,
 so `reasm.Reassembly.unit` returns the exact same slice. -/
-theorem reasm_hold_unit {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (unit : Slice U8)
+theorem reasm_hold_unit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (idx : Usize) (unit : Slice U8)
     (hSl : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_SlotsSliceSlotInst
       mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
     (hidx : idx.val < r.count.val)
@@ -1417,9 +1417,9 @@ theorem reasm_hold_unit {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Local `slot` / `unit_mut` / write-back `unit` spec for a single slot `idx` with known `total`,
 requiring only `SliceLawful` on `memory` and local arena bounds (no full `ReasmWf`). -/
-theorem reasm_unit_mut_local {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+theorem reasm_unit_mut_local {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (idx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (hRe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
       mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
@@ -1434,7 +1434,7 @@ theorem reasm_unit_mut_local {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hhd_le : (ss.val[idx.val]'hvl).head.val ≤ 128)
     (htot_ne : (ss.val[idx.val]'hvl).total ≠ reasm.UNKNOWN)
     (htot_le : (ss.val[idx.val]'hvl).total.val ≤ r.data_max.val) :
-    ∃ (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∃ (u : Slice U8) (back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
       let sl := ss.val[idx.val]'hvl
       reasm.Reassembly.slot mem r idx = ok sl ∧
       reasm.Reassembly.unit_mut mem r idx = ok (u, back) ∧
@@ -1484,7 +1484,7 @@ theorem reasm_unit_mut_local {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hi2v' : i2.val = slotBase r.data_max.val idx.val + 128 + sl.total.val := by
     rw [hi2v, hiv, hbiv, head_v]
   have hul' : u.length = sl.head.val + sl.total.val := by rw [hul, hi2v', hi1v']; omega
-  let back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
     fun s3 => { r with memory := backB (idxBackB s3) }
   refine ⟨u, back, hslot_ok, ?_, ?_, hul', ?_⟩
   · unfold reasm.Reassembly.unit_mut
@@ -1776,10 +1776,10 @@ private theorem ipv4_reassembled_header_eq (hdr body : Bytes) (code : Nat)
 
 /-- Internal RFC 791 / RFC 3168 IPv4 reassembly delivery theorem (wrapped by
 `IpLayerTop.reasm4_delivers_rfc` with zero `layers/ip/verification` terms in the statement). -/
-theorem reasm4_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem reasm4_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (atIdx : Usize)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) (atIdx : Usize)
     (s4 : Slice Cidr4) (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv4Datagram) (first last : Ipv4Datagram) (hdr : Bytes)
     (hcfg : s.host.config = c) (hok : ConfigOk c e4 e6 g4 g6)

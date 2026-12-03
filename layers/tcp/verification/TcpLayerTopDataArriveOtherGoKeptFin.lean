@@ -70,7 +70,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFin
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The ESTABLISHED step of a `KeptJoinCase` arm without its ACK class and its URG bit:
@@ -115,7 +115,7 @@ it keeps the congestion state and the send side the ACK check left, and the
 row ends in CLOSE-WAIT (`TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin`
 for the text stage). -/
 theorem kept_join_tail_keep
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
@@ -164,7 +164,7 @@ Reno or CUBIC without growth past slow start; no SACK entry, no ECN-Echo cut), a
 that keep the row ESTABLISHED; the text stage that takes the retained FIN
 keeps the congestion state the ACK stage left. -/
 theorem est_adv_kept_join_reaction_ok
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -277,7 +277,7 @@ window edge, IRS, reports and clock kept, the ACK owed, the unacknowledged
 count stepped by the text (`text_taken`, saturating), and the ring holding
 the octets through the FIN (`BackedFinReceiveBytes`). -/
 theorem kept_join_step
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
@@ -488,7 +488,7 @@ row has unacknowledged octets) and `arrive_fin`'s ESTABLISHED shapes (idle Off k
 idle On rearmed). Also the generation, `owes` (the ACK is owed), the probe count with
 keep-alive off and the outstanding mark. -/
 theorem kept_join_timers
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -953,7 +953,7 @@ retained FIN (`TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row`), n
 close was requested on the ESTABLISHED row and our FIN is not queued, so the log
 after the receive is in CLOSE-WAIT. -/
 theorem kept_join_state_sync
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1025,7 +1025,7 @@ queue (none left: the FIN's run was the last held run), `rcv_sync`, the ring and
 early-run bytes from `TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row`,
 and `early_above_next` and `kept_fin_backed` (no early runs, the FIN taken). -/
 theorem kept_join_recv
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1145,7 +1145,7 @@ theorem kept_join_recv
 /-- **`ts_sync` of the CLOSE-WAIT row** (item 4): the receive tail keeps the
 Timestamps state `note_timestamp` left (`ts_recent`, `recv_cold.ts_recent_at`). -/
 theorem kept_join_ts_sync
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1228,7 +1228,7 @@ theorem kept_join_ts_sync
 keeps the storage and writes the octets up to the FIN, so the shift and capacity
 carry and the window to the old edge fits the free room. -/
 theorem kept_join_ring
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1304,7 +1304,7 @@ not from the segment, and the text before it is written to the ring. Also
 returns the new state and the kept reports, which the `ProcOut` wrapper
 reads. -/
 theorem peerFin_est_kept_adv_procRowOk
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -1922,7 +1922,7 @@ from `est_adv_kept_join_reaction_ok`, `peerFin_est_kept_adv_procRowOk` and
 queued position (`receiveQueueOk_nil`), no urgent report (URG clear), the
 reports kept, no further reaction (`no_further_reactions`). -/
 theorem otherGoKeptJoinAdv_kept : OtherGoKeptStepOf @KeptJoinSlice (fun _ _ => KeptFinStepOk) := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun

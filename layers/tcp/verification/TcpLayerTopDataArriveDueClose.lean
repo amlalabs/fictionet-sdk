@@ -38,9 +38,9 @@ namespace TcpLayerTopDataArriveDueClose
 /-- A segment for an open data row whose wake is reached at the stepped clock
 skips header prediction: `Tcp.take` reads `seq.reached wake now1 = true` and
 enters `Tcp.take_general` on rows observationally equal to the host's. -/
-theorem take_with_ce_due_to_general_received {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_with_ce_due_to_general_received {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {i : Usize} {row : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -49,7 +49,7 @@ theorem take_with_ce_due_to_general_received {M Bf Rn Rw Ow : Type}
     (hopen : IsOpenDataState row.state)
     (hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
     let now1 : U64 := if now > s.clock then now else s.clock
-    let sClk : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
+    let sClk : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1 }
     ∃ rows', SameRows mem rows' s.rows ∧
       Tcp.take_with_ce mem s net bytes syns ce now =
         Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 := by
@@ -123,10 +123,10 @@ theorem take_with_ce_due_to_general_received {M Bf Rn Rw Ow : Type}
 /-- The public arrival of a data segment on an open data row due at the
 arrival clock is the general take on rows equal to the host's
 (`take_with_ce_due_to_general_received`), with the same selected slot. -/
-theorem data_due_public_take_general {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem data_due_public_take_general {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     (target : TargetsRow mem s b i row false)
@@ -134,7 +134,7 @@ theorem data_due_public_take_general {M Bf Rn Rw Ow : Type}
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (unicast : DestinationUnicast b) :
     ∃ net bytes sy ce rows,
-      let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+      let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
       TcpTopRel mem laws config key start l h ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
@@ -154,7 +154,7 @@ theorem data_due_public_take_general {M Bf Rn Rw Ow : Type}
   have readCe : ce_of net dg = ok ce := ce_of_eq_dgCeBit addresses network
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_due_to_general_received mem laws s net bytes sy ce now decode find slot openRow due
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   have started : TcpTopRel mem laws config key start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2⟩ rel
@@ -184,10 +184,10 @@ theorem data_due_public_take_general {M Bf Rn Rw Ow : Type}
 /-- A transport arrival selecting a row uses the decoded group verdict before
 touching the row (`TcpLayerTopCloseArrivalRoute.arrive_close_transport`, from a
 `TargetsRow` of either `<FIN>` flag). -/
-theorem arrive_data_transport {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_data_transport {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b i row hasFin)
@@ -231,7 +231,7 @@ theorem arrive_data_transport {M Bf Rn Rw Ow : Type}
 
 section Arms
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
   (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
 
 /-- The data arrival after a due tick that kept the open data row in its
@@ -240,10 +240,10 @@ state: the public take on `start` stepped the clock and ticked slot `i`
 state, with the tick's events, records and timing. What remains is the data
 segment on `current`. -/
 def DataKeptArm : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
-    {rows : Rw} {after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn}
+    {rows : Rw} {after : Tcp M Bf Rn Rw Ow Ls} {current : conn.Conn Bf Rn}
     {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)},
     TcpTopRel mem laws config key s l h →
     TargetsRow mem s b i row false →
@@ -266,11 +266,11 @@ def DataKeptArm : Prop :=
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final)) →
     Tcp.step_clock mem { s with rows := rows } now =
-      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
-        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) →
-    Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) i
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) = ok (false, after) →
-    TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after i →
+      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now,
+        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) →
+    Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) i
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) = ok (false, after) →
+    TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) after i →
     SlotSome mem after i current →
     current.state = row.state →
     TcpTopRel mem laws config key after (l ++ events) h →
@@ -280,10 +280,10 @@ def DataKeptArm : Prop :=
     NotBeforeInv mem laws after cs (l ++ events) →
     DueInv mem laws after cs (l ++ events) →
     (tcpHostForm config.receive_bytes key).At
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events →
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val events →
     OnTime (tcpHostForm config.receive_bytes key) l events
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val →
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val →
     ArriveObl mem laws config key s l h now b
 
 end Arms

@@ -199,7 +199,7 @@ theorem R1Row.rto {l : List (CallsEv Msg)} {nm : Nat} {r row : conn.Conn Bf Rn} 
 
 /-- **The R1 facts across the tick's retransmission backoff** with data outstanding
 (`TickRtoBackoff`), from the slot's invariant and the backoff's count. -/
-theorem R1Row.tick_rto {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem R1Row.tick_rto {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool}
     {slot : Usize} {row row1 : conn.Conn Bf Rn} {inc : Inc Msg} {lcfg : LocalConfig}

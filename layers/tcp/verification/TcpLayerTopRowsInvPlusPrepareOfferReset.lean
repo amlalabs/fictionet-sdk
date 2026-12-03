@@ -52,11 +52,11 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section ResetLifecycle
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Transfer `TcpTopInvPlus` across `TcpObsEq`. -/
-theorem tcpTopInvPlus_of_obsEq {a b : Tcp M Bf Rn Rw Ow}
+theorem tcpTopInvPlus_of_obsEq {a b : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem a b)
     (H : TcpTopInvPlus mem laws config key b l h) :
@@ -139,7 +139,7 @@ private theorem find_aborts_of_mem_nodup_local (nm : Nat) (e : QueuedReply) :
       exact find_aborts_of_mem_nodup_local nm e rest hnd.2 hrest
 
 private theorem owe_with_reset_exact_local
-    (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
+    (s : Tcp M Bf Rn Rw Ow Ls) (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_present : Bool) (ts_val ts_ecr : U32)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
@@ -200,7 +200,7 @@ private theorem owe_with_reset_exact_local
   obtain ⟨i, hi, hiv⟩ :=
     ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
   have hiv' : i.val = s.owed_len.val + 1 := by simpa using hiv
-  let s2 : Tcp M Bf Rn Rw Ow := { s with owed := back places1, owed_len := i }
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s with owed := back places1, owed_len := i }
   have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 := by
     unfold Tcp.owe_with_ts
     rw [hmut, bind_ok]
@@ -224,7 +224,7 @@ private theorem owe_with_reset_exact_local
 /-- Unconditional `Tcp.offer_reset` over `TcpTopInvPlus`: slot `at_` is already `Closed`
 and is rewritten to `{ row with incarnation.state := .Closed, owes := false, reset := .None }`,
 so `recordsInv_gone` preserves `RecordsInv` at `H`'s witness `cs`. -/
-theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
@@ -278,7 +278,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     { row with incarnation.state := conn.State.Closed, owes := false, reset := conn.Reset.None }
   obtain ⟨hc1, hread1⟩ := laws.rows.2.1 s.rows at_ row back0 hmut0 r2
   rw [hn] at hc1
-  let s1r : Tcp M Bf Rn Rw Ow := { s1 with rows := back0 (some r2) }
+  let s1r : Tcp M Bf Rn Rw Ow Ls := { s1 with rows := back0 (some r2) }
   obtain ⟨s2, howe2, h2_rows, h2_clk, h2_turn, h2_key, h2_ro, h2_ao, h2_dm, h2_da,
     h2_os, h2_ol, h2_cap, h2_get⟩ :=
     owe_with_reset_exact_local (mem := mem) (laws := laws) s1r ends sq tos hop ts_p ts_v ts_e
@@ -289,7 +289,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   rw [hs1_ol] at h2_ol
   rw [hs1_ow] at h2_cap
   rw [hs1_ow, hs1_os, hs1_ol] at h2_get
-  let s' : Tcp M Bf Rn Rw Ow := { s2 with prepared := Prepared.Reset }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s2 with prepared := Prepared.Reset }
   have hstart2 : s2.owed_start.val < ((owedLaw laws).view s2.owed).length := by
     rw [h2_os, hs1_os, h2_cap]; exact hci.owed_start_lt
   obtain ⟨o1, ho1, ho1v⟩ :=
@@ -819,7 +819,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
 
 /-- `TcpTopInvPlus` lift of `TcpLayerTopTimersProgressWrap.offer_tail_reset_or_quiet_records`. -/
 theorem offer_tail_reset_or_quiet_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h) (slot : SlotSome mem s i row)
     (writer : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
@@ -830,7 +830,7 @@ theorem offer_tail_reset_or_quiet_plus
       OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   obtain ⟨count, counted, inside, read⟩ := slot
-  let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
+  let written : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some row) }
   have observed : TcpLayerTopDataGeneralDefs.TcpObsEq mem written s := by
     obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back writer row
     refine ⟨rfl, sameCount, fun j => ?_⟩

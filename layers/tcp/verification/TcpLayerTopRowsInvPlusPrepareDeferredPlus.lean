@@ -56,11 +56,11 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowDeferredPlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **100% Unconditional** `Layer.deferred` on `Prepared.Row at_` over `TcpTopInvPlus`. -/
-theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key s l h)
     (selected : s.prepared = Prepared.Row at_)
@@ -686,7 +686,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
 /-- **100% Unconditional** `timerRowDeferred_plus`: upgrades `timerRowDeferred_live` to `TcpTopInvPlus`
 with zero residual hypotheses. -/
 theorem timerRowDeferred_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (H : TcpTopInvPlus mem laws config key s l h)

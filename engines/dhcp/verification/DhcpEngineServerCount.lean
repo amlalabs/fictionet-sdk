@@ -405,8 +405,8 @@ theorem none_of_first {rows : List server.Declined} {len : Nat} {a : U32}
 /-- `room_to_decline`: true when some pool leases `a`, a row in use already
 holds `a`, or fewer rows in use than `declined_outside_max` hold addresses
 outside every pool; false otherwise. -/
-theorem room_to_decline_spec {M B O D J : Type} (inst : server.Memory M B O D J)
-    (s : server.Server M B O D J) (sd : Slice server.Declined)
+theorem room_to_decline_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) (sd : Slice server.Declined)
     (hsd : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
       s.arenas.declined = ok sd) (hlen : s.declined_len.val ≤ sd.val.length) (a : U32) :
     ∃ b, server.notice.Server.room_to_decline inst s a = ok b ∧

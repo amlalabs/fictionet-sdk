@@ -63,7 +63,7 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section Infrastructure
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64)
@@ -81,7 +81,7 @@ private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64
 
 /-- Common timer/clock/idle/reopen readback directly from `arrive_ack_with` (`c2`) on any
 open-data state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`). -/
-theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -409,7 +409,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
 
 /-- Unified timer, clock, `ColdMaskSound`, and `from_tw_clear` bundle for a `CloseWait`
 duplicate `<FIN>` (`c.state = .CloseWait`, `c.recv.fin = true`, `rxVerd = .accept`). -/
-theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}

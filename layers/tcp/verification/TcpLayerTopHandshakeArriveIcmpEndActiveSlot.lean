@@ -58,8 +58,8 @@ open TcpLayerTopTimersTickReads (extendMany tickTag tickTag_ev)
 open TcpLayerTopTimersTickReturnReads (csEnd endIncWith hostReads_append_reincarnate_entries)
 
 /-- The row written by an active hard close is a well-formed closed slot. -/
-theorem active_hard_icmp_slot_inv {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem active_hard_icmp_slot_inv {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
     {clk : U64} {ro ao ro' ao' : Bool} {row after : conn.Conn B E}
@@ -97,10 +97,10 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
 
 /-- An active hard opening error ends the selected connection record while
 keeping its earlier incarnations and any report emitted by the close. -/
-theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem active_hard_icmp_rel_of_closed_slot {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl} {slot : Usize} {row after : conn.Conn B E} {inc : Inc Msg}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -267,10 +267,10 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
 
 /-- An active hard quote writes its native close and reports at the host clock. -/
-theorem active_hard_icmp_native_step {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem active_hard_icmp_native_step {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl} {slot : Usize} {row after : conn.Conn B E} {inc : Inc Msg}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

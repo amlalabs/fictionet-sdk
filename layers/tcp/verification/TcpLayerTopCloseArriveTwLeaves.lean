@@ -34,10 +34,10 @@ namespace TcpLayerTopCloseArriveTwLeaves
 /-- A non-reset segment on the selected TIME-WAIT row is control only in the
 log before the arrival (the same derivation as the private
 `TcpLayerTopCloseArriveDue.time_wait_due_control`). -/
-theorem due_control {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem due_control {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h) (state : row.state = .TimeWait)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -105,9 +105,9 @@ private theorem has_flag (flags flag : U8) :
 
 /-- Dispatch the listener found after TIME-WAIT expires using its flags, receive
 options and available reset-ring space. -/
-theorem dispatch_listener_after_timeout {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {start clocked after : Tcp M Bf Rn Rw Ow} {P : Prop}
+theorem dispatch_listener_after_timeout {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {start clocked after : Tcp M Bf Rn Rw Ow Ls} {P : Prop}
     (now clock : U64) {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     (sy : Syns) (ce : Bool) {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {i index : Usize} {listener : conn.Conn Bf Rn}
@@ -221,10 +221,10 @@ theorem dispatch_listener_after_timeout {M Bf Rn Rw Ow : Type}
 /-- A due TIME-WAIT arrival: the actual timeout, then the CLOSED port path,
 the consumed reset or the offered segment, or the listener found by the
 second lookup. -/
-theorem time_wait_due_full {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem time_wait_due_full {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
@@ -240,7 +240,7 @@ theorem time_wait_due_full {M Bf Rn Rw Ow : Type}
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now b rel selected.target state unicast
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, find, startSlot, ceRead⟩ := observed
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   have deadlineStart : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow start now) = true := deadline
   obtain ⟨p, d, src', dst', net', bytes', decoded', seg, sy', transport, addresses',
     network', data', decode', segment, syns', keepSeg, findStepped, after, _, events,
@@ -385,10 +385,10 @@ theorem time_wait_due_full {M Bf Rn Rw Ow : Type}
         cases impossible
 
 /-- The `time_wait_due_listener` field of `CloseArrivalLeaves`. -/
-theorem time_wait_due_listener {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem time_wait_due_listener {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
     (total : PrepareTotal mem laws config key)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws) :

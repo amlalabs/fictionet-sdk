@@ -28,8 +28,8 @@ namespace TcpLayerTopHandshakeSynRecvArmRstRoom
 
 /-- `row_would_owe_reset` answers `true` for a SYN-RECEIVED row and a
 segment with <ACK> on, <RST> off and SEG.ACK in `[SND.UNA - MAX.SND.WND, SND.UNA]`. -/
-theorem row_would_owe_reset_synRecv_true {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
+theorem row_would_owe_reset_synRecv_true {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize)
     (c : conn.Conn Bf Rn) (sg : arrive.Seg)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
     (hst : c.state = .SynReceived)
@@ -52,8 +52,8 @@ theorem row_would_owe_reset_synRecv_true {M Bf Rn Rw Ow : Type}
 /-- In `take_spec`'s taken branch (not: ring full and the row would owe a
 reset), a segment the SYN-RECEIVED row answers with a reset finds room in the
 reset ring. -/
-theorem room_of_replyRst {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s2 : Tcp M Bf Rn Rw Ow) (at_ : Usize)
+theorem room_of_replyRst {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s2 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize)
     (c : conn.Conn Bf Rn) (sg : arrive.Seg) (wr : Bool)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some c))
     (hst : c.state = .SynReceived)

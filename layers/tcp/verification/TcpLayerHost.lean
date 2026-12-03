@@ -309,7 +309,7 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
 /-! ## No room while resets fill the queue -/
 
 section room
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
   (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst)
 
@@ -380,7 +380,7 @@ theorem transport_network_readback {α : Type}
 
 /-- A datagram addressed to a group advances the host clock and returns
 before reading the TCP segment or selecting a row. -/
-theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
+theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (protocol : U8)
     (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (source destination : fictionet_core.addresses.Address)
     (n : fictionet_proto_tcp.segment.Network)
@@ -408,7 +408,7 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
 /-- The clock-only native arrival is the host form's silent discard for
 a decoded segment carrying the actual group destination facts. -/
 theorem arrive_discard_group_rfc {Message : Type}
-    (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8) (t : Nat)
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (protocol : U8) (t : Nat)
     (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (source destination : fictionet_core.addresses.Address)
     (n : fictionet_proto_tcp.segment.Network)
@@ -432,11 +432,11 @@ theorem arrive_discard_group_rfc {Message : Type}
 
 /-- For a unicast destination, arrival hands the original datagram to the
 ordinary TCP receive path with the same SYN and congestion decisions. -/
-theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
+theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (protocol : U8)
     (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (source destination : fictionet_core.addresses.Address)
     (n : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
-    (ce : Bool) (r : Arrived) (next : Tcp M Bf Rn Rw Ow)
+    (ce : Bool) (r : Arrived) (next : Tcp M Bf Rn Rw Ow Ls)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d =
       ok (source, destination))
     (network : network_of source destination = ok (some n))
@@ -490,7 +490,7 @@ theorem send_of_owed_ok (o : Owed) (len : Usize) :
 /-- Whenever the host owes at least one closed-port reset (`s.owed_len > 0`)
 and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately
 answers that reset (`OwesPrepare`). -/
-theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
+theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (hq : TcpLayerQueue.HostOk lw s) (hpos_val : 0 < s.owed_len.val)
     (hdef : s.deferred_mask = 0#u8) :
     Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
@@ -498,7 +498,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     show (0#usize).val < s.owed_len.val
     simp; omega
   obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
-  let s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+  let s1 : Tcp M Bf Rn Rw Ow Ls := if now > s.clock then { s with clock := now } else s
   have hsc : Tcp.step_clock mem s now = ok (if now > s.clock then now else s.clock, s1) := by
     rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : now > s.clock <;> simp [s1, hgt]
   have hs1_owed : s1.owed = s.owed := by dsimp [s1]; split <;> rfl
@@ -545,7 +545,7 @@ for TCP: while the host holds as many closed-port resets as its owed arena has
 places, an unmatched (no-row) decoded non-ignored segment is left untaken
 (`Arrived.Untaken`, only `clock` stepped to `max clock now`) while `prepare`
 owes an output (`OwesPrepare`), whereas open rows continue taking segments. -/
-theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow Ls) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (hq : TcpLayerQueue.HostOk lw s)

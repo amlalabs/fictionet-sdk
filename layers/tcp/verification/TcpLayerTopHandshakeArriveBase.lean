@@ -218,7 +218,7 @@ theorem received_swap (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes)
 /-- Unpack any incoming `Upward (.Transport proto dg)` into its translated
 `src`, `dst`, `net`, `bytes`, `syns`, `ce`, and the exact `TcpProtoSpec.SegmentIn`
 matching `tcpReading.below`. -/
-theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem arrive_transport_setup {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (h : List LayerEv) :
     ∃ (srcA dstA : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network)
@@ -243,12 +243,12 @@ theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
           some (netSwap (netOf net))) ∧
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) ∧
-      (∀ (s : Tcp M Bf Rn Rw Ow) (now eff : U64),
+      (∀ (s : Tcp M Bf Rn Rw Ow Ls) (now eff : U64),
         segIn.facts.broadcastDestination = true →
         Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) →
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
           ok (.Done, { s with clock := eff })) ∧
-      (∀ (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (r : Arrived),
+      (∀ (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (r : Arrived),
         segIn.facts.broadcastDestination = false →
         (if ce then Tcp.take_with_ce mem s net bytes syns true now
          else Tcp.take mem s net bytes syns now) = ok (r, s') →
@@ -371,9 +371,9 @@ def decodeErrorOf : fictionet_proto_tcp.segment.DecodeError → TcpProtoSpec.Dec
 
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose `segment.decode`
 returns `.Err decErr` and where `(tcpTakes mem).arrive` advances `clock` to `eff`. -/
-theorem arrive_transport_discarded_same_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_same_with {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -414,9 +414,9 @@ theorem arrive_transport_discarded_same_with {M Bf Rn Rw Ow : Type} {mem : memor
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 /-- `arrive_transport_discarded_same_with` at the relation's own witness. -/
-theorem arrive_transport_discarded_same {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_same {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -442,9 +442,9 @@ theorem arrive_transport_discarded_same {M Bf Rn Rw Ow : Type} {mem : memory.Mem
 
 /-- A decoded group arrival records silent discard, with only the native
 host clock advanced. This holds for every connection phase. -/
-theorem arrive_transport_group_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_group_with {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -490,9 +490,9 @@ theorem arrive_transport_group_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 /-- `arrive_transport_group_with` at the relation's own witness. -/
-theorem arrive_transport_group {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_group {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -549,8 +549,8 @@ private theorem be32_layer_spec (bytes : Slice U8) (at' : Usize) (hlt : at'.val 
 /-- Whenever `bytes` has a valid header length `≥ 20` and its TCP flags byte
 (at offset 13) has the `SYN` bit (`0x02`) set, `Tcp.take` cannot take the
 pure-ACK fast path and reduces directly to `Tcp.take_general ... false now`. -/
-private theorem take_falls_to_general_of_syn {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+private theorem take_falls_to_general_of_syn {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
     (hsyn : ∀ (h20 : 20 ≤ bytes.val.length), (bytes.val[13]'(by omega)).val &&& 2 ≠ 0) :
     ∃ eff, Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
@@ -658,9 +658,9 @@ private theorem take_falls_to_general_of_syn {M Bf Rn Rw Ow : Type}
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose decoded segment is
 discarded by `syn_ignored = ok true`. Works for ANY `s` (even with `Established`
 rows) because `SYN = true` prevents `Tcp.take` from entering the fast path! -/
-theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_ignored {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -699,13 +699,13 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         some (netSwap (netOf net)))
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := by
     rw [TcpLayerStepClock.step_clock_ite]; simp [s1]
   have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
@@ -834,8 +834,8 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[.host he], hRel', hAt, hOT,
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
-theorem owe_with_ts_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply}
+theorem owe_with_ts_clock {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {ends : conn.Ends} {reply : arrive.Reply}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.clock = s.clock := by
@@ -905,8 +905,8 @@ end TcpLayerTopCloseHelpers
 
 namespace TcpLayerTopCloseArriveUntaken
 
-theorem takes_arrive_of_take_with_ce {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
+theorem takes_arrive_of_take_with_ce {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {sy : Syns} {ce : Bool} {r : Arrived}
@@ -999,9 +999,9 @@ theorem matchesPeerConn_iff_endsToPair {B E : Type} (row : conn.Conn B E)
 
 /-! ## Helper: decoded Phase 1 arrival always falls through `Tcp.take` to `Tcp.take_general` -/
 
-theorem take_eq_take_general_of_phase1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_eq_take_general_of_phase1 {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
@@ -1021,14 +1021,14 @@ theorem take_eq_take_general_of_phase1 {M Bf Rn Rw Ow : Type} {mem : memory.Memo
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val }) :
-    ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
+    ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow Ls),
       Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
       TcpRowsEquiv mem s0 { s with clock := eff } ∧
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) =
         Tcp.take_general mem s0 net bytes syns ce eff := by
   obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   cases ce with
   | true =>
     have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := by

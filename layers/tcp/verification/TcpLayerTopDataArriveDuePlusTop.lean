@@ -74,16 +74,16 @@ set_option autoImplicit false
 namespace TcpLayerTopDataArriveDuePlus
 
 section TopPlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Compose the selected open-data tick with the closed or kept arrival. -/
 theorem dataDue_plus_of_residuals
-    (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+    (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (goPlus : DataQuietGoPlusStep) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
       (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
@@ -100,7 +100,7 @@ theorem dataDue_plus_of_residuals
   have readCe : ce_of net dg = ok ce := TcpLayerTopCloseArriveCommon.ce_of_eq_dgCeBit addresses network
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_due_to_general_received mem laws s net bytes sy ce now decode find slot openRow due
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2⟩
   have startInvPlus : TcpTopInvPlus mem laws config key start l h := by

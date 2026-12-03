@@ -728,7 +728,7 @@ end tick
 
 section lookup
 
-variable {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow Ls : Type}
 
 /-- An open row matches a segment exactly as another row with its state and
 ends does (`matches_peer` reads the bound address only for LISTEN, CLOSED and
@@ -745,7 +745,7 @@ theorem matches_peer_open_congr {B E : Type} (r1 r2 : conn.Conn B E)
     simp only [IsOpenDataState, h, bind_ok, Bool.false_eq_true, ↓reduceIte] at hopen ⊢
   all_goals rfl
 
-theorem find_for_loop_congr_match (mem : memory.Memory M Bf Rn Rw Ow) {t1 t2 : Rw}
+theorem find_for_loop_congr_match (mem : memory.Memory M Bf Rn Rw Ow Ls) {t1 t2 : Rw}
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
     (hsame : ∀ j : Usize, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 j ∨
@@ -816,7 +816,7 @@ theorem find_for_loop_congr_match (mem : memory.Memory M Bf Rn Rw Ow) {t1 t2 : R
     · simp only [hlt, ↓reduceIte] at h ⊢; exact h
 
 /-- **`find_for` on two tables that agree up to rows with the same match.** -/
-theorem find_for_congr_match (mem : memory.Memory M Bf Rn Rw Ow) {s1 s2 : Tcp M Bf Rn Rw Ow}
+theorem find_for_congr_match (mem : memory.Memory M Bf Rn Rw Ow Ls) {s1 s2 : Tcp M Bf Rn Rw Ow Ls}
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows)
@@ -843,11 +843,11 @@ section retake
 open TcpLayerTopHandshakeTakeRow
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 
-variable {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow Ls : Type}
 
 /-- `owe_with_ts` reads and writes only the owed ring. -/
-theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (T : Tcp M Bf Rn Rw Ow) (R : Rw) (ends : conn.Ends) (reply : arrive.Reply) (tos : U8)
+theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (T : Tcp M Bf Rn Rw Ow Ls) (R : Rw) (ends : conn.Ends) (reply : arrive.Reply) (tos : U8)
     (hop : Option U8) (p : Bool) (v e : U32) :
     Tcp.owe_with_ts mem { T with rows := R } ends reply tos hop p v e =
       (do let s ← Tcp.owe_with_ts mem T ends reply tos hop p v e; ok { s with rows := R }) := by
@@ -862,11 +862,11 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
 #print axioms owe_with_ts_rows
 
 /-- `Tcp.take_general` for a segment selecting an open row (`TakeOut`). -/
-theorem takeOut_open (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+theorem takeOut_open (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow Ls) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends)
     (present : Bool) (ecr : U32)
     (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
@@ -908,11 +908,11 @@ set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
 /-- A successful take ran `arrive_row_with` on the selected open row
 and obtained an `ok` result. -/
-theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow Ls) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (present : Bool) (ecr : U32)
     (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -924,7 +924,7 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : IsOpenDataState row2.state)
-    {v : Arrived × Tcp M Bf Rn Rw Ow}
+    {v : Arrived × Tcp M Bf Rn Rw Ow Ls}
     (h : Tcp.take_general mem s net bytes sy ce now = ok v) :
     ∃ r1 row', arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -989,8 +989,8 @@ slot `at_` and ticked it to `s1` without closing it (`htick0`). When that row
 `row1` is a fixed point of the tick at `now1` (`hfixed`), a take on `s1` at
 `now1` answers what the take on `s0` answers, on a host equal up to the row
 table's representation (`TcpObsEq`). -/
-theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s0 s1 : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s0 s1 : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now0 now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {row1 : conn.Conn Bf Rn} {back1 : Option (conn.Conn Bf Rn) → Rw}
@@ -1015,10 +1015,10 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
     (hstart_lt : s1.owed_start.val < ((owedLaw laws).view s1.owed).length)
     (hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
-    {arr : Arrived} {A' : Tcp M Bf Rn Rw Ow}
+    {arr : Arrived} {A' : Tcp M Bf Rn Rw Ow Ls}
     (h1 : Tcp.take_general mem s1 net bytes sy ce now1 = ok (arr, A')) :
     ∃ A, Tcp.take_general mem s0 net bytes sy ce now0 = ok (arr, A) ∧ TcpObsEq mem A A' := by
-  have hs1eq : ({ s1 with clock := now1 } : Tcp M Bf Rn Rw Ow) = s1 := by
+  have hs1eq : ({ s1 with clock := now1 } : Tcp M Bf Rn Rw Ow Ls) = s1 := by
     rw [← hclk1]
   have hclk1' : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
     rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.effNow, TcpLayerStepClock.stepped, hs1eq]
@@ -1136,13 +1136,13 @@ end retake
 
 section arm
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The arrival's clock event, when the take does not mark the segment CE:
 the host keeps `TcpTopRel`, the event is at the clock and on time, and the
 clock does not move. -/
-theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
+theorem prelude_step {s : Tcp M Bf Rn Rw Ow Ls} {L : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key s L h) {n : U64} (hc : s.clock = n) (ce : Bool)
     (P : List (CallsEv Msg))
     (hP : P = if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock L n)]) :
@@ -1176,7 +1176,7 @@ theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
     cases he
 
 /-- A host related to its log is at the log's clock. -/
-theorem clock_of_rel {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
+theorem clock_of_rel {s : Tcp M Bf Rn Rw Ow Ls} {L : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key s L h) {n : U64} (hc : s.clock = n) :
     (tcpHostForm config.receive_bytes key).clock L n = n.val := by
   unfold Machines.Rfc.clock
@@ -1185,7 +1185,7 @@ theorem clock_of_rel {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
 
 /-- The take's answer after the clock, tick and re-entered take, as one
 step on the original host. -/
-theorem keep_finish {base A A' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
+theorem keep_finish {base A A' : Tcp M Bf Rn Rw Ow Ls} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {sy : Syns} {ce : Bool} {effective : U64} {i' : Usize}
     {L0 E1 P es' : List (CallsEv Msg)} {h : List LayerEv} {b : Bl} {t τ1 τ2 : Nat}
     (htake : Tcp.take_general mem base net bytes sy ce effective = ok (.Row i', A))
@@ -1225,7 +1225,7 @@ clock (`take_general_retake`), whose arrival the quiet producers give:
 `dataQuietEst` / `dataQuietOther` (their exact types) when the ticked row is
 not due, `dataStillDue` when its persist timer is still reached. -/
 theorem data_kept_arm
-    (dataQuietEst : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (dataQuietEst : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
@@ -1248,7 +1248,7 @@ theorem data_kept_arm
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    (dataQuietOther : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (dataQuietOther : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
@@ -1272,7 +1272,7 @@ theorem data_kept_arm
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    (dataStillDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (dataStillDue : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
@@ -1302,7 +1302,7 @@ theorem data_kept_arm
   intro s l h now b at_ row net bytes sy ce rows after1 cT0 events cs' _ _ openRow due _ relS
     hex targetS publicRun hstep htick frame curSlot curState rel1 _ rows1 nb1 due1 at1 on1
   obtain ⟨proto, dg, src, dst, decoded, hb, ha, hn, hd, hdecode, hsy, hign, hfind, hslot, hce⟩ := hex
-  generalize hbase : ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) = base at relS hstep htick frame hfind hslot targetS publicRun at1 on1
+  generalize hbase : ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) = base at relS hstep htick frame hfind hslot targetS publicRun at1 on1
   have heffs : TcpLayerStepClock.effNow base now = TcpLayerStepClock.effNow s now := by
     rw [← hbase]; rfl
   have due' : row.timers.wake.val ≤ (TcpLayerStepClock.effNow base now).val ∧

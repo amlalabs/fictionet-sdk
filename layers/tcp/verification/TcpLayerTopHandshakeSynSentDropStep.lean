@@ -47,8 +47,8 @@ def SynSentDropGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
     seq.lift_seq row.send.una wireAck = ok ack →
     ((ack <= row.send.iss) || (ack > row.send.max)) = ((flags &&& arrive.RST) != 0#u8))
 
-private theorem no_opening_reset_of_flags {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+private theorem no_opening_reset_of_flags {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (i : Usize) (sg : arrive.Seg) (mss : Option U16)
     (flags : ((sg.flags &&& arrive.SYN) != 0#u8) = false ∨
       ((sg.flags &&& arrive.RST) != 0#u8) = true) :
@@ -64,9 +64,9 @@ private theorem no_opening_reset_of_flags {M Bf Rn Rw Ow : Type}
 
 /-- The native quiet tick and second row lookup shared by the drops and the
 queued reset reply. -/
-theorem take_general_synSent_quiet_front_of_lookup {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_quiet_front_of_lookup {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {wouldReset : Bool}
@@ -92,7 +92,7 @@ theorem take_general_synSent_quiet_front_of_lookup {M Bf Rn Rw Ow : Type}
       Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false) :
     ∃ rowsTick back ends present ecr,
       let stepped : conn.Conn Bf Rn := { row with now := clock }
-      let ticked : Tcp M Bf Rn Rw Ow := { s with
+      let ticked : Tcp M Bf Rn Rw Ow Ls := { s with
         clock := clock
         rows := rowsTick
         reports_owed := row.reports.pending || s.reports_owed
@@ -121,7 +121,7 @@ theorem take_general_synSent_quiet_front_of_lookup {M Bf Rn Rw Ow : Type}
   rw [hrow] at erow
   obtain rfl := TcpLayerArrive.ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows i row back emut stepped
-  let s2 : Tcp M Bf Rn Rw Ow := { s with
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := clock
     rows := back (some stepped)
     reports_owed := row.reports.pending || s.reports_owed
@@ -149,9 +149,9 @@ theorem take_general_synSent_quiet_front_of_lookup {M Bf Rn Rw Ow : Type}
   · intro j other
     rw [eread, ite_eq_right other]
 
-theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {wouldReset : Bool}
@@ -178,7 +178,7 @@ theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow : Type}
       Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false) :
     ∃ rowsTick back ends present ecr,
       let stepped : conn.Conn Bf Rn := { row with now := clock }
-      let ticked : Tcp M Bf Rn Rw Ow := { s with
+      let ticked : Tcp M Bf Rn Rw Ow Ls := { s with
         clock := clock
         rows := rowsTick
         reports_owed := row.reports.pending || s.reports_owed
@@ -197,9 +197,9 @@ theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow : Type}
 
 /-- The selected SYN-SENT row advances through the native quiet tick and
 returns a row without adding a reset reply. -/
-private theorem take_general_synSent_quiet_none_of_arrival {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+private theorem take_general_synSent_quiet_none_of_arrival {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row after : conn.Conn Bf Rn} {clock : U64}
@@ -263,9 +263,9 @@ private theorem take_general_synSent_quiet_none_of_arrival {M Bf Rn Rw Ow : Type
   exact other j ne
 
 /-- A quiet receive leaves a sent SYN-SENT row selected without adding a reset. -/
-theorem take_general_synSent_quiet_none {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_quiet_none {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row after : conn.Conn Bf Rn} {clock : U64}
@@ -340,9 +340,9 @@ private theorem arrive_row_with_synSent_no_opening {B E : Type}
 /-- The actual selected SYN-SENT writer drops the segment selected by
 the native SYN, ACK, and RST branches. The native quiet tick sets the row clock to
 the effective host clock before the receive. -/
-theorem take_general_synSent_drop_quiet {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_drop_quiet {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
@@ -376,7 +376,7 @@ theorem take_general_synSent_drop_quiet {M Bf Rn Rw Ow : Type}
   have check (hasAck : ((sg.flags &&& arrive.ACK) != 0#u8) = true) :
       ((ack <= stepped.send.iss) || (ack > stepped.send.max)) = ((sg.flags &&& arrive.RST) != 0#u8) :=
     drop.2 hasAck ack hlift
-  have noReset (ticked : Tcp M Bf Rn Rw Ow)
+  have noReset (ticked : Tcp M Bf Rn Rw Ow Ls)
       (rowRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i = ok (some stepped)) :
       Tcp.row_would_owe_reset mem ticked i sg = ok false := by
     obtain ⟨picked, pickedLift, hreset⟩ := TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec
@@ -432,9 +432,9 @@ theorem take_general_synSent_drop_quiet {M Bf Rn Rw Ow : Type}
   simpa only [reports, ← Bool.or_assoc, Bool.or_self] using took
 
 /-- Compatibility for the quiet drop after the local SYN was sent. -/
-theorem take_general_synSent_drop {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_drop {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
@@ -471,9 +471,9 @@ theorem take_general_synSent_drop {M Bf Rn Rw Ow : Type}
 
 /-- Actual selected-row close on a RST with an acceptable ACK. The reset
 queues an aborted report and leaves the reply queue untouched. -/
-theorem take_general_synSent_reset_ack {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_reset_ack {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
@@ -522,7 +522,7 @@ theorem take_general_synSent_reset_ack {M Bf Rn Rw Ow : Type}
     change row.send.una.val < ack.val ∧ ack.val ≤ row.send.max.val
     rw [sameUna]
     omega
-  have noPendingReply (ticked : Tcp M Bf Rn Rw Ow)
+  have noPendingReply (ticked : Tcp M Bf Rn Rw Ow Ls)
       (lookup : mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i = ok (some stepped)) :
       Tcp.row_would_owe_reset mem ticked i sg = ok false := by
     obtain ⟨_, _, native⟩ := TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec
@@ -569,9 +569,9 @@ theorem take_general_synSent_reset_ack {M Bf Rn Rw Ow : Type}
 
 /-- An invalid ACK requiring a reset with room in the ring writes the stepped
 SYN-SENT row and appends the reset with the decoded echo and native marks. -/
-theorem take_general_synSent_ack_reply_reset {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_ack_reply_reset {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
@@ -667,7 +667,7 @@ theorem take_general_synSent_ack_reply_reset {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     replyRow 0#u64 0#u64 arrive.RST
-  let s3 : Tcp M Bf Rn Rw Ow := { s with
+  let s3 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := clock
     rows := back (some replyRow)
     reports_owed := row.reports.pending || s.reports_owed
@@ -714,9 +714,9 @@ theorem take_general_synSent_ack_reply_reset {M Bf Rn Rw Ow : Type}
   rw [finalRows, ite_eq_right ne]
   exact other j ne
 
-theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
@@ -783,9 +783,9 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
 /-- The actual selected SYN-SENT writer drops a segment with none of SYN,
 RST or ACK set. The row clock is already the effective host clock and no
 row timer runs before this arrival. -/
-theorem take_general_synSent_no_controls {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_no_controls {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -823,7 +823,7 @@ theorem take_general_synSent_no_controls {M Bf Rn Rw Ow : Type}
   rw [hrow] at erow
   obtain rfl := TcpLayerArrive.ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows i row back emut row
-  let s2 : Tcp M Bf Rn Rw Ow := { s with
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := row.now
     rows := back (some row)
     reports_owed := row.reports.pending || s.reports_owed
@@ -914,10 +914,10 @@ theorem phase_synSent_of_row {Bf Rn : Type}
 
 /-- Append the silent drop to the selected active-open record.
 The row keeps its state and send and receive fields, and only its clock and owes flag change. -/
-theorem synSent_drop_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synSent_drop_step_rel_of_tcb {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -1010,10 +1010,10 @@ theorem synSent_drop_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     exact (hmatch0.ecn_sync hft).2.2.2.1
 
 /-- A quiet drop after the local SYN has been sent. -/
-theorem synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synSent_drop_step_rel {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -1088,10 +1088,10 @@ theorem synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
 #print axioms synSent_drop_step_rel_of_tcb
 
 /-- Actual selected-row effects feed the existing SYN-SENT drop history. -/
-theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -1173,7 +1173,7 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
     | false => rw [hrel.host_queue.advice_owed_sound ha at_ row hslot]; rfl
     | true => exact Bool.or_true _
   rw [hrep, hadv] at htake
-  let s' : Tcp M Bf Rn Rw Ow := { s with clock := row.now, rows := rows_final }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := row.now, rows := rows_final }
   refine ⟨s', htake, ?_⟩
   exact synSent_drop_step_rel (n' := row.now)
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0
@@ -1184,10 +1184,10 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
 #print axioms take_general_synSent_drop_step_rel
 
 /-- A CE-marked transport arrival uses the actual general selected-row path. -/
-theorem arrive_transport_synSent_no_controls_ce {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_transport_synSent_no_controls_ce {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}

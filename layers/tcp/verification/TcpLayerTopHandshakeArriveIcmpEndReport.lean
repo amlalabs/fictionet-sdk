@@ -58,10 +58,10 @@ open TcpLayerScoreboard (ok_inj)
 /-! ## Top-level ICMP Arrival Obligation (`arrive_icmp_records`, `arrive_icmp_plus`) -/
 
 /-- Compose the native call's clock step with the selected ICMP report step. -/
-theorem arrive_icmp_clocked_report {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem arrive_icmp_clocked_report {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M B E W O} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M B E W O Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (rel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}

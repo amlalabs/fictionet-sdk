@@ -70,7 +70,7 @@ private theorem ack_fin_geometry (iss una ack fin len : Nat)
   · simpa only [advancing, ↓reduceIte] using old
 
 /-- The slot invariants fixed by the ACK stage and preserved by the receive tail. -/
-abbrev SlotSenderGeometry {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+abbrev SlotSenderGeometry {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (laws : TcpStorageLaws mem) (config : memory.Config) (c' : conn.Conn Bf Rn) : Prop :=
     config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
@@ -93,9 +93,9 @@ abbrev SlotSenderGeometry {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
 
 /-- Read the send-side slot invariants from the selected ACK and its unchanged sender view. -/
-theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_ack_slot_rest {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
@@ -293,9 +293,9 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), ⟨roomSpan, ceil⟩, env.rtt_valid, bounded, (by simpa only [textStart] using finGeometry),
     (by simpa only [textStart] using sendSpace)⟩
 
-theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_slot_rest {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -347,9 +347,9 @@ open TcpLayerTopDataRunsMem (boardSeqs) in
 /-- The actual receive tail preserves readiness or deferral and raises
 `owes` for a pending FIN or buffered text beyond the final send cursor.
 The final sender coordinates come from the actual ACK result. -/
-theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_tail_owes_general {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -510,9 +510,9 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
 
 /-- A row that keeps no FIN keeps none after the receive tail (`go_slice_keeps_no_fin` on the
 slot's row): `keptPeerFin` of the processed row is `none`, so the decision's queue holds no FIN. -/
-theorem slot_keeps_no_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slot_keeps_no_fin {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -552,9 +552,9 @@ open TcpLayerSackInv (boardOf) in
 open TcpLayerTopDataRunsMem (boardSeqs) in
 /-- The same-ACK projection retains the original unchanged sender facts. The
 reports keep the close report, and all of them on a segment without URG. -/
-theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_tail_owes {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -655,9 +655,9 @@ and ECN steps keeping the old row's receive side (`StageKeep`). The
 send buffer and sequence bounds and the RTT state come from the actual
 ACK result in `go_slice_slot_rest`, including the local FIN relation after
 actual send-buffer removal. -/
-theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_slot_wf {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}

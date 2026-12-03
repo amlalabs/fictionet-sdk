@@ -269,7 +269,7 @@ theorem u32_ne_sub_one (x : UInt32) : (x == x - 1) = false := by
   simp at h2
   omega
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **`RowMatchesInc.karn_sync` across a row emit** (RFC 6298 section 3, `output.rs`
@@ -279,7 +279,7 @@ and is itself no once-sent sample), starts it on the send at SND.MAX from an idl
 (the send occupies only positions not outstanding before it, so it is sent once), or keeps
 it (the timed send stays sent once: the new send occupies nothing outstanding before it).
 Any other send keeps the marker: with Timestamps on the marker is idle. -/
-theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}

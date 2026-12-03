@@ -25,8 +25,8 @@ namespace IpLayerV6
 open scoped Classical
 
 /-- IPv6 ICMP leaves the shared host configuration and path state unchanged. -/
-def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
+def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : Prop :=
   h2.config = h1.config ∧ h2.v4 = h1.v4 ∧ h2.v4_len = h1.v4_len ∧
   h2.v6 = h1.v6 ∧ h2.v6_len = h1.v6_len ∧
   h2.groups4 = h1.groups4 ∧ h2.groups4_len = h1.groups4_len ∧
@@ -41,35 +41,35 @@ def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   h2.want_wake = h1.want_wake ∧ h2.pmtu6 = h1.pmtu6 ∧
   (h2.link_mtu6 = h1.link_mtu6 ∧ h2.acquiring4 = h1.acquiring4) ∧ h2.icmp.count = h1.icmp.count
 
-theorem HostSameCore.now_eq {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {before after : Host M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem HostSameCore.now_eq {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     (preserved : HostSameCore before after) : after.now = before.now := by
   unfold HostSameCore at preserved
   iterate 20 (replace preserved := preserved.2)
   exact preserved.1
 
-theorem hostSameCore_refl {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : HostSameCore h h :=
+theorem hostSameCore_refl {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : HostSameCore h h :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
 
-theorem hostSameCore_with_icmp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem hostSameCore_with_icmp {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hcnt : icmp'.count = h.icmp.count) :
     HostSameCore h { h with icmp := icmp' } :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, hcnt⟩
 
-theorem hostSameCore_redirOf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
+theorem hostSameCore_redirOf {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} (hs : HostSameCore h1 h2) :
     redirOf h2 = redirOf h1 := by
   rcases hs with ⟨_, _, _, _, _, _, _, _, _, _, _, h12, h13, h14, h15, h16, _⟩
   unfold redirOf; rw [h12, h13, h14, h15, h16]
 
-theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q q' : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hcore : HostSameCore s.host h')
     (hq_reasm : q'.reasm = q.reasm) (hq_paths : q'.paths = q.paths)
     (hq_sent4 : q'.sent4 = q.sent4)
@@ -424,10 +424,10 @@ private theorem setSlice3_drop48 (base d0 d1 d2 : List U8)
     exact Option.some.inj hopt
 
 /-- Full 3-piece specification of `v6.send` with universal MTU (`ConfigOk` + `e6 ≠ []`). -/
-theorem v6_send_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_send_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (he6_ne : e6 ≠ [])
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
@@ -769,10 +769,10 @@ theorem v6_send_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         pk, henc_all_cfg, h1, h2, h3, h4, h5, h6, h7, by rw [hbody]; exact hx_enc⟩
 
 /-- Single-slice corollary of `v6_send_spec_3`. -/
-theorem v6_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (he6_ne : e6 ≠ [])
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
@@ -842,10 +842,10 @@ private theorem take_append3 {α : Type} (a b c : List α) (n : Nat) :
 
 /-- Shared inner body of `v6.report` after the source and group checks have passed,
 for a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
-private theorem v6_report_inner_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem v6_report_inner_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6)
@@ -1213,10 +1213,10 @@ private theorem v6_report_inner_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       exact v6_step_bind hown_ok (by rw [hown_f, v6_if_f (by decide), v6_if_f hv6_pos])
 
 /-- Full specification of `v6.report` over all `LinkCast` values and a 3-piece invoking packet `[inv0, inv1, inv2]`. -/
-theorem v6_report_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_report_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
@@ -1474,10 +1474,10 @@ theorem v6_report_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         exact (v6_step_bind hi0 (v6_step_bind hfix_ok (v6_step_bind hbm_s (by rw [v6_if_f hbad_s]; exact v6_step_bind hbm_d rfl)))).symm
 
 /-- Single-slice corollary of `v6_report_spec_3`. -/
-theorem v6_report_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_report_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
     (hml : MemLaws mem) (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
     (haddr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
@@ -1562,10 +1562,10 @@ theorem v6_fixed_header_prefix (b : Bytes) (n : Nat) (h40 : 40 ≤ n) (hle : n �
 /-- **100% unconditional specification of `v6.parameter`**:
 - Uses `packet_payload_len_spec` so `invoking.length = v6ErrorInspectLength (wire p.val)` for all packets (including jumbograms!).
 - Either refines `Whole.Step.reject6` preserving `IpInv`, OR (only when `s.host.icmp.len = s.host.icmp.count`) leaves `s.host` untouched. -/
-theorem v6_parameter_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_parameter_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (problem : v6.Problem) (err : Ipv6Error)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)

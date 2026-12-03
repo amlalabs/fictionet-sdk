@@ -36,9 +36,9 @@ namespace TcpLayerTopCloseArriveTwListener
 arrival to, and it listens on the segment's destination port. (The same facts
 as `TcpLayerTopHandshakeArrivalRoute.selected_listener_dispatch`, whose module
 does not build on this base.) -/
-theorem listener_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_dispatch {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {index : Usize} {row : conn.Conn Bf Rn}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -145,9 +145,9 @@ theorem listener_row_reads {B E : Type}
     show row.incarnation.state = .Listen from listens, readEnds]
 
 /-- Compose the timeout burst with the listener's own record. -/
-theorem finish_after_listener {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_after_listener {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s final : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
+    {s final : Tcp M Bf Rn Rw Ow Ls} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (b : Bl)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
@@ -174,9 +174,9 @@ theorem finish_after_listener {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 
 /-- The selected listener's reset writeback and records after TIME-WAIT expiry. -/
 theorem listener_reset_ack_after_timeout
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -310,7 +310,7 @@ theorem listener_reset_ack_after_timeout
     · rw [prior.host_queue.reports_owed_sound owedFlag index row slot]
       rfl
     · exact Bool.or_true _
-  let writes : Tcp M Bf Rn Rw Ow :=
+  let writes : Tcp M Bf Rn Rw Ow Ls :=
     { after with rows := back (some ready), reports_owed := ready.reports.pending || after.reports_owed }
   obtain ⟨final, enqueue, finalRows, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
     finalDeferred, finalStart, finalCap, _, queued⟩ :=
@@ -351,7 +351,7 @@ theorem listener_reset_ack_after_timeout
   let record := slotRecordId index row
   let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
-  let base : Tcp M Bf Rn Rw Ow := { final with rows := after.rows }
+  let base : Tcp M Bf Rn Rw Ow Ls := { final with rows := after.rows }
   have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
   obtain ⟨baseRel, atTime, onTime, nextReads, baseRows, baseNotBefore, baseDue⟩ :=
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
@@ -394,9 +394,9 @@ theorem listener_reset_ack_after_timeout
 
 /-- A listener selected after the timeout answers a non-reset ACK with a reset. -/
 theorem finish_listener_reset_ack
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -439,7 +439,7 @@ theorem finish_listener_reset_ack
 
 /-- Every row's Timestamp offer setting is the latest one in its log (the
 `settings_reads` row clause). -/
-def OfferTimestampsRead {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def OfferTimestampsRead {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (laws : TcpStorageLaws mem) : Prop :=
   ∀ (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →
@@ -447,9 +447,9 @@ def OfferTimestampsRead {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 
 /-- The listener's zero-MSS reset writeback keeps its records after TIME-WAIT expiry. -/
 theorem listener_zero_mss_after_timeout
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (offerRead : OfferTimestampsRead laws)
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -618,7 +618,7 @@ theorem listener_zero_mss_after_timeout
       prior.clock_inv.owed_cap_ok prior.clock_inv.owed_start_lt localTime wakeFar listens rowOpen
       ordinary rejected stamps wireFlags sequenceWire textWire textBound wireRst wireNoAck wireSyn
   have arrived := publicRun _ _ taken
-  let writes : Tcp M Bf Rn Rw Ow :=
+  let writes : Tcp M Bf Rn Rw Ow Ls :=
     { after with rows := back (some listener), reports_owed := listener.reports.pending || after.reports_owed }
   obtain ⟨queued, enqueueRun, _, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
     finalDeferred, finalStart, finalCap, _, queuedMarks⟩ :=
@@ -659,7 +659,7 @@ theorem listener_zero_mss_after_timeout
   let record := slotRecordId index row
   let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
-  let base : Tcp M Bf Rn Rw Ow := { final with rows := after.rows }
+  let base : Tcp M Bf Rn Rw Ow Ls := { final with rows := after.rows }
   have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
   obtain ⟨baseRel, atTime, onTime, nextReads, baseRows, baseNotBefore, baseDue⟩ :=
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
@@ -708,9 +708,9 @@ theorem listener_zero_mss_after_timeout
 
 /-- A listener selected after the timeout resets a SYN with no send room. -/
 theorem finish_listener_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (offerRead : OfferTimestampsRead laws)
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -756,9 +756,9 @@ theorem finish_listener_zero_mss
 
 /-- The selected listener installs the child and its records after TIME-WAIT expiry. -/
 theorem listener_accept_after_timeout
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -969,7 +969,7 @@ theorem listener_accept_after_timeout
       rfl
     · exact Bool.or_true _
   rw [reportsKeep] at run
-  let final : Tcp M Bf Rn Rw Ow := { after with rows := back (some stamped) }
+  let final : Tcp M Bf Rn Rw Ow Ls := { after with rows := back (some stamped) }
   have arrived := publicRun _ final run
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate stamped
   have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
@@ -993,9 +993,9 @@ theorem listener_accept_after_timeout
 
 /-- A listener selected after the timeout accepts a SYN with usable MSS. -/
 theorem finish_listener_accept
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}

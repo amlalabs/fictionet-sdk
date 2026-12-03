@@ -64,8 +64,8 @@ answers `Go` (`TcpLayerTopHandshakeSynRecvProcGo.accept_ack_synAcked_go`)
 with a row in ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 that keeps the host
 fields (`TextHostFrame`) and the receiving side, its cold mask sound. It
 reads no FIN and no verdict. -/
-theorem synRecv_ack_go {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_ack_go {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c : conn.Conn B E}
@@ -191,8 +191,8 @@ at most the receive edge, below `seq.LIMIT`
 (`TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_timer_spec`), so its
 closing `reset` does not run. The processed row is therefore neither CLOSED
 nor LISTEN. -/
-theorem synRecv_go_host {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_host {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c' : conn.Conn B E}
@@ -388,8 +388,8 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 the module comment): the decision queuing the positions the processed row
 holds and the FIN it keeps meets `ReceiveQueueOk`, with or without <FIN>.
 `hest1` is `synRecv_go_established`. -/
-theorem synRecv_go_queue {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_queue {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c' : conn.Conn B E} {inc : Inc Msg}

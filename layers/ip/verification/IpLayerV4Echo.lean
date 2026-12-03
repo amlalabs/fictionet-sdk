@@ -450,10 +450,10 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
 private theorem echo_nibble4 (hl c : Nat) (h : hl = 20 + (4 + c * 4)) (hc : c ≤ 9) :
     (64 + hl / 4) / 16 = 4 := by omega
 
-theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hcnt_pos : 0 < s.host.icmp.count.val)
     (from_ : U32) (route : v4.ReturnRoute)
@@ -798,10 +798,10 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Unconditional IPv4 ICMP Echo Request handler (`v4.echo`), covering both direct
 and source-routed Echo Replies, forbidden reply targets, and no-route cases. -/
-theorem v4_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hcnt_pos : 0 < s.host.icmp.count.val)
     (h : fictionet_proto_ip.ipv4.Header) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)

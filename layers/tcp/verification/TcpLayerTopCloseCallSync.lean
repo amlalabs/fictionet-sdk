@@ -25,7 +25,7 @@ namespace TcpLayerTopCloseCall
 
 section main
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `SlotWf` across CLOSE queuing our FIN on a synchronized row: every clause carries over from
@@ -95,7 +95,7 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
       hrmi_r1, by rw [hgen1]; exact hgen_pos⟩⟩
 
 theorem call_close_sync
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
@@ -164,7 +164,7 @@ theorem call_close_sync
   have hX := now_bump r now1
   rw [← hXdef] at hX
   have hXle : X.val ≤ now1.val := hX.2 (Nat.le_trans (hc.row_now_le _ r hslI) hle)
-  set s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := b }
+  set s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := t_rows, reports_owed := b }
   set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
   have ht_eq : t = now1.val := by
     show max now.val ((tcpHostForm config.receive_bytes key).latest l) = now1.val

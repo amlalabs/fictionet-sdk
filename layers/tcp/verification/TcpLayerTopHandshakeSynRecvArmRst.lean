@@ -48,22 +48,22 @@ namespace TcpLayerTopHandshakeSynRecvArmRst
 open TcpLayerArrive (ok_inj)
 
 /-- `take_with_ce` is `take_general` with CE when the mark came, else `take`. -/
-theorem take_with_ce_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+theorem take_with_ce_spec {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now : U64) :
     Tcp.take_with_ce mem s net bytes sy ce now =
       if ce then Tcp.take_with_ce mem s net bytes sy true now else Tcp.take mem s net bytes sy now := by
   cases ce <;> simp [Tcp.take_with_ce]
 
-theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {netR : Network} {rs : ReceiveState}
@@ -117,8 +117,8 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   -- The row the arrival leaves, and the host before the reset is queued.
   let c1' : conn.Conn Bf Rn := { row with now := eff, owes := row.ack_owed || row.owes }
-  let s3 : Tcp M Bf Rn Rw Ow := { s2 with rows := back2 (some c1') }
-  let s3' : Tcp M Bf Rn Rw Ow := { s3 with reports_owed := c1'.reports.pending || s3.reports_owed }
+  let s3 : Tcp M Bf Rn Rw Ow Ls := { s2 with rows := back2 (some c1') }
+  let s3' : Tcp M Bf Rn Rw Ow Ls := { s3 with reports_owed := c1'.reports.pending || s3.reports_owed }
   have hcap_pos : 0 < ((owedLaw laws).view s3'.owed).length := by
     show 0 < ((owedLaw laws).view s2.owed).length
     rw [F.owed]; exact hclk.owed_cap_pos

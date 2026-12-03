@@ -36,9 +36,9 @@ def RowBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
     row.send.max.val - row.send.una.val ≤ 1073741826
 
 /-- A live row in a slot of a host meeting `RowsInv` has its send bounds. -/
-theorem rowBounds_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rowBounds_of_rowsInv {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hs : SlotSome mem s i row) : HasFourTuple row.state → RowBounds row := by
   intro hft

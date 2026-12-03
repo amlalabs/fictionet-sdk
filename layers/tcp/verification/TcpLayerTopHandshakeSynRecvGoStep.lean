@@ -336,15 +336,15 @@ def ceHonOf {B E : Type} (ce : Bool) (c : conn.Conn B E) (s : Segment) : Bool :=
 
 /-- `SynRecvGoStep` for a segment with <SYN> (see the module comment). -/
 def SynRecvGoStepSyn : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
@@ -367,7 +367,7 @@ def SynRecvGoStepSyn : Prop :=
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
     (∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net))) →
-    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
@@ -416,7 +416,7 @@ def SynRecvGoStepSyn : Prop :=
     ∃ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
       (inc' : Inc Msg) (urg : Option Nat),
       ProcOut mem laws config key
-        ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+        ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow Ls) with
           reports_owed := c'.reports.pending || s2.reports_owed })
         cs l ((tcpHostForm config.receive_bytes key).clock l now) at_ row c' init inc
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -426,7 +426,7 @@ def SynRecvGoStepSyn : Prop :=
 theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     SynRecvGoStep := by
   unfold SynRecvGoStep
-  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
+  intro M Bf Rn Rw Ow Ls mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
     wr hrw hnot env hnc hopen hce' hceOn hgen hverd hflags hact hstep hreply hseg
@@ -842,7 +842,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         (hR.1 _ hm.in_names) hmem wire
       exact hRel.no_wire_close _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
     have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
-      (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)) (m := segIn.ip)
+      (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow Ls) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)) (m := segIn.ip)
       (es := burstEs (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed ++ []) (rest := (advRest (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed []))
       (clk := s.clock)
       htrR hsr timedSlot hm1 env env.phase env.una_iss env.fin hshift
@@ -868,7 +868,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
           (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
           (by rw [kk.agreed]) (fun _ => UScalar.eq_of_val_eq hack_eq) rfl off cleared act adv cov))
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
-      (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+      (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow Ls) with
           reports_owed := c'.reports.pending || s2.reports_owed }))
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
       (rs := []) (hloss := fun _ _ h => nomatch h)

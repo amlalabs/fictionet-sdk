@@ -92,7 +92,7 @@ private theorem and_eq_far_iff (a b : U64) :
 
 section RestoredSlot
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {row : conn.Conn Bf Rn} {prev inc : Inc Msg}
 
@@ -281,9 +281,9 @@ theorem restore_reopens {config : memory.Config} {key : Std.Array U8 32#usize}
   exact h
 
 /-- `DueInv`'s facts of the TIME-WAIT row's slot. -/
-theorem restoredRow_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem restoredRow_due {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {row : conn.Conn Bf Rn} {prev inc : Inc Msg} {s' : Tcp M Bf Rn Rw Ow}
+    {row : conn.Conn Bf Rn} {prev inc : Inc Msg} {s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {nm : Nat}
     (sv : conn.Incarnation) (mask : U8)
     (hsv : SavedTw laws config key row inc prev sv)
@@ -358,7 +358,7 @@ theorem restoredRow_now {Bf Rn : Type} (row : conn.Conn Bf Rn) (sv : conn.Incarn
     (mask : U8) : (restoredRow row sv mask).now = row.now := rfl
 
 /-- Facts of the TIME-WAIT row itself for its slot. -/
-theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem restoredRow_rows {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn Bf Rn} {prev inc : Inc Msg}
     (sv : conn.Incarnation) (mask : U8)
@@ -409,9 +409,9 @@ theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
 
 /-! ## `EndNextStep` for the return to TIME-WAIT -/
 
-theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNextStep_restore {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     {pre : List (Inc Msg)} {prev inc : Inc Msg} {x : Rx} {m : RecvMore}
     (sv : conn.Incarnation) (mask : U8)

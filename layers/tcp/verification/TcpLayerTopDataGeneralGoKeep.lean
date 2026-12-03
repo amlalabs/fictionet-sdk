@@ -364,8 +364,8 @@ decides when SEG.ACK = SND.UNA, for the row `c'` its run leaves from the
 row `c` in slot `at_` (`go_slice_keep`): the persist timer's floor and its
 SND.NXT = SND.UNA, TIME-WAIT's exact deadline (the row stays ESTABLISHED),
 and the RTT configuration's floor. `inc'` is any incarnation. -/
-theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem goStep_slice_timers {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {rs : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}

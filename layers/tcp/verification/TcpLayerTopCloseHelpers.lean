@@ -261,9 +261,9 @@ at time `t`, including `ext = []` or `[.closeRequested t]`) and when slot `nm.ro
 closes (`inc'.proto = inc.proto ++ ext` with all events in `ext` non-received at
 time `t` and `ended inc'.proto = true`). -/
 theorem onTime_of_close_abort_step
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
     {nmRow : Usize} {r : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (hClk : ClockInv mem laws config.receive_bytes key s l)
@@ -490,7 +490,7 @@ theorem sndState_init_of_ourSyns_nil (a : Agreed) (p : List Event)
 
 section other_slots
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem awaitsAt_append_ne (n nm : Nat) (L : List (HostEv Msg)) (xs : List (Tagged Msg))

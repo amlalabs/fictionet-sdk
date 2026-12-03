@@ -273,7 +273,7 @@ end Records
 /-- **The marked crossing SYN,ACK over the carried relation** (see the module comment). -/
 theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus := by
   unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus
-  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
+  intro M Bf Rn Rw Ow Ls mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
     hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hseg hrep hopen hce' hgen
@@ -385,7 +385,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
       (x := crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)
       (m := segIn.ip)
-      (s' := { ({ s2 with rows := back2 (some (finalRow row eff k)) } : Tcp M Bf Rn Rw Ow) with
+      (s' := { ({ s2 with rows := back2 (some (finalRow row eff k)) } : Tcp M Bf Rn Rw Ow Ls) with
         reports_owed := (finalRow row eff k).reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hxt hb
       (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0) (fun _ h0 => by cases h0)

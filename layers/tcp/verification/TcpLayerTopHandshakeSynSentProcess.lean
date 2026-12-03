@@ -102,10 +102,10 @@ acceptable ACK, no RST) that leaves an effective send MSS of zero while the
 reset ring is full: the reset the SYN owes (RFC 9293 3.7.1, 3.10.7.3) has no
 slot, so the offer stays untaken (`listen_syn_would_owe_reset`) and only the
 host and row clocks advance. -/
-theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -141,7 +141,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
       now (.Upward (.Transport proto dg)) := by
   obtain ⟨synSet, noRst, acceptable⟩ := process
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
-  have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+  have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
@@ -180,7 +180,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
   rw [startRead] at read
   obtain rfl := TcpLayerArrive.ok_inj read
   let stepped : conn.Conn Bf Rn := { row with now := eff }
-  let next : Tcp M Bf Rn Rw Ow := { start with rows := backward (some stepped) }
+  let next : Tcp M Bf Rn Rw Ow Ls := { start with rows := backward (some stepped) }
   obtain ⟨nextCount, nextRows⟩ := laws.rows.2.1 start.rows slot row backward rowMut stepped
   have update : SlotUpdate mem start next slot stepped := by
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, nextCount, ?_, ?_⟩
@@ -317,10 +317,10 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
     timing, onTime⟩⟩
 
 
-theorem arrive_synSent_zeroMss_full {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_zeroMss_full {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -360,7 +360,7 @@ theorem arrive_synSent_zeroMss_full {M Bf Rn Rw Ow : Type}
 /-- The native SYN,ACK branch that runs the text stage: ACK set and
 acceptable, no RST, a SYN, a nonzero effective send MSS, and URG, text or FIN
 (`Textual`). -/
-def SynSentSynAckTextGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckTextGuard {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
     Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -377,9 +377,9 @@ def SynSentSynAckTextGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
 /-- Named (CLAUDE-tcp-est-text): the SYN,ACK with URG, text or FIN as an
 arrival step, in the shape of `arrive_synSent_synAck_bare`. -/
 def SynAckTextArriveOk : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
     TargetsRow mem s b at_ row hasFin →
@@ -396,9 +396,9 @@ def SynAckTextArriveOk : Prop :=
     ArriveObl mem laws config key s l h now b
 
 /-- A SYN-SENT row's learned path MSS leaves room past the Timestamps option. -/
-def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def PathRoomOk {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h → SlotSome mem s slot row →
     row.state = .SynSent → 12 < row.send_cold.path_mss.val
@@ -406,7 +406,7 @@ def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- `PathRoomOk` from the row records: the path facts of the selected row's last
 log (`RowPathCong.path_floor`; native accepts no path MTU below the IP minimum,
 so a learned raw MSS is at least 28, and before any it is `FAR`). -/
-theorem pathRoomOk_of_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem pathRoomOk_of_plus {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize} :
     PathRoomOk mem laws config key := by
   intro s l h slot row H selected state
@@ -419,10 +419,10 @@ theorem pathRoomOk_of_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 /-- A quiet SYN-SENT row whose SYN was sent, of a host of the carried relation,
 has no Timestamps in use: its `SynSentFacts` against its record's last log, from
 the records of the witness, carry `agreed.stamps = Off`. -/
-theorem stampsOff_of_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem stampsOff_of_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} (facts : SynSentFactsOk)
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
@@ -436,10 +436,10 @@ theorem stampsOff_of_plus {M Bf Rn Rw Ow : Type}
 
 /-- `SynSentStampsOff` from the records of every witness (`records`): a quiet SYN-SENT
 row's `SynSentFacts` against its record's last log carry `agreed.stamps = Off`. -/
-theorem synSentStampsOff_of_records {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synSentStampsOff_of_records {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} (facts : SynSentFactsOk)
-    (records : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (records : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)},
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -495,10 +495,10 @@ private theorem same_decoded {proto : U8} {dg : fictionet_interface_datagrams.Da
 effective send MSS as `arrive.Conn.arrive_syn_sent` does (RFC 9293 3.7.1,
 3.10.7.3). Named inputs: the leaves' own (`CrossingRowOk`, `SynSentFactsOk`,
 `SynAckReactOk`), the text SYN,ACK (`SynAckTextArriveOk`) and `PathRoomOk`. -/
-theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_process {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
@@ -579,16 +579,16 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
 /-- Case e's quiet-row continuation (`SynSentDueInputs.processOwedPos`): after
 the due tick, the ticked row is quiet at the arrival clock and the split runs
 on it. -/
-theorem process_after_tick {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem process_after_tick {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {now : U64} {h : List LayerEv}
-    (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
+    {s : Tcp M Bf Rn Rw Ow Ls} {now : U64} {h : List LayerEv}
+    (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)},
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
     (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk)
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+    {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)}
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -625,12 +625,12 @@ plain-relation form. The leaves of the split read the row records, so
 once `SynSentDueInputs` carries it (the ticked row's records step):
 `processOwedPos` is then `process_after_tick` and `processTakenEmptyQueue`
 `TcpLayerTopHandshakeSynSentCompose.takenEmpty_of_process`. -/
-structure SynSentAfterTickOk {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure SynSentAfterTickOk {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (h : List LayerEv) (now : U64) : Prop where
+    (s : Tcp M Bf Rn Rw Ow Ls) (h : List LayerEv) (now : U64) : Prop where
   /-- Open `SynSentProcessGuard` arm on a ticked quiet `SYN-SENT` row when `0 < after.owed_len.val`. -/
-  processOwedPos : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+  processOwedPos : ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)}
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -657,7 +657,7 @@ structure SynSentAfterTickOk {M Bf Rn Rw Ow : Type}
     ArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
   /-- Open `SynSentProcessGuard` arm (taken) on a ticked quiet `SYN-SENT` row when `after.owed_len.val = 0`
   (the reset ring is empty so no reset reply can block). -/
-  processTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+  processTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)}
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -688,10 +688,10 @@ structure SynSentAfterTickOk {M Bf Rn Rw Ow : Type}
 post-tick continuations (`SynSentAfterTickOk`, named) and the ticked row's
 Timestamps off (`SynSentStampsOff`, named), and the quiet split
 `arrive_synSent_process` on the carried relation. -/
-theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synSentRemainder_of {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -717,7 +717,7 @@ theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
       RowsInv mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row (effNow s now))
-    (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
+    (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)},
       TcpTopRel mem laws config key after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
     (afterTick : SynSentAfterTickOk mem laws config key s h now)

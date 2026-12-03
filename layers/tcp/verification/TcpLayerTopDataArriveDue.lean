@@ -33,7 +33,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveDue
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The due tick of an open data row inside the take.** On any host `s`
@@ -44,7 +44,7 @@ related to `l ++ (clockEvents ++ events)` with its record invariants, the
 row written back in its state or CLOSED (`closed` exactly when CLOSED), the
 events the host's own, at the take's clock and on time. -/
 theorem data_due_tick
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -52,7 +52,7 @@ theorem data_due_tick
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
         (TcpLayerStepClock.effNow s now))
     (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row) (openRow : IsOpenDataState row.state)
@@ -105,7 +105,7 @@ ticked host finds nothing: the take keeps the arrival offered (full reset
 ring, no RST) or answers the closed port (`.Closed`). In particular it is
 never `.Row`. -/
 theorem data_due_closed_not_row (laws : TcpStorageLaws mem)
-    (s clocked ticked : Tcp M Bf Rn Rw Ow)
+    (s clocked ticked : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now eff : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (i : Usize)

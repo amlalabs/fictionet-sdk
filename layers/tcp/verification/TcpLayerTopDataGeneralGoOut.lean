@@ -152,9 +152,9 @@ def UrgentSet {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (n : Nat) : Prop :=
 /-- The row-level half of a `.process` arrival on slot `at_` (row `row` before,
 `row'` after; record `nm := slotRecordId at_ row` with logs `init ++ [inc]`
 under `cs`), as the host step takes it. `t` is the call's clock. -/
-structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure ProcOut {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (t : Nat)
+    (s' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (t : Nat)
     (at_ : Usize) (row row' : conn.Conn Bf Rn) (init : List (Inc Msg)) (inc : Inc Msg)
     (x : Rx) (m : RecvMore) (rest : List (CallsEv Msg)) (inc' : Inc Msg) (urg : Option Nat) :
     Prop where
@@ -316,10 +316,10 @@ theorem twAnchor_arrival_react (a : Agreed) (p : List Event) (x : Rx) (ws : List
 2 MSL anchor at the arrival (whose time is at least the clock, so at least `deferred_at`) or
 was in TIME-WAIT before with the same anchor (the old row's `deferred_tw_live`). The SYN-SENT
 row, whose log may change `Agreed`, is excluded by `hss`. -/
-theorem procOut_deferredTwLive {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem procOut_deferredTwLive {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
@@ -411,10 +411,10 @@ macro "proc_ss" : tactic => `(tactic| first
   | exact Or.inr (by intro h0; simp only [h0, reduceCtorEq] at *))
 
 /-- `ProcOut` with no queued report gives the host step. -/
-theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
@@ -552,9 +552,9 @@ as the host sets it. Then the decision `.process` (with the CE mark taken,
 the queue left and the RTT sample of the run) meets `RecvOk`, and the
 processed row meets `ProcOut`. -/
 def GoStep : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}

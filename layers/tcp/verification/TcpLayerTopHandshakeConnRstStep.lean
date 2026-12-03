@@ -130,10 +130,10 @@ theorem ackDeadlines_snoc_rst {l l' : List (CallsEv Msg)} {nm t : Nat} {a : Agre
 
 /-- A SYN-SENT or SYN-RECEIVED row's arrival answered by a queued reset
 `rstTx` (either form of `RstFormOk`), as a `TcpTopRel` step. -/
-theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
@@ -500,10 +500,10 @@ theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 /-- The queued reset step after the connection leaves the start phase. -/
-theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
@@ -602,10 +602,10 @@ theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
 
 /-- A SYN-SENT or SYN-RECEIVED row's bad ACK and its queued reset, as a
 `TcpTopRel` step. -/
-theorem connRst_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem connRst_step_rel_of_tcb {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
@@ -697,10 +697,10 @@ theorem connRst_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
   simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack)] using step
 
 /-- The queued reset step for a bad ACK after the connection leaves start. -/
-theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem connRst_step_rel {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}

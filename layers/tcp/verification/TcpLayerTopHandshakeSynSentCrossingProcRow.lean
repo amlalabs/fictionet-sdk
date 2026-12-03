@@ -400,9 +400,9 @@ ACK, no RST, a positive send MSS) leaves on the SYN-SENT row `row` of slot
 arrival's clock), for the record after it read under any `a'` and the call
 log with the arrival, given the new row's match (`hmatch'`). The clauses come
 from the relation before the arrival at that slot and the native run. -/
-theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem crossing_procRowOk {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}

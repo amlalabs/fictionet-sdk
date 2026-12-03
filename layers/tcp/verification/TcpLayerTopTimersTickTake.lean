@@ -41,24 +41,24 @@ def TickRun {B E : Type}
   else row1 = row0
 
 /-- Raising the host's report and advice flags from the ticked row. -/
-def raiseFlags {M Bf Rn Rw Ow : Type} (row1 : conn.Conn Bf Rn) (s2 : Tcp M Bf Rn Rw Ow) :
-    Tcp M Bf Rn Rw Ow :=
+def raiseFlags {M Bf Rn Rw Ow Ls : Type} (row1 : conn.Conn Bf Rn) (s2 : Tcp M Bf Rn Rw Ow Ls) :
+    Tcp M Bf Rn Rw Ow Ls :=
   { s2 with
     reports_owed := row1.reports.pending || s2.reports_owed
     advice_owed := row1.retrans.negative_advice_owed || s2.advice_owed }
 
-private theorem flags_tail {M Bf Rn Rw Ow : Type} (row1 : conn.Conn Bf Rn)
-    (s2 : Tcp M Bf Rn Rw Ow) (c : Bool) :
+private theorem flags_tail {M Bf Rn Rw Ow Ls : Type} (row1 : conn.Conn Bf Rn)
+    (s2 : Tcp M Bf Rn Rw Ow Ls) (c : Bool) :
     (do
       let self2 ← if row1.reports.pending = true then ok { s2 with reports_owed := true } else ok s2
       if row1.retrans.negative_advice_owed = true then ok (c, { self2 with advice_owed := true })
-      else ok (c, self2) : Result (Bool × Tcp M Bf Rn Rw Ow)) =
+      else ok (c, self2) : Result (Bool × Tcp M Bf Rn Rw Ow Ls)) =
       ok (c, raiseFlags row1 s2) := by
   unfold raiseFlags
   cases row1.reports.pending <;> cases row1.retrans.negative_advice_owed <;> simp
 
-theorem tick_row_for_take_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row row1 : conn.Conn Bf Rn)
+theorem tick_row_for_take_spec {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (row row1 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst

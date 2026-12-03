@@ -159,7 +159,7 @@ theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P �
 
 section Memory
 
-variable {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
+variable {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N O N6 R6 D6 W OU)
 
 /-- The address kept at place `j` of the cache `v`, resolved or not; none for an
 empty place. -/
@@ -211,7 +211,7 @@ theorem place_of_loop_spec (v : Slice Neighbour) (addr : U32) (a : Usize) (ha : 
         step*
 
 /-- `held` answers whether place `k` of the cache `v` is a resolved neighbour live at `now`. -/
-theorem held_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
+theorem held_spec (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
     (k : Usize) (now : U64) :
     Link.held mi s k now ⦃ b => b = true → k.val < v.length ∧ ∃ n, v.val[k.val]? = some n ∧
@@ -234,7 +234,7 @@ theorem held_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
 
 /-- `lookup` finds only a resolved neighbour of that address in the cache `v`
 its arena holds, live at `now`. -/
-theorem lookup_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
+theorem lookup_spec (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
     (addr : U32) (now : U64) :
     Link.lookup mi s addr now ⦃ r => ∀ dst, r = some dst →
@@ -261,14 +261,14 @@ theorem lookup_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
   · simp
 
 /-- The limited broadcast and the directed broadcasts configured on the link. -/
-def IsIpv4Broadcast (s : Link M A N O N6 R6 W) (p : Link.Bytes) : Prop :=
+def IsIpv4Broadcast (s : Link M A N O N6 R6 D6 W OU) (p : Link.Bytes) : Prop :=
   p = [255, 255, 255, 255] ∨
     ∃ a : Std.Array U8 4#usize, p = a.val.map Link.ofWire ∧
       let address := core.num.U32.from_be_bytes a
       address = core.num.U32.MAX ∨
         (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val
 
-private theorem broadcast4_loop_spec (s : Link M A N O N6 R6 W) (address : U32)
+private theorem broadcast4_loop_spec (s : Link M A N O N6 R6 D6 W OU) (address : U32)
     (at_ : Usize) :
     Link.broadcast4_loop s address at_ ⦃ b => b = true ↔
       address ∈ s.ipv4_broadcasts.val.drop at_.val ⦄ := by
@@ -301,7 +301,7 @@ private theorem broadcast4_loop_spec (s : Link M A N O N6 R6 W) (address : U32)
       simpa [nextAt, List.drop_eq_getElem_cons inside, ← heval, different, Ne.symm different] using
         ih next tail
 
-theorem broadcast4_spec (s : Link M A N O N6 R6 W) (address : U32) :
+theorem broadcast4_spec (s : Link M A N O N6 R6 D6 W OU) (address : U32) :
     Link.broadcast4 mi s address ⦃ b => b = true ↔
       address = core.num.U32.MAX ∨
         (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val ⦄ := by
@@ -315,7 +315,7 @@ theorem broadcast4_spec (s : Link M A N O N6 R6 W) (address : U32) :
 
 /-- The native ARP exclusion recognizes IPv4 multicast, the limited
 broadcast, and configured directed broadcasts. -/
-theorem arp_group4_spec (s : Link M A N O N6 R6 W) (address : U32) :
+theorem arp_group4_spec (s : Link M A N O N6 R6 D6 W OU) (address : U32) :
     Link.arp_group4 mi s address ⦃ b => b = true ↔
       address.val / 2 ^ 28 = 14 ∨ address = core.num.U32.MAX ∨
         (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val ⦄ := by
@@ -341,7 +341,7 @@ theorem arp_group4_spec (s : Link M A N O N6 R6 W) (address : U32) :
 
 /-- The IPv4 destination is broadcast, the group's Ethernet address,
 or the live resolved neighbour in the cache. -/
-theorem destination_v4_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
+theorem destination_v4_spec (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
     (a : Std.Array U8 4#usize) :
     Link.destination mi s (.V4 a) ⦃ r => ∀ dst, r = some dst →
@@ -398,7 +398,7 @@ theorem destination_v4_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
       · simp
 
 /-- `destination` sends a frame to 255.255.255.255 to broadcast. -/
-theorem destination_broadcast (s : Link M A N O N6 R6 W) (a : Std.Array U8 4#usize)
+theorem destination_broadcast (s : Link M A N O N6 R6 D6 W OU) (a : Std.Array U8 4#usize)
     (hb : a.val = [255#u8, 255#u8, 255#u8, 255#u8]) :
     Link.destination mi s (.V4 a) = ok (some BROADCAST) := by
   have sp : Link.destination mi s (.V4 a) ⦃ r => r = some BROADCAST ⦄ := by
@@ -438,9 +438,9 @@ theorem header_bytes (dst src : Link.Eth.Mac) (d : Link.Bytes) :
 
 section Memory
 
-variable {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
+variable {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N O N6 R6 D6 W OU)
 
-theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.Frame Std.U32)
+theorem header_eth (s : Link M A N O N6 R6 D6 W OU) (rq : fictionet_interface_packets.Frame Std.U32)
     (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mi s rq =
       if rq.bytes > MTU then
@@ -469,7 +469,7 @@ theorem header_eth (s : Link M A N O N6 R6 W) (rq : fictionet_interface_packets.
   simp only [hop, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte,
     uncurry_apply_pair, Link.stale_would_fill_active]
 
-theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interface_packets.Frame Std.U32)
+theorem wrap_eth (s : Link M A N O N6 R6 D6 W OU) (now : U64) (rq : fictionet_interface_packets.Frame Std.U32)
     (out : Slice U8) (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap mi s now rq out =
       (do
@@ -497,8 +497,8 @@ zero octets to that least length as core's join pads it, is one
 the cache entries live at the link's own time: the cache `v` that its
 neighbour arena holds, in any memory `mi`. The broadcast reading includes
 the link's configured directed broadcasts. -/
-theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
-    (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
+theorem wrap_sends {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N O N6 R6 D6 W OU)
+    (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
     (now : U64) (rq : fictionet_interface_packets.Frame Std.U32)
     (a : Std.Array U8 4#usize) (out : Slice U8) (st : Link.Arp.Station) (tbl : Link.Arp.Table)

@@ -50,7 +50,7 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseArrivePeerFinInOrder
 
 section InOrderTimers
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private structure PeerFinTailKept {Bf Rn : Type} (c5 y : conn.Conn Bf Rn) : Prop where
@@ -90,7 +90,7 @@ without text, on ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2: as
 the delayed-ACK timer and raise the unacknowledged count by one (RFC 9293 section 3.10.7.4,
 seventh check; RFC 1122 4.2.3.2): outside TIME-WAIT the timer is the old one or the count is
 positive, the count grows by at most one, and an armed timer has a positive count. -/
-theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -664,7 +664,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
 (`arrive_text_open_total_frame_spec`; the text may rewrite the runs, the FIN step empties them,
 `early.len = 0`) and the ACK check's outstanding mark. The bare lemma's `c'.early.rows =
 c.early.rows` is not claimed: text joining held runs rewrites the table. -/
-theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
@@ -831,7 +831,7 @@ stage and `arrive_fin` keep it, `alive_heard_probes_unanswered`); `ts_sync` thro
 `peerFin_ts_sync`, the text stage keeping the Timestamps receive state
 (`arrive_text_ts_at_synced`: from a synchronized row `reset` never restores a TIME-WAIT row), in
 all four moves. -/
-theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}

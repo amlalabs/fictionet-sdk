@@ -290,9 +290,9 @@ theorem heard_tw_go {B E : Type}
       · exact absurd h' hid
     exact ⟨c', h, Or.inl ⟨hid', hoff hid'⟩⟩
 
-private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
+private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (htw : row.incarnation.state = conn.State.TimeWait)
     (hnow : row.now.val ≤ now1.val)
@@ -423,9 +423,9 @@ private theorem tx_tos_rst_spec {B E : Type}
       unfold arrive.SYN arrive.RST; decide
     simp [bind_ok, lift, hbit]
 
-theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -473,7 +473,7 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c') ∧
       (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
     rw [TcpLayerStepClock.step_clock_ite]
     have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
@@ -697,9 +697,9 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
         simp [hcs, hp, tx_tos_rst_spec, TcpLayerTopCloseSpec.reset_tsval_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
 
 /-- The ordinary receive uses the shared live TIME-WAIT row walk. -/
-theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_tw_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn}

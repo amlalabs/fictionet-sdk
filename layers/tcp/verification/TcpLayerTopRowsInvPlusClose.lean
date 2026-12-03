@@ -92,11 +92,11 @@ namespace TcpLayerTopRowsInvPlusClose
 /-! ## 1. TIME-WAIT stay (`TcpLayerTopCloseTwStay`, `TwStayRel`) -/
 
 section TwStay
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TwRowFacts` directly from `RowsInv` and `RecordsInv`. -/
-theorem twRowFacts_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem twRowFacts_of_recordsInv {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (b : Bl)
     (hRows : RowsInv mem laws config key s cs l)
     (hRec : RecordsInv laws s cs) :
@@ -117,7 +117,7 @@ theorem twRowFacts_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     exact ((hRec i row hact.1).last inc hlast).2.1.ecn_off_quiet h4t hoff
 
 /-- The `time_wait_stay` field of `CloseArrivalInputs` from `RowsInv` and `RecordsInv`. -/
-theorem time_wait_stay_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem time_wait_stay_of_recordsInv {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {now : U64} {b : Bl}
     (hRows : RowsInv mem laws config key s cs l)
     (hRec : RecordsInv laws s cs) :
@@ -129,7 +129,7 @@ theorem time_wait_stay_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
   TcpLayerTopCloseTwStay.time_wait_stay (twRowFacts_of_recordsInv b hRows hRec)
 
 /-- The `time_wait_stay` field of `CloseArrivalInputs` from `TcpTopInvPlus`. -/
-theorem time_wait_stay_of_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem time_wait_stay_of_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
     (H : TcpTopInvPlus mem laws config key s l h) :
     ∀ i row hasFin, TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
@@ -141,7 +141,7 @@ theorem time_wait_stay_of_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   exact time_wait_stay_of_recordsInv hRowsPlus.1 hRowsPlus.2
 
 /-- The `time_wait_challenge` bound directly from `RecordsInv` (`RowReads.challenge_sync`). -/
-theorem time_wait_challenge_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem time_wait_challenge_of_recordsInv {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc : Inc Msg}
     (hRec : RecordsInv laws s cs) (hslot : SlotSome mem s i row)
     (htw : row.state = .TimeWait)
@@ -155,7 +155,7 @@ theorem time_wait_challenge_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   exact ⟨hcsync.1, hcsync.2 config.receive_bytes key⟩
 
 /-- The `time_wait_challenge` bound directly from `TcpTopInvPlus`. -/
-theorem time_wait_challenge_of_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem time_wait_challenge_of_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hslot : SlotSome mem s i row) (htw : row.state = .TimeWait) :
@@ -187,11 +187,11 @@ end TwStay
 /-! ## 2. TIME-WAIT leave / reset & due expiry (`TcpLayerTopCloseArriveTwLeaves`, `TwResetRel`, `Due`) -/
 
 section TwLeaves
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `RecordsInv` preserved when a second-lookup listener stays in `Listen`. -/
-theorem recordsInv_listener_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_listener_stay {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {index : Usize} {row listener : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs)
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
@@ -207,7 +207,7 @@ theorem recordsInv_listener_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Li
 
 /-- Unconditional `RecordsStep` across the due `TIME-WAIT` arrival clock step and
 `tick_row_for_take` close (`TcpLayerTopCloseArriveDue.time_wait_arrival_tick`). -/
-theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -276,7 +276,7 @@ theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
 
 /-- Offered full-queue due `TIME-WAIT` completion carrying `RecordsStep` (`ArriveOblRecords`). -/
 theorem finish_time_wait_due_untaken_records
-    {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
@@ -310,7 +310,7 @@ theorem finish_time_wait_due_untaken_records
 tick's records step to `(after, cs')` and the continuation's kept rows at `cs'` give the
 arrival's obligation at the witness `cs`. -/
 theorem finish_time_wait_due_after_records
-    {s after next : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {s after next : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (clock : U64)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
@@ -348,7 +348,7 @@ theorem finish_time_wait_due_after_records
 
 /-- Compose the timeout and listener records steps with their arrival logs. -/
 private theorem finish_time_wait_due_listener_records
-    {s after : Tcp M Bf Rn Rw Ow} {cs middle : Nat → List (Inc Msg)}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {cs middle : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv} {now clock : U64} {b : Bl}
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (recordsMiddle : RecordsInv laws s cs → RecordsInv laws after middle)
@@ -384,9 +384,9 @@ private theorem finish_time_wait_due_listener_records
 
 /-- The ignored segment after TIME-WAIT expiry preserves the listener records. -/
 theorem finish_time_wait_due_listener_ignored_records
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -434,7 +434,7 @@ theorem finish_time_wait_due_listener_ignored_records
 /-- After the actual timeout, carry records through the second lookup's listener,
 CLOSED port, consumed reset or offered segment. -/
 theorem arrive_time_wait_due_records
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
@@ -457,7 +457,7 @@ theorem arrive_time_wait_due_records
   obtain ⟨rows, same, raw⟩ :=
     TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now
       decode find slot fin closing
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2⟩
   have startRel : TcpTopRel mem laws config key start l h :=
@@ -672,7 +672,7 @@ theorem arrive_time_wait_due_records
 
 /-- A due TIME-WAIT arrival preserves the carried invariant. -/
 theorem arrive_time_wait_due_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (H : TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b i row hasFin)
@@ -688,7 +688,7 @@ theorem arrive_time_wait_due_plus
 
 /-- A selected TIME-WAIT row carries its records through either expiry or the live take. -/
 theorem arrive_time_wait_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (H : TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
@@ -723,7 +723,7 @@ theorem arrive_time_wait_plus
 discard keeps the row table at `cs` (`arrive_transport_group_records`), and the unicast
 branch is given at the witness. -/
 theorem arrive_close_transport_records
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     (phase : IsPhase3Arrival mem s b)
@@ -747,7 +747,7 @@ end TwLeaves
 /-! ## 5. CLOSING / LAST-ACK removal (`LastAck -> Closed`, reset -> `Closed`, `Closing -> TimeWait`) -/
 
 section ClosingLastAck
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ### 5a. `LAST-ACK -> CLOSED` on the ACK of our FIN -/
@@ -762,7 +762,7 @@ theorem lastRecords_lastAck_closed
   LastRecords.of_not_four (by rw [hclose.state]; exact id)
 
 /-- `RecordsInv` preserved across `LAST-ACK -> CLOSED` (`LastAckCloseRel`) via `recordsInv_gone`. -/
-theorem recordsInv_lastAck_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_lastAck_closed {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
     (hold : RecordsInv laws s cs)
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
@@ -777,7 +777,7 @@ theorem recordsInv_lastAck_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
   recordsInv_gone hold count other hslot at_row (by rw [hclose.state]; exact id) cs'_other
 
 /-- Lifts a `LAST-ACK -> CLOSED` witness tuple to `RecordsStep`. -/
-theorem lastAck_close_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem lastAck_close_recordsStep {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {i : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
@@ -798,7 +798,7 @@ theorem lastAck_close_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
 
 /-- `RecordsInv` preserved across an accepted `<RST>` closing slot `at_` (`row'.state = .Closed`)
 via `recordsInv_gone`. -/
-theorem recordsInv_arrive_reset {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_arrive_reset {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs)
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
@@ -813,7 +813,7 @@ theorem recordsInv_arrive_reset {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Lis
   recordsInv_gone hold count other hslot at_row (by rw [hstate]; exact id) cs'_other
 
 /-- Lifts an accepted `<RST>` (`arrive_reset_step_rel`) witness tuple to `RecordsStep`. -/
-theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
@@ -832,7 +832,7 @@ theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
 
 /-- `RecordsInv` preserved when `tick_row_for_take` closes a due `CLOSING` / `LAST-ACK` row
 before the second lookup (`TickRowOut ... true s'`). -/
-theorem recordsInv_closing_due_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_closing_due_closed {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (hold : RecordsInv laws s cs)
     (hslot : SlotSome mem s at_ row)
@@ -1011,7 +1011,7 @@ theorem lastRecords_closing_to_timeWait
   old.of_snoc (reopenKept_closing_to_timeWait htw) hrecords
 
 /-- `RecordsInv` preserved across a single-slot `CLOSING -> TIME-WAIT` step. -/
-theorem recordsInv_closing_to_timeWait {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_closing_to_timeWait {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
     (hold : RecordsInv laws s cs)

@@ -82,8 +82,8 @@ theorem scopedOf_offer_iff {c : server.config.Config} (hs : server.config.sound 
 
 /-- `offered_to` is `ServerDb.offered` of the address being the client's
 scoped key. -/
-theorem offered_to_spec {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} (laws : Laws inst)
+theorem offered_to_spec {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} (laws : Laws inst)
     (hinv : Inv inst config s) {r : server.request.Request} {m : Dhcp.Message}
     (req : ReqOf r m (joinedOf inst s)) (hkf : KeyFacts r m (joinedOf inst s)) (iface a : U32) :
     ∃ b, server.notice.Server.offered_to inst s r iface a = ok b ∧
@@ -172,8 +172,8 @@ theorem offered_to_spec {M B O D J : Type} {inst : server.Memory M B O D J}
         simp only [Bool.and_eq_true, decide_eq_true_eq]
 
 /-- `owns` is `ServerDb.holds` of the address for the client's scoped key. -/
-theorem owns_spec {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} (laws : Laws inst)
+theorem owns_spec {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} (laws : Laws inst)
     (hinv : Inv inst config s) {r : server.request.Request} {m : Dhcp.Message}
     (req : ReqOf r m (joinedOf inst s)) (hkf : KeyFacts r m (joinedOf inst s)) (iface a : U32) :
     ∃ b, server.notice.Server.owns inst s r iface a = ok b ∧

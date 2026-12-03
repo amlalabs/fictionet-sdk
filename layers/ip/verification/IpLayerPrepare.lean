@@ -108,13 +108,13 @@ private theorem prepare_want_wake_spec (ww now hnow : U64) :
 `q`: when anything is owed, `Host.settle_owed` drops `ds`, exactly the longest
 outgrown prefix of the queue (`outTooBig` at `max now h0.now`), and the head
 left fits its path; with nothing owed, nothing changes. -/
-private theorem prepare_settle_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem prepare_settle_part {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
-    (h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64)
+    (h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q) :
-    ∃ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (ds : List StackBoundary.Frame),
+    ∃ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q1 : Whole.State) (ds : List StackBoundary.Frame),
       (if h0.icmp.len != 0#usize then Host.settle_owed mem h0 now else ok h0) = ok h1 ∧
       IpInv mem c e4 e6 g4 g6 { s with host := h1 } q1 ∧
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -150,10 +150,10 @@ private theorem prepare_settle_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- The expiry part of `Ip.prepare` from `s1` and the records `q1`: when the
 queue has room and a reassembly deadline is due at `max now s1.host.now`,
 `Ip.expire` runs (`es`, at that time); otherwise nothing changes. -/
-private theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (now : U64)
+    (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q1 : Whole.State) (now : U64)
     (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
     (hinv6_1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm)
     (hunfq : ∀ e ∈ q1.reasm, ¬ ∃ n z, Finished e.2 n z) :
@@ -245,10 +245,10 @@ moves the clock to that time exactly when it made events, and makes
 answer `o` is the header of the message at the head of `q'.owed`, which fits
 its path; with no answer nothing that fits was owed (`q.owed` settles to
 nothing) and no reassembly deadline is due. -/
-theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) :
@@ -299,7 +299,7 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (∀ kr ∈ q'.reasm, max now.val s.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1) := by
   obtain ⟨ww1, hww_step, hww1_ne0, hww1_arm, hww1_wt, hww1_gt, hww1_clr⟩ :=
     prepare_want_wake_spec s.host.want_wake now s.host.now
-  let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with want_wake := ww1 }
+  let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with want_wake := ww1 }
   have hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q :=
     { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
       addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,

@@ -47,13 +47,13 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusSteps
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ## Frames -/
 
 /-- `recordsInv_step` over a `SlotUpdate`. -/
-theorem recordsInv_of_slotUpdate {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_of_slotUpdate {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs) (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row')
     (hslot : SlotSome mem s at_ row)
@@ -64,7 +64,7 @@ theorem recordsInv_of_slotUpdate {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Li
   recordsInv_step hold hup.count hup.other cs'_other hslot hup.at_row hnew
 
 /-- `recordsInv_step` over a `TickFrame` and the slot's row after it. -/
-theorem recordsInv_of_tickFrame {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_of_tickFrame {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs) (frame : TcpLayerTopTimersTickRelOut.TickFrame mem s s' at_)
     (hslot : SlotSome mem s at_ row) (slot' : SlotSome mem s' at_ row')
@@ -85,7 +85,7 @@ theorem recordId_of_generation {at_ : Usize} {row row' : conn.Conn Bf Rn}
 /-- **Carried** `rel_of_slot_update_with_records` and
 `rel_of_slot_update_observed_with_records`: the rewritten row keeps its
 records against the same logs (`hnew`, the record twin of their `hrmi`). -/
-theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (H : TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l)
@@ -104,7 +104,7 @@ theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   rw [recordId_of_generation hgen]
   exact old.of_kept kept hnew
 
-theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (H : TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l)
@@ -123,7 +123,7 @@ theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
 /-- **Carried** `rel_of_slot_reincarnate_with_records` and
 `rel_of_slot_reincarnate_with_input_records`: the witness `cs'` is named, so
 the new row's records against it come from the old ones (`hnew`). -/
-theorem lift_update_records {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem lift_update_records {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (H : TcpTopRel mem laws config key s' l' h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' ∧
@@ -145,7 +145,7 @@ theorem lift_update_records {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
 `recordsFit := fun cs' => fit cs' ∧ LastRecords (runsLaw laws) row' (cs' (slotRecordId at_ row'))`:
 the new row's records against the witness it builds are then part of its
 `hnew`. -/
-theorem rel_of_slot_update_log_plus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem rel_of_slot_update_log_plus {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {es : List (CallsEv Msg)} {at_ : Usize}
     {row row' : conn.Conn Bf Rn} {fit : (Nat → List (Inc Msg)) → Prop}
     (H : TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -178,7 +178,7 @@ theorem rel_of_slot_update_log_plus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
 /-- **Carried** `tick_row_out_calm_with_records`: the due tick with no host
 events keeps the logs; the ticked row keeps its records against them
 (`hnew`, for the row the tick leaves in the slot). -/
-theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {cs : Nat → List (Inc Msg)}
     (H : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
@@ -201,7 +201,7 @@ theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- **Carried** `tcpTopRel_of_obsEq_with_records`: the observed host has the
 same rows. -/
-theorem tcpTopRel_of_obsEq_with_records_plus {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tcpTopRel_of_obsEq_with_records_plus {a b : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key b l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -217,7 +217,7 @@ theorem tcpTopRel_of_obsEq_with_records_plus {a b : Tcp M Bf Rn Rw Ow} {l : List
 
 open TcpLayerTopHandshakeSynRecvEndNextDefs TcpLayerTopHandshakeSynRecvCloseDefs in
 /-- **Carried** `close_rowsInv`: the slot is CLOSED after the step. -/
-theorem close_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem close_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {now : U64} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (H : CloseStep mem laws config key s s' cs l now at_ row row2 init inc x m)
@@ -238,7 +238,7 @@ open TcpLayerTopHandshakeSynRecvEndNextDefs in
 /-- **Carried** `endNext_rowsInv`: the record's next log `d` is the slot's
 row's; its records come from the SYN-RECEIVED row's against its last log
 (`hnew`). -/
-theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
     (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
@@ -278,10 +278,10 @@ end
 /-- The arrival clock advances without changing any row or the selected
 incarnation, under the same witness `cs`. The path record is read from that
 witness, as the row match is. -/
-theorem clock_step_selected_path {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem clock_step_selected_path {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {position : U64}
     (now : U64) (rel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

@@ -255,8 +255,8 @@ theorem rtoAfter_listen_syn {M : Type} {bound : conn.Bound} (p : RtoProfile) (a 
 
 /-- The actual accepted-SYN row writer installs the newly initialized
 estimator for the listener's receive history. -/
-theorem accept_syn_write_containment {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem accept_syn_write_containment {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (rows : Rw) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ts_off : U32)
     (mss : Option U16) (ws : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)

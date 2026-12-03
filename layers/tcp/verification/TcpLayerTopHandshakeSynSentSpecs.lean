@@ -430,8 +430,8 @@ private theorem has_ok (flags bit : U8) :
 
 /-- Total specification of `Tcp.row_would_owe_reset` (2H: post-tick pure state check,
 with `SynReceived` checking the RFC 5961 / H1 `[una - max_window, una]` duplicate-ACK range). -/
-theorem row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+theorem row_would_owe_reset_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (at' : Usize) (seg : arrive.Seg)
     (huna : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at' = ok (some row) →
       row.send.una.val < 2 ^ 62)

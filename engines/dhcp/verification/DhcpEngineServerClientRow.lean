@@ -17,8 +17,8 @@ namespace DhcpServerNotice
 
 /-! ## The request -/
 
-theorem named_spec {M B O D J : Type} (inst : server.Memory M B O D J) {config : server.config.Config}
-    {s : server.Server M B O D J} (hinv : Inv inst config s) (r : server.request.Request) :
+theorem named_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) {config : server.config.Config}
+    {s : server.Server M B O D Pl J} (hinv : Inv inst config s) (r : server.request.Request) :
     server.notice.Server.named inst s r =
       ok (match r.server_id with
         | .Valid sid => decide (∃ p ∈ config.pools.val, ip p.server_address = ip sid)
@@ -39,8 +39,8 @@ theorem key_scoped (config : server.config.Config) (m : Dhcp.Message) (rx : Dhcp
     (specCfg config).key m rx = .scoped (subnetOf config.pools.val (Dhcp.netOf m rx)) m.key := rfl
 
 /-- No binding row holds a client identifier longer than a key keeps. -/
-theorem binding_none_long {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} (hinv : Inv inst config s)
+theorem binding_none_long {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} (hinv : Inv inst config s)
     (net : Dhcp.IPv4) (y : Dhcp.Bytes) (hy : 255 < y.length) :
     (dbOf inst s).binding (.scoped net (.clientId y)) = none := by
   rw [dbOf_binding, hinv.cfg]
@@ -60,8 +60,8 @@ theorem binding_none_long {M B O D J : Type} {inst : server.Memory M B O D J}
 
 /-- `client_row` finds the first row of the client's binding, the spec's
 `db.binding` of the client's scoped key. -/
-theorem client_row_spec {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} (laws : Laws inst)
+theorem client_row_spec {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} (laws : Laws inst)
     (hinv : Inv inst config s) {r : server.request.Request} {m : Dhcp.Message}
     (req : ReqOf r m (joinedOf inst s)) (hkf : KeyFacts r m (joinedOf inst s)) (iface : U32) :
     ∃ row, server.notice.Server.client_row inst s r iface = ok row ∧
@@ -123,8 +123,8 @@ theorem client_row_spec {M B O D J : Type} {inst : server.Memory M B O D J}
       exact ⟨o', rfl, hdb⟩
 
 /-- `row` reads row `j` of the bindings arena. -/
-theorem row_eq {M B O D J : Type} {inst : server.Memory M B O D J} {sb : Slice server.Binding}
-    (x : server.Server M B O D J)
+theorem row_eq {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J} {sb : Slice server.Binding}
+    (x : server.Server M B O D Pl J)
     (hx : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       x.arenas.bindings = ok sb)
     (j : Usize) (hj : j.val < sb.val.length) :
@@ -133,8 +133,8 @@ theorem row_eq {M B O D J : Type} {inst : server.Memory M B O D J} {sb : Slice s
   rw [hx, bind_ok, index_ok sb j hj]
 
 /-- The bindings arena of a state the invariant holds in. -/
-theorem bindings_view {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} (laws : Laws inst)
+theorem bindings_view {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} (laws : Laws inst)
     (hinv : Inv inst config s) :
     ∃ sb back,
       core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
@@ -149,7 +149,7 @@ theorem bindings_view {M B O D J : Type} {inst : server.Memory M B O D J}
   refine ⟨sb, back, h1, h2, h3, h4, by simp only [rowsOf, h3], ?_⟩
   have := hinv.blen; rwa [h3] at this
 
-theorem now_s_spec {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+theorem now_s_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     ∃ ns : U64, server.receive.Server.now_s inst s = ok ns ∧ ns.val = nowOf s := by
   obtain ⟨ns, hns, hnsv⟩ := ok_of_spec (U64.div_spec (x := s.now_ms) (y := 1000#u64) (by decide))
   exact ⟨ns, hns, by rw [hnsv]; rfl⟩

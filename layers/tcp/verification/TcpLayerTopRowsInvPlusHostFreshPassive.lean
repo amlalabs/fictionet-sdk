@@ -31,14 +31,14 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section OpenCalls
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Fresh passive OPEN (`Closed` slot with `reset = None`) over `TcpTopInvPlus`,
 exposing `(row', back, ev)` so both `call_open_passive_fresh_plus` and the
 `Reset.Owed` flush+open branch compose cleanly. -/
 theorem step_fresh_open_passive_plus
-    {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s_in : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
     (data out : Slice U8) (row : conn.Conn Bf Rn)
@@ -81,7 +81,7 @@ theorem step_fresh_open_passive_plus
       hr'_rbs, hr'_rbst, hr'_rbl, hr'_er, hr'_el, hr'_sck, hr'_cd, hr'_kow, hr'_ftw, hr'_rcfg⟩ := hop_cl hcl
   obtain ⟨hcms', hr'_suna, hr'_smax, hr'_rnxt, hr'_redg, hr'_twf, hr'_ag, hr'_set⟩ :=
     TcpLayerTopHandshakeOpen.open_passive_cold_mask_sound _ _ _ _ row row' lp cb (.Ok ()) hcl hop
-  let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row') }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s_in with rows := back (some row') }
   obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s_in.rows at_ row back hmut row'
   have hcnt' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := hcnt1.trans hi_cnt
@@ -785,7 +785,7 @@ theorem step_fresh_open_passive_plus
 
 /-- Fresh passive OPEN (`reset = None`) over `TcpTopInvPlus`. -/
 theorem call_open_passive_fresh_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
     (data out : Slice U8) (row : conn.Conn Bf Rn)
@@ -808,7 +808,7 @@ theorem call_open_passive_fresh_plus
     exact (ok_inj refused).symm
   rw [noRefusal] at refused
   obtain ⟨eff, clock, effective, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   have noConflict : Tcp.listen_conflicts mem s1 at_ lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
   have reusable1 : Tcp.row_reusable mem s1 at_ = ok true := by simpa [Tcp.row_reusable, s1] using reusable
   obtain ⟨flushed, flush, equivalent⟩ := TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 at_
@@ -816,12 +816,12 @@ theorem call_open_passive_fresh_plus
   obtain ⟨row', back, ev, mutable, opened, atClock, related, forward⟩ :=
     step_fresh_open_passive_plus now eff at_ lp bound cb data out row H
       effective equivalent hcb hslot hcl hrst hgen hrep hconf
-  let final : Tcp M Bf Rn Rw Ow := { flushed with rows := back (some row') }
+  let final : Tcp M Bf Rn Rw Ow Ls := { flushed with rows := back (some row') }
   have call : (tcpHostApi mem).call s now (.OpenPassive at_ lp bound, data, out) =
       ok ((.Named { row := at_, generation := row'.generation }, out), final) :=
     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [clock, bind_ok]; simp only [uncurry_apply_pair]
-      have sameClock : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      have sameClock : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
       rw [sameClock]; unfold Tcp.host_open_passive
       simp only [hcb, s1, read, noConflict, refused, reusable1, flush, mutable, opened,
         bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone,

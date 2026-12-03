@@ -58,9 +58,9 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 open TcpLayerScoreboard (ok_inj)
 
-theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_records {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hRel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
     (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -69,7 +69,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
       (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s') := fun s' hrep => by
     simp only [tcpTakes,
@@ -289,7 +289,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                 simp only [uncurry_apply_pair, hicmp, bind_ok] at hrep_prefix
                 rcases hcases with ⟨heffect, hrow1, hignored⟩ | hcases
                 · simp only [heffect, hrow1, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hrep_prefix
-                  let s' : Tcp M Bf Rn Rw Ow :=
+                  let s' : Tcp M Bf Rn Rw Ow Ls :=
                     if row.reports.pending then { s1 with rows := row_mut_back (some row), reports_owed := true }
                     else { s1 with rows := row_mut_back (some row) }
                   have hrep_ok : Tcp.report mem s1 e = ok s' := by
@@ -330,8 +330,8 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                         let closed : conn.Conn Bf Rn :=
                           { synSentAbortedRow (icmpQuoteDisposition row msg v6 .Hard).2 rs with
                             incarnation.cold_mask := mask }
-                        let writeback : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some closed) }
-                        let final : Tcp M Bf Rn Rw Ow :=
+                        let writeback : Tcp M Bf Rn Rw Ow Ls := { s1 with rows := row_mut_back (some closed) }
+                        let final : Tcp M Bf Rn Rw Ow Ls :=
                           if closed.reports.pending then { writeback with reports_owed := true } else writeback
                         have reportRun : Tcp.report mem s1 e = ok final := by
                           simp only [abort, marked, bind_ok, uncurry_apply_pair, ↓reduceIte,
@@ -409,13 +409,13 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                         let listener : conn.Conn Bf Rn :=
                           { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow noted rs with
                             incarnation.cold_mask := mask }
-                        let writeback : Tcp M Bf Rn Rw Ow :=
+                        let writeback : Tcp M Bf Rn Rw Ow Ls :=
                           { s1 with rows := row_mut_back (some listener) }
                         obtain ⟨midSlot, conflictIff⟩ :=
                           passive_hard_icmp_writeback_conflict (laws := laws) (s := s1)
                             (listener := listener) hslot hrmut rfl rfl
                         have settled := settle_hard_icmp_listener_spec laws writeback at_ noted rs mask midSlot
-                        have reportAfter (conflict : Bool) (s2 : Tcp M Bf Rn Rw Ow)
+                        have reportAfter (conflict : Bool) (s2 : Tcp M Bf Rn Rw Ow Ls)
                             (run : Tcp.settle_listen mem writeback at_ = ok (conflict, s2)) :
                             Tcp.report mem s1 e = ok
                               (if listener.reports.pending then { s2 with reports_owed := true } else s2) := by
@@ -429,7 +429,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                           rw [run]
                           simp only [bind_ok, uncurry_apply_pair]
                           cases pending : listener.reports.pending <;> simp [pending]
-                        have finish (conflict : Bool) (s2 : Tcp M Bf Rn Rw Ow) (after : conn.Conn Bf Rn)
+                        have finish (conflict : Bool) (s2 : Tcp M Bf Rn Rw Ow Ls) (after : conn.Conn Bf Rn)
                             (run : Tcp.settle_listen mem writeback at_ = ok (conflict, s2))
                             (written : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 s2 at_ after)
                             (flags : s2.reports_owed = s1.reports_owed ∧ s2.advice_owed = s1.advice_owed)
@@ -548,7 +548,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                         have written := hback_of listener
                         rcases settled with ⟨blocked, back, closed, closeMut, settle, closeRun, state, _, reports⟩ |
                           ⟨free, settle⟩
-                        · let final : Tcp M Bf Rn Rw Ow := { writeback with rows := back (some closed) }
+                        · let final : Tcp M Bf Rn Rw Ow Ls := { writeback with rows := back (some closed) }
                           have readback := laws.rows.2.1 writeback.rows at_ listener back closeMut closed
                           have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ closed := by
                             refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, readback.1.trans written.1, ?_, ?_⟩
@@ -603,7 +603,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                           simpa only [hp, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
                       cases settings : row.settings.reports
                       · let r : conn.Conn Bf Rn := { row with changed := true, incarnation.soft_error := some msg }
-                        let s' : Tcp M Bf Rn Rw Ow := if r.reports.pending then
+                        let s' : Tcp M Bf Rn Rw Ow Ls := if r.reports.pending then
                           { s1 with rows := row_mut_back (some r), reports_owed := true }
                           else { s1 with rows := row_mut_back (some r) }
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
@@ -618,7 +618,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                           fun j => by dsimp [s']; split <;> exact (hback_of r).2 j⟩
                       · let r : conn.Conn Bf Rn :=
                           { row with changed := true, reports := notice, incarnation.soft_error := some msg }
-                        let s' : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some r), reports_owed := true }
+                        let s' : Tcp M Bf Rn Rw Ow Ls := { s1 with rows := row_mut_back (some r), reports_owed := true }
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
                         have hrep : Tcp.report mem s1 e = ok s' := keptRun r shape
                         refine arrive_icmp_report_on now eff p e at_ row msg v6 (qseq, pos) (qseq, pos) hRel hreadsW hrows hnbW hdueW heff
@@ -647,7 +647,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                         path_mtu_legacy_plateau _ _ _ _ (selectedIPv4 ipv4) (zero ▸ path)
                       have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
                       have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
-                      let final : Tcp M Bf Rn Rw Ow :=
+                      let final : Tcp M Bf Rn Rw Ow Ls :=
                         if row.reports.pending then
                           { s1 with rows := row_mut_back (some row1), reports_owed := true }
                         else { s1 with rows := row_mut_back (some row1) }
@@ -743,9 +743,9 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
 /-- **The ICMP arrival over the carried relation.** Every ICMP error the layer is
 passed up reaches a state related by `TcpTopInvPlus`: the arrival at the carried
 witness, whose every reached state is a records step from it. -/
-theorem arrive_icmp_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_plus {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
     TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e)) := by

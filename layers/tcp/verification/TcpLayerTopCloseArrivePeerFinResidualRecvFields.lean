@@ -62,12 +62,12 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section Infrastructure
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Discharges `Fld.ts_sync` across `arrive_ack_with` + `heard` + `note_timestamp` + `arrive_fin`
 + reaction entries `es` for both `CloseWait` duplicate `<FIN>` and bare in-order `<FIN>`. -/
-theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
@@ -352,7 +352,7 @@ theorem peerFin_ts_sync_outside
     by rw [hc'las, h3las, hedge']; exact h7f⟩
 
 /-- All 5 receive fields of `RowMatchesInc` for a `CloseWait` duplicate `<FIN>` (`c.recv.fin = true`). -/
-theorem peerFin_closeWait_dup_recv_fields {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_closeWait_dup_recv_fields {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}

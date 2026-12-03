@@ -46,18 +46,18 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopCloseArriveCommon
 
 /-- A TIME-WAIT arrival consumed by the native host, with its event batch. -/
-def TimeWaitTaken {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TimeWaitTaken {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let form := tcpHostForm config.receive_bytes key
   ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
     TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
     form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
 
-theorem TimeWaitTaken.toArriveObl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem TimeWaitTaken.toArriveObl {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTaken mem laws config key s l h now b) :
     ArriveObl mem laws config key s l h now b := by
   obtain ⟨final, es, run, related, atTime, onTime⟩ := taken
@@ -66,9 +66,9 @@ theorem TimeWaitTaken.toArriveObl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
 
 /-- A TIME-WAIT arrival consumed by the native host, with its event batch and the
 records step from the witness `cs` it was proved at. -/
-def TimeWaitTakenRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TimeWaitTakenRecords {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let form := tcpHostForm config.receive_bytes key
   ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
@@ -76,18 +76,18 @@ def TimeWaitTakenRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final (l ++ es) ∧
     form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
 
-theorem TimeWaitTakenRecords.toTaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem TimeWaitTakenRecords.toTaken {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key s cs l h now b) :
     TimeWaitTaken mem laws config key s l h now b := by
   obtain ⟨final, es, run, related, _, atTime, onTime⟩ := taken
   exact ⟨final, es, run, related, atTime, onTime⟩
 
-theorem TimeWaitTakenRecords.toArriveOblRecords {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow}
+theorem TimeWaitTakenRecords.toArriveOblRecords {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key s cs l h now b) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b := by
   obtain ⟨final, es, run, related, step, atTime, onTime⟩ := taken
@@ -1949,10 +1949,10 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
 (`send.una = send.max`, `send.next = send.una`, `send.buffer.len = 0`),
 `keep_alive_at = FAR`, `timers.idle = user_timeout_at`, `recv.fin = true`, and
 `le32 (sndState inc.agreed inc.proto).una (sndState inc.agreed inc.proto).nxt = true`. -/
-theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem timeWait_send_facts {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -2097,10 +2097,10 @@ theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
   exact ⟨huna_eq_max, hnxt_eq_una, hbuf_eq0, hka_far, hidle_eq, hrecv_fin, hsnd_le,
     hiss_lt_una, at', hfin_sent, hof_eq, hat_lt_una⟩
 
-theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem timeWait_send_clean {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -2542,9 +2542,9 @@ end liveTw
 /-- `Tcp.tick_row_for_take` on a live `TimeWait` row (`isTimeWaitDue = false`,
 `timers.idle` not due, `send.una = send.max`, `keep_alive_at = FAR`) returns
 `(false, { s with rows := rows1 })` updating only slot `at_` to `row1`. -/
-theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
+theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (htw : row.incarnation.state = conn.State.TimeWait)
     (hnow : row.now.val ≤ now1.val)

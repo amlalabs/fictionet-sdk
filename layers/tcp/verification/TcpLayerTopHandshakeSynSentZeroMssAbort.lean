@@ -55,14 +55,14 @@ namespace TcpLayerTopHandshakeSynSentZeroMssAbort
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TcpLayerTopTimersTickCloseRel.tick_close_rel_with_timing` with the RFC facts
 of the grown log asked only of the record logs `cs` the call names (`hrfc`), so a
 caller that knows that record's last log (here: the log the reset step left)
 can give them. -/
-theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     {adv fresh expired : Bool} {cause : CloseCause} {r : Report} {crRow : conn.CloseReport}
@@ -363,8 +363,8 @@ theorem owedItem_rstTx_closed {Bf Rn : Type}
 /-- The native zero-MSS `<SYN,ACK>` branch of `arrive.Conn.arrive_syn_sent`: ACK
 set and acceptable (`SND.UNA < SEG.ACK =< SND.NXT`), no RST, a SYN, an effective
 send MSS of zero, and room in the reset ring. -/
-def SynSentZeroSynAckGuard {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
+def SynSentZeroSynAckGuard {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (row : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
@@ -383,10 +383,10 @@ ACK that leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1).
 the segment and the reset (`connRstOwe`), then the abort in response to the
 segment (`.wire (.closed t .abort)`, `synSentNoRoomAbort`) and its `.aborted`
 report. `hpath`: the row's path MSS leaves room past the Timestamps option. -/
-theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -647,9 +647,9 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     cases ce
     · have eq := baseObservation.1.1
       have owedEq : base.owed = s.owed :=
-        (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed) eq).trans (by split <;> rfl)
+        (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed) eq).trans (by split <;> rfl)
       have lenEq : base.owed_len = s.owed_len :=
-        (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed_len) eq).trans (by split <;> rfl)
+        (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed_len) eq).trans (by split <;> rfl)
       rw [owedEq, lenEq]
       exact originalRoom
     · have eq := baseObservation.1
@@ -761,7 +761,7 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
   rw [atRow] at readFinal
   obtain rfl := TcpLayerArrive.ok_inj readFinal
   obtain ⟨midCount, midRows⟩ := laws.rows.2.1 rowsFinal at_ _ backFinal mutFinal replyRow
-  let sMid : Tcp M Bf Rn Rw Ow :=
+  let sMid : Tcp M Bf Rn Rw Ow Ls :=
     { base with
       clock := nativeClock
       rows := backFinal (some replyRow)

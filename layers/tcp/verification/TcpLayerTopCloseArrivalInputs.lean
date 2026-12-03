@@ -41,16 +41,16 @@ namespace TcpLayerTopCloseArrivalInputs
 
 /-- `Layer.prepare` returns on every related host: the run half of
 `Phase4Timers.prepare_step`. -/
-def PrepareTotal {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def PrepareTotal {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
     ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s')
 
 /-- A nonempty reset queue owes a prepared header. -/
-theorem prepare_owed {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem prepare_owed {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (total : PrepareTotal mem laws config key) (now : U64)
     (rel : TcpTopRel mem laws config key s l h) :
     0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun positive =>
@@ -59,12 +59,12 @@ theorem prepare_owed {M Bf Rn Rw Ow : Type}
 
 /-- After the TIME-WAIT timeout of slot `i`, the second lookup selects a
 listener at another slot. -/
-def TimeWaitDueListener {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TimeWaitDueListener {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (i : Usize) : Prop :=
   ∃ rows after events index listener net sourcePort destinationPort,
-    let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+    let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
     Tcp.tick_row_for_take mem (TcpLayerStepClock.stepped start now) i
       (TcpLayerStepClock.effNow start now) = ok (true, after) ∧
     TcpTopRel mem laws config key after (l ++ events) h ∧
@@ -135,10 +135,10 @@ private theorem rst_cases (b : Bl) :
 
 /-- A TIME-WAIT arrival past its deadline: the actual timeout, then the CLOSED
 port path, the consumed reset or the offered segment, or a listener. -/
-theorem time_wait_due {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem time_wait_due {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -182,10 +182,10 @@ theorem time_wait_due {M Bf Rn Rw Ow : Type}
 /-- The fields of `CloseArrivalInputs` with no producer yet, and the listener
 continuation of `time_wait_due`. Each other field has the type of the field of
 the same name. -/
-structure CloseArrivalLeaves {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure CloseArrivalLeaves {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop where
   time_wait_due_listener : ∀ i row hasFin,
     SelectedCloseArrival mem laws config key s l b i row hasFin →
@@ -222,10 +222,10 @@ structure CloseArrivalLeaves {M Bf Rn Rw Ow : Type}
 
 /-- `CloseArrivalInputs` from the checked `prepare_owed` and `time_wait_due`
 and the remaining leaves. -/
-theorem close_arrival_inputs {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem close_arrival_inputs {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     (total : PrepareTotal mem laws config key)
     (leaves : CloseArrivalLeaves mem laws config key s l h now b) :
@@ -246,8 +246,8 @@ theorem close_arrival_inputs {M Bf Rn Rw Ow : Type}
   peer_fin := leaves.peer_fin
 
 /-- `TcpLayerTopPhases.CloseInputs` from the remaining leaves. -/
-theorem close_inputs {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem close_inputs {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (total : PrepareTotal mem laws config key)
     (leaves : ∀ {s l h} (now : U64) (b : Bl),

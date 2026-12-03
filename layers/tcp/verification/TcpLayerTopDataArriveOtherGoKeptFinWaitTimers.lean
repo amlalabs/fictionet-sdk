@@ -32,7 +32,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWaitTimers
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Timers and host fields of the row a FIN-WAIT-1 / FIN-WAIT-2 receive leaves when its in-order
@@ -43,7 +43,7 @@ CLOSING the ACK check's retransmission and persist timers. In both the ACK deadl
 or the row has unacknowledged octets, the idle state and keep-alive clauses hold, no keep-alive
 probe is owed, and the wake time is the earliest timer. -/
 theorem kept_join_timers_fw
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg}
@@ -703,7 +703,7 @@ theorem kept_join_timers_fw
 and writes the octets up to the FIN, so the shift and capacity carry and the window to the old
 edge fits the free room. -/
 theorem kept_join_ring_fw
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}

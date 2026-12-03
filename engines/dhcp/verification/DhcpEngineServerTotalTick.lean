@@ -87,8 +87,8 @@ theorem drop_declined_total (rows : Slice server.Declined) (len : Usize) (now : 
     (by simp) (by simp) (Compacted.start _ _)
 
 /-- `tick` returns from every invariant state. -/
-theorem tick_total {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
-    (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s)
+theorem tick_total {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (laws : Laws inst)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (hinv : Inv inst config s)
     (ms : U64) : ∃ r, server.Server.tick inst s ms = ok r := by
   unfold server.Server.tick
   rw [DhcpEngineClient.limit_eq, bind_ok]

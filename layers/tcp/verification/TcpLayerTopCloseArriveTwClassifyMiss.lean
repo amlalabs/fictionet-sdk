@@ -25,8 +25,8 @@ namespace TcpLayerTopCloseArriveTwClassify
 
 /-- A non-RST segment without a TSopt on a row that negotiated timestamps: dropped
 silently (`dropMissingTs`), the row unchanged. -/
-theorem tw_branch_miss {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem tw_branch_miss {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {config : memory.Config} {key : Std.Array U8 32#usize}
     {row c1 c2 c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}

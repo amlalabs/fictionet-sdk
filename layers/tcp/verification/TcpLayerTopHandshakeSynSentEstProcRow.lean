@@ -429,9 +429,9 @@ steps (`synAck_after_facts`, `synAck_offered_rowFacts`,
 sample (`hobs`, as `synAck_ten` takes it), the SYN-SENT row's SACK history
 (`hsack`), the new log's endpoint trace (`htr`, as `synAck_procOut` takes it,
 for `est_fin_none`), and the new row's match (`hmatch'`). -/
-theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_procRowOk {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat}
     {cg : CongestionVars} {mss : Option U16} {ws : Option U8}

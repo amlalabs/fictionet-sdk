@@ -544,13 +544,13 @@ theorem seg_of_spec (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Sli
     (simp only [bind_ok, htxtU]; exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hat_val, htxt_val, rfl⟩)
 
 /-- Two row tables with identical `count` and identical `row` entries. -/
-def SameRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (t1 t2 : Rw) : Prop :=
+def SameRows {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls) (t1 t2 : Rw) : Prop :=
   mem.fictionet_corelayerRowsSelf_RowsConnInst.count t1 =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.count t2 ∧
   ∀ j : Usize, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 j
 
-theorem find_for_loop_congr_ok {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem find_for_loop_congr_ok {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     {t1 t2 : Rw} (hsame : SameRows mem t1 t2)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
     ∀ (k : Nat) (listener at_ : Usize) (res : Option Usize), count.val - at_.val ≤ k →
@@ -594,8 +594,8 @@ theorem find_for_loop_congr_ok {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
           exact find_for_loop_congr_ok mem hsame net sp dp count k listener at1 res (by omega) h
     · simp only [hlt, ↓reduceIte] at h ⊢; exact h
 
-theorem find_for_congr_ok {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s1 s2 : Tcp M Bf Rn Rw Ow} (hsame : SameRows mem s1.rows s2.rows)
+theorem find_for_congr_ok {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s1 s2 : Tcp M Bf Rn Rw Ow Ls} (hsame : SameRows mem s1.rows s2.rows)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) {res : Option Usize}
     (h : Tcp.find_for mem s2 net sp dp = ok res) :
     Tcp.find_for mem s1 net sp dp = ok res := by
@@ -688,7 +688,7 @@ private theorem matches_peer_listener_is_listen {B E : Type} {row : conn.Conn B 
     exact False.elim (matchFourTuple_ne_listener hm)
   all_goals exact False.elim (matchFourTuple_ne_listener hm)
 
-private theorem find_for_loop_result {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem find_for_loop_result {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (t : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
     ∀ (k : Nat) (listener at_ : Usize), count.val - at_.val ≤ k →
       (listener.val < count.val → ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t listener = ok (some r) ∧
@@ -747,8 +747,8 @@ private theorem find_for_loop_result {M Bf Rn Rw Ow : Type} (mem : memory.Memory
         exact ⟨r, hr, Or.inr hm⟩
       · simp only [hlt', ↓reduceIte] at h; cases ok_inj h
 
-theorem find_for_conn_ends {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+theorem find_for_conn_ends {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (i : Usize) (row : conn.Conn Bf Rn)
     (hfind : Tcp.find_for mem s net sp dp = ok (some i))
     (hslot : SlotSome mem s i row)
@@ -894,9 +894,9 @@ theorem be32_hdr_ports_flags (bytes : Slice U8) (h20 : 20 ≤ bytes.length)
 /-- Every Phase 3 arrival (`IsClosingState row.state` OR `hasFin = true`) skips
 the speculative fast path of `Tcp.take` and enters `Tcp.take_general` on
 observationally identical rows (`SameRows`). -/
-theorem take_with_ce_phase3_to_general {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_with_ce_phase3_to_general {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (hdec : fictionet_proto_tcp.segment.decode net bytes = ok (.Ok decoded))
@@ -905,7 +905,7 @@ theorem take_with_ce_phase3_to_general {M Bf Rn Rw Ow : Type}
     (hfin : hasFin = ((decoded.fields.flags.val &&& arrive.FIN.val) != 0))
     (hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true)) :
     let now1 : U64 := if now > s.clock then now else s.clock
-    let sClk : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
+    let sClk : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1 }
     ∃ rows', SameRows mem rows' s.rows ∧
       Tcp.take_with_ce mem s net bytes syns ce now =
         Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 := by
@@ -1003,9 +1003,9 @@ theorem take_with_ce_phase3_to_general {M Bf Rn Rw Ow : Type}
 /-- Same Phase-3 fast-path bypass as `take_with_ce_phase3_to_general`, accepting
 `segment.decode_received` directly (matching `TcpLayerTopAssembly.TargetsRow` and
 `Tcp.take_general`). -/
-theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -1014,7 +1014,7 @@ theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow : Type}
     (hfin : hasFin = ((decoded.fields.flags.val &&& arrive.FIN.val) != 0))
     (hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true)) :
     let now1 : U64 := if now > s.clock then now else s.clock
-    let sClk : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
+    let sClk : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1 }
     ∃ rows', SameRows mem rows' s.rows ∧
       Tcp.take_with_ce mem s net bytes syns ce now =
         Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 := by
@@ -1109,8 +1109,8 @@ theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow : Type}
 
 /-- A decoded segment with no matching row uses the general receive path.
 The ACK fast path does not borrow a row in this case. -/
-theorem take_with_ce_no_match_eq {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+theorem take_with_ce_no_match_eq {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (syns : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -1121,7 +1121,7 @@ theorem take_with_ce_no_match_eq {M Bf Rn Rw Ow : Type}
   case true => rfl
   case false =>
     let effective := if now > s.clock then now else s.clock
-    let clocked : Tcp M Bf Rn Rw Ow := { s with clock := effective }
+    let clocked : Tcp M Bf Rn Rw Ow Ls := { s with clock := effective }
     have advance : Tcp.step_clock mem s now = ok (effective, clocked) := by
       rw [TcpLayerStepClock.step_clock_ite]
       by_cases later : now > s.clock <;> simp [effective, clocked, later]

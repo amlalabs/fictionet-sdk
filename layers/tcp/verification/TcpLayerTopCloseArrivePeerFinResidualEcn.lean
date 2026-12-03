@@ -62,7 +62,7 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section PerSlice
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The ECN state an accepted open-data segment leaves past the ACK check**, for any receive
@@ -188,7 +188,7 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
 (`RowReads.recv_fin_state`, `closeWait_fin_not_sent`); FIN-WAIT-2 has it acknowledged, below
 SND.UNA = SND.MAX (`finWait2_una_eq_max`); FIN-WAIT-1, CLOSING and LAST-ACK have it
 unacknowledged with SND.MAX = FIN + 1 (`fin_unacked_position`). -/
-theorem open_fin_lt_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem open_fin_lt_max {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

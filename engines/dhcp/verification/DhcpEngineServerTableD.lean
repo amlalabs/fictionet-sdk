@@ -413,8 +413,8 @@ theorem bound_elsewhere_loop_spec (rows : Slice server.Binding) (len : Usize) (p
 /-! ## The tables of a server -/
 
 /-- `tables`: the rows in use and the clock. -/
-theorem tables_spec {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) (laws : Laws inst) (inv : Inv inst config s) :
+theorem tables_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) (laws : Laws inst) (inv : Inv inst config s) :
     ∃ t, server.receive.Server.tables inst s = ok t ∧ t.bindings.val = rowsOf inst s ∧
       t.offers.val = offersOf inst s ∧ t.declined.val = declinedOf inst s ∧
       t.now_ms = s.now_ms := by
@@ -466,8 +466,8 @@ theorem may_give_tables_spec (t : server.receive.Tables) (p : Usize) (key : serv
 
 /-- `Server::may_give` accepts `a`: no declined row holds it, and every
 row holding a live lease of it is the binding of `key` on pool row `p`. -/
-theorem may_give_spec {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
+theorem may_give_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
     (inv : Inv inst config s) (p : Usize) (key : server.Key) (hk : key.length.val ≤ 255)
     (a : U32) :
     ∃ v, server.receive.Server.may_give inst s p key a = ok v ∧
@@ -485,8 +485,8 @@ theorem may_give_spec {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- The spec's binding of the scoped key of `key` on pool row `p` is the
 first row `binding_for` finds. -/
-theorem dbOf_binding {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (inv : Inv inst config s)
+theorem dbOf_binding {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
     (p : Usize) (key : server.Key) (hp : p.val < config.pools.val.length) :
     (dbOf inst s).binding (scopedOf config.pools.val p key) =
       ((rowsOf inst s).find? (clientB p key)).map bindingOf := by
@@ -500,8 +500,8 @@ theorem dbOf_binding {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- A current binding the spec reads is a row of the server's, active, of
 that scoped key. -/
-theorem dbOf_active {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (inv : Inv inst config s)
+theorem dbOf_active {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
     (k : Dhcp.ClientKey) (bb : Dhcp.Binding) (now : Nat)
     (h : (dbOf inst s).active now k = some bb) :
     ∃ b ∈ rowsOf inst s, bb = bindingOf b ∧ scopedOf config.pools.val b.pool b.key = k ∧
@@ -526,8 +526,8 @@ theorem dbOf_active {M B O D J : Type} (inst : server.Memory M B O D J)
     · simp at h
 
 /-- `mayGive` from what `Server::may_give` checked. -/
-theorem mayGive_of {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (inv : Inv inst config s)
+theorem mayGive_of {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
     (p : Usize) (key : server.Key) (a : U32)
     (hd : ∀ d ∈ declinedOf inst s, d.address ≠ a)
     (hb : ∀ b ∈ rowsOf inst s, boundToOther p key a (nowOf s) b = false) :

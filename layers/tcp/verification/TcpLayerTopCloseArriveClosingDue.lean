@@ -33,10 +33,10 @@ host's report and advice flags raised (`raiseFlags`). With the Phase 4
 conclusion `tickRel` for that tick, the host after it keeps `TcpTopRel`
 with the tick's own events `es` at `now1`, slot `i` holds `row1`, and
 `row1` is in the row's state or CLOSED. -/
-theorem close_due_tick {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem close_due_tick {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s1 : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
+    {s1 : Tcp M Bf Rn Rw Ow Ls} {L : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key s1 L h)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s1 i row)
     (state : row.state = .Closing ∨ row.state = .LastAck)
@@ -44,7 +44,7 @@ theorem close_due_tick {M Bf Rn Rw Ow : Type}
     (due : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val)
     (tickRel : ∀ closed s', Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s') →
       TickRowOut mem laws config key s1 L h i row now1 closed s') :
-    ∃ (closed : Bool) (s2 : Tcp M Bf Rn Rw Ow) (row1 : conn.Conn Bf Rn) (es : List (CallsEv Msg))
+    ∃ (closed : Bool) (s2 : Tcp M Bf Rn Rw Ow Ls) (row1 : conn.Conn Bf Rn) (es : List (CallsEv Msg))
       (back : Option (conn.Conn Bf Rn) → Rw),
       Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s2) ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows i = ok (some row, back) ∧

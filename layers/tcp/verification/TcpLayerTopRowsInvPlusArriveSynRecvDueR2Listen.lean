@@ -37,10 +37,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn Bf Rn}
+private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
   obtain ⟨_, _, _, readA⟩ := first
   obtain ⟨_, _, _, readB⟩ := second
@@ -48,9 +48,9 @@ private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn
   exact Option.some.inj (Result.ok_injective readB)
 
 /-- **Route 10 (R2, passive return to LISTEN), carried.** -/
-theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

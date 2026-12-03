@@ -43,8 +43,8 @@ private theorem fixed_len_add_12 :
   have h32 : (32#usize).val = 32 := rfl
   omega
 
-private theorem effNow_of_le {M Bf Rn Rw Ow : Type}
-    (s : Tcp M Bf Rn Rw Ow) (now : U64) (hle : now.val ≤ s.clock.val) :
+private theorem effNow_of_le {M Bf Rn Rw Ow Ls : Type}
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (hle : now.val ≤ s.clock.val) :
     effNow s now = s.clock := by
   unfold effNow
   have hng : ¬ (now > s.clock) := by
@@ -52,8 +52,8 @@ private theorem effNow_of_le {M Bf Rn Rw Ow : Type}
     omega
   simp [hng]
 
-private theorem effNow_sandwich {M Bf Rn Rw Ow : Type}
-    (cur next : Tcp M Bf Rn Rw Ow) (now : U64)
+private theorem effNow_sandwich {M Bf Rn Rw Ow Ls : Type}
+    (cur next : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (hlo : cur.clock.val ≤ next.clock.val)
     (hhi : next.clock.val ≤ max cur.clock.val now.val) :
     effNow next now = effNow cur now := by
@@ -61,9 +61,9 @@ private theorem effNow_sandwich {M Bf Rn Rw Ow : Type}
   rw [effNow_val, effNow_val]
   omega
 
-private theorem maybe_clear_deferred_readback {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (n : Usize)
+private theorem maybe_clear_deferred_readback {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (eff : U64) (n : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hmcd : Tcp.maybe_clear_deferred mem s eff = ok s1) :
     s1.clock = s.clock ∧
@@ -86,9 +86,9 @@ private theorem maybe_clear_deferred_readback {M Bf Rn Rw Ow : Type}
       exact hne (bne_iff_ne.mpr hdiff)
     exact ⟨rfl, rfl, fun _ => heq, hcnt⟩
 
-private theorem owe_with_ts_reset_some {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    {s s2 : Tcp M Bf Rn Rw Ow} (ends : conn.Ends) (sq : U32) (tos : U8)
+private theorem owe_with_ts_reset_some {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    {s s2 : Tcp M Bf Rn Rw Ow Ls} (ends : conn.Ends) (sq : U32) (tos : U8)
     (hop : Option U8) (ts_p : Bool) (ts_v ts_e : U32)
     (hroom : ¬ (s.owed_len >= Slice.len ((owedLaw laws).view s.owed)))
     (h : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_p ts_v ts_e = ok s2) :
@@ -111,9 +111,9 @@ private theorem owe_with_ts_reset_some {M Bf Rn Rw Ow : Type}
   have hiv : i.val = s.owed_len.val + 1 := add_ok s.owed_len 1#usize i hi
   exact ⟨by dsimp only; omega, rfl, rfl, rfl⟩
 
-private theorem offer_reset_some_readback {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    {s s1 : Tcp M Bf Rn Rw Ow} (at_ : Usize) (now : U64) (len : Usize)
+private theorem offer_reset_some_readback {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    {s s1 : Tcp M Bf Rn Rw Ow Ls} (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer_reset mem s at_ now = ok (some len, s1)) :
     0 < s1.owed_len.val ∧
     s1.clock = effNow s now ∧
@@ -169,9 +169,9 @@ private theorem offer_reset_some_readback {M Bf Rn Rw Ow : Type}
           exact ⟨hpos2, hclk2.trans hs0_clk, hdm2.trans hs0_dm, hda2.trans hs0_da,
             head, headAt, by simp [owedHdrLen, hts]⟩
 
-private theorem offer_tail_reset_readback {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
+private theorem offer_tail_reset_readback {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (len : Usize)
     (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
     (h : TcpLayerTopTimersProgress.offerTail mem s at_ now row back = ok (some len, s1))
     (hreset : s1.prepared = .Reset) :
@@ -210,9 +210,9 @@ private theorem offer_tail_reset_readback {M Bf Rn Rw Ow : Type}
       obtain ⟨hpos, hclk, hdm, hda, head⟩ := offer_reset_some_readback mem laws at_ now len h
       exact ⟨hpos, by simpa [effNow] using hclk, hdm, hda, head⟩
 
-private theorem offer_some_reset_readback {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
+private theorem offer_some_reset_readback {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at_ now = ok (some len, s1))
     (hreset : s1.prepared = .Reset) :
     0 < s1.owed_len.val ∧
@@ -297,9 +297,9 @@ private theorem offer_some_reset_readback {M Bf Rn Rw Ow : Type}
     · simp only [hwf] at h
       exact offer_tail_reset_readback mem laws s s1 at_ now len row back0 h hreset
 
-private theorem choose_rows_cold_loop_none_readback {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) :
-    ∀ (fuel : Nat) (cur s3 : Tcp M Bf Rn Rw Ow) (eff : U64) (count at_ seen : Usize),
+private theorem choose_rows_cold_loop_none_readback {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem) :
+    ∀ (fuel : Nat) (cur s3 : Tcp M Bf Rn Rw Ow Ls) (eff : U64) (count at_ seen : Usize),
       count.val - seen.val ≤ fuel →
       cur.clock = eff →
       0 < cur.owed_len.val →
@@ -366,9 +366,9 @@ private theorem choose_rows_cold_loop_none_readback {M Bf Rn Rw Ow : Type}
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
       exact ⟨hpos, hclk, rfl, rfl⟩
 
-private theorem choose_len_loop0_reset_readback {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) :
-    ∀ (fuel : Nat) (cur s' : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize) (len : Usize),
+private theorem choose_len_loop0_reset_readback {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem) :
+    ∀ (fuel : Nat) (cur s' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize) (len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem cur now count at_ seen = ok (some len, s') →
       s'.prepared = .Reset →
@@ -420,9 +420,9 @@ private theorem choose_len_loop0_reset_readback {M Bf Rn Rw Ow : Type}
       cases (Prod.mk.inj (ok_inj hloop)).1
 
 /-- Complete readback when `Tcp.choose_len` selects `s'.prepared = .Reset`. -/
-theorem choose_len_reset_facts {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (len count : Usize)
+theorem choose_len_reset_facts {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (len count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hcl : Tcp.choose_len mem s now = ok (some len, s'))
     (hreset : s'.prepared = .Reset) :
@@ -479,7 +479,7 @@ theorem choose_len_reset_facts {M Bf Rn Rw Ow : Type}
               (Nat.le_refl _) hs2_fields.1 hpos2 hc3
           rw [(owedLaw laws).as_ref, bind_ok] at hcl
           obtain ⟨head, headAt, hcl⟩ := bind_ok_inv hcl
-          have hdef3 : ∀ (sx : Tcp M Bf Rn Rw Ow),
+          have hdef3 : ∀ (sx : Tcp M Bf Rn Rw Ow Ls),
               sx.clock = s3.clock → sx.deferred_mask = s3.deferred_mask →
               sx.deferred_at = s3.deferred_at →
               sx.deferred_mask ≠ 0#u8 → sx.deferred_at = effNow sx now := by
@@ -507,7 +507,7 @@ theorem choose_len_reset_facts {M Bf Rn Rw Ow : Type}
         simp only [hdowed_f, Bool.false_eq_true, ↓reduceIte] at hcl
         rw [(owedLaw laws).as_ref, bind_ok] at hcl
         obtain ⟨head, headAt, hcl⟩ := bind_ok_inv hcl
-        have hdef2 : ∀ (sx : Tcp M Bf Rn Rw Ow),
+        have hdef2 : ∀ (sx : Tcp M Bf Rn Rw Ow Ls),
             sx.clock = s2.clock → sx.deferred_mask = s2.deferred_mask →
             sx.deferred_at = s2.deferred_at →
             sx.deferred_mask ≠ 0#u8 → sx.deferred_at = effNow sx now := by
@@ -563,10 +563,10 @@ theorem choose_len_reset_facts {M Bf Rn Rw Ow : Type}
     exact ⟨hpos', fun hne => absurd (hdm'.trans hdm0) hne, head⟩
 
 /-- Provides the reset fallback continuation for `TcpLayerTopAssemblyDischarges`. -/
-theorem timerResetColdFallback_live {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem timerResetColdFallback_live {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
     let m := tcpTakes mem

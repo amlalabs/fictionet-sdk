@@ -64,7 +64,7 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section PerSlice
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ### The RTO estimate after a general peer-`<FIN>` receive (`other_fin`) -/
@@ -149,7 +149,7 @@ congestion record and window cut, and reactions at the arrival's time without a 
   (`peerFin_nonAdv_c2_kept`), and the receive and its reactions keep the RTO state of the log,
   established or not (`synAcked_snoc_rx_acksNew`, `rtoAfter_snoc_est_eq`,
   `rtoAfter_append_reactions`). -/
-theorem peerFin_other_rtoEst {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_other_rtoEst {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}

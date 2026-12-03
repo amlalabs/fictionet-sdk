@@ -63,9 +63,9 @@ section PlanNoRst
 /-- The IP TOS byte `prepare` puts in `hd.requested` for a selected row is the native
 `conn.Conn.tx_tos` of that row's planned segment (the cold path through `tx_ip_fields`; with
 `COLD_TX` clear the row's TOS setting is zero and ECN is off, so `tx_tos` is zero too). -/
-theorem prepare_row_tx_tos {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_tx_tos {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRows : RowsInv mem laws config key s' cs l)
@@ -183,9 +183,9 @@ theorem prepare_row_tx_tos {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 /-- `htx_ect` for the emitted segment: the `Tx.ect` bit `rowEmitStepResidual_of_minimal` builds
 from `hd.requested.tos` (ECT(0) or ECT(1)) is set only with ECN agreed. With ECN off
 `tx_tos` keeps the Diffserv bits only (`tx_tos_ecn_rfc`), so the ECN field is Not-ECT. -/
-theorem prepare_row_tx_ect {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_tx_ect {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRows : RowsInv mem laws config key s' cs l)

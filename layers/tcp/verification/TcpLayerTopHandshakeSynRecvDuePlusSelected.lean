@@ -67,13 +67,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
+    (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)},
       TcpTopInvPlus mem laws config key after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
     (condition : conn.Conn Bf Rn → Prop)
@@ -345,7 +345,7 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
         input decoded wireSeg slot current hRel_after hnet hdec hsy hign hfind_after hslot_after hsr1
         hnotWakeMax hrec_raw hseg_hdr inputBytes sourceMatch (broadcast.trans hunicast) broadcast
         sourceValid pairNet
-    have htake_arr_after : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    have htake_arr_after : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
         (if ce then Tcp.take_with_ce mem after net bytes sy true (effNow s now)
          else Tcp.take mem after net bytes sy (effNow s now)) = ok (r, s') →
         (tcpTakes mem).arrive after (effNow s now) (.Upward (.Transport proto dg)) = ok (.Done, s') := by
@@ -536,10 +536,10 @@ transport segment arriving for a `SYN-RECEIVED` row whose `<SYN,ACK>` has alread
 been sent and whose timer is due at `max now s.clock` satisfies `ArriveObl`,
 carrying `TcpTopInvPlus` across all six branches of `Tcp.tick_row_for_take` and
 discharging `twStay`, `hco`, `hnc`, and `hchallenge` directly from `TcpTopInvPlus`. -/
-theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (inputs : SynRecvDuePlusInputs mem laws config key s l h now) :
@@ -564,10 +564,10 @@ theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow : Type}
 the `due` route of `connected_synRecv_crossing_plus_joined`, dispatching
 unsent rows (`send.max ≤ send.iss`) to `unsent` and sent due rows to
 `arrive_synRecv_due_sent_plus`. -/
-theorem synRecv_due_arrive_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_due_arrive_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (unsent : SynRecvRoute mem laws config key s l h now

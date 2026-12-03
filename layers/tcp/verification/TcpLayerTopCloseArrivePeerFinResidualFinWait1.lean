@@ -71,7 +71,7 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section PerSlice
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- A row whose log reads synchronized after the arrival `x` has sent its SYN:
@@ -274,7 +274,7 @@ is outstanding and the ACK check takes no SACK entry (`fw1_iss_ack_cong`). It ke
 counts no duplicate ACK, leaves no fast recovery and no previous loss window
 (`RowReads.fw1_syn_cong`), and keeps `recover` (`AckSackStage.advancing_recovery`: only a SACK
 entry moves it). -/
-theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack pos : U64}
@@ -358,7 +358,7 @@ CLOSING, `close_go_rto_sync_synack`). `cong_sync` at SND.UNA = ISS is `synRecv_g
 The rest is `hleaf`: the reaction, `cong_sync` past our SYN and `ecn_sync` on an ACK of nothing new;
 the zero-window probe reading (`proc_zwp`), `retrans_sync` and `retrans_timer_ge_lastSend` at
 `Closing` come from the ACK stage, which keeps its row while our FIN is unacknowledged. -/
-theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}

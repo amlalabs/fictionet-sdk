@@ -73,18 +73,18 @@ open TcpLayerArrive (ok_inj)
 `arrive_open_general_with` that marked it (`CrossingTimestampOutcome`), then
 `crossing_syn_ack` taking its options, meets `ArriveObl`. -/
 def SynRecvCrossingArmWith
-    (result : ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow), TcpStorageLaws mem →
-      memory.Config → Std.Array U8 32#usize → Tcp M Bf Rn Rw Ow →
+    (result : ∀ {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls), TcpStorageLaws mem →
+      memory.Config → Std.Array U8 32#usize → Tcp M Bf Rn Rw Ow Ls →
       List (CallsEv Msg) → List LayerEv → U64 → Bl → Prop) : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn}
@@ -116,7 +116,7 @@ def SynRecvCrossingArmWith
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
     (∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net))) →
-    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
@@ -152,9 +152,9 @@ abbrev SynRecvCrossingArm : Prop := SynRecvCrossingArmWith (@ArriveObl)
 abbrev SynRecvCrossingTaken : Prop :=
   SynRecvCrossingArmWith (@TcpLayerTopCloseArriveCommon.TimeWaitTaken)
 
-theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -265,7 +265,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     hwake hrec_raw hseg_hdr hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   -- The host answers `Done` with the take's state.
-  have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+  have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by

@@ -107,8 +107,8 @@ def SynSentReplyResetGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
   (∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
     ((ack <= row.send.iss) || (ack > row.send.max)) = true)
 
-def SynSentQuietOutcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
+def SynSentQuietOutcome {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (row : conn.Conn Bf Rn)
     (flags : U8) (wireAck : U32) (action : RxAction) : Prop :=
   match action with
   | .dropSilent => SynSentDropGuard row flags wireAck
@@ -120,9 +120,9 @@ def SynSentQuietOutcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 /-- Named: a SYN-SENT row whose SYN was sent has no Timestamps in use (OPEN sets
 `agreed.stamps` off; only the SYN,ACK that agrees them takes the row out of SYN-SENT), so its
 reset carries TSval 0 (RFC 7323 section 3.2: no Timestamps before both SYNs carry them). -/
-def SynSentStampsOff {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentStampsOff {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
-  ∀ {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {base : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn},
     TcpTopRel mem laws config key base l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -202,10 +202,10 @@ theorem activeOpen_of_openCall_not_listens {Message : Type}
 
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
 receive base as well as the direct CE route, given `row.agreed.stamps = .Off` directly. -/
-theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
     (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent)
@@ -510,7 +510,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
       · rw [baseRel.host_queue.advice_owed_sound pending at_ row slot]; rfl
       · exact Bool.or_true _
     rw [reports, advice] at take
-    let afterHost : Tcp M Bf Rn Rw Ow := { base with clock := nativeClock, rows := rowsFinal }
+    let afterHost : Tcp M Bf Rn Rw Ow Ls := { base with clock := nativeClock, rows := rowsFinal }
     obtain ⟨related, atTime, onTime⟩ :=
       TcpLayerTopHandshakeSynSentDropStep.synSent_drop_step_rel_of_tcb (s' := afterHost) (n' := nativeClock)
         baseRel reads rows notBefore due slot state list matched openTcb
@@ -533,7 +533,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
         rfl
       · exact Bool.or_true _
     rw [advice] at take
-    let afterHost : Tcp M Bf Rn Rw Ow := { base with clock := nativeClock, rows := rows', reports_owed := true }
+    let afterHost : Tcp M Bf Rn Rw Ow Ls := { base with clock := nativeClock, rows := rows', reports_owed := true }
     obtain ⟨related, atTime, onTime⟩ :=
       TcpLayerTopHandshakeSynSentResetStep.synSent_reset_step_rel (s' := afterHost)
         baseRel reads rows notBefore due slot state sent list matched resetNative
@@ -550,9 +550,9 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
       cases ce
       · have eq := baseObservation.1.1
         have owedEq : base.owed = s.owed :=
-          (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed) eq).trans (by split <;> rfl)
+          (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed) eq).trans (by split <;> rfl)
         have lenEq : base.owed_len = s.owed_len :=
-          (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed_len) eq).trans (by split <;> rfl)
+          (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed_len) eq).trans (by split <;> rfl)
         rw [owedEq, lenEq]
         exact originalRoom
       · have eq := baseObservation.1
@@ -673,10 +673,10 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
     rw [clock] at related atTime onTime
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
 
-theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
     (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -696,10 +696,10 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
 receive base as well as the direct CE route. Its selected row has already
 sent its SYN and has no due work at the arrival clock. -/
-theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_quiet {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
     (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -720,16 +720,16 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
     (stampsOff rel hR hRows hslot state sent)
 
 /-- True when the quiet SYN-SENT row has a checked native arrival branch. -/
-def QuietSynSentNonProcess {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (time : Nat) (row : conn.Conn Bf Rn)
+def QuietSynSentNonProcess {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (time : Nat) (row : conn.Conn Bf Rn)
     (flags : U8) (wireAck : U32) : Prop :=
   row.send.iss.val < row.send.max.val ∧
   ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR) ∧
   ∃ action, SynSentQuietOutcome laws s row flags wireAck action
 
 /-- The native quiet SYN-SENT branch that requires a reset slot. -/
-def QuietSynSentFullReset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+def QuietSynSentFullReset {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls)
     (time : Nat) (row : conn.Conn Bf Rn) (flags : U8) (wireAck : U32) : Prop :=
   s.owed_len.val = ((owedLaw laws).view s.owed).length ∧
   row.send.iss.val < row.send.max.val ∧
@@ -738,10 +738,10 @@ def QuietSynSentFullReset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
 
 /-- Backpressure on an invalid ACK that needs a reset leaves the packet offered
 and advances both the host and selected SYN-SENT row clocks. -/
-theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -771,7 +771,7 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
   obtain ⟨full, sent, quiet, ackSet, noRst, badAck⟩ := guard
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
   obtain ⟨input, below, inputBytes, _⟩ := below_transport_eq h proto dg addresses network datagram
-  have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+  have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
@@ -810,7 +810,7 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
   rw [startRead] at read
   obtain rfl := TcpLayerArrive.ok_inj read
   let stepped : conn.Conn Bf Rn := { row with now := eff }
-  let next : Tcp M Bf Rn Rw Ow := { start with rows := backward (some stepped) }
+  let next : Tcp M Bf Rn Rw Ow Ls := { start with rows := backward (some stepped) }
   obtain ⟨nextCount, nextRows⟩ := laws.rows.2.1 start.rows slot row backward rowMut stepped
   have update : SlotUpdate mem start next slot stepped := by
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, nextCount, ?_, ?_⟩
@@ -873,7 +873,7 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
   have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
-  have wouldReset : ∀ (host : Tcp M Bf Rn Rw Ow) (r : conn.Conn Bf Rn),
+  have wouldReset : ∀ (host : Tcp M Bf Rn Rw Ow Ls) (r : conn.Conn Bf Rn),
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some r) →
       r.state = .SynSent → r.send = row.send →
       Tcp.row_would_owe_reset mem host slot sg = ok true := by
@@ -923,10 +923,10 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
     timing, onTime⟩⟩
 
 
-theorem arrive_synSent_full_reset {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_full_reset {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -964,9 +964,9 @@ def SynSentProcessGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
     ∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
       ((ack <= row.send.iss) || (ack > row.send.max)) = false)
 
-private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
+private theorem quiet_synSent_partition {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn}
     {time : Nat} {flags : U8} {wireAck : U32}
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR))
@@ -1016,9 +1016,9 @@ private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
     · exact withoutReset (Bool.eq_false_iff.mpr rstSet) (fun ackFlag => False.elim (ackSet ackFlag))
 
 /-- SYN-SENT arrivals with an unsent SYN, due work, or a peer SYN to process. -/
-def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentRemainder {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop :=
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop :=
   ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -1042,10 +1042,10 @@ def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
 complement, with the same source equations, to the other SYN-SENT leaves, using a host-local
 `stampsOff` proof on the current state `s`. -/
-theorem connected_synSent_of_remainder_stamps {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem connected_synSent_of_remainder_stamps {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (remainder : SynSentRemainder mem laws config key s l h now)
@@ -1116,10 +1116,10 @@ theorem connected_synSent_of_remainder_stamps {M Bf Rn Rw Ow : Type}
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
 complement, with the same source equations, to the other SYN-SENT leaves. The conclusion is
 `TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival ... .SynSent`, unfolded. -/
-theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem connected_synSent_of_remainder {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (remainder : SynSentRemainder mem laws config key s l h now)

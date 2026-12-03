@@ -1103,8 +1103,8 @@ theorem emit_ip_short_buf_safe (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U
 /-- `emit_tcp_ip` safely returns `ok (s, tcp, out)` when `plan.total > Slice.len out`
     or `plan.hdr_len > plan.total`. -/
 theorem emit_tcp_ip_short_buf_safe
-    {M B Rn R O : Type _} (mem : fictionet_layer_tcp.memory.Memory M B Rn R O)
-    (s : Stack) (tcp : fictionet_layer_tcp.Tcp M B Rn R O)
+    {M B Rn R O Ls : Type _} (mem : fictionet_layer_tcp.memory.Memory M B Rn R O Ls)
+    (s : Stack) (tcp : fictionet_layer_tcp.Tcp M B Rn R O Ls)
     (plan : tx.IpPlan) (out : Slice U8)
     (hno_adv : tcp.advice_owed = false)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :

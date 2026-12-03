@@ -81,10 +81,10 @@ open TcpLayerArrive (ok_inj)
 /-! ## Basic helpers -/
 
 /-- Any `TakenArriveObl` immediately yields `ArriveObl` via its `Or.inl` branch. -/
-theorem arriveObl_of_takenArriveObl {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arriveObl_of_takenArriveObl {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     (ht : TakenArriveObl mem laws config key s l h now b) :
     ArriveObl mem laws config key s l h now b := by
@@ -92,8 +92,8 @@ theorem arriveObl_of_takenArriveObl {M Bf Rn Rw Ow : Type}
   exact ⟨.Done, s', harr, trivial,
     Or.inl ⟨es, hrel, hat, hot, (fun hc => by cases hc), (fun _ hc => by cases hc)⟩⟩
 
-private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+private theorem slot_row_eq {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {s : Tcp M Bf Rn Rw Ow Ls}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
   obtain ⟨_, _, _, readA⟩ := first
@@ -105,8 +105,8 @@ private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
 
 /-- A non-RST ACK for an unsent SYN requires a reset. The full reset ring
 leaves the segment untaken after ticking the selected row. -/
-theorem take_general_syn_sent_unsent_ack_full {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp start stepped : Tcp M Bf Rn Rw Ow)
+theorem take_general_syn_sent_unsent_ack_full {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp start stepped : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (now effective : U64) (slot : Usize)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
@@ -144,10 +144,10 @@ theorem take_general_syn_sent_unsent_ack_full {M Bf Rn Rw Ow : Type}
 (`row.state = .SynSent`, `row.send.max.val ≤ row.send.iss.val`) satisfies
 `HostCalls.form.controlOnly` (branch 3a: `phase = .start ∧ activeOpen = true ∧
 hdr.flags.ack = true`). -/
-theorem synSent_unsent_ack_controlOnly {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synSent_unsent_ack_controlOnly {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (selected : SlotSome mem s slot row)
@@ -247,10 +247,10 @@ theorem synSent_unsent_ack_controlOnly {M Bf Rn Rw Ow : Type}
 quiet unsent `SYN-SENT` row (`row.send.max ≤ row.send.iss`) with a full reset ring and `OwesPrepare`
 leaves the segment offered (`.Untaken`) and advances the host and row
 clocks. -/
-theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -282,7 +282,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key s cs) s l h
       now (.Upward (.Transport proto dg)) := by
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
-  have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+  have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
@@ -319,7 +319,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
   rw [startRead] at read
   obtain rfl := ok_inj read
   let stepped : conn.Conn Bf Rn := { row with now := eff }
-  let next : Tcp M Bf Rn Rw Ow := { start with rows := backward (some stepped) }
+  let next : Tcp M Bf Rn Rw Ow Ls := { start with rows := backward (some stepped) }
   obtain ⟨nextCount, nextRows⟩ := laws.rows.2.1 start.rows slot row backward rowMut stepped
   have update : SlotUpdate mem start next slot stepped := by
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, nextCount, ?_, ?_⟩
@@ -415,10 +415,10 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
     timing, onTime⟩⟩
 
 
-theorem synSent_unsent_quiet_ack_arriveObl {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synSent_unsent_quiet_ack_arriveObl {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -456,10 +456,10 @@ theorem synSent_unsent_quiet_ack_arriveObl {M Bf Rn Rw Ow : Type}
 row receiving a peer `<SYN>` or `<SYN,ACK>` (`SynSentProcessGuard`) that leaves
 effective send MSS `0` while the reset ring is full (`s.owed_len = cap`) leaves
 the packet offered (`.Untaken`) and advances the host and row clocks. -/
-theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -495,7 +495,7 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
       now (.Upward (.Transport proto dg)) := by
   obtain ⟨synSet, noRst, acceptable⟩ := proc
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
-  have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+  have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
@@ -533,7 +533,7 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
   rw [startRead] at read
   obtain rfl := ok_inj read
   let stepped : conn.Conn Bf Rn := { row with now := eff }
-  let next : Tcp M Bf Rn Rw Ow := { start with rows := backward (some stepped) }
+  let next : Tcp M Bf Rn Rw Ow Ls := { start with rows := backward (some stepped) }
   obtain ⟨nextCount, nextRows⟩ := laws.rows.2.1 start.rows slot row backward rowMut stepped
   have update : SlotUpdate mem start next slot stepped := by
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, nextCount, ?_, ?_⟩
@@ -662,10 +662,10 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
     timing, onTime⟩⟩
 
 
-theorem arrive_synSent_zeroMss_full_reset {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_zeroMss_full_reset {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -877,10 +877,10 @@ private theorem nodup_length_le_of_subset {α : Type} [DecidableEq α]
 `.Done` arrival deterministically increments `owed_len` by `1` while keeping
 every slot's `(slotRecordId, reset)` unchanged, then any `ArriveObl` proof for
 it cannot take the `.offered` branch and must be a `TakenArriveObl`. -/
-theorem takenArriveObl_of_arriveObl_of_queued_reset {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem takenArriveObl_of_arriveObl_of_queued_reset {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     (rel : TcpTopRel mem laws config key s l h)
     (harr : (tcpTakes mem).arrive s now b = ok (.Done, after))
@@ -918,10 +918,10 @@ theorem takenArriveObl_of_arriveObl_of_queued_reset {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMss.arrive_synSent_zeroMss_bare`. -/
-theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -1049,10 +1049,10 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMssAbort.arrive_synSent_zeroMss_synAck`. -/
-theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -1478,10 +1478,10 @@ if a `.Done` arrival deterministically transitions a sent `SYN-SENT` row at
 `slot` into `.SynReceived`, `.Established`, or `.CloseWait` while keeping
 `generation` (so `slotRecordId` is unchanged), then any `ArriveObl` proof for it
 cannot take the `.offered` branch and must be a `TakenArriveObl`. -/
-theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {slot : Usize} {row afterRow : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (selected : SlotSome mem s slot row)
@@ -1688,10 +1688,10 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn {M Bf Rn Rw Ow : Type}
 `.Done` arrival deterministically transitions a sent `SYN-SENT` row at `slot`
 into `.SynReceived` while keeping `generation`, then any `ArriveObl` proof for
 it must be a `TakenArriveObl`. -/
-theorem takenArriveObl_of_arriveObl_of_synSent_crossing {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem takenArriveObl_of_arriveObl_of_synSent_crossing {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {slot : Usize} {row afterRow : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (selected : SlotSome mem s slot row)
@@ -1710,10 +1710,10 @@ theorem takenArriveObl_of_arriveObl_of_synSent_crossing {M Bf Rn Rw Ow : Type}
 if a `.Done` arrival deterministically transitions a sent `SYN-SENT` row at
 `slot` into `.Established` or `.CloseWait` while keeping `generation`, then any
 `ArriveObl` proof for it must be a `TakenArriveObl`. -/
-theorem takenArriveObl_of_arriveObl_of_synSent_est {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem takenArriveObl_of_arriveObl_of_synSent_est {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {slot : Usize} {row afterRow : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (selected : SlotSome mem s slot row)
@@ -1730,10 +1730,10 @@ theorem takenArriveObl_of_arriveObl_of_synSent_est {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentCrossingArrive.arrive_synSent_crossing`. -/
-theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -1845,7 +1845,7 @@ theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
       roomAt pos hshift
   rw [hArrRow] at hArrRow'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hArrRow')
-  let afterHost : Tcp M Bf Rn Rw Ow :=
+  let afterHost : Tcp M Bf Rn Rw Ow Ls :=
     { start with
       clock := eff
       rows := rowsFinal
@@ -1864,10 +1864,10 @@ theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
 RST, and nonzero effective send MSS (`v ≠ 0#u64`), covering BOTH bare `<SYN,ACK>`
 (`Textual sg = false`) and textual `<SYN,ACK>` (`Textual sg = true`): leaves slot
 `slot` in `.Established` or `.CloseWait` at the same `generation`. -/
-private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem synAck_native_after_est {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -1898,7 +1898,7 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
       (core.option.Option.is_some decoded.options.timestamps) = ok v)
     (pos : v ≠ 0#u64)
     (facts : SynSentFactsOk) :
-    ∃ (afterHost : Tcp M Bf Rn Rw Ow) (afterRow : conn.Conn Bf Rn),
+    ∃ (afterHost : Tcp M Bf Rn Rw Ow Ls) (afterRow : conn.Conn Bf Rn),
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, afterHost) ∧
       SlotSome mem afterHost slot afterRow ∧
       (afterRow.state = .Established ∨ afterRow.state = .CloseWait) ∧
@@ -2060,7 +2060,7 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
   have hgen' : afterRow.generation = row.generation := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hAfter.shape
     exact o_gen
-  let afterHost : Tcp M Bf Rn Rw Ow :=
+  let afterHost : Tcp M Bf Rn Rw Ow Ls :=
     { start with
       clock := eff
       rows := rowsFinal
@@ -2076,10 +2076,10 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare`. -/
-theorem arrive_synSent_synAck_bare_taken {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_synAck_bare_taken {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -2129,10 +2129,10 @@ theorem arrive_synSent_synAck_bare_taken {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for `SynAckTextArriveOk`
 (textual `<SYN,ACK>` with URG, text, or FIN). -/
-theorem arrive_synSent_synAck_text_taken {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_synAck_text_taken {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -2183,10 +2183,10 @@ theorem arrive_synSent_synAck_text_taken {M Bf Rn Rw Ow : Type}
 /-- Combined `TakenArriveObl` for any nonzero-MSS `<SYN,ACK>` (`SynSent → Established / CloseWait`),
 splitting on `Textual sg` between `arrive_synSent_synAck_bare_taken` and
 `arrive_synSent_synAck_text_taken`. -/
-theorem arrive_synSent_synAck_taken {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_synAck_taken {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -2236,8 +2236,8 @@ theorem arrive_synSent_synAck_taken {M Bf Rn Rw Ow : Type}
 /-! ## Section 4: Taken `SynSentProcessGuard` dispatcher, `takenEmpty`, and `connected_synSent_of_process` -/
 
 /-- Abstract bundle of taken-arrival inputs for the 4 non-full `SynSentProcessGuard` arms. -/
-structure SynSentComposeInputs {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure SynSentComposeInputs {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   /-- Path MSS floor for a `SYN-SENT` row (leaves room past the 12-byte Timestamps option). -/
   pathRoom : PathRoomOk mem laws config key
@@ -2245,7 +2245,7 @@ structure SynSentComposeInputs {M Bf Rn Rw Ow : Type}
   crossingRowOk : CrossingRowOk
   /-- Zero-MSS `<SYN,ACK>` with room in the reset ring (`s.owed_len < cap`):
   resets the row and queues `<SEQ=SEG.ACK><CTL=RST>`. -/
-  zeroMssSynAck : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  zeroMssSynAck : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -2275,7 +2275,7 @@ structure SynSentComposeInputs {M Bf Rn Rw Ow : Type}
     s.owed_len.val < ((owedLaw laws).view s.owed).length →
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
   /-- Nonzero-MSS `<SYN,ACK>` (`SynSent → Established` / `CloseWait`). -/
-  synAckEst : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  synAckEst : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -2305,7 +2305,7 @@ structure SynSentComposeInputs {M Bf Rn Rw Ow : Type}
     v ≠ 0#u64 →
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
   /-- A sent `SYN-SENT` row of a host of the carried relation has no Timestamps in use. -/
-  stampsOff : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  stampsOff : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
     SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
@@ -2313,8 +2313,8 @@ structure SynSentComposeInputs {M Bf Rn Rw Ow : Type}
 
 /-- Constructs `SynSentComposeInputs` from the 5 canonical named inputs of
 `TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process`. -/
-theorem synSentComposeInputs_of_process {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synSentComposeInputs_of_process {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
     (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk) :
@@ -2337,10 +2337,10 @@ theorem synSentComposeInputs_of_process {M Bf Rn Rw Ow : Type}
 when `s.owed_len.val < cap` (in particular when `s.owed_len.val = 0`), every
 quiet sent `SYN-SENT` arrival satisfying `SynSentProcessGuard` is taken
 (`TakenArriveObl`). -/
-theorem arrive_synSent_process_taken_of_arms {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_process_taken_of_arms {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -2390,10 +2390,10 @@ theorem arrive_synSent_process_taken_of_arms {M Bf Rn Rw Ow : Type}
 
 /-- Concrete 4-arm taken `SynSentProcessGuard` dispatcher directly from the 5
 canonical named inputs of `TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process`. -/
-theorem arrive_synSent_process_taken {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_process_taken {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
@@ -2428,13 +2428,13 @@ carrying `TcpTopInvPlus`:** after a due-timer tick that leaves `after.owed_len.v
 room (`0 < cap`), so `arrive_synSent_process_taken` discharges the post-tick
 taken continuation directly from `pathRoom`, `crossingOk`, `facts`, `react`, and
 `text`. -/
-theorem takenEmpty_of_process {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem takenEmpty_of_process {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {now : U64} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {now : U64} {h : List LayerEv}
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
     (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk)
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+    {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)}
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -2476,12 +2476,12 @@ theorem takenEmpty_of_process {M Bf Rn Rw Ow : Type}
 `prepare`/`prepareAfter` discharged from `prepareTotal`; the two post-tick
 continuations are named (`SynSentAfterTickOk`). Matches `TcpLayerTopAssemblyDischarges.connected_synSent_live`'s
 conclusion (unfolded `ConnectedHandshakeArrival ... .SynSent`) verbatim. -/
-theorem connected_synSent_of_process {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem connected_synSent_of_process {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+    (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopRel mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -2531,7 +2531,7 @@ theorem connected_synSent_of_process {M Bf Rn Rw Ow : Type}
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now H.toRel pos (prepareTotal now H.toRel)
-  have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
+  have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)},
       TcpTopRel mem laws config key after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
     fun {after _} hRel hpos =>

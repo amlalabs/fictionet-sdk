@@ -426,9 +426,9 @@ reaction: `ts_sync` (`TcpLayerTopDataGeneralGoAdvRow.ts_sync_react`),
 `TcpLayerTopDataGeneralGoAdvRow.ack_armed_react`; `unacked_rto_armed` and the
 retransmission half of `zwp_armed` from the earliest outstanding octet, which
 `cwndReduced` events leave as it was. -/
-theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem same_ack_procRowOk_react {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -998,10 +998,10 @@ row are proved here against this log (`go_slice_match_fields` for the arrival
 alone, carried over the reaction by `react_frame` and `react_kept`);
 `no_pending_obl` comes from `hstep`; the eight it names are named here in
 `hfields` against this log. -/
-theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem take_general_go_slice_react {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
     {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
@@ -1124,7 +1124,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
     ∃ rows',
-      let s' : Tcp M Bf Rn Rw Ow := { s with
+      let s' : Tcp M Bf Rn Rw Ow Ls := { s with
         clock := c.now
         rows := rows'
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending
@@ -1174,7 +1174,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     rw [hlat]
   have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key).clock l now := by
     rw [hclk_t]; exact hnow
-  let s' : Tcp M Bf Rn Rw Ow := { s with
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := c.now
     rows := rows'
     reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending

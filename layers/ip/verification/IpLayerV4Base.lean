@@ -715,9 +715,9 @@ theorem unicast4_native (dst : U32) :
 
 /-- The native acquisition gate reads the configured mode, unicast link,
 whole UDP header and source and destination broadcast checks. -/
-theorem acquired4_gate {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+theorem acquired4_gate {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (h : fictionet_proto_ip.ipv4.Header)
     (link : fictionet_interface_packets.LinkCast) (addresses : Slice Cidr4)
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
     (fits : host.v4_len.val ≤ addresses.length) :
@@ -903,9 +903,9 @@ private theorem directed_not_mcast (e : Cidr4) (h224 : e.address.val / 16777216 
       exact heq_div _ _ (BitVec.isLt _) (BitVec.isLt _) hb
     omega
 
-private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g4 : List U32)
+private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (g4 : List U32)
     (hany : host.config.any_ip = false)
     (hg4le : host.groups4_len.val ≤ 8)
     (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
@@ -1111,11 +1111,11 @@ private theorem foldl_classify4_not (l : List Cidr4) (d : U32)
         simp only [h1, h2]
 
 /-- Functional specification of `v4.Host.addressed4` under universal-MTU `ConfigOk`. -/
-theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (hg4le : host.groups4_len.val ≤ 8) (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
@@ -1664,10 +1664,10 @@ theorem v4_icmp_write_ok (msg : fictionet_proto_ip.icmp.Message) (s2 : Slice U8)
 and queues it in `host.icmp`. Preserves `IpInv` on every branch and, whenever a
 frame is queued, yields the exact `Ipv4Datagram` + `OwedFrameOk` + `Carries4`
 (unconditionally via `firstHop4_of_hop4For`, with zero routing side-conditions). -/
-theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
     (x : Icmp4Message)
@@ -1828,7 +1828,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       by_cases hfull : s.host.icmp.len.val = s.host.icmp.count.val
       · obtain ⟨back, hslot, hback_eq⟩ :=
           slot_full mem s.host.icmp q.owed hinv.owed hadd_c hfull
-        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := back none }
+        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with icmp := back none }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } q :=
           { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
             pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
@@ -2143,7 +2143,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) st hst from_ to_ 0#u8
           rw [hcase] at hfh
           exact hfh
-        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := icmp' }
+        let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with icmp := icmp' }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)) :=
           { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
             pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
@@ -2290,9 +2290,9 @@ private theorem acquisition_scan_iff (e4 : List Cidr4) (s d : U32) (cfg : HostCo
 
 /-- On the fallback after ordinary address classification, the native
 acquisition decision is exactly the IPv4 acquisition rule. -/
-theorem acquired4_accepted {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+theorem acquired4_accepted {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (h : fictionet_proto_ip.ipv4.Header)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (addresses : Slice Cidr4)
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
@@ -2383,9 +2383,9 @@ theorem acquired4_accepted {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Acquisition preserves the wire destination without supplying a local
 specific address or permitting a reply. -/
-theorem datagram_acquiring_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem datagram_acquiring_native {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (h : fictionet_proto_ip.ipv4.Header)
     (link : fictionet_interface_packets.LinkCast) (pkt : Slice U8) :
     v4.datagram mem host h .Acquiring link pkt = ok
@@ -2444,9 +2444,9 @@ private theorem datagram4_readback_fields (w : List UInt8) (hw : WellFormed4 w)
 
 /-- An acquisition datagram is read with its original address in the IPv4
 header and with no host-specific address. -/
-theorem datagram_acquiring_readback {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
+theorem datagram_acquiring_readback {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (cfg : HostConfig)
     (h : fictionet_proto_ip.ipv4.Header) (link : fictionet_interface_packets.LinkCast)
     (pkt : Slice U8) (w : List UInt8) (interfaces : List (List UInt8))
     (hw : WellFormed4 w) (hpkt : wire pkt.val = datagram4 w)
@@ -2464,9 +2464,9 @@ theorem datagram_acquiring_readback {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- An unaddressed IPv4 datagram reaches only the acquisition receiver. The
 fallback leaves the host untouched and reports the formal receive result. -/
-theorem acquired_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+theorem acquired_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (h : fictionet_proto_ip.ipv4.Header)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (addresses : Slice Cidr4)
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
@@ -2577,9 +2577,9 @@ theorem acquired_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- IPv4 arrival leaves the state in place on the acquisition fallback and
 logs its ordinary receive event. -/
-theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (h : fictionet_proto_ip.ipv4.Header)
     (q : Whole.State)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (addresses : Slice Cidr4)
@@ -2628,11 +2628,11 @@ theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ok (a', { s with host := { s.host with acquiring4 := .OnLink } })) = _
     rw [unchanged, run, bind_tc_ok]
 
-theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
@@ -3029,11 +3029,11 @@ private theorem delivered4_not_tcp {q : Bytes} {p : Nat}
   unfold quotedTransportEligible
   simp [hp]
 
-theorem quoted_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem quoted_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived) (d : Slice U8)
@@ -3417,10 +3417,10 @@ private theorem reply_target_forbidden_loop_spec (len : Usize) (target : U32) (s
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hnil]
 
-theorem reply_target_forbidden_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem reply_target_forbidden_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (target : U32) :
@@ -3532,10 +3532,10 @@ private theorem on_arrival_net_loop_spec (len : Usize) (gw : U32) (s : Slice Cid
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hnil]
 
-theorem on_arrival_net_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem on_arrival_net_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (gw : U32) :

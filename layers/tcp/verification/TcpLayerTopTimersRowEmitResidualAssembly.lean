@@ -230,10 +230,10 @@ theorem emit_keepAlive_plan {Bf Rn : Type}
 /-- **Build `RowEmitStepResidual`** for one prepared row emit, composing `SentPost`, `PostSlot`,
 `rowMatchesInc_after_emit_of_minimal` (`rowMatchesInc_frame`), `syn_ack_ts_after_emit`,
 `reopens_ok_after_emit`, `valid_sent_of_minimal`, and `sent_obl_of_minimal`! -/
-theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -272,7 +272,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
     (hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h)
-    (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+    (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow Ls) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
     (hreads : RowReads row inc)
@@ -1401,10 +1401,10 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
 /-- **Build `RowEmitStepResidual`** for one prepared row emit from the step's own hypotheses
 (producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`), given the row's
 `RowReads` (from `RowsInvPlus`). -/
-theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -1441,7 +1441,7 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
     (hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h)
-    (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+    (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow Ls) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
     (hreads : RowReads row inc)
@@ -1475,9 +1475,9 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging
 `path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`, and
 `ReopenKept` (`reopenKept_after_emit`). -/
-theorem recordsInv_after_emit_of_sent {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s' s'' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_after_emit_of_sent {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {b : output.Built} {now end1 : U64} {tx : Tx} {more : SendMore}

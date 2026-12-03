@@ -26,7 +26,7 @@ open TcpLayerArrive (ok_inj bind_ok_inv add_ok)
 open TcpLayerTopCloseSpec
 
 section loop
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- A row the walk passes over: one marked pending that holds no report is
 unmarked; any other is kept. -/
@@ -233,7 +233,7 @@ theorem pull_report_loop_spec
 no row holds a report, kept when one is handed up). -/
 theorem pull_report_spec
     (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count) :
     ∃ p t b', Tcp.pull_report mem s = ok (p, { s with rows := t, reports_owed := b' }) ∧
       LoopOut mem s.rows s.reports_owed count 0#usize p t b' := by
@@ -246,7 +246,7 @@ theorem pull_report_spec
 /-- `Takes::pull` for TCP: with no report owed (`reports_owed` false) it
 answers `Nothing` and changes nothing; else the host clock steps to `now`
 (`TcpLayerStepClock.step_clock_ite`) and it is `Tcp::pull_report`. -/
-theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
         mem s now =
       if s.reports_owed then

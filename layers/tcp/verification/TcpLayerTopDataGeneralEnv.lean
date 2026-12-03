@@ -65,10 +65,10 @@ theorem peerSyn_of_sync (a : Agreed) (p : List Event) (h : phase a p = .synchron
     split at h <;> cases h
   · rfl
 
-theorem openEnv_of_slot {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem openEnv_of_slot {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨

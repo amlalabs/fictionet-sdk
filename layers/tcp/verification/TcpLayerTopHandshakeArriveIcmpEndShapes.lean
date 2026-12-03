@@ -193,9 +193,9 @@ theorem icmp_opening_hard_passive_result {B E : Type}
 
 /-- The host keeps the restored listener if its binding is free, and otherwise
 closes that same row in place while preserving its pending reports. -/
-theorem settle_hard_icmp_listener_spec {M B E W O : Type}
-    {mem : memory.Memory M B E W O}
-    (laws : TcpStorageLaws mem) (s : Tcp M B E W O) (slot : Usize)
+theorem settle_hard_icmp_listener_spec {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M B E W O Ls) (slot : Usize)
     (row : conn.Conn B E) (rs : conn.ReopenState) (mask : U8)
     (hslot : SlotSome mem s slot
       { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
@@ -350,8 +350,8 @@ theorem hard_icmp_close_host_event {M : Type}
 /-- Match the refreshed native listener to the restored old listener history.
 The ICMP handler's report update leaves the listener settings and slot facts
 used here intact. -/
-theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem passive_hard_icmp_listener_matches {M B E W O Ls Secret : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {l l' : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn B E} {inc : Inc Msg} {last : Option (Inc Msg)}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
@@ -526,9 +526,9 @@ theorem reopened_settings_opened_active {M Secret : Type}
   | _ => cases observed
 
 /-- A passive opening row is never a saved TIME-WAIT reopen. -/
-theorem passive_hard_icmp_not_reopened {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem passive_hard_icmp_not_reopened {M B E W O Ls : Type} {mem : memory.Memory M B E W O Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key s cs l)
@@ -546,10 +546,10 @@ theorem passive_hard_icmp_not_reopened {M B E W O : Type} {mem : memory.Memory M
 
 /-- The native settle scan and the host rule select the same outcome for a
 passively opened row whose hard ICMP close returns it to LISTEN. -/
-theorem passive_hard_icmp_binding_conflict {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem passive_hard_icmp_binding_conflict {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key s cs l)
@@ -572,9 +572,9 @@ theorem passive_hard_icmp_binding_conflict {M B E W O : Type}
 
 /-- Writing the restored row leaves exactly the old competitors for the
 listener binding. The native settlement reads the row that was written. -/
-theorem passive_hard_icmp_writeback_conflict {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {s : Tcp M B E W O} {slot : Usize} {row listener : conn.Conn B E}
+theorem passive_hard_icmp_writeback_conflict {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
+    {s : Tcp M B E W O Ls} {slot : Usize} {row listener : conn.Conn B E}
     {back : Option (conn.Conn B E) → W}
     (old : SlotSome mem s slot row)
     (write : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows slot = ok (some row, back))

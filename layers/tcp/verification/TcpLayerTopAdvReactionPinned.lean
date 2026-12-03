@@ -31,7 +31,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopAdvReactionPinned
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **`AdvReactionOk` of an advancing ACK at the pinned witnesses** (`pinCong`, `pinCwndRed`), on
@@ -39,7 +39,7 @@ any open-data, CLOSING or LAST-ACK row past our SYN, for the decision of any CE 
 the SACK entry, fast recovery, the ECN-Echo cut, or the ACK check's record (see the module
 comment). -/
 theorem adv_reaction_ok_pinned_any
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}

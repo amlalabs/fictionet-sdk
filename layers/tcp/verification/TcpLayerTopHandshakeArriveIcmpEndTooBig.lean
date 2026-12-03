@@ -63,9 +63,9 @@ floor: the clock step selects the row's path, and the native path-MTU cut (or it
 absence) gives the records step. Split out of `arrive_icmp_records`, which sits at its
 heartbeat limit; its hypotheses are the facts that proof has at this branch. -/
 theorem arrive_icmp_too_big_records
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hRel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
     (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -73,7 +73,7 @@ theorem arrive_icmp_too_big_records
     (hnbW : NotBeforeInv mem laws s cs l) (hdueW : DueInv mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
     (heff : eff.val = max s.clock.val now.val)
-    (harr_of : ∀ s', Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok s' →
+    (harr_of : ∀ s', Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) e = ok s' →
       (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hproto6 : (tcpErroredOf e).protocol = 6)
     (at_ : Usize) (row reduced row1 : conn.Conn Bf Rn)
@@ -108,11 +108,11 @@ theorem arrive_icmp_too_big_records
       qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
       qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16))
     (selectedIPv4 : (tcpErroredOf e).ipv6 = false → quotedNetworkIpv6 row.ends.network = false)
-    (hreport : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok
+    (hreport : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) e = ok
       (if row.reports.pending then
-        { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
+        { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) with
           rows := row_mut_back (some row1), reports_owed := true }
-      else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := row_mut_back (some row1) }))
+      else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) with rows := row_mut_back (some row1) }))
     (selectedFamily : quotedNetworkIpv6 row.ends.network = (tcpErroredOf e).ipv6)
     (originalComplete : 4 ≤ (tcpErroredOf e).originalHeader.length)
     (controlBounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
@@ -130,12 +130,12 @@ theorem arrive_icmp_too_big_records
   have hf_i := (hrows.slot_wf at_ row hslot).connected hft
   have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
   have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
-  let final : Tcp M Bf Rn Rw Ow :=
+  let final : Tcp M Bf Rn Rw Ow Ls :=
     if row.reports.pending then
-      { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
+      { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) with
         rows := row_mut_back (some row1), reports_owed := true }
-    else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := row_mut_back (some row1) }
-  have reportRun : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok final := hreport
+    else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) with rows := row_mut_back (some row1) }
+  have reportRun : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) e = ok final := hreport
   have cappedPath (inc : Inc Msg) (matched : TcpLayerTopRowPath.RowPathCong reduced inc) :
       TcpLayerTopRowPath.RowPathCong row1 inc := by
     split at capped

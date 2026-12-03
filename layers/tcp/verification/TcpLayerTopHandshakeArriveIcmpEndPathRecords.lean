@@ -664,9 +664,9 @@ drop below the configured cap (no congestion reduction): the row's facts from
 the path-MTU row and `arrive_icmp_path_mtu_no_reduce_records` applies. Split out of
 `arrive_icmp_records`, which sits at its heartbeat limit. -/
 theorem arrive_icmp_no_reduce_branch
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l lPath : List (CallsEv Msg)} {h : List LayerEv} {incPath : Inc Msg}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row reduced row1 : conn.Conn Bf Rn)
@@ -682,9 +682,9 @@ theorem arrive_icmp_no_reduce_branch
     (heff : eff.val = max s.clock.val now.val)
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done,
       if row.reports.pending then
-        { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
+        { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) with
           rows := row_mut_back (some row1), reports_owed := true }
-      else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := row_mut_back (some row1) }))
+      else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) with rows := row_mut_back (some row1) }))
     (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state)
     (hproto6 : (tcpErroredOf e).protocol = 6)

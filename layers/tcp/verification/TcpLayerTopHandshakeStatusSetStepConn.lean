@@ -36,9 +36,9 @@ set_option maxHeartbeats 800000 in
 updated to `row'` preserving all structural fields (`RowStepOk`) and
 appending `.host (.conn nm ⟨none, none, .entry (.user t uc)⟩)` (`Status` or one
 of the RFC-visible `Set` calls). -/
-theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_status_or_setting_conn {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (i : Usize) (row row' : conn.Conn Bf Rn) (uc : UserCall)
     (hRel : TcpTopRel mem laws config key s l h)
     (heff : eff.val = max s.clock.val now.val)

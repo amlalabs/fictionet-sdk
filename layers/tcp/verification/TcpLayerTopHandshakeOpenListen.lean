@@ -27,9 +27,9 @@ namespace TcpLayerTopHandshakeOpenListen
 
 /-- With `listen_conflicts` false for the `Closed` slot `at_`, no record listens
 on a binding that overlaps the passive OPEN's binding `(cb, lp)`, in either order. -/
-theorem passive_open_no_overlap {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem passive_open_no_overlap {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {lp : U16} {cb : conn.Bound}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)

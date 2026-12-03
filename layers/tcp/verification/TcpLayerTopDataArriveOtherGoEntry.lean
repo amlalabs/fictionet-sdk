@@ -48,8 +48,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveOtherGoEntry
 
-variable {M Bf Rn Rw Ow : Type}
-  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type}
+  {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The advancing ACK that takes the SACK entry on a row the ACK keeps in its state**
@@ -57,7 +57,7 @@ variable {M Bf Rn Rw Ow : Type}
 `est_adv_procOut_gen` with the pre-entry record (`exitCong`), no `cwndReduced` in the burst and
 the entry's loss reaction (`entryReaction`). -/
 theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun

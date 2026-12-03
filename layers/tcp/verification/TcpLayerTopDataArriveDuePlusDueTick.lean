@@ -75,13 +75,13 @@ set_option autoImplicit false
 namespace TcpLayerTopDataArriveDuePlus
 
 section OpenDueTickPlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Due open-data arrival tick threading `TcpTopInvPlus` on `clocked` through every
 non-closing branch, or proving `closed = true` with `TcpTopRel`. -/
 theorem open_data_due_tick_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key s l h)
     (now : U64)
@@ -299,7 +299,7 @@ theorem open_data_due_tick_plus
           let tags := es.map (TcpLayerTopTimersTickReads.tickTag inc.pair)
           let afterInc := Inc.appendOwn inc (es.map Ev.entry)
           let records := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
-          let installed : Tcp M Bf Rn Rw Ow :=
+          let installed : Tcp M Bf Rn Rw Ow Ls :=
             TcpLayerTopTimersTickTake.raiseFlags row1 { clocked with rows := backC (some row1) }
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
             congestion, _, fields, _, _, keptParts⟩ :=
@@ -803,7 +803,7 @@ end OpenDueTickPlus
 
 section TopPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 #print axioms open_data_due_tick_plus

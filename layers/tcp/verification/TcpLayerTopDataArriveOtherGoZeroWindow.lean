@@ -48,7 +48,7 @@ namespace TcpLayerTopDataArriveOtherGoZeroWindow
 facts from `ActionOk`, the run with `ce = false`, then the accepted producers by ACK class with
 the verdict `AcceptOrZeroWindow` and the CE mark not honored. -/
 theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
@@ -257,7 +257,7 @@ is not taken (`textAckKept_of_not_advancing`, `takesText_recv_fin`); by ACK clas
 cut (`est_quiet_cut_procOut`), the third duplicate ACK, a SACK entry, or a quiet
 ACK keeping the recovery state (an ACK below SND.UNA always keeps it: `same_ack_congestion`). -/
 theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun

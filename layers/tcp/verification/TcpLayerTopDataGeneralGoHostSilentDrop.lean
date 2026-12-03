@@ -35,9 +35,9 @@ open TcpLayerTopDataRfcHostRx TcpLayerTopDataUserHelpers TcpLayerTopDataArriveRf
 leaves the selected row unchanged. At a quiet ESTABLISHED row the actual
 host take writes that row back, retaining all observable host fields apart
 from its effective clock. The general-route equation is explicit. -/
-theorem take_general_silent_drop_row {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
+theorem take_general_silent_drop_row {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (netR : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {l : List (CallsEv Msg)} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sg : arrive.Seg} {at_ : Usize} {c : conn.Conn Bf Rn}
@@ -123,10 +123,10 @@ theorem take_general_silent_drop_row {M Bf Rn Rw Ow : Type}
 
 /-- The actual silent-drop host certificate supplies the complete state
 frame for the existing receive-history and timing step. -/
-theorem take_general_silent_drop_step_rel {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem take_general_silent_drop_step_rel {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -167,9 +167,9 @@ theorem take_general_silent_drop_step_rel {M Bf Rn Rw Ow : Type}
   intro r ev
   obtain ⟨sf, run, obs⟩ := source
   let rows := sf.rows
-  let final : Tcp M Bf Rn Rw Ow := { s with clock := row.now, rows := rows }
+  let final : Tcp M Bf Rn Rw Ow Ls := { s with clock := row.now, rows := rows }
   have heq : sf = final := by
-    have eq := congrArg (fun host : Tcp M Bf Rn Rw Ow => ({ host with rows := sf.rows } : Tcp M Bf Rn Rw Ow)) obs.1
+    have eq := congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => ({ host with rows := sf.rows } : Tcp M Bf Rn Rw Ow Ls)) obs.1
     exact eq
   rw [heq] at run obs
   refine ⟨final, run, ?_⟩

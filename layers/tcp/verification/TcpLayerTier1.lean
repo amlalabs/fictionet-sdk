@@ -1484,8 +1484,8 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
 
 /-- Zero-cost steady-state `Takes::pull` fast path: when `reports_owed = false`,
 `Takes::pull` returns `Pulled.Nothing` without scanning any rows. -/
-theorem takes_pull_fast_path_rfc {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
+theorem takes_pull_fast_path_rfc {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (h : s.reports_owed = false) :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       mem s now = ok (.Nothing, s) := by
@@ -1979,8 +1979,8 @@ theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
 summarizes the zero-cost `Takes::pull` fast path, `take_report` upward delivery
 and clearing, `note_urgent`, `send_written_urgent` + `outgoing` URG framing,
 and `icmp_error` soft-error upward reporting against `TcpProtoSpec`. -/
-theorem upward_reports_and_urgent_rfc {M Bf Rn Rw Ow Message : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
+theorem upward_reports_and_urgent_rfc {M Bf Rn Rw Ow Ls Message : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (c c_rep c_urg c_wr c_icmp : conn.Conn Bf Rn)
     (rep : Option conn.Report) (seg : arrive.Seg) (base up rem : U64)
     (count : Usize) (plan : output.Plan) (window : U16)
@@ -2101,8 +2101,8 @@ theorem row_listen_conflicts_rfc {B E : Type} (row : conn.Conn B E) (port : U16)
     have hne' : (row.incarnation.ends.local_port != port) = true := by simp [hne]
     simp [hne']
 
-private theorem listen_conflicts_loop_true {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (port : U16)
+private theorem listen_conflicts_loop_true {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (t : Rw) (skip : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize) (k : Nat) :
     ∀ i : Usize, count.val - i.val ≤ k →
       Tcp.listen_conflicts_loop mem t skip port bound count i = ok true →
@@ -2164,8 +2164,8 @@ private theorem listen_conflicts_loop_true {M Bf Rn Rw Ow : Type}
     · rw [ite_eq_right hlt] at h
       exact absurd (ok_inj h) (by decide)
 
-private theorem listen_conflicts_loop_no_listener {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (port : U16)
+private theorem listen_conflicts_loop_no_listener {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (t : Rw) (skip : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →
       ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o ∧
@@ -2211,8 +2211,8 @@ private theorem listen_conflicts_loop_no_listener {M Bf Rn Rw Ow : Type}
         exact ih i1 (by omega)
     · rw [ite_eq_right hlt]
 
-private theorem connect_conflicts_loop_iff {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (ends : conn.Ends)
+private theorem connect_conflicts_loop_iff {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (t : Rw) (skip : Usize) (ends : conn.Ends)
     (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →
       ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o)
@@ -2363,8 +2363,8 @@ private theorem connect_conflicts_loop_iff {M Bf Rn Rw Ow : Type}
 - `Tcp.connect` refuses with `CallError.ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live
   (non-`Closed`, non-`Listen`) row holds the exact same 4-tuple `ends`. -/
-theorem host_open_collision_rfc {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+theorem host_open_collision_rfc {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (atIdx : Usize) (port : U16) (bound : conn.Bound) (ends : conn.Ends) (now : U64)
     (rowAt : conn.Conn Bf Rn)
@@ -3451,8 +3451,8 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
 
 /-- The full-ring guard checks the negotiated MSS and the selected row's SYN
 admission, for a row outside SYN-SENT. -/
-theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
+theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
     (notSynSent : row.incarnation.state ≠ .SynSent) :
@@ -3540,8 +3540,8 @@ theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
 /-- In SYN-SENT the full-ring guard is the effective send MSS decision
 `arrive_syn_sent` makes: a SYN without RST owes a reset exactly when it
 leaves an effective send MSS of 0. -/
-theorem syn_sent_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
+theorem syn_sent_syn_would_owe_reset_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
     (synSent : row.incarnation.state = .SynSent) (effective : U64)
@@ -3568,8 +3568,8 @@ theorem syn_sent_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
 
 /-- The listener's full-ring guard reads the explicit MSS and the
 timestamp overhead the incoming SYN would negotiate. -/
-theorem listen_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
+theorem listen_syn_would_owe_reset_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
     (listening : row.incarnation.state = .Listen) :
@@ -3583,8 +3583,8 @@ theorem listen_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
 
 /-- Compare the exact first MSS and timestamp options from the decoded SYN
 with the timestamp offer read for its listener. -/
-theorem listen_syn_would_owe_reset_decoded {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
+theorem listen_syn_would_owe_reset_decoded {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (d : fictionet_proto_tcp.segment.Decoded) (wire : TcpProtoSpec.Segment)
     (sg : arrive.Seg) (offer : Bool)
@@ -3612,8 +3612,8 @@ theorem listen_syn_would_owe_reset_decoded {M Bf Rn Rw Ow : Type}
 
 /-- With a full reply ring, a reset owed by either guard leaves this offer
 untaken after the selected row's timer step. -/
-theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp start stepped : Tcp M Bf Rn Rw Ow)
+theorem take_general_reset_queue_full {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp start stepped : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (now effective : U64) (slot : Usize)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ring : Slice Owed)

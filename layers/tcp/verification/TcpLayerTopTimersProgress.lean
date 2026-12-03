@@ -49,7 +49,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersProgress
 
 /-- Progress rank for `MeetsRfc.progress`: distance from `s.clock` to `seq.FAR`. -/
-def rank {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) : Nat :=
+def rank {M Bf Rn Rw Ow Ls : Type} (s : Tcp M Bf Rn Rw Ow Ls) : Nat :=
   seq.FAR.val - s.clock.val
 
 /-- Cyclic forward distance from `at_` to `j` on `0..count`. -/
@@ -58,7 +58,7 @@ def cycDist (count at_ j : Nat) : Nat :=
 
 section WalkFacts
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 private theorem row_matches_clear_owes
     {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)}
@@ -70,7 +70,7 @@ private theorem row_matches_clear_owes
 
 private theorem clear_deferred_fields
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (n : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (n : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hcd : Tcp.clear_deferred mem s = ok s1) :
     s1.clock = s.clock ∧
@@ -85,7 +85,7 @@ private theorem clear_deferred_fields
 
 private theorem maybe_clear_deferred_fields
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (n : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (eff : U64) (n : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hmcd : Tcp.maybe_clear_deferred mem s eff = ok s1) :
     s1.clock = s.clock ∧
@@ -106,7 +106,7 @@ private theorem maybe_clear_deferred_fields
     exact ⟨rfl, rfl, fun _ => ⟨heq, rfl⟩, hcnt⟩
 
 private theorem owe_with_rows_clock
-    (s s1 : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (rep : arrive.Reply) (tos : U8) (hop : Option U8)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (ends : conn.Ends) (rep : arrive.Reply) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
     (h : Tcp.owe_with_ts mem s ends rep tos hop ts_p ts_v ts_e = ok s1) :
     s1.rows = s.rows ∧ s1.clock = s.clock := by
@@ -134,7 +134,7 @@ private theorem owe_with_rows_clock
 /-- Structural facts for `Tcp.offer_reset`. -/
 theorem offer_reset_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (o : Option Usize)
     (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
     s.clock.val ≤ s1.clock.val ∧
     s1.clock.val ≤ max now.val s.clock.val ∧
@@ -208,7 +208,7 @@ theorem offer_reset_facts
             by rw [hrows2]; exact hc1,
             fun _ _ => rfl, (fun hc => by cases hc)⟩
 
-private def offerReplan (s : Tcp M Bf Rn Rw Ow) (eff : U64)
+private def offerReplan (s : Tcp M Bf Rn Rw Ow Ls) (eff : U64)
     (row : conn.Conn Bf Rn) (built : output.Built) (flags : U8) :
     Result (output.Built × conn.Conn Bf Rn × U8) :=
   if flags = PLAN_AGAIN then do
@@ -220,7 +220,7 @@ private def offerReplan (s : Tcp M Bf Rn Rw Ow) (eff : U64)
     ok (nextBuilt, next, nextFlags)
   else ok (built, row, flags)
 
-private theorem offer_replan_facts (s : Tcp M Bf Rn Rw Ow) (eff : U64)
+private theorem offer_replan_facts (s : Tcp M Bf Rn Rw Ow Ls) (eff : U64)
     (initial row next : conn.Conn Bf Rn) (built nextBuilt : output.Built) (flags nextFlags : U8)
     (planned : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -255,8 +255,8 @@ through `row_mut` (with write-back `back`): plan a segment when the row owes one
 offer a reset when it owes one of those, and otherwise write the row back. This is
 the source text of that step, so a hypothesis about either function's tail is a
 hypothesis about `offerTail` by unfolding. -/
-def offerTail (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
-    (back : Option (conn.Conn Bf Rn) → Rw) : Result (Option Usize × Tcp M Bf Rn Rw Ow) :=
+def offerTail (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) : Result (Option Usize × Tcp M Bf Rn Rw Ow Ls) :=
   if row.owes
   then do
     let (r, b) ←
@@ -291,7 +291,7 @@ def offerTail (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn
     let t := back (some row)
     ok (none, { s with rows := t })
 
-private theorem offer_effective_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+private theorem offer_effective_clock (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) :
     (if now < s.clock then ok s.clock else ok now) = ok (effNow s now) := by
   split
   · rename_i earlier
@@ -305,7 +305,7 @@ private theorem offer_effective_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
 
 /-- The actual offer reaches its planner without ticking a future or absent timer. -/
 theorem offer_of_not_due
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
     (notDue : TcpLayerTier1.offerWakeActive row = true →
@@ -327,7 +327,7 @@ theorem offer_of_not_due
 
 /-- An active wake at its deadline writes the row back before ticking. -/
 theorem offer_of_active_wake
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
     (reached : row.timers.wake ≤ effNow s now) (active : TcpLayerTier1.offerWakeActive row = true) :
@@ -341,7 +341,7 @@ theorem offer_of_active_wake
 
 /-- A finite due offer takes the tick path. -/
 theorem offer_of_due
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
@@ -363,7 +363,7 @@ theorem offerWakeDue_cases {B E : Type} {row : conn.Conn B E} {now : U64}
 
 /-- With a present row, the tick path replaces the input clock by its actual effective clock. -/
 theorem offer_after_tick_clock_update
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now eff : U64)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back)) :
     Tcp.offer_after_tick mem { s with clock := eff } i now eff =
@@ -377,7 +377,7 @@ theorem offer_after_tick_clock_update
 /-- The non-due offer reaches its planner before a finite persist-field
 deadline, including when a user call previously advanced the row clock. -/
 theorem offer_not_due_persist_not_reached
-    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn} (now : U64)
     (clock : row.now.val ≤ s.clock.val)
     (wake : row.timers.wake.val ≤ row.timers.persist.val)
     (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake) :
@@ -395,7 +395,7 @@ theorem offer_not_due_persist_not_reached
 #print axioms offer_not_due_persist_not_reached
 
 private theorem offer_slot_update {laws : TcpStorageLaws mem}
-    {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {old row : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {old row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some old, back)) :
     TcpLayerTopTimersTickFrame.SlotUpdate mem s { s with rows := back (some row) } at_ row := by
@@ -413,7 +413,7 @@ private theorem offer_slot_update {laws : TcpStorageLaws mem}
 /-- A row that owes no output is written back with the same observations and histories. -/
 theorem offer_tail_not_owed_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (relation : TcpTopRel mem laws config key s l h)
@@ -464,7 +464,7 @@ theorem plan_row_nothing_spec (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usi
   simp only [seated, bind_ok, Bool.false_eq_true, ↓reduceIte, nothing]
 
 private theorem offer_tail_planned_nothing
-    {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (owes : row.owes = true) (noReset : row.reset = conn.Reset.None)
     (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -508,7 +508,7 @@ private theorem plan_nothing_not_initial_syn (row : conn.Conn Bf Rn)
 
 /-- The actual quiet offer after a Nothing plan preserves the row's incarnation match. -/
 theorem offer_tail_planned_nothing_spec
-    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize}
     {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} (now : U64)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
@@ -1119,7 +1119,7 @@ theorem slotInv_planned_nothing
 existing slot frame and keeps the protocol and layer histories. -/
 theorem offer_tail_planned_nothing_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (relation : TcpTopRel mem laws config key s l h)
@@ -1171,7 +1171,7 @@ theorem offer_tail_planned_nothing_records
 clears the selected row's owes flag. Its only possible event is the clock tick. -/
 theorem offer_planned_nothing_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (relation : TcpTopRel mem laws config key s l h)
@@ -1231,7 +1231,7 @@ theorem offer_planned_nothing_records
     offer_tail_planned_nothing_records mem now nextRel nextReads nextRows nextNotBefore nextDue
       nextSlot nextMutable clockSettled owes noReset seated nothing nextRto
   have afterEq : ({ (stepped s now) with rows := back (some { row with owes := false }) } :
-      Tcp M Bf Rn Rw Ow) =
+      Tcp M Bf Rn Rw Ow Ls) =
       { s with rows := back (some { row with owes := false }), clock := effNow s now } := by
     unfold stepped effNow
     split <;> rfl
@@ -1252,7 +1252,7 @@ theorem offer_planned_nothing_records
 only the row at `at_` may change, and ordinary planning preserves its flight timer. -/
 theorem offer_tail_none
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (h : offerTail mem s at_ now row back = ok (none, s1)) :
@@ -1331,7 +1331,7 @@ theorem offer_tail_none
 /-- A non-due public offer with no output writes back the selected flight timer. -/
 theorem offer_not_due_none_retransmit
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s after : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (notDue : TcpLayerTier1.offerWakeActive row = true →
@@ -1350,7 +1350,7 @@ theorem offer_not_due_none_retransmit
 either a reset was prepared or the row at `at_` was. -/
 theorem offer_tail_some
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize) (row : conn.Conn Bf Rn)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (len : Usize) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (h : offerTail mem s at_ now row back = ok (some len, s1)) :
@@ -1402,7 +1402,7 @@ theorem offer_tail_some
 the clock for a lower deferral in the same progress step. -/
 theorem offer_tail_prepared_clock
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s after : Tcp M Bf Rn Rw Ow} {at_ len : Usize} {now : U64}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {at_ len : Usize} {now : U64}
     {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (slot : SlotSome mem s at_ row)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
@@ -1470,7 +1470,7 @@ private theorem row_matches_planner_writeback
     simp at impossible
 
 private theorem offer_tail_prepared_row
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64)
     (initial row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
     (built : output.Built) (len : Usize)
     (owes : initial.owes = true) (noReset : initial.reset = .None)
@@ -1497,7 +1497,7 @@ private theorem offer_tail_prepared_row
 #print axioms offer_tail_prepared_row
 
 private theorem offer_tail_unprepared_row
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64)
     (initial row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
     (owes : initial.owes = true) (noReset : initial.reset = .None)
     (planned : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1529,7 +1529,7 @@ def NoIdlePlanRestart (row : conn.Conn Bf Rn) (now : U64) (plan : output.Plan) :
 ACK through the normal builder and selected row writeback, preserving the
 selected row's match to its unchanged connection log. -/
 theorem offer_tail_denied_spec
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64)
     (initial row checked : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool) (plan : output.Plan)
     (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
@@ -1772,7 +1772,7 @@ theorem slotInv_denied_ack_selected
 #print axioms slotInv_denied_ack_selected
 
 private theorem offer_fresh_native
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row next : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row next : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {built : output.Built} {len : Usize}
     (now : U64)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
@@ -1831,7 +1831,7 @@ private theorem plan_row_fresh
 keeps the current connection history until the selected segment goes. -/
 theorem offer_fresh_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (relation : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row)
@@ -1854,7 +1854,7 @@ theorem offer_fresh_records
     let r := tcpHostForm config.receive_bytes key
     let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
     let nextRow : conn.Conn Bf Rn := { row with now := effNow s now }
-    let after : Tcp M Bf Rn Rw Ow := { s with
+    let after : Tcp M Bf Rn Rw Ow Ls := { s with
       rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
     Tcp.offer mem s i now = ok (some len, after) ∧
     TcpTopRel mem laws config key after (l ++ es) h ∧
@@ -1909,7 +1909,7 @@ writes the real prepared row and keeps the same chosen connection histories.
 Only the effective host-clock event is appended; no transmission is credited. -/
 theorem offer_denied_ack_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row checked : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (relation : TcpTopRel mem laws config key s l h)
@@ -2012,7 +2012,7 @@ theorem offer_denied_ack_records
   have nextMutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
       (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
   let nextRow : conn.Conn Bf Rn := { row with incarnation.resend := .No, now := effNow s now, incarnation.timers := timers }
-  let after : Tcp M Bf Rn Rw Ow := { s with
+  let after : Tcp M Bf Rn Rw Ow Ls := { s with
     rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
   obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMutable nextRow
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
@@ -2066,7 +2066,7 @@ theorem offer_denied_ack_records
 /-- The actual held planner result is written back with no output, retaining the
 builder and host report/advice state at the selected effective clock. -/
 theorem offer_tail_held_spec
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64)
     (initial row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool)
     (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
@@ -2104,7 +2104,7 @@ theorem offer_tail_held_spec
 
 /-- Existing hold timer facts carried through the actual no-output offer writer. -/
 theorem offer_tail_held_timers_spec
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64)
     (initial row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool)
     (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
@@ -2187,7 +2187,7 @@ theorem offer_tail_held_timers_spec
 buffered data, which the hold operation preserves. -/
 theorem held_fin_queued_ready
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
     (held : planOf mem row = ok output.Planned.Held) (persist wake : U64) :
@@ -2212,7 +2212,7 @@ theorem held_fin_queued_ready
 one at `at_`, and either leaves that row as it was or closes it with `close_row`. -/
 theorem settle_listen_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (b : Bool)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (b : Bool)
     (h : Tcp.settle_listen mem s at_ = ok (b, s1)) :
     s1 = { s with rows := s1.rows } ∧
     mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
@@ -2264,8 +2264,8 @@ row went from SYN-RECEIVED back to LISTEN. Its rows keep their count and every r
 the one at `at_`, the row at `at_` is still there, and the other host fields are kept. -/
 private theorem offer_after_tick_self1
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (eff : U64) (row row1 : conn.Conn Bf Rn)
-    (back : Option (conn.Conn Bf Rn) → Rw) (relisten b b1 : Bool) (self1 : Tcp M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (eff : U64) (row row1 : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (relisten b b1 : Bool) (self1 : Tcp M Bf Rn Rw Ow Ls)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (hself1 : (if relisten then do
         let (_, self2) ← Tcp.settle_listen mem
@@ -2304,7 +2304,7 @@ private theorem offer_after_tick_self1
 /-- A due nondeferred row reaches the existing planner from the state
 returned by the checked arrival tick, including the relisten writeback. -/
 theorem offer_after_tick_of_row_tick
-    {s ticked : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now eff : U64}
+    {s ticked : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {now eff : U64}
     {row row1 planned : conn.Conn Bf Rn} {closed : Bool}
     {back planBack : Option (conn.Conn Bf Rn) → Rw}
     (rowsLawful : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
@@ -2319,7 +2319,7 @@ theorem offer_after_tick_of_row_tick
     (next : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows at_ =
       ok (some planned, planBack)) :
     Tcp.offer_after_tick mem s at_ now eff = offerTail mem ticked at_ now planned planBack := by
-  let initial : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := back (some row1) }
+  let initial : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff, rows := back (some row1) }
   let relisten := TcpLayerTopTimersTickTake.backToListen row.state row1.state
   have bumped : TcpLayerTopTimersTickTake.TickRun
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -2353,8 +2353,8 @@ theorem offer_after_tick_of_row_tick
         (reports := row1.reports.pending || initial.reports_owed)
         (advice := row1.retrans.negative_advice_owed || initial.advice_owed) called
       obtain ⟨frame, _, _, _⟩ := settle_listen_facts mem rowsLawful initial settled at_ answer called
-      have keptReports := congrArg (fun state : Tcp M Bf Rn Rw Ow => state.reports_owed) frame
-      have keptAdvice := congrArg (fun state : Tcp M Bf Rn Rw Ow => state.advice_owed) frame
+      have keptReports := congrArg (fun state : Tcp M Bf Rn Rw Ow Ls => state.reports_owed) frame
+      have keptAdvice := congrArg (fun state : Tcp M Bf Rn Rw Ow Ls => state.advice_owed) frame
       dsimp only at keptReports keptAdvice
       have raisedRun : Tcp.settle_listen mem (TcpLayerTopTimersTickTake.raiseFlags row1 initial) at_ =
           ok (answer, TcpLayerTopTimersTickTake.raiseFlags row1 settled) := by
@@ -2389,7 +2389,7 @@ theorem offer_after_tick_of_row_tick
 /-- A deferred due row reaches the planner at the effective clock with the
 same row and host flags, without a timer event or return to LISTEN. -/
 theorem offer_after_tick_of_deferred_row
-    {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now eff : U64} {row : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {now eff : U64} {row : conn.Conn Bf Rn}
     {back planBack : Option (conn.Conn Bf Rn) → Rw}
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
@@ -2412,7 +2412,7 @@ theorem offer_after_tick_of_deferred_row
 `eff` and `max eff now`, host metadata is untouched, and only the row at `at_` may change. -/
 theorem offer_after_tick_none_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now eff : U64)
     (hpres : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r))
     (h : Tcp.offer_after_tick mem s at_ now eff = ok (none, s1)) :
     eff.val ≤ s1.clock.val ∧
@@ -2453,7 +2453,7 @@ theorem offer_after_tick_none_facts
 /-- `Tcp.offer_after_tick` on a present row, returning `some len`. -/
 theorem offer_after_tick_some_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now eff : U64) (len : Usize)
     (hpres : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r))
     (h : Tcp.offer_after_tick mem s at_ now eff = ok (some len, s1)) :
     eff.val ≤ s1.clock.val ∧
@@ -2490,7 +2490,7 @@ theorem offer_after_tick_some_facts
 whose wake timer is `< FAR` and `≤ max s.clock now`, the clock advances to `max s.clock now`. -/
 theorem offer_none_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64)
     (h : Tcp.offer mem s at_ now = ok (none, s1)) :
     s.clock.val ≤ s1.clock.val ∧
     s1.clock.val ≤ max s.clock.val now.val ∧
@@ -2558,7 +2558,7 @@ theorem offer_none_facts
 /-- Structural facts for `Tcp.offer` returning `some len`. -/
 theorem offer_some_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at_ now = ok (some len, s1)) :
     s.clock.val ≤ s1.clock.val ∧
     mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
@@ -2596,7 +2596,7 @@ theorem offer_some_facts
 /-- Structural facts for `Tcp.choose_rows_cold_loop`. -/
 theorem choose_rows_cold_loop_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem s now count at_ seen = ok (o, s1) →
@@ -2664,7 +2664,7 @@ private theorem cycDist_step (count at_ at1 j0 : Nat)
 /-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop0`. -/
 theorem choose_len_loop0_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize) (o : Option Usize),
+    ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize) (o : Option Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem s now count at_ seen = ok (o, s') →
       s.clock.val ≤ s'.clock.val ∧
@@ -2756,11 +2756,11 @@ theorem choose_len_loop0_facts
 
 /-- The two generated cyclic row walks run the same operations, including
 early output, checked cursor additions and the final prepared marker. -/
-theorem choose_len_loop1_eq_loop0 (s : Tcp M Bf Rn Rw Ow) (now : U64)
+theorem choose_len_loop1_eq_loop0 (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (count at_ seen : Usize) :
     Tcp.choose_len_loop1 mem s now count at_ seen =
       Tcp.choose_len_loop0 mem s now count at_ seen := by
-  suffices equal : ∀ (fuel : Nat) (s : Tcp M Bf Rn Rw Ow) (now : U64)
+  suffices equal : ∀ (fuel : Nat) (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
       (count at_ seen : Usize), count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop1 mem s now count at_ seen =
         Tcp.choose_len_loop0 mem s now count at_ seen by
@@ -2797,7 +2797,7 @@ theorem choose_len_loop1_eq_loop0 (s : Tcp M Bf Rn Rw Ow) (now : U64)
 /-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop1`. -/
 theorem choose_len_loop1_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize) (o : Option Usize),
+    ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize) (o : Option Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop1 mem s now count at_ seen = ok (o, s') →
       s.clock.val ≤ s'.clock.val ∧
@@ -2827,7 +2827,7 @@ theorem choose_len_loop1_facts
 /-- Complete structural facts for `Tcp.choose_len`. -/
 theorem choose_len_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (o : Option Usize) (count : Usize)
+    (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (o : Option Usize) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hcl : Tcp.choose_len mem s now = ok (o, s')) :
     s.clock.val ≤ s'.clock.val ∧
@@ -2975,7 +2975,7 @@ theorem choose_len_facts
 /-- `Layer.prepare` returning `none` always comes from `Tcp.choose_len` returning `none`. -/
 theorem prepare_none_inv
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
+    (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     Tcp.choose_len mem s now = ok (none, s') := by
@@ -3003,7 +3003,7 @@ theorem prepare_none_inv
 /-- `Layer.prepare` never decreases `s.clock`. -/
 theorem prepare_clock_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
+    (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (o : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)))
     (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
@@ -3044,18 +3044,18 @@ end WalkFacts
 
 section Clauses
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Clause 1 of `progress_step`: `Takes.pull` never returns `.Taken`. -/
-theorem progress_clause1 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem progress_clause1 {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (_hRel : TcpTopRel mem laws config key s l h)
     (hpull : (tcpTakes mem).pull s now = ok (.Taken, s')) :
     rank s' < rank s :=
   False.elim (pull_ne_taken mem hpull)
 
 /-- Clause 2 of `progress_step`: `Takes.pull` returning `.Nothing` never increases `rank`. -/
-theorem progress_clause2 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem progress_clause2 {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (_hRel : TcpTopRel mem laws config key s l h)
     (hpull : (tcpTakes mem).pull s now = ok (.Nothing, s')) :
     rank s' ≤ rank s := by
@@ -3063,7 +3063,7 @@ theorem progress_clause2 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
   unfold rank; omega
 
 /-- Clause 3 of `progress_step`: `Layer.prepare` returning `none` never increases `rank`. -/
-theorem progress_clause3 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem progress_clause3 {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     rank s' ≤ rank s := by
@@ -3074,7 +3074,7 @@ theorem progress_clause3 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
 
 /-- Clause 4 of `progress_step` (both `r.clock l now < w.val` and rank drop / work on
 `prepare s' w`), given the post-`none` quietness characterization of `s'`. -/
-theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))

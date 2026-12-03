@@ -4465,7 +4465,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     fun i _ hi => by simp at hi,
     trivial⟩)
   (mutant Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple :=
-    fun {M Bf Rn Rw Ow} mem =>
+    fun {M Bf Rn Rw Ow Ls} mem =>
       { Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem with
         arrive := fun self _ _ => ok (.Done, self) })
   (refutes := fun claim => by

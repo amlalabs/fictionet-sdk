@@ -31,7 +31,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section StatusSet
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem snoc_status_or_setting_observers (a : Agreed) (tr : List (Entry Msg))
@@ -258,7 +258,7 @@ private theorem rmi_snoc_status_or_setting_cong {l : List (CallsEv Msg)} {i : Us
   exact h13
 
 theorem rmi_snoc_status_or_setting
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat} {uc : UserCall}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s i row)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)

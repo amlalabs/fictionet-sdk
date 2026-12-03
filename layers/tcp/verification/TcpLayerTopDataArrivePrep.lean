@@ -498,8 +498,8 @@ private theorem matches_peer_open_iff {Bf Rn : Type}
             rw [hre] at hn; cases hn
             simp at haddr
 
-private theorem find_for_loop_some_open {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw)
+private theorem find_for_loop_some_open {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (t : Rw)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
     (at_ : Usize) (row : conn.Conn Bf Rn) (ends : conn.Ends)
     (hends : ends_of net sp dp = ok ends)
@@ -569,8 +569,8 @@ private theorem find_for_loop_some_open {M Bf Rn Rw Ow : Type}
         exact absurd heq (hne_l (fun hc => by subst hc; exact Nat.lt_irrefl _ hl))
       · simp only [hl, ↓reduceIte] at hloop; cases ok_inj hloop
 
-theorem find_for_some_open_ends {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+theorem find_for_some_open_ends {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hfind : Tcp.find_for mem s net sp dp = ok (some at_))
@@ -634,10 +634,10 @@ private theorem current_getLast_of_recReads {Secret : Type} {cfgOf : Secret → 
       rw [hsub]
       exact ih
 
-theorem active_open_tcb_mem_held {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem active_open_tcb_mem_held {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hact : ActiveRowInc mem laws s cs l i row inc)
@@ -662,10 +662,10 @@ theorem active_open_tcb_mem_held {M Bf Rn Rw Ow : Type}
   rw [List.mem_flatMap]
   exact ⟨slotRecordId i row, hnm, by rw [hrecAt]; exact List.mem_cons_self⟩
 
-theorem targetsRow_dispatch_tcb {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem targetsRow_dispatch_tcb {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hact : ActiveRowInc mem laws s cs l i row inc)
@@ -951,10 +951,10 @@ theorem fast_hdr_total_holds (net : fictionet_proto_tcp.segment.Network) (bytes 
 
 /-! ## Clock-step preservation (`TcpTopRel` across `sClk` + `[.clockTick t]`) -/
 
-theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hs : List LayerEv)
     (htb : tookBelow tcpReading h hs = [])
     (hta : tookAbove tcpReading h hs = [])
@@ -1245,10 +1245,10 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
     exact hte.symm
   · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows hRows' hto ht_ge (by rw [hsClk_val]) unmatched
 
-theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hs : List LayerEv)
     (htb : tookBelow tcpReading h hs = [])
     (hta : tookAbove tcpReading h hs = [])
@@ -1265,10 +1265,10 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
     tcpTopRel_clock_step_core_with now hs htb hta hup hdown hrel reads rows timers due
   exact ⟨rel, atTime, onTime⟩
 
-theorem tcpTopRel_clock_step_offered {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tcpTopRel_clock_step_offered {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h) :
     let r := tcpHostForm config.receive_bytes key
@@ -1282,10 +1282,10 @@ theorem tcpTopRel_clock_step_offered {M Bf Rn Rw Ow : Type}
 
 /-! ## `controlOnly` for `Arrived.Untaken` on an open data row -/
 
-theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}

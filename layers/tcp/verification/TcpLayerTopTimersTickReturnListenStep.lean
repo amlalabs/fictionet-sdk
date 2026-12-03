@@ -60,7 +60,7 @@ namespace TcpLayerTopTimersTickReturnListenStep
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 
@@ -89,7 +89,7 @@ def SynRetryMatches {cs : Nat → List (Inc Msg)} (at_ : Usize) (row : conn.Conn
 /-- **The record of a passive SYN-RECEIVED row at its R2 return.** Its last log `inc`, the
 LISTEN log it carries back, and the log the return ends (`Inc.Ok`, `ClosedIncOk` after the
 tick, `IncFacts`), whichever reports the R1 marks raise. -/
-theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem listen_record {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64}
     {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -186,7 +186,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     (fun _ => TcpLayerTopTimersTickReturnListenLog.startClean_endInc inc now.val fresh hph hprojlc)
 
 /-- **An R2 return to LISTEN that `settle_listen` keeps.** -/
-theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {rs : conn.ReopenState} {cm : U8}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -440,7 +440,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩), records, framed.2⟩, temporal⟩
 
 
-theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {rs : conn.ReopenState} {cm : U8}
     (hRel : TcpTopRel mem laws config key s l h)

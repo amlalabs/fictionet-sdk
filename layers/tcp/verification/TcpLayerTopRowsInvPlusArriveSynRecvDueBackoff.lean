@@ -76,22 +76,22 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The statement of `TcpLayerTopHandshakeSynRecvDuePlus.synRecv_of_outcome_taken_plus` over the
 carried relation: the classifier's outcome on a sent `SYN-RECEIVED` row (no crossing SYN,ACK
 taken) meets `TakenArriveOblPlus`. -/
 def OutcomeTakenPlus : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
@@ -122,7 +122,7 @@ def OutcomeTakenPlus : Prop :=
     .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hnet_pair : ∀ sp dp : UInt16,
     HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
     (if ce then Tcp.take_with_ce mem s net bytes syns true now
     else Tcp.take mem s net bytes syns now) = ok (r, s') →
     (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
@@ -158,15 +158,15 @@ def OutcomeTakenPlus : Prop :=
 /-- `TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken` over the carried relation: a run
 that marked the awaited crossing SYN,ACK, then `crossing_syn_ack`, meets `TakenArriveOblPlus`. -/
 def CrossingTakenPlus : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn}
@@ -198,7 +198,7 @@ def CrossingTakenPlus : Prop :=
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
     (∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net))) →
-    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
@@ -229,7 +229,7 @@ def CrossingTakenPlus : Prop :=
         row.incarnation.challenge.window_ms.val) →
     TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
 
-private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow}
+private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow Ls}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
   obtain ⟨_, _, _, readA⟩ := first
@@ -245,7 +245,7 @@ private theorem has_flag (flags flag : U8) :
 /-- **The backed-off row stays `SYN-RECEIVED`.** On a due sent `SYN-RECEIVED` row that the
 tick neither idle-closes nor R2-ends while its retransmission timer is due, the tick is the
 RTO backoff (`slot_step_backoff`), which keeps the row's state (`tick_rto_shape`). -/
-theorem backoff_tick_state {s0 after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem backoff_tick_state {s0 after : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {slot : Usize} {row current : conn.Conn Bf Rn}
     {eff : U64} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s0 l h)
@@ -291,9 +291,9 @@ hit: the tick backs the RTO off (`synRecv_due_tick_plus`, `backoff_tick_state`) 
 arrival on the ticked row is untaken (`synRecv_arm_untaken_plus`), the classifier's outcome
 (`OutcomeTakenPlus`) or the marked crossing (`CrossingTakenPlus`), lifted back through the
 tick (`arriveOblPlus_of_open_tick_owed_pos` / `_taken`). -/
-theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
     (outcomeTaken : OutcomeTakenPlus) (crossingTaken : CrossingTakenPlus)
@@ -324,7 +324,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
       (prepareTotal now H)
-  have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
+  have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)},
       TcpTopInvPlus mem laws config key after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
     fun H_after pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
@@ -491,7 +491,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         input decoded wireSeg slot current hRel_after hnet hdec hsy hign hfind_after hslot_after hsr1
         hnotWakeMax hrec_raw hseg_hdr inputBytes sourceMatch (broadcast.trans hunicast) broadcast
         sourceValid pairNet
-    have htake_arr_after : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    have htake_arr_after : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
         (if ce then Tcp.take_with_ce mem after net bytes sy true (effNow s now)
          else Tcp.take mem after net bytes sy (effNow s now)) = ok (r, s') →
         (tcpTakes mem).arrive after (effNow s now) (.Upward (.Transport proto dg)) = ok (.Done, s') := by

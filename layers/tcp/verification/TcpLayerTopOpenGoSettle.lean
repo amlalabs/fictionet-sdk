@@ -132,7 +132,7 @@ open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 section Moved
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem}
 
 /-- Every `.Go` answer of `arrive_ack_with` on an open-data (`OpenEnv`) row lifts

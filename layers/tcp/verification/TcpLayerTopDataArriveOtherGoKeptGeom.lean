@@ -21,7 +21,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptGeom
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem}
 
 /-- The receive geometry of in-order text whose capped take reaches a retained FIN's backing

@@ -29,12 +29,12 @@ records of `s` carried to that state, and gives the records step from it.
 namespace TcpLayerTopDataPhaseSelectPlus
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Array U8 32#usize}
 
 /-- The carried relation of the state a general step starts from: the host itself
 (`ce`), or the host after the clock tick, read through `TcpObsEq`. -/
-theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now effective : U64} {ce : Bool}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hbase : if ce then base = s ∧ effective = now
@@ -68,7 +68,7 @@ theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
 /-- **The carried selected-row arrival.** `arrive_selected_of_general_step_unicast` whose
 step receives the carried relation of the state it starts from. -/
 theorem arrive_selected_of_general_step_unicast_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -107,7 +107,7 @@ timer invariants of the state it starts from at `cs` (after the clock tick, read
 `TcpObsEq`, the same witness), the records of `s` carried to that state (its rows are
 `s`'s), and gives the records step from it. -/
 theorem arrive_selected_of_general_step_unicast_records
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key s l h)
@@ -296,16 +296,16 @@ here below the `SYN-SENT` arrival modules so the `<SYN,ACK>` leaves can conclude
 namespace TcpLayerTopRowsInvPlusArriveSynSent
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Aeneas.Std.Array U8 32#usize}
 
 open TcpProtoSpec.Lookup
 open TcpLayerTopHandshakeArriveBase (netOf received_swap)
 
 /-- A taken arrival (`Or.inl` of `ArriveOblPlus`) carrying `TcpTopInvPlus`. -/
-def TakenArriveOblPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def TakenArriveOblPlus (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Aeneas.Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let r := tcpHostForm config.receive_bytes key
   ∃ s' es, (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
@@ -313,7 +313,7 @@ def TakenArriveOblPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
 /-- Any `TakenArriveOblPlus` yields `ArriveOblPlus` via its taken branch. -/
-theorem arriveOblPlus_of_takenArriveOblPlus {s : Tcp M Bf Rn Rw Ow}
+theorem arriveOblPlus_of_takenArriveOblPlus {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     (ht : TakenArriveOblPlus mem laws config key s l h now b) :
     ArriveOblPlus mem laws config key s l h now b := by
@@ -325,7 +325,7 @@ theorem arriveOblPlus_of_takenArriveOblPlus {s : Tcp M Bf Rn Rw Ow}
 general `RecordsStep` on the selected row (handling both `ce = true` and the
 folded `ce = false` clock-tick path). -/
 theorem arrive_selected_of_general_step_unicast_taken_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -521,7 +521,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
 
 /-- `take_general` steps the host clock first, so it runs the same from the host
 already stepped to the arrival's clock. -/
-theorem take_general_of_stepped (s : Tcp M Bf Rn Rw Ow)
+theorem take_general_of_stepped (s : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
     (now : U64) :
     Tcp.take_general mem s net bytes sy ce now =
@@ -541,7 +541,7 @@ theorem take_general_of_stepped (s : Tcp M Bf Rn Rw Ow)
 `arrive_selected_of_general_step_unicast_taken_plus` takes: for `ce = true` the
 `clockTick` goes first in the step's own events. -/
 theorem general_step_of_ticked
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (stepT : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective cs,

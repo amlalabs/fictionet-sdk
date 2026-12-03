@@ -66,19 +66,19 @@ theorem ends_of_matchesPeerConn {B E : Type} {r : conn.Conn B E}
       subst hl hr hel her
       cases rn <;> cases net <;> simp_all
 
-variable {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow Ls : Type}
 
 /-- What the host does with a segment for a SYN-RECEIVED row before the row
 takes it. `row1 = { row with now := eff }` is the row after the clock step;
 `s2` holds it at `at_`, `back2` writes the slot back. -/
-structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (now : U64)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (now : U64)
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (segIn : TcpProtoSpec.SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : TcpProtoSpec.Segment) (at_ : Usize) (row : conn.Conn Bf Rn)
-    (eff : U64) (s0 s2 : Tcp M Bf Rn Rw Ow) (back2 : Option (conn.Conn Bf Rn) → Rw)
+    (eff : U64) (s0 s2 : Tcp M Bf Rn Rw Ow Ls) (back2 : Option (conn.Conn Bf Rn) → Rw)
     (sg : arrive.Seg) (ends : conn.Ends) : Prop where
   eff_eq : eff.val = max now.val s.clock.val
   clock_eq : (tcpHostForm config.receive_bytes key).clock l now = eff.val
@@ -149,14 +149,14 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
 /-- `take_general_synReceived_spec` read on the take: `Untaken` when the reset
 ring is full and the row would owe a reset, else the row's step, the host's
 settling of a return to LISTEN, the row's report flag, and its reply owed. -/
-theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
@@ -170,7 +170,7 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
         else Tcp.take mem s net bytes syns now) = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
-        (s3 : Tcp M Bf Rn Rw Ow),
+        (s3 : Tcp M Bf Rn Rw Ow Ls),
         arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =

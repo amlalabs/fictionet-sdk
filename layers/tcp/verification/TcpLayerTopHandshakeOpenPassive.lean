@@ -34,9 +34,9 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! ## Complete `CallObl` for `TcpHostCall.OpenPassive` -/
 
-theorem call_open_passive_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_passive_impl {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data out : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h) :
@@ -73,7 +73,7 @@ theorem call_open_passive_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
             rw [ho] at hnone; cases ok_inj hnone
           have hslot : SlotSome mem s row c := ⟨n_cnt, hcnt_s, hrow_lt, ho⟩
           obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-          let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+          let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
           have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by
             simpa [Tcp.listen_conflicts, s1] using hconf
           have hreus1 : Tcp.row_reusable mem s1 row = ok true := by
@@ -103,12 +103,12 @@ theorem call_open_passive_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
                 obtain ⟨bc0, hbc0, hbc0_iff⟩ := listen_conflicts_spec laws.rows s n_cnt hcnt_s row lp cb
                 rw [hconf] at hbc0; obtain rfl := ok_inj hbc0
                 exact absurd (hbc0_iff.mpr ⟨j, rj, hjr, ⟨n2, hn2, hj_lt, hrj⟩, hjl, hjp, hov⟩) (by decide)
-            have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow) = s_fl := by
+            have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s_fl := by
               cases s_fl; simp at hfl_clk; subst hfl_clk; rfl
             obtain ⟨row', back, ev, hmut, hop2, hev_t, hRel', hfw⟩ := step_fresh_open_passive now eff row lp bound cb data out row_fl
               hRel_fl heff_fl (by rw [hs_fl_eq]; exact tcpRowsEquiv_refl mem s_fl)
               hcb hslot_fl rfl rfl hgen hrep0 hconf_fl
-            let s' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row') }
+            let s' : Tcp M Bf Rn Rw Ow Ls := { s_fl with rows := back (some row') }
             have hclk_eq_fl : r.clock (l ++ [ev_fl]) now = t := by
               have hlat_fl : r.latest (l ++ [ev_fl]) = t := latest_append_eq_clock l ev_fl now rfl
               change max now.val (r.latest (l ++ [ev_fl])) = max now.val (r.latest l)
@@ -118,7 +118,7 @@ theorem call_open_passive_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
                 ok ((.Named { row := row, generation := row'.generation }, out), s') :=
               tcpHostApi_call_eq (by
                 unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-                have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+                have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
                 rw [hs1]
                 unfold Tcp.host_open_passive
                 simp only [hcb, s1, ho, hconf1, href, hreus1, hfl, hmut, hop2, bind_ok, uncurry_apply_pair,

@@ -36,7 +36,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusReturns
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The restored TIME-WAIT row's estimator against the resumed log: the restore
@@ -83,7 +83,7 @@ theorem lastRecords_resumed {row row' : conn.Conn Bf Rn} {L L' : List (Inc Msg)}
 
 /-- `RecordsInv` over a tick frame whose slot is left CLOSED, or TIME-WAIT
 with the resumed log last. -/
-theorem recordsInv_tw_return {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_tw_return {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs) (frame : TcpLayerTopTimersTickRelOut.TickFrame mem s s' at_)
     (hslot : SlotSome mem s at_ row)
@@ -103,7 +103,7 @@ theorem recordsInv_tw_return {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (
   · exact lastRecords_resumed tw lastLog (fun pre prev inc hL => hnew r pre prev inc slot' tw hL)
 
 /-- **Carried** `TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime_records`. -/
-theorem return_tw_keep_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_tw_keep_step_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     {cs : Nat → List (Inc Msg)}
@@ -151,7 +151,7 @@ theorem return_tw_keep_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       (lastRecords_resumed rfl last hnew)⟩, notBefore, due, off, last⟩, timing⟩
 
 /-- **Carried** `TcpLayerTopTimersTickReturnTwRel.tick_return_tw_rel_with_timing_records`. -/
-theorem tick_return_tw_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_tw_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool} {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
@@ -228,14 +228,14 @@ theorem tick_return_tw_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List
     exact hnew tw pre prev inc hL old saved
 
 /-- The `TickRowOut` slot clause of the R2 return to TIME-WAIT. -/
-abbrev TwLast (mem : memory.Memory M Bf Rn Rw Ow) (s' : Tcp M Bf Rn Rw Ow) (at_ : Usize)
+abbrev TwLast (mem : memory.Memory M Bf Rn Rw Ow Ls) (s' : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize)
     (row : conn.Conn Bf Rn) (cs cs' : Nat → List (Inc Msg)) : Prop :=
   ∀ r, SlotSome mem s' at_ r → r.state = .Closed ∨ (r.state = .TimeWait ∧
     ∃ pre prev inc, cs (slotRecordId at_ row) = pre ++ [prev, inc] ∧
       (cs' (slotRecordId at_ r)).getLast? = some (resumedNext prev inc))
 
 /-- `RowsInvPlus` from the `TickRowOut` form of an R2 return to TIME-WAIT. -/
-theorem recordsInv_out_tw {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_out_tw {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool}
     (hold : RecordsInv laws s cs) (hslot : SlotSome mem s at_ row)
@@ -252,7 +252,7 @@ theorem recordsInv_out_tw {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
 
 /-- **Carried** `TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw_of_run_with_timing_records`
 and `tick_row_out_return_tw_with_timing_records` (the same conclusion). -/
-theorem tick_row_out_return_tw_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_out_return_tw_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool} {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
@@ -298,7 +298,7 @@ theorem tick_row_out_return_tw_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow}
 /-- **Carried** `TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_last`: the released
 row keeps its records against the same last log in TIME-WAIT (`hnewTw`), and against that log
 with the expiry appended outside it (`hnewLive`). -/
-theorem tick_row_out_ecn_release_with_last_plus {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_out_ecn_release_with_last_plus {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {cs : Nat → List (Inc Msg)}
     (slot : SlotSome mem s at_ row)
@@ -362,7 +362,7 @@ theorem tick_row_out_ecn_release_with_last_plus {s s' : Tcp M Bf Rn Rw Ow}
 /-- **Carried** `TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_fit`. Call the plain
 theorem with `recordsFit := fun cs' => fit cs' ∧ LastRecords (runsLaw laws) row' (cs' (slotRecordId at_ row'))`:
 the new row's records against the witness it builds are then part of its `hnew`. -/
-theorem rel_of_slot_reincarnate_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_reincarnate_plus {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {es : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)} {fit : (Nat → List (Inc Msg)) → Prop}
     (H : TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -389,7 +389,7 @@ theorem rel_of_slot_reincarnate_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Calls
 
 /-- **Carried** `TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing`: the
 slot is left LISTEN or CLOSED, and the tick frame comes from the run (`tick_frame_of_run`). -/
-theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool} {cs : Nat → List (Inc Msg)}
     (hslot : SlotSome mem s at_ row)
@@ -466,8 +466,8 @@ theorem quiet_of_setting {e : Entry Msg} (hs : e.setting = true) :
       fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   | _ => cases hs
 
-theorem saved_una_karn {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem saved_una_karn {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn Bf Rn} {inc prev : Inc Msg} {sv : conn.Incarnation}
     (hsv : SavedTw laws config key row inc prev sv) :
@@ -483,8 +483,8 @@ theorem saved_una_karn {M Bf Rn Rw Ow : Type}
     repeat (first | exact body.1 | replace body := body.2)
 
 /-- The saved TIME-WAIT incarnation sent its FIN below SND.MAX (`ReopenBody`). -/
-theorem saved_fin_sent {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem saved_fin_sent {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn Bf Rn} {inc prev : Inc Msg} {sv : conn.Incarnation}
     (hsv : SavedTw laws config key row inc prev sv) :
@@ -498,8 +498,8 @@ theorem saved_fin_sent {M Bf Rn Rw Ow : Type}
 incarnation.cold_mask := mask, changed := true }` against `resumedNext prev inc`,
 combining `SavedTw` (`SND.UNA = SND.MAX`, `karn.active = false`), `SavedEst`
 (`rtoEst_of_saved`), and `SavedTwRecords`. -/
-theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {row rowR1 row1 : conn.Conn Bf Rn} {L pre : List (Inc Msg)} {prev inc : Inc Msg}
     {sv : conn.Incarnation} {mask : U8}
@@ -784,7 +784,7 @@ and the saved incarnation `sv`; the restore writes
 for the row `rowR1` the R2 return hands it. `RowsInv.reopen_saved_sync` gives
 `SavedTw`, and the reopened row's `SavedEst` gives the saved estimator and
 records. -/
-theorem rowRecords_restored_of_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem rowRecords_restored_of_rows {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (hRows : RowsInv mem laws config key s cs l)
     {i : Usize} {row rowR1 row1 : conn.Conn Bf Rn} {pre : List (Inc Msg)} {prev inc : Inc Msg}
     {sv : conn.Incarnation} {mask : U8}
@@ -872,7 +872,7 @@ theorem return_tw_run_state {row row1 : conn.Conn Bf Rn} {clk : U64}
 /-- **The restored TIME-WAIT row's records from an R2 return run** of the
 reopened SYN-RECEIVED row `row` in slot `i` whose saved TIME-WAIT is still
 running (`row1.state = .TimeWait`). -/
-theorem rowRecords_return_tw_of_run {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem rowRecords_return_tw_of_run {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool}
     (hRows : RowsInv mem laws config key s cs l)
     {i : Usize} {row row1 : conn.Conn Bf Rn} {pre : List (Inc Msg)} {prev inc : Inc Msg}

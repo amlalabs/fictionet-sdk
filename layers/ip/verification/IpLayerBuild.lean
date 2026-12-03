@@ -138,10 +138,10 @@ private theorem tableOk_none (mtu n : Nat) : IpLayerPmtu.TableOk mtu (List.repli
   rw [(List.mem_replicate.mp he).2] at hne
   exact (hne (by simp [NO_PMTU6])).elim
 
-private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hlaws : MemLaws mem) (addrs4 : Slice Cidr4) :
-    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (a4 : Usize) (acc4 : List Cidr4),
+    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ok1 : Bool) (a4 : Usize) (acc4 : List Cidr4),
       addrs4.length - a4.val ≤ fuel →
       a4.val ≤ addrs4.length →
       (∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip.host.v4 = ok s4 ∧
@@ -235,10 +235,10 @@ private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hdrop : addrs4.val.drop a4.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
       rw [hdrop, List.append_nil]; exact haddr4
 
-private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hlaws : MemLaws mem) (addrs6 : Slice Cidr6) :
-    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (a6 : Usize) (acc6 : List Cidr6),
+    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ok1 : Bool) (a6 : Usize) (acc6 : List Cidr6),
       addrs6.length - a6.val ≤ fuel →
       a6.val ≤ addrs6.length →
       (∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref ip.host.v6 = ok s6 ∧
@@ -332,9 +332,9 @@ private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hdrop : addrs6.val.drop a6.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
       rw [hdrop, List.append_nil]; exact haddr6
 
-private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (groups4 : Slice U32) :
-    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (g4i : Usize) (acc4 : List U32),
+private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (groups4 : Slice U32) :
+    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ok1 : Bool) (g4i : Usize) (acc4 : List U32),
       groups4.length - g4i.val ≤ fuel →
       g4i.val ≤ groups4.length →
       ip.host.groups4_len.val ≤ 8 →
@@ -436,9 +436,9 @@ private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hdrop : groups4.val.drop g4i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
         rw [hdrop, List.append_nil]; exact hmem
 
-private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (groups6 : Slice U128) :
-    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ok1 : Bool) (g6i : Usize) (acc6 : List U128),
+private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (groups6 : Slice U128) :
+    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ok1 : Bool) (g6i : Usize) (acc6 : List U128),
       groups6.length - g6i.val ≤ fuel →
       g6i.val ≤ groups6.length →
       ip.host.groups6_len.val ≤ 8 →
@@ -541,14 +541,14 @@ private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [hdrop, List.append_nil]; exact hmem
 
 /-- Full initialization specification of `Ip.build` over arbitrary valid configurations. -/
-theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hlaws : MemLaws mem)
     (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
     ∃ (g4' : List U32) (g6' : List U128),
       hostOf config addrs4.val addrs6.val g4' g6' =
@@ -773,7 +773,7 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨backMs, hmutMs, hbackMs⟩ := hlaws.mutM arenas.messages sms hsms
   obtain ⟨sms1, hfillMs, hsms1_len⟩ := slice_fill_len icmp.Message.Insts.CoreCloneClone
     (fun _ => rfl) sms icmp.NO_MESSAGE
-  let owed0 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let owed0 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
     { queue := backMs sms1, bytes := arenas.message_bytes,
       count := need.messages, size := need.message_bytes, start := 0#usize, len := 0#usize }
   have howed_ok : icmp.Icmp.new mem arenas.messages arenas.message_bytes need = ok owed0 := by
@@ -796,7 +796,7 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨sa6', hfill6, hsa6'_len⟩ := slice_fill_len Cidr6.Insts.CoreCloneClone (fun _ => rfl) sa6 NO_CIDR6
   obtain ⟨sr4', hfillR4, _⟩ := slice_fill_len routes.Route4.Insts.CoreCloneClone (fun _ => rfl) sr4 routes.NO_ROUTE4
   obtain ⟨sr6', hfillR6, _⟩ := slice_fill_len routes.Route6.Insts.CoreCloneClone (fun _ => rfl) sr6 routes.NO_ROUTE6
-  let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
     { config := config, v4 := back4 sa4', v4_len := 0#usize, v6 := back6 sa6', v6_len := 0#usize,
       last4 := (0#u32, none), last6 := (0#u128, 0#u128, none),
       limit := { tokens := 10#u64, last := 0#u64 }, limit4 := { tokens := 10#u64, last := 0#u64 },

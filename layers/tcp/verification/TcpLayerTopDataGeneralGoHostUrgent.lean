@@ -39,10 +39,10 @@ open TcpLayerSackInv (boardOf)
 
 /-- The actual row writer and native report ownership update publish the
 receive and its optional urgent report, given the ordinary post-row invariant. -/
-theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem take_general_go_slice_urgent {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
     {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
@@ -138,7 +138,7 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
         | some n => [.queueReport (slotRecordId at_ c) x.t (.urgent n)];
       let inc' := procInc inc (Entry.received x m :: es);
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
-      let s' : Tcp M Bf Rn Rw Ow := { s with
+      let s' : Tcp M Bf Rn Rw Ow Ls := { s with
         clock := c.now, rows := rows',
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending,
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed };
@@ -173,7 +173,7 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
     change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
     rw [hlat]
   have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key).clock l now := by rw [hclk]; exact hnow
-  let s' : Tcp M Bf Rn Rw Ow := { s with
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := c.now, rows := rows',
     reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending,
     advice_owed := s.advice_owed || c.retrans.negative_advice_owed }

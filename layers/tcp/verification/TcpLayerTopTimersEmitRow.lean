@@ -1091,7 +1091,7 @@ theorem freshIsnClock_of_plan_row {B E : Type}
   exact choice c'.val hn fr (fun s p => let ⟨a, b⟩ := prior fr s p; ⟨a, Nat.le_trans b hc⟩) seated pending
 
 /-- The native planner runs that produced a prepared row. -/
-def PreparedPlanRuns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def PreparedPlanRuns {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (before after : conn.Conn Bf Rn) (key : Array U8 32#usize)
     (built built' : output.Built) (clock : U64) (flags : U8) : Prop :=
   let plan := plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1102,7 +1102,7 @@ def PreparedPlanRuns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       plan before key built clock = ok (PLAN_AGAIN, middle, middleBuilt) ∧
       plan middle key middleBuilt clock = ok (flags, after, built')
 
-theorem PreparedPlanRuns.last_run {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem PreparedPlanRuns.last_run {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {before after : conn.Conn Bf Rn} {key : Array U8 32#usize}
     {built built' : output.Built} {clock : U64} {flags : U8}
     (runs : PreparedPlanRuns mem before after key built built' clock flags) :
@@ -1115,7 +1115,7 @@ theorem PreparedPlanRuns.last_run {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   · exact ⟨middle, middleBuilt, last⟩
 
 /-- The prepared row keeps the native fresh ISS and its time bound through a planner retry. -/
-theorem PreparedPlanRuns.fresh_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem PreparedPlanRuns.fresh_iss {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {before after : conn.Conn Bf Rn} {key : Array U8 32#usize}
     {built built' : output.Built} {clock : U64} {flags : U8}
     (runs : PreparedPlanRuns mem before after key built built' clock flags)

@@ -32,7 +32,7 @@ namespace DhcpServerTop
 /-- Every call of the translated server from a state the invariant holds
 in keeps it and makes a step the RFC spec allows (`CallContract`), from the
 method contracts. -/
-theorem server_call_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
+theorem server_call_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
     DhcpServerRun.CallContract inst :=
   DhcpServerCall.call_contract DhcpServerRead.read_contract
     (DhcpServerDiscover.discover_contract DhcpServerGrantReply.grant_contract inst)
@@ -44,7 +44,7 @@ theorem server_call_contract {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- The top theorem: every run of the translated server is one the RFC
 spec allows. -/
-theorem server_meets_rfc {M B O D J : Type} (inst : server.Memory M B O D J) : MeetsRfc inst :=
+theorem server_meets_rfc {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) : MeetsRfc inst :=
   DhcpServerRun.meets_rfc_of inst (server_call_contract inst) (DhcpServerRestore.new_contract inst)
 
 #print axioms server_meets_rfc

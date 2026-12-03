@@ -59,7 +59,7 @@ open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts SynSentFactsOk SynAckRea
 /-- The native text `<SYN,ACK>` branch of `arrive.Conn.arrive_syn_sent`: ACK
 set and acceptable, no RST, a SYN, a nonzero effective send MSS, text and
 neither URG nor FIN (RFC 9293 section 3.10.7.3). -/
-def SynSentSynAckTextGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckTextGuard {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
     Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -77,7 +77,7 @@ def SynSentSynAckTextGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
 
 /-- `SynSentSynAckTextGuard` with the FIN allowed when the text reaches the
 window `win` our SYN offered (the FIN then lies outside it and is not taken). -/
-def SynSentSynAckTextOutGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckTextOutGuard {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (win : Nat) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -96,7 +96,7 @@ def SynSentSynAckTextOutGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
 
 /-- `SynSentSynAckTextOutGuard` with the text allowed empty for a FIN on a zero
 window `win` (the FIN is then outside it and not taken). -/
-def SynSentSynAckPastGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckPastGuard {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (win : Nat) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -115,7 +115,7 @@ def SynSentSynAckPastGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
 
 /-- `SynSentSynAckTextGuard` for a FIN and no URG, the text and the FIN inside
 the window `win` our SYN offered (`text < win`). -/
-def SynSentSynAckFinInGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckFinInGuard {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (win : Nat) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -135,9 +135,9 @@ def SynSentSynAckFinInGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn 
 quiet SYN-SENT row whose SYN was sent (output.rs `window_field` on a SYN: the
 room of the empty buffer, unscaled, RFC 7323 section 2.2). -/
 def SynWindowOk : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {base : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
     TcpTopRel mem laws config key base l h →
@@ -153,7 +153,7 @@ def SynWindowOk : Prop :=
 (`RowMatchesInc.syn_sent_syns`), and a SYN-SENT row whose SYN was sent
 (ISS < SND.MAX, phase `synSent`) has one in its log. -/
 theorem synWindowOk : SynWindowOk := by
-  intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _rel _reads _rows _slot
+  intro M Bf Rn Rw Ow Ls mem laws config key base l h cs at_ row init inc _rel _reads _rows _slot
     hst hsent _hcs hm
   have hph : phase inc.agreed inc.proto = .synSent := by
     rw [hm.phase_eq]
@@ -179,9 +179,9 @@ theorem synWindowOk : SynWindowOk := by
 `<SYN,ACK>` with URG, text or FIN (`Textual seg = true` in place of
 `Textual seg = false`). -/
 def SynAckTextProcRowOk : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat}
     {cg : CongestionVars} {mss : Option U16} {ws : Option U8}
@@ -265,10 +265,10 @@ theorem peerSendMss_default {n : fictionet_proto_tcp.segment.Network}
 and no text on a zero window `win` (RFC 9293 section 3.10.7.4, eighth check:
 the FIN is outside the window and not taken, the row stays ESTABLISHED and
 owes an ACK). -/
-theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b at_ row hasFin)
@@ -851,7 +851,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     (fun j hj => hdataX j (lt_of_lt_of_le hj (Nat.min_le_left _ _))) hackw hseqw hw
     specWindow.symm validNew hest fx.urgent_clear fx.no_owed hnine
   -- The row clauses and the row-level half.
-  let afterHost : Tcp M Bf Rn Rw Ow :=
+  let afterHost : Tcp M Bf Rn Rw Ow Ls :=
     { base with
       clock := nativeClock
       rows := rowsFinal
@@ -950,10 +950,10 @@ window our SYN offered (the FIN is then outside it and not taken) (RFC 9293 sect
 check): the row moves to ESTABLISHED with the text queued and no reply, and
 the record's log takes the processed arrival and its reactions. `facts`,
 `react`, `synw` and `procRow` are the named inputs. -/
-theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b at_ row hasFin)
@@ -988,10 +988,10 @@ checks, then section 3.10.7.4, seventh and eighth checks): the row moves to
 CLOSE-WAIT with the text queued, and the record's log takes the processed
 arrival and its reactions. `facts`, `react`, `synw` and `procRow` are the
 named inputs. -/
-theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b at_ row hasFin)
@@ -1527,7 +1527,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   have matchedAfter := matchOf hnine
   -- The row clauses and the row-level half.
-  let afterHost : Tcp M Bf Rn Rw Ow :=
+  let afterHost : Tcp M Bf Rn Rw Ow Ls :=
     { base with
       clock := nativeClock
       rows := rowsFinal
@@ -1620,10 +1620,10 @@ acknowledges it and carries text and neither URG nor FIN (RFC 9293 section
 check): the row moves to ESTABLISHED with the text queued and no reply, and
 the record's log takes the processed arrival and its reactions. `facts`,
 `react`, `synw` and `procRow` are the named inputs. -/
-theorem arrive_synSent_synAck_text {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_synAck_text {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b at_ row hasFin)

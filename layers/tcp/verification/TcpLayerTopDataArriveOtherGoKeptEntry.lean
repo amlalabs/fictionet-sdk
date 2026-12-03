@@ -124,7 +124,7 @@ theorem same_ack_ecn_sync_loss_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
 end Tail
 
 section Rows
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem}
 
 /-- `TcpLayerTopCloseArrivePeerFinResidual.peerFin_nonAdv_entered` for any segment the duplicate

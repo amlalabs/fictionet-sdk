@@ -76,18 +76,18 @@ theorem nonDecreasing_append_singleton {l : List (CallsEv Msg)} {ev : CallsEv Ms
   obtain rfl := Option.some.inj htb
   exact hle a ha ta hta
 
-theorem calls_time_le_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem calls_time_le_clock {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (hClk : ClockInv mem laws receiveBytes key s l) :
     ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ s.clock.val := by
   intro e he ta hta
   rw [hClk.clock_eq]
   exact latest_ge_of_mem (tcpHostForm receiveBytes key) he hta
 
-theorem effNow_eq_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem effNow_eq_clock {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} (now : U64)
     (hClk : ClockInv mem laws receiveBytes key s l) :
     (effNow s now).val = (tcpHostForm receiveBytes key).clock l now := by
   rw [effNow_val, hClk.clock_eq]
@@ -407,10 +407,10 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
       cases owned.1
     · simpa only [HostChallengeThrottleOk, hhost_eq] using challenge_fin
 
-private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     (hrows_eq : s'.rows = s.rows)
     (hsame : toHostLog (l ++ es) = toHostLog l)
     (hrec_back : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
@@ -468,9 +468,9 @@ private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
         hRows.reopen_saved_sync i row inc
           ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host _ _ hsame.symm ha.2.2.2⟩ htw }
 
-private theorem notBeforeInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+private theorem notBeforeInv_same_host_same_rows {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     (hrows_eq : s'.rows = s.rows)
     (hclk_le : s.clock.val ≤ s'.clock.val)
     (hsame : toHostLog l' = toHostLog l)
@@ -497,9 +497,9 @@ private theorem notBeforeInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
         hnb.rtt_min_floor i row ((hslot_iff i row).1 hs)
       timers_wake_eq := fun i row hs => hnb.timers_wake_eq i row ((hslot_iff i row).1 hs) }
 
-private theorem dueInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+private theorem dueInv_same_host_same_rows {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     (hrows_eq : s'.rows = s.rows)
     (hclk_le : s.clock.val ≤ s'.clock.val)
     (hrep_eq : s'.reports_owed = s.reports_owed)
@@ -551,10 +551,10 @@ end Helpers
 
 section StepClock
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (now : U64) (hRel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -663,7 +663,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     rw [hstep]
     exact ⟨hRel, hR, hRows, hnb, hdue, (fun _ hm => by cases hm), fun hrec => by rw [List.append_nil]; exact hrec⟩
 
-theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hRel : TcpTopRel mem laws config key s l h) :
     let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
     TcpTopRel mem laws config key (stepped s now) (l ++ es) h ∧
@@ -683,7 +683,7 @@ end StepClock
 
 section Deferred
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem bv8_or_and_right (a b c : BitVec 8) : ((a ||| b) &&& c) = ((a &&& c) ||| (b &&& c)) := by
@@ -816,7 +816,7 @@ private theorem deferRow_cold_mask_sound {Bf Rn : Type} (r : conn.Conn Bf Rn)
 /-- `Layer.deferred` when `s.prepared = Prepared.Reset` and `0 < s.owed_len.val`.
 Requires `s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now` (maintained by
 `Tcp.choose_len`, which calls `clear_deferred` whenever `effNow > s.deferred_at`). -/
-theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (hRel : TcpTopRel mem laws config key s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -831,7 +831,7 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
   obtain ⟨hRel1, hAt, hOn⟩ := step_clock_rel (mem := mem) (laws := laws) (config := config) (key := key) now hRel
   set es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
   let s1 := stepped s now
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s1 with
       prepared := Prepared.Nothing,
       deferred_mask := s.deferred_mask ||| DEFERRED_OWED,
@@ -948,7 +948,7 @@ private theorem rowMatches_first_arm {Bf Rn : Type}
 
 /-- Lower deferral at the selected row's prepare clock. The first unsent
 segment can arm its retransmission timer without altering the protocol log. -/
-theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (hp : s.prepared = Prepared.Row at_)
@@ -1025,7 +1025,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           simpa only [held, ↓reduceIte, stopped] using clock
     exact (rmi_with _ _ _ _ _ _ _ _).2 matched
   let s1 := stepped s now
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s1 with
       rows := t', turn := turn', prepared := Prepared.Nothing,
       deferred_mask := s.deferred_mask ||| DEFERRED_ROWS,
@@ -1691,7 +1691,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
 
 /-- The selected first lower callback writes its row and records the same
 retry position, clock and count in the last host incarnation. -/
-theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
+theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} {pre : List (Inc Msg)} (now : U64)
     (rel : TcpTopRel mem laws config key s l h)
@@ -1792,7 +1792,7 @@ end Deferred
 
 section OfferReset
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem mem_of_mem_eraseFirstAbort (nm : Nat) :
@@ -1871,7 +1871,7 @@ def owedHdrLen (o : Owed) : Usize :=
   if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
 
 private theorem owe_with_reset_exact
-    (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
+    (s : Tcp M Bf Rn Rw Ow Ls) (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_present : Bool) (ts_val ts_ecr : U32)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
@@ -1931,7 +1931,7 @@ private theorem owe_with_reset_exact
   obtain ⟨i, hi, hiv⟩ :=
     ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
   have hiv' : i.val = s.owed_len.val + 1 := by simpa using hiv
-  let s2 : Tcp M Bf Rn Rw Ow := { s with owed := back places1, owed_len := i }
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s with owed := back places1, owed_len := i }
   have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 := by
     unfold Tcp.owe_with_ts
     rw [hmut, bind_ok]
@@ -1955,7 +1955,7 @@ private theorem owe_with_reset_exact
 /-- `Tcp.offer_reset` flushing a closed row's `Reset.Owed` into `self.owed`,
 logging `[.flushAbort (effNow s now).val (slotRecordId at_ row)]`.
 Requires `s.owed_len.val < cap` (guaranteed by `#174`'s full-ring guard). -/
-theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
@@ -2007,7 +2007,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   let r2 : conn.Conn Bf Rn := { row with incarnation.state := conn.State.Closed, owes := false, reset := conn.Reset.None }
   obtain ⟨hc1, hread1⟩ := laws.rows.2.1 s.rows at_ row back0 hmut0 r2
   rw [hn] at hc1
-  let s1r : Tcp M Bf Rn Rw Ow := { s1 with rows := back0 (some r2) }
+  let s1r : Tcp M Bf Rn Rw Ow Ls := { s1 with rows := back0 (some r2) }
   obtain ⟨s2, howe2, h2_rows, h2_clk, h2_turn, h2_key, h2_ro, h2_ao, h2_dm, h2_da, h2_os, h2_ol, h2_cap, h2_get⟩ :=
     owe_with_reset_exact (mem := mem) (laws := laws) s1r ends sq tos hop ts_p ts_v ts_e
       (by change ((owedLaw laws).view s1.owed).length ≤ _; rw [hs1_ow]; exact hci.owed_cap_ok)
@@ -2017,7 +2017,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   rw [hs1_ol] at h2_ol
   rw [hs1_ow] at h2_cap
   rw [hs1_ow, hs1_os, hs1_ol] at h2_get
-  let s' : Tcp M Bf Rn Rw Ow := { s2 with prepared := Prepared.Reset }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s2 with prepared := Prepared.Reset }
   have hstart2 : s2.owed_start.val < ((owedLaw laws).view s2.owed).length := by
     rw [h2_os, hs1_os, h2_cap]; exact hci.owed_start_lt
   obtain ⟨o1, ho1, ho1v⟩ :=
@@ -2542,7 +2542,7 @@ end OfferReset
 
 section EmitUnsentReset
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem encode_eq_of_fields (net : TcpProtoSpec.Network)
@@ -2623,10 +2623,10 @@ theorem send_of_owed_fields (o : Owed) (len : Usize) (hlen : len.val ≤ 4294967
     obtain rfl := ok_inj h
     exact ⟨tcpToAddr_v6_be l, tcpToAddr_v6_be r, by unfold PROTOCOL; rfl, rfl, rfl, rfl, hlen32_v⟩
 
-private def popDeferredAt (s : Tcp M Bf Rn Rw Ow) : U64 :=
+private def popDeferredAt (s : Tcp M Bf Rn Rw Ow Ls) : U64 :=
   if (s.deferred_mask &&& ~~~DEFERRED_OWED) = 0#u8 then seq.FAR else s.deferred_at
 
-private theorem take_owed_exact (s : Tcp M Bf Rn Rw Ow)
+private theorem take_owed_exact (s : Tcp M Bf Rn Rw Ow Ls)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (_hlen : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)
     (hpos : 0 < s.owed_len.val) :
@@ -2674,7 +2674,7 @@ private theorem take_owed_exact (s : Tcp M Bf Rn Rw Ow)
   simp only [lift, bind_ok]
   split <;> rfl
 
-private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
+private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow Ls) (out : Slice U8)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (hlen : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)
     (hpos : 0 < s.owed_len.val)
@@ -2867,7 +2867,7 @@ private theorem mod_shift_succ (start k cap : Nat) (_hcap : 0 < cap) :
 
 /-- Shared state/invariant builder for popping the front owed reset (`emit` or `unsent`). -/
 private theorem pop_owed_rel_core
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h' : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h h' : List LayerEv}
     (now : U64) (a d : Usize) (ev : CallsEv Msg)
     (ost : OwedState) (entry : QueuedReply) (rest : List QueuedReply)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -2886,7 +2886,7 @@ private theorem pop_owed_rel_core
       ((tcpHostForm config.receive_bytes key).latest (l ++ [ev])) →
       (tcpHostForm config.receive_bytes key).Recoverable l
         ((tcpHostForm config.receive_bytes key).latest l)) :
-    let s'' : Tcp M Bf Rn Rw Ow :=
+    let s'' : Tcp M Bf Rn Rw Ow Ls :=
       { stepped s now with
         owed_start := a, owed_len := d,
         deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
@@ -2902,7 +2902,7 @@ private theorem pop_owed_rel_core
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   let s1 := stepped s now
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s1 with
       owed_start := a, owed_len := d,
       deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
@@ -3070,7 +3070,7 @@ private theorem pop_owed_rel_core
     hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime⟩
 
 /-- `Layer.emit` on `Prepared.Reset` (unconditional, both 20-byte and 32-byte TS resets). -/
-theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -3114,7 +3114,7 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
   rw [hs1_ow] at halt
   rw [ho_eq] at hlen' henc_eq hsp hdp hsq hak hfl hop
   set o := ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s1 with
       owed_start := a, owed_len := d,
       deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
@@ -3211,7 +3211,7 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     exact ⟨s'', out', [ev], hemit, hlen', hRel'', hAt, hOn⟩
 
 /-- `Layer.unsent` on `Prepared.Reset` (unconditional, both 20-byte and 32-byte TS resets). -/
-theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (f : Nr)
     (hRel : TcpTopRel mem laws config key s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -3245,7 +3245,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   rw [hs1_ol] at hdv
   rw [hs1_ow] at halt
   set o := ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s1 with
       owed_start := a, owed_len := d,
       deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,

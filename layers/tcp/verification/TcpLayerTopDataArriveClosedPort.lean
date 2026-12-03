@@ -368,9 +368,9 @@ private theorem mod_add_ne_local {cap st k len : Nat} (hst : st < cap)
   rw [h1, h2] at heq
   split at heq <;> split at heq <;> omega
 
-theorem tcp_owe_none_exact {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
+theorem tcp_owe_none_exact {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (ends : conn.Ends)
     (tos : U8) (hop_limit : Option U8)
     (ts_present : Bool) (ts_val ts_ecr : U32) :
     ∃ s', Tcp.owe_with_ts mem s ends .None tos hop_limit ts_present ts_val ts_ecr = ok s' ∧
@@ -385,9 +385,9 @@ theorem tcp_owe_none_exact {M Bf Rn Rw Ow : Type}
   · simp only [hfull, ↓reduceIte]
     exact ⟨_, rfl, rfl, hback _ rfl⟩
 
-theorem tcp_owe_push_exact {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (rep : arrive.Reply)
+theorem tcp_owe_push_exact {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (ends : conn.Ends) (rep : arrive.Reply)
     (tos : U8) (hop_limit : Option U8)
     (ts_present : Bool) (ts_val ts_ecr : U32)
     (hne : rep ≠ .None)
@@ -395,7 +395,7 @@ theorem tcp_owe_push_exact {M Bf Rn Rw Ow : Type}
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hlen_lt : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (hstart_lt : s.owed_start.val < ((owedLaw laws).view s.owed).length) :
-    ∃ (s' : Tcp M Bf Rn Rw Ow) (o : Owed),
+    ∃ (s' : Tcp M Bf Rn Rw Ow Ls) (o : Owed),
       Tcp.owe_with_ts mem s ends rep tos hop_limit ts_present ts_val ts_ecr = ok s' ∧
       s' = { s with owed := s'.owed, owed_len := s'.owed_len } ∧
       s'.owed_len.val = s.owed_len.val + 1 ∧
@@ -496,9 +496,9 @@ theorem tcp_owe_push_exact {M Bf Rn Rw Ow : Type}
       by dsimp only; rw [hlen1v, h1v], hfin.1,
       rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩
 
-theorem hostQueueInv_snoc_closed_none {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem hostQueueInv_snoc_closed_none {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (hq : HostQueueInv mem laws s l)
     (hs' : s' = { s with owed := s'.owed })
     (hview : (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed)
@@ -546,9 +546,9 @@ theorem hostQueueInv_snoc_closed_none {M Bf Rn Rw Ow : Type}
   · intro i row e0 sq tos hop tsp tsv tse h1 h2
     exact hab2 i row e0 sq tos hop tsp tsv tse ((hslot_eq i row).mp h1) h2
 
-theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (hq : HostQueueInv mem laws s l)
     (hs' : s' = { s with owed := s'.owed, owed_len := s'.owed_len })
     (hlen' : s'.owed_len.val = s.owed_len.val + 1)
@@ -623,8 +623,8 @@ theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow : Type}
 
 /-! ## `Tcp.find_for = ok none` -> `pair ∉ tcbs` and no listener takes `pair` -/
 
-private theorem find_for_loop_none_all_no {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw)
+private theorem find_for_loop_none_all_no {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (t : Rw)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
     ∀ (fuel : Nat) (cur : Usize), count.val - cur.val ≤ fuel →
       Tcp.find_for_loop mem t net sp dp count count cur = ok none →
@@ -753,10 +753,10 @@ private theorem current_getLast_of_recReads_local {Secret : Type} {cfgOf : Secre
   rw [hlen, hsplit]
   exact current_at_total_local pre last
 
-theorem find_for_none_no_tcb_no_listen {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem find_for_none_no_tcb_no_listen {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)

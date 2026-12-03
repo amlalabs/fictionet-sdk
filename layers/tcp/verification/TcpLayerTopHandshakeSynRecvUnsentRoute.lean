@@ -48,19 +48,19 @@ namespace TcpLayerTopHandshakeSynRecvUnsentRoute
 
 open TcpLayerArrive (ok_inj)
 
-variable {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow Ls : Type}
 
 /-- A taken segment on an unsent SYN-RECEIVED row: from `classify_unsent`'s
 outcome to a taken receipt or a full reset queue and arrival obligation. -/
-theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
@@ -90,7 +90,7 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
@@ -211,15 +211,15 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
           hbelow_eq htake_arr hrstF hackF hopen
 
 /-- The outcome's receipt supplies the arrival obligation. -/
-theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
@@ -249,7 +249,7 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
@@ -276,7 +276,7 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
-    (@unsent_of_outcome_selected M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net
+    (@unsent_of_outcome_selected M Bf Rn Rw Ow Ls mem laws config key s l h now proto dg srcA dstA net
       bytes syns ce segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c'
       F hRel hR hRows hNB hDue hslot hsr unsent hcs_nm hm haddr hnet_of hbytes hsyns hce hunicast
       hseg_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hprep hrec_raw
@@ -285,9 +285,9 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The unsent route with no timer due and no crossing SYN,ACK awaited (see
 the module comment). -/
-theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -357,7 +357,7 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     srcA dstA net bytes syns ce segIn decoded seg at_ row hRel hnet_of hdec hsyns hign hfind hslot hsr
     hwake hrec_raw hseg_hdr hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
-  have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+  have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
@@ -427,9 +427,9 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The `unsent` route of `connected_synRecv_of_routes` (see the module
 comment). -/
-theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (due : SynRecvRoute mem laws config key s l h now

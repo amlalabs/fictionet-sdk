@@ -29,21 +29,21 @@ namespace TcpLayerTopDataGeneralDefs
 
 /-- `a` and `b` agree on every field but `rows`, and their row tables read
 the same. -/
-def TcpObsEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (a b : Tcp M Bf Rn Rw Ow) : Prop :=
+def TcpObsEq {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (a b : Tcp M Bf Rn Rw Ow Ls) : Prop :=
   { a with rows := b.rows } = b ∧
   mem.fictionet_corelayerRowsSelf_RowsConnInst.count a.rows =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.count b.rows ∧
   ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row a.rows j =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row b.rows j
 
-theorem TcpObsEq.refl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (a : Tcp M Bf Rn Rw Ow) : TcpObsEq mem a a :=
+theorem TcpObsEq.refl {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (a : Tcp M Bf Rn Rw Ow Ls) : TcpObsEq mem a a :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
 /-- The arrival `b` at `now` goes through `Tcp::take_general`. -/
-def GeneralTake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (b : Bl) (now : U64) : Prop :=
+def GeneralTake {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (b : Bl) (now : U64) : Prop :=
   ∃ proto dg src dst net bytes sy,
     b = .Upward (.Transport proto dg) ∧
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -67,10 +67,10 @@ local macro "xfer " f:term : tactic =>
 
 /-- Row observation preserves the host relation and the supplied incarnation
 records. A writeback of the same row need only preserve the table's reads. -/
-theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {a b : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key b l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -180,10 +180,10 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
     nextRows, nextNotBefore, nextDue⟩
 
 /-- The host relation depends on row observations rather than the backing table. -/
-theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {a b : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key b l h) :
     TcpTopRel mem laws config key a l h := by
   obtain ⟨_, hR, hRows, hNB, hDue⟩ := hrel.witness

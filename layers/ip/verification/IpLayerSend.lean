@@ -50,11 +50,11 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- Core invariant linking an `Ip` state `s` to `RfcFormIpHost.Whole.State` `q`
 on memory `mem` and host configuration `(c, e4, e6, g4, g6)`. -/
-structure IpInv0 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+structure IpInv0 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) : Prop where
   memLaws : MemLaws mem
   cfgEq : s.host.config = c
   cfgOk : ConfigOk c e4 e6 g4 g6
@@ -115,19 +115,19 @@ structure IpInv0 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
 is the one case where `IpInv0` holds and this does not). -/
-structure IpInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+structure IpInv {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) : Prop
     extends IpInv0 mem c e4 e6 g4 g6 s q where
   holdNone : s.reasm.holding = s.reasm.count
 
 /-- Changing the acquisition mode advances the formal host by the same setting. -/
-theorem set_acquiring4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem set_acquiring4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (acquiring : Bool) :
     ∃ s' q', Ip.set_acquiring4 mem s acquiring = ok s' ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.setAcquiring4 acquiring) q' ∧
@@ -139,10 +139,10 @@ theorem set_acquiring4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · cases acquiring <;> rfl
 
 /-- An IPv6 link notice changes the effective MTU and native payload limit. -/
-theorem link_parameters_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem link_parameters_inv {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (inv : IpInv mem c e4 e6 g4 g6 s q)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (inv : IpInv mem c e4 e6 g4 g6 s q)
     (p : fictionet_interface_packets.LinkParameters) :
     ∃ host q', Host.link_parameters mem s.host p = ok host ∧ host.now = s.host.now ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu (RfcFormIpReading.ipLinkParametersOf p)) q' ∧
@@ -187,10 +187,10 @@ theorem link_parameters_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     exact ⟨s.host, q', run, rfl, step, unchanged.symm ▸ inv⟩
 
 /-- The frozen facts survive a step that changes neither the counts nor the data room. -/
-theorem IpInv0.frozen_of {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem IpInv0.frozen_of {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q' : Whole.State}
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q q' : Whole.State}
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q)
     (hs : q'.slots = q.slots) (hr : q'.ring = q.ring)
     (hc : s'.reasm.count = s.reasm.count) (hi : s'.host.icmp.count = s.host.icmp.count)
@@ -267,10 +267,10 @@ private theorem payloadWithinLinkCap {p cap link path : Nat}
 
 /-- `Host.payload_max6` under `IpInv`: the least of the link MTU and the
 estimate of any IPv6 path to `d`, less the 40-octet header (RFC 8201 5.4). -/
-theorem payload_max6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem payload_max6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (d : U128) (src : List UInt8) (tos : Nat) :
     ∃ r : U32, Host.payload_max6 mem s.host d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
@@ -293,8 +293,8 @@ theorem payload_max6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     omega
 
 /-- `Host.hop6_for` passes on what `Host.route6_for` refuses. -/
-theorem hop6_for_err {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem hop6_for_err {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
     (e : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal)
@@ -302,16 +302,16 @@ theorem hop6_for_err {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   unfold Host.hop6_for; rw [hr, bind_ok]
 
 /-- `Host.hop6_for` with no next hop. -/
-theorem hop6_for_none {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem hop6_for_none {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
     (hr : Host.route6_for mem h rq d = ok (.Ok none)) : Host.hop6_for mem h rq d = ok (.Ok none) := by
   unfold Host.hop6_for; rw [hr, bind_ok]
   simp [core.option.Option.is_some]
 
 /-- `Host.hop6_for` with a next hop: never a payload longer than the path allows. -/
-theorem hop6_for_some {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem hop6_for_some {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128) (a : fictionet_core.addresses.Address)
     (hr : Host.route6_for mem h rq d = ok (.Ok (some a))) (r : U32)
     (hp : Host.payload_max6 mem h d = ok r) :
@@ -390,17 +390,17 @@ theorem firstHop4_of_hop4For_evict (c : Config) (e4 : List Cidr4) (e6 : List Cid
 
 /-! ## `pull`, `want`, `wake`, `prepare`, `emit`, `unsent`, `max_sizes4` -/
 
-theorem pull_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
+theorem pull_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) :
     Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
       mem s now = ok (.Nothing, s) := rfl
 
-theorem wake_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem wake_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ w : U64,
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
@@ -448,11 +448,11 @@ theorem wake_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hea_max : s.reasm.earliest.val = U64.max := by omega
       exact ⟨hiff.mpr hea_max, UScalar.eq_of_val_eq (by rw [hww_max, hmax64])⟩
 
-theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64) (t : Nat)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame) (out : Slice U8)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (howed : q.owed = f :: rest)
     (hlen : out.length = f.bytes.length)
@@ -481,7 +481,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨q_icmp, out', hpop, hout_len, hout_wire, howes', hcnt, hsz⟩ :=
     pop_into_spec mem s.host.icmp f rest out (howed ▸ hinv.owed) hlen
   obtain ⟨hfh, paths', hcache, hpaths'⟩ := hfhop q.paths hinv.paths
-  let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb :=
+  let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
     { s with host := { s.host with now := eff, icmp := q_icmp } }
   have hemit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out =
       ok (s', out') := by
@@ -549,11 +549,11 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
-theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64)
     (why : fictionet_interface_datagrams.SendRefusal)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (howed : q.owed = f :: rest) :
@@ -565,7 +565,7 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outUnsent f (sendRefusalOf why)) q' ∧
       IpInv mem c e4 e6 g4 g6 s' q' := by
   obtain ⟨q_icmp, hpop, howes', hcnt, hsz⟩ := pop_spec mem s.host.icmp f rest (howed ▸ hinv.owed)
-  let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb := { s with host := { s.host with icmp := q_icmp } }
+  let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s with host := { s.host with icmp := q_icmp } }
   let q' : Whole.State := { q with owed := rest }
   have hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why =
       ok s' := by
@@ -589,11 +589,11 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact ⟨s', q', hunsent, rfl, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
 /-- RFC 1122 3.4 `GET_MAXSIZES` API call (`Ip.max_sizes4`) refines `Whole.Step.maxSizes`. -/
-theorem max_sizes4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem max_sizes4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (now : U64) (query : U32 × U32 × U8)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ ans : U32 × U32,
@@ -716,10 +716,10 @@ abbrev LogOnTime (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32
   Whole.OnTimeLog (hostOf c e4 e6 g4 g6) ipChoices (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time l
 
 /-- In a related state no slot is finished (the finished slot of a run is the held one, and none is held). -/
-theorem IpInv0.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem IpInv0.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {l : List Whole.Ev} {q : Whole.State}
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q) :
     ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z := by
@@ -728,10 +728,10 @@ theorem IpInv0.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   rw [hinv.heldNone] at this
   simp at this
 
-theorem IpInv.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem IpInv.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {l : List Whole.Ev} {q : Whole.State}
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z :=
@@ -740,11 +740,11 @@ theorem IpInv.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- **A related state whose reassemblies are not past their deadline at `t` can still be finished from
 `t`**: expire the slots earliest deadline first, each at its own deadline (all are at `t` or later),
 then send what is owed. -/
-theorem recoverable_of_not_overdue {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem recoverable_of_not_overdue {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (l : List Whole.Ev) (q : Whole.State)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (hlog : LogOnTime c e4 e6 g4 g6 l) (t : Nat)
     (hno : ¬ q.Overdue (hostOf c e4 e6 g4 g6) t) :
@@ -820,11 +820,11 @@ theorem not_overdue_of_recoverable_sound (c : Config) (e4 : List Cidr4) (e6 : Li
 
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of
 the table is past its deadline at `t`. -/
-theorem not_overdue_of_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem not_overdue_of_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (l : List Whole.Ev) (q : Whole.State)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
     (hrec : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t) :
@@ -833,11 +833,11 @@ theorem not_overdue_of_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the state `(l, q0)`, whose
 unfinished reassemblies are sound, to the related state `(l ++ es, q)`. -/
-theorem onTime_of_runs_sound {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem onTime_of_runs_sound {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l es : List Whole.Ev) (q0 q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (l es : List Whole.Ev) (q0 q : Whole.State)
     (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q0)
     (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ es) q)
@@ -855,11 +855,11 @@ theorem onTime_of_runs_sound {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the related state
 `(l, q0)` to the related state `(l ++ es, q)`. -/
-theorem onTime_of_runs {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem onTime_of_runs {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s0 s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l es : List Whole.Ev) (q0 q : Whole.State)
+    (s0 s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (l es : List Whole.Ev) (q0 q : Whole.State)
     (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q0)
     (hinv0 : IpInv mem c e4 e6 g4 g6 s0 q0)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ es) q)
@@ -885,11 +885,11 @@ theorem held_sound {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U
     exact absurd ⟨n, z, hfin⟩ hun
   · exact hsound k' r' (List.mem_filter.mpr ⟨hm, by simp [hk]⟩)
 
-theorem finished_of_nil {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (_mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem finished_of_nil {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (_mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (_s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (q : Whole.State)
+    (_s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (l : List Whole.Ev) (q : Whole.State)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hlog : LogOnTime c e4 e6 g4 g6 l)
     (hnil : q.owed = []) (hreasm : q.reasm = []) (hheld : q.held = none) :
@@ -1458,11 +1458,11 @@ private theorem chainHasFragment_nonext (nh : Nat) (b : Bytes)
 
 /-! ## `wrap` helpers for IPv4 (with `cache_hop4` & optional redirect eviction) and IPv6 -/
 
-private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (sa da : Std.Array U8 4#usize) (now : U64) (out out' : Slice U8)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -1478,7 +1478,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           dont_fragment := true, ttl := rq.hop_limit.getD c.hop_limit,
           protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
           destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
-    ∃ host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb,
+    ∃ host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe,
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out =
         ok ({ s with host := host_new }, out') ∧
       host_new.routes4_len = s.host.routes4_len ∧
@@ -1512,7 +1512,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     dsimp only [eff]; split_ifs <;> rfl
   have heff_ge : eff.val = max now.val s.host.now.val := by
     dsimp only [eff]; split_ifs <;> scalar_tac
-  let hBase : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with config := s.host.config, now := eff }
+  let hBase : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with config := s.host.config, now := eff }
   have hstep0 : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
       mem s now rq out = (do
         let host ←
@@ -1600,13 +1600,13 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       simp only [cond, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at hcond'
       obtain ⟨⟨⟨⟨hv4_1, hbNew_f⟩, _⟩, hs24_ne⟩, _⟩ := hcond'
       have hbNew_eq : bNew = false := Bool.eq_false_iff.mpr (by simpa using hbNew_f)
-      let hMid : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+      let hMid : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
         { hBase with icmp := s.host.icmp, redirect4_set := bNew }
       obtain ⟨o1, ho1, ho1v⟩ :=
         ok_of_spec (next_hop4_for_at_spec mem hMid s4 hs4 hs4le hinv.defaults.2.1 src32 dst32 rq.tos eff)
       have hredir_mid : redirOf hMid = none := by simp [redirOf, hMid, hbNew_eq]
       rw [hredir_mid, show hMid.config = c from hcfg, show s4.val.take hMid.v4_len.val = e4 from hs4eq] at ho1v
-      let host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+      let host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
         { hBase with last4 := (dst32, o1), icmp := s.host.icmp,
                      last4_until := core.num.U64.MAX, redirect4_set := bNew }
       have hcache_ok : Host.cache_hop4 mem hBase src32 dst32 rq.tos = ok host_new := by
@@ -1670,7 +1670,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
             by simp [redirOf, hset], by simp [redirOf, host_new, hbf], hqz, hnm⟩
     · -- `cache_hop4` takes the `else` branch: `last4 := (0#u32, none)`
-      let host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+      let host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
         { hBase with last4 := (0#u32, none), icmp := s.host.icmp,
                      last4_until := core.num.U64.MAX, redirect4_set := bNew }
       have hcache_ok : Host.cache_hop4 mem hBase src32 dst32 rq.tos = ok host_new := by
@@ -1710,11 +1710,11 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         source := src32, destination := dst32 } >>= fun (_, out1) => ok ({ s with host := hBase }, out1)) = _
     rw [hw, bind_tc_ok]
 
-private theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (sa da : Std.Array U8 16#usize) (now : U64) (out out' : Slice U8)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -1740,7 +1740,7 @@ private theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     dsimp only [eff]; split_ifs <;> rfl
   have heff_ge : eff.val = max now.val s.host.now.val := by
     dsimp only [eff]; split_ifs <;> scalar_tac
-  let hBase : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with config := s.host.config, now := eff }
+  let hBase : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with config := s.host.config, now := eff }
   obtain ⟨last6_new, hlast6_step, hlast6_inv⟩ :
       ∃ l6 : U128 × U128 × Option U128,
         (if (hBase.last6.1 != src128) || (hBase.last6.2.1 != dst128) then do
@@ -1835,11 +1835,11 @@ private theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-! ## Master UNCONDITIONAL specification for `Ip.header`, `Ip.want`, and `Ip.wrap` -/
 
 /-- Shared specification predicate for `Ip.header`, `Ip.want`, and `Ip.wrap`. -/
-def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
   ∃ o,
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq = ok o ∧
@@ -1890,9 +1890,9 @@ def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)
 
 /-- Read back the translated IPv4 header decision at the current path limit. -/
-theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config)
+theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (c : Config)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
     (hcfg : s.host.config = c) (hsrc_eq : rq.source = .V4 sa)
     (hdst_eq : rq.destination = .V4 da) (most4 : U32)
@@ -2050,9 +2050,9 @@ theorem bind_eq_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {b
 
 /-- Once the native IPv4 header accepts the source and route, a payload
 over the learned path limit is refused before packet construction. -/
-theorem header_ipv4_path_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem header_ipv4_path_oversize {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
     (hsrc : rq.source = .V4 sa) (hdst : rq.destination = .V4 da)
     (probe : U32) (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
@@ -2129,9 +2129,9 @@ theorem header_ipv4_path_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         exact refuseAfterRoute _ route
 
 /-- A payload over the link limit is over any learned IPv4 path limit. -/
-theorem header_ipv4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem header_ipv4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
     (hsrc : rq.source = .V4 sa) (hdst : rq.destination = .V4 da)
     (probe : U32) (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
@@ -2150,11 +2150,11 @@ theorem header_ipv4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact header_ipv4_path_oversize mem s rq sa da hsrc hdst probe hd route most4 cap
     (Nat.lt_of_le_of_lt belowLink oversize)
 
-private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 4#usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (hdst_eq : rq.destination = .V4 da) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
@@ -2535,7 +2535,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                         src32 dst32 rq.tos hne_r nh hhop_was
                     exact ⟨paths_e, hcache_e, by rw [hred_now]; exact hpaths_e,
                       fun f hf => by rw [hqnil] at hf; cases hf⟩
-                let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb := { s with host := host_new }
+                let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s with host := host_new }
                 let fr : StackBoundary.Frame :=
                   ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
                 have hnh_eq : addrOf hd.requested.next_hop = natBytes 4 nh.val := by
@@ -2758,11 +2758,11 @@ private theorem ipv6_built_bytes_ge (cfg : HostConfig) (req : Send) (fr : StackB
   rw [hbody'] at hbody_le
   omega
 
-private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (sa da : Std.Array U8 16#usize) (nh : U128) (paths' : HostPaths)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -2832,7 +2832,7 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         h40 (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
     obtain ⟨eff, last6_new, hwrap, heff_ge, hlast6_inv⟩ :=
       wrap6_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv hsrc_eq hdst_eq hw
-    let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb :=
+    let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
       { s with host := { s.host with now := eff, last6 := last6_new } }
     let fr : StackBoundary.Frame :=
       ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
@@ -2909,11 +2909,11 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ⟨⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩, hbuilt_buf, hby_eq, rfl⟩, rfl⟩,
       rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 16#usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (hdst_eq : rq.destination = .V6 da) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
@@ -3493,11 +3493,11 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 (zero `SendOk` hypotheses, zero `hmono`/`hfresh`, universal MTU, unconditional
 `127/8` refusal, protocol 46 RSVP refusal, `> 65535` `TooLarge`, and `Sending.Later`
 waking via `want_wake`). -/
-theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
@@ -3506,9 +3506,9 @@ theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   | V6 da => exact header_spec_v6 mem c e4 e6 g4 g6 s q rq da hinv hdst_eq
 
 /-- An IPv4 packet wrapped into a buffer admitted by the path MTU is atomic. -/
-theorem wrap_ipv4_atomic {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem wrap_ipv4_atomic {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64)
     (src dst : Std.Array U8 4#usize) (out sent : Slice U8)
     (source : rq.source = .V4 src) (destination : rq.destination = .V4 dst)
@@ -3529,7 +3529,7 @@ theorem wrap_ipv4_atomic {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     | false => exact absurd ⟨room, packetSize⟩ rules.2
     | true => rfl
   subst wrote
-  have finish (chooseHost : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb))
+  have finish (chooseHost : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe))
       (success : (do
         let host ← chooseHost
         let (_, bytes) ← fictionet_proto_ip.ipv4.write out header
@@ -3552,9 +3552,9 @@ theorem wrap_ipv4_atomic {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- A routed IPv4 send uses the ceiling exposed to the transport. Accepted
 packets are atomic and an oversized request returns its size error. -/
-theorem ipv4_send_current_path_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem ipv4_send_current_path_rfc {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64)
     (src dst : Std.Array U8 4#usize) (sizes : U32 × U32)
     (source : rq.source = .V4 src) (destination : rq.destination = .V4 dst)
@@ -3570,7 +3570,7 @@ theorem ipv4_send_current_path_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ok (.Never .TooLarge)) ∧
     (∀ hd, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
         mem s rq = ok (.Now hd) →
-      ∀ (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (out sent : Slice U8),
+      ∀ (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (out sent : Slice U8),
         out.length = 20 + rq.payload.val →
         Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
           mem s now rq out = ok (s', sent) →
@@ -3611,11 +3611,11 @@ theorem ipv4_send_current_path_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact Bool.noConfusion (atomic.1.symm.trans fragmented.1)
 
 /-- `Ip.want` always succeeds and preserves `IpInv` (only possibly setting `want_wake := 0`). -/
-theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ s',

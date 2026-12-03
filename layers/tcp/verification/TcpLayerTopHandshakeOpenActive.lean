@@ -33,9 +33,9 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! ## Complete `CallObl` for `TcpHostCall.OpenActive` -/
 
-theorem call_open_active_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_impl {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
@@ -86,7 +86,7 @@ theorem call_open_active_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
                   rw [ho] at hnone; cases ok_inj hnone
                 have hslot : SlotSome mem s row c := ⟨n_cnt, hcnt_s, hrow_lt, ho⟩
                 obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-                let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+                let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
                 have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by
                   simpa [Tcp.connect_conflicts, s1] using hconf
                 have hreus1 : Tcp.row_reusable mem s1 row = ok true := by
@@ -123,7 +123,7 @@ theorem call_open_active_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
                   have href_fl : user.Conn.open_active_refusal row_fl ends = ok none := by
                     unfold user.Conn.open_active_refusal at href ⊢
                     simpa [row_fl, hcl] using href
-                  have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow) = s_fl := by
+                  have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s_fl := by
                     cases s_fl; simp at hfl_clk; subst hfl_clk; rfl
                   obtain ⟨ts_off, hts_off, hts_val⟩ := ts_offset_spec s_fl.key ends
                   have hts_sync :
@@ -133,7 +133,7 @@ theorem call_open_active_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
                     hRel_fl heff_fl (by rw [hs_fl_eq]; exact tcpRowsEquiv_refl mem s_fl)
                     hnet hslot_fl rfl rfl hgen hrep0 hconf_fl href_fl ts_off hts_sync
                   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-                  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
+                  let s'' : Tcp M Bf Rn Rw Ow Ls := { s_fl with rows := back (some row'') }
                   have hclk_eq_fl : r.clock (l ++ [ev_fl]) now = t := by
                     have hlat_fl : r.latest (l ++ [ev_fl]) = t := latest_append_eq_clock l ev_fl now rfl
                     change max now.val (r.latest (l ++ [ev_fl])) = max now.val (r.latest l)
@@ -143,7 +143,7 @@ theorem call_open_active_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
                       ok ((.Named { row := row, generation := row''.generation }, out), s'') :=
                     tcpHostApi_call_eq (by
                       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-                      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+                      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
                       have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
                       have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows row = ok (some c) := ho
                       rw [hs1]

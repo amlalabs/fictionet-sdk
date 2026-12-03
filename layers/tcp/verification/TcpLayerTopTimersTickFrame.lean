@@ -23,12 +23,12 @@ namespace TcpLayerTopTimersTickFrame
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Host `s'` is host `s` with slot `at_` holding `row'`; the owed queue, key, turn,
 deferral and clock are unchanged. -/
-structure SlotUpdate (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow)
+structure SlotUpdate (mem : memory.Memory M Bf Rn Rw Ow Ls) (s s' : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) (row' : conn.Conn Bf Rn) : Prop where
   clock : s'.clock = s.clock
   owed : s'.owed = s.owed
@@ -44,7 +44,7 @@ structure SlotUpdate (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw 
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
   at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row')
 
-theorem slot_cases {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+theorem slot_cases {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hup : SlotUpdate mem s s' at_ row') (hslot : SlotSome mem s at_ row) (j : Usize)
     (r : conn.Conn Bf Rn) :
     SlotSome mem s' j r ↔ (j = at_ ∧ r = row') ∨ (j ≠ at_ ∧ SlotSome mem s j r) := by
@@ -122,7 +122,7 @@ theorem slotInv_host {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 
 /-- Match the endpoint fields used by the row's state when updating a slot
 under the same record histories. A row may also clear its deferral. -/
-theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -336,7 +336,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
   hRel.open_first⟩, hRows', hnb', hdue'⟩
 
 /-- An unchanged log keeps the caller's record histories through the slot update. -/
-theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -370,7 +370,7 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
     hpend hpendR (fun h => by rwa [← hdef]) hrmi hnew
 
 /-- One slot changes and the host log is unchanged. -/
-theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hRel : TcpTopRel mem laws config key s l h)
     (hslot : SlotSome mem s at_ row)

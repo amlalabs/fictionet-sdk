@@ -43,8 +43,8 @@ open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
 
 /-- **What the processed SYN-RECEIVED row keeps of the loss-recovery state** (see the module
 comment). -/
-theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_recovery_native {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -313,7 +313,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
 /-- **The loss-recovery record of the processed SYN-RECEIVED row.** -/
 theorem goRowRecovery : GoRowRecovery := by
   unfold GoRowRecovery
-  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
+  intro M Bf Rn Rw Ow Ls mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc hret hce_eq hbelow hnet_pair htake
     wr hrw hnot env hnc hopen hce'1 hceOn hgen hverd hflags hact hstep hreply hseg

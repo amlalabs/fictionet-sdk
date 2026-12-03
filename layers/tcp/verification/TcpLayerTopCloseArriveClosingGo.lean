@@ -73,9 +73,9 @@ theorem close_state_closing {st : conn.State} (h : st = .Closing ∨ st = .LastA
 clock `now1` by the quiet tick, is written back by the actual
 `Tcp.take_general` when the decoded arrival leaves it neither CLOSED nor
 LISTEN with no reply. -/
-theorem take_general_closing_ticked {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_closing_ticked {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row final : conn.Conn Bf Rn}
@@ -115,7 +115,7 @@ theorem take_general_closing_ticked {M Bf Rn Rw Ow : Type}
   rw [hrow] at erow
   obtain rfl := TcpLayerArrive.ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows i row back emut row0
-  let s2 : Tcp M Bf Rn Rw Ow := { s with
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := now1
     rows := back (some row0)
     reports_owed := row.reports.pending || s.reports_owed
@@ -174,9 +174,9 @@ its ACK are read on the row the quiet tick hands the arrival
 (`{ row with now := now1 }`); the row written back is in TIME-WAIT at `now1`,
 and the log after the arrival `x` at `now1` is in TIME-WAIT with its anchor
 at the arrival. -/
-theorem closing_take_general_timeWait_ticked {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem closing_take_general_timeWait_ticked {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
@@ -265,9 +265,9 @@ theorem closing_take_general_timeWait_ticked {M Bf Rn Rw Ow : Type}
 (RFC 9293 §3.10.7.4, CLOSING STATE, "otherwise, ignore the segment"):
 `closing_take_general_stay` with the stored row's clock at or below the
 arrival's clock `now1`; the row written back is still CLOSING. -/
-theorem closing_take_general_stay_ticked {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem closing_take_general_stay_ticked {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
@@ -421,9 +421,9 @@ check from an unacceptable segment's return. The processed row `c'` meets `ProcO
 `openRx c c.now.val bts arv .process ceHon q samp`. This is the Phase 2 Go
 machinery (`GoStep`) for CLOSING and LAST-ACK rows. -/
 def CloseGoStep : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -529,7 +529,7 @@ theorem runSack_arg {B E : Type} (row : conn.Conn B E)
 
 /-- The native open-row arrival of a CLOSING or LAST-ACK row ticked to the
 arrival clock `now1` returns `reply` and the row `final`. -/
-def CloseRun {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CloseRun {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (bytes : Slice U8) (ce : Bool) (now1 : U64) (reply : arrive.Reply) (final : conn.Conn Bf Rn) :
     Prop :=
@@ -540,7 +540,7 @@ def CloseRun {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (if sackUsed row decoded sg ce then ce else false) = ok (reply, final)
 
 /-- The ACK check of that run answers `step` with the row `c2`. -/
-def CloseAck {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CloseAck {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (ce : Bool) (now1 : U64) (step : arrive.Step) (c2 : conn.Conn Bf Rn) : Prop :=
   arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

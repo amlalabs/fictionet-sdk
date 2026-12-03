@@ -32,7 +32,7 @@ namespace TcpLayerTopRowsInvPlusHost
 
 section Deferred
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem deferred_mask_bits_or_owed_local (m : U8)
@@ -137,7 +137,7 @@ private theorem deferRow_deferred_bit {Bf Rn : Type} (r : conn.Conn Bf Rn) :
   simp at hbit
 
 /-- `Layer.deferred` when `s.prepared = Prepared.Nothing`. -/
-theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h) (hp : s.prepared = .Nothing) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopInvPlus mem laws config key s'' (l ++ es) h ∧
@@ -178,7 +178,7 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
     hsame hclk (fun _ _ hx => List.mem_append_left _ hx) hrecBack
 
 /-- `Layer.deferred` when `s.prepared = Prepared.Reset`. -/
-theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (hp : s.prepared = .Reset) (howed_pos : 0 < s.owed_len.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = TcpLayerStepClock.effNow s now) :
@@ -192,7 +192,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     (config := config) (key := key) now H.toRel
   let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
   let s1 := TcpLayerStepClock.stepped s now
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s1 with
       prepared := .Nothing,
       deferred_mask := s.deferred_mask ||| DEFERRED_OWED,
@@ -270,7 +270,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
 /-- Same-host-log lift for `Layer.deferred` when `s'.prepared` is `.Nothing` or `.Reset`
 (or an unarmed `.Row`), for any host-log-neutral suffix `es'`. -/
 theorem deferred_of_same_hostLog
-    {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h : List LayerEv}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {l' es' : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (H : TcpTopInvPlus mem laws config key s' l' h)
     (hdef : (tcpTakes mem).LayerInst.deferred s' now = ok s'')

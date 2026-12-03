@@ -67,12 +67,12 @@ private theorem lossDetected_of_trace {Secret : Type} {cfgOf : Secret → LocalC
     | replace trace := trace.2
 
 section RowTickOfferAndPreparePlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Single-pass `plan_row` + `offerTail` classification over `RowsInvPlus` / `TcpTopInvPlus`. -/
 theorem offer_tail_single_pass_plus
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -251,7 +251,7 @@ theorem offer_tail_single_pass_plus
         unfold plan_row
         simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, hPlanSeated, hNoText, hNotLt,
           hSeatedNowEq, hob, seatedNow]
-      let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some seatedNow), clock := effNow s now }
+      let after : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some seatedNow), clock := effNow s now }
       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i seatedNow := by
         refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
                  key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
@@ -304,7 +304,7 @@ theorem offer_tail_single_pass_plus
         unfold plan_row
         simp only [hSynTrue, bind_ok, ↓reduceIte, hSeatRun, hPlanSeated, hNoText, hNotLt,
           hSeatedNowEq, hob, seatedNow]
-      let after : Tcp M Bf Rn Rw Ow :=
+      let after : Tcp M Bf Rn Rw Ow Ls :=
         { s with rows := back (some seatedNow), prepared := .Row i, built := built, clock := effNow s now }
       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i seatedNow := by
         refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
@@ -392,7 +392,7 @@ theorem offer_tail_single_pass_plus
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
             ok (0#u8, { row with owes := false }, s.built) :=
         TcpLayerTopTimersProgress.plan_row_nothing_spec mem row s.key s.built (effNow s now) hSynFalse hp
-      have afterEq : ({ stepped s now with rows := back (some { row with owes := false }) } : Tcp M Bf Rn Rw Ow) =
+      have afterEq : ({ stepped s now with rows := back (some { row with owes := false }) } : Tcp M Bf Rn Rw Ow Ls) =
           { s with rows := back (some { row with owes := false }), clock := effNow s now } := by
         unfold stepped effNow; split <;> rfl
       have plus' : TcpTopInvPlus mem laws config key
@@ -441,7 +441,7 @@ theorem offer_tail_single_pass_plus
       rw [clockSettled] at hHold hFloor hArmed hWake
       let nextRow : conn.Conn Bf Rn :=
         { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
-      let after : Tcp M Bf Rn Rw Ow :=
+      let after : Tcp M Bf Rn Rw Ow Ls :=
         { s with rows := back (some nextRow), clock := effNow s now }
       have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -608,7 +608,7 @@ theorem offer_tail_single_pass_plus
           let nextRow : conn.Conn Bf Rn := { row2 with now := effNow s now }
           obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut nextRow
           obtain ⟨sameCountCC, readBackCC⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut row2
-          let sCC : Tcp M Bf Rn Rw Ow := { stepped s now with rows := back (some row2) }
+          let sCC : Tcp M Bf Rn Rw Ow Ls := { stepped s now with rows := back (some row2) }
           have updCC : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) sCC i row2 := by
             refine { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl,
                      key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
@@ -638,7 +638,7 @@ theorem offer_tail_single_pass_plus
             ⟨cntN, sameCountCC.trans hCntN, hLtN, updCC.at_row⟩
           cases ob with
           | none =>
-            let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some nextRow), clock := effNow s now }
+            let after : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some nextRow), clock := effNow s now }
             have update : TcpLayerTopTimersTickFrame.SlotUpdate mem sCC after i nextRow := by
               refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
                        key_eq := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
@@ -662,7 +662,7 @@ theorem offer_tail_single_pass_plus
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               nextRow plan built hCold hTx hob
-            let after : Tcp M Bf Rn Rw Ow :=
+            let after : Tcp M Bf Rn Rw Ow Ls :=
               { s with rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
             have update : TcpLayerTopTimersTickFrame.SlotUpdate mem sCC after i nextRow := by
               refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
@@ -802,7 +802,7 @@ theorem offer_tail_single_pass_plus
                     obtain ⟨p', hp'⟩ := hAckSome ha h1 h2 h3
                     cases hp'
                 let nextRow : conn.Conn Bf Rn := { current with owes := false }
-                let after : Tcp M Bf Rn Rw Ow :=
+                let after : Tcp M Bf Rn Rw Ow Ls :=
                   { s with rows := back (some nextRow), clock := effNow s now }
                 obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut nextRow
                 have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
@@ -894,7 +894,7 @@ theorem offer_tail_single_pass_plus
                     rw [hDeniedPlan, hAckRun, bind_ok]
                     dsimp only
                     rw [hClkEq, hob, bind_ok]
-                  let after : Tcp M Bf Rn Rw Ow :=
+                  let after : Tcp M Bf Rn Rw Ow Ls :=
                     { s with rows := back (some nextRow), clock := effNow s now }
                   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
                     refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
@@ -957,7 +957,7 @@ theorem offer_tail_single_pass_plus
                     rw [hDeniedPlan, hAckRun, bind_ok]
                     dsimp only
                     rw [hClkEq, hob, bind_ok]
-                  let after : Tcp M Bf Rn Rw Ow :=
+                  let after : Tcp M Bf Rn Rw Ow Ls :=
                     { s with rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
                   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
                     refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,

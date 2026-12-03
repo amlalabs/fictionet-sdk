@@ -68,8 +68,8 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 
 /-- `RowRecords` across an ECN timer-hold release (`TickEcnRelease` with
 `first_handoff = .None`) on an unsent `SYN-RECEIVED` row (`send.max = send.iss`). -/
-theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}

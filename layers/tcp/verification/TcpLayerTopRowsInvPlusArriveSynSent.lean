@@ -99,12 +99,12 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusArriveSynSent
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Quiet `SYN-SENT` zero-MSS bare `<SYN>` with room in the reset ring, as `TakenArriveOblPlus`. -/
 theorem arrive_synSent_zeroMss_bare_taken_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -297,9 +297,9 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     cases ce
     · have eq := baseObservation.1.1
       have owedEq : base.owed = s.owed :=
-        (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed) eq).trans (by split <;> rfl)
+        (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed) eq).trans (by split <;> rfl)
       have lenEq : base.owed_len = s.owed_len :=
-        (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed_len) eq).trans (by split <;> rfl)
+        (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed_len) eq).trans (by split <;> rfl)
       rw [owedEq, lenEq]; exact originalRoom
     · have eq := baseObservation.1; subst base; exact originalRoom
   have geometry := baseRel.clock_inv
@@ -400,7 +400,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
   exact ⟨at_, after, _, take, related, atTime, onTime, recStep⟩
 
 theorem arrive_synSent_zeroMss_bare_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -420,7 +420,7 @@ theorem arrive_synSent_zeroMss_bare_plus
 /-- Quiet `SYN-SENT` zero-MSS `<SYN,ACK>` with room (reset + abort to `.Closed`),
 as `TakenArriveOblPlus`. -/
 theorem arrive_synSent_zeroMss_synAck_taken_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -633,9 +633,9 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     cases ce
     · have eq := baseObservation.1.1
       have owedEq : base.owed = s.owed :=
-        (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed) eq).trans (by split <;> rfl)
+        (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed) eq).trans (by split <;> rfl)
       have lenEq : base.owed_len = s.owed_len :=
-        (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed_len) eq).trans (by split <;> rfl)
+        (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed_len) eq).trans (by split <;> rfl)
       rw [owedEq, lenEq]; exact originalRoom
     · have eq := baseObservation.1; subst base; exact originalRoom
   have geometry := baseRel.clock_inv
@@ -715,7 +715,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
   obtain ⟨finalRead, backFinal, readFinal, mutFinal⟩ := laws.rows.1 rowsFinal at_
   rw [atRow] at readFinal; obtain rfl := ok_inj readFinal
   obtain ⟨midCount, midRows⟩ := laws.rows.2.1 rowsFinal at_ _ backFinal mutFinal replyRow
-  let sMid : Tcp M Bf Rn Rw Ow :=
+  let sMid : Tcp M Bf Rn Rw Ow Ls :=
     { base with
       clock := nativeClock
       rows := backFinal (some replyRow)
@@ -884,7 +884,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     simpa only [es, List.append_assoc, List.singleton_append] using both
 
 theorem arrive_synSent_zeroMss_synAck_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -907,7 +907,7 @@ theorem arrive_synSent_zeroMss_synAck_plus
 as `TakenArriveOblPlus`, completely discharging host step, `RowRecovery`, `RowReads`,
 `SavedEst`, `RowPathCong`, and `RowSackCong` with zero residual. -/
 theorem arrive_synSent_crossing_taken_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -1161,7 +1161,7 @@ theorem arrive_synSent_crossing_taken_plus
     (by rw [clockAtMax]; exact Nat.le_max_right _ _) oldClock callTime.symm quietAtClock decode
     segment received header optionsRep rfl rfl ports arrival
     (controls hb addresses netRead datagram decode) reverseNetwork pairNetwork agreedOk receive count atRow other
-  let afterHost : Tcp M Bf Rn Rw Ow :=
+  let afterHost : Tcp M Bf Rn Rw Ow Ls :=
     { base with
       clock := nativeClock
       rows := rowsFinal
@@ -1224,7 +1224,7 @@ theorem arrive_synSent_crossing_taken_plus
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, recStep⟩
 
 theorem arrive_synSent_crossing_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -1249,7 +1249,7 @@ private theorem wire_bit_loc (f b : U8) (k : Nat) (hb : b.val = 2 ^ k) :
 /-- Quiet `SYN-SENT` bare `<SYN,ACK>` (`SYN-SENT` -> `ESTABLISHED`),
 as `TakenArriveOblPlus`, discharging host step, `SavedEst`, `RowPathCong`, and `RowSackCong`. -/
 theorem arrive_synSent_synAck_bare_taken_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -1701,7 +1701,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       accepts noRst synSet roomAll shiftBound hlt hfit arrival bare noProc phaseEq hfin0 hrs rfl
       specAckOn specUrgOff htaken hlen hackw specSeq hw specWindow.symm validNew hest fx.ack_far
       fx.unacked_zero fx.urgent_clear fx.no_owed hten
-  let afterHost : Tcp M Bf Rn Rw Ow :=
+  let afterHost : Tcp M Bf Rn Rw Ow Ls :=
     { base with
       clock := nativeClock
       rows := rowsFinal
@@ -1770,7 +1770,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, recStep⟩
 
 theorem arrive_synSent_synAck_bare_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -1817,7 +1817,7 @@ private theorem same_decoded_loc {proto : U8} {dg : fictionet_interface_datagram
 /-- Full quiet `SYN-SENT` peer-`<SYN>` process dispatcher over `TakenArriveOblPlus`
 whenever the reset ring has room (`s.owed_len.val < cap`). -/
 theorem arrive_synSent_process_taken_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -1877,7 +1877,7 @@ theorem arrive_synSent_process_taken_plus
 /-- Full quiet `SYN-SENT` peer-`<SYN>` process dispatcher over `ArriveOblPlus`
 (covering both room and full reset ring). -/
 theorem arrive_synSent_process_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -1939,7 +1939,7 @@ theorem arrive_synSent_process_plus
 
 /-! ## Section 4: Due-timer `SYN-SENT` arrival over `ArriveOblPlus` -/
 
-private theorem quiet_synSent_partition {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
+private theorem quiet_synSent_partition {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn}
     {time : Nat} {flags : U8} {wireAck : U32}
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR))
@@ -1992,9 +1992,9 @@ private theorem quiet_synSent_partition {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn
 `TcpTopInvPlus` through `synSent_due_tick_plus` into both closed-port and quiet
 post-tick arms. -/
 theorem arrive_synSent_due_sent_plus_obl
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
-    (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
+    (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
       TcpTopInvPlus mem laws config key s0 l0 h0 →
       0 < s0.owed_len.val → OwesPrepare (tcpTakes mem) s0 now0)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -2189,14 +2189,14 @@ theorem arrive_synSent_due_sent_plus_obl
 discharges a decoded unicast transport arrival matching a `SYN-SENT` row over
 `TcpTopInvPlus` (`ArriveOblPlus`). -/
 theorem arrive_synSent_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key s l h)
-    (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
+    (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
       TcpTopInvPlus mem laws config key s0 l0 h0 →
       0 < s0.owed_len.val → OwesPrepare (tcpTakes mem) s0 now0)
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key

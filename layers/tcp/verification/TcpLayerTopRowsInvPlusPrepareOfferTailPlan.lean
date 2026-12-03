@@ -51,10 +51,10 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowTickOfferAndPreparePlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-private def offerReplanLocalPlus (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+private def offerReplanLocalPlus (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (eff : U64) (row : conn.Conn Bf Rn) (built : output.Built) (flags : U8) :
     Result (output.Built × conn.Conn Bf Rn × U8) :=
   if flags = PLAN_AGAIN then do
@@ -67,7 +67,7 @@ private def offerReplanLocalPlus (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M 
   else ok (built, row, flags)
 
 theorem offer_tail_plan_row_none_local
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row next : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row next : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (planRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -90,7 +90,7 @@ theorem offer_tail_plan_row_none_local
           let i1 ← output.Built.length built
           let t := back (some selected)
           ok (some i1, { s with rows := t, prepared := .Row i, built := built, clock := c })) :
-        Result (Option Usize × Tcp M Bf Rn Rw Ow)) =
+        Result (Option Usize × Tcp M Bf Rn Rw Ow Ls)) =
       ok (none, { s with rows := back (some next), clock := c }) := by
     intro c
     simp only [offerReplanLocalPlus, hneAgain, hneOne, ↓reduceIte, bind_ok, uncurry_apply_pair]
@@ -105,7 +105,7 @@ theorem offer_tail_plan_row_none_local
     exact hStep _
 
 theorem offer_tail_plan_row_some_local
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row next : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row next : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {built' : output.Built} {len : Usize} (now : U64)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (planRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -128,7 +128,7 @@ theorem offer_tail_plan_row_some_local
           let i1 ← output.Built.length built
           let t := back (some selected)
           ok (some i1, { s with rows := t, prepared := .Row i, built := built, clock := c })) :
-        Result (Option Usize × Tcp M Bf Rn Rw Ow)) =
+        Result (Option Usize × Tcp M Bf Rn Rw Ow Ls)) =
       ok (some len, { s with rows := back (some next), prepared := .Row i, built := built', clock := c }) := by
     intro c
     simp only [offerReplanLocalPlus, hneAgain, bne_self_eq_false, Bool.false_eq_true, builtLen,
@@ -144,7 +144,7 @@ theorem offer_tail_plan_row_some_local
     exact hStep _
 
 theorem offer_tail_plan_row_replan_none_local
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row restarted selected : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row restarted selected : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (planRun1 : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -174,7 +174,7 @@ theorem offer_tail_plan_row_replan_none_local
           let i1 ← output.Built.length built
           let t := back (some sel)
           ok (some i1, { s with rows := t, prepared := .Row i, built := built, clock := c })) :
-        Result (Option Usize × Tcp M Bf Rn Rw Ow)) =
+        Result (Option Usize × Tcp M Bf Rn Rw Ow Ls)) =
       ok (none, { s with rows := back (some selected), clock := c }) := by
     intro c h2
     simp only [offerReplanLocalPlus, ↓reduceIte, h2, bind_ok, uncurry_apply_pair, hneOne]
@@ -189,7 +189,7 @@ theorem offer_tail_plan_row_replan_none_local
     exact hStep _ planRun2
 
 theorem offer_tail_plan_row_replan_some_local
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row restarted selected : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row restarted selected : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {built' : output.Built} {len : Usize} (now : U64)
     (owes : row.owes = true) (noReset : row.reset = .None)
     (planRun1 : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -219,7 +219,7 @@ theorem offer_tail_plan_row_replan_some_local
           let i1 ← output.Built.length built
           let t := back (some sel)
           ok (some i1, { s with rows := t, prepared := .Row i, built := built, clock := c })) :
-        Result (Option Usize × Tcp M Bf Rn Rw Ow)) =
+        Result (Option Usize × Tcp M Bf Rn Rw Ow Ls)) =
       ok (some len, { s with rows := back (some selected), prepared := .Row i, built := built', clock := c }) := by
     intro c h2
     simp only [offerReplanLocalPlus, ↓reduceIte, h2, bind_ok, uncurry_apply_pair,

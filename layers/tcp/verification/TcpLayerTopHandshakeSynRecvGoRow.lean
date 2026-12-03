@@ -47,8 +47,8 @@ row, `TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage` then
 only when the ACK covers a FIN we sent), ESTABLISHED only with no FIN queued,
 SND.UNA past the old one, and the old row's FIN, reports, reset, R2, timestamp
 offset, ends, agreement, RTT settings, ISS and receive side. -/
-theorem synRecv_go_ack_row {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_ack_row {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 : conn.Conn B E}
@@ -177,8 +177,8 @@ stage, the text stage from `c5` to `c6` keeping `FinTailKeep` and the receive
 ring's size, the state kept with no peer FIN taken, or, on a FIN taken in
 order, CLOSE-WAIT from ESTABLISHED and CLOSING from FIN-WAIT-1 (our FIN not
 sent, `ownFin`), and the final `owes` step. -/
-theorem synRecv_go_tail_out {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_tail_out {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -360,8 +360,8 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
 #print axioms synRecv_go_tail_out
 
 /-- **The FIN arm of `synRecv_go_row_clauses`** (scaffold): the same conclusion for a segment carrying <FIN>. -/
-theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_row_clauses_fin {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -573,8 +573,8 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
 /-- **The row clauses of the processed SYN-RECEIVED row** (see the module
 comment). The old row `c` (the slot's row with its clock step) meets the
 clauses given as `old_*`; the receive premises are `open_tail_shape`'s. -/
-theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_row_clauses {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}

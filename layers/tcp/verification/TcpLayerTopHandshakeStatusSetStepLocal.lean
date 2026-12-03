@@ -38,9 +38,9 @@ private theorem neutral_localSetting (t : Nat) (nm : Nat) :
     TcpLayerTopCloseLog.Neutral (.localSetting t nm) :=
   ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
 
-theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_local_setting {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
     (row row' : conn.Conn Bf Rn)

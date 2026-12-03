@@ -65,9 +65,9 @@ theorem host_time_le_latest_snoc {rb : Usize} {key : Std.Array U8 32#usize}
   · exact hold e hmem ta hta
   · rw [hhe] at hta; exact Nat.le_of_eq (Option.some.inj hta).symm
 
-theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_flush_row_reset_owed {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
@@ -96,7 +96,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   let nm_old := slotRecordId at_ row
   let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
   let ev_fl : CallsEv Msg := .flushAbort t nm_old
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s1.rows at_
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
   have ho_eq : o = some row := Option.some.inj (by
@@ -106,7 +106,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     exact congrArg some h1)
   subst ho_eq
   obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s1.rows at_ row back hmut row_fl
-  let s_mid : Tcp M Bf Rn Rw Ow := { s1 with rows := back (some row_fl) }
+  let s_mid : Tcp M Bf Rn Rw Ow Ls := { s1 with rows := back (some row_fl) }
   obtain ⟨s_fl, howe, hf_rows, hf_key, hf_turn, hf_prep, hf_built, hf_rep, hf_adv, hf_dm, hf_da, hf_os,
       hf_cap, -, hf_non⟩ :=
     owe_with_ts_spec laws s_mid hRel.clock_inv.owed_cap_pos hRel.clock_inv.owed_cap_ok

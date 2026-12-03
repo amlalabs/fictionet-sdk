@@ -414,9 +414,9 @@ the steps before the text leave; then across `arrive_text`
 (`TcpLayerTopHandshakeSynSentEstText.SynAckAfter` and its `TextShape`,
 `synAck_text_keep`). The new log's endpoint trace (`htr`, with the urgent
 report `urg` if any) gives `est_fin_none`. -/
-theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_text_procRowOk {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc' : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat}
     {cg : CongestionVars} {urg : Option Nat} {rest : List (CallsEv Msg)}
@@ -1127,7 +1127,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 /-- `SynAckTextProcRowOk`: the record without an urgent report, the reactions
 after the arrival. -/
 theorem synAckTextProcRowOk : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr hmatch'
   exact synAck_text_procRowOk hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet lifted good
@@ -1142,7 +1142,7 @@ theorem synAckTextProcRowOk : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTex
 /-- `SynAckUrgProcRowOk`: the record with the urgent report `urg` the run
 queued, the reactions then the report after the arrival. -/
 theorem synAckUrgProcRowOk : TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt urg hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good accepts noRst synSet room hshift hlt hfit hrun htextual _hrepNone _hrepSome hdata
     hobs hnp htr hmatch'

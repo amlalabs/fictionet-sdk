@@ -41,13 +41,13 @@ namespace TcpLayerTopTimersTickReturnTwRel
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The arrival tick of an R2 return to TIME-WAIT**, with the record witness's last log for
 the slot when the TIME-WAIT row is kept: the TIME-WAIT log `prev` resumed after the reopened
 log `inc` (`resumedNext prev inc`), the record's last two logs before the return. -/
-theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -194,7 +194,7 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
 
 
 /-- **The arrival tick of an R2 return to TIME-WAIT.** -/
-theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -241,7 +241,7 @@ theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
   exact ⟨es, relation, atNow, own, generation, ends, state, slot, closedState,
     suffix, postCs, postReads, postRows, postNb, postDue, sameOther, timing⟩
 
-theorem tick_return_tw_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_tw_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -290,7 +290,7 @@ theorem tick_return_tw_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
 #print axioms tick_return_tw_rel_with_timing
 
 
-theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)

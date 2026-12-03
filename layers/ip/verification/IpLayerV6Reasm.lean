@@ -397,8 +397,8 @@ within their bounds; a Packet Too Big changes the PMTU records as
 leaves them. -/
 def V6Released (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (unit : Slice U8) (x : Icmp6Message) : Prop :=
-  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State), IpInv0 mem c e4 e6 g4 g6 s q →
+  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State), IpInv0 mem c e4 e6 g4 g6 s q →
     ∃ t, v6.released mem s.host unit = ok { s.host with pmtu6 := t } ∧
       IpLayerPmtu.TableOk c.mtu.val t.val ∧
       (match x with
@@ -410,8 +410,8 @@ def V6Released (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) 
 /-- `v6.released` leaves every host as it is for `unit` (a datagram for a
 transport). -/
 def V6ReleasedKeeps (unit : Slice U8) : Prop :=
-  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb), v6.released mem host unit = ok host
+  ∀ {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe), v6.released mem host unit = ok host
 
 /-- The `ICMPv6` message at `pos` of the packet `p` has no error and reads as
 `x` (RFC 4443 2.3, 2.4). -/
@@ -422,8 +422,8 @@ def Icmp6Reads (p : Bytes) (pos : Nat) (x : Icmp6Message) : Prop :=
 /-- `v6.released` on a unit whose `ICMPv6` message at `at_` reads as `om`: a
 Packet Too Big goes to `v6.too_big` with the host's clock, anything else
 leaves the host as it is. -/
-private theorem v6_released_icmp_dispatch {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem v6_released_icmp_dispatch {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (unit : Slice U8)
     (om : Option fictionet_proto_ip.icmp.Message)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes unit = ok (.Ok h))
@@ -447,8 +447,8 @@ private theorem v6_released_icmp_dispatch {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `v6.released` leaves the host as it is for a unit whose upper layer is
 not `ICMPv6`. -/
-private theorem v6_released_transport {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem v6_released_transport {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (h : fictionet_proto_ip.ipv6.Packet) (pr : U8) (at_ : Usize) (unit : Slice U8)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes unit = ok (.Ok h))
     (htail : h.tail = .Upper pr at_) (hpr : pr ≠ v6.ICMP6) :
@@ -1029,7 +1029,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
               simp [show ¬ (133 ≤ k) by omega, show k ≠ 148 by omega]
             have hrel_keep : ∀ x : Icmp6Message, icmp6Meaning mm = some x → (∀ mtu' q0, x ≠ .packetTooBig mtu' q0) →
                 V6ReleasedKeeps unit → V6Released c e4 e6 g4 g6 unit x := by
-              intro x _ hx hkeep M A4 A6 R4 R6 Sl Re Ms Mb mem s q hinv
+              intro x _ hx hkeep M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe mem s q hinv
               refine ⟨s.host.pmtu6, by rw [hkeep], hinv.pmtu.2, ?_⟩
               cases x with
               | packetTooBig mtu' q0 => exact absurd rfl (hx mtu' q0)
@@ -1178,10 +1178,10 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
 /-- Timeout uses the admitted fragment's stored validity even when its
 address is no longer assigned. The current host still governs reply source,
 route, rate limit and output; the original slot and deadline are unchanged. -/
-theorem v6_timed_out_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_timed_out_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (atIdx : Usize) (now : U64)
     (hnow_eq : now.val = s.host.now.val)
@@ -1518,10 +1518,10 @@ theorem v6_timed_out_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms v6_timed_out_static_spec
 
-theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (storedCfg : HostConfig)
     (sameProtocol : protocolConfig6 storedCfg = protocolConfig6 (hostOf c e4 e6 g4 g6))
@@ -1565,10 +1565,10 @@ theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms v6_timed_out_stored_spec
 
-theorem v6_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (atIdx : Usize) (now : U64)
@@ -1775,10 +1775,10 @@ theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field :
 
 /-- All invariants and RFC proof data carried when `v6.reassembled` returns
 `Arrival.Held` — lets `IpLayerTop` discharge `HeldThen` in a few lines. -/
-structure V6HeldStoredData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+structure V6HeldStoredData {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (protocol : FictionetSpec.Ip.Ipv6Config := protocolConfig6 (hostOf c e4 e6 g4 g6)) where
   idx : Usize
   k : FictionetSpec.Ip.Host.Key
@@ -1835,10 +1835,10 @@ structure V6HeldStoredData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The existing live-profile result extends the same held data and stored
 remainder, adding only its stronger live-admission certificate. -/
-structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (storedCfg : HostConfig := hostOf c e4 e6 g4 g6)
     extends V6HeldStoredData mem c e4 e6 g4 g6 s q (protocolConfig6 storedCfg) where
   reasm6Inv : ReasmV6Inv storedCfg
@@ -1846,17 +1846,17 @@ structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The actual held datagram carries stored remainder facts unconditionally
 and the old live remainder only under its original incoming guard. -/
-def V6HeldCarried {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+def V6HeldCarried {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (live : Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop :=
+    (live : Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) : Prop :=
   ∃ data : V6HeldStoredData mem c e4 e6 g4 g6 s q,
     live → ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ data.k)))
 
-theorem v6HeldCarried_live {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem v6HeldCarried_live {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {live : Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {live : Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q : Whole.State}
     (input : live) (held : V6HeldCarried mem c e4 e6 g4 g6 live s q) :
     Nonempty (V6HeldData mem c e4 e6 g4 g6 s q) := by
   obtain ⟨data, admitted⟩ := held
@@ -1864,10 +1864,10 @@ theorem v6HeldCarried_live {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Current packet admission governs completion; retained entries need
 only their stored packet facts and original slot semantics. -/
-theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (storedProtocol : FictionetSpec.Ip.Ipv6Config) (hinv6 : ReasmV6Stored storedProtocol q.reasm)
     (now : U64) (hnow_eq : now.val = s.host.now.val) (atIdx : Usize)
@@ -2006,7 +2006,7 @@ theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         hwf'.dataMaxBound hwf'.dataMaxAligned hwf'.holdingBound (by rw [hcnt']; exact hat)
         (by rw [hhold']; exact hhold_ne) hpw_rest hslices
     exact ⟨r1, hfree, hrinv1, hc1.trans hcnt', hd1.trans hdm', hh1.trans hhold'⟩
-  have hinv_drop0 : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+  have hinv_drop0 : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max →
       IpInv0 mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 hc1 hd1 =>
@@ -2021,7 +2021,7 @@ theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       sound := fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1,
       v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1,
       pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
-  have hinv_drop : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+  have hinv_drop : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest ∧ r1.count = s.reasm.count ∧
         r1.data_max = s.reasm.data_max ∧ r1.holding = s.reasm.holding →
       IpInv mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 =>
@@ -2564,10 +2564,10 @@ theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Internal RFC 8200 / RFC 3168 IPv6 reassembly delivery theorem (wrapped by
 `IpLayerTop.reasm6_delivers_rfc` with zero `layers/ip/verification` terms in the statement). -/
-theorem reasm6_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem reasm6_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (atIdx : Usize)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) (atIdx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv6Fragment) (first last : Ipv6Fragment)
     (hok : ConfigOk c e4 e6 g4 g6)
@@ -2848,10 +2848,10 @@ theorem reasm6_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms v6_reassembled_static_spec
 
-theorem v6_reassembled_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_reassembled_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (storedCfg : HostConfig) (hinv6 : ReasmV6Inv storedCfg q.reasm)
     (now : U64) (hnow_eq : now.val = s.host.now.val) (atIdx : Usize)
@@ -2903,10 +2903,10 @@ theorem v6_reassembled_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms v6_reassembled_stored_spec
 
-theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (now : U64) (hnow_eq : now.val = s.host.now.val) (atIdx : Usize)

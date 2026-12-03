@@ -67,10 +67,10 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-private theorem synRecv_unsent_release_of_due {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem synRecv_unsent_release_of_due {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s0 : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (rel : TcpTopRel mem laws config key s0 l h)
     (rows : RowsInv mem laws config key s0 cs l)
@@ -100,10 +100,10 @@ private theorem synRecv_unsent_release_of_due {M Bf Rn Rw Ow : Type}
 
 /-- The SYN retry reaches R2 exactly when the selected row already has at least
 three retries and its SYN retry origin is at least 180 seconds old. -/
-theorem synRecv_r2_hit_iff {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_r2_hit_iff {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (rows : RowsInv mem laws config key s cs l)
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived) :
@@ -162,10 +162,10 @@ theorem synRecv_deferred_expiry_of_reached {Bf Rn : Type}
         notPacingOnly ⟨hold, .inr ⟨marker, future⟩⟩), reached⟩
   · exact .inl ⟨Bool.eq_false_iff.mpr hold, reached⟩
 
-theorem synRecv_unsent_user_timeout_far {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_unsent_user_timeout_far {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rows : RowsInv mem laws config key s cs l) (nb : NotBeforeInv mem laws s cs l)
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived)
@@ -177,13 +177,13 @@ theorem synRecv_unsent_user_timeout_far {M Bf Rn Rw Ow : Type}
 
 /-- A due deferred retry below R2 keeps the selected unsent row and then
 takes or offers the arrival using its actual reset queue. -/
-theorem arrive_synRecv_unsent_deferred_waiting_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synRecv_unsent_deferred_waiting_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
     (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key) :
@@ -223,9 +223,9 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus {M Bf Rn Rw Ow : Type}
   rw [clock0] at stays
   exact ⟨out, events, afterInv, atTick, onTimeTick, stays⟩
 
-theorem synRecv_due_outcome_of_deferred_r2 {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow}
-    {after : Tcp M Bf Rn Rw Ow} {slot : Usize} {row : conn.Conn Bf Rn}
+theorem synRecv_due_outcome_of_deferred_r2 {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {after : Tcp M Bf Rn Rw Ow Ls} {slot : Usize} {row : conn.Conn Bf Rn}
     {clock : U64} {closed : Bool}
     (installed : TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row
       clock closed) :
@@ -244,13 +244,13 @@ theorem synRecv_due_outcome_of_deferred_r2 {M Bf Rn Rw Ow : Type}
 /-- A due unsent SYN-RECEIVED retry at R2 uses the actual installed row for the
 arrival's second lookup. A deferred origin in the old selected log justifies
 control-only handling when the existing reset queue leaves the arrival offered. -/
-theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key
@@ -268,7 +268,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
           row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val) := by
   have effVal : (effNow s now).val = max now.val s.clock.val :=
     TcpLayerStepClock.effNow_val s now
-  have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+  have prepareAfter {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)}
       (kept : TcpTopInvPlus mem laws config key after l' h) (positive : 0 < after.owed_len.val) :
       OwesPrepare (tcpTakes mem) after (effNow s now) :=
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
@@ -339,13 +339,13 @@ theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
     afterPlus, afterNB, afterDue, atTick, timed, outcome, .inr ⟨empty, marker⟩, proc⟩
 
 /-- An unsent SYN-RECEIVED arrival after the pacing hold releases before the retained retry. -/
-theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
     :
@@ -378,13 +378,13 @@ theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow : Type}
   exact ⟨out, events, afterInv, atTick, onTimeTick, stays⟩
 
 /-- An unsent SYN-RECEIVED arrival after the pacing hold releases with no retained handoff. -/
-theorem arrive_synRecv_unsent_paced_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synRecv_unsent_paced_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     SynRecvRoute mem laws config key s l h now
@@ -416,14 +416,14 @@ theorem arrive_synRecv_unsent_paced_plus {M Bf Rn Rw Ow : Type}
 
 /-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
 The existing reset queue provides prepare progress if the arrival is refused. -/
-theorem arrive_synRecv_unsent_calm_owed_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synRecv_unsent_calm_owed_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (owed : 0 < s.owed_len.val)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     SynRecvRoute mem laws config key s l h now

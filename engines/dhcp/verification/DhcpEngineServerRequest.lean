@@ -25,13 +25,13 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
 
 namespace DhcpServerRequest
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
 /-- The part of `Server::request` after the server identifier test: the
 client's pool, the form of the request, and the answer. -/
-def tailOf (s : server.Server M B O D J) (request : server.request.Request) (interface : U32)
+def tailOf (s : server.Server M B O D Pl J) (request : server.request.Request) (interface : U32)
     (out : Slice U8) (key : server.Key) :
-    Result (server.Outcome × server.Server M B O D J × Slice U8) := do
+    Result (server.Outcome × server.Server M B O D Pl J × Slice U8) := do
   let i ← server.receive.net_of request interface
   let o ← server.config.pool_of s.config.pools i
   match o with
@@ -71,8 +71,8 @@ def tailOf (s : server.Server M B O D J) (request : server.request.Request) (int
 changes nothing (for a request that names no client too), a DHCPNAK that
 changes nothing, or a DHCPACK that commits; an INIT-REBOOT client gets an answer only when the server has
 its binding or it is off its subnet. -/
-def TailOk (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop :=
+def TailOk (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8) : Prop :=
   (o = .Silent ∧ s' = s) ∨
   (s' = s ∧ (∃ len dest, o = .Reply len dest ∧
       ReplyFacts s.config rx (dbOf inst s) m (.nak m) len dest out' ∧
@@ -109,7 +109,7 @@ theorem init_reboot_of (r : server.request.Request) (m : Dhcp.Message) {j : List
 
 /-- `may_acknowledge` passes a SELECTING request only when `answered` finds
 the offer it answers. -/
-theorem may_ack_selecting (s : server.Server M B O D J) (pool : Usize) (key : server.Key)
+theorem may_ack_selecting (s : server.Server M B O D Pl J) (pool : Usize) (key : server.Key)
     (q a xid : U32) (hp : pool.val < s.config.pools.val.length)
     (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Selecting q a) xid = ok true) :
     ∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid = ok (some o) := by
@@ -146,7 +146,7 @@ theorem may_ack_selecting (s : server.Server M B O D J) (pool : Usize) (key : se
     exact hans _ h
 
 theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
-    (s : server.Server M B O D J) (hI : Inv inst s.config s) (r : server.request.Request)
+    (s : server.Server M B O D Pl J) (hI : Inv inst s.config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (out : Slice U8) (key : server.Key)
     (jsl : Slice U8)
     (hjsl : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok jsl)
@@ -155,7 +155,7 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
     (hidle : r.client_id.length.val ≤ 255)
     (hroom : 548 ≤ out.val.length) (hkeyOf : keyOf key = m.key) (hklen : key.length.val ≤ 255)
     (hreqs : ∀ c, server.request.Request.requests r jsl c = ok (m.requests (oct c)))
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8)
     (h : tailOf inst s r iface out key = ok (o, s', out')) :
     TailOk inst s m (ip iface) o s' out' := by
   have htype : m.msgType = some .request := by rw [hr.type, hkind]; rfl
@@ -382,8 +382,8 @@ theorem step_54_none (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (now 
 theorem same_refl (db : Dhcp.ServerDb) : db.sameLeases db := ⟨rfl, rfl, rfl⟩
 
 /-- The answer of the tail, from a request naming no server. -/
-theorem answers_no54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
-    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D J)
+theorem answers_no54 (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
+    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D Pl J)
     (out' : Slice U8) (hop : m.op = .bootRequest) (htype : m.msgType = some .request)
     (h54 : m.has 54 = false) (ht : TailOk inst s m (ip iface) o s' out') :
     Answers inst s.config s m iface o s' out' := by
@@ -422,8 +422,8 @@ theorem answers_no54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
       exact h3
 
 /-- The answer of the tail, from a request naming this server. -/
-theorem answers_54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
-    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D J)
+theorem answers_54 (s : server.Server M B O D Pl J) (hI : Inv inst s.config s)
+    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D Pl J)
     (out' : Slice U8) (hop : m.op = .bootRequest) (htype : m.msgType = some .request)
     (h54 : m.has 54 = true) (sid : Dhcp.IPv4) (hsid : m.serverId = some sid)
     (hself : selfOf s.config sid) (ht : TailOk inst s m (ip iface) o s' out') :
@@ -458,8 +458,8 @@ theorem answers_54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
       exact h3
 
 /-- RFC 2131's SHOULDs on the tail's reply (`Holds`). -/
-theorem holds_of_tail (s : server.Server M B O D J) (m : Dhcp.Message) (iface : U32)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
+theorem holds_of_tail (s : server.Server M B O D Pl J) (m : Dhcp.Message) (iface : U32)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8)
     (htype : m.msgType = some .request) (ht : TailOk inst s m (ip iface) o s' out') :
     Holds inst s.config s m iface o s' out' := by
   rcases ht with ⟨ho, hs⟩ | ⟨hs, ⟨len, dest, ho, hf, h56⟩, -⟩ | ⟨hdone, -⟩

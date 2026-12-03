@@ -42,7 +42,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinInOrderRecv
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The receive tail of a peer FIN taken in order, as the receive-side lemmas read it: the
@@ -50,7 +50,7 @@ row `c5` the text stage starts from (the old row's receive side), its `arrive_te
 `c6`, the processed row `c6` up to `owes`, and the text taken whole to `y` before
 `arrive_fin` (case (A) of `arrive_text_fin_board`). -/
 theorem in_order_tail
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
@@ -150,7 +150,7 @@ reaction entries. The text and FIN stage is `text_fin_accept` (case (A): RCV.NXT
 the FIN done, the text delivered, no run held); the reaction entries leave the receive log
 (`receive_obs_cwnd`). -/
 theorem peerFin_in_order_recv_fields
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
@@ -292,7 +292,7 @@ written (`FinTextReceiveBytes`), the open window fits the free room, no run is h
 table keeps its size (`arrive_text_open_total_frame_spec`), IRS and RCV.EDGE stay, and RCV.NXT
 moves up to at most the old edge (to the FIN plus one). -/
 theorem peerFin_in_order_ring
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}

@@ -432,10 +432,10 @@ theorem paws_rejects_fields_total {B E : Type}
 
 /-! ## Replacing `row.recv_buffer` with free-space-copied `r_buf` preserves `TcpTopRel` -/
 
-theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    {s_a s_b : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
     (hearly0 : row.early.len = 0#usize)
     (hbuf_len : ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length)
@@ -1041,7 +1041,7 @@ theorem match_idle_off (idl : conn.Idle) :
     ok (idl, match idl with | .Off => true | .On => false) := by
   cases idl <;> rfl
 
-theorem fast_path_options_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem fast_path_options_spec {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (bytes : Slice U8) (row : conn.Conn Bf Rn) (i3 : U32) (flags : U8) (header_len : Usize)
     (hdo_cases : UScalar.cast .Usize i3 = 5#usize ∨ UScalar.cast .Usize i3 = 8#usize)
     (hhl_val : header_len.val = (UScalar.cast .Usize i3).val * 4)

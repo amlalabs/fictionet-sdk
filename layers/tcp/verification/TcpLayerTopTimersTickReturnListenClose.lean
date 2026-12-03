@@ -47,7 +47,7 @@ namespace TcpLayerTopTimersTickReturnListenClose
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The row `close_row` makes (`TcpLayerTopTimersTickRow.close_row_spec`), with the reopen
@@ -56,7 +56,7 @@ abbrev closedOf (R : conn.Conn Bf Rn) (rs2 : conn.ReopenState) : conn.Conn Bf Rn
   { TcpLayerTopCloseSpec.closedRow R with reopen := rs2 }
 
 /-- **An R2 return to LISTEN that `settle_listen` closes.** -/
-theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back back2 : Option (conn.Conn Bf Rn) → Rw} {rs rs2 : conn.ReopenState} {cm : U8}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -278,7 +278,7 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
       subst event
       cases (hsilent _ member).1
 
-theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back back2 : Option (conn.Conn Bf Rn) → Rw} {rs rs2 : conn.ReopenState} {cm : U8}
     (hRel : TcpTopRel mem laws config key s l h)

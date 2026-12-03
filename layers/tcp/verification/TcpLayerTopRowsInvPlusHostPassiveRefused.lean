@@ -30,13 +30,13 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section OpenCalls
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Lift `TcpLayerTopHandshakeOpen.call_open_passive_refused_port_in_use` to `CallOblPlus`
 (non-conn `.refused` host event keeps `names`, `subLog`, `awaitsAt`, rows, and `cs` unchanged). -/
 theorem call_open_passive_refused_port_in_use_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
     (data out : Slice U8) (c : conn.Conn Bf Rn)
@@ -48,13 +48,13 @@ theorem call_open_passive_refused_port_in_use_plus
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok true := by simpa [Tcp.listen_conflicts, s1] using hconf
   have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
       ok ((.Refused .PortInUse, out), s1) :=
     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
       rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, hrow, hconf1, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
   let aw : Lookup.Awaits AddressesRoutes.Address := ⟨tcpBoundAddr bound, UInt16.ofNat lp.val, none⟩

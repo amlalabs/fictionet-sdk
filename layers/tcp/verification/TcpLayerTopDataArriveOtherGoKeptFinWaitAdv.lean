@@ -58,7 +58,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWaitAdv
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **A FIN-WAIT-1 row past our SYN keeps our FIN's state on an advancing ACK** (`TextAckKept`):
@@ -120,7 +120,7 @@ position (the FIN's run was the last held run), the urgent report `urgentReport 
 ACK stage's sample, congestion record, ECN-Echo `cwndReduced` and SACK-entry reaction
 (`pinCong`, `pinCwndRed`, `pinReaction`). -/
 theorem fw1_kept_adv_procRowOk
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -824,11 +824,11 @@ entry: `adv_entry_reaction_ok_any`; fast recovery: `adv_fast_reaction_ok_any`; a
 report `urgentReport c c' sg` (RFC 9293 section 3.10.7.4, sixth check), the row in CLOSING or
 TIME-WAIT. -/
 theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
-    (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
-      @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
+    (fun M Bf Rn Rw Ow Ls mem laws c c2 c' arv sg ack =>
+      @KeptJoinFw1QuietSlice M Bf Rn Rw Ow Ls mem laws c c2 c' arv sg ack ∧
         c.send.una.val < ack.val)
     (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hsl
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun
@@ -1007,8 +1007,8 @@ theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
 
 /-- `otherGoKeptJoinFw1AdvPart_kept` for the `other_go` FIN premise (`FinOk`). -/
 theorem otherGoKeptJoinFw1AdvPart : OtherGoKeptStepOf
-    (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
-      @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
+    (fun M Bf Rn Rw Ow Ls mem laws c c2 c' arv sg ack =>
+      @KeptJoinFw1QuietSlice M Bf Rn Rw Ow Ls mem laws c c2 c' arv sg ack ∧
         c.send.una.val < ack.val) :=
   TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1AdvPart_kept
 

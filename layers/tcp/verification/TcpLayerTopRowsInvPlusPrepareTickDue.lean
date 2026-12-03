@@ -55,7 +55,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowTickOfferAndPreparePlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem tick_outstanding_retransmit_shape
@@ -177,7 +177,7 @@ private theorem tick_r2_post_state
 /-- Full 8-way due-tick `RowsInvPlus` dispatch mirroring `tick_row_due_records`:
 covers `TwDue`, `IdleUt`, `ReturnTw`, `ReturnListen`, `CloseR2`, `TickRtoBackoff`,
 `TickEcnRelease` (`.None` and `.Deferred`), and `TickCalm`. -/
-theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
@@ -525,7 +525,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
         exact ⟨tw, fun _ => ⟨noIdle.1, noIdle.2, retransmit⟩⟩
 
 /-- `RowsInvPlus` upgrade of `offer_after_tick_records`. -/
-theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow Ls} {now : U64}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
@@ -563,7 +563,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
       tick mutable, plannedSlot, mutable, tickFrame, records⟩
 
 /-- `RowsInvPlus` upgrade of `offer_due_records`. -/
-theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
+theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
@@ -587,7 +587,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
       (tcpHostForm config.receive_bytes key).At t clockEvents ∧
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l clockEvents t t := by
   dsimp only
-  let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
+  let written : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some row) }
   obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back mutable row
   obtain ⟨count, counted, inside, selected⟩ := present
   have sameRead (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows j =
@@ -642,9 +642,9 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
   exact ⟨ticked, planned, planBack, call, slot, writer, originalFrame, records, atClock, timely⟩
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.DueOfferReceipt`. -/
-def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
+def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} (now : U64),
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →

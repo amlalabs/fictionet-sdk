@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveTotal
 
-variable {M B E Rw Ow : Type} {mem : memory.Memory M B E Rw Ow}
+variable {M B E Rw Ow Ls : Type} {mem : memory.Memory M B E Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
   {l : List (CallsEv Msg)} {nm : Nat}
 

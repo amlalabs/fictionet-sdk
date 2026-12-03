@@ -352,10 +352,10 @@ theorem notBefore_frame {act act' : Prop} {clock clock' : U64}
 end
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
 
 /-- `ChangedNotBefore` is its clauses. -/
-theorem changedNotBefore_iff {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
+theorem changedNotBefore_iff {s' : Tcp M Bf Rn Rw Ow Ls} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {row' : conn.Conn Bf Rn} {inc2 : Inc Msg} :
     ChangedNotBefore mem laws s' cs' l' at_ row' inc2 ↔
       ∀ c : NBClause, c.holds (ActiveRowInc mem laws s' cs' l' at_ row' inc2) s'.clock row' inc2 := by
@@ -382,7 +382,7 @@ theorem changedNotBefore_iff {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc M
         timers_wake_eq := h .timers_wake_eq }
 
 /-- The clauses of `NotBeforeInv` for one slot before a step. -/
-theorem NotBeforeInv.slotClauses {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem NotBeforeInv.slotClauses {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hNB : NotBeforeInv mem laws s cs l) (hslot : SlotSome mem s at_ row) :
     ∀ c : NBClause, c.holds (ActiveRowInc mem laws s cs l at_ row inc) s.clock row inc := by
@@ -731,10 +731,10 @@ theorem due_frame {act act' : Prop} {clock clock' : U64} {l l' : List (CallsEv M
 end
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
 
 /-- `ChangedDue` is its clauses. -/
-theorem changedDue_iff {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
+theorem changedDue_iff {s' : Tcp M Bf Rn Rw Ow Ls} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {row' : conn.Conn Bf Rn} {inc2 : Inc Msg} :
     ChangedDue mem laws s' cs' l' at_ row' inc2 ↔
       ∀ c : DClause, c.holds (ActiveRowInc mem laws s' cs' l' at_ row' inc2) s'.clock l'
@@ -761,7 +761,7 @@ theorem changedDue_iff {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
         unsent_progress := h .unsent_progress, pending_reset_tracked := h .pending_reset_tracked }
 
 /-- The clauses of `DueInv` for one slot before a step. -/
-theorem DueInv.slotClauses {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem DueInv.slotClauses {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hDue : DueInv mem laws s cs l) (hslot : SlotSome mem s at_ row) :
     ∀ c : DClause, c.holds (ActiveRowInc mem laws s cs l at_ row inc) s.clock l

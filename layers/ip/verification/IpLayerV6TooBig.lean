@@ -18,8 +18,8 @@ set_option autoImplicit false
 namespace IpLayerV6
 
 /-- `HostSameCore` holds with the Path MTU entries put back. -/
-theorem hostSameCore_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
+theorem hostSameCore_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} (hs : HostSameCore h1 h2) :
     HostSameCore h1 { h2 with pmtu6 := h1.pmtu6 } := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
     a20, a21, a22, a23, _, acq, a25⟩ := hs
@@ -35,10 +35,10 @@ theorem pathsInv_with_pmtu {c : Config} {redir : Option (U32 × U32 × U8 × U32
 
 /-- `IpInv0` holds after the IPv6 Path MTU entries become `t` and the PMTU
 records become those `t` stands for. -/
-theorem ipInv0_with_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem ipInv0_with_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q : Whole.State}
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (t : Std.Array Pmtu6 61#usize)
     (ok : IpLayerPmtu.TableOk c.mtu.val t.val) :
     IpInv0 mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t } }
@@ -57,10 +57,10 @@ theorem ipInv0_with_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `IpInv` holds after the IPv6 Path MTU entries become `t` and the PMTU
 records become those `t` stands for. -/
-theorem ipInv_with_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem ipInv_with_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Std.Array Pmtu6 61#usize)
     (ok : IpLayerPmtu.TableOk c.mtu.val t.val) :
     IpInv mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t } }
@@ -73,10 +73,10 @@ entries become `t`, within their bounds; nothing changes for a report below
 1280 octets (RFC 8201 4: "it must discard it") or a quote with no upper layer;
 otherwise the PMTU records change as `TooBigReceived6` allows for `q0`'s path
 (RFC 8201 4, 5.2). -/
-theorem too_big_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem too_big_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (hinv : IpInv0 mem c e4 e6 g4 g6 s q)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (hinv : IpInv0 mem c e4 e6 g4 g6 s q)
     (now : U64) (mtu : U32)
     (d : Slice U8) (at_ end_ : Usize) (hat : at_.val ≤ end_.val) (hend : end_.val ≤ d.length)
     (q0 : Bytes) (hq0 : at_.val + 8 ≤ end_.val → wire (d.val.slice (at_.val + 8) end_.val) = q0)

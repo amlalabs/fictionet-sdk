@@ -1092,9 +1092,9 @@ theorem output_tick_spec {B E : Type}
 
 /-! ## `Tcp.row_would_owe_reset` (for `IsOpenDataState`) -/
 
-theorem row_would_owe_reset_open_data_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
+theorem row_would_owe_reset_open_data_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row : conn.Conn Bf Rn)
     (seg : arrive.Seg)
     (hslot : SlotSome mem s at_ row)
     (hopen : TcpLayerTopAssembly.IsOpenDataState row.state) :

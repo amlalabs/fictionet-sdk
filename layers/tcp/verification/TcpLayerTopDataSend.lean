@@ -512,10 +512,10 @@ private theorem send_data_iw_kept {B E : Type}
       exact hiw
 
 /-- Phase 2 `call_send`: `Tcp.host_call` on `TcpHostCall.Send nm urgent`. -/
-theorem call_send_records {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem call_send_records {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (urgent : Bool) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
@@ -535,7 +535,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
   unfold TcpLayerStepClock.effNow TcpLayerStepClock.stepped at hstep_clk hs1_eq
   unfold TcpLayerStepClock.effNow at hnow1_val
   set now1 : U64 := if now > s.clock then now else s.clock
-  set s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+  set s1 : Tcp M Bf Rn Rw Ow Ls := if now > s.clock then { s with clock := now } else s
   have ht_eq : now1.val = t := by
     rw [hnow1_val, hrel.clock_inv.clock_eq]; rfl
   have hs1_rows : s1.rows = s.rows := by rw [hs1_eq]
@@ -1818,10 +1818,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
         fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩
 
 /-- **Phase 2 `call_send`.** -/
-theorem call_send {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem call_send {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (urgent : Bool) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h) :
@@ -1830,10 +1830,10 @@ theorem call_send {M Bf Rn Rw Ow : Type}
   exact (call_send_records now nm urgent data out hrel hreads hrows hnb hdue).toCallObl
 
 /-- **`call_send`, carried** over `TcpTopInvPlus`. -/
-theorem call_send_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem call_send_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (urgent : Bool) (data out : Slice U8)
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :

@@ -191,10 +191,10 @@ theorem reset_for_spec (sg : arrive.Seg) (s : TcpProtoSpec.Segment)
 
 /-- Taking the front reset off a non-empty lawful owed arena always succeeds
 and returns the element at `owed_start`. -/
-theorem take_owed_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_owed_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (s : Tcp M Bf Rn Rw Ow) (hq : TcpLayerQueue.HostOk lw s) (hpos : 0 < s.owed_len.val) :
+    (s : Tcp M Bf Rn Rw Ow Ls) (hq : TcpLayerQueue.HostOk lw s) (hpos : 0 < s.owed_len.val) :
     ∃ o s', Tcp.take_owed mem s = ok (o, s') ∧
       o = (lw.view s.owed).val[s.owed_start.val]'hq.1 ∧
       TcpLayerQueue.HostOk lw s' := by
@@ -212,7 +212,7 @@ theorem take_owed_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     split <;> exact ⟨_, rfl⟩
   obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := s.owed_len) (y := 1#usize) (by simp; omega))
   let dm := s.deferred_mask &&& ~~~DEFERRED_OWED
-  let s' : Tcp M Bf Rn Rw Ow :=
+  let s' : Tcp M Bf Rn Rw Ow Ls :=
     { s with owed_start := a, owed_len := d, deferred_mask := dm,
              deferred_at := if dm = 0#u8 then seq.FAR else s.deferred_at }
   have htake : Tcp.take_owed mem s = ok (o, s') := by
@@ -228,13 +228,13 @@ theorem take_owed_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
 /-- `Tcp.write_reset` on a twenty-octet buffer always completes when the owed
 arena is lawful and non-empty, and encodes the front reset `o` cleanly
 (`TcpProtoSpec.Encodes`). -/
-theorem write_reset_encodes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem write_reset_encodes {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
+    (s : Tcp M Bf Rn Rw Ow Ls) (out : Slice U8)
     (hq : TcpLayerQueue.HostOk lw s) (hpos : 0 < s.owed_len.val) (hout : out.length = 20)
     (hts : ((lw.view s.owed).val[s.owed_start.val]'hq.1).ts_present = false) :
-    ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
+    ∃ (s' : Tcp M Bf Rn Rw Ow Ls) (out' : Slice U8) (r : TcpProtoSpec.Segment),
       Tcp.write_reset mem s out = ok (s', out') ∧
       out'.length = 20 ∧
       TcpLayerQueue.HostOk lw s' ∧
@@ -308,10 +308,10 @@ theorem write_reset_encodes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
 reset that `arrive.reset_for` built for a non-RST segment `s_in`, the twenty
 octets it writes encode (`TcpProtoSpec.Encodes`) a segment `r` meeting
 `TcpProtoSpec.RstFormOk s_in r`. -/
-theorem write_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem write_reset_rfc {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (s : Tcp M Bf Rn Rw Ow) (out : Slice U8) (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
+    (s : Tcp M Bf Rn Rw Ow Ls) (out : Slice U8) (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
     (rep : arrive.Reply)
     (hstart : s.owed_start.val < (lw.view s.owed).length)
     (hlen : s.owed_len.val ≤ (lw.view s.owed).length)
@@ -333,7 +333,7 @@ theorem write_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       | .None => False
       | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
       | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) :
-    ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
+    ∃ (s' : Tcp M Bf Rn Rw Ow Ls) (out' : Slice U8) (r : TcpProtoSpec.Segment),
       Tcp.write_reset mem s out = ok (s', out') ∧
       TcpProtoSpec.Encodes net⟦((lw.view s.owed).val[s.owed_start.val]'hstart).ends.network⟧ r
         ⟪out'.val⟫ ∧
@@ -373,7 +373,7 @@ theorem write_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 for an incoming RST (giving `ClosedOk arr none`), and for any other segment
 answers a reset whose `Tcp.write_reset` encoding `r` satisfies
 `TcpProtoSpec.ClosedOk arr (some r)`. -/
-theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem closed_rfc {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (sg : arrive.Seg) (arr : TcpProtoSpec.Arrival)
@@ -384,7 +384,7 @@ theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (ht : sg.text.val = arr.segment.data.length) (hlt : sg.text.val < 4294967296) :
     ∃ rep, arrive.reset_for sg = ok rep ∧
       (rep = .None → TcpProtoSpec.ClosedOk arr none) ∧
-      (rep ≠ .None → ∀ (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
+      (rep ≠ .None → ∀ (s : Tcp M Bf Rn Rw Ow Ls) (out : Slice U8)
           (hstart : s.owed_start.val < (lw.view s.owed).length),
           s.owed_len.val ≤ (lw.view s.owed).length →
           0 < s.owed_len.val → out.length = 20 →
@@ -397,7 +397,7 @@ theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
            | .None => False
            | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
            | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) →
-          ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
+          ∃ (s' : Tcp M Bf Rn Rw Ow Ls) (out' : Slice U8) (r : TcpProtoSpec.Segment),
             Tcp.write_reset mem s out = ok (s', out') ∧
             TcpProtoSpec.Encodes net⟦((lw.view s.owed).val[s.owed_start.val]'hstart).ends.network⟧ r
               ⟪out'.val⟫ ∧
@@ -972,7 +972,7 @@ theorem mem_listening_iff {B E : Type} (rs : List (Option (conn.Conn B E)))
       exact List.getElem_mem hi
     · simp [hs, he]
 
-theorem find_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem find_loop_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (t : Rw) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends) (count : Usize)
     (hcnt : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
@@ -1125,8 +1125,8 @@ non-ignored arrival `arr`, `Tcp.find` completes and matches `Lookup.Dispatch`:
 * `some idx` with a non-CLOSED, non-LISTEN row: `Dispatch ... (.tcb pair)`;
 * `some idx` with a LISTEN row: `Dispatch ... (.listen (rowAwaits r))`;
 * `none`: `Dispatch ... (.closed reply)` for every `ClosedOk` reply. -/
-theorem find_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
+theorem find_dispatch_rfc {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (s : Tcp M Bf Rn Rw Ow Ls) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
     (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.Lookup.discardsIngress arr = false) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hlen : count.val = rs.length)

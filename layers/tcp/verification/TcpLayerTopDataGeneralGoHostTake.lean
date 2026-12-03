@@ -80,9 +80,9 @@ open TcpLayerArrive (ok_inj)
 /-- `tick_row_for_take` on an ESTABLISHED row at the call's clock with no
 timer due: the row is written back as it was, and the host owes reports and
 negative advice when the row does. -/
-theorem tick_row_for_take_quiet {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
+theorem tick_row_for_take_quiet {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (hest : row.state = .Established) (hnow : row.now = now1)
     (hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false)
@@ -117,9 +117,9 @@ theorem tick_row_for_take_quiet {M Bf Rn Rw Ow : Type}
 #print axioms tick_row_for_take_quiet
 
 /-- The quiet established take writes back the actual row produced by its native receive. -/
-theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
+theorem take_general_write_open_row {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (netR : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c' : conn.Conn Bf Rn}
@@ -235,9 +235,9 @@ and CE mark `ce'`; `route_general` or `route_same_ack_pure`) and
 clock is the row's, `c'` is written back to slot `at_`, every other slot is
 kept, and the host owes reports when `c` or `c'` does and negative advice
 when `c` does. -/
-theorem take_general_go_row {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
+theorem take_general_go_row {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (netR : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c' : conn.Conn Bf Rn}

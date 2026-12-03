@@ -97,9 +97,9 @@ theorem send_should (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.By
 
 /-- `Holds` for a call that sends no reply and holds no offer it did not
 hold before. -/
-theorem holds_none {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (m : Dhcp.Message) (iface : U32)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
+theorem holds_none {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (m : Dhcp.Message) (iface : U32)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8)
     (hr : replyOf m o out' = none) (hsub : ∀ h ∈ offersOf inst s', h ∈ offersOf inst s) :
     Holds inst config s m iface o s' out' := by
   refine ⟨fun x hx => ?_, fun x hx => ?_, fun _ => hsub⟩

@@ -168,21 +168,21 @@ structure LastRecords {Bf Rn : Type}
   saved : SavedEst row L
 
 /-- Every row in a slot has its records against its record. -/
-def RecordsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) : Prop :=
+def RecordsInv {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) : Prop :=
   ∀ i row, SlotSome mem s i row → LastRecords (runsLaw laws) row (cs (slotRecordId i row))
 
 /-- `RowsInv` with the row records of every live row. -/
-def RowsInvPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def RowsInvPlus {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop :=
+    (s : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop :=
   RowsInv mem laws config key s cs l ∧ RecordsInv laws s cs
 
 /-- `TcpTopInv` whose witness carries `RowsInvPlus`. -/
-structure TcpTopInvPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure TcpTopInvPlus {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop where
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop where
   kept       : Kept (tcpHostForm config.receive_bytes key) tcpReading l h
   clock_inv  : ClockInv mem laws config.receive_bytes key s l
   host_queue : HostQueueInv mem laws s l
@@ -196,32 +196,32 @@ structure TcpTopInvPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw O
   open_first : OpenFirstLog (toHostLog l)
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem RowsInvPlus.rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem RowsInvPlus.rows {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key s cs l) :
     RowsInv mem laws config key s cs l := h.1
 
-theorem RowsInvPlus.recovery {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem RowsInvPlus.recovery {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) : RowRecovery row inc :=
   ((h.2 i row slot).last inc last).1
 
-theorem RowsInvPlus.reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem RowsInvPlus.reads {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) : TcpLayerTopRowReads.RowReads row inc :=
   ((h.2 i row slot).last inc last).2.1
 
-theorem RowsInvPlus.path {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem RowsInvPlus.path {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) : TcpLayerTopRowPath.RowPathCong row inc :=
   ((h.2 i row slot).last inc last).2.2.1
 
-theorem RowsInvPlus.sack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem RowsInvPlus.sack {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
@@ -229,14 +229,14 @@ theorem RowsInvPlus.sack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   ((h.2 i row slot).last inc last).2.2.2
 
 /-- The plain relation of the carried one. -/
-theorem TcpTopInvPlus.toRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem TcpTopInvPlus.toRel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h) : TcpTopRel mem laws config key s l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact ⟨H.kept, H.clock_inv, H.host_queue, ⟨cs, reads, rows.1, notBefore, due⟩, H.no_wire_close, H.no_rtt_cleared, H.open_first⟩
 
 /-- The carried relation from the plain one and the row records of its
 witness. -/
-theorem TcpTopInvPlus.ofRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem TcpTopInvPlus.ofRel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopRel mem laws config key s l h)
     (records : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -249,16 +249,16 @@ theorem TcpTopInvPlus.ofRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
 /-- What a step that names its witness gives besides its obligation: a witness `cs'` of
 the grown log `l'` with `RowsInv`, `NotBeforeInv` and `DueInv`, whose records follow from
 the old witness `cs`'s. -/
-def RecordsStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def RecordsStep {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (s' : Tcp M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (s' : Tcp M Bf Rn Rw Ow Ls)
     (l' : List (CallsEv Msg)) : Prop :=
   ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' ∧
     RowsInv mem laws config key s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
     DueInv mem laws s' cs' l' ∧ (RecordsInv laws s cs → RecordsInv laws s' cs')
 
 /-- The carried relation after a step that names its witness. -/
-theorem TcpTopInvPlus.of_step {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem TcpTopInvPlus.of_step {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (rel : TcpTopRel mem laws config key s' l' h') (step : RecordsStep mem laws config key s cs s' l')
     (hrec : RecordsInv laws s cs) : TcpTopInvPlus mem laws config key s' l' h' := by
@@ -267,7 +267,7 @@ theorem TcpTopInvPlus.of_step {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     ⟨cs', reads, ⟨rows, records hrec⟩, notBefore, due⟩, rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
 
 /-- The witness of the carried relation, with its records. -/
-theorem TcpTopInvPlus.witness_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem TcpTopInvPlus.witness_records {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} (H : TcpTopInvPlus mem laws config key s l h) :
     ∃ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
       RowsInv mem laws config key s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
@@ -276,9 +276,9 @@ theorem TcpTopInvPlus.witness_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
   exact ⟨cs, reads, rows.1, notBefore, due, rows.2⟩
 
 /-- `CallObl` at a named witness `cs`: the call's obligation, and the records step. -/
-def CallOblRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CallOblRecords {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (q : HostQ) : Prop :=
   let api := tcpHostApi mem
   let r := tcpHostForm config.receive_bytes key
@@ -288,7 +288,7 @@ def CallOblRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     RecordsStep mem laws config key s cs s' (l ++ es)
 
 /-- `CallObl` from its form at a witness. -/
-theorem CallOblRecords.toCallObl {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem CallOblRecords.toCallObl {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {q : HostQ}
     (H : CallOblRecords mem laws config key s cs l h now q) :
     TcpLayerTopAssembly.CallObl mem laws config key s l h now q := by
@@ -296,9 +296,9 @@ theorem CallOblRecords.toCallObl {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   exact ⟨x, s', es, call, rel, at_, on⟩
 
 /-- The `call` obligation over the carried relation. -/
-def CallOblPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CallOblPlus {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (q : HostQ) : Prop :=
   let api := tcpHostApi mem
   let r := tcpHostForm config.receive_bytes key
@@ -308,7 +308,7 @@ def CallOblPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- **The carried call.** A call whose obligation holds at every witness with its
 records step holds over the carried relation. -/
-theorem callOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem callOblPlus_of_records {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {q : HostQ} (H : TcpTopInvPlus mem laws config key s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -328,37 +328,37 @@ from the witness `cs`, and `ArriveOblPlus` asks it over `TcpTopInvPlus`. -/
 
 /-- `ArriveObl` at a named witness `cs`: every state the arrival relates is
 reached by a records step from `s` and `cs`. -/
-def ArriveOblRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ArriveOblRecords {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   ArriveOblOver mem config key
     (fun s' l' h' => TcpTopRel mem laws config key s' l' h' ∧ RecordsStep mem laws config key s cs s' l')
     s l h now b
 
 /-- `ArriveObl` from its form at a witness. -/
-theorem ArriveOblRecords.toArriveObl {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem ArriveOblRecords.toArriveObl {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     (H : ArriveOblRecords mem laws config key s cs l h now b) :
     TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
   ArriveOblOver.mono (fun _ _ _ hr => hr.1) H
 
 /-- The `arrive` obligation over the carried relation. -/
-def ArriveOblPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ArriveOblPlus {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   ArriveOblOver mem config key (TcpTopInvPlus mem laws config key) s l h now b
 
 /-- `ArriveObl` from its carried form. -/
-theorem ArriveOblPlus.toArriveObl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem ArriveOblPlus.toArriveObl {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} (H : ArriveOblPlus mem laws config key s l h now b) :
     TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
   ArriveOblOver.mono (fun _ _ _ hr => hr.toRel) H
 
 /-- **The carried arrival.** An arrival whose obligation holds at every witness
 with its records steps holds over the carried relation. -/
-theorem arriveOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arriveOblPlus_of_records {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -371,7 +371,7 @@ theorem arriveOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
 
 /-- An arrival answered `Done` that took its record, with the step's relation
 and records: its obligation at the witness. -/
-theorem arriveOblRecords_of_done {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem arriveOblRecords_of_done {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l es : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     (arr : (tcpTakes mem).arrive s now b = ok (.Done, s'))
     (rel : TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]))
@@ -525,7 +525,7 @@ end
 
 /-- Before any event no row has a four-tuple: a connected row's last log
 names its record, and the empty log names nothing. -/
-theorem recordsInv_of_empty {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsInv_of_empty {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     (rows : RowsInv mem laws config key s cs []) : RecordsInv laws s cs := by
   intro i row slot
   by_cases four : HasFourTuple row.state
@@ -547,8 +547,8 @@ theorem tcp_new_inv_plus
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow Ls)
+    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow Ls)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
     TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] :=
   TcpTopInvPlus.ofRel
@@ -557,7 +557,7 @@ theorem tcp_new_inv_plus
 
 /-- A step that changes slot `at_` alone keeps every other row's records and
 gives the changed row the records `hnew`. -/
-theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
@@ -573,7 +573,7 @@ theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     exact hold i r0 before
 
 /-- **The one-slot step, carried** (`TcpLayerTopFrameHostRows.rowsInv_after`). -/
-theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
@@ -591,7 +591,7 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
 
 /-- A step that keeps every slot's row and the logs of their records keeps
 the records. -/
-theorem recordsInv_of_same {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_of_same {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     (hold : RecordsInv laws s cs)
     (slots : ∀ i row, SlotSome mem s' i row → SlotSome mem s i row)
     (logs : ∀ i row, SlotSome mem s' i row →
@@ -604,7 +604,7 @@ theorem recordsInv_of_same {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
 /-- **One slot changed.** The rows of the other slots and the logs of their
 records are kept, and slot `at_` (same generation) now holds `row'` whose
 record's last log is `inc2`: the records carry over given `row'`'s. -/
-theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc2 : Inc Msg}
     (hold : RecordsInv laws s cs)
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
@@ -636,7 +636,7 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
 
 /-- **The connection reset reply step, carried**
 (`TcpLayerTopHandshakeConnRstRows.rowsInv_after`). -/
-theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn}
     {ow : Bool} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopHandshakeConnRstSlots.ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init
@@ -666,13 +666,13 @@ is `LastRecords` for every slot's row and its record's logs.
 no other record's logs; the changed row's records come from its old ones
 (`hnew`). -/
 
-theorem RecordsInv.last {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem RecordsInv.last {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     (h : RecordsInv laws s cs) {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) :
     LastRecords (runsLaw laws) row (cs (slotRecordId i row)) :=
   h i row slot
 
 /-- The row a slot holds is the one its read gives. -/
-theorem slotSome_eq_of_row {s : Tcp M Bf Rn Rw Ow} {i : Usize} {r row' : conn.Conn Bf Rn}
+theorem slotSome_eq_of_row {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {r row' : conn.Conn Bf Rn}
     (slot : SlotSome mem s i r)
     (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row')) :
     r = row' := by
@@ -684,7 +684,7 @@ theorem slotSome_eq_of_row {s : Tcp M Bf Rn Rw Ow} {i : Usize} {r row' : conn.Co
 every other slot keeps its row, and every record other than `row`'s keeps its
 logs: `RecordsInv` carries over once the changed row's records follow from its
 old ones. -/
-theorem recordsInv_step {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_step {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs)
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
@@ -708,7 +708,7 @@ theorem recordsInv_step {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc M
     exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
 
 /-- The same rows (count and every read) keep the records under the same logs. -/
-theorem recordsInv_of_rows {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsInv_of_rows {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     (hold : RecordsInv laws s cs)
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
@@ -721,7 +721,7 @@ theorem recordsInv_of_rows {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
   exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
 
 /-- The same row table keeps the records under the same logs. -/
-theorem recordsInv_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsInv_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     (hold : RecordsInv laws s cs) (hrows : s'.rows = s.rows) : RecordsInv laws s' cs :=
   recordsInv_of_rows hold (by rw [hrows]) (fun _ => by rw [hrows])
 
@@ -732,7 +732,7 @@ The step theorems end with "some `cs'` reads the grown log, `RowsInv`,
 (optionally with a further fact `Q cs'`). These lift that tuple to
 `RowsInvPlus` given `RecordsInv` of every such `cs'`. -/
 
-theorem lift_tuple {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
+theorem lift_tuple {s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {nm : Nat}
     (hrec : ∀ cs', (∀ n, n ≠ nm → cs' n = cs n) → RecordsInv laws s' cs')
     (H : ∃ cs',
@@ -746,7 +746,7 @@ theorem lift_tuple {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l' : 
   obtain ⟨cs', reads, rows, notBefore, due, off⟩ := H
   exact ⟨cs', reads, ⟨rows, hrec cs' off⟩, notBefore, due, off⟩
 
-theorem lift_tuple_and {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem lift_tuple_and {s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {nm : Nat} {Q : (Nat → List (Inc Msg)) → Prop}
     (hrec : ∀ cs', (∀ n, n ≠ nm → cs' n = cs n) → Q cs' → RecordsInv laws s' cs')
     (H : ∃ cs',
@@ -762,7 +762,7 @@ theorem lift_tuple_and {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 
 /-- A step that leaves slot `at_` without a four-tuple (CLOSED or LISTEN) keeps
 the records of any `cs'` that agrees with `cs` off the slot's old record. -/
-theorem recordsInv_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_gone {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs)
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
@@ -780,7 +780,7 @@ theorem recordsInv_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc M
 
 /-- A step that keeps the row table and names the same witness: its records
 are the old ones. -/
-theorem recordsStep_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsStep_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} (hrows : s'.rows = s.rows)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l') cs)
@@ -790,7 +790,7 @@ theorem recordsStep_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
 
 /-- An arrival whose every state keeps the rows and the witness: its obligation at
 the witness. -/
-theorem arriveOblRecords_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem arriveOblRecords_of_rowsKept {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     (H : ArriveOblOver mem config key (RowsKeptAt mem laws config key s cs) s l h now b) :
     ArriveOblRecords mem laws config key s cs l h now b :=
@@ -799,7 +799,7 @@ theorem arriveOblRecords_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
 
 /-- A records step from the witness tuple of the grown log, given the records
 of every witness the tuple can name. -/
-theorem recordsStep_of_tuple {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsStep_of_tuple {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {Q : (Nat → List (Inc Msg)) → Prop}
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' ∧

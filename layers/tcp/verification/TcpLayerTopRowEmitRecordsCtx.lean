@@ -29,10 +29,10 @@ namespace TcpLayerTopRowEmitRecords
 
 /-- Every fact of one row emit that the changed row's records read. `tx` and `more` are the
 appended send (`htx`, `hmore`); `end1` is the end of the segment's sequence space. -/
-structure EmitRecCtx {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure EmitRecCtx {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+    (s' s'' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -83,7 +83,7 @@ structure EmitRecCtx {M Bf Rn Rw Ow : Type}
   hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1
   hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0
   hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h
-  hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+  hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow Ls) (now0 : U64),
     (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')
   hselected : s'.prepared = .Row at_
   /-- The row has its four-tuple (`PreparedRowReady.live`). -/
@@ -104,12 +104,12 @@ structure EmitRecCtx {M Bf Rn Rw Ow : Type}
 
 section Build
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The context of a row emit**, from the step's hypotheses. -/
 theorem emitRecCtx_of
-    {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -150,7 +150,7 @@ theorem emitRecCtx_of
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
     (hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h)
-    (hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+    (hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow Ls) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hselected : s'.prepared = .Row at_)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :

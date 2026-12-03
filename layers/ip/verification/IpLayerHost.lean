@@ -245,9 +245,9 @@ theorem payload_limits_spec (mtu : Usize) (hlo : 576 ≤ mtu.val) (hhi : mtu.val
     exact Nat.mod_eq_of_lt (by have : 2 ^ UScalarTy.U32.numBits = 4294967296 := rfl; omega)
 /-- A valid advertisement changes only the effective IPv6 MTU and its payload
 limit. The configured MTU caps both, keeping the size within the arena. -/
-theorem host_link_parameters_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (p : fictionet_interface_packets.LinkParameters)
+theorem host_link_parameters_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (p : fictionet_interface_packets.LinkParameters)
     (minimum : 576 ≤ h.config.mtu.val) (maximum : h.config.mtu.val ≤ 65535) :
     ∃ next, Host.link_parameters mem h p = ok next ∧
       if 1280 ≤ p.link_mtu.val then
@@ -309,9 +309,9 @@ theorem host_link_parameters_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       simpa only [minMtu, receivedCast] using valid
     exact ⟨h, ite_eq_right ignored, by simp only [valid, ↓reduceIte]⟩
 
-theorem host_tick_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
+theorem host_tick_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) :
     Host.tick mem h now = ok (if now > h.now then now else h.now,
       { h with now := if now > h.now then now else h.now }) := by
   unfold Host.tick
@@ -319,9 +319,9 @@ theorem host_tick_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · simp [hgt]
   · simp [hgt]
 
-theorem host_tick_val {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
+theorem host_tick_val {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) :
     ∃ eff h', Host.tick mem h now = ok (eff, h') ∧
       eff.val = max h.now.val now.val ∧
       h' = { h with now := eff } := by
@@ -376,9 +376,9 @@ theorem holds4_loop_spec (len : Usize) (addr : U32) (s : Slice Cidr4) (hle : len
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
       rw [this]; rfl
 
-theorem holds4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+theorem holds4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (addr : U32) :
     Host.holds4 mem h addr ⦃ b =>
@@ -428,9 +428,9 @@ theorem holds6_loop_spec (len : Usize) (addr : U128) (s : Slice Cidr6) (hle : le
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
       rw [this]; rfl
 
-theorem holds6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+theorem holds6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (addr : U128) :
     Host.holds6 mem h addr ⦃ b =>
@@ -480,9 +480,9 @@ theorem own6_loop_spec (len : Usize) (addr : U128) (s : Slice Cidr6) (hle : len.
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
       rw [this]; rfl
 
-theorem own6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+theorem own6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (addr : U128) :
     v6.Host.own6 mem h addr ⦃ b =>
@@ -540,9 +540,9 @@ theorem has_group4_loop_spec (groups : Slice U32) (len : Usize) (group : U32)
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hge, hff, hnil, WP.spec_ok]
 
-theorem host_has_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (group : U32)
+theorem host_has_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (group : U32)
     (hle : h.groups4_len.val ≤ 8) :
     Host.has_group4 mem h group ⦃ b =>
       b = (h.groups4.val.take h.groups4_len.val).any (fun g => decide (g = group)) ⦄ := by
@@ -601,9 +601,9 @@ theorem has_group6_loop_spec (groups : Slice U128) (len : Usize) (group : U128)
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hge, hff, hnil, WP.spec_ok]
 
-theorem host_has_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (group : U128)
+theorem host_has_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (group : U128)
     (hle : h.groups6_len.val ≤ 8) :
     Host.has_group6 mem h group ⦃ b =>
       b = (h.groups6.val.take h.groups6_len.val).any (fun g => decide (g = group)) ⦄ := by
@@ -802,9 +802,9 @@ theorem linkLocal4_natBytes (x : U32) :
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
   omega
 
-theorem is_direct4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+theorem is_direct4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (src dst : U32) :
@@ -944,8 +944,8 @@ theorem is_direct4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-! ## 1-entry Redirect cache, `PathsInv`, and unconditional `FirstHop` -/
 
 /-- The 1-entry IPv4 Redirect cache extracted from `Host`. -/
-def redirOf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Option (U32 × U32 × U8 × U32) :=
+def redirOf {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : Option (U32 × U32 × U8 × U32) :=
   if h.redirect4_set then some (h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_gw)
   else none
 
@@ -1023,9 +1023,9 @@ theorem direct4_indep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   unfold direct4 connected4 sameNet4 broadcastTo4
   simp only [hostOf_local4, hostOf_broadcast4, hostOf_mask4]
 
-theorem next_hop4_for_at_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+theorem next_hop4_for_at_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
     (src dst : U32) (tos : U8) (now : U64) :
@@ -1050,9 +1050,9 @@ theorem next_hop4_for_at_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         simp [h1, h2, h3, WP.spec_ok]
       · by_cases hg : h.config.gateway4 = 0#u32 <;> simp [hmatch, hg, WP.spec_ok]
 
-theorem next_hop4_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+theorem next_hop4_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
     (src dst : U32) (tos : U8) :
@@ -1233,8 +1233,8 @@ def hop6Of (gw : U128) (e6 : List Cidr6) (dst : U128) : Option U128 :=
   then some dst
   else if gw = 0#u128 then none else some gw
 
-theorem next_hop6_at_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem next_hop6_at_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (len : Usize) (r6 : R6) (dst : U128) (now : U64) (s : Slice Cidr6)
     (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
@@ -1300,9 +1300,9 @@ theorem next_hop6_at_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       · simp [hg, WP.spec_ok]
       · simp only [hg, ↓reduceIte, (addrOf_v6 c.gateway6).1, bind_ok, WP.spec_ok, Option.map_some]
 
-theorem next_hop6_at_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+theorem next_hop6_at_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (dst : U128) (now : U64) :
     Host.next_hop6_at mem h dst now ⦃ r =>
@@ -1329,9 +1329,9 @@ theorem next_hop6_at_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have := next_hop6_at_loop_spec mem h.config h.v6_len h.routes6 dst now s6 hle h.v6_len.val 0#usize (by simp)
       simpa using this
 
-theorem next_hop6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+theorem next_hop6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (dst : U128) :
     Host.next_hop6 mem h dst ⦃ r =>
@@ -1339,9 +1339,9 @@ theorem next_hop6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (fun y => .V6 (core.num.U128.to_be_bytes y)) ⦄ :=
   next_hop6_at_spec mem h s6 href hle hr6 dst h.now
 
-theorem next_hop6_v6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s6 : Slice Cidr6)
+theorem next_hop6_v6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s6 : Slice Cidr6)
     (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
     (hle : h.v6_len.val ≤ s6.length) (hr6 : h.routes6_len = 0#usize) (src dst : U128) :
     Host.next_hop6_v6 mem h src dst ⦃ r =>
@@ -1725,8 +1725,8 @@ private theorem addrs_valid_loop1_spec (addrs6 : Slice Cidr6) :
         have hnil : addrs6.val.drop k.val = [] := List.drop_eq_nil_iff.mpr (by scalar_tac)
         simp [hge, hokt, hnil, WP.spec_ok]
 
-theorem addrs_valid_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem addrs_valid_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6) :
     Ip.addrs_valid mem addrs4 addrs6 ⦃ b =>
       b = true →
@@ -1746,10 +1746,10 @@ theorem addrs_valid_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ## `Host.add4`, `Host.add6`, `Host.join_group4`, `Host.join_group6` -/
 
-theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hlaws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e4 : List Cidr4) (cidr : Cidr4)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (e4 : List Cidr4) (cidr : Cidr4)
     (haddr : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4 ∧
       h.v4_len.val ≤ s4.length ∧ s4.val.take h.v4_len.val = e4) :
     ∃ b h', Host.add4 mem h cidr = ok (b, h') ∧
@@ -1811,10 +1811,10 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               List.getElem_take]
     rw [htake, heq]
 
-abbrev HostAdd6Frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
-    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
+abbrev HostAdd6Frame {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (e6 : List Cidr6) (cidr : Cidr6)
+    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : Prop :=
       (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
       h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
@@ -1829,10 +1829,10 @@ abbrev HostAdd6Frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The existing address update changes no host field outside its IPv6
 address arena and count, including when the arena is full. -/
-theorem host_add6_readback_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem host_add6_readback_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hlaws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧ HostAdd6Frame mem h e6 cidr b h' ∧
@@ -1889,10 +1889,10 @@ theorem host_add6_readback_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               List.getElem_take]
     rw [htake, heq]
 
-theorem host_add6_state_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem host_add6_state_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hlaws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧ HostAdd6Frame mem h e6 cidr b h' ∧
@@ -1900,10 +1900,10 @@ theorem host_add6_state_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨b, h', run, frame, shape, _⟩ := host_add6_readback_spec mem hlaws h e6 cidr haddr
   exact ⟨b, h', run, frame, shape⟩
 
-theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hlaws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧ HostAdd6Frame mem h e6 cidr b h' := by
@@ -1913,10 +1913,10 @@ theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 #print axioms host_add6_readback_spec
 #print axioms host_add6_state_frame_spec
 
-theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hlaws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧
@@ -1938,9 +1938,9 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 #print axioms host_add6_with_false_frame_spec
 #print axioms host_add6_spec
 
-theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g4 : List U32) (group : U32)
+theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (g4 : List U32) (group : U32)
     (hle : h.groups4_len.val ≤ 8)
     (hmem : ∀ x, (h.groups4.val.take h.groups4_len.val).any (fun g => decide (g = x)) =
       g4.any (fun g => decide (g = x))) :
@@ -2054,9 +2054,9 @@ theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     Array.from_slice_val h.groups4 s1 (by rw [show s1.val.length = s1.length from rfl, hsl1]; rfl)
   exact ⟨hd, hne_all, fun x => by rw [hfrom]; exact hall x⟩
 
-theorem host_join_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g6 : List U128) (group : U128)
+theorem host_join_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (g6 : List U128) (group : U128)
     (hle : h.groups6_len.val ≤ 8)
     (hmem : ∀ x, (h.groups6.val.take h.groups6_len.val).any (fun g => decide (g = x)) =
       g6.any (fun g => decide (g = x))) :

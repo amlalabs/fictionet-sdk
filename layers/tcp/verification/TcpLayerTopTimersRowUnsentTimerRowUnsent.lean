@@ -55,7 +55,7 @@ local notation "net⟦" n "⟧" => (match n with
   | fictionet_proto_tcp.segment.Network.V4 s d => TcpProtoSpec.Network.ipv4 (UScalar.bv s) (UScalar.bv d)
   | fictionet_proto_tcp.segment.Network.V6 s d => TcpProtoSpec.Network.ipv6 (UScalar.bv s) (UScalar.bv d))
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
 
 /-- Conditional assembly discharge for `timerRowUnsent` (in
@@ -63,7 +63,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 per-segment `UnsentSentCond` obligations on the concrete chosen row,
 `Layer.unsent` succeeds on `.Row at_` and preserves `TcpTopRel`, `At`, and `OnTime`. -/
 theorem timerRowUnsent_of_cond
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -74,7 +74,7 @@ theorem timerRowUnsent_of_cond
     (f : Nr)
     (hcond : ∀ {row after row' : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}
         {init : List (Inc Msg)} {inc : Inc Msg} {out' : Slice U8} {seg : TcpProtoSpec.Segment}
-        {tos : U8} {hop : Option U8} {endSeq : U64} {s'' : Tcp M Bf Rn Rw Ow},
+        {tos : U8} {hop : Option U8} {endSeq : U64} {s'' : Tcp M Bf Rn Rw Ow Ls},
       SlotSome mem s' at_ row →
       TcpLayerTopTimersBurstHost.PreparedRowReady
         mem.coreconvertAsRefSelf_BufferSliceU8Inst

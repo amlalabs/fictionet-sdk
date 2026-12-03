@@ -18,8 +18,8 @@ namespace TcpLayerTopHandshakeSynRecvTotal
 
 /-- The connected slot and the selected segment supply the native receive
 bounds. The in-range advancing ACK runs on the row that completed the SYN. -/
-theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)

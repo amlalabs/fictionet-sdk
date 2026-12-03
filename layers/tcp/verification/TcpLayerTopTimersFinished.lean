@@ -490,7 +490,7 @@ end RfcHelpers
 
 section WakeFar
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 private theorem u64_max_eq_far : U64.max = seq.FAR.val := by
   rw [far_val]; simp [U64.max, UScalar.max, U64.numBits]
@@ -510,7 +510,7 @@ structure FarRow {Bf Rn : Type} (clock : U64) (row : conn.Conn Bf Rn) : Prop whe
 
 private theorem wake_far_facts
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     {cs' : Nat → List (Inc Msg)} (now w : U64)
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
@@ -684,7 +684,7 @@ end WakeFar
 
 section Main
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 private theorem incLive_of_forall {P : Inc Msg → Prop} {cs : List (Inc Msg)}
     (hall : ∀ c ∈ cs, P c) : IncLive P cs := by
@@ -735,7 +735,7 @@ when `prepare s now = ok (none, s')`, `pull s' now = ok (.Nothing, s'')`,
 and `Recoverable (l ++ es) (latest (l ++ es))` holds, the log `l ++ es` is `Finished`! -/
 theorem prepare_none_finished_of_rel
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' s'' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
@@ -1022,7 +1022,7 @@ theorem prepare_none_finished_of_rel
 /-- Compatibility wrapper for callers carrying the former explicit progress facts. -/
 theorem prepare_none_finished
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' s'' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
@@ -1047,7 +1047,7 @@ theorem prepare_none_finished
 finished continuations from the actual post-prepare relation. -/
 theorem prepare_none_continuations
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))
     (kept : TcpTopRel mem laws config key after (l ++ es) h)
@@ -1072,7 +1072,7 @@ theorem prepare_none_continuations
 including exhaustion without a packet. -/
 theorem prepare_mixed_quiet_reset_step
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (rows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
@@ -1123,7 +1123,7 @@ end Main
 
 section TimeWait
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 open TcpLayerTopTimersTickTake (TickRun backToListen raiseFlags stateClosed tick_row_for_take_spec)
@@ -1132,7 +1132,7 @@ open TcpLayerTopTimersProgress (offer_after_tick_of_row_tick offer_after_tick_cl
 
 /-- The native due offer closes the selected TIME-WAIT row, queues its report,
 and preserves every other slot for the remaining prepare scan. -/
-theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
+theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (present : SlotSome mem s i row)
@@ -1158,7 +1158,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   obtain ⟨observed, back, observedRead, mutable⟩ := laws.rows.1 s.rows i
   rw [read] at observedRead
   cases ok_inj observedRead
-  let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
+  let written : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some row) }
   obtain ⟨sameCount, writeRead⟩ := laws.rows.2.1 s.rows i row back mutable row
   have sameRead (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
@@ -1213,7 +1213,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     rw [ite_eq_left wakeDue]
     exact bumpedRun
   have noRelisten : backToListen row.state closed.state = false := by rw [expires.1]; rfl
-  let ticked : Tcp M Bf Rn Rw Ow := raiseFlags closed { clocked with rows := tickBack (some closed) }
+  let ticked : Tcp M Bf Rn Rw Ow Ls := raiseFlags closed { clocked with rows := tickBack (some closed) }
   have tickedRun : Tcp.tick_row_for_take mem clocked i eff = ok (stateClosed closed.state, ticked) := by
     rw [tick_row_for_take_spec mem clocked i eff row closed tickBack tickWrite tickSpec, noRelisten]
     rfl
@@ -1276,13 +1276,13 @@ end TimeWait
 
 section PrepareTimeWait
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- The native scan can finish without a header while closing due
 TIME-WAIT rows among quiet slots and preserving every queued report. -/
 theorem prepare_quiet_and_time_wait_due
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (readyRows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
@@ -1304,7 +1304,7 @@ theorem prepare_quiet_and_time_wait_due
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧ row.state = .TimeWait ∧
       ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
         (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true))
-  let Ready (len : Option Usize) (current : Tcp M Bf Rn Rw Ow) : Prop :=
+  let Ready (len : Option Usize) (current : Tcp M Bf Rn Rw Ow Ls) : Prop :=
     len = none ∧ ∃ prior, TcpTopRel mem laws config key current (l ++ prior) h ∧
       r.At t prior ∧ OnTime r l prior t t ∧ effNow current now = effNow s now ∧
       ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row current.rows i = ok (some row) →
@@ -1317,7 +1317,7 @@ theorem prepare_quiet_and_time_wait_due
       cases impossible
     · intro recoverable
       simpa only [List.append_nil] using recoverable
-  have visit (current : Tcp M Bf Rn Rw Ow) (i : Usize)
+  have visit (current : Tcp M Bf Rn Rw Ow Ls) (i : Usize)
       (invariant : Ready none current) (inside : i < count) :
       ∃ length next, Tcp.offer mem current i now = ok (length, next) ∧ Ready length next := by
     have keep := invariant
@@ -1389,7 +1389,7 @@ theorem prepare_quiet_and_time_wait_due
     TcpLayerTopTimersProgressWrap.choose_len_of_row_offers_when_empty mem s now count counted
       empty clear Ready initial visit
   subst length
-  let after : Tcp M Bf Rn Rw Ow := { scanned with prepared := .Nothing }
+  let after : Tcp M Bf Rn Rw Ow Ls := { scanned with prepared := .Nothing }
   have run : m.LayerInst.prepare s now = ok (none, after) := by
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
     unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

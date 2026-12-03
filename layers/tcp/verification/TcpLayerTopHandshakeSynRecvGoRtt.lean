@@ -237,7 +237,7 @@ and observes the ACK's sample (`synRecv_go_tail_rows`), and that sample is the o
 which `w_rtt_native` logs as `optRtt`. `config` is `NotBeforeInv.rtt_min_floor`
 and `contained` the old row's `RowRecovery.rto_est_sync`. -/
 theorem synRecv_go_rto_sync {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}

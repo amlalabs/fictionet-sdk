@@ -27,10 +27,10 @@ namespace TcpLayerTopDataPhase
 /-- A consumed general take yields the public arrival on either native
 transport route. The folded route preserves the general result's row
 observations, including the relation after its event suffix. -/
-theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_selected_of_general_step {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -59,10 +59,10 @@ theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
   exact step proto dg src dst net bytes sy ce base effective hb ha hn hd
 
 /-- The selected-row transport bridge for open Phase 2 data. -/
-theorem arrive_data_of_general_step {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_data_of_general_step {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase2Arrival mem s b)
     (step : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -93,8 +93,8 @@ theorem arrive_data_of_general_step {M Bf Rn Rw Ow : Type}
     datagram syns marked route baseRel clock target state
 
 /-- Assemble the data phase from its arrival proof and the native host calls. -/
-theorem phase_two_data {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem phase_two_data {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (arrive : ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key s l h →
@@ -106,10 +106,10 @@ theorem phase_two_data {M Bf Rn Rw Ow : Type}
 
 /-- A quiet same-ACK receive on the native CE-marked transport route.
 The same-ACK observer premises are those of the native host step. -/
-theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
     {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}

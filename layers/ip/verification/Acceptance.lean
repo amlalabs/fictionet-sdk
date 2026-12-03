@@ -679,7 +679,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
      hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6,
      s₀, hs₀, trivial⟩)
   (mutant Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused :=
-    fun {M A4 A6 R4 R6 Sl Re Ms Mb} mem =>
+    fun {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} mem =>
       { Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem with
         LayerInst :=
           { Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal mem with
@@ -922,9 +922,9 @@ private def anyIp4IgnoreFlagBool (now : U64) (s4 : List Cidr4) (sr4 : List route
     | some (_, gw) => s4.any (fun c => c.address == gw)
   else false
 
-private def anyIp4IgnoreFlag {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) : Result Bool := do
+private def anyIp4IgnoreFlag {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) : Result Bool := do
   let sr4 ← mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4
   let s4 ← mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4
   ok (anyIp4IgnoreFlagBool h.now (s4.val.take h.v4_len.val) (sr4.val.take h.routes4_len.val) dst)
@@ -938,7 +938,7 @@ private def anyIp4IgnoreFlag {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     testMem, mkTestHost true r6Ex, c4Ex, r4Ex, rfl, rfl,
     by simp [mkTestHost, c4Ex, slOf, Slice.length, Slice.from_val],
     167772162#u32, trivial⟩)
-  (mutant v4.Host.any_ip_ours4 := fun {M A4 A6 R4 R6 Sl Re Ms Mb} mem h dst =>
+  (mutant v4.Host.any_ip_ours4 := fun {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} mem h dst =>
     anyIp4IgnoreFlag mem h dst)
   (refutes := fun claim => by
     let hOff := mkTestHost false r6Ex
@@ -970,9 +970,9 @@ private def anyIp6SkipHoldsBool (anyIp : Bool) (now : U64) (sr6 : List routes.Ro
           (dst.bv &&& FictionetSpec.Ip.cidrMask6 r.prefix_len.val)))
   else false
 
-private def anyIp6SkipHolds {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U128) : Result Bool := do
+private def anyIp6SkipHolds {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U128) : Result Bool := do
   let sr6 ← mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6
   ok (anyIp6SkipHoldsBool h.config.any_ip h.now (sr6.val.take h.routes6_len.val) dst)
 
@@ -985,7 +985,7 @@ private def anyIp6SkipHolds {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     testMem, mkTestHost true r6Ex, c6Ex, r6Ex, rfl, rfl,
     by simp [mkTestHost, c6Ex, slOf, Slice.length, Slice.from_val],
     42540766411282592856903984951653826562#u128, trivial⟩)
-  (mutant v6.Host.any_ip_ours6 := fun {M A4 A6 R4 R6 Sl Re Ms Mb} mem h dst =>
+  (mutant v6.Host.any_ip_ours6 := fun {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} mem h dst =>
     anyIp6SkipHolds mem h dst)
   (refutes := fun claim => by
     let hFor := mkTestHost true r6ForeignEx

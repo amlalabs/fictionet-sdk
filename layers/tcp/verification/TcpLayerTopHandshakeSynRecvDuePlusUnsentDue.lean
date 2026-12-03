@@ -70,10 +70,10 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 /-- An unsent SYN-RECEIVED tick carries the selected records through
 pacing release or a calm tick. The deferred retry provider handles a due
 retransmission, including expiry of a held handoff. -/
-theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s0 after : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s0 l h)

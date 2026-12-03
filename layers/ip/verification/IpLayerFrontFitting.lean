@@ -55,10 +55,10 @@ end IpLayerV6
 
 namespace IpLayerV4
 
-theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val) :
     IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := now' } } q :=
   { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
@@ -125,10 +125,10 @@ theorem outTooBig_io (hc : HostConfig) (ch : Choices) (t : Nat) (f : StackBounda
 /-- What an arrival logs ahead of its own event when it settles the owed queue first (`Host.settle_owed`):
 the `outTooBig` events for the outgrown head messages `ds`, all at `t`, leaving the related state `(s1, q0)`;
 with nothing dropped the host is as it was, and the clock moves to `t` when anything was. -/
-def SettlePre {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+def SettlePre {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
   ∃ ds : List StackBoundary.Frame, pre = ds.map (Whole.Ev.outTooBig t) ∧
     Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0 ∧
     q0 = { q with owed := q0.owed } ∧
@@ -140,11 +140,11 @@ def SettlePre {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 `t`: the head frames `drops`, exactly the longest outgrown prefix of the owed
 queue, are dropped, each an `outTooBig` event, leaving the records `q'` (only
 `owed` changes) and the ring `i'`, whose head frame (if any) fits its path. -/
-structure Fitted {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+structure Fitted {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (t : Nat)
-    (i' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (q' : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (t : Nat)
+    (i' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q' : Whole.State)
     (drops : List StackBoundary.Frame) : Prop where
   owedEq : q.owed = drops ++ q'.owed
   rest : q'.owed = q.owed.dropWhile (outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths)
@@ -163,10 +163,10 @@ structure Fitted {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Nothing dropped, when the head of the ring (if any) is not outgrown;
 `Icmp.front` answers about the ring as it is. -/
-private theorem fitted_front {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem fitted_front {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hfit : ∀ f rest, q.owed = f :: rest → outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = false) :
     ∃ o, icmp.Icmp.front mem s.host.icmp = ok o ∧ Fitted mem c e4 e6 g4 g6 s q t s.host.icmp q [] := by
@@ -181,13 +181,13 @@ private theorem fitted_front {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `Icmp.front_fitting_loop` from `s` and the records `q`: the outgrown head
 frames are dropped (`outTooBig` at `t`), leaving a head that fits. -/
-theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat) :
-    ∀ (fs : List StackBoundary.Frame) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State),
+    ∀ (fs : List StackBoundary.Frame) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State),
       q.owed = fs → IpInv mem c e4 e6 g4 g6 s q →
       ∃ (o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)))
-        (i' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (q' : Whole.State) (drops : List StackBoundary.Frame),
+        (i' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q' : Whole.State) (drops : List StackBoundary.Frame),
         icmp.Icmp.front_fitting_loop mem s.host.icmp s.host.pmtu6 s.host.payload_max.2 =
           ok (o, i'.queue, i'.bytes, i'.count, i'.size, i'.start, i'.len) ∧
         Fitted mem c e4 e6 g4 g6 s q t i' q' drops := by
@@ -281,7 +281,7 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hout : outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = true := by
           unfold outgrown; rw [his6, Bool.true_and, decide_eq_true_eq]; exact hgt
         obtain ⟨q_icmp, hpop, howes', hcnt, hsz⟩ := pop_spec mem s.host.icmp f rest howes
-        let s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb := { s with host := { s.host with icmp := q_icmp } }
+        let s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s with host := { s.host with icmp := q_icmp } }
         let q1 : Whole.State := { q with owed := rest }
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outTooBig t f) q1 :=
           ⟨rest, hq, his6, hgt, rfl⟩
@@ -330,10 +330,10 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 drops at `t`, the host left with the ring `i'` and its clock ticked to
 `max now s.host.now` exactly when something was dropped, and the invariant
 kept. -/
-theorem settle_owed_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem settle_owed_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (now : U64) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ i' n' q' drops,
       Host.settle_owed mem s.host now = ok { s.host with icmp := i', now := n' } ∧

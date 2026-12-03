@@ -465,9 +465,9 @@ theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- The first reroute of `v4::handle_redirect`: when the Redirect replaces the cached one, the messages
 owed on the path it held go back to that path's own first hop. -/
-def redirStage1 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
-    (qsrc qdst : U32) (qtos : U8) : Result (icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) :=
+def redirStage1 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (qsrc qdst : U32) (qtos : U8) : Result (icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) :=
   if (h.redirect4_set && (((h.redirect4_src != qsrc) || (h.redirect4_dst != qdst)) ||
       (h.redirect4_tos != qtos))) = true then
     do
@@ -482,14 +482,14 @@ def redirStage1 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- The two reroutes of `v4::handle_redirect` (the path the Redirect replaces goes back to its own first
 hop, then the redirected path goes to the new gateway) leave the ring owing the same frames, each
 ready to leave under the new Redirect cache. -/
-theorem redirect_apply {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem redirect_apply {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (qsrc qdst : U32) (qtos : U8) (gw : U32)
     (hndir : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false) :
-    ∃ (i21 i22 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (back : Option (PathKey × U32)),
+    ∃ (i21 i22 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (back : Option (PathKey × U32)),
       redirStage1 mem s.host qsrc qdst qtos = ok i21 ∧
       icmp.Icmp.reroute4 mem i21 qsrc qdst qtos gw = ok i22 ∧
       i22.count = s.host.icmp.count ∧ i22.size = s.host.icmp.size ∧
@@ -500,7 +500,7 @@ theorem redirect_apply {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hadd : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max := hinv.icmpCountHalf
   -- stage 1
-  obtain ⟨i21, back, hi21, hc21, hsz21, howes21, hnone, hsome⟩ : ∃ (i21 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+  obtain ⟨i21, back, hi21, hc21, hsz21, howes21, hnone, hsome⟩ : ∃ (i21 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
       (back : Option (PathKey × U32)),
       redirStage1 mem s.host qsrc qdst qtos = ok i21 ∧
       i21.count = s.host.icmp.count ∧ i21.size = s.host.icmp.size ∧

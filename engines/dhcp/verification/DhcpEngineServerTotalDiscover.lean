@@ -17,7 +17,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD 
 
 namespace DhcpServerTotalDiscover
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
 theorem held_for_other_total (o : server.Offer) (now : U64) (p : Usize) (key : server.Key)
     (a : U32) (ho : o.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
@@ -69,7 +69,7 @@ structure TablesOk (t : server.receive.Tables) : Prop where
   offers : ∀ o ∈ t.offers.val, o.key.length.val ≤ 255
 
 theorem tables_ok (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (inv : Inv inst config s) :
+    (s : server.Server M B O D Pl J) (inv : Inv inst config s) :
     ∃ t, server.receive.Server.tables inst s = ok t ∧ TablesOk t := by
   obtain ⟨t, ht, htb, hto, -, -⟩ := tables_spec inst config s laws inv
   refine ⟨t, ht, ⟨fun b hb => (inv.rows b (by rw [← htb]; exact hb)).key,
@@ -89,7 +89,7 @@ theorem available_tables_total (t : server.receive.Tables) (ht : TablesOk t) (p 
   · exact ⟨_, rfl⟩
 
 theorem available_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize) (key : server.Key)
+    (s : server.Server M B O D Pl J) (inv : Inv inst config s) (p : Usize) (key : server.Key)
     (hk : key.length.val ≤ 255) (a : U32) :
     ∃ b, server.receive.Server.available inst s p key a = ok b := by
   obtain ⟨t, ht, hto⟩ := tables_ok inst laws config s inv
@@ -168,7 +168,7 @@ theorem first_free_loop_total (t : server.receive.Tables) (ht : TablesOk t) (las
       exact ih a1 (by simp at ha1v; omega)
 
 theorem free_address_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
+    (s : server.Server M B O D Pl J) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255) :
     ∃ r, server.receive.Server.free_address inst s p key = ok r := by
   obtain ⟨t, ht, hto⟩ := tables_ok inst laws config s inv
@@ -185,7 +185,7 @@ theorem free_address_total (laws : Laws inst) (config : server.config.Config)
   | some _ => exact ⟨_, rfl⟩
 
 theorem slot_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (inv : Inv inst config s) (row : Option Usize) :
+    (s : server.Server M B O D Pl J) (inv : Inv inst config s) (row : Option Usize) :
     ∃ x, server.acknowledge.Server.slot inst s row = ok x := by
   unfold server.acknowledge.Server.slot
   cases row with
@@ -203,7 +203,7 @@ theorem slot_total (laws : Laws inst) (config : server.config.Config)
       exact ⟨_, hr⟩
 
 theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
+    (s : server.Server M B O D Pl J) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255)
     (row : Option Usize) (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val)
     (asked : Option U32) :
@@ -254,7 +254,7 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
           · exact ⟨_, hfa⟩)
 
 theorem hold_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (inv : Inv inst config s) (offer : server.Offer)
+    (s : server.Server M B O D Pl J) (inv : Inv inst config s) (offer : server.Offer)
     (hk : offer.key.length.val ≤ 255) :
     ∃ r, server.receive.Server.hold inst s offer = ok r := by
   unfold server.receive.Server.hold
@@ -271,7 +271,7 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
   cases res <;> simp [hmut, ht]
 
 /-- DHCPDISCOVER returns from every invariant state. -/
-theorem discover_total (config : server.config.Config) (s : server.Server M B O D J)
+theorem discover_total (config : server.config.Config) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (m : Dhcp.Message) (iface : U32) (out : Slice U8)
     (hpre : Premises inst config s r m out) :
     ∃ x, server.receive.Server.discover inst s r iface out = ok x := by

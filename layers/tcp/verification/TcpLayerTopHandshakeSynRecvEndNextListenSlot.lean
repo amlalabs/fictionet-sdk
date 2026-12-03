@@ -758,7 +758,7 @@ theorem ringWf_clear {B : Type}
 
 /-- `SlotWf` holds after the row's clock moves forward (`row.now := n'`), as
 `TcpLayerTopTimersTickNow.slotInv_now_bump` reads it. -/
-theorem slotWf_now_bump {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slotWf_now_bump {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {n' : U64}
     (hwf : SlotWf laws config last l nm row) (hle : row.now.val ≤ n'.val) :
@@ -779,7 +779,7 @@ theorem slotWf_now_bump {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       TcpLayerTopTimersTickRfc.rmi_now_bump hm hle, c⟩
 
 /-- `SlotWf` of the LISTEN row against the next log. -/
-theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listenRow_slotWf {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {d : Inc Msg}
     (rs : conn.ReopenState) (hst : row.state = .SynReceived)
@@ -816,7 +816,7 @@ theorem rmi_cold_changed {Bf Rn : Type}
 
 /-- `SlotWf` of a LISTEN row holds with any `cold_mask` and `changed`: a LISTEN
 row's facts read neither. -/
-theorem slotWf_listen_cold {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slotWf_listen_cold {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} (cm : U8) (ch : Bool)
     (hst : r.state = .Listen) (hwf : SlotWf laws config last l nm r) :
@@ -838,9 +838,9 @@ theorem slotWf_listen_cold {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 
 /-- The return to LISTEN with the LISTEN row's cold mask `cm` and `changed`
 flag as the row's step left them (`reset` refreshes the mask for an <RST>). -/
-theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNextStep_listen_cm {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} (rs : conn.ReopenState)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -1024,9 +1024,9 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     · exact ⟨fun _ => hnb, fun _ => rfl⟩
 
 /-- `endNextStep_listen_cm` with the cold mask `listen_again` leaves. -/
-theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNextStep_listen {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} (rs : conn.ReopenState)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

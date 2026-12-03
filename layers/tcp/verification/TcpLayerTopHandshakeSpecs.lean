@@ -203,7 +203,7 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
 
 /-! ## `Tcp.find_for` -/
 
-private theorem find_for_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem find_for_loop_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
     (fuel : Nat) (listener at_ : Usize)
@@ -343,9 +343,9 @@ private theorem find_for_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         obtain rfl := Option.some.inj hi
         exact ⟨hlt_l, r, hr, Or.inr ⟨hml, fun j hj r' hr' => hno_conn j (by omega) r' hr'⟩⟩
 
-theorem find_for_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem find_for_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     ∃ res, Tcp.find_for mem s net sp dp = ok res ∧
@@ -403,7 +403,7 @@ private theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends :
       simp only [reduceCtorEq, false_iff, HasFourTuple, hst, true_and]
       intro heq; have := hb_iff.mpr heq; cases this
 
-private theorem connection_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem connection_loop_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (ends : conn.Ends) (count : Usize) (fuel : Nat) (at_ : Usize)
     (hfuel : count.val - at_.val ≤ fuel)
@@ -468,9 +468,9 @@ private theorem connection_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory
       have hat_ge : count.val ≤ at_.val := by have : ¬ (at_.val < count.val) := hlt; omega
       exact ⟨none, rfl, (fun _ h => by cases h), (fun _ j hj r hr => hprev j (by omega) r hr)⟩
 
-theorem connection_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem connection_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (ends : conn.Ends) :
     ∃ res, Tcp.connection mem s ends = ok res ∧
@@ -492,8 +492,8 @@ theorem connection_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 
 /-! ## `Tcp.connect_conflicts` and `Tcp.listen_conflicts` -/
 
-private theorem connect_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem connect_conflicts_loop_spec {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (skip : Usize) (ends : conn.Ends) (count : Usize) (fuel : Nat) (i : Usize)
     (hfuel : count.val - i.val ≤ fuel)
@@ -579,9 +579,9 @@ private theorem connect_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
       simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
       intro j hj hne r hr hc1 hc2; exact hprev j (by omega) hne r hr ⟨hc1, hc2⟩
 
-theorem connect_conflicts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem connect_conflicts_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (skip : Usize) (ends : conn.Ends) :
     ∃ b, Tcp.connect_conflicts mem s skip ends = ok b ∧
@@ -621,8 +621,8 @@ private theorem row_listen_conflicts_spec {B E : Type} (row : conn.Conn B E)
     | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       exact ⟨false, rfl, by simp [hst]⟩
 
-private theorem listen_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem listen_conflicts_loop_spec {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (skip : Usize) (port : U16) (bound : conn.Bound) (count : Usize)
     (fuel : Nat) (i : Usize) (hfuel : count.val - i.val ≤ fuel)
@@ -697,9 +697,9 @@ private theorem listen_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
       simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
       intro j hj hne r hr hc1 hc2 hc3; exact hprev j (by omega) hne r hr ⟨hc1, hc2, hc3⟩
 
-theorem listen_conflicts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listen_conflicts_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (skip : Usize) (port : U16) (bound : conn.Bound) :
     ∃ b, Tcp.listen_conflicts mem s skip port bound = ok b ∧
@@ -719,8 +719,8 @@ theorem listen_conflicts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 
 /-! ## `Tcp.row_reusable`, `Tcp.owed_matches_ends`, `Tcp.owe_with`, `Tcp.host_status` -/
 
-theorem row_reusable_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) :
+theorem row_reusable_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) :
     ∃ b, Tcp.row_reusable mem s at_ = ok b ∧
       (b = true ↔ ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) ∧
         row.generation ≠ core.num.U64.MAX ∧
@@ -815,8 +815,8 @@ private theorem owed_matches_ends_loop_spec (ends : conn.Ends) (places : Slice O
         exact ih a1 s1 (by simp at hs1v; omega) ha1_lt
     · exact ⟨false, by simp [hlt]⟩
 
-theorem owed_matches_ends_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
+theorem owed_matches_ends_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (ends : conn.Ends)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2) :
     ∃ b, Tcp.owed_matches_ends mem s ends = ok b := by
   unfold Tcp.owed_matches_ends
@@ -847,8 +847,8 @@ theorem owed_matches_ends_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (Slice.len_val places) (by rw [Slice.len_val]; exact hcap_ok) hlim_le
       lim.val at0 0#usize (by simp) hat0_lt
 
-theorem owe_with_ts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+theorem owe_with_ts_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls)
     (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
@@ -989,9 +989,9 @@ theorem owe_with_ts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       simp only [hvp, List.getElem?_set_ne (Ne.symm hne)]
     · rw [← hat1m, hvp, List.getElem?_set_self (by simpa [Slice.length] using hat1_lt)]
 
-theorem host_status_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem host_status_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName) :
+    (s : Tcp M Bf Rn Rw Ow Ls) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ ans, Tcp.host_status mem s nm = ok ans ∧
       ((∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
           row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed ∧
@@ -1194,9 +1194,9 @@ theorem unmatchedIcmpOk_insert_empty_host {pre post : List (CallsEv Msg)}
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
 unchanged. The appended ICMP demultiplexing condition is explicit,
 while advancing `s.clock` to `eff` (`eff.val = max s.clock.val now.val`). -/
-theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_noop_event_with {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
     (hRel : TcpTopRel mem laws config key s l h)
     (heff : eff.val = max s.clock.val now.val)
@@ -1337,7 +1337,7 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     · show List.Forall₂ tcpReading.down (downs (h ++ xs)) ((l ++ [ev]).flatMap CallsEv.down)
       rw [downs_append, List.flatMap_append]
       exact forall₂_append hRel.kept.down (by simpa using hdown)
-  let s' : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   have hclock' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) :=
     { key_eq := hRel.clock_inv.key_eq
       non_decreasing := hnd'
@@ -1535,9 +1535,9 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
 
 
 /-- `step_noop_event_with` at the relation's own witness. -/
-theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_noop_event {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
     (hRel : TcpTopRel mem laws config key s l h)
     (heff : eff.val = max s.clock.val now.val)

@@ -808,9 +808,9 @@ after `procEv` are `advRest`. `hreact`: the RFC justifications of the
 receive's own reactions (`optRtt`, `optCong`, `emitCwndRed`); `hrs`: each
 entry of `rs` is a reaction at the call's clock; `hstep`: `rs` is justified
 after the receive's own reactions. -/
-theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_react_reads {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1006,9 +1006,9 @@ extended log (`hreads`), and the processed row `c'` keeps the generation, the
 ends, the clock, the deferred bit and the negative advice, is neither CLOSED
 nor LISTEN, and changes its reports only by the urgent report. Then `c'`
 meets `ProcOut` given its `ProcRowOk`. -/
-theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem procOut_of_adv {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
@@ -1186,9 +1186,9 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
 `procInc inc (.received x m :: (burstEs .. ++ rs))` and the host events
 `procEv :: advRest ..` meets every clause of `ProcOut` given the row's
 `ProcRowOk`. `hreact`, `hrs` and `hstep` as in `goStep_adv_react_reads`. -/
-theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_react {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1388,9 +1388,9 @@ the run's own (`w_rtt_native`), so the sample `sample_karn` takes for a
 covered Karn marker is the first reaction entry (`karn_sync`), and
 `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment of the
 processed row follow (`TcpLayerTopDataGeneralGoAdvRtt`). -/
-theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1614,9 +1614,9 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The native quiet take writes the pending FIN back to the selected slot.
 The processed receive then extends the host relation and the timed log. -/
-theorem take_general_go_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_general_go_pending_fin {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {below : Bl} {at_ : Usize} {c final : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc logged : Inc Msg} {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
@@ -1654,7 +1654,7 @@ theorem take_general_go_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   obtain ⟨rows', take, count, selected, other⟩ :=
     TcpLayerTopDataGeneralGoHost.take_general_write_open_row mem laws s net bytes sy ce now
       decode segment synGate find slot established effectiveClock quiet far rowRun
-  let s' : Tcp M Bf Rn Rw Ow := { s with
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := c.now, rows := rows',
     reports_owed := s.reports_owed || c.reports.pending || final.reports.pending,
     advice_owed := s.advice_owed || c.retrans.negative_advice_owed }

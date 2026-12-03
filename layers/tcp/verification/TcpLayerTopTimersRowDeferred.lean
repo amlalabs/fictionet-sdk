@@ -52,17 +52,17 @@ abbrev SynSeated {B E : Type} (c : conn.Conn B E) : Prop :=
 
 section Helpers
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 private theorem effNow_of_clock_eq_effNow
-    (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (hclk : s1.clock = effNow s now) :
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (hclk : s1.clock = effNow s now) :
     effNow s1 now = effNow s now := by
   apply UScalar.eq_of_val_eq
   rw [effNow_val, hclk, effNow_val]
   omega
 
 private theorem effNow_of_clock_between
-    (s s1 : Tcp M Bf Rn Rw Ow) (now : U64)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (h1 : s.clock.val ≤ s1.clock.val) (h2 : s1.clock.val ≤ max s.clock.val now.val) :
     effNow s1 now = effNow s now := by
   apply UScalar.eq_of_val_eq
@@ -70,7 +70,7 @@ private theorem effNow_of_clock_between
   omega
 
 private theorem effNow_self_of_clock_eq
-    (s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (hclk : s1.clock = eff) :
+    (s1 : Tcp M Bf Rn Rw Ow Ls) (eff : U64) (hclk : s1.clock = eff) :
     effNow s1 eff = eff := by
   apply UScalar.eq_of_val_eq
   rw [effNow_val, hclk]
@@ -78,7 +78,7 @@ private theorem effNow_self_of_clock_eq
 
 private theorem clear_deferred_fields_local
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (n : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (n : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hcd : Tcp.clear_deferred mem s = ok s1) :
     s1.clock = s.clock ∧
@@ -93,7 +93,7 @@ private theorem clear_deferred_fields_local
 
 private theorem maybe_clear_deferred_fields_local
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (n : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (eff : U64) (n : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hmcd : Tcp.maybe_clear_deferred mem s eff = ok s1) :
     s1.clock = s.clock ∧
@@ -286,8 +286,8 @@ private theorem plan_row_result_live {B E : Type}
 
 private theorem offer_after_tick_self1_local
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (eff : U64) (row row1 : conn.Conn Bf Rn)
-    (back : Option (conn.Conn Bf Rn) → Rw) (relisten b b1 : Bool) (self1 : Tcp M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (eff : U64) (row row1 : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (relisten b b1 : Bool) (self1 : Tcp M Bf Rn Rw Ow Ls)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (hself1 : (if relisten then do
         let (_, self2) ← Tcp.settle_listen mem
@@ -323,7 +323,7 @@ private theorem offer_after_tick_self1_local
     change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
     rw [hread1 j]; simp [hj]
 
-private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow) (eff : U64)
+private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow Ls) (eff : U64)
     (row : conn.Conn Bf Rn) (built : output.Built) (flags : U8) :
     Result (output.Built × conn.Conn Bf Rn × U8) :=
   if flags = PLAN_AGAIN then do
@@ -337,7 +337,7 @@ private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow) (eff : U64)
 
 private theorem offerTail_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (len : Usize)
     (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (h : offerTail mem s at_ now row back = ok (some len, s1)) :
@@ -419,7 +419,7 @@ private theorem offerTail_row_deferred_facts
 
 private theorem offer_after_tick_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now eff : U64) (len : Usize)
     (heff : eff = effNow s now)
     (hpres : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r))
     (h : Tcp.offer_after_tick mem s at_ now eff = ok (some len, s1)) :
@@ -460,7 +460,7 @@ private theorem offer_after_tick_row_deferred_facts
 
 private theorem offer_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at_ now = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
       (s1.prepared = Prepared.Row at_ ∧
@@ -500,7 +500,7 @@ private theorem offer_row_deferred_facts
 
 private theorem choose_rows_cold_loop_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
       (0 < count.val → at_.val < count.val) →
@@ -568,7 +568,7 @@ private theorem choose_rows_cold_loop_row_deferred_facts
 
 private theorem choose_len_loop0_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize)
       (o : Option Usize),
       count.val - seen.val ≤ fuel →
       (0 < count.val → at_.val < count.val) →
@@ -634,7 +634,7 @@ private theorem choose_len_loop0_row_deferred_facts
 
 private theorem choose_len_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (o : Option Usize) (count ridx : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (o : Option Usize) (count ridx : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hcl : Tcp.choose_len mem s now = ok (o, s1))
     (hprep : s1.prepared = Prepared.Row ridx) :
@@ -755,14 +755,14 @@ end Helpers
 
 section Main
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- When `Layer.prepare` returns `ok (some hd, s')` with `s'.prepared = .Row at_`,
 `s'` satisfies the slot, liveness, clock, and deferral preconditions of
 `TcpLayerTopTimersReset.deferred_row_rel`. -/
 theorem prepare_row_deferred_facts
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {at_ : Usize}
     (rel : TcpTopRel mem laws config key s l h)
@@ -822,7 +822,7 @@ theorem prepare_row_deferred_facts
 `TcpLayerTopAssemblyDischarges.prepareStep_live` and
 `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`. -/
 theorem timerRowDeferred_live
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (rel : TcpTopRel mem laws config key s l h)

@@ -92,8 +92,8 @@ theorem step_ok_of_step {self : Dhcp.IPv4 → Prop} {cfg : Dhcp.ServerConfig} {n
   ⟨h, fun _ hx => by simp at hx⟩
 
 /-- An unchanged state answers. -/
-theorem answers_same {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} {m : Dhcp.Message} {iface : U32}
+theorem answers_same {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} {m : Dhcp.Message} {iface : U32}
     {o : server.Outcome} {out : Slice U8} (hinv : Inv inst config s) (hno : o ≠ .Refused)
     (ho : replyOf m o out = none)
     (hstep : Dhcp.ServerStep (selfOf config) (specCfg config) (nowOf s) (ip iface) (dbOf inst s) m
@@ -104,8 +104,8 @@ theorem answers_same {M B O D J : Type} {inst : server.Memory M B O D J}
 
 /-- Row `j`'s state written back: the client's binding is released, every
 other key's binding unchanged, and the invariant kept. -/
-theorem release_row {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s s' : server.Server M B O D J}
+theorem release_row {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s s' : server.Server M B O D Pl J}
     (hinv : Inv inst config s) {sb : Slice server.Binding} {back : Slice server.Binding → B}
     (hview : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = sb.val)
     (hback : ∀ t : Slice server.Binding, t.val.length = sb.val.length →
@@ -138,7 +138,7 @@ theorem release_row {M B O D J : Type} {inst : server.Memory M B O D J}
 
 /-- RFC 2131 section 4.3.4: the server named by option 54 marks the
 client's lease of 'ciaddr' released; anything else is silent. -/
-theorem release_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
+theorem release_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
     ReleaseContract inst := by
   intro config s r m iface out o s' hp hkind h
   obtain ⟨laws, hinv, req, -, hkf, -⟩ := hp
@@ -258,8 +258,8 @@ theorem valid_spec (x : server.request.Address) :
   cases x <;> rfl
 
 /-- The declined rows in use after the declined arena is written back. -/
-theorem declinedOf_write {M B O D J : Type} {inst : server.Memory M B O D J}
-    {s' : server.Server M B O D J} {sd : Slice server.Declined} {back : Slice server.Declined → D}
+theorem declinedOf_write {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {s' : server.Server M B O D Pl J} {sd : Slice server.Declined} {back : Slice server.Declined → D}
     (hback : ∀ t : Slice server.Declined, t.val.length = sd.val.length →
       viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst (back t) = t.val)
     {t : Slice server.Declined} (ht : t.val.length = sd.val.length)
@@ -304,7 +304,7 @@ requested address not available, at the current second, and the client's
 binding of that address ends; refused, changing nothing, for an address no
 pool leases when the rows for such addresses are all in use; anything else
 is silent. -/
-theorem decline_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
+theorem decline_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
     DeclineContract inst := by
   intro config s r m iface out o s' hp hkind h
   obtain ⟨laws, hinv, req, -, hkf, -⟩ := hp
@@ -430,7 +430,7 @@ theorem decline_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
         obtain ⟨hnl, hm⟩ := hcase
         rw [← hdecl] at hm
         -- the declined arena after the mark, whatever happens to the bindings
-        have hdw : ∀ (x : server.Server M B O D J), x.arenas.declined = backd s1 →
+        have hdw : ∀ (x : server.Server M B O D Pl J), x.arenas.declined = backd s1 →
             x.declined_len = n →
             declinedOf inst x = s1.val.take n.val ∧
             (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst x.arenas.declined).length =
@@ -440,7 +440,7 @@ theorem decline_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
           rw [hxn] at h1
           exact ⟨h1, h2⟩
         -- the unavailable addresses and decline times the step makes
-        have hdb : ∀ (x : server.Server M B O D J), declinedOf inst x = s1.val.take n.val →
+        have hdb : ∀ (x : server.Server M B O D Pl J), declinedOf inst x = s1.val.take n.val →
             (∀ y, (dbOf inst x).unavailable y ↔
               ((dbOf inst s).unavailable y ∨ m.requestedIp = some y)) ∧
             (∀ y, (dbOf inst x).declinedAt y =

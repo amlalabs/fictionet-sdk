@@ -196,14 +196,14 @@ with the "may mark" test proved (`ecnMayMark_snoc_crossing`), the Window Scale
 option read from the decoder's option summary `hrep`, and the awaited-row
 reads taken from `RowReads.awaited_fresh` and `RowReads.awaited_quiet` of the
 row against its last log. -/
-theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn}
@@ -242,7 +242,7 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hpass : passiveOpen inc.proto = false)
     (hquiet : TcpLayerTopRowReads.AwaitedQuiet row inc) :
     ProcRowOk mem laws config key
-      { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+      { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow Ls) with
         reports_owed := c'.reports.pending || s2.reports_owed }
       (l ++ [procEv (slotRecordId at_ row) inc.pair
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival

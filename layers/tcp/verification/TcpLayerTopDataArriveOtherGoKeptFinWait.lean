@@ -27,7 +27,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWait
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The FIN-WAIT-1 / FIN-WAIT-2 step whose in-order text reaches a retained FIN, without its ACK
@@ -70,7 +70,7 @@ cleared, the window edge, IRS and clock kept, the ACK owed, the unacknowledged c
 the text (`text_taken`, saturating), the reports as on ESTABLISHED, and the ring holding the
 octets through the FIN (`BackedFinReceiveBytes`). -/
 theorem kept_join_step_fw
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}

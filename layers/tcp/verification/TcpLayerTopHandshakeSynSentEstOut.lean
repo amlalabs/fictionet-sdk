@@ -42,10 +42,10 @@ def synAckRest (nm t : Nat) (rtt : Option Nat) (cg : CongestionVars) : List (Cal
 /-- The `ProcOut` of a processed `<SYN,ACK>` with no URG on a SYN-SENT row's
 record; the row goes to ESTABLISHED, or to CLOSE-WAIT when the segment's FIN
 is taken (RFC 9293 section 3.10.7.4, eighth check). -/
-theorem synAck_procOut {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synAck_procOut {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
+    {s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
     (a' : Agreed)

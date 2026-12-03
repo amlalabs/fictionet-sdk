@@ -1254,7 +1254,7 @@ section
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The actual timeout either retains the old loss window or saves the
@@ -1384,7 +1384,7 @@ def TimerResendCursor {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
 
 /-- Deferring the chosen row retains its send cursor and resend coverage.
 The deferral event leaves the protocol history unchanged. -/
-theorem timer_resend_deferred_row {s : Tcp M Bf Rn Rw Ow} {i : Usize}
+theorem timer_resend_deferred_row {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {l : List (CallsEv Msg)}
     (storage : TcpStorageLaws mem) (now : U64)
     (prepared : s.prepared = Prepared.Row i) (slot : SlotSome mem s i row)
@@ -1538,7 +1538,7 @@ theorem timer_resend_cursor_of_sent {old row : conn.Conn Bf Rn}
 /-- A prepared row that really writes its output returns the chosen row with
 the timeout cursor preserved. The refused SEND uses a different call. -/
 theorem timer_resend_cursor_of_write_chosen
-    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
@@ -2484,7 +2484,7 @@ theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Ms
 
 /-- The arrival tick writes the live timeout result in its original slot
 and extends just that slot's incarnation. -/
-theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
+theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
     {clk : U64} {ro ao closed : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {back : Option (conn.Conn Bf Rn) → Rw}
@@ -2565,7 +2565,7 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- The actual live timeout installs a well-formed, ready slot whose
 incarnation is the one extended by the host write. -/
-theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
+theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow Ls}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
     {clk : U64} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     (slot : SlotInv laws config key cs l clk s.reports_owed s.advice_owed i r)
@@ -2727,7 +2727,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- The exact host suffix and preserved row histories of an ordinary backoff. -/
 def TickBackoffOut (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (s s' : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s s' : Tcp M Bf Rn Rw Ow Ls)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (i : Usize) (r row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   let es := rtoEntries inc r row.congestion s.clock
@@ -2755,7 +2755,7 @@ def TickBackoffOut (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- Backoff leaves the retransmission evidence available to every later slot. -/
 theorem TickBackoffOut.other_timer_resent_range
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize}
     {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     (tick : TickBackoffOut laws config key s s' cs l h i r row inc)
@@ -2782,7 +2782,7 @@ theorem TickBackoffOut.other_timer_resent_range
 
 /-- The actual arrival tick preserves the host relation on a live timeout.
 The same prefix carries the resend marks, and the expiry rewinds the cursor. -/
-theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {init : List (Inc Msg)} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
@@ -2808,7 +2808,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   let tags := es.map (TcpLayerTopTimersTickReads.tickTag inc.pair)
   let after := Inc.appendOwn inc (es.map Ev.entry)
   let records := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
-  let installed : Tcp M Bf Rn Rw Ow :=
+  let installed : Tcp M Bf Rn Rw Ow Ls :=
     TcpLayerTopTimersTickTake.raiseFlags row { s with rows := back (some row) }
   have slot := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, congestion, loss,
@@ -2976,7 +2976,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- The ordinary timeout leaves the row ready. It keeps or takes responsibility
 for each old delayed ACK and adds no received segment to the log. -/
-theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
+theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow Ls}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     (slot : SlotInv laws config key cs l clk ro ao i r)
@@ -3067,7 +3067,7 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- The timed incarnation histories after adding a selected row's suffix. -/
 def TickRowRecordsAfter (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow Ls)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (changed : Nat) (clock : U64) (es : List (CallsEv Msg)) : Prop :=
   TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -3083,7 +3083,7 @@ def TickRowRecordsAfter (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- The event suffix and incarnation histories after a due row iteration. -/
 def TickRowRecords (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow Ls)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (changed : Nat) (clock : U64) : Prop :=
   ∃ es, TickRowRecordsAfter laws config key s' cs l h changed clock es
@@ -3111,7 +3111,7 @@ def DeferredDeadlineDue {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
 def SelectedTickReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (guard : conn.Conn Bf Rn → U64 → Prop)
     (events : Option (List (CallsEv Msg) → Prop) := none) : Prop :=
-  ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+  ∀ (s s' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn) (closed : Bool),
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -3207,7 +3207,7 @@ theorem TickRecordInputsCs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
   · exact release.2
 
 /-- Every legacy `TickRecordInputs` yields `TickRecordInputsCs` on a `RowsInv` slot. -/
-theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     (l : List (CallsEv Msg)) {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
     (rows : RowsInv mem laws config key s cs l)
     (present : SlotSome mem s i r)
@@ -3229,7 +3229,7 @@ private theorem onTime_no_events (l : List (CallsEv Msg)) (t : Nat) :
   simpa only [List.append_nil] using recoverable
 
 /-- The actual tick alternatives in source order (`cs`-scoped `TickRecordInputsCs`). -/
-private theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
+private theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3356,7 +3356,7 @@ private theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
 /-- The actual tick alternatives in source order. They read the selected
 record as `TickRecordInputs` says. A saved TIME-WAIT return reads its path
 history from the saved row invariant. -/
-private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
+private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3377,7 +3377,7 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
 native tick. Its returned state and log can be used for arrival redispatch:
 the selected slot's state distinguishes a retained connection, a restored
 listener or TIME-WAIT row, and a closed row. -/
-theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
+theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
@@ -3451,7 +3451,7 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
 #print axioms arrival_due_tick_records
 
 /-- Classify the actual per-row tick, including the early no-timer path. -/
-theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3471,7 +3471,7 @@ theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
 /-- A due nondeferred offer (`cs`-scoped `TickRecordInputsCs`) hands the planner
 the checked row writer, the untouched row frame, and the histories from the same
 tick writeback. -/
-theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow Ls} {now : U64}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3507,7 +3507,7 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
 
 /-- A due nondeferred offer hands the planner the checked row writer, the
 untouched row frame, and the histories from the same tick writeback. -/
-theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow Ls} {now : U64}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3532,7 +3532,7 @@ theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
 /-- The due branch of the public offer (`cs`-scoped `TickRecordInputsCs`) first
 writes back the observed row, then advances the clock and hands the actual tick
 writeback to the planner. -/
-theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
+theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
@@ -3558,7 +3558,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
       (tcpHostForm config.receive_bytes key).At t clockEvents ∧
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l clockEvents t t := by
   dsimp only
-  let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
+  let written : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some row) }
   obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back mutable row
   obtain ⟨count, counted, inside, selected⟩ := present
   have sameRead (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows j =
@@ -3610,7 +3610,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
 
 /-- The due branch of the public offer first writes back the observed row,
 then advances the clock and hands the actual tick writeback to the planner. -/
-theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
+theorem offer_due_records {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
@@ -3638,7 +3638,7 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
   offer_due_records_cs now rel reads rows notBefore dueBefore present mutable wake ready
     (inputs.toCs l rows present) deferred
 
-private theorem tick_loop_due_run {s : Tcp M Bf Rn Rw Ow}
+private theorem tick_loop_due_run {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i count : Usize} {r : conn.Conn Bf Rn}
     (inv : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i r)
@@ -3668,7 +3668,7 @@ private theorem tick_loop_due_run {s : Tcp M Bf Rn Rw Ow}
 
 /-- A due occupied iteration of the public tick loop produces the same
 host events as the actual row tick before continuing at the next index. -/
-theorem tick_loop_due_step {s : Tcp M Bf Rn Rw Ow}
+theorem tick_loop_due_step {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i count : Usize} {r : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3693,7 +3693,7 @@ theorem tick_loop_due_step {s : Tcp M Bf Rn Rw Ow}
 
 /-- The public tick loop runs ordinary backoff and continues at the next
 index with its exact events and the histories of the other records. -/
-theorem tick_loop_backoff_step {s : Tcp M Bf Rn Rw Ow}
+theorem tick_loop_backoff_step {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i count : Usize} {r : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3719,7 +3719,7 @@ theorem tick_loop_backoff_step {s : Tcp M Bf Rn Rw Ow}
 /-- A completed loop owns its event suffix and preserves recoverability at
 the host clock. -/
 def TickLoopResult (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (s : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s : Tcp M Bf Rn Rw Ow Ls)
     (l : List (CallsEv Msg)) (h : List LayerEv) (count i : Usize) : Prop :=
   ∃ after es cs',
     Tcp.tick_loop mem s s.clock count i = ok after ∧
@@ -3736,7 +3736,7 @@ def TickLoopResult (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- The real loop handles empty, quiet and due rows in order, using the
 retained histories for the later rows' retransmission evidence. -/
-theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
+theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i count : Usize}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3759,7 +3759,7 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
       have less : count.val - next.val < n := by
         have : i.val < count.val := inside
         omega
-      have continueWith (middle : Tcp M Bf Rn Rw Ow) (events : List (CallsEv Msg))
+      have continueWith (middle : Tcp M Bf Rn Rw Ow Ls) (events : List (CallsEv Msg))
           (histories : Nat → List (Inc Msg))
           (step : Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem middle s.clock count next)
           (clock : middle.clock = s.clock)
@@ -3864,7 +3864,7 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
 
 /-- The public tick invokes the verified loop at the clock returned by
 its actual clock step, starting at the first slot. -/
-theorem tick_records_at_clocked {s clocked : Tcp M Bf Rn Rw Ow}
+theorem tick_records_at_clocked {s clocked : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now effective : U64} {count : Usize}
     (step : Tcp.step_clock mem s now = ok (effective, clocked))
@@ -3887,7 +3887,7 @@ theorem tick_records_at_clocked {s clocked : Tcp M Bf Rn Rw Ow}
 
 /-- The public tick composes the actual clock step and row loop. The
 combined event suffix preserves recoverability at the effective clock. -/
-theorem tick_records {s : Tcp M Bf Rn Rw Ow}
+theorem tick_records {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (rel : TcpTopRel mem laws config key s l h)

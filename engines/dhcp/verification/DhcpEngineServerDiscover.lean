@@ -50,14 +50,14 @@ theorem net_of_spec (r : server.request.Request) (m : Dhcp.Message) (iface : U32
     simp [Dhcp.netOf, hty, hg, ip_eq_zero, hg0]
 
 /-- `Server::now_s` is the clock in whole seconds. -/
-theorem now_s_spec {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+theorem now_s_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     ∃ q, server.receive.Server.now_s inst s = ok q ∧ q.val = nowOf s := by
   obtain ⟨q, hq, hqv⟩ := UScalar.div_spec s.now_ms (y := 1000#u64) (by simp)
   exact ⟨q, hq, by simpa [nowOf] using hqv⟩
 
 /-- `Server::row`: binding row `j` in use. -/
-theorem row_spec {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
+theorem row_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
     (inv : Inv inst config s) (j : Usize) (hj : j.val < s.bindings_len.val) :
     ∃ b, server.receive.Server.row inst s j = ok b ∧ (rowsOf inst s)[j.val]? = some b := by
   obtain ⟨sb, hsb, hvb⟩ := as_ref_view laws.bindings s.arenas.bindings
@@ -68,8 +68,8 @@ theorem row_spec {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- `Server::binding_of` finds the first binding row of `key` on pool row
 `p`. -/
-theorem binding_of_spec {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
+theorem binding_of_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
     (inv : Inv inst config s) (p : Usize) (key : server.Key) (hk : key.length.val ≤ 255) :
     ∃ row, server.receive.Server.binding_of inst s p key = ok row ∧
       (row.bind fun j => (rowsOf inst s)[j.val]?) = (rowsOf inst s).find? (clientB p key) ∧
@@ -89,8 +89,8 @@ theorem binding_of_spec {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- `Server::params_of`: the parameters of the client's binding row, none
 without one. -/
-theorem params_of_spec {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
+theorem params_of_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
     (inv : Inv inst config s) (row : Option Usize)
     (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val) :
     ∃ prm, server.receive.Server.params_of inst s row = ok prm ∧
@@ -123,8 +123,8 @@ theorem in_range_spec (p : server.config.Pool) (a : U32) :
 
 /-- `Server::grantable`: the address is on pool row `p`'s subnet, in the
 pool or the client's current lease, and one the server may give. -/
-theorem grantable_spec {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
+theorem grantable_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
     (inv : Inv inst config s) (p : Usize) (key : server.Key) (hk : key.length.val ≤ 255)
     (hp : p.val < s.config.pools.val.length) (row : Option Usize)
     (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val) (a : U32) :
@@ -241,8 +241,8 @@ theorem activeB_lt {b : server.Binding} {n : Nat} (h : activeB b n = true) (t : 
 /-- `Server::offer_duration`: a lease `LeaseOk` allows, from a request whose
 lease is below 0xffffffff seconds; with no lease asked for, what is left of
 the client's current lease, else the default lease. -/
-theorem offer_duration_spec {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
+theorem offer_duration_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
     (inv : Inv inst config s) (r : server.request.Request) (row : Option Usize)
     (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val)
     (hw : ∀ n, r.lease = some (.Seconds n) → n.val < 4294967295) :
@@ -286,7 +286,7 @@ theorem offer_duration_spec {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- The spec's current binding of the client is its binding row while that
 row is active. -/
-theorem dbActive {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem dbActive {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (now : Nat) (k : Dhcp.ClientKey) (bo : Option server.Binding)
     (h : (dbOf inst s).binding k = bo.map bindingOf) :
     (dbOf inst s).active now k = (bo.filter (fun b => activeB b now)).map bindingOf := by
@@ -308,7 +308,7 @@ theorem dbActive {M B O D J : Type} (inst : server.Memory M B O D J) (s : server
 
 /-- DHCPDISCOVER: `Server::discover` meets its contract, given the reply
 contract of `grant`. -/
-theorem discover_contract (hg : GrantContract) {M B O D J : Type} (inst : server.Memory M B O D J) :
+theorem discover_contract (hg : GrantContract) {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
     DiscoverContract inst := by
   intro config s r m iface out o s' out' hpre hk h
   obtain ⟨laws, inv, hreq, hroom, hkf, hrf⟩ := hpre

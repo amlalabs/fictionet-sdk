@@ -15,9 +15,9 @@ namespace IpLayerV4
 open scoped Classical
 
 /-- With nothing owed, `Icmp::reroute4` changes nothing. -/
-theorem reroute4_nil {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (src dst : U32) (tos : U8) (gw : U32)
+theorem reroute4_nil {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (src dst : U32) (tos : U8) (gw : U32)
     (h : q.len.val = 0) :
     icmp.Icmp.reroute4 mem q src dst tos gw = ok q := by
   unfold icmp.Icmp.reroute4
@@ -25,10 +25,10 @@ theorem reroute4_nil {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have : ¬ (0#usize < q.len) := by scalar_tac
   simp [this]
 
-theorem handle_redirect_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem handle_redirect_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
     (link : StackBoundary.LinkCast)
@@ -387,7 +387,7 @@ theorem handle_redirect_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             rw [← direct4_indep c e4 e6 g4 g6]; exact hbdir_eq.symm
           obtain ⟨i21, i22, back, hrun1, hrun2, hc22, hsz22, howes22, hok22⟩ :=
             redirect_apply mem c e4 e6 g4 g6 s q hinv qsrc qdst qtos gw hndir_f
-          let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+          let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
             { s.host with
               last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
               redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos,
@@ -565,9 +565,9 @@ private theorem address_bytes (w : List UInt8) (i : Nat) (x : U32)
 
 /-- Learning from an ICMPv4 report changes exactly the tagged path cache.
 The packet surrounding this message establishes whether the report is used. -/
-theorem fragmentation_needed_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (localAddr : U32)
+theorem fragmentation_needed_observed {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (localAddr : U32)
     (msg : Slice U8) (hlen : 8 ≤ msg.length) (link : Nat)
     (hlink : 68 ≤ link) (hwidth : link ≤ 65535)
     (hpayload : h.payload_max.1.val = link - 20)
@@ -950,10 +950,10 @@ the owed queue when it is not empty (`Host.settle_owed`: the outgrown head
 messages are dropped, `ds`, each an `outTooBig` at `t`); only they can then
 hit the bail-out disjunct, when a message that fits is still owed (both have
 `v4Protocol = 1`, matching Form 2 `controlOnly`). -/
-theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -981,7 +981,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (ds.map (Whole.Ev.outTooBig t)) q0 ∧
       q0 = { q with owed := q0.owed } ∧
       (ds ≠ [] → h'.now.val = max now.val s.host.now.val) ∧
-      (∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb,
+      (∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe,
         IpInv mem c e4 e6 g4 g6 { s with host := h1 } q0 ∧ h1.limit.last = s.host.limit.last ∧
         (ds = [] → h1 = s.host) ∧ (ds ≠ [] → h1.now.val = max now.val s.host.now.val)) ∧
       ((∃ e q',
@@ -1049,11 +1049,11 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           Result (fictionet_core.layer.Arrival
             (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
               (fictionet_interface_datagrams.Errored (Slice U8)))
-            fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb)) := by
+            fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)) := by
       rw [htick, bind_ok]
       change (if host1.routes4_len != 0#usize then _ else _) = _
       rw [hr4z]; rfl
-    have htick_bind : ∀ {β : Type} (f : Host M A4 A6 R4 R6 Sl Re Ms Mb → Result β),
+    have htick_bind : ∀ {β : Type} (f : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe → Result β),
         (do
           let (now1, host1') ← Host.tick mem s.host now
           let host2 ← if host1'.routes4_len != 0#usize then Host.set_now mem host1' now1 else ok host1'
@@ -1063,8 +1063,8 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       change ((if host1.routes4_len != 0#usize then Host.set_now mem host1 eff else ok host1) >>= f) = f host1
       rw [hr4z]; simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
     -- The same tick from any host with no IPv4 routes (a settled one).
-    have htick_bindx : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (effx : U64) {β : Type}
-        (f : Host M A4 A6 R4 R6 Sl Re Ms Mb → Result β),
+    have htick_bindx : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (effx : U64) {β : Type}
+        (f : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe → Result β),
         Host.tick mem hx now = ok (effx, { hx with now := effx }) → hx.routes4_len = 0#usize →
         (do
           let (now1, host1') ← Host.tick mem hx now
@@ -1080,11 +1080,11 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       fun _ _ _ h => by rw [funext h]; rfl
     -- What an Echo Request and a Redirect do once nothing (or nothing that
     -- fits) is owed: tick, then answer or update the cache.
-    let echoK : Host M A4 A6 R4 R6 Sl Re Ms Mb →
+    let echoK : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe →
         Result (fictionet_core.layer.Arrival
           (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
             (fictionet_interface_datagrams.Errored (Slice U8)))
-          fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb) := fun hx => do
+          fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) := fun hx => do
       let (now1, host2) ← Host.tick mem hx now
       let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
       let i2 ← Slice.index_usize msg 4#usize
@@ -1095,11 +1095,11 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       let i7 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6]))
       let host4 ← v4.echo mem host3 h { identifier := i4, sequence := i7 } p
       ok (fictionet_core.layer.Arrival.Done, host4)
-    let redirK : Host M A4 A6 R4 R6 Sl Re Ms Mb →
+    let redirK : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe →
         Result (fictionet_core.layer.Arrival
           (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
             (fictionet_interface_datagrams.Errored (Slice U8)))
-          fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb) := fun hx => do
+          fictionet_interface_packets.Taken × Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) := fun hx => do
       let (now1, host2) ← Host.tick mem hx now
       let host3 ← if host2.routes4_len != 0#usize then Host.set_now mem host2 now1 else ok host2
       let host4 ← v4.handle_redirect mem host3 h.source msg
@@ -1267,7 +1267,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             rw [ht8, hc0, ← hid_eq, ← hsq_eq]
             simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
           -- From a host owing nothing (`s.host` itself, or the settled one).
-          have hecho_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (qx : Whole.State),
+          have hecho_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (qx : Whole.State),
               IpInv mem c e4 e6 g4 g6 { s with host := hx } qx → hx.icmp.len.val = 0 →
               hx.icmp.count = s.host.icmp.count →
               s.host.now.val ≤ hx.now.val → hx.now.val ≤ max now.val s.host.now.val →
@@ -1408,7 +1408,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             rintro ⟨_, q0, pr0, heq4, _, _⟩
             rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
           -- From a host owing nothing (`s.host` itself, or the settled one).
-          have hredir_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (qx : Whole.State),
+          have hredir_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (qx : Whole.State),
               IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
               s.host.now.val ≤ hx.now.val → hx.now.val ≤ max now.val s.host.now.val →
               ∃ h' act st' owed', redirK hx = ok (.Done, h') ∧

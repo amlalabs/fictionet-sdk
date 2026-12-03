@@ -55,7 +55,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowEmitAndUnsentPlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Complete `TcpTopInvPlus` emission producer across `Layer.emit` on `Prepared.Row at_`:
@@ -63,7 +63,7 @@ automatically discharges `RowPathCong`, `RowSackCong`, and `ReopenKept` via
 `sent_preserves_path_and_cmss`, `reopenKept_of_emit`, and the emitted row records. -/
 theorem timer_row_emit_plus
     (res : RowEmitPlusResidual mem laws config key)
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (H : TcpTopInvPlus mem laws config key s l h)
@@ -514,9 +514,9 @@ theorem timer_row_emit_plus
     by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime⟩
 
 /-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_`. -/
-def TimerRowUnsentPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def TimerRowUnsentPlus (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize),
     let m := tcpTakes mem

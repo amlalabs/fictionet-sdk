@@ -59,8 +59,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingDueClose
 
-private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+private theorem slot_row_eq {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {s : Tcp M Bf Rn Rw Ow Ls}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
   obtain ⟨_, _, _, readA⟩ := first
@@ -95,10 +95,10 @@ def ClosingTickCloses {B E : Type} (row : conn.Conn B E) (eff : U64) : Prop :=
 /-- A second `find_for` match after the selected `CLOSING` or `LAST-ACK` row
 closes is a listener at a different slot: any matching connection at an
 untouched slot would violate `RowsInv.unique_tcb`. -/
-theorem closing_next_listener {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closing_next_listener {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i j : Usize} {old closed listener : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {source destination : U16}
     (rows : RowsInv mem laws config key s cs l) (frame : TickFrame mem s after i)
@@ -164,17 +164,17 @@ theorem closing_next_listener {M Bf Rn Rw Ow : Type}
 
 /-- A `CLOSING` or `LAST-ACK` row bypasses header prediction (`take_with_ce`
 enters `take_general` after releasing the row borrow). -/
-theorem closing_public_take_general {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closing_public_take_general {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     (target : TargetsRow mem s b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b) :
     ∃ net bytes sy ce rows,
-      let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+      let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
       TcpTopRel mem laws config key start l h ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
@@ -197,7 +197,7 @@ theorem closing_public_take_general {M Bf Rn Rw Ow : Type}
     .inl (by rcases state with h | h <;> rw [h] <;> trivial)
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin closing
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   have started : TcpTopRel mem laws config key start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2⟩ rel
@@ -226,10 +226,10 @@ theorem closing_public_take_general {M Bf Rn Rw Ow : Type}
 
 /-- On any related `LAST-ACK` slot, our FIN has been emitted and is not yet
 acknowledged (`lastAck_fin_position`), so `SND.UNA < SND.MAX` holds. -/
-theorem lastAck_una_lt_max {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem lastAck_una_lt_max {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row) (state : row.state = .LastAck) :
@@ -271,10 +271,10 @@ theorem lastAck_una_lt_max {M Bf Rn Rw Ow : Type}
 /-- Every `idle_due` close (`user_timeout_at` reached or `idleUtAtFar`) on a
 related slot satisfies either `SND.UNA < SND.MAX` or both user-timeout and
 keep-alive configured. -/
-theorem idle_close_control_guard {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem idle_close_control_guard {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (rel : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row)
@@ -298,10 +298,10 @@ on the pre-arrival log whenever the row's current incarnation has an RTO
 position (`earliestRtoPosition ... .isSome = true`, covering both wire-outstanding
 data/FIN and a lower-layer-deferred first send) or has both user-timeout and
 keep-alive configured. -/
-theorem closing_due_controlOnly_of_log {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closing_due_controlOnly_of_log {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (state : row.state = .Closing ∨ row.state = .LastAck)
@@ -399,10 +399,10 @@ theorem closing_due_controlOnly_of_log {M Bf Rn Rw Ow : Type}
 /-- A non-reset segment targeting a `CLOSING` or `LAST-ACK` row is `controlOnly`
 on the pre-arrival log whenever `SND.UNA < SND.MAX` or both user-timeout and
 keep-alive are configured. -/
-theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closing_due_controlOnly {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (state : row.state = .Closing ∨ row.state = .LastAck)
@@ -448,10 +448,10 @@ theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
 incarnation satisfies `TimerCloseCond ... .r2Timeout` (including a `CLOSING` row
 whose deferred first send reached R2) is `controlOnly` on the pre-arrival log,
 using the exact `earliestRtoPosition` origin witnessed inside `TimerCloseCond`. -/
-theorem closing_due_controlOnly_of_timerCloseCond {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closing_due_controlOnly_of_timerCloseCond {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {t : Nat}
     (rel : TcpTopRel mem laws config key s l h)
     (state : row.state = .Closing ∨ row.state = .LastAck)
@@ -479,8 +479,8 @@ theorem closing_due_controlOnly_of_timerCloseCond {M Bf Rn Rw Ow : Type}
   exact .inl (by rw [origin]; rfl)
 
 /-- `R2RetryMatches` depends on `l` only through `toHostLog l`. -/
-theorem r2RetryMatches_of_same_host {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem r2RetryMatches_of_same_host {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (same : toHostLog l' = toHostLog l)
     (retry : TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row now) :
@@ -500,10 +500,10 @@ theorem r2RetryMatches_of_same_host {M Bf Rn Rw Ow : Type}
 selected `CLOSING` or `LAST-ACK` row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
 closed-port path (`restart`, `receiveReset`, or `untaken`). -/
-theorem closing_after_closing_tick_lookup {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closing_after_closing_tick_lookup {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     (target : TargetsRow mem s b i row hasFin)
@@ -593,10 +593,10 @@ theorem closing_after_closing_tick_lookup {M Bf Rn Rw Ow : Type}
 `LAST-ACK` arrival whose `tick_row_for_take` closed slot `i`, covering all
 second-lookup listener arms and all closed-port arms (`Untaken`, `<RST>` drop,
 and queued `<RST>`). -/
-theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
@@ -621,19 +621,19 @@ theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow : Type}
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final))
     (step : Tcp.step_clock mem { s with rows := rows } now =
-      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
-        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now))
-    (tick : Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) i
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) = ok (true, after))
-    (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after i)
+      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now,
+        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now))
+    (tick : Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) i
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) = ok (true, after))
+    (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) after i)
     (currentSlot : SlotSome mem after i current)
     (closed : current.state = .Closed)
     (kept : TcpTopRel mem laws config key after (l ++ events) h)
     (atTime : (tcpHostForm config.receive_bytes key).At
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events)
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val events)
     (onTime : OnTime (tcpHostForm config.receive_bytes key) l events
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val)
     (controlOf : ∀ proto dg src dst decoded seg,
       b = .Upward (.Transport proto dg) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
@@ -646,7 +646,7 @@ theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow : Type}
       (tcpHostForm config.receive_bytes key).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveObl mem laws config key s l h now b := by
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, _, _, ceRead⟩ := observed
   obtain ⟨p, d, src', dst', net', bytes', decoded', seg, sy', transport, addresses',
@@ -863,10 +863,10 @@ theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow : Type}
 
 /-- On any related `CLOSING` or `LAST-ACK` slot, `Tcp.tick_row_for_take`
 returns `ok (closed, after)`. -/
-theorem closing_tick_for_take_exists {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closing_tick_for_take_exists {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row)
@@ -908,10 +908,10 @@ theorem closing_tick_for_take_exists {M Bf Rn Rw Ow : Type}
 
 /-- Two hosts holding the same `CLOSING` or `LAST-ACK` row at slot `i` agree on
 whether `Tcp.tick_row_for_take` closes slot `i` at `eff`. -/
-theorem closing_tick_closed_same {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closing_tick_closed_same {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s₁ s₂ after₁ after₂ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s₁ s₂ after₁ after₂ : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64} {c₁ c₂ : Bool}
     (rel₁ : TcpTopRel mem laws config key s₁ l h)
     (slot₁ : SlotSome mem s₁ i row)
@@ -1000,10 +1000,10 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
 
 /-- Exact bidirectional characterization of when `Tcp.tick_row_for_take` closes
 a related `CLOSING` or `LAST-ACK` row (`closed = true ↔ ClosingTickCloses row eff`). -/
-theorem closing_tick_closes_iff {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closing_tick_closes_iff {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row)
@@ -1354,10 +1354,10 @@ theorem closing_tick_closes_iff {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveObl` for a `CLOSING` or `LAST-ACK` arrival whose due tick closes the
 selected row via `idle_due` (`user_timeout_at` reached or `idleUtAtFar`). -/
-theorem arrive_closing_due_idle_close {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_closing_due_idle_close {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
     (total : PrepareTotal mem laws config key)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
@@ -1373,7 +1373,7 @@ theorem arrive_closing_due_idle_close {M Bf Rn Rw Ow : Type}
   refine arrive_close_transport now b rel phase fun unicast => ?_
   obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
     closing_public_take_general now b rel selected.target state unicast
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   have effEq : effNow start now = effNow s now := rfl
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
   obtain ⟨_, reads, startRows, notBefore, dueBefore⟩ := startRel.witness
@@ -1432,10 +1432,10 @@ theorem arrive_closing_due_idle_close {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveObl` for a `CLOSING` or `LAST-ACK` arrival whose due tick closes the
 selected row via an outstanding R2 abort (`SND.UNA < SND.MAX ∧ R2Hit`). -/
-theorem arrive_closing_due_r2_close {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_closing_due_r2_close {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
     (total : PrepareTotal mem laws config key)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
@@ -1455,7 +1455,7 @@ theorem arrive_closing_due_r2_close {M Bf Rn Rw Ow : Type}
   refine arrive_close_transport now b rel phase fun unicast => ?_
   obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
     closing_public_take_general now b rel selected.target state unicast
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   have effEq : effNow start now = effNow s now := rfl
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
   obtain ⟨_, reads, startRows, notBefore, dueBefore⟩ := startRel.witness
@@ -1530,10 +1530,10 @@ theorem arrive_closing_due_r2_close {M Bf Rn Rw Ow : Type}
 selected row (`ClosingTickCloses row (effNow s now)`): since `lastAck_una_lt_max`
 rules out `TickDeferredDue`, no `TickDeferredReceipt` or extra `controlOnly`
 premise is needed. -/
-theorem arrive_lastAck_due_closed {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_lastAck_due_closed {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
     (total : PrepareTotal mem laws config key)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
@@ -1562,10 +1562,10 @@ tick closes the selected row (`ClosingTickCloses row (effNow s now)`):
   `TickDeferredReceipt` (`unheld` or `heldExpiry`) for the tick's `TcpTopRel`
   step and `deferredControl` only when the reset ring is full and the incoming
   segment is non-`<RST>`. -/
-theorem arrive_closing_due_closed {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_closing_due_closed {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
     (total : PrepareTotal mem laws config key)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
@@ -1597,7 +1597,7 @@ theorem arrive_closing_due_closed {M Bf Rn Rw Ow : Type}
     refine arrive_close_transport now b rel phase fun unicast => ?_
     obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
       closing_public_take_general now b rel selected.target state unicast
-    let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+    let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
     have effEq : effNow start now = effNow s now := rfl
     have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, startSlot, _⟩ := observed
     obtain ⟨cs, reads, startRows, notBefore, dueBefore⟩ := startRel.witness

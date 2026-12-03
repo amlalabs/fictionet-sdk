@@ -143,8 +143,8 @@ theorem noDupSlot_perm {l₁ l₂ : List (Nat × Report)} (hp : l₁.Perm l₂) 
   unfold NoDupSlot at *
   exact (List.Perm.pairwise_iff (fun {a b} hab ⟨h1, h2⟩ => hab ⟨h1.symm, sameReportSlot_symm h2⟩) hp).mp h
 
-theorem noDupSlot_of_sub {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {s : Tcp M Bf Rn Rw Ow} {prs : List (Nat × Report)}
+theorem noDupSlot_of_sub {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s : Tcp M Bf Rn Rw Ow Ls} {prs : List (Nat × Report)}
     (hnd : prs.Nodup)
     (hsub : ∀ nm r, (nm, r) ∈ prs →
       ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ r ∈ rowPendingReports row) :
@@ -174,8 +174,8 @@ theorem noDupSlot_of_sub {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     subst hxy
     exact hnd.1 hy
 
-theorem noDupSlot_of_pending_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {s : Tcp M Bf Rn Rw Ow} {prs : List (Nat × Report)}
+theorem noDupSlot_of_pending_match {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s : Tcp M Bf Rn Rw Ow Ls} {prs : List (Nat × Report)}
     (hnd : prs.Nodup)
     (hmatch : ∀ nm r, (nm, r) ∈ prs ↔
       ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ r ∈ rowPendingReports row) :

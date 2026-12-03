@@ -31,7 +31,7 @@ namespace TcpLayerTopRowsInvPlusHost
 
 section Pull
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem pull_keeps_close_report_none (row : conn.Conn Bf Rn) (remaining : conn.Reports)
@@ -56,17 +56,17 @@ theorem pull_keeps_close_report_none (row : conn.Conn Bf Rn) (remaining : conn.R
   | Closing => exact absurd (by simp [rowPendingReports, h]) (noClose .closing (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
 
 /-- A pull can change the reports of the slot it reads. -/
-def PullRowsFrame (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) : Prop :=
+def PullRowsFrame (mem : memory.Memory M Bf Rn Rw Ow Ls) (before after : Tcp M Bf Rn Rw Ow Ls) : Prop :=
   ∀ i row', SlotSome mem after i row' →
     ∃ row, SlotSome mem before i row ∧ ∃ reports, row' = { row with reports := reports }
 
-private theorem pullRowsFrame_of_same {before after : Tcp M Bf Rn Rw Ow}
+private theorem pullRowsFrame_of_same {before after : Tcp M Bf Rn Rw Ow Ls}
     (slots : ∀ i row, SlotSome mem after i row → SlotSome mem before i row) :
     PullRowsFrame mem before after :=
   fun i row slot => ⟨row, slots i row slot, row.reports, rfl⟩
 
 private theorem rowsWitnessAt_of_pull_up
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
     (witness : RowsWitnessAt mem laws config key s l cs)
     {now1 : U64} {t' tr : Rw} {i : Usize} {r : conn.Conn Bf Rn}
@@ -101,7 +101,7 @@ private theorem rowsWitnessAt_of_pull_up
   let rr : fictionet_interface_streams.tcp.TcpRowReport :=
     { «name» := { row := i, generation := r.generation }, report := tr' }
   let ev : CallsEv Msg := .pullReport tEv (tcpNameId rr.name) (tcpReportOf rr.report)
-  let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := s.reports_owed }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := t', reports_owed := s.reports_owed }
   let l' : List (CallsEv Msg) := l ++ [ev]
   obtain ⟨prs, prs', hprs, hnd, hrem, hRel'⟩ :=
     TcpLayerTopClosePullStep.rel_pull_up rel hnow hsk hrow hpend htake hct hrows' htr hsro tEv htEv hlt
@@ -430,7 +430,7 @@ private theorem rowsWitnessAt_of_pull_up
           absurd ha.2.2.2.no_pending_obl hno }
 
 /-- **Field 4 (`pull_core_plus`)**: `Takes.pull` over `TcpTopInvPlus`. -/
-private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h) {cs : Nat → List (Inc Msg)}
     (witness : RowsWitnessAt mem laws config key s l cs) :
     let m := tcpTakes mem
@@ -513,7 +513,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       · exact TcpLayerTopCloseReports.onTime_pullReport config.receive_bytes key hprs hndSlot hrem
           (Nat.le_max_right _ _)
 
-theorem pull_core_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem pull_core_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
@@ -526,7 +526,7 @@ theorem pull_core_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
 
 /-- **Field 4 (`pull_step_plus`)**: exact `TcpTopInvPlus` twin of
 `TcpLayerTopClosePullStep.pull_step`, including the `Takes.refused` branch. -/
-theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h) {cs : Nat → List (Inc Msg)}
     (witness : RowsWitnessAt mem laws config key s l cs) :
     let m := tcpTakes mem
@@ -655,7 +655,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   · intro e he t0 ht0; rw [List.mem_singleton] at he; subst he; cases ht0; rfl
   · exact TcpLayerTopCloseLog.onTime_neutral config.receive_bytes key hneu rfl hlt
 
-theorem pull_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem pull_step_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key

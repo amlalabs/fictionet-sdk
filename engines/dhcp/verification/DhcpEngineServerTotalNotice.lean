@@ -19,11 +19,11 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTable D
 
 namespace DhcpServerTotalNotice
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
 /-- The row `client_row` finds is below the binding table's length. -/
 theorem client_row_lt (laws : Laws inst) {config : server.config.Config}
-    {s : server.Server M B O D J} (hinv : Inv inst config s) {r : server.request.Request}
+    {s : server.Server M B O D Pl J} (hinv : Inv inst config s) {r : server.request.Request}
     {m : Dhcp.Message} (req : ReqOf r m (joinedOf inst s)) (hkf : KeyFacts r m (joinedOf inst s))
     (iface : U32) :
     ∃ row, server.notice.Server.client_row inst s r iface = ok row ∧
@@ -37,7 +37,7 @@ theorem client_row_lt (laws : Laws inst) {config : server.config.Config}
   omega
 
 theorem decline_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (hinv : Inv inst config s) (r : server.request.Request)
+    (s : server.Server M B O D Pl J) (hinv : Inv inst config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m (joinedOf inst s))
     (hkf : KeyFacts r m (joinedOf inst s)) :
     ∃ x, server.notice.Server.decline inst s r iface = ok x := by
@@ -96,7 +96,7 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
   · exact ⟨_, rfl⟩
 
 theorem release_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (hinv : Inv inst config s) (r : server.request.Request)
+    (s : server.Server M B O D Pl J) (hinv : Inv inst config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m (joinedOf inst s))
     (hkf : KeyFacts r m (joinedOf inst s)) :
     ∃ x, server.notice.Server.release inst s r iface = ok x := by
@@ -135,7 +135,7 @@ theorem release_total (laws : Laws inst) (config : server.config.Config)
         exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 
-theorem inform_total (config : server.config.Config) (s : server.Server M B O D J)
+theorem inform_total (config : server.config.Config) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (m : Dhcp.Message) (out : Slice U8)
     (hpre : Premises inst config s r m out) :
     ∃ x, server.notice.Server.inform inst s r out = ok x := by

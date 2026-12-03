@@ -186,9 +186,9 @@ theorem toHostLog_synAckUrgRest (nm t : Nat) (rtt : Option Nat) (cg : Congestion
 /-- Named: `SynAckTextProcRowOk` for the record that also takes the urgent
 report `urg` the run queued (`hrepNone`, `hrepSome`). -/
 def SynAckUrgProcRowOk : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat}
     {cg : CongestionVars} {mss : Option U16} {ws : Option U8}
@@ -256,10 +256,10 @@ def SynAckUrgProcRowOk : Prop :=
 /-- The `ProcOut` of a processed `<SYN,ACK>` on a SYN-SENT row's record, the
 urgent report `urg` queued after the reactions (RFC 9293 section 3.10.7.4,
 sixth check); `synAck_procOut` with the report. -/
-theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synAck_urgProcOut {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
+    {s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (a' : Agreed)
@@ -414,10 +414,10 @@ ESTABLISHED with RCV.UP at SEG.SEQ + SEG.UP, the user signalled of SEG.UP - 1
 octets of urgent data when SEG.UP is at least 2, and the text queued; the record's log takes the processed arrival, its
 reactions and the urgent report. `facts`, `react`, `synw` and `procRow` are
 the named inputs. -/
-theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b at_ row hasFin)
@@ -964,7 +964,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     obtain ⟨h2, rfl⟩ := synAckUrg_some hn
     exact repBig h2
   -- The row clauses and the row-level half.
-  let afterHost : Tcp M Bf Rn Rw Ow :=
+  let afterHost : Tcp M Bf Rn Rw Ow Ls :=
     { base with
       clock := nativeClock
       rows := rowsFinal
@@ -1103,10 +1103,10 @@ SEG.UP is at least 2, the text is queued, the FIN taken, and the row moves to
 CLOSE-WAIT; the record's log takes the processed arrival, its reactions and
 the urgent report. `facts`, `react`, `synw` and `procRow` are the named
 inputs. -/
-theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b at_ row hasFin)
@@ -1657,7 +1657,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     obtain ⟨h2, rfl⟩ := synAckUrg_some hn
     exact repBig h2
   -- The row clauses and the row-level half.
-  let afterHost : Tcp M Bf Rn Rw Ow :=
+  let afterHost : Tcp M Bf Rn Rw Ow Ls :=
     { base with
       clock := nativeClock
       rows := rowsFinal
@@ -1770,7 +1770,7 @@ carries. -/
 theorem leafArriveOk_split {P Q : Nat → arrive.Seg → Prop}
     (yes : SynAckLeafArriveOk (fun win sg => P win sg ∧ Q win sg))
     (no : SynAckLeafArriveOk (fun win sg => P win sg ∧ ¬ Q win sg)) : SynAckLeafArriveOk P := by
-  intro M Bf Rn Rw Ow mem laws config key s l h now b at_ row hasFin rel target state sent quiet
+  intro M Bf Rn Rw Ow Ls mem laws config key s l h now b at_ row hasFin rel target state sent quiet
     controls
   by_cases found : ∃ proto dg src dst net bytes decoded,
       b = .Upward (.Transport proto dg) ∧

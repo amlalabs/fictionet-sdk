@@ -1457,7 +1457,7 @@ open TcpLayerSackInv (RunsInv)
 open TcpLayerTopDataHostBurst TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
 
 /-- `cong_sync` of the processed row on the ESTABLISHED, accepted, pre-FIN
 slice whose ACK advances SND.UNA to `ack`, in fast recovery or not, with or

@@ -874,9 +874,9 @@ theorem ringByteAt_consume_early {B : Type}
 
 /-! ## `SlotSome` & host-step invariant helpers (`ClockInv`, `HostQueueInv`, `NotBeforeInv`, `DueInv`, `hostRefused`) -/
 
-theorem slotSome_of_row_some {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+theorem slotSome_of_row_some {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} (laws : TcpStorageLaws mem)
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row : conn.Conn Bf Rn}
     (hcnt_ex : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row)) :
     SlotSome mem s i row := by
@@ -887,9 +887,9 @@ theorem slotSome_of_row_some {M Bf Rn Rw Ow : Type}
   rw [hrow] at hnone
   cases TcpLayerArrive.ok_inj hnone
 
-theorem slotSome_update_iff {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {i0 : Usize} {row0' : conn.Conn Bf Rn}
+theorem slotSome_update_iff {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {i0 : Usize} {row0' : conn.Conn Bf Rn}
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hother : ∀ i, i ≠ i0 →
@@ -997,10 +997,10 @@ theorem urgentEndOffset_snoc_refused {Message : Type} (tr : List (Entry Message)
 
 /-- `tcpTopRel_snoc_hostRefused` from a named witness: the refusal keeps the
 record logs, so the witness reads the grown log. -/
-theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -1399,10 +1399,10 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
     hto_eq.symm ▸ hrel.no_wire_close, hto_eq.symm ▸ hrel.no_rtt_cleared,
     hto_eq.symm ▸ hrel.open_first⟩, hat', hontime', hreads', hrows', hnb', hdue'⟩
 
-theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h)
     (now now1 : U64) (q : HostQ)
     (err : fictionet_interface_streams.tcp.TcpError) (why : CallError)
@@ -1440,10 +1440,10 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
 (both `Ok` and `Refused` branches), returning `Allowed`, all 4 `TcpTopInv`
 components (`ClockInv`, `HostQueueInv`, `HostReads`, `RowsInv`, `NotBeforeInv`,
 `DueInv`), and `OnTime`. -/
-theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem live_dataUser_step_invs {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
     (hclock : ClockInv mem laws config.receive_bytes key s l)
     (hqueue : HostQueueInv mem laws s l)

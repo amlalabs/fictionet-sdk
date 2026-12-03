@@ -994,10 +994,10 @@ structure QuietRowWf {Bf Rn : Type}
         minimum := 1000#u64, maximum := some 60000#u64 } ∧
     row.incarnation.rtt.rto.val ≤ 60000
 
-private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (htw : row.incarnation.state = .TimeWait) :
     row.send_buffer.len = 0#usize := by
@@ -1014,9 +1014,9 @@ private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type}
   exact (TcpLayerTopCloseArriveCommon.timeWait_send_clean
     reads rows notBefore active htw).2.2.1
 
-theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem quietRowWf_of_rel {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :
@@ -2237,7 +2237,7 @@ private theorem tick_quiet_timers {B E : Type}
 
 section QuietHost
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 private theorem hold_quiet_timers {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -2886,7 +2886,7 @@ private theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf R
 host and room for it) leaves a row that owes nothing and is quiet past `eff`. -/
 private theorem offerTail_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row1 : conn.Conn Bf Rn)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now eff : U64) (row1 : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
     (howed : s.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
@@ -3062,7 +3062,7 @@ private theorem offer_after_tick_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row : conn.Conn Bf Rn)
+    (s0 s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now eff : U64) (row : conn.Conn Bf Rn)
     (howed : s0.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s0.owed = ok sl → 0 < sl.length)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows at_ = ok (some row))
@@ -3128,7 +3128,7 @@ private theorem offer_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (howed : s.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
@@ -3165,7 +3165,7 @@ private theorem offer_none_quiet
     by_cases hle : row.incarnation.timers.wake <= eff
     · simp only [hle, ↓reduceIte] at h
       obtain ⟨_, hread0⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
-      exact offer_after_tick_none_quiet mem hRows lwE ({ s with rows := back0 (some row) } : Tcp M Bf Rn Rw Ow) s1 at_ now eff row howed hcap
+      exact offer_after_tick_none_quiet mem hRows lwE ({ s with rows := back0 (some row) } : Tcp M Bf Rn Rw Ow Ls) s1 at_ now eff row howed hcap
         (by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = _
             rw [hread0 at_]; simp)
         hnotdef hwf (by rw [heff_v]; exact Nat.le_max_left _ _) (by rw [heff_v]; exact Nat.le_max_right _ _) h
@@ -3196,7 +3196,7 @@ private theorem offer_none_quiet
 private def UnvisitedQuietWf
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s : Tcp M Bf Rn Rw Ow) (count at_ seen : Usize) : Prop :=
+    (s : Tcp M Bf Rn Rw Ow Ls) (count at_ seen : Usize) : Prop :=
   ∀ j row, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
     QuietRowWf lwE s.clock row
@@ -3210,7 +3210,7 @@ private theorem cycDist_step_q (count at_ at1 j0 : Nat)
 private theorem unvisitedQuietWf_step
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    {s s1 : Tcp M Bf Rn Rw Ow} {count at_ at1 seen seen1 : Usize}
+    {s s1 : Tcp M Bf Rn Rw Ow Ls} {count at_ at1 seen seen1 : Usize}
     (hlt : seen.val < count.val) (hat : at_.val < count.val)
     (hseen1 : seen1.val = seen.val + 1) (hat1 : at1.val = at_.val + 1)
     (hclk : s.clock.val ≤ s1.clock.val)
@@ -3242,7 +3242,7 @@ private theorem unvisitedQuietWf_step
 -/
 private theorem offerTail_none_owed
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
     (h : offerTail mem s at_ now row back0 = ok (none, s1)) :
     s1.owed = s.owed := by
@@ -3292,7 +3292,7 @@ private theorem offerTail_none_owed
 /-- `Tcp.offer_after_tick` returning `none` leaves the owed queue as it was. -/
 private theorem offer_after_tick_none_owed
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64)
+    (s0 s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now eff : U64)
     (h : Tcp.offer_after_tick mem s0 at_ now eff = ok (none, s1)) :
     s1.owed = s0.owed := by
   unfold Tcp.offer_after_tick at h
@@ -3324,7 +3324,7 @@ private theorem offer_after_tick_none_owed
 /-- `Tcp.offer` returning `none` leaves the owed queue as it was. -/
 private theorem offer_none_owed
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64)
     (h : Tcp.offer mem s at_ now = ok (none, s1)) :
     s1.owed = s.owed := by
   unfold Tcp.offer at h
@@ -3339,7 +3339,7 @@ private theorem offer_none_owed
       obtain ⟨eff, _, h⟩ := bind_ok_inv h
       by_cases hle : row.incarnation.timers.wake <= eff
       · simp only [hle, ↓reduceIte] at h
-        exact offer_after_tick_none_owed mem hRows ({ s with rows := back0 (some row) } : Tcp M Bf Rn Rw Ow) s1 at_ now eff h
+        exact offer_after_tick_none_owed mem hRows ({ s with rows := back0 (some row) } : Tcp M Bf Rn Rw Ow Ls) s1 at_ now eff h
       · simp only [hle, ↓reduceIte] at h
         exact offerTail_none_owed mem hRows s s1 at_ now row back0 h
     · simp only [hwfar, ↓reduceIte] at h
@@ -3597,7 +3597,7 @@ theorem plan_row_idle_record (now : U64) (row restarted after : conn.Conn Bf Rn)
 The output option is immaterial to the internal sample. -/
 theorem offer_tail_idle_record
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s after : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {out : Option Usize}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {now : U64} {out : Option Usize}
     {row restarted : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     {retryBuilt : output.Built}
     {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -3679,7 +3679,7 @@ private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
 `COLD_DEFERRED` on the row it planned. -/
 private theorem offerTail_none_preserves_deferred
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row row' : conn.Conn Bf Rn)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (row row' : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
     (howed : s.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
@@ -3773,7 +3773,7 @@ private theorem offerTail_none_preserves_deferred
 `offerTail` on that row and keeps `COLD_DEFERRED`. -/
 private theorem offer_after_tick_none_preserves_deferred
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row row' : conn.Conn Bf Rn)
+    (s0 s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now eff : U64) (row row' : conn.Conn Bf Rn)
     (howed : s0.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s0.owed = ok sl → 0 < sl.length)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows at_ = ok (some row))
@@ -3798,7 +3798,7 @@ private theorem offer_after_tick_none_preserves_deferred
 and `0 < cap`), then the resulting row at `at_` STILL has `COLD_DEFERRED` set. -/
 private theorem offer_none_preserves_deferred
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row row' : conn.Conn Bf Rn)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (row row' : conn.Conn Bf Rn)
     (howed : s.owed_len = 0#usize)
     (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
@@ -3818,7 +3818,7 @@ private theorem offer_none_preserves_deferred
     · simp only [hle, ↓reduceIte] at h
       obtain ⟨_, hread0⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
       exact offer_after_tick_none_preserves_deferred mem hRows
-        ({ s with rows := back0 (some row) } : Tcp M Bf Rn Rw Ow) s1 at_ now eff row row' howed hcap
+        ({ s with rows := back0 (some row) } : Tcp M Bf Rn Rw Ow Ls) s1 at_ now eff row row' howed hcap
         (by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = _
             rw [hread0 at_]; simp)
         hrow' hdef h
@@ -3833,7 +3833,7 @@ private theorem choose_len_loop0_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize),
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize),
       count.val - seen.val ≤ fuel →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count →
       (seen.val < count.val → at_.val < count.val) →
@@ -3889,7 +3889,7 @@ private theorem choose_len_loop0_none_quiet
               mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j := by
             have hcd : cycDist count.val nextAt.val j.val = count.val - 1 := by
               unfold cycDist; rw [hnv]; split <;> (split <;> omega)
-            have huntouched : ∀ (f : Nat) (sa sb : Tcp M Bf Rn Rw Ow) (a0 s0 : Usize),
+            have huntouched : ∀ (f : Nat) (sa sb : Tcp M Bf Rn Rw Ow Ls) (a0 s0 : Usize),
                 count.val - s0.val ≤ f →
                 mem.fictionet_corelayerRowsSelf_RowsConnInst.count sa.rows = ok count →
                 (s0.val < count.val → a0.val < count.val) →
@@ -3977,7 +3977,7 @@ private theorem choose_len_loop1_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize),
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize),
       count.val - seen.val ≤ fuel →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count →
       (seen.val < count.val → at_.val < count.val) →
@@ -4047,7 +4047,7 @@ private theorem choose_len_loop1_none_quiet
               mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j := by
             have hcd : cycDist count.val nextAt.val j.val = count.val - 1 := by
               unfold cycDist; rw [hnv]; split <;> (split <;> omega)
-            have huntouched : ∀ (f : Nat) (sa sb : Tcp M Bf Rn Rw Ow) (a0 s0 : Usize),
+            have huntouched : ∀ (f : Nat) (sa sb : Tcp M Bf Rn Rw Ow Ls) (a0 s0 : Usize),
                 count.val - s0.val ≤ f →
                 mem.fictionet_corelayerRowsSelf_RowsConnInst.count sa.rows = ok count →
                 (s0.val < count.val → a0.val < count.val) →
@@ -4159,7 +4159,7 @@ when `prepare s now = ok (none, s')` from a `TcpTopRel` state `s`, every non-def
 in `s'` has `owes = false` (so `¬ Hot row p` for every `p`), `timers.wake > max s.clock now`
 (when `< FAR`), and `timers.ack ≠ FAR → timers.ack > max s.clock now`. -/
 theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
-    {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow}
+    {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
@@ -4350,9 +4350,9 @@ end QuietHost
 /-! ## 4. Clause 4 (`progress_clause4_quiet`) and `o = none` `OnTime` / `¬ Due` -/
 
 /-- Discharges `hquiet` of `progress_clause4_advance` completely from `prepare_none_quiet`. -/
-theorem progress_clause4_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem progress_clause4_quiet {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
@@ -4378,9 +4378,9 @@ theorem progress_clause4_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 /-- For the `o = none` branch of `prepare_step`: `OnTime r l es (r.clock l now + 1) (r.clock l now)`
 follows directly from `prepare_none_quiet` + `recoverable_of_rel_due_at_sync`. -/
-theorem prepare_none_onTime {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_none_onTime {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))

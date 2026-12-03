@@ -94,9 +94,9 @@ theorem synSentFacts_of_records {Bf Rn : Type}
 
 /-- The same, for a live SYN-SENT row of a `RowsInvPlus` host, against its
 record's last log. -/
-theorem synSentFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synSentFacts_of_rowsInvPlus {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (H : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l)
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
@@ -912,7 +912,7 @@ theorem synAck_echo {B E : Type} {rb : Usize} {key : Std.Array U8 32#usize} {net
 last log: the RTT inputs by `synAck_rtt` (Timestamps off from the row reads'
 `SynSentFresh`) and the SMSS cap by `synAck_smss_le_cap` (the learned path
 from `RowPathCong`). -/
-theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_bare_react {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
     SynAckBareReact mem laws config key (fun r inc => RowRecords (runsLaw laws) r inc) := by
   intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid

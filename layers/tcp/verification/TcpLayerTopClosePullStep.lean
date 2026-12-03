@@ -34,12 +34,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopClosePullStep
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ## `skim` is the identity on every row of a `TcpTopRel` state -/
 
-theorem skim_eq_self {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem skim_eq_self {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) {j : Usize} {o : Option (conn.Conn Bf Rn)}
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok o) :
     skim o = o := by
@@ -54,7 +54,7 @@ theorem skim_eq_self {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
       exact absurd ((firstReport_none_iff r).mp hfirst) hne
     · simp [hcond]
 
-theorem skimmed_rows_eq {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem skimmed_rows_eq {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) {t' : Rw} {lo hi : Nat}
     (hsk : Skimmed mem s.rows t' lo hi) (j : Usize) :
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
@@ -256,7 +256,7 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
 
 /-! ## `TcpTopRel` after `pull_report` returns `.Nothing` (clearing `reports_owed`) -/
 
-theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h)
     {now1 : U64} {t' : Rw} {count : Usize}
     (hnow : s.clock.val ≤ now1.val)
@@ -266,7 +266,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hlt : (tcpHostForm config.receive_bytes key).latest l ≤ tEv) :
     TcpTopRel mem laws config key { s with clock := now1, rows := t', reports_owed := false }
       (l ++ [.clockTick tEv]) h := by
-  let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := false }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := t', reports_owed := false }
   let l' : List (CallsEv Msg) := l ++ [.clockTick tEv]
   have hrowEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := skimmed_rows_eq hrel hsk
@@ -503,7 +503,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
 
 /-! ## `TcpTopRel` after `pull_report` hands up a report from slot `i` -/
 
-theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h)
     {now1 : U64} {t' tr : Rw} {i : Usize} {r : conn.Conn Bf Rn}
     {rep : conn.Report} {rs : conn.Reports}
@@ -533,7 +533,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         (h ++ [.up (.record (.Report rr))]) := by
   let rr : fictionet_interface_streams.tcp.TcpRowReport :=
     { «name» := { row := i, generation := r.generation }, report := tr' }
-  let s' : Tcp M Bf Rn Rw Ow :=
+  let s' : Tcp M Bf Rn Rw Ow Ls :=
     { s with clock := now1, rows := t', reports_owed := s.reports_owed }
   let l' : List (CallsEv Msg) :=
     l ++ [.pullReport tEv (tcpNameId rr.name) (tcpReportOf rr.report)]
@@ -964,12 +964,12 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
 /-- A pending row report makes the actual pull return an upward item. -/
 theorem pull_up_of_pending_report
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row : conn.Conn Bf Rn} (now : U64)
     (slot : TcpLayerTopInv.SlotSome mem s i row) (owed : s.reports_owed = true)
     (pending : row.reports.pending = true) (report : firstReport row.reports ≠ none) :
     ∃ item after, (TcpLayerTopInv.tcpTakes mem).pull s now = ok (.Up item, after) := by
   obtain ⟨count, counted, bound, observed⟩ := slot
-  let clocked : Tcp M Bf Rn Rw Ow := if s.clock.val < now.val then { s with clock := now } else s
+  let clocked : Tcp M Bf Rn Rw Ow Ls := if s.clock.val < now.val then { s with clock := now } else s
   have table : clocked.rows = s.rows := by unfold clocked; split <;> rfl
   obtain ⟨result, updated, flag, pulled, outcome⟩ :=
     pull_report_spec mem rows clocked count (by rw [table]; exact counted)
@@ -986,7 +986,7 @@ theorem pull_up_of_pending_report
 
 #print axioms pull_up_of_pending_report
 
-theorem pull_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem pull_core {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hrel : TcpTopRel mem laws config key s l h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
@@ -1081,7 +1081,7 @@ private theorem kept_upperRefusal (rb : Usize) (key : Std.Array U8 32#usize)
       simp [tcpHostForm, HostCalls.form, CallsEv.down]
     rw [hdowns, hmade]; exact hd
 
-private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+private theorem step_refl {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) :
     Step mem s s where
   key := rfl
@@ -1117,7 +1117,7 @@ private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
 /-- **Phase 3, Field 1 (`pull_step`)**: complete `Takes.pull` + `Takes.refused`
 proof for `TcpLayerTopAssembly.Phase3Close.pull_step`, over all valid configs,
 arenas, memory, and keys. -/
-theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem pull_step {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hrel : TcpTopRel mem laws config key s l h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key

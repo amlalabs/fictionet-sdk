@@ -22,7 +22,7 @@ namespace TcpLayerTopCloseAbort
 
 section main
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Helper for the expired-`TIME-WAIT` branch of `host_abort`: when
@@ -30,7 +30,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `CloseReport.Normal`, queues `ClosedNormally`, and refuses `ABORT` with
 `ConnectionDoesNotExist`. -/
 theorem call_abort_tw_expired
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
@@ -81,7 +81,7 @@ theorem call_abort_tw_expired
   have hnow1_r : r1.now = X := by rw [hr1_eq]
   have hset1 : TcpLayerTopCloseSpec.RowSet mem s.rows t_rows nm.row r1 := by
     rw [hr1_eq, hXdef]; exact hset
-  set s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := true }
+  set s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := t_rows, reports_owed := true }
   set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
   have ht_eq : t = now1.val := by
     show max now.val ((tcpHostForm config.receive_bytes key).latest l) = now1.val

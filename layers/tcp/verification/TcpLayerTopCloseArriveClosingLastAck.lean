@@ -104,7 +104,7 @@ theorem openEnv_now {B E : Type}
 
 /-- The closed-row facts against the ticked row are the facts against the
 stored row: the tick changes only the row clock. -/
-theorem lastAckCloseRel_untick {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem lastAckCloseRel_untick {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {i : Usize}
     {row c' : conn.Conn Bf Rn} {n now1 : U64}
     (h : LastAckCloseRel laws config i { row with now := n } c' now1) :
@@ -116,10 +116,10 @@ theorem lastAckCloseRel_untick {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 /-- The selected LAST-ACK row, its clock stepped to the arrival's clock by
 the quiet tick, is written back with its normal close report after the
 decoded arrival closes it. -/
-theorem take_general_lastAck_closed_ticked {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem take_general_lastAck_closed_ticked {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row closed : conn.Conn Bf Rn}
@@ -160,7 +160,7 @@ theorem take_general_lastAck_closed_ticked {M Bf Rn Rw Ow : Type}
   rw [hrow] at erow
   obtain rfl := TcpLayerArrive.ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows i row back emut row0
-  let s2 : Tcp M Bf Rn Rw Ow := { s with
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := now1
     rows := back (some row0)
     reports_owed := row.reports.pending || s.reports_owed
@@ -209,10 +209,10 @@ fifth check): on a LAST-ACK row whose clock is at or below the arrival's
 clock `now1` and no timer is due, the arrival whose in-range ACK
 acknowledges our FIN runs on the ticked row, closes it, and the host keeps
 `TcpTopRel` with the burst at the call's clock and on time. -/
-theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now now1 : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -311,7 +311,7 @@ theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro useWith sack sack_len ce' reply run r
-  let s0 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
+  let s0 : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows' }
   have hclk0 : Tcp.step_clock mem s0 now1 = ok (now1, { s0 with clock := now1 }) := by
     rw [TcpLayerStepClock.step_clock_ite]
     have hng : ¬ (now1 > s0.clock) := Nat.lt_irrefl _
@@ -368,7 +368,7 @@ theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
 /-! ## The LAST-ACK arrival that acknowledges our FIN, from the selected row -/
 
 /-- The arrival clock: the host clock stepped to `now`. -/
-def arrivalClock {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) : U64 :=
+def arrivalClock {M Bf Rn Rw Ow Ls : Type} (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) : U64 :=
   if now > s.clock then now else s.clock
 
 /-- `b` is the transport datagram `dg` from `src` to `dst` on `net`, whose
@@ -394,7 +394,7 @@ def sackUsed {B E : Type} (row : conn.Conn B E) (decoded : fictionet_proto_tcp.s
 /-- The native LAST-ACK run on the row ticked to the arrival clock `now1`:
 no RST, no missing timestamp, the preceding checks pass, no SYN, an ACK in
 range that takes SND.UNA past our FIN, and the open-row arrival returns. -/
-def FinAckedRun {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def FinAckedRun {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (bytes : Slice U8) (ce : Bool) (now1 : U64) : Prop :=
   (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false ∧
@@ -463,10 +463,10 @@ due at the arrival clock, and an arrival whose in-range ACK acknowledges our
 FIN (`FinAckedRun`). The endpoint log of the received entry and the ACK's
 reactions (`FinAckedLog`) is the receive obligation of the processed
 segment. -/
-theorem lastAck_fin_acked {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem lastAck_fin_acked {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin)

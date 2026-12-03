@@ -57,10 +57,10 @@ private theorem linked_last_reopened {M : Type} :
     linked_last_reopened (some c) (d :: t) a b ha.2 hb.2 (by simp) hs
 
 /-- A live row's last log matches it (`RowsInv.slot_wf`). -/
-theorem activeRowInc_old {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem activeRowInc_old {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key s cs l)
     {i : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg}
     (hs : SlotSome mem s i r0) (hne : r0.state ≠ .Closed)
@@ -99,8 +99,8 @@ private theorem row_pending_urgent_membership {Bf Rn : Type} {row row' : conn.Co
       simp [close, icmp, r1, urgent, List.mem_append, hne]
 
 open TcpLayerTopDataGeneralUrgentReport in
-private theorem matched_reports_after_urgent {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow}
+private theorem matched_reports_after_urgent {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {s s' : Tcp M Bf Rn Rw Ow Ls}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {nm n : Nat} {prs : List (Nat × Report)}
     (hslot : SlotSome mem s at_ row) (hslot' : SlotSome mem s' at_ row')
     (hnm : slotRecordId at_ row = nm) (hnm' : slotRecordId at_ row' = nm)
@@ -147,10 +147,10 @@ private theorem matched_reports_after_urgent {M Bf Rn Rw Ow : Type}
         fun ⟨_, he⟩ => hother i b hne (hid.trans (congrArg Prod.fst he))⟩
 
 /-- `arrive_process_step_rel` with the witness facts of the grown log at `cs'`. -/
-theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_process_step_rel_with {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
@@ -871,10 +871,10 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
     hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot', hRows', hNB', hDue'⟩
 
-theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_process_step_rel {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}

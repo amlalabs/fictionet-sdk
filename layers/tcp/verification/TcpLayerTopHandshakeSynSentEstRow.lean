@@ -753,11 +753,11 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
 no URG, text or FIN: the row `arrive_syn_sent` returns (in ESTABLISHED, by
 `arrive_syn_sent_synAck_steps` and `synAck_offered_facts`) is written back
 with no reply. -/
-theorem take_general_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem take_general_synSent_synAck_bare {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock ack v : U64}

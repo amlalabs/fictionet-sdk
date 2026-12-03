@@ -52,12 +52,12 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowTickOfferAndPreparePlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `RowsInvPlus` upgrade of `TickRowRecordsAfter`. -/
 def TickRowRecordsAfterPlus (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow Ls)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (changed : Nat) (clock : U64) (es : List (CallsEv Msg)) : Prop :=
   TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -73,7 +73,7 @@ def TickRowRecordsAfterPlus (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- `RowsInvPlus` upgrade of `TickRowRecords`. -/
 def TickRowRecordsPlus (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow Ls)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (changed : Nat) (clock : U64) : Prop :=
   ∃ es, TickRowRecordsAfterPlus laws config key s' cs l h changed clock es
@@ -82,7 +82,7 @@ def TickRowRecordsPlus (laws : TcpStorageLaws mem) (config : memory.Config)
 def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (guard : conn.Conn Bf Rn → U64 → Prop)
     (events : Option (List (CallsEv Msg) → Prop) := none) : Prop :=
-  ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+  ∀ (s s' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn) (closed : Bool),
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -99,7 +99,7 @@ def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
 /-- A deferred expiry keeps the selected records and exposes its native close outcome. -/
 def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (guard : conn.Conn Bf Rn → U64 → Prop) : Prop :=
-  ∀ (s after : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+  ∀ (s after : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (slot : Usize) (row : conn.Conn Bf Rn) (closed : Bool),
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -125,7 +125,7 @@ theorem SelectedDeferredTickReceiptPlus.toSelectedTickReceiptPlus
 
 /-- Restore the selected records and keep the timer's exact event suffix. -/
 theorem tickRowRecordsPlus_of_deferredKeep {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {s after : Tcp M Bf Rn Rw Ow}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {s after : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {clock : U64}
     (kept : TcpLayerTopTimersTickDeferredReceipt.TickRowRecordsKeep laws config key s after cs l h slot row clock)
@@ -137,7 +137,7 @@ theorem tickRowRecordsPlus_of_deferredKeep {laws : TcpStorageLaws mem}
 /-- Both deferred expiry receipts use the same selected host records and TIME-WAIT restoration. -/
 theorem selectedDeferredTickReceiptsPlus_of_native
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    (origins : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    (origins : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv},
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →

@@ -1042,10 +1042,10 @@ open TcpProtoSpec.HostCalls TcpLayerTopInv
 
 /-- The actual backoff frame preserves recoverability in the current host
 form, including its existing deferred ACK credit. -/
-theorem onTime_backoff_of_step {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem onTime_backoff_of_step {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l es : List (CallsEv Msg)} {h : List LayerEv} {i : Usize}
     {before after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc next : Inc Msg} {reduced : Bool}
     (relation : TcpTopRel mem laws config key s l h)

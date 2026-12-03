@@ -28,12 +28,12 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section Pull
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Same-host-log lift for `Takes.pull` given any host-log-neutral suffix `es`. -/
 theorem pull_of_same_hostLog
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
     {now : U64} {p}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hpull : (tcpTakes mem).pull s now = ok (p, s'))
@@ -95,7 +95,7 @@ theorem pull_of_same_hostLog
         intro j; rw [hrows' j]; split
         · rfl
         · exact hsk_rows j
-      let s1' : Tcp M Bf Rn Rw Ow :=
+      let s1' : Tcp M Bf Rn Rw Ow Ls :=
         { s with rows := t', clock := now1 }
       have hslotBack : ∀ j r', SlotSome mem s1' j r' →
           (j = i ∧ r' = { r0 with reports := rs }) ∨ (j ≠ i ∧ SlotSome mem s j r') := by

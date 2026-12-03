@@ -208,10 +208,10 @@ theorem walkRow_ready {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn)
 
 section Walk
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- The host after `clear_deferred`, with the walked rows `t'`. -/
-abbrev cleared (s : Tcp M Bf Rn Rw Ow) (t' : Rw) : Tcp M Bf Rn Rw Ow :=
+abbrev cleared (s : Tcp M Bf Rn Rw Ow Ls) (t' : Rw) : Tcp M Bf Rn Rw Ow Ls :=
   { s with rows := t', deferred_mask := 0#u8, deferred_at := seq.FAR }
 
 /-- One turn of the walk: the row at `at_` written back cleared. -/
@@ -320,7 +320,7 @@ theorem clear_deferred_loop_spec
 present row is the old one, cleared when rows were deferred. -/
 theorem clear_deferred_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow Ls)
     (hcnt : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true →
       ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n) :
     ∃ t', Tcp.clear_deferred mem s = ok (cleared s t') ∧
@@ -381,7 +381,7 @@ end Walk
 
 section Keep
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem zero_and_u8 (x : U8) : (0#u8 &&& x) = 0#u8 :=
@@ -437,7 +437,7 @@ end Fields
 
 section Rows
 
-variable {s : Tcp M Bf Rn Rw Ow} {t' : Rw} {b : Bool}
+variable {s : Tcp M Bf Rn Rw Ow Ls} {t' : Rw} {b : Bool}
   (hiff : ∀ i row', SlotSome mem (cleared s t') i row' ↔
     ∃ row, SlotSome mem s i row ∧ row' = walkRow b row)
 
@@ -482,7 +482,7 @@ theorem owns_fwd {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
 end Rows
 
 /-- `clear_deferred` keeps `TcpTopRel`, with the same log and history. -/
-theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} (hRel : TcpTopRel mem laws config key s l h) :
     ∃ s', Tcp.clear_deferred mem s = ok s' ∧ TcpTopRel mem laws config key s' l h := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
@@ -880,12 +880,12 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           exact hdue.pending_report_pullable i row inc hrow hnp }
 
 /-- `Layer::unblocked`: `clear_deferred` when any deferral is set. -/
-theorem unblocked_spec (s : Tcp M Bf Rn Rw Ow) :
+theorem unblocked_spec (s : Tcp M Bf Rn Rw Ow Ls) :
     (tcpTakes mem).LayerInst.unblocked s =
       (if s.deferred_mask != 0#u8 then Tcp.clear_deferred mem s else ok s) := rfl
 
 /-- The `unblocked_step` field of `TcpLayerTopAssembly.Phase4Timers`. -/
-theorem unblocked_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unblocked_step {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopRel mem laws config key s' l h := by
@@ -1194,9 +1194,9 @@ theorem idle_due_cached_deadline {B E : Type}
     rw [kaDeadline_eq_keepAliveDeadline, utDeadline_eq_userTimeoutDeadline armed hsender]
     exact le_of_eq (idleRead.trans (congrArg₂ min kaRead utRead))
 
-theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem burstRowWf_of_rel {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :

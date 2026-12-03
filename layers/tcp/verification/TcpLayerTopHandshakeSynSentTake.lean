@@ -31,9 +31,9 @@ theorem has_spec (flags bit : U8) :
 
 /-! ## `Tcp.row_would_owe_reset` on a `SynSent` slot -/
 
-theorem row_would_owe_reset_synSent_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (i : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg)
+theorem row_would_owe_reset_synSent_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (i : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
     (hst : row.state = .SynSent)
     (huna : row.send.una.val < 2 ^ 62) :

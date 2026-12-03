@@ -31,10 +31,10 @@ namespace TcpLayerTopEmitSendCtx
 
 /-- The facts in hand when a row's segment goes out: the hypotheses of
 `rowEmitStepResidual_of_minimal`, without the residual step itself. -/
-structure EmitSendCtx {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure EmitSendCtx {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+    (s' s'' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -73,7 +73,7 @@ structure EmitSendCtx {M Bf Rn Rw Ow : Type}
   hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1
   hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0
   hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h
-  hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+  hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow Ls) (now0 : U64),
     (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')
   hsel : s'.prepared = .Row at_
   hreads : RowReads row inc
@@ -81,16 +81,16 @@ structure EmitSendCtx {M Bf Rn Rw Ow : Type}
   hsackRow : RowSackCong (runsLaw laws) row inc
   htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
-  {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
 /-- The transmission the row emits, exactly as the assembly states it. -/
-def emitTx (s' : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (inc : Inc Msg)
+def emitTx (s' : Tcp M Bf Rn Rw Ow Ls) (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) : Tx :=
   { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,

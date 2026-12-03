@@ -70,10 +70,10 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 `TcpTopInvPlus` — eliminating `twStay`, `hco`, `hnc`, and `hchallenge` from
 `SynRecvDueInputs`, and handing `TcpTopInvPlus` directly to the post-tick
 continuations on `after`. -/
-structure SynRecvDuePlusInputs {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure SynRecvDuePlusInputs {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop where
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop where
   /-- Phase 4 `TickRecordInputsCs` for any due sent `SYN-RECEIVED` row of `s` at `effNow s now`. -/
   tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -91,13 +91,13 @@ structure SynRecvDuePlusInputs {M Bf Rn Rw Ow : Type}
     cs (slotRecordId slot row) = pre ++ [prev, inc] →
     SavedTwRecords sv prev row.now.val
   /-- `Layer.prepare` totality for `0 < owed_len` on the ticked host `after`. -/
-  prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
+  prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)},
     TcpTopInvPlus mem laws config key after l' h →
     0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now)
   /-- Non-reopen (`reopenTwScope = false`) live `TIME-WAIT` arrival on `after` (`0 < owed_len`
   and `RST = false`), receiving `TcpTopInvPlus` on `after` and the already-discharged
   `offer_timestamps` and `TwStayOpen` (`twStay_of_plus`) callbacks. -/
-  twOrdinary : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+  twOrdinary : ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
     TcpTopInvPlus mem laws config key after l' h →
     TargetsRow mem after b slot current hasFin →
@@ -134,11 +134,11 @@ structure SynRecvDuePlusInputs {M Bf Rn Rw Ow : Type}
 /-- Adapter constructing `SynRecvDuePlusInputs.twOrdinary` from `arrive_phase3_timeWait`
 using the already-discharged `TwStayOpen` (`twStay_of_plus`, zero `twStay` premise) and
 `RowReads.challenge_sync` from `H_after : TcpTopInvPlus` (zero `twChallenge` premise). -/
-theorem twOrdinary_of_twChallenge {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem twOrdinary_of_twChallenge {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv} {now : U64} :
-    ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {s : Tcp M Bf Rn Rw Ow Ls} {h : List LayerEv} {now : U64} :
+    ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
       TcpTopInvPlus mem laws config key after l' h →
       TargetsRow mem after b slot current hasFin →
@@ -179,12 +179,12 @@ theorem twOrdinary_of_twChallenge {M Bf Rn Rw Ow : Type}
           ((hRowsPlus1.reads hact.1 hact.2.2.1).challenge_sync four).2 config.receive_bytes key⟩⟩
       hord hstay
 
-def SelectedSynRecvDueTick {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def SelectedSynRecvDueTick {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64)
     (condition : conn.Conn Bf Rn → Prop) : Prop :=
-  ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l0 : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn},
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l) cs →

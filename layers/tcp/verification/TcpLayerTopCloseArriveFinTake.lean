@@ -89,12 +89,12 @@ theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
 
 /-- `Tcp.take_general` for a segment selecting a Established row: the host after it holds the row `arrive_row_with`
 leaves (or the queue-full `Untaken`). -/
-theorem take_general_established_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_established_spec {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow Ls) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
     (present : Bool) (ecr : U32)
     (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
@@ -116,9 +116,9 @@ theorem take_general_established_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
 open TcpProtoSpec TcpLayerTopDataRing TcpLayerSackInv in
 /-- When the selected advancing ACK reaches a backed-FIN receive, the
 native host writes back the exact row selected by the capped text. -/
-theorem take_general_advancing_ack_backed_fin {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    {s s2 : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
+theorem take_general_advancing_ack_backed_fin {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    {s s2 : Tcp M Bf Rn Rw Ow Ls} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {sy : Syns} {ce : Bool} {now now1 : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {at_ : Usize}
     {original c final : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -160,7 +160,7 @@ theorem take_general_advancing_ack_backed_fin {M Bf Rn Rw Ow : Type}
     (newText : c.recv.next.val - textPosition.val < sg.text.val)
     (noFin : (sg.flags &&& arrive.FIN) = 0#u8) (noUrg : (sg.flags &&& arrive.URG) = 0#u8)
     (fit : sg.at.val + sg.text.val ≤ bytes.length) :
-    let after : Tcp M Bf Rn Rw Ow := { s2 with
+    let after : Tcp M Bf Rn Rw Ow Ls := { s2 with
       rows := back (some final)
       reports_owed := final.reports.pending || s2.reports_owed }
     Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, after) ∧
@@ -216,12 +216,12 @@ theorem take_general_advancing_ack_backed_fin {M Bf Rn Rw Ow : Type}
 
 /-- `Tcp.take_general` for a segment selecting a FinWait1 row: the host after it holds the row `arrive_row_with`
 leaves (or the queue-full `Untaken`). -/
-theorem take_general_finWait1_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_finWait1_spec {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow Ls) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
     (present : Bool) (ecr : U32)
     (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
@@ -242,12 +242,12 @@ theorem take_general_finWait1_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M
 
 /-- `Tcp.take_general` for a segment selecting a FinWait2 row: the host after it holds the row `arrive_row_with`
 leaves (or the queue-full `Untaken`). -/
-theorem take_general_finWait2_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_finWait2_spec {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow Ls) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
     (present : Bool) (ecr : U32)
     (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))

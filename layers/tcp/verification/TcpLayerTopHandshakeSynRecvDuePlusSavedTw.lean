@@ -166,10 +166,10 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
 /-- Derive `SavedTwRecords` directly from `HostReads` and `RowsInvPlus`:
 the first 13 clauses come straight from `SavedEst.twRecords`, and `shift_off`
 follows from `RowsInv.reopen_saved_sync` (`SavedTw`) and `AgreedOk` (RFC 7323 §2.2). -/
-theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn)
     (sv : conn.Incarnation) (pre : List (Inc Msg)) (prev inc : Inc Msg)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

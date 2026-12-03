@@ -328,10 +328,10 @@ theorem prepared_text_before_sent_fin {B E : Type}
 
 /-- Only a row that has acknowledged its SYN can extend the stream. In the
 pre-ACK closing states either the buffer is empty or a FIN already ends it. -/
-theorem prepared_new_text_has_syn_ack {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem prepared_new_text_has_syn_ack {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {built : output.Built} {len : Usize} {net : Network} {cfg : LocalConfig}
     (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ row)
@@ -734,10 +734,10 @@ theorem eceDataEnd_after_emit_le {B E : Type}
       · have h0 := hendS hsb
         omega
 
-theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {tx : Tx} {more : SendMore} {end1 now : U64}

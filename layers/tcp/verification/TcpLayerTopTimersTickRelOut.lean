@@ -30,11 +30,11 @@ namespace TcpLayerTopTimersTickRelOut
 
 section
 
-variable {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow Ls : Type}
 
 /-- The host `s'` after a tick of slot `at_` of `s`: only that slot and the report and
 advice flags may differ. -/
-structure TickFrame (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow)
+structure TickFrame (mem : memory.Memory M Bf Rn Rw Ow Ls) (s s' : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) : Prop where
   clock : s'.clock = s.clock
   key_eq : s'.key = s.key
@@ -52,8 +52,8 @@ structure TickFrame (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw O
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
 
 /-- An untouched slot has the same row when the public loop reaches it. -/
-theorem TickFrame.slotSome_iff_of_ne {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {at_ j : Usize} {row : conn.Conn Bf Rn}
+theorem TickFrame.slotSome_iff_of_ne {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ j : Usize} {row : conn.Conn Bf Rn}
     (frame : TickFrame mem s s' at_) (other : j ≠ at_) :
     SlotSome mem s' j row ↔ SlotSome mem s j row := by
   unfold SlotSome
@@ -61,11 +61,11 @@ theorem TickFrame.slotSome_iff_of_ne {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The conclusion of `tick_row_rel_step` for the arrival tick of the row `row` in slot
 `at_` at the host clock `now`, which answered `(closed, s')`. -/
-def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (at_ : Usize) (row : conn.Conn Bf Rn) (now : U64) (closed : Bool)
-    (s' : Tcp M Bf Rn Rw Ow) : Prop :=
+    (s' : Tcp M Bf Rn Rw Ow Ls) : Prop :=
   ∃ es,
     TcpTopRel mem laws config key s' (l ++ es) h ∧
     (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -78,8 +78,8 @@ def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
       (row'.state = row.state ∨ row'.state = .Closed ∨
         (row.state = .SynReceived ∧ (row'.state = .Listen ∨ row'.state = .TimeWait)))
 
-theorem tickFrame_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row' : conn.Conn Bf Rn}
+theorem tickFrame_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {row' : conn.Conn Bf Rn}
     (hup : SlotUpdate mem s s' at_ row') (hp : s'.prepared = s.prepared)
     (hb : s'.built = s.built) : TickFrame mem s s' at_ :=
   { clock := hup.clock, key_eq := hup.key_eq, turn := hup.turn, owed := hup.owed,
@@ -87,8 +87,8 @@ theorem tickFrame_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow}
     deferred_mask := hup.deferred_mask, deferred_at := hup.deferred_at,
     prepared := hp, built := hb, count := hup.count, other := hup.other }
 
-theorem slotSome_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+theorem slotSome_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hup : SlotUpdate mem s s' at_ row') (hslot : SlotSome mem s at_ row) :
     SlotSome mem s' at_ row' :=
   (slot_cases hup hslot at_ row').2 (Or.inl ⟨rfl, rfl⟩)
@@ -99,11 +99,11 @@ theorem stateClosed_iff (st : conn.State) : stateClosed st = true ↔ st = .Clos
 theorem backToListen_same (st : conn.State) : backToListen st st = false := by
   cases st <;> rfl
 
-variable {mem : memory.Memory M Bf Rn Rw Ow}
+variable {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- A due tick that keeps the state or closes the row writes it back directly. -/
-theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (slot : SlotSome mem s at_ row)
@@ -133,7 +133,7 @@ theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 
 /-- **The arrival tick with nothing due.** Neither the wake is reached nor TIME-WAIT is
 due: `Conn::tick` only moves the row clock, nothing is logged. -/
-theorem tick_row_out_not_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_not_due {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
     (hnow : s.clock = now)

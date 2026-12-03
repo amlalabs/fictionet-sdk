@@ -370,8 +370,8 @@ private theorem tw_go_ecn {Bf Rn : Type} {row c1 c4 c5 : conn.Conn Bf Rn}
   cases hE : row.agreed.ecn <;> cases hc : ce <;> cases hw : ((seg.flags &&& arrive.CWR) != 0#u8) <;>
     cases hd : dgCeBit dg <;> cases hi : twInWin row segSpec <;> simp_all
 
-private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
+private theorem tw_branch_ack_go {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {config : memory.Config} {key : Std.Array U8 32#usize}
     {row c1 c2 c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -859,8 +859,8 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         (hc2_ecn _ rfl)
         (Or.inl (by dsimp only; rw [hc5_ch]; exact env.hc1_pres.challenge))
 
-private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
+private theorem tw_branch_ack {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {config : memory.Config} {key : Std.Array U8 32#usize}
     {row c1 c2 c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -1086,10 +1086,10 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
 `reopenTwScope row seg = false`. Constructs `x : Rx`, proves `RecvOk` and `AgreedOk`,
 and produces either `TwStayRel` (with `action ∈ { dropSilent, replyAck, process }`)
 or `TwResetRel` (with `action = .reset`). -/
-theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem tw_branch_classify {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row row2 c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}

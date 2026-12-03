@@ -18,10 +18,10 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
 
 /-! ## `v4.source_for_error4`, `v4.timed_out`, `v4.slot_for` -/
 
-private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hcfg : host.config = c) (hr4 : host.routes4_len = 0#usize)
     (s4 : Slice Cidr4) (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
@@ -119,10 +119,10 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
         rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hs4le; omega
       refine ⟨dst, by simp only [hlt, ↓reduceIte], hloc_d, fun _ e he => by rw [hnil] at he; cases he⟩
 
-theorem v4_source_for_error4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_source_for_error4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hcfg : host.config = c) (hr4 : host.routes4_len = 0#usize)
     (s4 : Slice Cidr4) (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
@@ -152,10 +152,10 @@ theorem v4_source_for_error4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- Unconditional IPv4 reassembly timeout handler (`v4.timed_out`): refines
 `Whole.Step.expireReasm4` whenever `s.host.icmp.len < s.host.icmp.count` and
 the expired slot is a `Gathering` IPv4 slot with `head > 0`. -/
-theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (atIdx : Usize) (now : U64) (t : Nat)
     (hat : atIdx.val < s.reasm.count.val)
@@ -728,16 +728,16 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hstep, hinv', hlim', hnow', hww', hcnt', hlen', hsz'⟩
 
 /-- Specification of `v4.slot_for` under `ReasmInv`. -/
-theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (cfg : HostConfig)
-    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (now : U64) (timeout_ms : U64)
     (hinv : ReasmInv mem cfg r qr) (hcanon : KeyCanonical key)
     (hhold : r.holding = r.count) (hdm_pos : 0 < r.data_max.val)
     (hto : timeout cfg (keyOf key) = timeout_ms.val) :
-    ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
       v4.slot_for mem r key now timeout_ms = ok (idx, r') ∧
       idx.val ≤ r.count.val ∧
       r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧

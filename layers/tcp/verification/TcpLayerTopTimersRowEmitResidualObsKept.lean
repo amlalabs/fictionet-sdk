@@ -249,8 +249,8 @@ theorem listenCarried_snoc_sent_ne_start (a : Agreed) (l : List (Ev Msg))
 
 /-- **Extended `Obs.Kept` proof** for all 11 observer groups in `emitAllKeptObs` across
 `emitCallsEvs ... emitAuxNil` and `[.entry (.sent tx more)]`. -/
-theorem emit_obs_kept_all {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem emit_obs_kept_all {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {planSeq : U64} {tx : Tx} {more : SendMore}

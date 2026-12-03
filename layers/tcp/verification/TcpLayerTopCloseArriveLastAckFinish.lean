@@ -53,10 +53,10 @@ open TcpLayerTopHandshakeTakeRow (TakeOut)
 /-- A selected LAST-ACK row at the host clock is written back with its
 normal close report after the actual decoded arrival closes it. The
 quiet timer guard excludes a preceding timer transition. -/
-theorem take_general_lastAck_closed {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem take_general_lastAck_closed {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row closed : conn.Conn Bf Rn}
@@ -93,7 +93,7 @@ theorem take_general_lastAck_closed {M Bf Rn Rw Ow : Type}
   rw [hrow] at erow
   obtain rfl := TcpLayerArrive.ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows i row back emut row
-  let s2 : Tcp M Bf Rn Rw Ow := { s with
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := row.now
     rows := back (some row)
     reports_owed := row.reports.pending || s.reports_owed
@@ -142,8 +142,8 @@ theorem take_general_lastAck_closed {M Bf Rn Rw Ow : Type}
 /-- The native LAST-ACK arrival uses the decoded SACK and CE branch. An
 in-range ACK beyond our transmitted FIN supplies the closed-row frame and
 the actual `arrive_row_with` result, after the preceding checks passed. -/
-theorem lastAck_arrive_row_closed {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
+theorem lastAck_arrive_row_closed {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} (laws : TcpStorageLaws mem) (config : memory.Config)
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
     (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
@@ -237,10 +237,10 @@ theorem lastAck_arrive_row_closed {M Bf Rn Rw Ow : Type}
 LAST-ACK row whose arrival's ACK acknowledges our FIN, the host that holds
 the closed row, the call's clock and the pending report keeps `TcpTopRel`
 with the burst's events, all at the call's clock and on time. -/
-theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem lastAck_close_step {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -315,7 +315,7 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
           cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId i row → cs' n = cs n := by
   intro _
-  let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   let nmId : Nat := slotRecordId i row
@@ -1121,10 +1121,10 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
 #print axioms TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step
 
 /-- The actual selected-row writer feeds the close history at the row clock. -/
-theorem lastAck_close_take_general {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem lastAck_close_take_general {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -1236,10 +1236,10 @@ theorem lastAck_close_take_general {M Bf Rn Rw Ow : Type}
 #print axioms lastAck_close_take_general
 
 /-- The native general-call output supplies the selected close writeback. -/
-theorem lastAck_close_take_general_from_source {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem lastAck_close_take_general_from_source {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

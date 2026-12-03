@@ -78,7 +78,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersTickDeferredReceipt
 
 section UnifiedBranches
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Helper: `RowMatchesInc` of `listenOf ready rs cm` equals `listenOf rowI rs cm` since
@@ -105,7 +105,7 @@ private theorem rmi_listenOf_ready
 waiting deferred SYN-ACK whose R2 timer expires (both kept in `LISTEN` and closed on
 overlap conflict by `settle_listen`). -/
 theorem deferred_return_listen_branch
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)

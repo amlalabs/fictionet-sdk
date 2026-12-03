@@ -96,10 +96,10 @@ theorem validTraceUntimed_snoc_process_open_compatible {Secret : Type}
 /-- Read negotiation from the matched row (any synchronized state with a
 four-tuple) when the incoming ACK first settles a crossed handshake. The disabled send shift is the native
 agreement readback for a peer that did not offer scaling. -/
-theorem crossing_settlement_options {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem crossing_settlement_options {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state) (notSynSent : row.state ≠ .SynSent)
@@ -151,10 +151,10 @@ open TcpLayerTopDataGeneralGoAdvReact (CrossingAckCompatible crossingAckCompatib
 /-- **`CrossingAckCompatible` on a row that takes text**: the crossed handshake is settled on an
 established log (ISS < SND.UNA), and read off the row at SND.UNA = ISS (the FIN-WAIT-1 row a
 CLOSE in SYN-RECEIVED left; `crossing_settlement_options`). -/
-theorem crossingAckCompatible_of_row {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem crossingAckCompatible_of_row {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState} {x : Rx}
     (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i c)
     (four : HasFourTuple c.state) (notSynSent : c.state ≠ .SynSent)
@@ -202,10 +202,10 @@ theorem crossingAckCompatible_of_iss_lt {lwB : PoolProofs.Lawful iR iM}
 
 /-- `CrossingAckCompatible` on a row that takes text under `TextIss`: SND.UNA = ISS only outside
 ESTABLISHED (`RowsInv.syn_una_iss_sync`), so our SYN is acknowledged and the log established. -/
-theorem crossingAckCompatible_of_textIss {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem crossingAckCompatible_of_textIss {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
@@ -527,9 +527,9 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 /-- The actual receive stages and final row determine the optional urgent
 report in both the host log and the endpoint log. This composes the existing
 receive certificate with its text report and host-reading certificates. -/
-theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -673,9 +673,9 @@ per-slot clauses of the row (`ProcRowOk`) and the record's ACK deadlines
 `hce_back`, `hbytes`, `hdata`, `hnet`, `hports`, `hlocal`, `hret`,
 `hfits` and `hdispatch` are what `Tcp.take` furnishes and `GoStep` does not
 carry. -/
-theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -844,9 +844,9 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 
 /-- The actual optional urgent report satisfies the host's processed-row
 contract once the ordinary post-row invariant is established. -/
-theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_urgent {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1042,9 +1042,9 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 /-- `goStep_slice` with the ACK deadlines discharged by `go_slice_acks`
 from the strict historic timing premise `hfresh` of the record's log before
 the arrival: the slice's run meets `ProcOut` given the row's `ProcRowOk`. -/
-theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_fresh {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}

@@ -231,10 +231,10 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
     · rw [if_false' htxt] at hplan
       exact hcb selected hplan
 
-private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
+    (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
@@ -242,7 +242,7 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row))
     (hss : row.incarnation.state = .SynSent) :
     ¬ ((s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s'.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
-  have htail : ∀ (ridx : Usize) (sx s1 : Tcp M Bf Rn Rw Ow) (r0 : conn.Conn Bf Rn)
+  have htail : ∀ (ridx : Usize) (sx s1 : Tcp M Bf Rn Rw Ow Ls) (r0 : conn.Conn Bf Rn)
       (back : Option (conn.Conn Bf Rn) → Rw) (len : Usize) (eff0 : U64),
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut sx.rows ridx = ok (some r0, back) →
       (if r0.owes then do
@@ -480,7 +480,7 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
             exact plan_row_syn_no_syn_ack _ _ _ _ { r0 with reset := r } row3 sx.key sx.built b3 eff1 planned hp1_eq
               (hst_from { r0 with reset := r } row3 _ _ _ (by rw [hp1_eq]; decide) hpl1 hcs) hpl1
     · cases (Prod.mk.inj (ok_inj h)).1
-  have hoffer : ∀ (sx s1 : Tcp M Bf Rn Rw Ow) (ridx len : Usize) (eff0 : U64),
+  have hoffer : ∀ (sx s1 : Tcp M Bf Rn Rw Ow Ls) (ridx len : Usize) (eff0 : U64),
       Tcp.offer mem sx ridx eff0 = ok (some len, s1) →
       s1.prepared = Prepared.Row ridx →
       ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) →
@@ -518,7 +518,7 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
           exact htail ridx sx s1 r0 back0 len eff0 hmut0 ho hp1 c hc hcs
       · simp only [hwf, Bool.false_eq_true, ↓reduceIte] at ho
         exact htail ridx sx s1 r0 back0 len eff0 hmut0 ho hp1 c hc hcs
-  have hcold : ∀ (fuel : Nat) (sx s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (count r0 seen ridx len : Usize),
+  have hcold : ∀ (fuel : Nat) (sx s1 : Tcp M Bf Rn Rw Ow Ls) (eff : U64) (count r0 seen ridx len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem sx eff count r0 seen = ok (some (ridx, len), s1) →
       ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) →
@@ -560,7 +560,7 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
               exact hoffer sx s2 j len0 eff hoff hp2 c hc hcs
       · have hge : ¬ (seen < count) := hlt
         simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
-  have hloop0 : ∀ (fuel : Nat) (sx s1 : Tcp M Bf Rn Rw Ow) (count r0 seen len : Usize),
+  have hloop0 : ∀ (fuel : Nat) (sx s1 : Tcp M Bf Rn Rw Ow Ls) (count r0 seen len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem sx now count r0 seen = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
@@ -629,8 +629,8 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
           · exact (Prod.mk.inj (ok_inj hb)).1.symm
         obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-        have hs'_built : ({ self1 with built := b } : Tcp M Bf Rn Rw Ow).built = self1.built := hb_eq
-        have hs'_rows : ({ self1 with built := b } : Tcp M Bf Rn Rw Ow).rows = self1.rows := rfl
+        have hs'_built : ({ self1 with built := b } : Tcp M Bf Rn Rw Ow Ls).built = self1.built := hb_eq
+        have hs'_rows : ({ self1 with built := b } : Tcp M Bf Rn Rw Ow Ls).rows = self1.rows := rfl
         simp only [hsp] at hsel
         obtain rfl := Prepared.Row.inj hsel.symm
         rw [hs'_built]

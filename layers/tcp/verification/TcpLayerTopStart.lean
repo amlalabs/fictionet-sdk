@@ -446,8 +446,8 @@ theorem reset_rows_spec {B E R : Type}
 
 /-! ## Main base-case theorem: `tcp_new_inv` -/
 
-private structure InitialRowFacts {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+private structure InitialRowFacts {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} (laws : TcpStorageLaws mem)
     (config : memory.Config) (row' : conn.Conn Bf Rn) : Prop where
   recv_ring : RingWf (bufLaw laws) row'.recv_buffer
   send_ring : RingWf (bufLaw laws) row'.send_buffer
@@ -488,8 +488,8 @@ private structure InitialRowFacts {M Bf Rn Rw Ow : Type}
 by `Tcp.new`, under ONLY the four `StorageLaws` (`SliceLawful` × 3 + `RowsLawful`),
 the constructed host `s₀` satisfies `TcpTopRel` on the empty log `[]` and empty
 history `[]`. -/
-theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+theorem tcp_new_inv {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -501,8 +501,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow Ls)
+    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow Ls)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
     TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩

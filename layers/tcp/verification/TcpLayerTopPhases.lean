@@ -74,13 +74,13 @@ namespace TcpLayerTopPhases
 
 section Phases
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ## Phase 1 -/
 
 /-- ICMP error arrivals (`.Upward (.Error p e)`). -/
-def IcmpArrive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def IcmpArrive (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64) (p : U8)
     (e : fictionet_interface_datagrams.Errored (Slice U8)),
@@ -88,7 +88,7 @@ def IcmpArrive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     ArriveObl mem laws config key s l h now (.Upward (.Error p e))
 
 /-- Transport arrivals of the handshake phase. -/
-def HandshakeTransport (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def HandshakeTransport (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)),
     TcpTopRel mem laws config key s l h →
@@ -96,7 +96,7 @@ def HandshakeTransport (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- The `OpenActive` call. -/
-def OpenActive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def OpenActive (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
@@ -105,7 +105,7 @@ def OpenActive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out)
 
 /-- The `OpenPassive` call. -/
-def OpenPassive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def OpenPassive (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data out : Slice U8),
@@ -137,7 +137,7 @@ theorem phase_one_handshake
 /-! ## Phase 2 -/
 
 /-- Synchronized non-FIN arrivals on an open data row. -/
-def DataArrive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def DataArrive (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64) (b : Bl),
     TcpTopRel mem laws config key s l h →
@@ -154,7 +154,7 @@ theorem phase_two_data (dataArrive : DataArrive mem laws config key) :
 /-! ## Phase 3 -/
 
 /-- The receive continuations of every close-phase arrival. -/
-def CloseInputs (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def CloseInputs (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64) (b : Bl),
     TcpTopRel mem laws config key s l h →
@@ -169,7 +169,7 @@ theorem phase_three_close (closeInputs : CloseInputs mem laws config key) :
 /-! ## Phase 4 -/
 
 /-- `Layer.prepare`: the `prepare_step` field of `Phase4Timers`. -/
-def PrepareStep (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def PrepareStep (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64),
     TcpTopRel mem laws config key s l h →

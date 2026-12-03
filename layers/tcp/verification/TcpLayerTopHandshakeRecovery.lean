@@ -28,9 +28,9 @@ namespace TcpLayerTopHandshakeRecovery
 /-- The timed part of `closed_inc_ended` after a step, for an ended
 incarnation whose record the step left alone (`cs' nm = cs nm`). It holds
 under the post log's own recoverability. -/
-theorem closed_inc_timed_of_old {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem closed_inc_timed_of_old {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     (hclock : ClockInv mem laws config.receive_bytes key s l)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
@@ -58,9 +58,9 @@ theorem closed_inc_timed_of_old {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
 non-connection host event, or events with no host part). The old log's
 recoverability, which `OnTime` supplies, finishes the new log. -/
 theorem onTime_of_rel_names
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key s l)
     (hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))

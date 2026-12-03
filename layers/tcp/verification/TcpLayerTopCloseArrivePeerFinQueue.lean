@@ -86,8 +86,8 @@ theorem queue_history_of_reads {Secret : Type} {cfgOf : Secret → LocalConfig} 
 
 /-- **The decision's queue of a peer FIN segment past the ACK check** on an
 ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row (see the module comment). -/
-theorem peerFin_other_queue {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_other_queue {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs0 : ReceiveState}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed

@@ -29,9 +29,9 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextRows
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-  {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+  {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
 
@@ -39,7 +39,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The row of a slot whose record's last log is `c` matches `c`, when the
 row is not CLOSED. -/
-theorem slotWf_match {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
+theorem slotWf_match {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow Ls'}
     {laws' : TcpStorageLaws mem'} {c : Inc Msg} {last : Option (Inc Msg)}
     {l0 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf' Rn'}
     (h : SlotWf laws' config last l0 nm r) (hlast : last = some c) (hne : r.state ≠ .Closed) :
@@ -60,7 +60,7 @@ theorem slotWf_match {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
     rw [hlast] at hg; obtain rfl := Option.some.inj hg; exact hm
 
 /-- `SlotWf` holds against a longer host log when the row's match does. -/
-theorem slotWf_mono {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
+theorem slotWf_mono {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow Ls'}
     {laws' : TcpStorageLaws mem'} {last : Option (Inc Msg)}
     {l0 l1 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf' Rn'}
     (hmono : ∀ c, RowMatchesInc (bufLaw laws') (runsLaw laws') l0 nm r c →

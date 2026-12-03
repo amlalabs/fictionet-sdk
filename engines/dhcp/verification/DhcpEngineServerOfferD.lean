@@ -156,10 +156,10 @@ theorem hold_table_spec (rows : Slice server.Offer) (len : Usize) (offer : serve
 held offers: when it holds the offer, the rows are some of the earlier ones,
 none of the offer's address or client, and the offer; when it does not,
 the rows are as they were. -/
-theorem hold_spec {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
+theorem hold_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (s : server.Server M B O D Pl J) (laws : Laws inst)
     (inv : Inv inst config s) (offer : server.Offer) (hok : OfferOk config offer)
-    (held : Bool) (s' : server.Server M B O D J)
+    (held : Bool) (s' : server.Server M B O D Pl J)
     (h : server.receive.Server.hold inst s offer = ok (held, s')) :
     Inv inst config s' ∧ s'.now_ms = s.now_ms ∧ (dbOf inst s).sameLeases (dbOf inst s') ∧
       (held = true → offer ∈ offersOf inst s' ∧ ∀ o ∈ offersOf inst s', o = offer ∨

@@ -51,8 +51,8 @@ theorem rowMatchesInc_owes {Bf Rn : Type}
 
 /-- A host step that changes slot `at_` from `row` to `row'`, the last log of its
 record from `inc` to `inc2`, and logs the call events `evs` at time `tq`. -/
-structure SlotStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (s s' : Tcp M Bf Rn Rw Ow)
+structure SlotStep {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (laws : TcpStorageLaws mem) (s s' : Tcp M Bf Rn Rw Ow Ls)
     (cs cs' : Nat → List (Inc Msg)) (l evs : List (CallsEv Msg)) (tq : Nat)
     (at_ : Usize) (row row' : conn.Conn Bf Rn) (init : List (Inc Msg))
     (inc inc2 : Inc Msg) : Prop where
@@ -77,8 +77,8 @@ structure SlotStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The clauses of `RowsInv` over two slots (`unique_tcb`, `unique_listen`) for the
 pairs of slot `at_`, holding `row'` on host `s'`, with another slot. -/
-structure ChangedPairs {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s' : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row' : conn.Conn Bf Rn) : Prop where
+structure ChangedPairs {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s' : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row' : conn.Conn Bf Rn) : Prop where
   unique_tcb : ∀ j r2, at_ ≠ j → SlotSome mem s' j r2 →
     HasFourTuple row'.state → HasFourTuple r2.state → row'.ends ≠ r2.ends
   unique_listen_left : ∀ j r2, at_ ≠ j → SlotSome mem s' j r2 →
@@ -91,8 +91,8 @@ structure ChangedPairs {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     bounds_overlap r1.bound row'.bound = ok false
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+  {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
@@ -291,9 +291,9 @@ namespace TcpLayerTopFrameHostRows
 
 /-- The clauses of `RowsInv` for slot `at_` holding `row'` on host `s'`, logs `cs'`
 and call log `l'`, and for the record's last log `inc2`. -/
-structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure ChangedRows {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg))
+    (s' : Tcp M Bf Rn Rw Ow Ls) (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   cold_mask_sound : ColdMaskSound row'
   live_no_reset : row'.state ≠ .Closed → row'.reset = conn.Reset.None
@@ -406,9 +406,9 @@ theorem nextStart_ne_listen (c : Inc Msg) (hend : ended c.proto = false) :
     | _ => simp [nextStart, last] at next
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
-  {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
+  {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 

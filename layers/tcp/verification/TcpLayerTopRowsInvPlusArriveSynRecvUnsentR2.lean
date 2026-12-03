@@ -62,10 +62,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn Bf Rn}
+private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
   obtain ⟨_, _, _, readA⟩ := first
   obtain ⟨_, _, _, readB⟩ := second
@@ -77,7 +77,7 @@ private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn
 /-- A TIME-WAIT arrival with no reset owed, or carrying `<RST>`, is taken over the carried
 relation: the taken TIME-WAIT arms (ordinary, stale, no room, reopen) with their records
 steps. -/
-theorem timeWait_empty_or_rst_taken_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem timeWait_empty_or_rst_taken_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
@@ -131,7 +131,7 @@ theorem timeWait_empty_or_rst_taken_plus {s : Tcp M Bf Rn Rw Ow} {l : List (Call
 carried relation: the usable SYN accept, the zero-MSS SYN reset, and the non-SYN arms
 (ignored, ACK reset). -/
 theorem listen_room_or_rst_taken_plus
-    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {host : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -164,7 +164,7 @@ theorem listen_room_or_rst_taken_plus
   subst actualNet actualBytes
   have syEq := ok_inj (synsRead.symm.trans syns)
   subst actualSy
-  have finishUnicast (r : Arrived) (next : Tcp M Bf Rn Rw Ow) :=
+  have finishUnicast (r : Arrived) (next : Tcp M Bf Rn Rw Ow Ls) :=
     finish host next now r (broadcast.trans unicast)
   obtain ⟨seg, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -215,9 +215,9 @@ theorem listen_room_or_rst_taken_plus
 
 /-- **Route 4 (unsent, due, R2) over the carried relation.** The R2 receipt of the due
 deferred tick installs a CLOSED, LISTEN or TIME-WAIT row; the arrival is then taken on it. -/
-theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key
@@ -254,7 +254,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
       (prepareTotal now H)
-  have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+  have prepareAfter {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)}
       (kept : TcpTopInvPlus mem laws config key after l' h) (positive : 0 < after.owed_len.val) :
       OwesPrepare (tcpTakes mem) after (effNow s now) :=
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem

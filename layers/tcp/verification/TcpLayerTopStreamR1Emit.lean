@@ -99,9 +99,9 @@ open TcpLayerTopTimersBurstSent (SentCursor)
 open TcpLayerTopTimersRowEmitResidual (HeldBelow PlanFlagFacts)
 
 /-- R1 after a planned row emit, from the row's advice and report facts. -/
-theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem row_r1_ok {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
     {built : output.Built} {len : Usize} {end1 : U64} {x : Tx} {m : SendMore}
     (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)

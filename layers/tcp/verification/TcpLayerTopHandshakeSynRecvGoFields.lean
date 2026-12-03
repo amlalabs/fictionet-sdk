@@ -42,8 +42,8 @@ namespace TcpLayerTopHandshakeSynRecvGoFields
 /-- The receive tail preserves the ACK stage send record and row generation,
 including when the segment carries a FIN. The final stage also raises
 the send-ready flag for our FIN and owes an ACK outside the receive window. -/
-theorem synRecv_go_send {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_send {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}

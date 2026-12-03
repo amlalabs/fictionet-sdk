@@ -23,8 +23,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
-theorem tw_branch_ack_ts {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem tw_branch_ack_ts {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {config : memory.Config} {key : Std.Array U8 32#usize}
     {row c1 c2 c' cX cTs : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -179,8 +179,8 @@ theorem tw_branch_ack_ts {M Bf Rn Rw Ow : Type}
           exact ⟨h.1, h.2.1, h.2.2.1, fun hv => by rw [h.2.2.2] at hv; cases hv⟩
 
 /-- On an arrival whose action is not `.process` the RFC leaves the timestamp pair as it was. -/
-theorem tw_ts_non_proc {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem tw_ts_non_proc {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {config : memory.Config} {key : Std.Array U8 32#usize}
     {row c1 c2 c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}

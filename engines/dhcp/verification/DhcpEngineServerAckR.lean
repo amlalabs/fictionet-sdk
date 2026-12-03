@@ -23,7 +23,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
 
 namespace DhcpServerAckR
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
 theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) {j : List U8} (hr : ReqOf r m j)
     (o : Option U32) (h : server.request.Request.request_address r = ok o) :
@@ -83,7 +83,7 @@ theorem request_addr_requested (r : server.request.Request) (m : Dhcp.Message) {
   exact (ip_inj _ _).1 (Option.some.inj hra).symm
 
 /-- The client's active binding is its row, when `row` is the row of its key. -/
-theorem active_row (s : server.Server M B O D J) (k : Dhcp.ClientKey) (row : Option Usize)
+theorem active_row (s : server.Server M B O D Pl J) (k : Dhcp.ClientKey) (row : Option Usize)
     (hnone : row = none → (dbOf inst s).binding k = none)
     (hsome : ∀ j, row = some j → ∃ b, (viewB inst s)[j.val]? = some b ∧
       (dbOf inst s).binding k = some (bindingOf b))
@@ -103,14 +103,14 @@ theorem active_row (s : server.Server M B O D J) (k : Dhcp.ClientKey) (row : Opt
       cases h
 
 /-- The rows of the table, through the view and the count. -/
-theorem rows_get (s : server.Server M B O D J) (i : Nat) :
+theorem rows_get (s : server.Server M B O D Pl J) (i : Nat) :
     (rowsOf inst s)[i]? = if i < s.bindings_len.val then (viewB inst s)[i]? else none := by
   unfold rowsOf
   rw [List.getElem?_take]
 
 /-- What `acknowledge` does. -/
-structure AckDone (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
-    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop where
+structure AckDone (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (o : server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8) : Prop where
   commit : ∃ slot len dest, o = .Commit slot len dest ∧
     ReplyFacts s.config rx (dbOf inst s) m (.ackRequest m) len dest out' ∧
     Dhcp.AckCommits (specCfg s.config) (dbOf inst s) (dbOf inst s') (nowOf s) rx m
@@ -131,14 +131,14 @@ structure AckDone (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IP
   sub : ∀ h ∈ offersOf inst s', h ∈ offersOf inst s
 
 /-- The DHCPNAK `acknowledge` sends in place of a DHCPACK. -/
-def AckNak (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+def AckNak (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
     (o : server.Outcome) (out' : Slice U8) : Prop :=
   o = .Silent ∨ ∃ len dest, o = .Reply len dest ∧
     ReplyFacts s.config rx (dbOf inst s) m (.nak m) len dest out' ∧
     (msgOf (octs (out'.val.take len.val))).has 56 = true
 
 theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
-    (s : server.Server M B O D J)
+    (s : server.Server M B O D Pl J)
     (hI : Inv inst s.config s) (r : server.request.Request) (m : Dhcp.Message)
     (rx : Dhcp.IPv4) (pool : Usize) (p : server.config.Pool)
     (hpp : s.config.pools.val[pool.val]? = some p)
@@ -151,7 +151,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
     (hk54 : m.has 54 = true → ∃ q a, kind = .Selecting q a)
     (hans : ∀ q a, kind = .Selecting q a →
       ∃ o, server.acknowledge.Server.answered inst s pool key kind r.header.xid = ok (some o))
-    (o : Option server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
+    (o : Option server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8)
     (h : server.acknowledge.Server.acknowledge inst s r pool key kind out = ok (o, s', out')) :
     (o = none ∧ s' = s ∧ out'.val.length = out.val.length) ∨ (∃ oc, o = some oc ∧ AckDone inst s m rx oc s' out') ∨
       (∃ oc, o = some oc ∧ s' = s ∧ m.has 54 = true ∧ AckNak inst s m rx oc out') := by
@@ -295,7 +295,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 obtain ⟨_, b, hb, _, hdb⟩ := hfsome j hj
                 exact ⟨b, hb, hdb⟩) (nowOf s)
             -- the binding committed, and the offers after it
-            have finish : ∀ (q : server.Offer → Bool) (s1 s2 : server.Server M B O D J),
+            have finish : ∀ (q : server.Offer → Bool) (s1 s2 : server.Server M B O D Pl J),
                 server.acknowledge.Server.commit inst s sl
                   { pool, key, address := a, expires_s := exp, state := server.LeaseState.Live,
                     params := recorded } = ok s1 →

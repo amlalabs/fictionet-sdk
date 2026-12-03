@@ -31,14 +31,14 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
 
 /-- **The ACK stage's view of the processed SYN-RECEIVED row** (see the module comment). -/
-theorem synRecvGo_ctx {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvGo_ctx {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
@@ -171,12 +171,12 @@ open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataProcText (ArriveTextOpenPost)
 open TcpLayerTopHandshakeSynRecvGoMatch
 
-variable {M B E Rw Ow : Type}
+variable {M B E Rw Ow Ls : Type}
 
 /-- `TcpLayerTopHandshakeSynRecvGoRecords.synRecv_go_path_mss` with or without <FIN>: the
 receive tail keeps the send-side cold state either way (`open_tail_frame`). -/
 theorem synRecv_go_path_mss_any
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -296,7 +296,7 @@ theorem synRecv_go_path_mss_any
 /-- `TcpLayerTopHandshakeSynRecvGoRecords.synRecv_go_rowPathCong` with or without <FIN>
 (`hfin0`: the old row has sent no FIN, `SynRecvEnv.fin`). -/
 theorem synRecv_go_rowPathCong_any
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -387,14 +387,14 @@ ISS + 1), so the native scoreboard holds no run (`synRecv_go_tail_rows`), and th
 empty: the arrival's valid blocks end at or below SND.NXT = ISS + 1 and the old ones at
 SND.MAX = ISS + 1 (old `sack_right`), all covered by the new SND.UNA (RFC 6675 section 5.1);
 the reaction entries leave it as it is (`sackedBlocks_append`). -/
-theorem synRecvGo_rowSackCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvGo_rowSackCong {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
@@ -435,7 +435,7 @@ theorem synRecvGo_rowSackCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         sg sack sack_len ack = ok (step, c2) ∧
       step = .Go)
     (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
-    {s' : Tcp M Bf Rn Rw Ow} {t : Nat} {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
+    {s' : Tcp M Bf Rn Rw Ow Ls} {t : Nat} {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
     {rest : List (CallsEv Msg)} {inc' : Inc Msg} {urg : Option Nat}
     (hout : TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l t at_ row c' init inc
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -518,14 +518,14 @@ theorem synRecvGo_rowSackCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 /-- **`RowPathCong` of the processed SYN-RECEIVED row** against the record's new last log
 `inc'` (any `ProcOut` of the arrival: its log is the old one, the arrival and reaction
 entries, `ProcOut.burst`). -/
-theorem synRecvGo_rowPathCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvGo_rowPathCong {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
@@ -566,7 +566,7 @@ theorem synRecvGo_rowPathCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         sg sack sack_len ack = ok (step, c2) ∧
       step = .Go)
     (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
-    {s' : Tcp M Bf Rn Rw Ow} {t : Nat} {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)}
+    {s' : Tcp M Bf Rn Rw Ow Ls} {t : Nat} {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)}
     {inc' : Inc Msg} {urg : Option Nat}
     (hout : TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l t at_ row c' init inc x m
       rest inc' urg) :

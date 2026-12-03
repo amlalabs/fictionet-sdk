@@ -213,10 +213,10 @@ theorem sent_retransmit_armed_of_finite_hold {B E : Type}
   · exact (heldArmed hold oldFar).elim
 
 /-- Read the retransmission timer of a sequence-occupying write from its selected slot. -/
-theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
@@ -246,10 +246,10 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
   · rwa [clock]
 
 /-- A prepared control write publishes the native retry fields on the selected slot. -/
-theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (noText : s.built.plan.text = 0#u64)
@@ -282,10 +282,10 @@ theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
     exact sent_keeps_armed_retry _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) row s.built noText armed unheld sent
 
 /-- A successful write preserves the FIN marker of an ESTABLISHED row in its slot. -/
-theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rtoLower : 1000 ≤ old.rtt.rto.val)
@@ -311,10 +311,10 @@ theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow : Type}
 
 /-- The actual refusal keeps the send callback’s timer-resend frontier and retains or arms
 the retransmission timer through the engine's loss bookkeeping. -/
-theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
     (occupied : 0 < s.built.plan.text.val ∨
@@ -353,10 +353,10 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
 
 /-- The successful prepared-row write publishes the exact native initial
 count in the same selected storage slot. -/
-theorem write_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+theorem write_chosen_row_initial_count {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {old : conn.Conn Bf Rn}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
@@ -386,10 +386,10 @@ theorem write_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
     simp
 
 /-- Refusal publishes the initial count from the actual send callback. -/
-theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
     (run : Tcp.unsent_chosen mem s now = ok s') :

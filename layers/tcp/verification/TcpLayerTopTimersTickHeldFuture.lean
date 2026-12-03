@@ -371,7 +371,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
 
 section HeldFutureSlotAndRecords
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem idleKept_records_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
@@ -673,7 +673,7 @@ end HeldFutureSlotAndRecords
 
 section HeldFutureCore
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Step decomposition for `TickEcnRelease` with a retained `first_handoff = .Deferred`
@@ -736,7 +736,7 @@ and records the pacing expiry on the selected incarnation.
 The arrival tick runs `Conn::tick` at the host clock `now` and writes `row1` back with flags
 raised. Because the deferred deadline is not yet due, `es = []` (`cs' = cs`), preserving
 `TcpTopRel`, `RowsInv`, `NotBeforeInv`, `DueInv`, and `RecordsInv`. -/
-theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -1077,7 +1077,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     ⟨cs', reads', rows', nb', due', other, hrec_step⟩, g2, g3, g1⟩
 
 /-- The `heldFuture` arrival tick step with exact slot write-back, frame, and `RecordsInv`. -/
-theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key s l h)

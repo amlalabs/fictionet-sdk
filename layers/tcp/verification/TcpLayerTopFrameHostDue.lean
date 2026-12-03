@@ -31,8 +31,8 @@ namespace TcpLayerTopFrameHostDue
 
 /-- The clauses of `NotBeforeInv` for slot `at_` holding `row'` on host `s'`, logs
 `cs'`, call log `l'`, with the record's last log `inc2`. -/
-structure ChangedNotBefore {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg))
+structure ChangedNotBefore {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (laws : TcpStorageLaws mem) (s' : Tcp M Bf Rn Rw Ow Ls) (cs' : Nat → List (Inc Msg))
     (l' : List (CallsEv Msg)) (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   rto_floor : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.timers.retransmit ≠ seq.FAR →
@@ -89,8 +89,8 @@ structure ChangedNotBefore {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
 /-- The clauses of `DueInv` for slot `at_` holding `row'` on host `s'`, logs `cs'`,
 call log `l'`, with the record's last log `inc2` (`pending_report_pullable` holds of
 every active row). -/
-structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg))
+structure ChangedDue {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (laws : TcpStorageLaws mem) (s' : Tcp M Bf Rn Rw Ow Ls) (cs' : Nat → List (Inc Msg))
     (l' : List (CallsEv Msg)) (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   owed_conn_replies : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.owedReplies inc2.agreed inc2.proto ≠ [] →
@@ -208,8 +208,8 @@ theorem ready_mono {Bf Rn : Type} {row : conn.Conn Bf Rn} {n' : U64} {ow : Bool}
   · exact Or.inr hd
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+  {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 

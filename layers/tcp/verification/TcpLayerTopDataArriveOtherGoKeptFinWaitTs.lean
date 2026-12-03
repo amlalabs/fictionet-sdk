@@ -116,14 +116,14 @@ theorem arrive_text_ts_at_synced {c c' : conn.Conn B E} {seg : arrive.Seg} {byte
 
 end Walk
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **`ts_sync` of the FIN-WAIT row whose text reaches a retained FIN**: the moved row (CLOSING
 or TIME-WAIT, RCV.NXT one past the FIN, below the window edge) keeps the Timestamps receive state
 `note_timestamp` left (`arrive_text_ts_at_synced`). -/
 theorem kept_join_ts_sync_fw
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {bytes : Slice U8}

@@ -41,7 +41,7 @@ namespace TcpLayerTopHandshakeSynRecvArmListenRestore
 
 open TcpLayerArrive (ok_inj)
 
-variable {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow Ls : Type}
 
 /-- The restored row with `COLD_DEFERRED` and `COLD_IW` cleared keeps `ColdMaskSound`. -/
 private theorem restoredRow_clear_cold {B E : Type} (row : conn.Conn B E) (sv : conn.Incarnation)
@@ -92,14 +92,14 @@ private theorem deferredTwLive_of_not_due {B E : Type} {at_ now : U64} {c : conn
 /-- A SYN-RECEIVED row reopened from TIME-WAIT whose `toListen` arrival
 returns it to TIME-WAIT meets the arrival's obligation, naming its witness
 (`TimeWaitTakenRecords`). -/
-theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
@@ -120,7 +120,7 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hretRoute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood)
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
@@ -245,7 +245,7 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     rw [F.eff_eq]
     exact Nat.le_trans hle (Nat.le_max_right _ _)
   let event := TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip
-  let middle : Tcp M Bf Rn Rw Ow :=
+  let middle : Tcp M Bf Rn Rw Ow Ls :=
     { s2 with rows := back2 (some restored), reports_owed := row.reports.pending || s2.reports_owed }
   obtain ⟨related, atRestore, onRestore, recs⟩ :=
     TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_restore_step_rel (b := b) (s' := middle) sv mask0 present
@@ -310,8 +310,8 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       TcpLayerTopTimersTickCloseTw.close_expired_time_wait_frame related reads1 rows1 nb1 due1
         F.clock2 slot1 mutateClose shapeAtClock
         ⟨due.1, due.2.imp (fun finite => ⟨finite.2, finite.1⟩) id⟩
-    let virtual : Tcp M Bf Rn Rw Ow := raiseFlags c' { middle with rows := writeClose (some c') }
-    let final : Tcp M Bf Rn Rw Ow :=
+    let virtual : Tcp M Bf Rn Rw Ow Ls := raiseFlags c' { middle with rows := writeClose (some c') }
+    let final : Tcp M Bf Rn Rw Ow Ls :=
       { s2 with rows := back2 (some c'), reports_owed := c'.reports.pending || s2.reports_owed }
     have pending : c'.reports.pending = true := congrArg (·.reports.pending) shape
     have advice : c'.retrans.negative_advice_owed = row.retrans.negative_advice_owed :=
@@ -369,14 +369,14 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       simpa only [List.append_assoc, ← hxt, hx_t] using onClose (onRestore recoverable)
 
 /-- `arm_toListen_restore_records` without the witness. -/
-theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
@@ -397,7 +397,7 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hretRoute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood)
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
@@ -424,14 +424,14 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow).toTaken
 
 /-- The taken step supplies the public arrival obligation. -/
-theorem arm_toListen_restore {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arm_toListen_restore {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
@@ -452,7 +452,7 @@ theorem arm_toListen_restore {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hretRoute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood)
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
@@ -475,7 +475,7 @@ theorem arm_toListen_restore {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } eff = ok c') :
     ArriveObl mem laws config key s l h now b :=
-    (@arm_toListen_restore_taken M Bf Rn Rw Ow mem laws config key s l h now b srcA dstA net bytes syns ce segIn
+    (@arm_toListen_restore_taken M Bf Rn Rw Ow Ls mem laws config key s l h now b srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends F hrel cs hR hRows hNB hDue hslot hsr
     hftw init inc hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr c' hopen x hx_arr
     hx_bytes hx_t hx_act hchallenge hrecv hrow).toArriveObl

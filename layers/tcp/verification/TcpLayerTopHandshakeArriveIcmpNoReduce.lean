@@ -2331,9 +2331,9 @@ on the PMTU no-reduction branch (`noCut`: explicit PMTU report at/above the curr
 path limit or below the 68/1280 floor, or legacy IPv4 zero-MTU quiet floor / non-reducing
 plateau), carrying the selected row's `RowPathCong` and preserving `RecordsInv`. -/
 theorem arrive_icmp_path_mtu_no_reduce_records
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row reduced : conn.Conn Bf Rn)
@@ -3472,9 +3472,9 @@ theorem arrive_icmp_path_mtu_no_reduce_records
 /-- Plain `ArriveObl` for a matched in-flight ICMP `TooBig` arrival on the PMTU
 no-reduction branch (`noCut`), given `TcpTopRel` and the selected row's `RowPathCong`. -/
 theorem arrive_icmp_path_mtu_no_reduce
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row reduced : conn.Conn Bf Rn)
     (msg : fictionet_interface_datagrams.IcmpMessage)
@@ -3536,9 +3536,9 @@ theorem arrive_icmp_path_mtu_no_reduce
 /-- Carried `ArriveOblPlus` over `TcpTopInvPlus` for a matched in-flight ICMP `TooBig`
 arrival on the PMTU no-reduction branch (`noCut`). -/
 theorem arrive_icmp_path_mtu_no_reduce_plus
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row reduced : conn.Conn Bf Rn)
     (msg : fictionet_interface_datagrams.IcmpMessage)

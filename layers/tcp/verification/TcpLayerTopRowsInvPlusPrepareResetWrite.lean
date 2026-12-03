@@ -54,10 +54,10 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 section ResetLifecycle
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-private theorem take_owed_rows_and_ro (s : Tcp M Bf Rn Rw Ow) {o : Owed} {s2 : Tcp M Bf Rn Rw Ow}
+private theorem take_owed_rows_and_ro (s : Tcp M Bf Rn Rw Ow Ls) {o : Owed} {s2 : Tcp M Bf Rn Rw Ow Ls}
     (ht : Tcp.take_owed mem s = ok (o, s2)) :
     s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
   unfold Tcp.take_owed at ht
@@ -68,8 +68,8 @@ private theorem take_owed_rows_and_ro (s : Tcp M Bf Rn Rw Ow) {o : Owed} {s2 : T
   simp only [lift, bind_ok] at ht
   split at ht <;> (obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj ht); exact ⟨rfl, rfl, rfl⟩)
 
-private theorem write_reset_rows_and_ro (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
-    {s2 : Tcp M Bf Rn Rw Ow} {out' : Slice U8}
+private theorem write_reset_rows_and_ro (s : Tcp M Bf Rn Rw Ow Ls) (out : Slice U8)
+    {s2 : Tcp M Bf Rn Rw Ow Ls} {out' : Slice U8}
     (hw : Tcp.write_reset mem s out = ok (s2, out')) :
     s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
   unfold Tcp.write_reset at hw
@@ -110,8 +110,8 @@ theorem encode_eq_of_fields_local (net : TcpProtoSpec.Network)
     TcpProtoSpec.WireRoundTrip.raw
   rw [hfr 0, hop, hdt, hfr]
 
-theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
-    {s2 : Tcp M Bf Rn Rw Ow} {out' : Slice U8}
+theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow Ls) (out : Slice U8)
+    {s2 : Tcp M Bf Rn Rw Ow Ls} {out' : Slice U8}
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (hout : out.length =
       if (((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart).ts_present then 32 else 20)
@@ -239,7 +239,7 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
       exact ⟨_, hm.2.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem pop_owed_host_queue_and_clock
-    {s s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s'' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (ev : CallsEv Msg) (ost : OwedState) (entry : QueuedReply) (rest : List QueuedReply)
     (hRel : TcpTopRel mem laws config key s l h)
     (hs''_rows : s''.rows = s.rows)
@@ -418,7 +418,7 @@ theorem pop_owed_host_queue_and_clock
               have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hs''_rows] at hs'
               exact ⟨j, r', hs0, hid, hr⟩ }
 
-theorem take_owed_fields_readback (s : Tcp M Bf Rn Rw Ow) {o : Owed} {s2 : Tcp M Bf Rn Rw Ow}
+theorem take_owed_fields_readback (s : Tcp M Bf Rn Rw Ow Ls) {o : Owed} {s2 : Tcp M Bf Rn Rw Ow Ls}
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (_hlen : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)
     (hpos : 0 < s.owed_len.val)

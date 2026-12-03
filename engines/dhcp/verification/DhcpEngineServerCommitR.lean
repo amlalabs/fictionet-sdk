@@ -116,9 +116,9 @@ theorem written_find_gone {α β : Type _} [DecidableEq β] (f : α → β) {L L
 
 /-! ## The rows after `commit` -/
 
-variable {M B O D J : Type} (inst : server.Memory M B O D J)
+variable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
 
-theorem commit_written (s s1 : server.Server M B O D J) (sl : Usize) (nb : server.Binding)
+theorem commit_written (s s1 : server.Server M B O D Pl J) (sl : Usize) (nb : server.Binding)
     (hsl : sl.val < (viewB inst s).length)
     (hview : viewB inst s1 = (viewB inst s).set sl.val nb)
     (hle : sl.val ≤ s.bindings_len.val)
@@ -149,7 +149,7 @@ theorem commit_written (s s1 : server.Server M B O D J) (sl : Usize) (nb : serve
 
 /-! ## The database after a commit -/
 
-theorem commit_db (s s1 : server.Server M B O D J) (hI : Inv inst s.config s) (sl : Usize)
+theorem commit_db (s s1 : server.Server M B O D Pl J) (hI : Inv inst s.config s) (sl : Usize)
     (nb : server.Binding) (k : Dhcp.ClientKey)
     (hW : Written (rowsOf inst s) (rowsOf inst s1) sl.val nb) (hc : s1.config = s.config)
     (hk : keyAt s.config.pools.val nb = k)
@@ -191,7 +191,7 @@ theorem commit_db (s s1 : server.Server M B O D J) (hI : Inv inst s.config s) (s
         (fun h => hk' (hk.symm.trans h).symm) (fun y hy' hyk => hy ⟨y, hy', hyk⟩)]
 
 /-- The invariant after a commit and the client's offers let go. -/
-theorem commit_inv (s s2 : server.Server M B O D J) (hI : Inv inst s.config s) (sl : Usize)
+theorem commit_inv (s s2 : server.Server M B O D Pl J) (hI : Inv inst s.config s) (sl : Usize)
     (nb : server.Binding) (q : server.Offer → Bool)
     (hW : Written (rowsOf inst s) (rowsOf inst s2) sl.val nb) (hc : s2.config = s.config)
     (hnow : s2.now_ms = s.now_ms) (hdecl : s2.arenas.declined = s.arenas.declined)
@@ -236,14 +236,14 @@ theorem commit_inv (s s2 : server.Server M B O D J) (hI : Inv inst s.config s) (
 
 /-! ## Letting go of offers -/
 
-theorem same_leases (s s1 : server.Server M B O D J)
+theorem same_leases (s s1 : server.Server M B O D Pl J)
     (hb : s1.arenas.bindings = s.arenas.bindings) (hl : s1.bindings_len = s.bindings_len)
     (hc : s1.config = s.config) (hd : s1.arenas.declined = s.arenas.declined)
     (hdl : s1.declined_len = s.declined_len) :
     (dbOf inst s).sameLeases (dbOf inst s1) := by
   simp only [Dhcp.ServerDb.sameLeases, dbOf, hb, hl, hc, hd, hdl, and_self]
 
-theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D J)
+theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D Pl J)
     (hI : Inv inst s.config s) (key : server.Key)
     (h : server.acknowledge.Server.forget_offer inst s key = ok s1) :
     Inv inst s.config s1 ∧ s1.now_ms = s.now_ms ∧ (dbOf inst s).sameLeases (dbOf inst s1) := by

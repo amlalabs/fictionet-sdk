@@ -65,7 +65,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWait2
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Row `c` with retransmission timer `t`, everything else kept. -/
@@ -88,7 +88,7 @@ theorem ecn_sync_of_withRetransmit {bR : core.convert.AsRef Bf (Slice U8)}
   exact ⟨e1, e2, e3, e4, e5, e6, e7, fun hne => absurd htw hne, e9, e10, e11⟩
 
 theorem fw2_kept_join_procRowOk
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -524,7 +524,7 @@ receive, from `kept_quiet_adv_reaction_ok`, `fw2_kept_join_procRowOk` and
 (RFC 9293 section 3.10.7.4, sixth check; none when URG is clear), the row in TIME-WAIT. -/
 theorem otherGoKeptJoinFw2_kept :
     OtherGoKeptStepOf @KeptJoinFw2Slice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun

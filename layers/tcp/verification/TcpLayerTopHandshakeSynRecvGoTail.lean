@@ -1124,8 +1124,8 @@ open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
 (RFC 9293 section 3.10.7.4, SYN-RECEIVED STATE): `accept_ack` on the row
 `synAckedRow` makes (ESTABLISHED, or FIN-WAIT-1 after a CLOSE) keeps the
 receiving side and leaves ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2. -/
-theorem synRecv_ack_row {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_ack_row {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     (c : conn.Conn B E) (state : c.incarnation.state = .SynReceived)
@@ -1360,7 +1360,7 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
 
 section Probes
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
 
 theorem alive_heard_probes_unanswered {c c' : conn.Conn Bf Rn} {now : U64}
     (h : alive.Conn.heard mem.coreconvertAsRefSelf_BufferSliceU8Inst

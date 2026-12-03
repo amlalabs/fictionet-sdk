@@ -19,17 +19,17 @@ set_option autoImplicit false
 namespace IpLayerExpire
 
 /-- Number of active (`Gathering` or `Abandoned`) reassembly slots in `s`. -/
-noncomputable def activeSlots {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
+noncomputable def activeSlots {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : Nat :=
   open Classical in
   if h : ∃ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss then
     ((Classical.choose h).val.take s.reasm.count.val).countP (fun sl => sl.phase.isActive)
   else 0
 
-private theorem activeSlots_eq {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (ss : Slice reasm.Slot)
+private theorem activeSlots_eq {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ss : Slice reasm.Slot)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss) :
     activeSlots mem s = (ss.val.take s.reasm.count.val).countP (fun sl => sl.phase.isActive) := by
   have hex : ∃ ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss' := ⟨ss, hss⟩
@@ -125,10 +125,10 @@ theorem grows_trans {q0 q1 q2 : Whole.State} (h1 : Grows q0 q1) (h2 : Grows q1 q
   · exact hs2 f h
 
 /-- Every reassembly of the table is due no earlier than `reasm.earliest`, which is below `U64.max`. -/
-theorem earliest_le_first_timeout {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem earliest_le_first_timeout {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∀ kr ∈ q.reasm, s.reasm.earliest.val ≤ kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 ∧
       s.reasm.earliest.val < U64.max := by
@@ -161,10 +161,10 @@ theorem earliest_le_first_timeout {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   omega
 
 /-- One step of `Ip::expire`'s loop: `Ip::end_slot` when the slot at `atIdx` is past its deadline. -/
-private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (eff : U64) (atIdx : Usize)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (eff : U64) (atIdx : Usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -222,14 +222,14 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     obtain ⟨hsl_act, hsl_le⟩ := hb_iff.mp rfl
     obtain ⟨r_ent, hmem, hmatch, hexp_rfc, _⟩ := hb_true rfl
     have hunf : ¬ ∃ n z, Finished r_ent n z := hunfq _ hmem
-    have hbind : ∀ s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb, Ip.end_slot mem s atIdx eff = ok s1 →
+    have hbind : ∀ s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe, Ip.end_slot mem s atIdx eff = ok s1 →
         (do
           let b ← reasm.Reassembly.expired mem s.reasm atIdx eff
           if b then Ip.end_slot mem s atIdx eff else ok s) = ok s1 := by
       intro s1 h1
       rw [hexp_ok, bind_ok]; simp only [↓reduceIte]; exact h1
     -- the slots after the freed slot `atIdx` is `Free`
-    have hscan_after : ∀ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb),
+    have hscan_after : ∀ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
         (∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s1.reasm.slots = ok ss1 →
           ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }) →
         ∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s1.reasm.slots = ok ss1 →
@@ -250,7 +250,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           simp only [hv, List.getElem_set_ne (Ne.symm hjeq)]
         rw [hsame] at hact ⊢
         exact hscan ss hss j hjlt hjlen0 hact
-    have hact_dec : ∀ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb), s1.reasm.count = s.reasm.count →
+    have hact_dec : ∀ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe), s1.reasm.count = s.reasm.count →
         ReasmWf mem s1.reasm →
         (∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s1.reasm.slots = ok ss1 →
           ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }) →
@@ -306,7 +306,7 @@ theorem runs_append {α β : Type} {S : α → β → α → Prop} {q0 q1 q2 : �
     exact .snoc ih hstep
 
 /-- Exact 40-tuple representation returned by `Ip.expire_loop`. -/
-private def ipTuple {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) :=
+private def ipTuple {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type} (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) :=
   (s.host, s.reasm.memory, s.reasm.slots, s.reasm.count, s.reasm.data_max, s.reasm.holding, s.reasm.earliest)
 
 private theorem runs_nil_eq {α β : Type} {S : α → β → α → Prop} {q q1 : α} {es : List β}
@@ -316,11 +316,11 @@ private theorem runs_nil_eq {α β : Type} {S : α → β → α → Prop} {q q1
   | nil h0 => intro _; exact h0
   | snoc _ _ _ => intro hn; simp at hn
 
-private theorem ip_expire_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem ip_expire_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (eff : U64) :
-    ∀ (fuel : Nat) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (atIdx : Usize),
+    ∀ (fuel : Nat) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (atIdx : Usize),
       s.reasm.count.val - atIdx.val ≤ fuel →
       atIdx.val ≤ s.reasm.count.val →
       IpInv mem c e4 e6 g4 g6 s q →
@@ -416,10 +416,10 @@ private theorem ip_expire_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Full specification of `Ip.expire`: the reassemblies past their deadline end, whatever the ICMP queue
 holds, and every one that remains is not yet due. -/
-theorem ip_expire_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem ip_expire_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (eff : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (eff : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -533,15 +533,15 @@ def wantWeight (w : U64) : Nat :=
   if w = 0#u64 then 2 else if w = core.num.U64.MAX then 0 else 1
 
 /-- Combined well-founded progress rank for `MeetsRfc.progress`. -/
-noncomputable def ipRank {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
+noncomputable def ipRank {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : Nat :=
   2 * activeSlots mem s + wantWeight s.host.want_wake
 
 /-- Per-instant burst measure for `MeetsRfc.progress` (`emit`/`unsent`). -/
-noncomputable def ipBurst {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
+noncomputable def ipBurst {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : Nat :=
   2 * activeSlots mem s + s.host.icmp.len.val
 
 end IpLayerExpire

@@ -228,8 +228,8 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
 
 #print axioms accept_ack_opened_floor
 
-theorem synRecv_go_floor {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_floor {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}

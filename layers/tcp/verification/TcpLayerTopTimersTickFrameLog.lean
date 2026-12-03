@@ -52,7 +52,7 @@ theorem names_conns {nm n : Nat} : ∀ {xs : List (Tagged Msg)},
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem slotRecordId_eq_iff {i j : Usize} {r r' : conn.Conn Bf Rn}
@@ -64,7 +64,7 @@ theorem slotRecordId_eq_iff {i j : Usize} {r r' : conn.Conn Bf Rn}
 
 /-- **Frame B.** One slot changes (live in the same state, or closed); the log grows
 by own events of that slot's record. -/
-theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key s l h)

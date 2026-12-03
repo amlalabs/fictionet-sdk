@@ -809,8 +809,8 @@ def TwBranchResult {Bf Rn : Type} (config : memory.Config) (key : Std.Array U8 3
       TwStayRel row c' now1 inc x) ∨
      (x.d.action = .reset ∧ TwResetRel row c' now1))
 
-structure TwBranchEnv {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config) (key : Std.Array U8 32#usize)
+structure TwBranchEnv {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (config : memory.Config) (key : Std.Array U8 32#usize)
     (row c1 c2 c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)

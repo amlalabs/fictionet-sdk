@@ -2023,10 +2023,10 @@ private theorem decodedArrival_unique {b : Bl}
   obtain rfl := Result.ok_injective hs2
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem lastAck_finAckedLog {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem lastAck_finAckedLog {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool)
     (rel : TcpTopRel mem laws config key s l h)
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin)
@@ -2270,10 +2270,10 @@ internally** (RFC 9293 §3.10.7.4, fifth check, LAST-ACK STATE): wraps
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_close_take_general_ticked`
 and `lastAck_finAckedLog`, removing the external `log` premise of
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_fin_acked`. -/
-theorem lastAck_fin_acked_closed {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem lastAck_fin_acked_closed {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin)

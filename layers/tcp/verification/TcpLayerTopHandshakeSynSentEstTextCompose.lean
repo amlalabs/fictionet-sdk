@@ -42,7 +42,7 @@ open TcpLayerTopHandshakeSynSentEstTextArrive (SynWindowOk SynAckTextProcRowOk s
 /-- The native `<SYN,ACK>` branch that runs the text stage (ACK set and
 acceptable, no RST, a SYN, a nonzero effective send MSS), the segment meeting
 `P`. -/
-def SynSentSynAckLeafGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckLeafGuard {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (P : arrive.Seg → Prop) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -59,9 +59,9 @@ def SynSentSynAckLeafGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
 /-- The `<SYN,ACK>` of the leaf `P` (`P win sg`, `win` the window our SYN
 offered) as an arrival step, in the shape of `SynAckTextArriveOk`. -/
 def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
     TargetsRow mem s b at_ row hasFin →
@@ -81,9 +81,9 @@ def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
 /-- `SynAckTextArriveOk` with the arrival taken over the carried relation
 (`TakenArriveOblPlus`): the textual `<SYN,ACK>` is taken, never offered. -/
 def SynAckTextTakenOk : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
     TargetsRow mem s b at_ row hasFin →
@@ -197,7 +197,7 @@ theorem synAckTextArriveOk_of (facts : SynSentFactsOk) (react : SynAckReactOk)
     (finZero : SynAckLeafArriveOk finZeroLeaf) (urgText : SynAckLeafArriveOk urgTextLeaf)
     (urgZero : SynAckLeafArriveOk urgZeroLeaf) (urgFin : SynAckLeafArriveOk urgFinLeaf) :
     SynAckTextTakenOk := by
-  intro M Bf Rn Rw Ow mem laws config key s l h now b at_ row hasFin rel target state sent quiet
+  intro M Bf Rn Rw Ow Ls mem laws config key s l h now b at_ row hasFin rel target state sent quiet
     controls
   by_cases found : ∃ proto dg src dst net bytes decoded,
       b = .Upward (.Transport proto dg) ∧

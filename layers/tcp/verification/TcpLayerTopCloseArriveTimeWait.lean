@@ -374,9 +374,9 @@ structure TwStayOpen {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (inc : Inc Msg) (
     c'.ack_owed = true
   ece_ecn_off : x.d.action = .process → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
 
-theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+theorem rmi_tw_stay {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64}
     {x : Rx} {m : RecvMore} {rs : ReceiveState}
     (hact : ActiveRowInc mem laws s cs l i row inc)
@@ -910,10 +910,10 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       exact (Nat.not_lt.mpr low high).elim
 
 
-theorem slotWf_tw_stay {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem slotWf_tw_stay {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64} {x : Rx} {m : RecvMore}
     (hRows : RowsInv mem laws config key s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
@@ -983,10 +983,10 @@ theorem slotWf_tw_stay {M Bf Rn Rw Ow : Type}
 
 /-! ## Section 3: Unified Stay finisher (`finish_tw_stay`) -/
 
-private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+private theorem finish_tw_stay {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -1042,7 +1042,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
     (hopen : TwStayOpen row c' inc x)
     (hnd : Lookup.discardsIngress x.arrival = false) :
     TimeWaitTakenRecords mem laws config key s cs l h now b := by
-  let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows_final }
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   let nmId : Nat := slotRecordId i row
@@ -1812,10 +1812,10 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
 
 /-! ## Section 4: Unified Reset finisher (`finish_tw_reset`) -/
 
-private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+private theorem finish_tw_reset {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -1869,7 +1869,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hnd : Lookup.discardsIngress x.arrival = false) :
     TimeWaitTakenRecords mem laws config key s cs l h now b := by
-  let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   let nmId : Nat := slotRecordId i row
@@ -2608,10 +2608,10 @@ private theorem decode_received_seg_facts {net : fictionet_proto_tcp.segment.Net
 
 /-- A non-reset segment addressed to the live TIME-WAIT record uses the
 control path when the reset queue has no room. -/
-theorem timeWait_controlOnly {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem timeWait_controlOnly {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
@@ -2654,10 +2654,10 @@ theorem timeWait_controlOnly {M Bf Rn Rw Ow : Type}
 
 /-- A full reset queue leaves the segment offered. The observed TIME-WAIT
 tick can promote a delayed acknowledgment while keeping the endpoint history. -/
-theorem finish_timeWait_full_reset_queue {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem finish_timeWait_full_reset_queue {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row ticked : conn.Conn Bf Rn} {rows : Rw}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key s l h)
@@ -2685,7 +2685,7 @@ theorem finish_timeWait_full_reset_queue {M Bf Rn Rw Ow : Type}
     (unaMax : row.send.una = row.send.max) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b := by
   let eff := if now > s.clock then now else s.clock
-  let started : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows }
+  let started : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff, rows := rows }
   let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock l now)
   have effVal : eff.val = max s.clock.val now.val := by
     by_cases later : now > s.clock
@@ -2773,7 +2773,7 @@ theorem finish_timeWait_full_reset_queue {M Bf Rn Rw Ow : Type}
     rw [full, Slice.len_val]
     exact rel.clock_inv.owed_cap_pos
   have final : (TcpLayerTopTimersTickTake.raiseFlags (M := M) ticked
-      { started with rows := back (some ticked) } : Tcp M Bf Rn Rw Ow) =
+      { started with rows := back (some ticked) } : Tcp M Bf Rn Rw Ow Ls) =
       { s with clock := eff, rows := back (some ticked) } := by
     simp only [TcpLayerTopTimersTickTake.raiseFlags, started, reports, advice]
   obtain ⟨steppedRel, steppedRows, steppedNb, steppedDue⟩ := stepped
@@ -2791,10 +2791,10 @@ theorem finish_timeWait_full_reset_queue {M Bf Rn Rw Ow : Type}
     Or.inr ⟨rfl, prepare positive, control, [event], ⟨steppedRel, records⟩, atTime, onTime⟩⟩
 
 /-- A fresh SYN with no send room is left offered while the reset queue is full. -/
-theorem arrive_phase3_timeWait_reset_full {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_timeWait_reset_full {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (target : TargetsRow mem s b i row hasFin)
@@ -2910,10 +2910,10 @@ theorem arrive_phase3_timeWait_reset_full {M Bf Rn Rw Ow : Type}
     run kept full prepare control arrived hR hRows hNb hDue unaMax
 
 /-- A stale SYN leaves the old TIME-WAIT incarnation and its deadline in force. -/
-theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -3203,10 +3203,10 @@ theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
     hloc_port hrem_port hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr (.inr notProcess)
     (.inl silent) hrecv_ok offer challenge hag_ok hrs hq hdone stays hports htw_lt settled openFacts ingress
 
-theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -3240,10 +3240,10 @@ theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
 When a decoded, non-ignored `Transport` segment targets a live `TimeWait` row
 (`isTimeWaitDue = false`, `user_timeout_at` not due) and satisfies
 `reopenTwScope row seg = false`, proves `ArriveObl` from the stay observer facts. -/
-theorem arrive_phase3_timeWait_taken {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_timeWait_taken {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -3499,10 +3499,10 @@ theorem arrive_phase3_timeWait_taken {M Bf Rn Rw Ow : Type}
       hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr hact_rst hrecv_ok offer challenge hag_ok hrs hdone hrst
       hports htw_lt h2g.crossing_settled ingress
 
-theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_timeWait {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -3547,10 +3547,10 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
 
 /-- A live TIME-WAIT arrival takes the verified reopen path or the stay path,
 using the guard computed from the received segment. -/
-theorem arrive_phase3_timeWait_live {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_timeWait_live {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}

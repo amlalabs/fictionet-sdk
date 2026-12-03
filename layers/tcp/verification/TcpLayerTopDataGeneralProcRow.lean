@@ -29,9 +29,9 @@ namespace TcpLayerTopDataGeneralProcRow
 
 /-- The per-slot clauses of `TcpTopRel`'s row invariants at slot `at_`, for the
 row `row'` whose record's last incarnation is `inc'`. -/
-structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure ProcRowOk {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg))
+    (s' : Tcp M Bf Rn Rw Ow Ls) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc' : Inc Msg) : Prop where
   -- RowsInv, at slot `at_`
   gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →

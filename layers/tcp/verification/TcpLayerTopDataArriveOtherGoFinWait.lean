@@ -66,7 +66,7 @@ namespace TcpLayerTopDataArriveOtherGoFinWait
 `textAckKept_of_not_advancing`), the peer's FIN is not taken (`takesText_recv_fin`), the history
 of a retained FIN from `HostReads`; then the duplicate-ACK producer or the quiet producer. -/
 theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
@@ -153,7 +153,7 @@ and stops short of our FIN, so the row keeps FIN-WAIT-1 (`AdvKept`); the peer's 
 (`takesText_recv_fin`), the history of a retained FIN from `HostReads`; then the ESTABLISHED
 advancing producer. -/
 theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
@@ -216,14 +216,14 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
 recovery is no cut (`TcpLayerTopReducedWindowCut.not_eceCut_of_fast`), so a slice that implies
 both holds on no step. -/
 theorem fastCut_vacuous
-    {slice : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
+    {slice : (M Bf Rn Rw Ow Ls : Type) → (mem : memory.Memory M Bf Rn Rw Ow Ls) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
-    (hvac : ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (hvac : ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
       {laws : TcpStorageLaws mem} {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
-      {ack : U64}, slice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
+      {ack : U64}, slice M Bf Rn Rw Ow Ls mem laws c c2 c' arv sg ack →
         c.congestion.recovery = .Fast ∧ eceCut c sg) :
     OtherGoKeptStepOf slice := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hs _hrel _hR _hRows _hNB _hDue _hslot hopen _hcs_nm
     _hmatch0 hrec
   obtain ⟨hf, hcut⟩ := hvac hs

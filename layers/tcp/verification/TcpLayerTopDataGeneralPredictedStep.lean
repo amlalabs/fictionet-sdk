@@ -147,9 +147,9 @@ end
 
 /-- An ESTABLISHED row of the host has its SYN acknowledged: SND.UNA ≠ ISS
 (`RowsInv.syn_una_iss_sync`). -/
-theorem syn_acked_of_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem syn_acked_of_rows {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c) :
     c.state = .Established → c.send.una ≠ c.send.iss := by
@@ -164,9 +164,9 @@ blocks taken and no CE mark honored): with the general path's ACK check
 answering `Go`, the decision `.process` meets `RecvOk` and the processed row
 meets `ProcOut`. -/
 theorem open_go_step (hgo : GoStep) :
-    ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
-      {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+      {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
       {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
       {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -204,7 +204,7 @@ theorem open_go_step (hgo : GoStep) :
         RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
         ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' urg := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv sg
     bytes netR decoded hrel hR hRows hNB hDue hslot hcs hmatch henv hnow hrecv hdec hsg hbts hrep0
     hsyn hcross hv1 hv2 hrst hsynf hackf hseg hack hopen hclk hrep
   unfold GoStep at hgo
@@ -216,9 +216,9 @@ theorem open_go_step (hgo : GoStep) :
 /-- `GoStep` for `arrive_open`'s header-predicted branches: their own run gives
 the general path's ACK check answering `Go`, and the reply `None`. -/
 theorem open_go_step_predicted (hgo : GoStep) :
-    ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
-      {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+      {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       {h : List LayerEv} {now : U64} {at_ : Usize} {c c' : conn.Conn Bf Rn}
       {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
       {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -258,7 +258,7 @@ theorem open_go_step_predicted (hgo : GoStep) :
         RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
         ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' urg := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c' init inc rs net bts arv sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c' init inc rs net bts arv sg
     bytes netR decoded hrel hR hRows hNB hDue hslot hcs hmatch henv hnow hrecv hdec hsg hbts hrep0
     hsyn hcross hv1 hv2 hrst hsynf hackf hseg hp r hopen hclk hrep
   obtain ⟨hr, c2, hack⟩ := arrive_open_predicted_go _ _ _ _ c c' r sg bytes henv

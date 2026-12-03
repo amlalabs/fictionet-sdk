@@ -91,8 +91,8 @@ def Copied (bs s : Slice U8) (source target j : Nat) : Prop :=
     ∀ p, s.val[p]? = if target ≤ p ∧ p < target + j then bs.val[p - target + source]? else bs.val[p]?
 
 /-- The byte loop of `Icmp::move_message`, from octet `j` on. -/
-theorem move_message_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
+theorem move_message_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ml : MemLaws mem)
     (m : icmp.Message) (source target : Usize) (bs : Slice U8)
     (hsrc : source.val + m.len.val ≤ bs.length) (htgt : target.val + m.len.val ≤ bs.length)
     (hdisj : source.val + m.len.val ≤ target.val ∨ target.val + m.len.val ≤ source.val) :
@@ -190,9 +190,9 @@ theorem place_fits (a size count len : Nat) (ha : a < count) (hl : count * size 
 
 /-- The loop's state: the first `pre.length` places from `start` hold `pre`, the places from `i`
 on hold `post`. -/
-def Part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (i : Nat) (pre post : List StackBoundary.Frame) : Prop :=
+def Part {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (i : Nat) (pre post : List StackBoundary.Frame) : Prop :=
   0 < q.count.val ∧ q.start.val < q.count.val ∧ q.len.val ≤ q.count.val ∧
   q.count.val * q.size.val ≤ Usize.max ∧ q.size.val ≤ U32.max ∧
   pre.length ≤ i ∧ i + post.length = q.len.val ∧
@@ -210,9 +210,9 @@ def Part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The compacted prefix already contains the chosen packet at its end.
 Changing that packet's hop retains all packet octets and other ring places. -/
-theorem part_write_last_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (cursor : Nat)
+theorem part_write_last_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (laws : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (cursor : Nat)
     (pre : List StackBoundary.Frame) (packet : StackBoundary.Frame)
     (post : List StackBoundary.Frame) (part : Part mem q cursor (pre ++ [packet]) post)
     (place : Usize) (physical : place.val = (q.start.val + pre.length) % q.count.val)
@@ -278,9 +278,9 @@ theorem part_write_last_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `Icmp::move_message from to`: place `to` holds the message of place `from`, its octets with it;
 every other place is as it was. -/
-theorem move_message_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (ms : Slice icmp.Message) (bs : Slice U8)
+theorem move_message_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ml : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ms : Slice icmp.Message) (bs : Slice U8)
     (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms)
     (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs)
     (hmsl : q.count.val ≤ ms.length) (hbsl : q.count.val * q.size.val ≤ bs.length)
@@ -349,9 +349,9 @@ theorem move_message_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Keep the next unread packet by placing it immediately after the kept
 prefix, with the remaining unread suffix still in place. -/
-theorem compact_front_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem compact_front_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (laws : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (pre : List StackBoundary.Frame) (packet : StackBoundary.Frame) (post : List StackBoundary.Frame)
     (kept index sourceSlot targetSlot : Usize) (keptLength : kept.val = pre.length)
     (part : Part mem q index.val pre (packet :: post))
@@ -458,9 +458,9 @@ def revalidate_frame6 (gateway : U128) (addresses : List Cidr6)
 
 /-- The native hop decision agrees with the queue frame read at its physical
 position and with the existing IPv6 decoder and route choice. -/
-theorem revalidated_frame6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (addresses : Slice Cidr6)
+theorem revalidated_frame6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
     (ms : Slice icmp.Message) (bs : Slice U8)
@@ -610,9 +610,9 @@ theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4)
 
 #print axioms revalidate_frame6_owed_ok
 
-private abbrev revalidateLoop {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (kept index : Usize) :=
+private abbrev revalidateLoop {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) (kept index : Usize) :=
   Host.revalidate_owed6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
     host.last4 host.last6 host.limit host.limit4 host.icmp
     host.payload_max host.routes4_len host.routes6_len host.now host.last4_until
@@ -623,10 +623,10 @@ private abbrev revalidateLoop {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- The actual revalidation loop keeps the compacted prefix followed by the
 remaining packets whose current route and saved source can be used. -/
-private theorem revalidate_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
+private theorem revalidate_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (laws : MemLaws mem)
     (addresses : Slice Cidr6) (now : U64) :
-    ∀ (remaining : Nat) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    ∀ (remaining : Nat) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
       (pre unread : List StackBoundary.Frame) (kept index : Usize),
       host.icmp.len.val - index.val ≤ remaining →
       kept.val = pre.length → Part mem host.icmp index.val pre unread →
@@ -703,7 +703,7 @@ private theorem revalidate_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           obtain ⟨moved, payload, moveRun, movedPart⟩ :=
             compact_front_spec mem laws host.icmp pre packet post kept index sourceSlot
               targetSlot keptLength before source target
-          let afterMove : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb :=
+          let afterMove : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
             { host.icmp with queue := moved, bytes := payload }
           have targetPrefix : targetSlot.val =
               (afterMove.start.val + pre.length) % afterMove.count.val := by
@@ -711,7 +711,7 @@ private theorem revalidate_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           obtain ⟨updated, writeRun, partAfter⟩ :=
             part_write_last_hop_spec mem laws afterMove (index.val + 1)
               pre packet post movedPart targetSlot targetPrefix nextHop
-          let after : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+          let after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
             { host with icmp := { afterMove with queue := updated } }
           obtain ⟨keptNext, keptRun, keptValue⟩ := ok_of_spec
             (UScalar.add_spec (x := kept) (y := 1#usize) (by have one : (1#usize).val = 1 := rfl; rw [UScalar.max_USize_eq]; omega))
@@ -759,14 +759,14 @@ private theorem revalidate_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Reconfigure the native owed FIFO in place, retaining order and using
 the same memory geometry. All other host fields are carried through. -/
-theorem revalidate_owed6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (addresses : Slice Cidr6)
+theorem revalidate_owed6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (laws : MemLaws mem)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
     (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
-    ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb),
+    ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
       Host.revalidate_owed6 mem host now = ok updated ∧
       updated = { host with icmp := updated.icmp } ∧
       updated.icmp.count = host.icmp.count ∧ updated.icmp.size = host.icmp.size ∧
@@ -795,10 +795,10 @@ theorem revalidate_owed6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 #print axioms revalidate_owed6_spec
 
 /-- The loop of `Icmp::drop_to`, from message `i` on, the `kept` messages before it kept. -/
-theorem drop_to_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
+theorem drop_to_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ml : MemLaws mem)
     (hop : fictionet_core.addresses.Address) :
-    ∀ (n : Nat) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (pre post : List StackBoundary.Frame)
+    ∀ (n : Nat) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (pre post : List StackBoundary.Frame)
       (kept i : Usize), q.len.val - i.val ≤ n → kept.val = pre.length →
       Part mem q i.val pre post → q.count.val + q.count.val ≤ Usize.max →
       ∃ (qm : Ms) (qb : Mb) (k : Usize),
@@ -963,12 +963,12 @@ theorem drop_to_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `Icmp::drop_to hop`: the ring owes the frames whose next hop is not `hop`, in the same order,
 in the same places' arenas. -/
-theorem drop_to_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (ml : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+theorem drop_to_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ml : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (fs : List StackBoundary.Frame)
     (hop : fictionet_core.addresses.Address) (hO : Owes mem q fs)
     (hadd : q.count.val + q.count.val ≤ Usize.max) :
-    ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb,
+    ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe,
       icmp.Icmp.drop_to mem q hop = ok q' ∧
       q'.count = q.count ∧ q'.size = q.size ∧
       Owes mem q' (fs.filter (Keep hop)) := by
@@ -986,10 +986,10 @@ theorem drop_to_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerSend in
 /-- `Ip::unreachable hop`: the host owes what it owed, less the messages to `hop`; nothing else
 changes. -/
-theorem unreachable_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem unreachable_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hop : fictionet_core.addresses.Address) :
     ∃ s', Ip.unreachable mem s hop = ok s' ∧ s'.host.now = s.host.now ∧
       IpInv mem c e4 e6 g4 g6 s' { q with owed := q.owed.filter (Keep hop) } := by

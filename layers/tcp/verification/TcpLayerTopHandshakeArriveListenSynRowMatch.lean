@@ -55,7 +55,7 @@ theorem lro_none_of_listenClean {M : Type} {bound : conn.Bound} (a : Agreed)
       (by cases e <;> trivial)]
     exact ih (fun x hx => clean x (by simp [hx]))
 
-theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}

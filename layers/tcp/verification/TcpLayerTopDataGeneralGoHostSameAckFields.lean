@@ -30,7 +30,7 @@ open TcpLayerArrive (ok_inj)
 open TcpLayerTopDataGeneralGo in
 open TcpLayerTopDataGeneralGoLog (procInc) in
 open TcpLayerTopFrame (Fld) in
-theorem same_ack_send_fields {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem same_ack_send_fields {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -106,8 +106,8 @@ theorem una_iss_not_established {Bf Rn : Type}
 
 open TcpLayerTopDataGeneralGoLog (procInc) in
 open TcpLayerTopFrame (Fld) in
-theorem same_ack_agreed_rto_fields {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem same_ack_agreed_rto_fields {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -209,7 +209,7 @@ theorem same_ack_last_send_rto {Bf Rn : Type}
 
 /-- `same_ack_last_send_rto` on a row that takes text: past our SYN the log is established;
 at SND.UNA = ISS it is not, before or after the arrival, and the field holds vacuously. -/
-theorem same_ack_last_send_rto_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem same_ack_last_send_rto_slice {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {l l' : List (CallsEv Msg)}
     {at_ : Usize} {nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {rs : ReceiveState}
     {x : Rx} {m : RecvMore}

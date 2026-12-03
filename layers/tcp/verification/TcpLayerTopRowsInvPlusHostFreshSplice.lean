@@ -28,7 +28,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section OpenCalls
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Fresh-open witness splice**: given `H : TcpTopInvPlus ... s l h` (witness `cs`)
@@ -38,7 +38,7 @@ replaces `.Closed` `row` with `row'` where `slotRecordId at_ row' = nm'`, and `c
 splicing `cs_comb n := if n = nm' then [inc'] else cs n` lifts `hRel'` to `TcpTopInvPlus`
 given `HostReads` on `cs_comb` and `LastRecords` on `(row', [inc'])`. -/
 theorem tcpTopInvPlus_of_fresh_open_splice
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h' : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h h' : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {nm' : Nat} {tg : Tagged Msg}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hRel' : TcpTopRel mem laws config key s' (l ++ [.host (.conn nm' tg)]) h')

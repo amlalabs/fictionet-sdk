@@ -188,9 +188,9 @@ theorem hcap_open {Bf Rn : Type}
 
 /-- No connection log of the host carries a source route
 (`TcpLayerTopRouteFree.routeFree_of_kept`), for the selected row's last log. -/
-theorem routes_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem routes_of_rel {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hrel : TcpTopRel mem laws config key s l h)
@@ -730,9 +730,9 @@ fast recovery, in the order `goStep_adv`, `CloseGoInputs` and
 `SynRecvGoInputs` name them: the old log's ACK deadlines (`hfresh`),
 `AdvReactionOk` with the `open_ack` record and no window cut, and no further
 reaction with its `Reaction` facts and `ReactionStep`. -/
-theorem go_react_inputs_open {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_react_inputs_open {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} (net : Network)
     {xOf : List UInt32 → Rx} {m : RecvMore} {optRtt : Option Nat} {nw : congestion.Congestion}

@@ -31,7 +31,7 @@ handshake has settled its options, `AgreedOk` fixes the shift
 in force is the agreed one exactly when the peer's SYN offered it
 (`agreed_scaling_sync`), and zero otherwise, which is the row's (`ShiftOff`,
 `RowReads.shift_off`). -/
-theorem snd_shift_now {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem snd_shift_now {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
@@ -90,7 +90,7 @@ theorem snd_shift_now {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `snd_shift_now` on a row whose log is synchronized (`phase_eq`): the log has our SYN and
 the peer's. -/
-theorem snd_shift_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem snd_shift_sync {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}

@@ -24,7 +24,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusSteps
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
 
 /-! ## The saved estimator at the reopen
 
@@ -655,7 +655,7 @@ theorem lastRecords_of_bump {Bf Rn : Type}
 
 /-- **The records over a step that moves only clocks** (`TcpLayerTopCloseFrame.Step`):
 every row of the new host is a row of the old one with a later clock, under the same logs. -/
-theorem recordsInv_of_closeStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsInv_of_closeStep {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     (hold : RecordsInv laws s cs) (hs : TcpLayerTopCloseFrame.Step mem s s') :
     RecordsInv laws s' cs := by
   intro i r' slot

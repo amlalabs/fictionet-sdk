@@ -495,7 +495,7 @@ end conn
 
 section rows
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Our FIN on a CLOSING, LAST-ACK or FIN-WAIT-1 row is in flight**: SND.UNA
@@ -503,7 +503,7 @@ is at or below it and SND.MAX is just past it (RFC 9293 section 3.10.7.4: in
 these states our FIN, once sent, is not yet acknowledged; its acknowledgment
 moves the row on). -/
 theorem close_fin_flight
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
@@ -586,7 +586,7 @@ theorem finWait2_recv_fin {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf 
 /-- **No row that takes text has taken the peer's FIN**: ESTABLISHED by
 `RowsInv.est_recv_fin`, FIN-WAIT-1 by `RowReads.recv_fin_state`, FIN-WAIT-2 by
 `finWait2_recv_fin`. -/
-theorem takesText_recv_fin {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem takesText_recv_fin {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -600,7 +600,7 @@ theorem takesText_recv_fin {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 /-- **Outside FIN-WAIT-1 a row that takes text has SND.UNA ≠ ISS**: SND.UNA = ISS
 holds only in SYN-SENT, SYN-RECEIVED, FIN-WAIT-1 and CLOSING
 (`RowsInv.syn_una_iss_sync`). -/
-theorem takesText_una_ne_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem takesText_una_ne_iss {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (ht : TakesText c.state) (hnfw1 : c.state ≠ .FinWait1) :
@@ -615,7 +615,7 @@ theorem takesText_una_ne_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
 /-- On `FinWait2`, `ourFinAcked = true` forces `c.send.una = c.send.max` (hence every incoming
 ACK has `ack.val ≤ c.send.una.val` and `c.send.fin = .Sent at'` with `at'.val < c.send.una.val`
 and `c.send_buffer.len = 0`). -/
-theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -684,7 +684,7 @@ theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
 state**: in ESTABLISHED our FIN is not queued (`RowsInv.est_fin_none`); in
 FIN-WAIT-1 our FIN, if sent, is at or above SND.UNA (`close_fin_flight`), so
 `after_ack` finds it unacknowledged; FIN-WAIT-2 is not FIN-WAIT-1. -/
-theorem ackedState_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem ackedState_not_advancing {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {ack : U64}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -711,7 +711,7 @@ theorem ackedState_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
 
 /-- **An ACK that does not advance SND.UNA** satisfies `TextAckKept`: on
 FIN-WAIT-1 it leaves our FIN unacknowledged (`ackedState_not_advancing`). -/
-theorem textAckKept_of_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem textAckKept_of_not_advancing {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {sg : arrive.Seg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

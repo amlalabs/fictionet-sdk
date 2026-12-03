@@ -43,7 +43,7 @@ namespace TcpLayerTopTimersTickEcnRel
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **An ECN timer-hold release keeps `TcpTopRel`.** Slot `at_` holds `row`; the
@@ -52,7 +52,7 @@ arrival tick runs `Conn::tick` at the host clock `now` in the branch
 `TcpTopRel` with the log grown by own events `es` at `now`: `[.timerExpired now]` of
 the row's record outside TIME-WAIT, nothing in TIME-WAIT. The row keeps its
 generation, four-tuple and state. -/
-theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -198,7 +198,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       exact ⟨rfl, rfl⟩
     refine ⟨[e0], by simpa only [hnow] using atClock, own, ?_⟩
     have hntwI : rowI.state ≠ .TimeWait := by rw [f1]; exact htw
-    let installed : Tcp M Bf Rn Rw Ow := raiseFlags row1 { s with rows := back (some row1) }
+    let installed : Tcp M Bf Rn Rw Ow Ls := raiseFlags row1 { s with rows := back (some row1) }
     let timing (records : Nat → List (Inc Msg)) : Prop :=
       (TcpTopRel mem laws config key installed (l ++ [e0]) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -387,7 +387,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         simpa only [hnow] using timed.2.2
 
 /-- The ECN release case of the arrival tick, with the exact slot write-back. -/
-theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key s l h)
@@ -440,7 +440,7 @@ theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     cs', reads, rows, notBefore, due, off, gen, (slot_cases hup slot at_ row1).2 (Or.inl ⟨rfl, rfl⟩),
     lastLog⟩
 
-theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key s l h)

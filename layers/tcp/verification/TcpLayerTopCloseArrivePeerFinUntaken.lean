@@ -60,7 +60,7 @@ namespace TcpLayerTopCloseArrivePeerFinUntaken
 
 /-- The ESTABLISHED arm at an accepted advancing ACK without SACK entry or ECN-Echo cut, whose
 text stops before a retained FIN's run, lies off RCV.NXT or is absent (`TailGeometry`). -/
-abbrev EstAdvNoCutSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+abbrev EstAdvNoCutSlice {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   c.state = .Established ∧ rxVerd c arv.segment = .accept ∧
@@ -71,7 +71,7 @@ abbrev EstAdvNoCutSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 `est_adv_procOut_no_cut`, with `AdvReactionOk` in fast recovery (`adv_fast_reaction_ok_any`) and
 outside it (`adv_open_reaction_ok_any`). -/
 theorem estAdvNoCutStep : OtherGoKeptStepOf @EstAdvNoCutSlice := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
@@ -130,7 +130,7 @@ theorem estAdvNoCutStep : OtherGoKeptStepOf @EstAdvNoCutSlice := by
 /-- **`PeerFinGoPlusStep` on a peer `<FIN>` the run leaves untaken** (`PeerFinUntakenCase`), by
 state and ACK class through the `other_go` slices (module docstring). -/
 theorem peerFinUntakenStep_holds : PeerFinUntakenStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts harv
     hrep hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo
@@ -148,10 +148,10 @@ theorem peerFinUntakenStep_holds : PeerFinUntakenStep := by
     fun h0 hecn => sackUsed_ce_back c decoded sg arv.ce h0 hecn
   obtain ⟨ack, hlift, _, hhi⟩ := open_go_ack_lift env hgo
   -- every slice step, at this arrival
-  have call : ∀ (S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) →
+  have call : ∀ (S : (M Bf Rn Rw Ow Ls : Type) → (mem : memory.Memory M Bf Rn Rw Ow Ls) →
       TcpStorageLaws mem → conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival →
       arrive.Seg → U64 → Prop),
-      OtherGoKeptStepOf S → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
+      OtherGoKeptStepOf S → S M Bf Rn Rw Ow Ls mem laws c c2 c' arv sg ack →
       ∃ ceHon q samp rest inc' urg,
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc

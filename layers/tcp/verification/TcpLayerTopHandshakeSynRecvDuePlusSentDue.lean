@@ -71,10 +71,10 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 /-! ## Section 5: Six-branch sent `SYN-RECEIVED` and unsent `SYN-RECEIVED` due-tick dispatchers over `TcpTopInvPlus` -/
 
 /-- `synRecv_due_tick_plus`, with the state each R2 branch leaves the row in. -/
-theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s0 : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (hRel : TcpTopRel mem laws config key s0 l h)
@@ -394,7 +394,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
         let tags := es.map (TcpLayerTopTimersTickReads.tickTag inc.pair)
         let afterInc := Inc.appendOwn inc (es.map Ev.entry)
         let records := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
-        let installed : Tcp M Bf Rn Rw Ow :=
+        let installed : Tcp M Bf Rn Rw Ow Ls :=
           TcpLayerTopTimersTickTake.raiseFlags row1 { s0 with rows := back (some row1) }
         obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _, _, _, hut_r1, _⟩, _, hack_s, hpers_s, _,
           hrow1_tail, _, hrt_val, hrto_val, _, _, _, _, _, _, _, _, _, _, _, _, fields, _, _,
@@ -755,10 +755,10 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
 preserves `RowsInvPlus` (`RecordsInv`) and `TcpTopInvPlus` across all six reachable
 branches of `Tcp.tick_row_for_take` on a clock-stepped host `s0` holding a sent
 `SYN-RECEIVED` row with a due timer at `eff = s0.clock`. -/
-theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_due_tick_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s0 : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (hRel : TcpTopRel mem laws config key s0 l h)

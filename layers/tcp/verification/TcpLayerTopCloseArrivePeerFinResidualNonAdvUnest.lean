@@ -60,12 +60,12 @@ theorem rtoAfter_append_react_unest (p : RtoProfile) (a : Agreed) (tr es : List 
         all_goals trivial) hun', ih hpre hpre']
 
 section PerSlice
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **`peerFin_nonAdv_rto_last_karn_urgent` on an unestablished log**: a receive whose ACK
 acknowledges nothing new, on a log not established after it. -/
-theorem nonAdv_rto_last_karn_urgent_unest {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem nonAdv_rto_last_karn_urgent_unest {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}

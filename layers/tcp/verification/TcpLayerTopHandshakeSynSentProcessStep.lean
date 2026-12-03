@@ -144,8 +144,8 @@ theorem reset_for_noAck_exists (sg : arrive.Seg)
 
 /-- A SYN with no RST and an acceptable ACK (when it has one) owes no reset
 from `row_would_owe_reset` on a SYN-SENT row. -/
-private theorem no_reset_of_process {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (i : Usize)
+private theorem no_reset_of_process {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls) (i : Usize)
     (row : conn.Conn Bf Rn) (sg : arrive.Seg)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
     (hst : row.state = .SynSent) (huna : row.send.una.val < 2 ^ 62)
@@ -174,9 +174,9 @@ private theorem reached_false {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U6
 
 /-- A SYN the SYN-SENT row processes: the host's `take_general` writes the
 row `arrive_syn_sent` returns, with no reply. -/
-theorem take_general_synSent_process {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_process {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row after : conn.Conn Bf Rn} {clock effective : U64}
@@ -240,8 +240,8 @@ theorem take_general_synSent_process {M Bf Rn Rw Ow : Type}
 #print axioms take_general_synSent_process
 
 /-- The reset ring after one queued reset: what `owe_with_ts_spec` gives. -/
-def QueuedReset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s after : Tcp M Bf Rn Rw Ow) (item : Owed) : Prop :=
+def QueuedReset {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s after : Tcp M Bf Rn Rw Ow Ls) (item : Owed) : Prop :=
   ((owedLaw laws).view after.owed).length = ((owedLaw laws).view s.owed).length ∧
   after.owed_len.val = s.owed_len.val + 1 ∧
   (∀ k, k < s.owed_len.val →
@@ -256,9 +256,9 @@ def QueuedReset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 ring: the row keeps all but its clock and `owes`, and
 `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued with the row's TOS and
 hop limit and the segment's timestamp echo. -/
-theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
@@ -337,7 +337,7 @@ theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     replyRow 0#u64 0#u64 arrive.RST
-  let s3 : Tcp M Bf Rn Rw Ow := { s with
+  let s3 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := clock
     rows := back (some replyRow)
     reports_owed := row.reports.pending || s.reports_owed
@@ -388,9 +388,9 @@ theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
 in the reset ring: the row is reset (`arrive.Conn.reset`, reported) and
 `<SEQ=SEG.ACK><CTL=RST>` is queued with the reset row's marks and the
 segment's timestamp echo. -/
-theorem take_general_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_synSent_zeroMss_synAck {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
@@ -501,7 +501,7 @@ theorem take_general_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
         closed 0#u64 0#u64 arrive.RST
       exact ⟨tos, closed.hop_limit, fun gone => False.elim (inactive gone),
         fun _ => ⟨selectedTos, rfl⟩⟩
-  let s3 : Tcp M Bf Rn Rw Ow := { s with
+  let s3 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := clock
     rows := back (some closed)
     reports_owed := true

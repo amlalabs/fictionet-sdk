@@ -30,14 +30,14 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section OpenCalls
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Fresh active OPEN (`Closed` slot with `reset = None`) over `TcpTopInvPlus`,
 built directly on public `TcpLayerTopHandshakeOpen.step_fresh_open_active_with_estimator`
 + `tcpTopInvPlus_of_fresh_open_splice` + `rowRecords_of_open_active`. -/
 theorem step_fresh_open_active_plus
-    {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s_in : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
@@ -78,7 +78,7 @@ theorem step_fresh_open_active_plus
     TcpLayerTopHandshakeOpen.step_fresh_open_active_with_estimator now eff at_ la lp ra rp net
       data out row H.toRel heff heq_in hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'') }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s_in with rows := back (some row'') }
   let nm' : Nat := slotRecordId at_ row'
   let tg : Tagged Msg := ⟨none, some (.active (UInt16.ofNat lp.val) ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩),
     .entry (.user t (.openActive (some (tcpToAddr la)) false none))⟩
@@ -259,7 +259,7 @@ theorem step_fresh_open_active_plus
 
 /-- Fresh active OPEN (`reset = None`) over `TcpTopInvPlus`. -/
 theorem call_open_active_fresh_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
@@ -281,7 +281,7 @@ theorem call_open_active_fresh_plus
   have hbreus : breus = true := hreus_iff.mpr ⟨c, ho, hgen, hrep0, fun imp => absurd hrst imp⟩
   rw [hbreus] at hreus
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
   have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [Tcp.row_reusable, s1] using hreus
   have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by simpa [Tcp.owed_matches_ends, s1] using howed
@@ -298,12 +298,12 @@ theorem call_open_active_fresh_plus
     step_fresh_open_active_plus now eff row la lp ra rp net data out c
       H heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
+  let s'' : Tcp M Bf Rn Rw Ow Ls := { s_fl with rows := back (some row'') }
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
       ok ((.Named { row := row, generation := row''.generation }, out), s'') :=
     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
       have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
       have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows row = ok (some c) := ho
       rw [hs1]; unfold Tcp.host_open_active

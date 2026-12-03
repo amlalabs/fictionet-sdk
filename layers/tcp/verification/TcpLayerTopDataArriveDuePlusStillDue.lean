@@ -75,7 +75,7 @@ namespace TcpLayerTopDataArriveDuePlus
 
 section StillDuePlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Still-due persist branch over `TcpTopInvPlus`**, powered by `DataQuietGoPlusStep`
@@ -87,7 +87,7 @@ theorem dataStillDue_plus
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool)
-    (base : Tcp M Bf Rn Rw Ow) (effective : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
+    (base : Tcp M Bf Rn Rw Ow Ls) (effective : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hb_eq : b = .Upward (.Transport proto dg))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -328,7 +328,7 @@ theorem dataStillDue_plus
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 hchallCount (fun ht => absurd ht (by decide))
     rw [hnow_eq] at hchallenge
     have hnr : row.reset = conn.Reset.None := hRows.live_no_reset at_ row hslot (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).1
-    let afterR : Tcp M Bf Rn Rw Ow := { base with
+    let afterR : Tcp M Bf Rn Rw Ow Ls := { base with
       clock := effective
       rows := rows_final
       reports_owed := true || (row.reports.pending || base.reports_owed)
@@ -431,7 +431,7 @@ theorem dataStillDue_plus
         (row.reports.pending || base.reports_owed)) = base.reports_owed := by
       show (row.reports.pending || (row.reports.pending || base.reports_owed)) = base.reports_owed
       rw [hrep_base, hrep_base]
-    let afterN : Tcp M Bf Rn Rw Ow := { base with
+    let afterN : Tcp M Bf Rn Rw Ow Ls := { base with
       clock := effective
       rows := rows_final
       reports_owed := (TcpLayerTopDataGeneralClassify.owing row ak ow ch ece cm).reports.pending ||
@@ -475,7 +475,7 @@ theorem dataStillDue_plus
       obtain ⟨_, _, _, hr⟩ := hslot; exact hr
     rw [hr0] at erow'; obtain rfl := TcpLayerArrive.ok_inj erow'
     obtain ⟨ecount', eread'⟩ := laws.rows.2.1 base.rows at_ row back' emut' final
-    let s' : Tcp M Bf Rn Rw Ow := { base with
+    let s' : Tcp M Bf Rn Rw Ow Ls := { base with
       clock := effective
       rows := back' (some final)
       reports_owed := final.reports.pending || (row.reports.pending || base.reports_owed)
@@ -523,7 +523,7 @@ theorem dataStillDue_plus
       take_general_open_fixed_row mem laws base net bytes sy (TcpLayerTopCloseArriveCommon.dgCeBit dg) effective
         hdec hseg hign_seg hfind hslot openRow hclk_le hfixed harr
         ⟨hout.not_closed, hout.not_listen⟩
-    let afterP : Tcp M Bf Rn Rw Ow := { base with
+    let afterP : Tcp M Bf Rn Rw Ow Ls := { base with
       clock := effective
       rows := rows_final
       reports_owed := final.reports.pending || (row.reports.pending || base.reports_owed)
@@ -546,7 +546,7 @@ an open data row (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) to
 `dataStillDue_plus` or the shared quiet arrival at `after1`. -/
 theorem open_data_kept_arm_plus
     (goPlus : DataQuietGoPlusStep)
-    {s after1 : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s after1 : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {at_ : Usize} {row current : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
     (openRow : IsOpenDataState row.state)
@@ -568,25 +568,25 @@ theorem open_data_kept_arm_plus
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final))
     (hstep : Tcp.step_clock mem { s with rows := rows } now =
-      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
-        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now))
-    (htick : Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) at_
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) = ok (false, after1))
-    (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after1 at_)
+      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now,
+        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now))
+    (htick : Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) at_
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) = ok (false, after1))
+    (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) after1 at_)
     (curSlot : SlotSome mem after1 at_ current)
     (curState : current.state = row.state)
     (Hplus : TcpTopInvPlus mem laws config key after1 (l ++ events) h)
     (at1 : (tcpHostForm config.receive_bytes key).At
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events)
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val events)
     (on1 : OnTime (tcpHostForm config.receive_bytes key) l events
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val) :
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val) :
     ArriveObl mem laws config key s l h now b := by
   have rel1 := Hplus.toRel
   obtain ⟨cs1, reads1, rowsPlus1, nb1, due1⟩ := Hplus.witness
   have rows1 := rowsPlus1.1
   obtain ⟨proto, dg, src, dst, decoded, hb, ha, hn, hd, hdecode, hsy, hign, hfind, hslot, hce⟩ := hex
-  generalize hbase : ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) = base
+  generalize hbase : ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) = base
     at relS hstep htick frame hfind hslot targetS publicRun at1 on1
   have heffs : effNow base now = effNow s now := by rw [← hbase]; rfl
   have due' : row.timers.wake.val ≤ (effNow base now).val ∧ row.timers.wake.val < seq.FAR.val := by
@@ -754,7 +754,7 @@ theorem open_data_kept_arm_plus
 end StillDuePlus
 
 section TopPlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 #print axioms dataStillDue_plus

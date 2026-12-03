@@ -31,12 +31,12 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section OpenCalls
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Field 9 (`call_open_active`) — EXACT `RecordsPreserved.call_open_active` signature.** -/
 theorem call_open_active_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
@@ -48,12 +48,12 @@ theorem call_open_active_plus
   cases onet with
   | none =>
     obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-    let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+    let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
     have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
         ok ((.Refused .InvalidRemote, out), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
         unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
         rw [hs1]; simp only [Tcp.host_open_active, hnet, bind_ok, uncurry_apply_pair])
     exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data out
       .InvalidRemote .invalidRemote H heff hcall (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
@@ -63,13 +63,13 @@ theorem call_open_active_plus
     cases o with
     | none =>
       obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-      let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+      let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
       have hrows : s1.rows = s.rows := rfl
       have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
           ok ((.Refused .InsufficientResources, out), s1) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
           unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-          have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+          have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
           rw [hs1]; simp only [Tcp.host_open_active, hrows, hnet, ho, bind_ok, uncurry_apply_pair,
             core.option.Option.is_none, Option.isNone, ↓reduceIte])
       exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data out
@@ -82,7 +82,7 @@ theorem call_open_active_plus
       cases bconf with
       | true =>
         obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-        let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+        let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
         have hrows : s1.rows = s.rows := rfl
         have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
         have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok true := by simpa [Tcp.connect_conflicts, s1] using hconf
@@ -90,7 +90,7 @@ theorem call_open_active_plus
             ok ((.Refused .ConnectionAlreadyExists, out), s1) :=
           TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
             unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-            have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+            have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
             rw [hs1]; simp only [Tcp.host_open_active, hrows, hnet, ho, hends, hconf1, bind_ok, uncurry_apply_pair,
               core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
         exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data out
@@ -99,7 +99,7 @@ theorem call_open_active_plus
       | false =>
         by_cases hlis : c.state = .Listen
         · obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-          let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+          let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
           have hrows : s1.rows = s.rows := rfl
           have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
           have hlis' : c.incarnation.state = .Listen := hlis
@@ -108,7 +108,7 @@ theorem call_open_active_plus
               ok ((.Refused .InsufficientResources, out), s1) :=
             TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
               unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-              have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+              have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
               rw [hs1]; simp only [Tcp.host_open_active, hrows, hnet, ho, hends, hconf1, hlis', bind_ok, uncurry_apply_pair,
                 core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
           exact callOblPlus_of_refused_rowsEquiv now eff (.OpenActive row la lp ra rp) data out
@@ -118,7 +118,7 @@ theorem call_open_active_plus
           cases oref with
           | some e =>
             obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-            let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+            let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
             have hrows : s1.rows = s.rows := rfl
             have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
             have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
@@ -128,7 +128,7 @@ theorem call_open_active_plus
                 ok ((.Refused te, out), s1) :=
               TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
                 unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-                have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+                have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
                 rw [hs1]
                 cases hst : c.incarnation.state with
                 | Listen => exact absurd hst hlis
@@ -146,7 +146,7 @@ theorem call_open_active_plus
             cases breus with
             | false =>
               obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-              let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+              let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
               have hrows : s1.rows = s.rows := rfl
               have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
               have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
@@ -155,7 +155,7 @@ theorem call_open_active_plus
                   ok ((.Refused .InsufficientResources, out), s1) :=
                 TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
                   unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-                  have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+                  have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
                   rw [hs1]
                   have hst : c.incarnation.state = .Closed := hcl
                   have hc_cl : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by rw [← hst]
@@ -170,7 +170,7 @@ theorem call_open_active_plus
               cases bowed with
               | true =>
                 obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-                let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+                let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
                 have hrows : s1.rows = s.rows := rfl
                 have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
                 have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
@@ -180,7 +180,7 @@ theorem call_open_active_plus
                     ok ((.Refused .InsufficientResources, out), s1) :=
                   TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
                     unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-                    have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+                    have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
                     rw [hs1]
                     have hst : c.incarnation.state = .Closed := hcl
                     have hc_cl : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by rw [← hst]
@@ -204,7 +204,7 @@ theorem call_open_active_plus
                     hnet hslot hcl hrst hgen hrep0 hconf href howed
                 | Owed ends_o sq tos hop ts_p ts_v ts_e =>
                   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-                  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+                  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
                   have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
                   have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [Tcp.row_reusable, s1] using hreus
                   have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by simpa [Tcp.owed_matches_ends, s1] using howed
@@ -230,7 +230,7 @@ theorem call_open_active_plus
                       exact absurd (hbc0_iff.mpr ⟨j, rj, hjr, ⟨n2, hn2, hj_lt, hrj⟩, hft, heq⟩) (by decide)
                   have href_fl : user.Conn.open_active_refusal row_fl ends = ok none := by
                     unfold user.Conn.open_active_refusal at href ⊢; simpa [row_fl, hcl] using href
-                  have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow) = s_fl := by
+                  have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s_fl := by
                     cases s_fl; simp at hfl_clk; subst hfl_clk; rfl
                   obtain ⟨ts_off, hts_off, hts_val⟩ := TcpLayerTopHandshakeOpen.ts_offset_spec s_fl.key ends
                   have hts_sync :
@@ -241,7 +241,7 @@ theorem call_open_active_plus
                       hPlus_fl heff_fl (by rw [hs_fl_eq]; exact TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s_fl)
                       hnet hslot_fl rfl rfl hgen hrep0 hconf_fl href_fl ts_off hts_sync
                   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-                  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
+                  let s'' : Tcp M Bf Rn Rw Ow Ls := { s_fl with rows := back (some row'') }
                   have hclk_eq_fl : r.clock (l ++ [ev_fl]) now = t := by
                     have hlat_fl : r.latest (l ++ [ev_fl]) = t :=
                       TcpLayerTopHandshakeStatusSet.latest_append_eq_clock l ev_fl now rfl
@@ -252,7 +252,7 @@ theorem call_open_active_plus
                       ok ((.Named { row := row, generation := row''.generation }, out), s'') :=
                     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
                       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-                      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+                      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
                       have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
                       have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows row = ok (some c) := ho
                       rw [hs1]; unfold Tcp.host_open_active

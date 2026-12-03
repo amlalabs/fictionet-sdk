@@ -51,7 +51,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowTickOfferAndPreparePlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `OfferRowInputs` extended with `seatNoHandoff` (`row.isn = .Due → first_handoff = .None`). -/
@@ -67,7 +67,7 @@ otherwise (the row's clock is at most the host clock); `seatClean` and
 `seatNoHandoff` from `RowReads.seat_reads`, and the send buffer bound from its
 `RingWf`. -/
 theorem offerRowPlusInputs_of_residual
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key s l h)
     (slot : SlotSome mem s i row) :

@@ -152,12 +152,12 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 section StepClockAndUnblocked
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Transfer `RowsInvPlus`, `NotBeforeInv`, and `DueInv` across two host states sharing
 `rows`, `clock`, and `reports_owed`. -/
-theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
     (hrows_eq : b.rows = a.rows) (hclk_eq : b.clock = a.clock)
     (hrep_eq : b.reports_owed = a.reports_owed)
@@ -264,7 +264,7 @@ theorem rmi_same_host_local {Bf' Rn' : Type}
 /-- Generic `RecordsStep` builder for any step that preserves `rows` and `toHostLog`
 while advancing `clock` monotonically. -/
 theorem recordsStep_same_host_same_rows
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l)
@@ -394,7 +394,7 @@ theorem recordsStep_same_host_same_rows
           rw [hrep_eq]; exact hdue.pending_report_pullable i row inc (hact_back i row inc ha) hnp }
 
 /-- `Tcp.step_clock` preserves `RecordsStep` and `RowsInvPlus` at the same witness `cs`. -/
-theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (now : U64) (hRel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -426,7 +426,7 @@ theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   exact ⟨hstep, hrows_eq, hclk_eq, heff, hPlus, hR', ⟨hRows', hRec'⟩, hnb', hdue', hAt, hOn⟩
 
 /-- Unconditional `TcpTopInvPlus` preservation across `Tcp.step_clock`. -/
-theorem step_clock_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem step_clock_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h) :
     let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
     TcpTopInvPlus mem laws config key (stepped s now) (l ++ es) h ∧
@@ -489,7 +489,7 @@ theorem walkRow_lastRecords {Bf' Rn' : Type}
     (fun h0 => by rw [← hlim] at h0; exact h0) hiw)
 
 /-- `Tcp.clear_deferred` preserves `RecordsInv` unconditionally at the same witness `cs`. -/
-theorem recordsInv_clear_deferred {s : Tcp M Bf Rn Rw Ow} {t' : Rw} {b : Bool}
+theorem recordsInv_clear_deferred {s : Tcp M Bf Rn Rw Ow Ls} {t' : Rw} {b : Bool}
     {cs : Nat → List (Inc Msg)}
     (hiff : ∀ i row', SlotSome mem (TcpLayerTopTimersDeferred.cleared s t') i row' ↔
       ∃ row, SlotSome mem s i row ∧ row' = TcpLayerTopTimersDeferred.walkRow b row)
@@ -502,7 +502,7 @@ theorem recordsInv_clear_deferred {s : Tcp M Bf Rn Rw Ow} {t' : Rw} {b : Bool}
 
 /-- `Tcp.clear_deferred` preserves `TcpTopRel`, `RowsInvPlus`, `NotBeforeInv`, and `DueInv`
 at the same witness `cs`. -/
-theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -808,7 +808,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
   exact ⟨cleared s t', hcd, hPlus, ⟨hRows', hRec'⟩, hnb', hdue'⟩
 
 /-- Unconditional `TcpTopInvPlus` preservation across `Tcp.clear_deferred`. -/
-theorem clear_deferred_keeps_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem clear_deferred_keeps_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} (H : TcpTopInvPlus mem laws config key s l h) :
     ∃ s', Tcp.clear_deferred mem s = ok s' ∧ TcpTopInvPlus mem laws config key s' l h := by
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := H.witness
@@ -817,7 +817,7 @@ theorem clear_deferred_keeps_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   exact ⟨s', hcd, hPlus⟩
 
 /-- **Unconditional `Layer.unblocked` step over `TcpTopInvPlus`.** -/
-theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopInvPlus mem laws config key s' l h := by
@@ -827,7 +827,7 @@ theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
   · exact ⟨s, rfl, H⟩
 
 /-- **Unconditional discharge of `RecordsPreserved.unblocked`.** -/
-theorem unblocked_records_preserved {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem unblocked_records_preserved {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hunb : (tcpTakes mem).LayerInst.unblocked s = ok s')

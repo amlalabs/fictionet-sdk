@@ -171,10 +171,10 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 /-! ## Section 1: `TcpRowsEquiv` transfer & `RowsInvPlus` observer discharges -/
 
 /-- Transfer `TcpTopInvPlus` across `TcpRowsEquiv`. -/
-theorem tcpTopInvPlus_of_rowsEquiv {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tcpTopInvPlus_of_rowsEquiv {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s0 s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s)
     (H : TcpTopInvPlus mem laws config key s l h) :
     TcpTopInvPlus mem laws config key s0 l h := by
@@ -185,8 +185,8 @@ theorem tcpTopInvPlus_of_rowsEquiv {M Bf Rn Rw Ow : Type}
       notBeforeInv_of_rowsEquiv heq nb, dueInv_of_rowsEquiv heq due⟩,
     rel0.no_wire_close, rel0.no_rtt_cleared, rel0.open_first⟩
 
-theorem slot_row_eq {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+theorem slot_row_eq {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {s : Tcp M Bf Rn Rw Ow Ls}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
   obtain ⟨_, _, _, readA⟩ := first
@@ -245,9 +245,9 @@ theorem r1Marked_bound {B E : Type} {rowI rowR1 : conn.Conn B E} {now : U64}
   · rw [hm.1 h1]
   · rw [hm.2 h1]
 
-theorem synRecv_idle_not_due_after {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
+theorem synRecv_idle_not_due_after {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s' : Tcp M Bf Rn Rw Ow Ls} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row row1 : conn.Conn Bf Rn} {eff : U64}
     (nb' : NotBeforeInv mem laws s' cs' l')
     (slot' : SlotSome mem s' slot row1)
@@ -308,10 +308,10 @@ theorem synRecv_crossingOffers_of_match {Bf Rn : Type}
 
 /-- Discharge `hnc` (`(peerSyns inc.proto).any (·.isSynAck) = true` when an initial SYN was sent
 and `crossing ≠ .Awaited`) on a `SYN-RECEIVED` slot from `RowsInvPlus`. -/
-theorem synRecv_crossingTaken_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_crossingTaken_of_rowsInvPlus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (hslot : SlotSome mem s slot row)
@@ -324,10 +324,10 @@ theorem synRecv_crossingTaken_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
 
 /-- Discharge the 3-conjunct RFC 5961 challenge bound on a `SYN-RECEIVED` slot
 from `RowsInvPlus` and `RowMatchesInc`. -/
-theorem synRecv_challenge_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_challenge_of_rowsInvPlus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (hslot : SlotSome mem s slot row)
@@ -344,10 +344,10 @@ theorem synRecv_challenge_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
 
 /-- Discharge `unsent_route`'s `hfresh` (`RCV.WND ≤ 65535` and `crossing ≠ .Awaited`)
 from `RowsInvPlus` on any unsent `SYN-RECEIVED` slot. -/
-theorem synRecv_unsent_fresh_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_unsent_fresh_of_rowsInvPlus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (hslot : SlotSome mem s slot row)
@@ -362,10 +362,10 @@ theorem synRecv_unsent_fresh_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
   exact ⟨hr.unsent_wnd hsr hmax, hr.unsent_crossing hsr hmax⟩
 
 /-- Discharge `unsent_route`'s `hfresh` directly from `TcpTopInvPlus`. -/
-theorem synRecv_unsent_fresh_of_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_unsent_fresh_of_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h) :
     ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row →
       row.state = .SynReceived → row.send.max = row.send.iss →
@@ -377,9 +377,9 @@ theorem synRecv_unsent_fresh_of_plus {M Bf Rn Rw Ow : Type}
 
 /-- Discharge `TwStayOpen` on a post-tick live `TIME-WAIT` host directly from
 `RecordsInv` (`RowReads.tw_probes_zero` and `RowReads.ecn_off_quiet`). -/
-theorem twStay_of_recordsInv {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s : Tcp M Bf Rn Rw Ow} {cs0 cs1 : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem twStay_of_recordsInv {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs0 cs1 : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row c' : conn.Conn Bf Rn}
     {inc0 inc1 : Inc Msg} {rx : Rx} {clk : U64}
     (hrec : RecordsInv laws s cs0)
@@ -400,10 +400,10 @@ theorem twStay_of_recordsInv {M Bf Rn Rw Ow : Type}
       ece_ecn_off := fun _ off => quiet off }
 
 /-- Discharge `SynRecvDueInputs.twStay` directly from `TcpTopInvPlus`. -/
-theorem twStay_of_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem twStay_of_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h : List LayerEv}
+    {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {current c' : conn.Conn Bf Rn}
     {cs1 : Nat → List (Inc Msg)} {inc1 : Inc Msg} {rx : Rx} {clk : U64}
     (H : TcpTopInvPlus mem laws config key after l' h)

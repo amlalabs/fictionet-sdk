@@ -76,8 +76,8 @@ private theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U
   show max (r.latest l) (max now.val (r.latest l)) = max now.val (r.latest l)
   omega
 
-private theorem tcpRowsEquiv_trans {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {s1 s2 s3 : Tcp M Bf Rn Rw Ow}
+private theorem tcpRowsEquiv_trans {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s1 s2 s3 : Tcp M Bf Rn Rw Ow Ls}
     (h12 : TcpRowsEquiv mem s1 s2) (h23 : TcpRowsEquiv mem s2 s3) :
     TcpRowsEquiv mem s1 s3 := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩ := h12
@@ -120,9 +120,9 @@ theorem rowMatchesInc_snoc_non_conn {Bf Rn : Type}
     rw [hthl]; exact subLog_snoc_non_conn nm _ he hnc
   exact ⟨rowMatchesInc_of_log_agree hn.symm ha.symm hs.symm, rowMatchesInc_of_log_agree hn ha hs⟩
 
-theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s0 s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hview : (owedLaw laws).view s0.owed = (owedLaw laws).view s.owed)
     (hstart : s0.owed_start = s.owed_start) (hlen : s0.owed_len = s.owed_len)
     (hkey : s0.key = s.key) (hturn : s0.turn = s.turn)
@@ -475,9 +475,9 @@ theorem rstFormOk_of_listen_ack (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
 
 /-! ## Shared stepper for `.closedOwe` / `.listenOwe` against `Tcp.owe_with` -/
 
-theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_host_reply_owe {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg) (he : HostEv Msg)
     (arr : HostForm.Arriving) (r_seg : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes)
     (item : Owed)
@@ -901,9 +901,9 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
 
 /-! ## Shared helper: step `.host he` (no deferred reply) -/
 
-theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (he : HostEv Msg)
     (hRel : TcpTopRel mem laws config key s l h)
     (heff : eff.val = max s.clock.val now.val)
@@ -929,7 +929,7 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ t := fun a ha ta hta =>
     Nat.le_trans (hRel.clock_inv.host_time_le a ha ta hta)
       (by rw [hRel.clock_inv.clock_eq]; exact Nat.le_max_right _ _)
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   have hle_lat : r.latest l ≤ t := Nat.le_max_right _ _
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
   have hthl : toHostLog (l ++ [.host he]) = toHostLog l ++ [he] := by rw [toHostLog_append]; rfl
@@ -1222,8 +1222,8 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       hRel1.kept.allowed.2.2.2.2.1
   exact ⟨hRel1, hAt, hOT⟩
 
-private theorem owe_with_ts_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply}
+private theorem owe_with_ts_clock {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {ends : conn.Ends} {reply : arrive.Reply}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.clock = s.clock := by
@@ -1250,9 +1250,9 @@ private theorem owe_with_ts_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
 
 /-! ## Complete `ArriveObl` for `Closed` (unmatched port, `s.owed_len < cap`) -/
 
-theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_closed {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -1293,7 +1293,7 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         some (netSwap (netOf net)))
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
@@ -1310,7 +1310,7 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := by
@@ -1502,7 +1502,7 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
       rstFormOk_of_reset_for sg seg rep item r_seg (by rw [hseg_hdr, gseq]) (by rw [hseg_hdr, gack])
         (by rw [hseg_hdr, gfl]) hseg_data_len hseg_txt_lt hrst hrep
         (by cases rep <;> exact hitem_rep) hsp hdp hsq hak hfl
-    let s2_base : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
+    let s2_base : Tcp M Bf Rn Rw Ow Ls := { s2 with rows := s.rows }
     have heq2 : TcpRowsEquiv mem s2 s2_base :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rw [hs2_rows]; exact hcnt0,
        fun j => by rw [hs2_rows]; exact hrow0_eq j⟩
@@ -1542,9 +1542,9 @@ cannot owe another reset. This also covers an expiry that leaves the host's
 reset ring full, since the native queue view is unchanged. The last conjunct
 names the one recorded event and its check at every witness of `s`, from which
 `TcpLayerTopRowsInvPlusArrive.observe_closed_port_reset_with` carries the witness. -/
-theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem observe_closed_port_reset {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {owed : Ow} (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : TcpProtoSpec.Segment}
@@ -1619,7 +1619,7 @@ theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (by simp [he, CallsEv.above, HostEv.above, tookAbove])
     (by simp [he, CallsEv.up, HostEv.up, ups])
     (by simp [he, CallsEv.down, HostEv.down, downs])
-  have stable : ({ s with clock := clock } : Tcp M Bf Rn Rw Ow) = s := by
+  have stable : ({ s with clock := clock } : Tcp M Bf Rn Rw Ow Ls) = s := by
     rw [← atClock]
   rw [stable] at after
   have packed := tcpTopRel_of_owed_view_eq (s0 := { s with owed := owed }) (s := s)
@@ -1659,9 +1659,9 @@ private theorem flag_test_iff (flags flag : U8) (k : Nat) (hfk : flag.val = 2 ^ 
       UScalar.ofNatCore_val_eq, Nat.zero_testBit] at hv
     rw [ht] at hv; cases hv
 
-theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem replace_listen_row_now_rel {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    {s s_a s_b : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (at_ : Usize) (eff : U64) (row : conn.Conn Bf Rn)
     (hlis : row.state = .Listen)
     (h_o : s_a.owed = s_b.owed) (h_os : s_a.owed_start = s_b.owed_start) (h_ol : s_a.owed_len = s_b.owed_len)
@@ -2004,9 +2004,9 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
 /-- A selected listener can take a segment without a reply. The only row
 change in this case is the clock read by the actual arrival. -/
 theorem observe_listener_ignored_segment
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {index : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -2091,7 +2091,7 @@ theorem observe_listener_ignored_segment
     (by simp [he, CallsEv.above, HostEv.above, tookAbove])
     (by simp [he, CallsEv.up, HostEv.up, ups])
     (by simp [he, CallsEv.down, HostEv.down, downs])
-  have sameClock : ({ s with clock := clock } : Tcp M Bf Rn Rw Ow) = s := by rw [← atClock]
+  have sameClock : ({ s with clock := clock } : Tcp M Bf Rn Rw Ow Ls) = s := by rw [← atClock]
   rw [sameClock] at after
   have reports : (row.reports.pending || s.reports_owed) = s.reports_owed := by
     cases hostReports : s.reports_owed
@@ -2110,9 +2110,9 @@ theorem observe_listener_ignored_segment
 
 #print axioms observe_listener_ignored_segment
 
-theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -2158,7 +2158,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         some (netSwap (netOf net)))
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
@@ -2175,7 +2175,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     decoded seg hRel hnot_est hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := by
@@ -2249,7 +2249,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
   obtain ⟨o_mut, back, ho_mut, hmut⟩ := laws.rows.1 s0.rows at_
   rw [hrow0] at ho_mut; obtain rfl := ok_inj ho_mut
   obtain ⟨hcnt_b1, hrow_b1⟩ := laws.rows.2.1 s0.rows at_ row back hmut row1
-  let s0_ticked : Tcp M Bf Rn Rw Ow := { s0 with rows := back (some row1) }
+  let s0_ticked : Tcp M Bf Rn Rw Ow Ls := { s0 with rows := back (some row1) }
   obtain ⟨o_mut2, back2, ho_mut2, hmut2⟩ := laws.rows.1 s0_ticked.rows at_
   have ho_mut2_eq : o_mut2 = some row1 := by
     have h1 := hrow_b1 at_; simp only [↓reduceIte] at h1
@@ -2264,7 +2264,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     · simp [hja]
     · simp only [hja, ↓reduceIte]; dsimp only [s0_ticked]; rw [hrow_b1 j]; simp [hja]
   -- Replacing `.Listen` row `row` at slot `at_` with `row1 = { row with now := eff }` preserves `TcpTopRel`!
-  have hrel_replace_row1 : ∀ (s_a s_b : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv),
+  have hrel_replace_row1 : ∀ (s_a s_b : Tcp M Bf Rn Rw Ow Ls) (l' : List (CallsEv Msg)) (h' : List LayerEv),
       s_a.owed = s_b.owed → s_a.owed_start = s_b.owed_start → s_a.owed_len = s_b.owed_len →
       s_a.key = s_b.key → s_a.turn = s_b.turn →
       s_a.reports_owed = s_b.reports_owed → s_a.advice_owed = s_b.advice_owed →
@@ -2408,7 +2408,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
   let seg_ts_ecr : U32 := match sg.stamps with | none => 0#u32 | some (v, _) => v
   have hsg_eta : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl
   -- What `TcpLayerTopHandshakeTakeRow.take_general_listen_spec` reads.
-  have hs0eta : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by rw [← hclk0_eq]
+  have hs0eta : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s0 := by rw [← hclk0_eq]
   have hclk0' : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
     rw [hs0eta]; exact hclk0
   have hfind0' : Tcp.find_for mem { s0 with clock := eff } net decoded.fields.source_port
@@ -2485,7 +2485,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       rcases hcase with rst | ⟨_, _, syn⟩
       · simp [rst]
       · simp [syn]
-    let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row1), reports_owed := s0.reports_owed }
+    let s2 : Tcp M Bf Rn Rw Ow Ls := { s0_ticked with rows := back2 (some row1), reports_owed := s0.reports_owed }
     have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
         else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
       rw [htk_eq]
@@ -2546,7 +2546,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         intro heq; have hv := congrArg UScalar.val heq
         dsimp only [s0_ticked] at hv
         rw [Slice.len_val, hol0, ho0] at hv; omega
-      let s0_row : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row1), reports_owed := s0.reports_owed }
+      let s0_row : Tcp M Bf Rn Rw Ow Ls := { s0_ticked with rows := back2 (some row1), reports_owed := s0.reports_owed }
       obtain ⟨s2, howe, hs2_rows, hs2_key, hs2_turn, hs2_prep, hs2_built, hs2_rep, hs2_adv, hs2_dm, hs2_da,
           hs2_st, hs2_cap, -, hs2_some⟩ :=
         owe_with_ts_spec laws s0_row
@@ -2595,7 +2595,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       have hrst_ok : TcpProtoSpec.RstFormOk arr.seg r_seg :=
         rstFormOk_of_listen_ack sg seg item r_seg (by rw [hseg_hdr, gack]) hack
           hitem_rep.1 hitem_rep.2.2 hsp hdp hsq hfl
-      let s2_base : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
+      let s2_base : Tcp M Bf Rn Rw Ow Ls := { s2 with rows := s.rows }
       let ev : CallsEv Msg := .listenOwe t nm arr r_seg bs
       let he : HostEv Msg := .listen t nm arr (some (r_seg, bs))
       obtain ⟨hRel_base, hAt, hOT⟩ := step_host_reply_owe
@@ -2629,9 +2629,9 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
 
 /-! ## `controlOnly` from `row_would_owe_reset = true` and `ArriveObl` for `Untaken` -/
 
-theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (segIn : TcpProtoSpec.SegmentIn)
@@ -2770,9 +2770,9 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type} {mem : memory.
 
 /-- `arrive_transport_untaken` at a named witness `cs`: the row table and the witness
 are kept (`RowsSameAt`). -/
-theorem arrive_transport_untaken_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_untaken_with {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -2800,7 +2800,7 @@ theorem arrive_transport_untaken_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
@@ -2815,7 +2815,7 @@ theorem arrive_transport_untaken_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   have heq0_full : TcpRowsEquiv mem s0 s1 :=
@@ -2925,9 +2925,9 @@ theorem arrive_transport_untaken_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     ⟨hRel0, hcnt0, hrow0_eq, hreads1, hrows0, hnb0, hdue0⟩, hAt, hOT⟩⟩
 
 
-theorem arrive_transport_untaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_untaken {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -2955,7 +2955,7 @@ theorem arrive_transport_untaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :

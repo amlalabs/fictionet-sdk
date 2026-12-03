@@ -969,9 +969,9 @@ end AckStage
 
 /-- **SND.MAX <= ISS + 2 on a row with no text queued and SND.UNA = ISS**: SND.MAX is at
 most the first text position plus our FIN octet (`RowsInv.send_max_le_buf`). -/
-theorem iss_max_le_of_no_text {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem iss_max_le_of_no_text {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hft : HasFourTuple c.state) (hlen : c.send_buffer.len = 0#usize)
@@ -991,9 +991,9 @@ theorem iss_max_le_of_no_text {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 /-- **SND.MAX <= ISS + 2 on the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left**
 (SND.UNA = ISS): no text is queued (`RowMatchesInc.syn_unacked_no_text`,
 `iss_max_le_of_no_text`). -/
-theorem fw1_iss_max_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem fw1_iss_max_le {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -1315,8 +1315,8 @@ leave SMSS, no duplicate ACK counted, no fast recovery and the previous loss
 window's end of the old row. The premises are `synRecv_go_send`'s, the old
 row's `SynRecvCong.not_fast` and `prev_loss_zero`, SND.UNA = ISS and
 `RowReads.synrecv_max`. -/
-theorem synRecv_go_cong_native {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_cong_native {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}

@@ -51,16 +51,16 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowEmitAndUnsentPlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Per-step `RowEmitStepResidual` extended with the two changed-row `RowRecords` clauses
 (`RowRecovery` and `RowReads`), while `RowPathCong`, `RowSackCong`, and `ReopenKept` are
 discharged automatically! -/
 structure RowEmitPlusStepResidual
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+    (s' s'' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -95,10 +95,10 @@ structure RowEmitPlusStepResidual
       RowReads row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)])
 
 /-- Host-wide `RowEmitPlusResidual` bundle over `RowsInvPlus` / `TcpTopInvPlus`. -/
-structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   step :
-    ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    ∀ {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {at_ : Usize}
       {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
       {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -143,7 +143,7 @@ structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpSto
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
       (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
-      (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+      (∃ (s0 : Tcp M Bf Rn Rw Ow Ls) (now0 : U64),
         (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
       s'.prepared = .Row at_ →
       (∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) →

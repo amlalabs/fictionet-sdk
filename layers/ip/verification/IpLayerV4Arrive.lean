@@ -47,10 +47,10 @@ private theorem foldl_or_append_singleton (codes : List Nat) (c : Nat) :
 
 /-- Shared tail of `v4.fragment`: once the slot matches `q1.reasm`, run `complete` and
 (when complete) `v4.reassembled`. -/
-private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hcnt_pos : 0 < s.host.icmp.count.val)
     (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val)
@@ -58,7 +58,7 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hks_v : key.source.val = h.source.val) (hkd_v : key.destination.val = h.destination.val)
     (hkv4 : key.version = .V4) (hkpr : key.protocol = h.protocol)
     (k : FictionetSpec.Ip.Host.Key) (r_new : FictionetSpec.Ip.Host.Reassembly)
-    (atIdx : Usize) (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (atIdx : Usize) (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hat_lt : atIdx.val < r_cur.count.val)
     (hcnt_c : r_cur.count = s.reasm.count) (hdm_c : r_cur.data_max = s.reasm.data_max)
     (hhold_c : r_cur.holding = s.reasm.holding)
@@ -72,12 +72,12 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (ssc.val[atIdx.val]'hvlc).phase = .Gathering ∧
         (ssc.val[atIdx.val]'hvlc).key = key ∧
         SlotMatches (hostOf c e4 e6 g4 g6) r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new) :
-    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff }
+    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with now := eff }
     ∃ a s',
       (do
         let b3 ← reasm.Reassembly.complete mem r_cur atIdx
         if b3 then v4.reassembled mem { host := host_eff, reasm := r_cur } eff atIdx
-        else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_cur } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) = ok (a, s') ∧
+        else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_cur } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe))) = ok (a, s') ∧
       s'.host.limit.last = s.host.limit.last ∧
       ((a = .Done ∧ s'.host.now.val = t ∧
         ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ (¬ ∃ n z, Finished r_new n z) ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6) ∨
@@ -196,10 +196,10 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- Offset-zero first-arrival step of `v4.fragment`: saves the IPv4 header via `keep_headers` and
 records `zero`, `cast`, and `zero_quote` in slot `atIdx`, preserving `ReasmWf` and `SlotMatches`. -/
-private theorem v4_fragment_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem v4_fragment_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
@@ -230,7 +230,7 @@ private theorem v4_fragment_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hg_mem : g ∈ r_new.fragments)
     (hfo0 : h.fragment_offset.val = 0)
     (hmf_t : h.more_fragments = true)
-    (atIdx : Usize) (r0 r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (atIdx : Usize) (r0 r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (ss0 bs0 ss3 bs3 : Slice _)
     (hdm_al : r0.data_max.val % 8 = 0)
     (hss0 : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
@@ -270,19 +270,19 @@ private theorem v4_fragment_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hdl_eq : (ss0.val[atIdx.val]'hvl0).deadline.val = min U64.max (r_new.first + timeout (hostOf c e4 e6 g4 g6) k))
     (hfirst_eq : (ss0.val[atIdx.val]'hvl0).first.val = r_new.first)
     (hto_eq0 : (ss0.val[atIdx.val]'hvl0).timeout_ms.val = timeout (hostOf c e4 e6 g4 g6) k) :
-    ∃ (r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ss5 : Slice reasm.Slot) (bs4 : Slice U8),
+    ∃ (r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ss5 : Slice reasm.Slot) (bs4 : Slice U8),
       (∀ (a' : fictionet_core.layer.Arrival
             (fictionet_interface_datagrams.Up
               (fictionet_interface_datagrams.Datagram (Slice U8))
               (fictionet_interface_datagrams.Errored (Slice U8)))
             fictionet_interface_packets.Taken)
-         (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
-         (k_fin : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb →
+         (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+         (k_fin : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe →
             Result (fictionet_core.layer.Arrival
               (fictionet_interface_datagrams.Up
                 (fictionet_interface_datagrams.Datagram (Slice U8))
                 (fictionet_interface_datagrams.Errored (Slice U8)))
-              fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb)),
+              fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)),
         k_fin r5 = ok (a', s') →
         (do
           let s_sl ← mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots
@@ -370,7 +370,7 @@ private theorem v4_fragment_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   let zq' := backZq s6_c
   let sl5 : reasm.Slot := { sl4 with zero := Slice.len data, cast := link, zero_quote := zq' }
   let ss5 := backIdx4 sl5
-  let r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r4 with slots := backS4 ss5 }
+  let r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { r4 with slots := backS4 ss5 }
   have hss5_val : ss5.val = ss4.val.set atIdx.val sl5 := by
     dsimp only [ss5]; rw [hbackIdx4]; exact Slice.set_val_eq ss4 atIdx sl5
   have hss5_len : ss5.length = ss4.length := by simp only [Slice.length, hss5_val, List.length_set]
@@ -572,17 +572,17 @@ private theorem v4_fragment_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- What the arrival of an IPv4 fragment does from the state `s`, `q` that remains once the reassembly of its key
 past its deadline has ended: it drops the fragment (`recv4` with no output), or takes it (`frag4`) with the
 datagram it may complete, or holds the completed datagram. -/
-abbrev FragBody {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+abbrev FragBody {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (a : fictionet_core.layer.Arrival
             (fictionet_interface_datagrams.Up
               (fictionet_interface_datagrams.Datagram (Slice U8))
               (fictionet_interface_datagrams.Errored (Slice U8)))
             fictionet_interface_packets.Taken)
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : Prop :=
   (a = .Done ∧ s' = s ∧
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
@@ -610,10 +610,10 @@ private theorem hostOf_limit4_ge {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
 kept is dropped before anything else happens. Otherwise `Ip::expire_key` first ends the reassembly of the
 fragment's key when its deadline has come (`ArrivalPre`: that is one silent `expireReasm4`), and the rest is
 `FragBody` from the state that remains. -/
-theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hcnt_pos : 0 < s.host.icmp.count.val)
@@ -921,8 +921,8 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hh := (hheld0 atIdx.val hat_lt0).mpr heq.symm
       rw [hgath0] at hh; cases hh
     -- Helper: freeing `atIdx` from any `r_x` (with unchanged `slots` at `i ≠ atIdx`, unchanged `memory` at `i ≠ atIdx`) produces `IpInv` for `{ q with reasm := qrRest }`!
-    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with now := eff }
-    have hinv_free_drop : ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+    let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with now := eff }
+    have hinv_free_drop : ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
         ReasmWf mem r_x → r_x.count = r0.count → r_x.data_max = r0.data_max → r_x.holding = r0.holding →
         r_x.memory = r0.memory →
         (∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_x.slots = ok ssx →
@@ -1364,7 +1364,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             exact ⟨f', List.mem_append_left _ hf', u, hu, hfb⟩
         -- Helper: build `ReasmInv` when `r_cur` has slots `ss_c = ss0.set atIdx sl_c` (same phase/deadline as `ss0[atIdx]`)
         -- and memory `bs_c` unchanged on all `j ≠ atIdx`!
-        have hmk_rinv : ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+        have hmk_rinv : ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
             (ssc : Slice reasm.Slot) (bsc : Slice U8),
             ReasmWf mem r_cur → r_cur.count = r0.count → r_cur.data_max = r0.data_max →
             r_cur.earliest = r0.earliest →
@@ -1490,7 +1490,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             exact hstep_z a' s' (fun r_fin => do
               let b3 ← reasm.Reassembly.complete mem r_fin atIdx
               if b3 then v4.reassembled mem { host := host_eff, reasm := r_fin } eff atIdx
-              else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) hfin_op
+              else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe))) hfin_op
           refine fin ⟨a', s', hrun_full, hlim', ?_⟩
           rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hnow', ⟨hhd⟩, hs4', he6'⟩
           · rcases hrest with ⟨hinv', hunf', hs4', he6'⟩ | ⟨hfin, ev2, q2, hst2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, hs4_2, he6_2⟩
@@ -1613,10 +1613,10 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 - Only ICMPv4 Echo/Redirect (`v4Protocol = 1`) can bail out when `0 < s.host.icmp.len.val` (Form 2 `controlOnly`).
 - Fragments refine `Whole.Step.recv4` (early drops) or `Whole.Step.frag4` (+ optional `dropReasm4`/`completeReasmIcmp4`/`Held` with `V4HeldData`).
 - Preserves `s'.host.now.val = max now.val s.host.now.val` whenever a timed event is logged, and `s'.host.now = s.host.now` whenever only untimed events (or bail-out) occur! -/
-theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hcnt_pos : 0 < s.host.icmp.count.val)

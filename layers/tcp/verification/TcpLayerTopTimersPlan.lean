@@ -1523,9 +1523,9 @@ private theorem plan_open_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
       exact plan_owed_held_buffer_positive iR iM eR eM lwE row sack mss maximum ordered span run
 
 /-- A real Held result requires buffered data; a queued empty FIN cannot take it. -/
-theorem plan_held_buffer_positive {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem plan_held_buffer_positive {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
     (held : planOf mem row = ok output.Planned.Held) :
@@ -1582,9 +1582,9 @@ theorem plan_held_buffer_positive {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
 #print axioms plan_held_buffer_positive
 
 /-- Full unconditional totality of `planOf mem row` for every well-formed slot row. -/
-theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem planOf_total {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
     ∃ p, planOf mem row = ok p := by
@@ -1898,7 +1898,7 @@ private theorem plan_new_ack_owed (row : conn.Conn B E) (p : output.Planned)
 /-- Whenever a synchronized or `SYN-RECEIVED` or `TIME-WAIT` row has `ack_owed = true`,
 its `planOf` is a segment: neither `Nothing` nor `Held`. A retransmission held by the
 timestamp byte budget gives way to the owed ACK. -/
-theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem ack_owed_plan_segment {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (p : output.Planned)
     (hp : planOf mem row = ok p)
     (ha : row.incarnation.ack_owed = true)
@@ -1994,7 +1994,7 @@ theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
 
 /-- Whenever a synchronized or `SYN-RECEIVED` or `TIME-WAIT` row has `ack_owed = true`,
 its `planOf` is never `output.Planned.Nothing`. -/
-theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (p : output.Planned)
     (hp : planOf mem row = ok p)
     (ha : row.incarnation.ack_owed = true)
@@ -2005,7 +2005,7 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
 
 /-- A row that plans `Held` owes no ACK, in every state outside Closed, LISTEN and SYN-SENT:
 `Held` clears `owes` without leaving an owed ACK behind it. -/
-theorem held_plan_ack_not_owed {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem held_plan_ack_not_owed {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn)
     (hp : planOf mem row = ok output.Planned.Held)
     (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
@@ -2021,7 +2021,7 @@ end AckNotNothing
 
 section PullFacts
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 private theorem pull_report_loop_ne_taken :
     ∀ (fuel : Nat) (t : Rw) (b : Bool) (count at_ : Usize) (t' : Rw) (b' : Bool),
@@ -2071,7 +2071,7 @@ private theorem pull_report_loop_ne_taken :
 
 /-- `Tcp`'s `Takes.pull` never returns `Pulled.Taken`. -/
 theorem pull_ne_taken
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64}
     (h : (tcpTakes mem).pull s now = ok (.Taken, s')) : False := by
   change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (.Taken, s') at h
   unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at h
@@ -2086,7 +2086,7 @@ theorem pull_ne_taken
   · cases (Prod.mk.inj (ok_inj h)).1
 
 /-- `Tcp`'s `Takes.pull` never decreases `s.clock`. -/
-theorem pull_clock_le {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {p}
+theorem pull_clock_le {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64} {p}
     (h : (tcpTakes mem).pull s now = ok (p, s')) : s.clock.val ≤ s'.clock.val := by
   change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (p, s') at h
   unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at h
@@ -2198,7 +2198,7 @@ private theorem pull_report_loop_nothing_no_pending
 
 /-- If `Takes.pull s now = ok (.Nothing, s')` under `HostQueueInv`, then every slot
 in `s` has `row.reports.pending = false`. -/
-theorem pull_nothing_no_pending {laws : TcpStorageLaws mem} {s s' : Tcp M Bf Rn Rw Ow}
+theorem pull_nothing_no_pending {laws : TcpStorageLaws mem} {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {now : U64}
     (hQ : HostQueueInv mem laws s l)
     (hpull : (tcpTakes mem).pull s now = ok (.Nothing, s')) :

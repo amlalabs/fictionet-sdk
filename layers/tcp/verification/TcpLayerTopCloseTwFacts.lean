@@ -73,8 +73,8 @@ structure RowTwFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
     sv.probes_unanswered = 0#u8 ∧ (sv.agreed.ecn = conn.Ecn.Off → sv.ecn.ece_owed = false)
 
 /-- Host-level invariant: every present slot satisfies `RowTwFacts`. -/
-def HostTwFacts {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) : Prop :=
+def HostTwFacts {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) : Prop :=
   ∀ i row, SlotSome mem s i row → RowTwFacts row
 
 /-! ## Consumer bridges -/
@@ -90,10 +90,10 @@ theorem RowTwFacts.idle_off_probes_of_iff {Bf Rn : Type} {row : conn.Conn Bf Rn}
 
 /-- Build `TcpLayerTopCloseTwStay.TwRowFacts` directly from `HostTwFacts` on the
 selected TIME-WAIT row. -/
-theorem twRowFacts_of_hostTwFacts {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem twRowFacts_of_hostTwFacts {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {b : Bl}
     (host : HostTwFacts mem s) :
     TwRowFacts mem laws config key s l b where
   idle_off_probes := fun i row _ selected state _ => by
@@ -105,10 +105,10 @@ theorem twRowFacts_of_hostTwFacts {M Bf Rn Rw Ow : Type}
 
 /-- Build `TcpLayerTopCloseTwStay.TwRowFacts` directly from `RowReads` on the
 selected TIME-WAIT row. -/
-theorem twRowFacts_of_rowReads {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem twRowFacts_of_rowReads {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {b : Bl}
     (reads : ∀ i row cs inc, ActiveRowInc mem laws s cs l i row inc → RowReads row inc) :
     TwRowFacts mem laws config key s l b where
   idle_off_probes := fun i row _ selected state _ => by
@@ -120,10 +120,10 @@ theorem twRowFacts_of_rowReads {M Bf Rn Rw Ow : Type}
 
 /-- Build `CloseArrivalLeaves.time_wait_challenge` on the selected TIME-WAIT row
 using `RowReads.challenge_sync` (`TcpLayerTopChallengeCount`) and `RowMatchesInc`. -/
-theorem time_wait_challenge_of_rowReads {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem time_wait_challenge_of_rowReads {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {b : Bl}
     (reads : ∀ i row cs inc, ActiveRowInc mem laws s cs l i row inc → RowReads row inc) :
     ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
       row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
@@ -196,10 +196,10 @@ theorem reset_closed_in_place_runs_cleared {B E : Type}
   exact ⟨rfl, rfl⟩
 
 /-- `Tcp.new` establishes `HostTwFacts` on every present slot of the initial host. -/
-theorem hostTwFacts_of_tcp_new {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+theorem hostTwFacts_of_tcp_new {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow Ls)
+    (key : Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow Ls)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
     HostTwFacts mem s₀ := by
   unfold Tcp.new at start
@@ -248,9 +248,9 @@ theorem RowTwFacts.of_unchanged {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     facts.saved_tw (reopen ▸ hftw) sv (reopen ▸ hsv)
 
 /-- Updating a single slot `i` to a row satisfying `RowTwFacts` preserves `HostTwFacts`. -/
-theorem HostTwFacts.of_slotUpdate {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {i : Usize} {row' : conn.Conn Bf Rn}
+theorem HostTwFacts.of_slotUpdate {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row' : conn.Conn Bf Rn}
     (host : HostTwFacts mem s)
     (up : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' i row')
     (facts' : RowTwFacts row') :

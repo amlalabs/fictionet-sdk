@@ -70,10 +70,10 @@ theorem closeLt32_ofNat_le {a b : Nat}
   omega
 
 /-- Every `TIME-WAIT` row matched to `inc` has `established inc.agreed inc.proto = true`. -/
-theorem established_of_timeWait_row {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem established_of_timeWait_row {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -330,7 +330,7 @@ end PureLogHelpers
 /-! ## TIME-WAIT stay (`TwStayRel`) -/
 
 section TwStay
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `RowRecovery` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
@@ -635,7 +635,7 @@ theorem lastRecords_tw_stay
     (fun r => rowRecords_tw_stay r htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal)
 
 /-- `RecordsInv` preserved across a single-slot `TwStayRel` update. -/
-theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
     {pre : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hold : RecordsInv laws s cs)
@@ -684,7 +684,7 @@ The arrival tick on a live TIME-WAIT row whose deadline is not reached (the calm
 probes, which can only drop from TIME-WAIT's zero. The log is unchanged. -/
 
 section TwTick
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
 
 /-- `RowRecords` across a TIME-WAIT tick that keeps `TwPreserved`, against the same record. -/
 theorem rowRecords_tw_preserved
@@ -779,7 +779,7 @@ theorem lastRecords_tw_preserved
 
 /-- `RecordsInv` across a single-slot TIME-WAIT tick that keeps `TwPreserved`; the records
 `cs` are unchanged. -/
-theorem recordsInv_tw_preserved {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsInv_tw_preserved {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row r1 : conn.Conn Bf Rn} {now1 : U64}
     (hold : RecordsInv laws s cs)
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
@@ -804,7 +804,7 @@ end TwTick
 /-! ## TIME-WAIT reset (`TwResetRel`) -/
 
 section TwReset
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TwResetRel` leaves the row `Closed`, so `LastRecords` holds vacuously against any log. -/
@@ -817,7 +817,7 @@ theorem lastRecords_tw_reset
   LastRecords.of_not_four (by rw [hreset.state]; exact id)
 
 /-- `RecordsInv` preserved across exact-seq `<RST>` in `TIME-WAIT` (`TwResetRel`, `c'.state = .Closed`). -/
-theorem recordsInv_tw_reset {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_tw_reset {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
     (hold : RecordsInv laws s cs)
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
@@ -836,7 +836,7 @@ end TwReset
 /-! ## 4. TIME-WAIT reopen -> `SYN-RECEIVED` (`TcpLayerTopCloseArriveReopen`) -/
 
 section TwReopen
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem reopen_first_handoff_and_syn_window {B E : Type}
@@ -1447,7 +1447,7 @@ theorem lastRecords_tw_reopen
   saved := savedEst_tw_reopen (old.last inc (by simp)) htw hunaMax hnow hls pres facts
 
 /-- `RecordsInv` preserved across `TIME-WAIT` reopen -> `SYN-RECEIVED` (`csReopen`). -/
-theorem recordsInv_tw_reopen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_tw_reopen {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row live c' : conn.Conn Bf Rn} {now1 : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ends : conn.Ends}
     {pre : List (Inc Msg)} {inc cNew : Inc Msg}

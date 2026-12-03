@@ -29,9 +29,9 @@ namespace TcpLayerTopHandshakeIcmpNoMatch
 
 /-- Each record's last log in the invariant's reading has ended, is in
 LISTEN with no protocol event, or holds its own pair as a TCB. -/
-theorem canonical_last {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem canonical_last {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {c : Inc Msg} (last : (cs nm).getLast? = some c) :
@@ -57,9 +57,9 @@ theorem canonical_last {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
 /-- RFC 9293 §3.9.2.2 (MUST-54): when no row of the native table holds the
 pair `p` as a TCB, no reading of the host log holds `p` as a TCB, so an ICMP
 error quoting `p` may be set aside (`UnmatchedIcmpOk`). -/
-theorem icmp_unmatched_of_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem icmp_unmatched_of_no_slot {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h)
     (openFirst : ∀ nm, Uniq.OpenFirst (subLog nm (toHostLog l)))
     {p : Lookup.Pair AddressesRoutes.Address}
@@ -79,9 +79,9 @@ theorem icmp_unmatched_of_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
 
 /-- `icmp_unmatched_of_no_slot` in the form `connection_spec` gives when no
 row holds the quoted ends. -/
-theorem icmp_unmatched_of_no_connection {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem icmp_unmatched_of_no_connection {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h)
     (openFirst : ∀ nm, Uniq.OpenFirst (subLog nm (toHostLog l)))
     {ends : conn.Ends}

@@ -654,9 +654,9 @@ section ActualReceiver
 
 open TcpProtoSpec.HostForm
 
-variable {M Rw Ow : Type} {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Rw Ow : Type} {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
-  {s : Tcp M B E Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
+  {s : Tcp M B E Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
 
 local notation "bR" => mem.coreconvertAsRefSelf_BufferSliceU8Inst
 local notation "bM" => mem.coreconvertAsMutSelf_BufferSliceU8Inst

@@ -58,9 +58,9 @@ local notation "net⟦" n "⟧" => (match n with
 a prepared row dropped at `Layer.unsent` (including `#583` Item 2 `congRec_new_tim` /
 `cwndRed_new_tim` inside `SentEndpointObl` and the general `plan_row` -> `SendOk` /
 `ChangedRows` / `ChangedNotBefore` / `ChangedDue` bridge). -/
-structure UnsentSentCond {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure UnsentSentCond {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
-    (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (init : List (Inc Msg))
+    (s' s'' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (init : List (Inc Msg))
     (l es : List (CallsEv Msg)) (now : U64) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (inc : Inc Msg) (out' : Slice U8) (seg : TcpProtoSpec.Segment) (tos : U8) (hop : Option U8)
     (f : Nr) : Type where
@@ -138,9 +138,9 @@ structure UnsentSentCond {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
         TcpProtoSpec.acksRx inc2.agreed (inc2.proto.take idx) r tx0 = true) ∨
       TcpProtoSpec.HostCalls.AckDeferredBelow (l ++ es ++ [ev]) (slotRecordId at_ row) r
 
-private theorem unsent_on_time {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem unsent_on_time {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)}
     (now : U64) (at_ : Usize) {row row' : conn.Conn Bf Rn}
     {cs cs' : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     {ev : CallsEv Msg} {tq : Nat}
@@ -292,10 +292,10 @@ private theorem ecn_hold_clock_after_sent {B E : Type}
     apply rto_clock_near_max cap
     omega
 
-private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} {l : List (CallsEv Msg)}
-    {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {now : U64} {row after row' : conn.Conn Bf Rn}
     (hslot : SlotSome mem s' at_ row) (hslot' : SlotSome mem s'' at_ row')
     (four : HasFourTuple row.state) (lower : 1000 ≤ row.rtt.rto.val)
@@ -330,10 +330,10 @@ private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
       exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hje).symm.trans hr⟩
     exact (hci'.row_ecn_hold_clock j rj hsj').clock_mono hclk_le
 
-private theorem unsent_row_fresh_isn {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem unsent_row_fresh_isn {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} {l : List (CallsEv Msg)}
-    {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {now : U64} {row after row' : conn.Conn Bf Rn}
     (hslot : SlotSome mem s' at_ row) (hslot' : SlotSome mem s'' at_ row')
     (four : HasFourTuple row.state) (_lower : 1000 ≤ row.rtt.rto.val)
@@ -379,9 +379,9 @@ private theorem unsent_row_fresh_isn {M Bf Rn Rw Ow : Type}
       exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hje).symm.trans hr⟩
     exact (hci'.row_fresh_isn j rj hsj').clock_mono hclk_le
 
-theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) {row after row' : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}
     {init : List (Inc Msg)} {inc : Inc Msg} {out' : Slice U8} {seg : TcpProtoSpec.Segment}

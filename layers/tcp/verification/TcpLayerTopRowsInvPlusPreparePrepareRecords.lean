@@ -52,16 +52,16 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowTickOfferAndPreparePlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TcpTopInvPlus` upgrade of `prepare_records_of_empty_queue_offers_at_prior`. -/
 theorem prepare_records_of_empty_queue_offers_at_prior_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (empty : s.owed_len = 0#usize)
-    (Selected : Usize → Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → Prop)
+    (Selected : Usize → Tcp M Bf Rn Rw Ow Ls → List (CallsEv Msg) → Prop)
     (offer : let r := tcpHostForm config.receive_bytes key
       ∀ current prior i, TcpTopInvPlus mem laws config key current (l ++ prior) h →
       r.At (r.clock l now) prior → i < count →
@@ -79,7 +79,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
       ∀ hd, header = some hd → Selected hd.len after (l ++ events) := by
   intro m r
   let time := r.clock l now
-  let Ready (length : Option Usize) (state : Tcp M Bf Rn Rw Ow) : Prop :=
+  let Ready (length : Option Usize) (state : Tcp M Bf Rn Rw Ow Ls) : Prop :=
     ∃ events, TcpTopInvPlus mem laws config key state (l ++ events) h ∧
       r.At time events ∧ OnTime r l events time time ∧
       ∀ len, length = some len → Selected len state (l ++ events)
@@ -91,14 +91,14 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
   obtain ⟨clockPlus, clockAt, clockOnTime⟩ := step_clock_plus now H
   have clocked : Ready none (stepped s now) :=
     ⟨clockEvents, clockPlus, clockAt, clockOnTime, fun _ impossible => nomatch impossible⟩
-  have cleared (next : Tcp M Bf Rn Rw Ow)
+  have cleared (next : Tcp M Bf Rn Rw Ow Ls)
       (run : Tcp.clear_deferred mem (stepped s now) = ok next) :
       Ready none next := by
     obtain ⟨clearedState, actual, keptPlus⟩ := clear_deferred_keeps_plus clockPlus
     have same := ok_inj (actual.symm.trans run)
     subst next
     exact ⟨clockEvents, keptPlus, clockAt, clockOnTime, fun _ impossible => nomatch impossible⟩
-  have advance (current : Tcp M Bf Rn Rw Ow) (i : Usize)
+  have advance (current : Tcp M Bf Rn Rw Ow Ls) (i : Usize)
       (ready : Ready none current) (inside : i < count) :
       ∃ length next, Tcp.offer mem current i now = ok (length, next) ∧ Ready length next := by
     obtain ⟨prior, priorPlus, priorAt, priorOnTime, _⟩ := ready
@@ -133,7 +133,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
 
 /-- `TcpTopInvPlus` upgrade of `prepare_records_of_deferred_owed_offers_at_prior`. -/
 theorem prepare_records_of_deferred_owed_offers_at_prior_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (positive : 0 < s.owed_len.val)
     (mask : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
@@ -152,7 +152,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
   let time := r.clock l now
-  let Ready (current : Tcp M Bf Rn Rw Ow) : Prop :=
+  let Ready (current : Tcp M Bf Rn Rw Ow Ls) : Prop :=
     ∃ events, TcpTopInvPlus mem laws config key current (l ++ events) h ∧
       r.At time events ∧ OnTime r l events time time
   let clocked := stepped s now
@@ -205,7 +205,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
 
 /-- `TcpTopInvPlus` upgrade of `prepare_records_of_offers_at_prior`. -/
 theorem prepare_records_of_offers_at_prior_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (offer : let r := tcpHostForm config.receive_bytes key
@@ -253,7 +253,7 @@ theorem prepare_records_of_offers_at_prior_plus
 
 /-- `TcpTopInvPlus` upgrade of `prepare_none_continuations`. -/
 theorem prepare_none_continuations_plus
-    {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))
     (kept : TcpTopInvPlus mem laws config key after (l ++ es) h)

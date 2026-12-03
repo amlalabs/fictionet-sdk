@@ -83,8 +83,8 @@ theorem listen_zero_mss_reply_ok {B E : Type}
 /-- A selected passive listener with queue space rejects a zero-MSS SYN
 through the native reset and places the actual response in the owed ring. -/
 theorem take_listener_zero_mss_with_room
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (host clocked : Tcp M Bf Rn Rw Ow)
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (host clocked : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (now eff : U64) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (wire : Segment) (slot : Usize) (row : conn.Conn Bf Rn)
@@ -105,7 +105,7 @@ theorem take_listener_zero_mss_with_room
     (text : sg.text.val = wire.data.length) (textBound : sg.text.val < 4294967296)
     (noRst : wire.header.flags.rst = false) (noAck : wire.header.flags.ack = false)
     (syn : wire.header.flags.syn = true) :
-    ∃ (next : Tcp M Bf Rn Rw Ow) (listener : conn.Conn Bf Rn) (ack : U32) (item : Owed),
+    ∃ (next : Tcp M Bf Rn Rw Ow Ls) (listener : conn.Conn Bf Rn) (ack : U32) (item : Owed),
       Tcp.take_general mem host net bytes sy ce now = ok (.Row slot, next) ∧
       next.rows = back (some listener) ∧
       listener.incarnation.state = .Listen ∧ listener.settings = row.settings ∧
@@ -220,7 +220,7 @@ theorem take_listener_zero_mss_with_room
     have lengthEq := congrArg UScalar.val full
     rw [Slice.len_val] at lengthEq
     exact (Nat.ne_of_lt room) lengthEq
-  let writesRow : Tcp M Bf Rn Rw Ow :=
+  let writesRow : Tcp M Bf Rn Rw Ow Ls :=
     { clocked with
       rows := back (some listener)
       reports_owed := listener.reports.pending || clocked.reports_owed }
@@ -245,9 +245,9 @@ theorem take_listener_zero_mss_with_room
 /-- With room for a reply, the ordinary selector keeps the listening slot
 through its quiet tick and enters the native receive path. -/
 theorem take_listen_room
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {host : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
@@ -257,7 +257,7 @@ theorem take_listen_room
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
     (room : host.owed_len.val < ((owedLaw laws).view host.owed).length) :
-    ∃ (eff : U64) (start clocked : Tcp M Bf Rn Rw Ow)
+    ∃ (eff : U64) (start clocked : Tcp M Bf Rn Rw Ow Ls)
       (back : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (ends : conn.Ends)
       (present : Bool) (echo : U32),
       let stepped : conn.Conn Bf Rn := { row with now := eff }
@@ -300,7 +300,7 @@ theorem take_listen_room
   rw [startRead] at readFirst
   obtain rfl := ok_inj readFirst
   let stepped : conn.Conn Bf Rn := { row with now := eff }
-  let clocked : Tcp M Bf Rn Rw Ow := { start with rows := first (some stepped) }
+  let clocked : Tcp M Bf Rn Rw Ow Ls := { start with rows := first (some stepped) }
   obtain ⟨postCount, postRows⟩ := laws.rows.2.1 start.rows slot row first writeFirst stepped
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem start clocked slot stepped := by
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_⟩
@@ -333,7 +333,7 @@ theorem take_listen_room
       (by rw [wake]; simp) (by rw [twFar]; simp) (by change row.state ≠ .Closed; rw [state]; exact conn.State.noConfusion)]
     simp only [rowNow, reportFlag, adviceFlag, stepped, clocked]
   have startClock : start.clock = eff := startClock
-  have sameClock : ({ start with clock := eff } : Tcp M Bf Rn Rw Ow) = start := by
+  have sameClock : ({ start with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = start := by
     rw [← startClock]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
     rw [TcpLayerStepClock.step_clock_ite]
@@ -478,9 +478,9 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
 /-- The row from rejecting the provisional SYN meets the listener slot
 invariant for the original application record. -/
 theorem listener_slot_wf_after_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
+    {host : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8}
@@ -554,9 +554,9 @@ theorem listener_slot_wf_after_zero_mss
 /-- Every row-local obligation still holds after the rejected SYN
 returns the selected slot to LISTEN. -/
 theorem listener_slot_inv_after_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
+    {host : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8}
@@ -719,9 +719,9 @@ theorem listener_slot_inv_after_zero_mss
 /-- Install the actually restored listener in the same record after the
 host reply is recorded. -/
 theorem replace_listener_after_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {host next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {host next : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {events : List LayerEv}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8}
@@ -794,9 +794,9 @@ theorem replace_listener_after_zero_mss
 /-- With room in the host's reply queue, a rejected SYN writes the reset
 and reuses the same listener record. -/
 theorem arrive_transport_listener_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {host : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool)
@@ -941,7 +941,7 @@ theorem arrive_transport_listener_zero_mss
       (by rw [owed, head]; exact rel.clock_inv.owed_start_lt)
       (Nat.le_refl _) wake listen rowOpen ordinary rejected stamps flagsWire sequenceWire textWire textBound
       noRst noAck hasSyn
-  let writes : Tcp M Bf Rn Rw Ow :=
+  let writes : Tcp M Bf Rn Rw Ow Ls :=
     { clocked with rows := back (some listener), reports_owed := listener.reports.pending || clocked.reports_owed }
   obtain ⟨queued, enqueueRun, _, nextKey, nextTurn, _, _, nextReports, nextAdvice, nextMask,
     nextDeferred, nextHead, nextCap, _, queuedMarks⟩ :=
@@ -984,7 +984,7 @@ theorem arrive_transport_listener_zero_mss
   let t := form.clock log now
   let ev : CallsEv Msg := .listenOwe t (slotRecordId slot row) incoming reply wireReply
   let he : HostEv Msg := .listen t (slotRecordId slot row) incoming (some (reply, wireReply))
-  let base : Tcp M Bf Rn Rw Ow := { next with rows := host.rows }
+  let base : Tcp M Bf Rn Rw Ow Ls := { next with rows := host.rows }
   have nextClock := (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock enqueue).trans clock
   have reports : next.reports_owed = host.reports_owed := by
     rw [nextReports]

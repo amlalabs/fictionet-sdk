@@ -44,12 +44,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoRecords
 
-variable {M B E Rw Ow : Type}
+variable {M B E Rw Ow Ls : Type}
 
 /-- **The processed SYN-RECEIVED row keeps the learned path MSS** (see the
 module comment). -/
 theorem synRecv_go_path_mss
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -175,7 +175,7 @@ theorem synRecv_go_path_mss
 the module comment). `hui` and `hmax1` are SND.UNA = ISS and
 `RowReads.synrecv_max` of the old row. -/
 theorem synRecv_go_rowSackCong
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -236,7 +236,7 @@ theorem synRecv_go_rowSackCong
 new last log (see the module comment). `hnf`, `hprev`, `hui` and `hmax1` are
 `synRecv_go_cong_native`'s old-row premises. -/
 theorem synRecv_go_rowPathCong
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -322,7 +322,7 @@ window and count (the challenge state kept, the log only grows:
 `challengeCountSince_le_append`), the send shift (the agreement kept) and the
 SYN acknowledged (SND.UNA past ISS). -/
 theorem synRecv_go_reads_kept
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}

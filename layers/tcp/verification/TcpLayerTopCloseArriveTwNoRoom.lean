@@ -832,8 +832,8 @@ open TcpLayerTopDataKept TcpLayerTopDataRelOnTime TcpLayerTopDataGeneralProcEvs
 open TcpLayerTopHandshakeConnRstHost
 open TcpLayerTopHandshakeConnRstStep (rstInc ackDeadlines_snoc_rst)
 open TcpLayerTopHandshakeSynRecvRstRfc (rstTx)
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+  {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
   {tq : Nat} {at_ : Usize} {row c : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
@@ -1217,10 +1217,10 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
       rw [htext, csbl, eSend]
       exact f27 at' hfin
 
-theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem noRoom_step_rel {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
@@ -1682,7 +1682,7 @@ open TcpLayerTopCloseArriveReopen
 open TcpLayerTopHandshakeConnRstStep (rstInc)
 
 section TwNoRoom
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Field equalities and bounds on `restoredRow tentative live.incarnation mask` needed by
@@ -2080,7 +2080,7 @@ theorem lastRecords_tw_noRoom
       hlast_send hchal_win hchal_cnt huna_max hiss_max hu hnxt hx_ne hnc htx_syn htx_data htx_rst hkarn)
 
 /-- `RecordsInv` preserved across a single-slot `TIME-WAIT` no-room restore step. -/
-theorem recordsInv_tw_noRoom {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_tw_noRoom {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {tx : Tx} {more : SendMore}
     (hold : RecordsInv laws s cs)
@@ -2138,10 +2138,10 @@ open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerTopCloseArriveTwClassify TcpLayerTopCloseArriveTimeWait
 
-theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -2445,7 +2445,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
     have ne : s.owed_len.val ≠ ((owedLaw laws).view s.owed).length := by
       intro same; apply room; apply UScalar.eq_of_val_eq; rw [Slice.len_val]; exact same
     omega
-  let written : Tcp M Bf Rn Rw Ow :=
+  let written : Tcp M Bf Rn Rw Ow Ls :=
     { s with
       clock := now1
       rows := finalRows
@@ -2696,10 +2696,10 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
       (tsval := tvR)).1
     (by change live.karn = _; exact pres.karn)
 
-theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -2723,10 +2723,10 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
 /-- An empty reset ring has room for a refused reopen. An inbound reset
 uses the ordinary TIME-WAIT path without consulting that room. Each exit carries the
 records step from the witness `cs`. -/
-theorem arrive_phase3_timeWait_empty_or_rst_taken {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_phase3_timeWait_empty_or_rst_taken {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
@@ -2769,10 +2769,10 @@ TIME-WAIT row, its deadline not reached, room in the reset ring, and a fresh SYN
 leaves no send room. The native group discard is `arrive_close_transport`'s; the user
 timeout is off in TIME-WAIT (`idle_deadlines_exact`), the retransmission timer is clear
 (`tw_retransmit_clear`) and the Timestamps offer follows the log (`settings_reads`). -/
-theorem time_wait_no_room {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem time_wait_no_room {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     (phase : IsPhase3Arrival mem s b) :
     ∀ i row hasFin,
@@ -2808,10 +2808,10 @@ theorem time_wait_no_room {M Bf Rn Rw Ow : Type}
 fresh SYN with no send room with the reset ring full (`arrive_phase3_timeWait_reset_full`)
 or not (`arrive_phase3_timeWait_noRoom_taken`), and a reopen
 (`arrive_phase3_reopen_taken`). Each exit carries the records step from `cs`. -/
-theorem arrive_phase3_timeWait_live_records {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_timeWait_live_records {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}

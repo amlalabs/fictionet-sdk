@@ -43,8 +43,8 @@ theorem rowMatchesInc_owes {Bf Rn : Type}
 
 /-- The slots and the record's logs before and after a bad ACK on slot `at_`
 and the call-layer event `ev` it logs at time `tq`. -/
-structure ConnRstStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (s s' : Tcp M Bf Rn Rw Ow)
+structure ConnRstStep {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (laws : TcpStorageLaws mem) (s s' : Tcp M Bf Rn Rw Ow Ls)
     (cs cs' : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (ev : CallsEv Msg) (tq : Nat)
     (at_ : Usize) (row : conn.Conn Bf Rn) (ow : Bool) (init : List (Inc Msg))
     (inc inc2 : Inc Msg) : Prop where
@@ -79,8 +79,8 @@ structure ConnRstStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       s1.wsValues.isEmpty = s2.wsValues.isEmpty)
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+  {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 

@@ -33,9 +33,9 @@ open TcpLayerTopTimersTickRow (refresh_cold_mask_spec)
 
 /-! ## Complete `Phase1Handshake.call_set` -/
 
-theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_set_impl {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -51,7 +51,7 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     · push Not at hbad
       obtain ⟨hgen, hne_cl⟩ := hbad
       obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-      let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+      let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
       obtain ⟨cs, _, hrows, hnb, _⟩ := hRel.witness
       obtain ⟨n, hn, _⟩ := hrows.count_ok
       have hlt : nm.row.val < n.val := by
@@ -123,7 +123,7 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           ok ((.Taken, out), { s1 with rows := back (some row1) }) :=
         tcpHostApi_call_eq (by
           unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-          have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+          have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
           rw [hs1, hset_res, bind_ok]; simp only [uncurry_apply_pair])
       obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
       have hrow1_now : row1.now = i_now := hwf1.preserves.now

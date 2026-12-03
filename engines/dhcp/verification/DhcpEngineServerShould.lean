@@ -164,15 +164,15 @@ theorem order_of_reply {self : Dhcp.IPv4 → Prop} {cfg : Dhcp.ServerConfig} {rx
 
 /-- Address `a` has timed out at the call from `s` to `s'`: every offer row
 held for it in `s` is held until a moment at or before the clock of `s'`. -/
-def TimedOut {M B O D J : Type} (inst : server.Memory M B O D J) (s s' : server.Server M B O D J)
+def TimedOut {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s s' : server.Server M B O D Pl J)
     (a : Dhcp.IPv4) : Prop :=
   ∀ o ∈ offersOf inst s, ip o.address = a → o.held_until_ms.val ≤ s'.now_ms.val
 
 /-- A `tick` that reports `true` keeps exactly the offers still held at the
 new clock. -/
-theorem tick_offers {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} {ms : U64}
-    {s' : server.Server M B O D J} (laws : Laws inst) (hinv : Inv inst config s)
+theorem tick_offers {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} {ms : U64}
+    {s' : server.Server M B O D Pl J} (laws : Laws inst) (hinv : Inv inst config s)
     (h : server.Server.tick inst s ms = ok (true, s')) :
     offersOf inst s' = (offersOf inst s).filter (DhcpServerDrop.offerHeld s'.now_ms) := by
   rcases DhcpServerTick.tick_inv inst s ms true s' h with ⟨hb, -⟩ | ⟨-, now, offs, back, offs',
@@ -192,9 +192,9 @@ theorem tick_offers {M B O D J : Type} {inst : server.Memory M B O D J}
 
 /-- RFC 2131 section 3.1 step 2: a `tick` that reports `true` lets go of
 every offer whose hold has ended. -/
-theorem reclaim_of_tick {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} {ms : U64}
-    {s' : server.Server M B O D J} (laws : Laws inst) (hinv : Inv inst config s)
+theorem reclaim_of_tick {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} {ms : U64}
+    {s' : server.Server M B O D Pl J} (laws : Laws inst) (hinv : Inv inst config s)
     (h : server.Server.tick inst s ms = ok (true, s')) :
     Dhcp.OfferReclaimShould (TimedOut inst s s') (dbOf inst s') := by
   intro a ha
@@ -216,8 +216,8 @@ theorem reclaim_of_tick {M B O D J : Type} {inst : server.Memory M B O D J}
 /-- What the first `n` calls of a run do for the SHOULDs: each `tick`
 reporting `true` lets go of the offers that timed out, and each reply keeps
 the orders of the selected values. -/
-def ShouldsOk {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
-    (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned) (n : Nat) :
+def ShouldsOk {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned) (n : Nat) :
     Prop :=
   ∀ i < n,
     (∀ ms, call i = .tick ms → ans i = .ticked true →
@@ -228,7 +228,7 @@ def ShouldsOk {M B O D J : Type} (inst : server.Memory M B O D J) (config : serv
 
 /-- The statement: every run of the translated server from its constructor,
 every configuration, meets the SHOULDs of `ShouldsOk`. -/
-def MeetsShoulds {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
+def MeetsShoulds {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
@@ -237,15 +237,15 @@ def MeetsShoulds {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
       inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
       inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
-  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
-    (restored : server.Restored) (s0 : server.Server M B O D J),
+  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
+    (restored : server.Restored) (s0 : server.Server M B O D Pl J),
     server.Server.new inst config arenas now restored = ok (some s0) →
-    ∀ (n : Nat) (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned),
+    ∀ (n : Nat) (st : Nat → server.Server M B O D Pl J) (call : Nat → Call) (ans : Nat → Returned),
       st 0 = s0 → (∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) →
       ShouldsOk inst config st call ans n
 
 /-- Every run of the translated server meets the SHOULDs. -/
-theorem server_meets_shoulds {M B O D J : Type} (inst : server.Memory M B O D J) :
+theorem server_meets_shoulds {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
     MeetsShoulds inst := by
   intro hb ho hd hj config arenas now restored s0 hs0 n st call ans hst hcalls i hi
   have laws : Laws inst := ⟨hb, ho, hd, hj⟩

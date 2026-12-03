@@ -32,7 +32,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section StatusSet
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem rowStepOk_of_settingWf_local {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
@@ -92,13 +92,13 @@ private theorem tos_mask_div4_local (v : U8) : (v &&& 252#u8).val / 4 = v.val / 
 Modular on `SettingPreserves` / `SettingWf` / `RowStepOk` / `SettingRecordsKept`
 (using `TcpLayerUser.set_timestamps_readback` cleanly for `.Timestamps`). -/
 theorem call_set_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
     (H : TcpTopInvPlus mem laws config key s l h) :
     CallOblPlus mem laws config key s l h now (.Set nm setting, data, out) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s.rows nm.row
   cases o with
   | none =>
@@ -107,7 +107,7 @@ theorem call_set_plus
         ok ((.Refused .ConnectionDoesNotExist, out), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
         unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
         rw [hs1]; simp only [Tcp.host_set, s1, hmut, bind_ok, uncurry_apply_pair, hb])
     exact callOblPlus_of_refused_rowsEquiv now eff (.Set nm setting) data out
       .ConnectionDoesNotExist .connectionDoesNotExist H heff hcall
@@ -126,7 +126,7 @@ theorem call_set_plus
           ok ((.Refused .ConnectionDoesNotExist, out), { s1 with rows := back (some row) }) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
           unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-          have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+          have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
           rw [hs1, hset, bind_ok]; simp only [uncurry_apply_pair])
       obtain ⟨hc1, hr1⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
       have heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem
@@ -202,7 +202,7 @@ theorem call_set_plus
           ok ((.Taken, out), { s1 with rows := back (some row1) }) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
           unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-          have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+          have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
           rw [hs1, hset_res, bind_ok]; simp only [uncurry_apply_pair])
       obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
       have hrow1_now : row1.now = i_now := hwf1.preserves.now

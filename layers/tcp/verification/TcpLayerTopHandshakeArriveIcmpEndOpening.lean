@@ -262,10 +262,10 @@ theorem incReopens_append_icmp_close {Secret M : Type}
       exact ht_ge r hr last hlast)
 
 /-- Read the validated quote against the selected opening record. -/
-theorem opening_hard_icmp_model_inputs {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem opening_hard_icmp_model_inputs {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key s cs l)

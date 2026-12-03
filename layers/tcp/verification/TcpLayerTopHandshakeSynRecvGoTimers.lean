@@ -64,8 +64,8 @@ private theorem floor_of_deadline {B E : Type} (x : conn.Conn B E) (now rt : U64
   omega
 
 /-- **The timer clauses of the processed SYN-RECEIVED row** (see the module comment). -/
-theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_timer_clauses {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {clk clk' : U64}

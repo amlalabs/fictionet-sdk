@@ -52,7 +52,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowDeferredPlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem deferRow_cold_bit_local (m : U8) :
@@ -192,7 +192,7 @@ private theorem rmi_deferRow_local
 
 /-- Witness-explicit `deferred_row_rel` preserving the caller's exact `cs` witness on
 `l ++ [.deferred (effNow s now).val (slotRecordId at_ row)]`. -/
-theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -283,7 +283,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           simpa only [held, ↓reduceIte, stopped] using clock
     exact rmi_deferRow_local matched
   let s1 := stepped s now
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s1 with
       rows := t', turn := turn', prepared := Prepared.Nothing,
       deferred_mask := s.deferred_mask ||| DEFERRED_ROWS,

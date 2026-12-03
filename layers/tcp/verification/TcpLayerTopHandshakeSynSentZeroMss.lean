@@ -259,8 +259,8 @@ theorem stamp_mem_tsValues {decoded : fictionet_proto_tcp.segment.Decoded}
 /-- The native zero-MSS `<SYN>` branch of `arrive.Conn.arrive_syn_sent`: no
 ACK, no RST, a SYN, an effective send MSS of zero, and room in the reset
 ring. -/
-def SynSentZeroBareGuard {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
+def SynSentZeroBareGuard {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (row : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
@@ -276,10 +276,10 @@ leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1), the row
 stays in SYN-SENT and `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued.
 `hpath`: the row's path MSS leaves room past the Timestamps option; `stampsOff`:
 the row has no Timestamps in use. -/
-theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
@@ -511,9 +511,9 @@ theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
     cases ce
     · have eq := baseObservation.1.1
       have owedEq : base.owed = s.owed :=
-        (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed) eq).trans (by split <;> rfl)
+        (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed) eq).trans (by split <;> rfl)
       have lenEq : base.owed_len = s.owed_len :=
-        (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed_len) eq).trans (by split <;> rfl)
+        (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed_len) eq).trans (by split <;> rfl)
       rw [owedEq, lenEq]
       exact originalRoom
     · have eq := baseObservation.1

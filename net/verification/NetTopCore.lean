@@ -1089,8 +1089,8 @@ theorem tcpBack_eq_udpBack :
     TcpProtoSpec.HostCalls.tcpBack = Udp.Host.udpBack := rfl
 
 /-- `Machines.Storage.SliceLawful` implies `TcpLayerTop`'s `lawfulOwedN` notation. -/
-theorem lawfulOwed_of_sliceLawful {M Bf Rn Rw Ow : Type}
-    (mem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
+theorem lawfulOwed_of_sliceLawful {M Bf Rn Rw Ow Ls : Type}
+    (mem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow Ls)
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst) :
@@ -1215,14 +1215,14 @@ theorem udp_recoverable_of_meetsRfc
 
 /-- Assembles the right-associated four-layer `StackState`
 (`Chain Link (Chain Ip (Pair Tcp Udp))`) from `st : Stack`, `tcp₀`, and `udp₀`. -/
-def netStackOf {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
+def netStackOf {M Bf Rn Rw Ow Ls UX UM UP UR UAD : Type}
     (st : Stack)
-    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
+    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow Ls)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD) :
     Machines.Calls.StackState
       ArrayLink
       ArrayIp
-      (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
+      (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow Ls)
       (fictionet_layer_udp.Udp UX UM UP UR UAD)
       (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
@@ -1431,14 +1431,14 @@ def netIpRfc (mtu : Usize) :=
       [] [] [] [])
     RfcFormIpReading.ipHostChoices
 
-abbrev netTcpTakes {M Bf Rn Rw Ow : Type}
-    (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow) :=
+abbrev netTcpTakes {M Bf Rn Rw Ow Ls : Type}
+    (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow Ls) :=
   fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
     tmem
 
-def netTcpOpenApi {M Bf Rn Rw Ow : Type}
-    (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow) :
-    Machines.Calls.Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
+def netTcpOpenApi {M Bf Rn Rw Ow Ls : Type}
+    (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow Ls) :
+    Machines.Calls.Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow Ls)
       (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
       (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8) where
   call := fun s now q => do
@@ -1505,14 +1505,14 @@ theorem max_payload_le_usize_max_udp : Udp.maxLength ≤ Usize.max := by
 `Stack.new` constructs `st` (`link` + `ip`), `Udp.new` constructs `udp₀` over
 lawful storage, and `tcp₀` is a clean closed-row TCP table over lawful storage
 (matching `TcpLayerTop.tcp_meets_rfc`). Zero fixed MTU or buffer literals. -/
-structure NetStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
+structure NetStackInit {M Bf Rn Rw Ow Ls UX UM UP UR UAD : Type}
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize)
     (mtu : Usize)
     (seed : U64)
     (st : Stack)
-    (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
-    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
+    (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow Ls)
+    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow Ls)
     (tn : Usize)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD)
     (ucfg : fictionet_layer_udp.memory.Config)
@@ -1548,12 +1548,12 @@ structure NetStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   udp_new : fictionet_layer_udp.Udp.new umem ucfg uhost uarenas = ok (some udp₀)
 
 /-- Parameterized whole-stack safety theorem (`net_meets_rfc_of_link`). -/
-theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
+theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Ls Secret UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
     {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize} {seed : U64} {st : Stack}
-    {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow} (cfgOf : Secret → TcpProtoSpec.LocalConfig)
+    {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow Ls} (cfgOf : Secret → TcpProtoSpec.LocalConfig)
     (secret : Secret) (tolPpm : Nat) (tcfg : TcpProtoSpec.EndpointConfig)
-    {tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {tn : Usize}
+    {tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow Ls} {tn : Usize}
     {umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD} {ucfg : fictionet_layer_udp.memory.Config}
     {uhost : fictionet_layer_udp.memory.HostConfig} {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD}
     {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
@@ -1619,12 +1619,12 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
     start₁ start₂ start₃ start₄
 
 /-- Parameterized driven-run timeliness theorem (`net_on_time_of_link`). -/
-theorem net_on_time_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
+theorem net_on_time_of_link {M Bf Rn Rw Ow Ls Secret UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
     {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize} {seed : U64} {st : Stack}
-    {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow} (cfgOf : Secret → TcpProtoSpec.LocalConfig)
+    {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow Ls} (cfgOf : Secret → TcpProtoSpec.LocalConfig)
     (secret : Secret) (tolPpm : Nat) (tcfg : TcpProtoSpec.EndpointConfig)
-    {tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {tn : Usize}
+    {tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow Ls} {tn : Usize}
     {umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD} {ucfg : fictionet_layer_udp.memory.Config}
     {uhost : fictionet_layer_udp.memory.HostConfig} {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD}
     {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
@@ -1664,14 +1664,14 @@ theorem net_on_time_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
 /-- Open-API initialization bundle connecting `Stack.new`, `key_of_seed`,
 `Tcp.new` (with the inputs of
 `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`), and `Udp.new`. -/
-structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
+structure NetOpenStackInit {M Bf Rn Rw Ow Ls UX UM UP UR UAD : Type}
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize)
     (mtu : Usize)
     (seed : U64)
     (st : Stack)
     (key : Std.Array U8 32#usize)
-    (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
+    (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow Ls)
     (tBuf : Machines.Storage.SliceLawful
       tmem.coreconvertAsRefSelf_BufferSliceU8Inst
       tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -1684,8 +1684,8 @@ structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       tmem.coreconvertAsRefSelf_OwedSliceOwedInst
       tmem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (tcfg : fictionet_layer_tcp.memory.Config)
-    (tarenas : fictionet_layer_tcp.memory.Arenas M Bf Rn Rw Ow)
-    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
+    (tarenas : fictionet_layer_tcp.memory.Arenas M Bf Rn Rw Ow Ls)
+    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow Ls)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD)
     (ucfg : fictionet_layer_udp.memory.Config)
     (uhost : fictionet_layer_udp.memory.HostConfig)
@@ -1707,16 +1707,16 @@ structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   udp_new : fictionet_layer_udp.Udp.new umem ucfg uhost uarenas = ok (some udp₀)
 
 /-- Parameterized open-API whole-stack safety theorem (`net_meets_rfc_open_of_link`). -/
-theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
+theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow Ls UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (seed : U64) (st : Stack)
-    (key : Std.Array U8 32#usize) (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow Ls)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (tRuns : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_RunsSliceRunInst tmem.coreconvertAsMutSelf_RunsSliceRunInst)
     (tRows : Machines.Storage.RowsLawful tmem.fictionet_corelayerRowsSelf_RowsConnInst)
     (tOwed : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_OwedSliceOwedInst tmem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (tcfg : fictionet_layer_tcp.memory.Config) (tarenas : fictionet_layer_tcp.memory.Arenas M Bf Rn Rw Ow)
-    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
+    (tcfg : fictionet_layer_tcp.memory.Config) (tarenas : fictionet_layer_tcp.memory.Arenas M Bf Rn Rw Ow Ls)
+    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow Ls)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) (ucfg : fictionet_layer_udp.memory.Config)
     (uhost : fictionet_layer_udp.memory.HostConfig) (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD)
@@ -1776,16 +1776,16 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     start₁ start₂ start₃ start₄
 
 /-- Parameterized open-API driven-run timeliness theorem (`net_on_time_open_of_link`). -/
-theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
+theorem net_on_time_open_of_link {M Bf Rn Rw Ow Ls UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (seed : U64) (st : Stack)
-    (key : Std.Array U8 32#usize) (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow Ls)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (tRuns : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_RunsSliceRunInst tmem.coreconvertAsMutSelf_RunsSliceRunInst)
     (tRows : Machines.Storage.RowsLawful tmem.fictionet_corelayerRowsSelf_RowsConnInst)
     (tOwed : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_OwedSliceOwedInst tmem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (tcfg : fictionet_layer_tcp.memory.Config) (tarenas : fictionet_layer_tcp.memory.Arenas M Bf Rn Rw Ow)
-    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
+    (tcfg : fictionet_layer_tcp.memory.Config) (tarenas : fictionet_layer_tcp.memory.Arenas M Bf Rn Rw Ow Ls)
+    (tcp₀ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow Ls)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) (ucfg : fictionet_layer_udp.memory.Config)
     (uhost : fictionet_layer_udp.memory.HostConfig) (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD)

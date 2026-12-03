@@ -45,12 +45,12 @@ theorem output_tick_bumped {B E : Type}
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 include laws in
 /-- Writing `row1` back at `at_` and raising the flags from it is a slot update. -/
-theorem slotUpdate_raise {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row1 : conn.Conn Bf Rn}
+theorem slotUpdate_raise {s : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
     SlotUpdate mem s (raiseFlags row1 { s with rows := back (some row1) }) at_ row1 := by
@@ -66,17 +66,17 @@ theorem slotUpdate_raise {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row1 : conn.
         change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) at_ = _
         rw [hread at_]; simp }
 
-theorem raiseFlags_ro {s2 : Tcp M Bf Rn Rw Ow} {row1 : conn.Conn Bf Rn} :
+theorem raiseFlags_ro {s2 : Tcp M Bf Rn Rw Ow Ls} {row1 : conn.Conn Bf Rn} :
     s2.reports_owed = true → (raiseFlags row1 s2).reports_owed = true := by
   intro h; unfold raiseFlags; simp [h]
 
-theorem raiseFlags_ao {s2 : Tcp M Bf Rn Rw Ow} {row1 : conn.Conn Bf Rn} :
+theorem raiseFlags_ao {s2 : Tcp M Bf Rn Rw Ow Ls} {row1 : conn.Conn Bf Rn} :
     s2.advice_owed = true → (raiseFlags row1 s2).advice_owed = true := by
   intro h; unfold raiseFlags; simp [h]
 
 include laws in
 /-- The row read at `at_` is the one `row_mut` hands out. -/
-theorem slot_of_mut {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row r : conn.Conn Bf Rn}
+theorem slot_of_mut {s : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {row r : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (hslot : SlotSome mem s at_ r) : r = row := by
@@ -89,7 +89,7 @@ theorem slot_of_mut {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row r : conn.Conn Bf 
 
 /-- **The quiet arrival tick**, at a named witness `cs`. No timer is due: only the row
 clock moves to `now` (the host clock); nothing is logged, and `cs` still reads the log. -/
-theorem tick_row_quiet_rel_with_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_quiet_rel_with_records {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -123,7 +123,7 @@ theorem tick_row_quiet_rel_with_records {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
 
 /-- **The quiet arrival tick.** No timer is due: only the row clock moves to `now`
 (the host clock); nothing is logged. -/
-theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -136,8 +136,8 @@ theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
   exact (tick_row_quiet_rel_with_records hRel reads rows notBefore due hnow hslot hmut).1
 
 /-- A missing or quiet row advances through the actual storage writer. -/
-theorem tick_loop_skip_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+theorem tick_loop_skip_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (now : U64) (count at_ next : Usize) (o : Option (conn.Conn Bf Rn))
     (back : Option (conn.Conn Bf Rn) → Rw)
     (inside : at_ < count)
@@ -165,8 +165,8 @@ theorem tick_loop_skip_spec {M Bf Rn Rw Ow : Type}
 /-- One actual aggregate-loop iteration. An absent or quiet slot is skipped
 without changing its clock. A due slot has exactly the state returned by
 the existing arrival-tick entry, including LISTEN settlement and flags. -/
-theorem tick_loop_step_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+theorem tick_loop_step_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (now : U64) (count at_ next : Usize) (o : Option (conn.Conn Bf Rn))
     (back : Option (conn.Conn Bf Rn) → Rw)
     (inside : at_ < count)
@@ -210,7 +210,7 @@ theorem tick_loop_step_spec {M Bf Rn Rw Ow : Type}
         simp only [TickRun, trigger, ↓reduceIte]
         exact (output_tick_bumped _ _ _ _ row now).trans run
       have selected := (tick_row_for_take_spec mem s at_ now row row1 back read arrivalRun).symm.trans taken
-      let base : Tcp M Bf Rn Rw Ow := { s with rows := back (some row1) }
+      let base : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some row1) }
       have tail :
           (do
             let t ← if backToListen row.state row1.state then do
@@ -271,11 +271,11 @@ theorem tick_loop_step_spec {M Bf Rn Rw Ow : Type}
 
 /-- The existing slot invariant supplies the wake ordering used by the
 aggregate/arrival bridge. No additional timer or scheduler law is needed. -/
-theorem tick_loop_step_slot_spec {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tick_loop_step_slot_spec {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool}
-    (s : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ next : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ next : Usize)
     (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
     (inv : SlotInv laws config key cs l clk ro ao at_ row)
     (inside : at_ < count)
@@ -303,9 +303,9 @@ theorem tick_loop_step_slot_spec {M Bf Rn Rw Ow : Type}
 
 /-- The existing row-storage law makes the absent-slot writer an exact
 identity; this is independent of every timer condition. -/
-theorem tick_loop_step_empty {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ next : Usize)
+theorem tick_loop_step_empty {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ next : Usize)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (inside : at_ < count)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (none, back))
@@ -318,10 +318,10 @@ theorem tick_loop_step_empty {M Bf Rn Rw Ow : Type}
 
 /-- A quiet occupied slot advances the public tick loop while keeping the same
 record histories, row invariants, and timer obligations. -/
-theorem tick_loop_step_quiet {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem tick_loop_step_quiet {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ next count : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (relation : TcpTopRel mem laws config key s l h)
@@ -357,17 +357,17 @@ theorem tick_loop_step_quiet {M Bf Rn Rw Ow : Type}
 #print axioms tick_loop_step_quiet
 
 /-- The loop has no work once the captured row count is reached. -/
-theorem tick_loop_done {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+theorem tick_loop_done {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (now : U64) (count at_ : Usize) (done_ : ¬ at_ < count) :
     Tcp.tick_loop mem s now count at_ = ok s := by
   rw [Tcp.tick_loop, ite_eq_right done_]
 
 /-- An all-quiet suffix terminates without changing any row observation or
 any host field other than the representation of row storage. -/
-theorem tick_loop_quiet {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ : Usize)
+theorem tick_loop_quiet {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ : Usize)
     (quiet : ∀ i row, at_.val ≤ i.val → i.val < count.val →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
       ¬ TcpLayerTopTimersTickEarly.TickDue row now) :
@@ -384,7 +384,7 @@ theorem tick_loop_quiet {M Bf Rn Rw Ow : Type}
       obtain ⟨next, advance, nextVal⟩ := TcpLayerScoreboard.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) room)
       have nextEq : next.val = at_.val + 1 := by simpa using nextVal
       obtain ⟨o, back, read, readMut⟩ := laws.rows.1 s.rows at_
-      let middle : Tcp M Bf Rn Rw Ow := { s with rows := back o }
+      let middle : Tcp M Bf Rn Rw Ow Ls := { s with rows := back o }
       have step : Tcp.tick_loop mem s now count at_ = Tcp.tick_loop mem middle now count next := by
         exact tick_loop_skip_spec mem s now count at_ next o back inside readMut advance (by
           intro row eq
@@ -422,10 +422,10 @@ theorem tick_loop_quiet {M Bf Rn Rw Ow : Type}
 
 /-- The actual public tick inherits the quiet-loop result at its effective
 host clock, retaining the exact state returned by the clock step. -/
-theorem tick_quiet {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (now effective : U64)
-    (clocked : Tcp M Bf Rn Rw Ow) (count : Usize)
+theorem tick_quiet {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (now effective : U64)
+    (clocked : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (clock : Tcp.step_clock mem s now = ok (effective, clocked))
     (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count clocked.rows = ok count)
     (quiet : ∀ i row, i.val < count.val →

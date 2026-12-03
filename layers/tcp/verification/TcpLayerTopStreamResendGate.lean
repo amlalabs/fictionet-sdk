@@ -181,10 +181,10 @@ private theorem plan_row_resend_gate {B E : Type}
     · rw [TcpLayerTopTimersRowUnsent.if_false' htxt] at hplan
       exact hcheck_branch row1 hplan
 
-private theorem offer_tail_resend_gate {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem offer_tail_resend_gate {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (len : Usize)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (h : (if row.owes then do
@@ -274,10 +274,10 @@ private theorem offer_tail_resend_gate {M Bf Rn Rw Ow : Type}
               planned hp1_eq hplan1
   · cases (Prod.mk.inj (ok_inj h)).1
 
-private theorem offer_after_tick_resend_gate {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem offer_after_tick_resend_gate {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now eff : U64) (len : Usize)
     (h : Tcp.offer_after_tick mem s at_ now eff = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
     (s1.prepared = Prepared.Row at_ ∧
@@ -301,10 +301,10 @@ private theorem offer_after_tick_resend_gate {M Bf Rn Rw Ow : Type}
     | some row2 =>
       exact offer_tail_resend_gate mem hRows self1 s1 at_ now row2 back1 len hmut1 h
 
-private theorem offer_resend_gate {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem offer_resend_gate {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at_ now = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
     (s1.prepared = Prepared.Row at_ ∧
@@ -329,10 +329,10 @@ private theorem offer_resend_gate {M Bf Rn Rw Ow : Type}
     · simp only [hwf, Bool.false_eq_true, ↓reduceIte] at h
       exact offer_tail_resend_gate mem hRows s s1 at_ now row back0 len hmut0 h
 
-private theorem choose_rows_cold_loop_resend_gate {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem choose_rows_cold_loop_resend_gate {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize)
       (ridx len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem s now count at_ seen = ok (some (ridx, len), s1) →
@@ -379,10 +379,10 @@ private theorem choose_rows_cold_loop_resend_gate {M Bf Rn Rw Ow : Type}
       simp only [hge, ↓reduceIte] at hloop
       cases (Prod.mk.inj (ok_inj hloop)).1
 
-private theorem choose_len_loop0_resend_gate {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem choose_len_loop0_resend_gate {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen len : Usize),
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem s now count at_ seen = ok (some len, s1) →
       s1.prepared = Prepared.Reset ∨
@@ -421,10 +421,10 @@ private theorem choose_len_loop0_resend_gate {M Bf Rn Rw Ow : Type}
       simp only [hge, ↓reduceIte] at hloop
       cases (Prod.mk.inj (ok_inj hloop)).1
 
-private theorem choose_len_resend_gate {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem choose_len_resend_gate {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (len at_ : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (len at_ : Usize)
     (hcl : Tcp.choose_len mem s now = ok (some len, s1))
     (hsel : s1.prepared = Prepared.Row at_) :
     ∃ c : conn.Conn Bf Rn,
@@ -485,8 +485,8 @@ private theorem choose_len_resend_gate {M Bf Rn Rw Ow : Type}
     · rw [hsel] at hp1; obtain rfl := Prepared.Row.inj hp1; exact ⟨c, hc1, src⟩
 /-- **The R1/R2 gate of a prepared row**: when `prepare` selects a row, an occupying plan that
 starts below SND.MAX passed `check_retrans_r1_r2` at the prepared clock. -/
-theorem prepare_resend_gate {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpLayerTopInv.TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+theorem prepare_resend_gate {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpLayerTopInv.TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow Ls}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hprep : (TcpLayerTopInv.tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))

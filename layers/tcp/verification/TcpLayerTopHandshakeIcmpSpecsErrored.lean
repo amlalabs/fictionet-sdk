@@ -145,8 +145,8 @@ theorem errored_quoted_readback (e : fictionet_interface_datagrams.Errored (Slic
   split <;> rfl
 
 /-- A quote that lacks the TCP sequence number is discarded before row lookup. -/
-theorem report_discards_incomplete_tcp_quote {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+theorem report_discards_incomplete_tcp_quote {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hshort : (tcpErroredOf e).quoted.length < 8) :
     Tcp.report mem s e = ok s ∧ icmpQuotedPair (tcpErroredOf e) = none := by

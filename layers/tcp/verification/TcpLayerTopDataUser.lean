@@ -877,9 +877,9 @@ theorem user_send_data_spec {B E : Type}
 
 /-! ## `Tcp.host_receive` and `Tcp.host_send` -/
 
-theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (now : U64)
+theorem tcp_host_receive_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (out : Slice U8)
     (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv_buffer ∧
@@ -935,7 +935,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
   cases o with
   | none =>
     have hback_id : back none = s.rows := laws.rows.2.2.2 s.rows nm.row back hmut
-    have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow) = s := by rw [hback_id]
+    have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow Ls) = s := by rw [hback_id]
     refine ⟨.Refused .ConnectionDoesNotExist, s, out, by rw [hs_eq],
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
       fun _ => ⟨rfl, rfl, rfl⟩,
@@ -1086,9 +1086,9 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
                     · exact h3 h)),
                fun _ _ => ⟨n, row1, rfl, hnv, hout1_take, hcons, by rw [hread nm.row]; simp⟩⟩⟩⟩
 
-theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (now : U64)
+theorem tcp_host_send_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8) (urgent : Bool)
     (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.send_buffer) :
@@ -1127,7 +1127,7 @@ theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
   cases o with
   | none =>
     have hback_id : back none = s.rows := laws.rows.2.2.2 s.rows nm.row back hmut
-    have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow) = s := by rw [hback_id]
+    have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow Ls) = s := by rw [hback_id]
     refine ⟨.Refused .ConnectionDoesNotExist, s, by rw [hs_eq],
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
       fun _ => ⟨rfl, rfl⟩,

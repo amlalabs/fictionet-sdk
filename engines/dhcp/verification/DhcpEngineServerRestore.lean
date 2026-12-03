@@ -462,7 +462,7 @@ theorem declined_sound_ok (rows : Slice server.Declined) (len : Usize) (now : U6
 
 /-! ## The constructor -/
 
-theorem new_contract {M B O D J : Type} (inst : server.Memory M B O D J) : NewContract inst := by
+theorem new_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) : NewContract inst := by
   intro _laws config arenas now restored s0 h
   unfold server.Server.new at h
   rw [DhcpEngineClient.limit_eq, bind_ok] at h
@@ -613,9 +613,9 @@ theorem new_contract {M B O D J : Type} (inst : server.Memory M B O D J) : NewCo
     exact htimes k (by omega)
 
 /-- `Server::new` holds no offer. -/
-theorem new_offers {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
-    (arenas : server.Arenas M B O D J) (now : U64) (restored : server.Restored)
-    (s0 : server.Server M B O D J)
+theorem new_offers {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (arenas : server.Arenas M B O D Pl J) (now : U64) (restored : server.Restored)
+    (s0 : server.Server M B O D Pl J)
     (h : server.Server.new inst config arenas now restored = ok (some s0)) :
     offersOf inst s0 = [] := by
   unfold server.Server.new at h

@@ -43,17 +43,17 @@ namespace TcpLayerTopCloseArrivePeerFinDue
 /-- A segment carrying `<FIN>` for an open data row bypasses header prediction
 (`take_with_ce` enters `take_general` after releasing the row borrow), as a
 `CLOSING` or `LAST-ACK` row does (`closing_public_take_general`). -/
-theorem peerFin_public_take_general {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_public_take_general {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     (target : TargetsRow mem s b i row true)
     (openRow : IsOpenDataState row.state)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b) :
     ∃ net bytes sy ce rows,
-      let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+      let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
       TcpTopRel mem laws config key start l h ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
@@ -76,7 +76,7 @@ theorem peerFin_public_take_general {M Bf Rn Rw Ow : Type}
     .inr ⟨openRow, rfl⟩
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin closing
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   have started : TcpTopRel mem laws config key start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2⟩ rel
@@ -106,12 +106,12 @@ theorem peerFin_public_take_general {M Bf Rn Rw Ow : Type}
 /-- After a tick that kept the selected open data row (`closed = false`, the
 slot holding `row1` in an open data state), `Tcp.take_general` continues on
 `row1`: the `TakeOut` of the four open data states, with no reset owed. -/
-theorem take_general_open_after_kept_tick {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_open_after_kept_tick {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {i : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row1 : conn.Conn Bf Rn}
+    {i : Usize} {s2 : Tcp M Bf Rn Rw Ow Ls} {row1 : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags sy net = ok false)
@@ -165,12 +165,12 @@ theorem take_general_open_after_kept_tick {M Bf Rn Rw Ow : Type}
 
 /-- After a kept tick, the arrival that leaves the row neither `Closed` nor
 `Listen` with no reply writes the row back at slot `i`. -/
-theorem take_general_open_after_kept_tick_row {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_open_after_kept_tick_row {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {i : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row1 final : conn.Conn Bf Rn}
+    {i : Usize} {s2 : Tcp M Bf Rn Rw Ow Ls} {row1 final : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags sy net = ok false)
@@ -213,12 +213,12 @@ theorem take_general_open_after_kept_tick_row {M Bf Rn Rw Ow : Type}
 
 /-- After a kept tick, an arrival that closes the row (`<RST>`) with no reply
 writes the closed row back at slot `i`. -/
-theorem take_general_open_after_kept_tick_closed {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_open_after_kept_tick_closed {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {i : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row1 final : conn.Conn Bf Rn}
+    {i : Usize} {s2 : Tcp M Bf Rn Rw Ow Ls} {row1 final : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags sy net = ok false)
@@ -256,7 +256,7 @@ theorem take_general_open_after_kept_tick_closed {M Bf Rn Rw Ow : Type}
 
 section Arms
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
   (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
 
 /-- The `controlOnly` of a full-reset-ring arrival after the due tick closed an
@@ -265,7 +265,7 @@ SND.MAX`, `ClosingDeferredDue`). `controlOnly` reads `earliestRtoPosition`,
 which holds the deferred first send's origin;
 The selected deferred origin supplies the pre-arrival control position. -/
 def PeerFinDeferredControl : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
     SelectedCloseArrival mem laws config key s l b i row true →
@@ -289,10 +289,10 @@ events, records and timing. What remains is the peer-`<FIN>` segment on
 `current` (`arrive_row_with` ticks `current` again at the same clock, then runs
 the RFC 9293 3.10.7.4 checks). -/
 def PeerFinKeptArm : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
-    {rows : Rw} {after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn}
+    {rows : Rw} {after : Tcp M Bf Rn Rw Ow Ls} {current : conn.Conn Bf Rn}
     {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)},
     TcpTopRel mem laws config key s l h →
     SelectedCloseArrival mem laws config key s l b i row true →
@@ -314,11 +314,11 @@ def PeerFinKeptArm : Prop :=
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final)) →
     Tcp.step_clock mem { s with rows := rows } now =
-      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
-        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) →
-    Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) i
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) = ok (false, after) →
-    TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after i →
+      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now,
+        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) →
+    Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) i
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) = ok (false, after) →
+    TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) after i →
     SlotSome mem after i current →
     current.state = row.state →
     TcpTopRel mem laws config key after (l ++ events) h →
@@ -328,10 +328,10 @@ def PeerFinKeptArm : Prop :=
     NotBeforeInv mem laws after cs (l ++ events) →
     DueInv mem laws after cs (l ++ events) →
     (tcpHostForm config.receive_bytes key).At
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events →
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val events →
     OnTime (tcpHostForm config.receive_bytes key) l events
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val →
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val →
     ArriveObl mem laws config key s l h now b
 
 end Arms

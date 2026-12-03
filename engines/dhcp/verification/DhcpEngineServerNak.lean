@@ -41,7 +41,7 @@ theorem ofNat_toNat (c : UInt8) (n : Nat) (h : c.toNat = n) (hn : n < 256) : c =
   rw [h]; simp; omega
 
 /-- `nak` meets `NakContract`. -/
-theorem nak_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
+theorem nak_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
     DhcpServerStep.NakContract inst := by
   intro s p k r j m rx db out o out' hj hp htype h
   have hpool := hp.pool

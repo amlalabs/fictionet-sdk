@@ -371,8 +371,8 @@ theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
 
 /-- Two hosts `s0` and `s` are row-observationally identical (all scalar/owed/clock
 fields equal, same `Rows.count`, and same `Rows.row` at every slot). -/
-def TcpRowsEquiv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s0 s : Tcp M Bf Rn Rw Ow) : Prop :=
+def TcpRowsEquiv {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s0 s : Tcp M Bf Rn Rw Ow Ls) : Prop :=
   s0.owed = s.owed ∧ s0.owed_start = s.owed_start ∧ s0.owed_len = s.owed_len ∧
   s0.key = s.key ∧ s0.turn = s.turn ∧ s0.prepared = s.prepared ∧ s0.built = s.built ∧
   s0.reports_owed = s.reports_owed ∧ s0.advice_owed = s.advice_owed ∧
@@ -383,15 +383,15 @@ def TcpRowsEquiv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows j =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
 
-theorem tcpRowsEquiv_refl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
+theorem tcpRowsEquiv_refl {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) : TcpRowsEquiv mem s s :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
 
 /-- The witness half of `tcpTopRel_of_rowsEquiv`: a row-equivalent host keeps
 `RowsInv`, `NotBeforeInv` and `DueInv` at the same witness `cs`. -/
-theorem witness_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem witness_of_rowsEquiv {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {s0 s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (heq : TcpRowsEquiv mem s0 s)
     (hrows : RowsInv mem laws config key s cs l) (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l) :
@@ -461,9 +461,9 @@ theorem witness_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         pending_report_pullable := fun i r inc ha hnp => by
           rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
 
-theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s0 s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s)
     (hRel : TcpTopRel mem laws config key s l h) :
     TcpTopRel mem laws config key s0 l h := by
@@ -533,9 +533,9 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 /-- `tcpTopRel_of_rowsEquiv` at a named witness: the relation, and `RowsInv`,
 `NotBeforeInv` and `DueInv` at the witness `cs` of `s`. -/
-theorem tcpTopRel_of_rowsEquiv_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpTopRel_of_rowsEquiv_with {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s0 s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (heq : TcpRowsEquiv mem s0 s)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -545,9 +545,9 @@ theorem tcpTopRel_of_rowsEquiv_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l :=
   ⟨tcpTopRel_of_rowsEquiv heq hRel, witness_of_rowsEquiv heq hrows hnb hdue⟩
 
-theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (now : U64)
     (hnot : ∀ (sp dp : U16) (i : Usize),
       Tcp.find_for mem s net sp dp = ok (some i) →
@@ -560,7 +560,7 @@ theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow : Type} {mem : memory.
         Tcp.take_general mem s0 net bytes syns false eff := by
   obtain ⟨n, hn⟩ := hcnt
   obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   suffices h : ∃ s0, TcpRowsEquiv mem s0 s1 ∧
       Tcp.take mem s net bytes syns now = Tcp.take_general mem s0 net bytes syns false eff by
     obtain ⟨s0, heq, htk⟩ := h
@@ -657,9 +657,9 @@ theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow : Type} {mem : memory.
 
 /-- The path probe notice at a named witness: the host clock moves, the rows and
 the witness are kept. -/
-theorem arrive_probe_due_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_probe_due_with {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
     (hRel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -682,9 +682,9 @@ theorem arrive_probe_due_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (by simp [ev, CallsEv.down, downs]) hreads hrows hnb hdue
   exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
-theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_probe_due {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
     (hRel : TcpTopRel mem laws config key s l h) :
     ArriveObl mem laws config key s l h now (.ProbeDue p pn) := by
@@ -694,9 +694,9 @@ theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
 
 /-! ## Refused host calls -/
 
-theorem call_refused_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_refused_of_rowsEquiv {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data out : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -723,8 +723,8 @@ theorem call_refused_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (by simp [ev, CallsEv.down, downs])
   exact ⟨(.Refused te, out), s', [ev], hcall, tcpTopRel_of_rowsEquiv heq hRel1, hAt, hOT⟩
 
-theorem tcpHostApi_call_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}
+theorem tcpHostApi_call_eq {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}
     {data out out' : Slice U8} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
     (h : Tcp.host_call mem s now c data out = ok (ans, s', out')) :
     (tcpHostApi mem).call s now (c, data, out) = ok ((ans, out'), s') := by
@@ -732,9 +732,9 @@ theorem tcpHostApi_call_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 
 /-- `CallObl` for `TcpHostCall.Status` when the slot is absent, has mismatched
 generation, or is `Closed`. -/
-theorem call_status_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_status_refused {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
     (href : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none ∨
@@ -742,7 +742,7 @@ theorem call_status_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
     CallObl mem laws config key s l h now (.Status nm, data, out) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   obtain ⟨ans, hans, hcases⟩ := host_status_spec laws.rows s1 nm
   have hans_eq : ans = .Refused .ConnectionDoesNotExist := by
     rcases hcases with ⟨row, ho, hgen, hne, -⟩ | ⟨-, heq⟩
@@ -759,16 +759,16 @@ theorem call_status_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       ok ((.Refused .ConnectionDoesNotExist, out), s1) :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
       rw [hs1, hans, bind_ok])
   exact call_refused_of_rowsEquiv now eff (.Status nm) data out .ConnectionDoesNotExist
     .connectionDoesNotExist hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 /-- `CallObl` for `TcpHostCall.Set` when the slot is absent, has mismatched
 generation, or is `Closed`. -/
-theorem call_set_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_set_refused {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -777,7 +777,7 @@ theorem call_set_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
     CallObl mem laws config key s l h now (.Set nm setting, data, out) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s1.rows nm.row
   cases o with
   | none =>
@@ -786,7 +786,7 @@ theorem call_set_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         ok ((.Refused .ConnectionDoesNotExist, out), s1) :=
       tcpHostApi_call_eq (by
         unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
         rw [hs1]
         simp only [Tcp.host_set, hmut, bind_ok, uncurry_apply_pair, hb])
     exact call_refused_of_rowsEquiv now eff (.Set nm setting) data out .ConnectionDoesNotExist
@@ -814,7 +814,7 @@ theorem call_set_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         ok ((.Refused .ConnectionDoesNotExist, out), { s1 with rows := back (some row) }) :=
       tcpHostApi_call_eq (by
         unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
         rw [hs1, hset, bind_ok]; simp only [uncurry_apply_pair])
     obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
     have heq : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by

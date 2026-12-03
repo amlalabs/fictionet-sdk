@@ -22,9 +22,9 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvFrontNow
 
-theorem rel_row_now_bump {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rel_row_now_bump {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     (hRel : TcpTopRel mem laws config key s l h)
     (hslot : SlotSome mem s at_ row)
@@ -39,9 +39,9 @@ theorem rel_row_now_bump {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (fun h0 => by rw [hro]; exact h0) (fun h0 => by rw [hao]; exact h0))
 
 /-- `rel_row_now_bump` at a named witness `cs`: the witness is kept. -/
-theorem rel_row_now_bump_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rel_row_now_bump_with {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

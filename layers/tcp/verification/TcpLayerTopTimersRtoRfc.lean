@@ -88,10 +88,10 @@ theorem arm_deferred_first_trace_count {B E : Type}
 
 /-- The selected first handoff writes the armed row and records its retry
 origin in the endpoint history. The ordinary lower callback accompanies it. -/
-theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
-    (mem : memory.Memory M B E Rw Ow)
+theorem deferred_chosen_first_trace {M B E Rw Ow Ls Secret : Type}
+    (mem : memory.Memory M B E Rw Ow Ls)
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M B E Rw Ow) (now : U64) (at_ : Usize) (row armed : conn.Conn B E) (n : Usize)
+    (s : Tcp M B E Rw Ow Ls) (now : U64) (at_ : Usize) (row armed : conn.Conn B E) (n : Usize)
     (selected : s.prepared = Prepared.Row at_)
     (rowCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (inRange : at_.val < n.val)

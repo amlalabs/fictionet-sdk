@@ -54,7 +54,7 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowDeferredPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Transfer `RowRecords` across two rows sharing all read fields and monotone `now`. -/

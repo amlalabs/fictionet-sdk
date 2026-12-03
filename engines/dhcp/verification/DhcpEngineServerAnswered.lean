@@ -75,8 +75,8 @@ theorem offer_row_loop_spec (rows : Slice server.Offer) (len : Usize) (pool : Us
 /-- `answered`: for a SELECTING request, a held offer of the requested
 address to the client on its pool, for the request's 'xid'; none for the
 other forms. -/
-theorem answered_spec {M B O D J : Type} (inst : server.Memory M B O D J)
-    (config : server.config.Config) (laws : Laws inst) (s : server.Server M B O D J)
+theorem answered_spec {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (config : server.config.Config) (laws : Laws inst) (s : server.Server M B O D Pl J)
     (hI : Inv inst config s) (pool : Usize) (key : server.Key) (hk : key.length.val ≤ 255)
     (kind : server.receive.RequestKind) (xid : U32) :
     ∃ res, server.acknowledge.Server.answered inst s pool key kind xid = ok res ∧

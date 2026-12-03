@@ -31,8 +31,8 @@ theorem bumped_cases {Bf Rn : Type} {c : Nat} {r r' : conn.Conn Bf Rn} (h : Bump
 
 /-- A state step that moves only the host clock (forward) and the rows'
 clocks (`Bumped`). -/
-structure Step {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s s' : Tcp M Bf Rn Rw Ow) : Prop where
+structure Step {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s s' : Tcp M Bf Rn Rw Ow Ls) : Prop where
   key : s'.key = s.key
   owed : s'.owed = s.owed
   owed_len : s'.owed_len = s.owed_len
@@ -65,8 +65,8 @@ structure LogStep (rb : Usize) (key : Std.Array U8 32#usize) (l l' : List (Calls
 
 section rows
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {s s' : Tcp M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+  {s s' : Tcp M Bf Rn Rw Ow Ls}
 
 theorem slot_back (hs : Step mem s s') {i : Usize} {r' : conn.Conn Bf Rn}
     (h : SlotSome mem s' i r') : ∃ r, SlotSome mem s i r ∧ Bumped s'.clock.val r r' := by
@@ -184,7 +184,7 @@ end rmi
 
 section frame
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- The `slot_wf` clause of `RowsInv` at one row. -/
@@ -212,7 +212,7 @@ theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i 
       b23, b24, b25, b26, b27.imp id (fun h0 => Nat.le_trans h0 hx),
       inc, h1, rmi_now h2 hl x hx, h3⟩
 
-variable {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+variable {s s' : Tcp M Bf Rn Rw Ow Ls} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
 
 theorem activeRowInc_back {key : Std.Array U8 32#usize}
     (hrows : RowsInv mem laws config key s cs l) (hs : Step mem s s')

@@ -54,7 +54,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowTickOfferAndPreparePlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **100% Unconditional** `RowRecords` preservation across `output.Conn.restart_after_idle`
@@ -427,9 +427,9 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       (by rw [hrest_eq]) (by rw [hrest_eq]; exact hmss_eq)
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.IdleRestartReceipt`. -/
-def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
+def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     {plan : output.Plan} (now : U64),
     TcpTopRel mem laws config key s l h →
@@ -450,7 +450,7 @@ def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (true, restarted) →
-    let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
+    let s' : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key
     ∃ esIdle cs',
       TcpTopRel mem laws config key s' (l ++ esIdle) h ∧

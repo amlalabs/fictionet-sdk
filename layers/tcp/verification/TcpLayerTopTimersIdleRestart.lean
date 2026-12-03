@@ -506,10 +506,10 @@ private theorem plan_open_zero_of_empty {B E : Type}
             · rw [← ok_inj hp']
             · rw [← ok_inj hp']
 
-theorem established_of_open_state {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem established_of_open_state {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {plan : output.Plan}
     (hold : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i row)
@@ -2493,10 +2493,10 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     exact TcpLayerTopInv.settingsReads_append_noSettings inc.agreed inc.agreed
       inc.start.isReopened inc.start.isReopened (entries inc.log) es hnoSet
 
-theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s i row)
@@ -2667,8 +2667,8 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
              clear havoid hcold sums hmax_le hrepH hprev hhas hlast hrto hep hrm hRows hrun
              split <;> split <;> simp_all)
 
-theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem slotInv_after_idleRestart {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row restarted : conn.Conn Bf Rn}
@@ -2941,10 +2941,10 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
         obtain ⟨rfl, _⟩ := hback inc0 ha
         exact (hneg hno').elim }
 
-theorem idleRestart_step {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem idleRestart_step {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {plan : output.Plan} (now : U64)
@@ -2966,7 +2966,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
     (hcnt : TcpLayerTopRowReads.ClosingNoText row)
     (hsendLe : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       TcpLayerTopRowRecovery.LastSendLe row inc) :
-    let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
+    let s' : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key
     ∃ esIdle cs',
       TcpTopRel mem laws config key s' (l ++ esIdle) h ∧
@@ -3006,7 +3006,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
   let eIdle : Entry Msg := .idleRestart s.clock.val cv
   let esIdle : List (CallsEv Msg) := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
   let xsIdle : List (Tagged Msg) := [eIdle].map (TcpLayerTopTimersTickReads.tickTag inc.pair)
-  let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some restarted) }
   let pre := (cs nm).dropLast
   have hcs_eq : cs nm = pre ++ [inc] := by
     have hne : cs nm ≠ [] := fun h0 => by rw [h0] at hlast; simp at hlast
@@ -3217,10 +3217,10 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
 `RowReads.closing_no_text` (the row is established, `established_of_open_state`)
 and `RowRecovery.last_send_sync` (the gap is measured from the log's last text
 send), and `RowsInvPlus` holds on the post-state. -/
-theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem idleRestartReceipt_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {plan : output.Plan} (now : U64)
@@ -3239,7 +3239,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerStepClock.effNow s now) =
         ok (true, restarted)) :
-    let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
+    let s' : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key
     ∃ esIdle cs',
       TcpTopRel mem laws config key s' (l ++ esIdle) h ∧
@@ -3274,7 +3274,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row restarted s.clock mssBound hrun_clk
   obtain ⟨cv, hcs_nm_eq, hcv_eq⟩ := hcs_nm inc hlast
-  let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some restarted) }
   let nm := slotRecordId i row
   let inc' := Inc.appendOwn inc [Ev.entry (.idleRestart s.clock.val cv)]
   have hent' : entries inc'.log = entries inc.log ++ [.idleRestart s.clock.val cv] := by

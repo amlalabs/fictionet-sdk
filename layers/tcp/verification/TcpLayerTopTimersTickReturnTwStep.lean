@@ -56,14 +56,14 @@ namespace TcpLayerTopTimersTickReturnTwStep
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The record of a reopened SYN-RECEIVED row at its R2 return.** Its last two logs: the
 TIME-WAIT log `prev` and the reopened log `inc`, the saved TIME-WAIT state against `prev`, and
 the log the return ends (`Inc.Ok`, `ClosedIncOk` after the tick, `IncFacts`), whichever reports
 the R1 marks raise. -/
-theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem tw_record {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l) cs)
@@ -188,7 +188,7 @@ theorem deferredTwLive_of_not_twDue {B E : Type} {at_ now : U64} {c : conn.Conn 
 /-- **An R2 return to the saved TIME-WAIT**, with the record witness's last log for the
 slot: the TIME-WAIT log `prev` resumed after the reopened log `inc` (`resumedNext prev inc`),
 the record's last two logs before the return. -/
-theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -563,7 +563,7 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     framed.2.2.2.1, framed.2.2.2.2.1, framed.2.2.2.2.2, pre, prev, inc, hcs, hlastN⟩, temporal⟩
 
 /-- **An R2 return to the saved TIME-WAIT.** -/
-theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -610,7 +610,7 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       hmax retry hr2 hno hk present hnoProbe hmask hcold hnd hrt hsyn_pa
   exact ⟨⟨rel, atNow, own, cs', reads, rows, notBefore, due, off⟩, timing⟩
 
-theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     (hRel : TcpTopRel mem laws config key s l h)

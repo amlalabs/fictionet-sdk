@@ -61,12 +61,12 @@ open TcpLayerTopHandshakeTakeRow (TakeOut seg_stamps_none seg_stamps_some with_s
 /-! ## `Tcp.take_general` for a CLOSING row -/
 
 /-- `Tcp.take_general` for a segment selecting a CLOSING row. -/
-theorem take_general_closing_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_closing_spec {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow Ls) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
     (present : Bool) (ecr : U32)
     (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
@@ -423,8 +423,8 @@ beyond our transmitted FIN runs the decoded SACK and CE branch:
 `arrive_ack_with` answers `Go` with the row in TIME-WAIT at the row's clock
 (`enter_time_wait`), and the actual `arrive_row_with` answers no reply with
 the row in TIME-WAIT at the row's clock. -/
-theorem closing_arrive_row_timeWait {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+theorem closing_arrive_row_timeWait {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} (laws : TcpStorageLaws mem)
     (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (ends : conn.Ends)
@@ -569,9 +569,9 @@ selects a CLOSING row at the host clock with no timer due, and
 LISTEN (TIME-WAIT, or still CLOSING). Then
 `Tcp.take_general` answers `.Row i` with the host at the row's clock whose
 slot `i` holds `final`, every other slot kept. -/
-theorem take_general_closing_row {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_closing_row {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row final : conn.Conn Bf Rn}
@@ -607,7 +607,7 @@ theorem take_general_closing_row {M Bf Rn Rw Ow : Type}
   rw [hrow] at erow
   obtain rfl := ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows i row back emut row
-  let s2 : Tcp M Bf Rn Rw Ow := { s with
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := row.now
     rows := back (some row)
     reports_owed := row.reports.pending || s.reports_owed
@@ -662,9 +662,9 @@ Then `Tcp.take_general` answers `.Row i` with the host whose slot `i` holds a
 row in TIME-WAIT at the row's clock; the log after the arrival is in
 TIME-WAIT (not CLOSING, not LAST-ACK) with its anchor at the arrival, and the
 written row meets `NotBeforeInv.time_wait_exact` against it. -/
-theorem closing_take_general_timeWait {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem closing_take_general_timeWait {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
@@ -792,8 +792,8 @@ arrival as `closing_arrive_row_timeWait`, but the in-range ACK is not beyond
 our transmitted FIN. `arrive_ack_with` answers `Go` with the row still
 CLOSING, and the actual `arrive_row_with` answers no reply with the row still
 CLOSING (the `Go` tail takes no text after the peer's FIN). -/
-theorem closing_arrive_row_stay {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+theorem closing_arrive_row_stay {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} (laws : TcpStorageLaws mem)
     (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (ends : conn.Ends)
@@ -934,9 +934,9 @@ theorem closing_arrive_row_stay {M Bf Rn Rw Ow : Type}
 
 /-- The selected CLOSING row whose arrival's ACK does not cover our FIN is
 written back still CLOSING by the actual `Tcp.take_general`. -/
-theorem closing_take_general_stay {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem closing_take_general_stay {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}

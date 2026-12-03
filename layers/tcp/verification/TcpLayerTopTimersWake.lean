@@ -31,7 +31,7 @@ namespace TcpLayerTopTimersWake
 
 section Walk
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- What a row asks of the walk: work now (a reset owed, or a segment or
 held text the next pull handles) when it owes and its plan is not
@@ -65,7 +65,7 @@ theorem lessWake_le (row : conn.Conn Bf Rn) (wake : U64) :
 theorem reset_with_self (row : conn.Conn Bf Rn) :
     ({ row with reset := row.reset } : conn.Conn Bf Rn) = row := rfl
 
-theorem earliest_loop_none (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : U64)
+theorem earliest_loop_none (s : Tcp M Bf Rn Rw Ow Ls) (count at_ at1 : Usize) (w : U64)
     (hlt : at_ < count)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok none)
     (hat1 : at_ + 1#usize = ok at1) :
@@ -73,7 +73,7 @@ theorem earliest_loop_none (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
   conv_lhs => unfold walk; rw [Tcp.earliest_loop]
   simp [hlt, hrow, hat1]
 
-theorem earliest_loop_cold (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : U64)
+theorem earliest_loop_cold (s : Tcp M Bf Rn Rw Ow Ls) (count at_ at1 : Usize) (w : U64)
     (row : conn.Conn Bf Rn) (hlt : at_ < count)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (howes : row.owes = false)
@@ -88,7 +88,7 @@ theorem earliest_loop_cold (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
   · have hw' : ¬ row.incarnation.timers.wake < w := hw
     simp [hlt, hrow, howes, hat1, hw, hw']
 
-theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : U64)
+theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow Ls) (count at_ at1 : Usize) (w : U64)
     (row : conn.Conn Bf Rn) (p : output.Planned) (hlt : at_ < count)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (howes : row.owes = true) (hp : planOf mem row = ok p)
@@ -164,13 +164,13 @@ theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
     cases p <;> simp [hlt, hrow, howes, hr, hp'', hp3]
 
 /-- Some row in `at_..count` is hot. -/
-def HotIn (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) : Prop :=
+def HotIn (s : Tcp M Bf Rn Rw Ow Ls) (count at_ : Usize) : Prop :=
   ∃ (j : Usize) (row : conn.Conn Bf Rn) (p : output.Planned), at_.val ≤ j.val ∧ j.val < count.val ∧
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) ∧
     planOf mem row = ok p ∧ Hot row p
 
 /-- `m` is the least of `wake` and the `timers.wake` of the rows in `at_..count`. -/
-def MinIn (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) (wake m : U64) : Prop :=
+def MinIn (s : Tcp M Bf Rn Rw Ow Ls) (count at_ : Usize) (wake m : U64) : Prop :=
   m.val ≤ wake.val ∧
   (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
@@ -181,7 +181,7 @@ def MinIn (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) (wake m : U64) : Prop :=
 
 /-- How the walk ends with least wake `m`: `earliest_near_max` when every
 row deadline is `FAR` and the host clock is past `FAR / 2`, else `m`. -/
-def walkEnd (s : Tcp M Bf Rn Rw Ow) (m : U64) : Result U64 :=
+def walkEnd (s : Tcp M Bf Rn Rw Ow Ls) (m : U64) : Result U64 :=
   if m = seq.FAR ∧ seq.FAR.val / 2 ≤ s.clock.val then Tcp.earliest_near_max mem s else ok m
 
 theorem far_val : seq.FAR.val = 18446744073709551615 := by
@@ -192,7 +192,7 @@ theorem far_half : ∃ h : U64, seq.FAR / 2#u64 = ok h ∧ h.val = seq.FAR.val /
   exact ⟨h, hh, by simpa using hhv⟩
 
 /-- The walk past its last row. -/
-theorem walk_end (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) (wake : U64)
+theorem walk_end (s : Tcp M Bf Rn Rw Ow Ls) (count at_ : Usize) (wake : U64)
     (hge : ¬ at_ < count) :
     walk mem s count wake at_ = walkEnd mem s wake := by
   obtain ⟨h, hh, hhv⟩ := far_half
@@ -221,7 +221,7 @@ and the walk ends (`walkEnd`) with the least `m` of `wake` and the
 `timers.wake` of the rows in range. -/
 theorem earliest_loop_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) :
+    (s : Tcp M Bf Rn Rw Ow Ls) :
     ∀ (fuel : Nat) (count at_ : Usize) (wake : U64),
       count.val - at_.val ≤ fuel →
       (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →

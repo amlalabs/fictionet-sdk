@@ -55,9 +55,9 @@ def dest0 : server.Dest where
 
 /-- The mutant: a `receive` that answers every datagram with the offer
 whose option 43 is [1], changing nothing. -/
-def mutReceive {M B O D J : Type} (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
+def mutReceive {M B O D Pl J : Type} (_inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (_payload : Slice U8) (_iface : U32) (_out : Slice U8) :
-    Result (server.Outcome × server.Server M B O D J × Slice U8) :=
+    Result (server.Outcome × server.Server M B O D Pl J × Slice U8) :=
   ok (.Reply 247#usize dest0, s, offerWire)
 
 /-- RFC 2132 §8.4: with several items in option 43, a server whose replies

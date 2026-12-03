@@ -48,7 +48,7 @@ def TickCalm {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **A row tick that logs nothing.** Slot `i` holds `row` with a four-tuple, the tick

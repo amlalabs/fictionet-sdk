@@ -45,18 +45,18 @@ theorem input_eq (x : Rx) (srcA dstA : fictionet_core.addresses.Address) (si : S
   subst source
   simp only [Rx.input, hx_arr, hx_bytes, arrOf, HostForm.Arriving.arrival]
 
-variable {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow Ls : Type}
 
 /-- The facts a connection step takes about the arrival, read off the front
 and the row's match with its record's last log. -/
-theorem arm_inputs {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arm_inputs {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
@@ -91,17 +91,17 @@ theorem arm_inputs {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws me
   · rw [hx_t, F.clock_eq]
 
 /-- A slot other than `at_` holds the same row after the write-back. -/
-theorem slotSome_back_other {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem slotSome_back_other {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
-      eff s0 s2 back2 sg ends) (c : conn.Conn Bf Rn) (t : Tcp M Bf Rn Rw Ow)
+      eff s0 s2 back2 sg ends) (c : conn.Conn Bf Rn) (t : Tcp M Bf Rn Rw Ow Ls)
     (ht : t.rows = back2 (some c)) (j : Usize) (r : conn.Conn Bf Rn) (hj : j ≠ at_) :
     SlotSome mem t j r ↔ SlotSome mem s j r := by
   constructor
@@ -115,18 +115,18 @@ theorem slotSome_back_other {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     · rw [ht, F.back_other c j hj]; exact hr
 
 /-- The written-back row is in slot `at_`. -/
-theorem slotSome_back {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem slotSome_back {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends) (hslot : SlotSome mem s at_ row)
-    (c : conn.Conn Bf Rn) (t : Tcp M Bf Rn Rw Ow) (ht : t.rows = back2 (some c)) :
+    (c : conn.Conn Bf Rn) (t : Tcp M Bf Rn Rw Ow Ls) (ht : t.rows = back2 (some c)) :
     SlotSome mem t at_ c := by
   obtain ⟨n, hn, hlt, -⟩ := hslot
   refine ⟨n, ?_, hlt, ?_⟩
@@ -134,17 +134,17 @@ theorem slotSome_back {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
   · rw [ht]; exact F.back_at c
 
 /-- A conflicting listener at another slot is the same after the write-back. -/
-theorem listenConflict_back_iff {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem listenConflict_back_iff {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
-      eff s0 s2 back2 sg ends) (c : conn.Conn Bf Rn) (t : Tcp M Bf Rn Rw Ow)
+      eff s0 s2 back2 sg ends) (c : conn.Conn Bf Rn) (t : Tcp M Bf Rn Rw Ow Ls)
     (ht : t.rows = back2 (some c)) (p : U16) (bd : conn.Bound) :
     TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem t at_ p bd ↔
       TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_ p bd := by
@@ -155,8 +155,8 @@ theorem listenConflict_back_iff {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
     exact ⟨j, r, hj, (slotSome_back_other F c t ht j r hj).mpr hs, hst, hp, hov⟩
 
 /-- A row whose report flag is the old row's adds nothing to the host's flag. -/
-theorem reports_back {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem reports_back {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (hQ : HostQueueInv mem laws s l) {at_ : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s at_ row) (ro : Bool) (hro : ro = s.reports_owed) :
     (row.reports.pending || ro) = s.reports_owed := by
@@ -172,12 +172,12 @@ theorem reports_back {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
 
 /-- A take that ends with the row and a step that keeps `TcpTopRel` with its
 events at the call's clock give the arrival's obligation. -/
-theorem arriveObl_of_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arriveObl_of_step {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {at_ : Usize} {es : List (CallsEv Msg)}
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))

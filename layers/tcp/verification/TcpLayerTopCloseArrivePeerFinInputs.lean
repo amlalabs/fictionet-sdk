@@ -132,7 +132,7 @@ namespace TcpLayerTopCloseArrivePeerFinInputs
 
 section Universal
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- On any open-data `.Go` peer-`<FIN>` arrival, `acksNew` agrees with `c.send.una.val < ack.val`. -/
@@ -172,7 +172,7 @@ theorem peerFin_dupAcks_update {M' : Type} (a : Agreed) (tr : List (Entry M'))
   TcpLayerTopCloseArriveOpenFinRfc.dupAcks_snoc_received_fin a tr x m hfin
 
 /-- Outside `FinWait1` (`Established`, `FinWait2`, `CloseWait`), `SND.UNA ≠ ISS`. -/
-theorem peerFin_una_ne_iss_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_una_ne_iss_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state) (hnfw1 : c.state ≠ .FinWait1) :
@@ -211,7 +211,7 @@ theorem peerFin_est_after_of_una_ne {l : List (CallsEv Msg)} {nm : Nat} {c : con
 
 /-- SND.UNA past ISS on an open-data row other than FIN-WAIT-1
 (`peerFin_una_ne_iss_of_not_finWait1`, `OpenEnv.iss_le_una`). -/
-theorem peerFin_iss_lt_una_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_iss_lt_una_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
@@ -226,7 +226,7 @@ theorem peerFin_iss_lt_una_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
 /-- Unconditional `CrossingAckCompatible` whenever `c.send.iss.val < c.send.una.val`
 (automatic on `Established`, `FinWait2`, and `CloseWait`), and on `FinWait1` with
 `SND.UNA = ISS` given `c.agreed.scaling = .Off → c.agreed.send_shift.val = 0`. -/
-theorem peerFin_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
@@ -260,7 +260,7 @@ theorem peerFin_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
 
 /-- Unconditional `CrossingAckCompatible` whenever `c.state ≠ .FinWait1`
 (`Established`, `FinWait2`, `CloseWait`). -/
-theorem peerFin_crossingAckCompatible_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow}
+theorem peerFin_crossingAckCompatible_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
@@ -274,7 +274,7 @@ theorem peerFin_crossingAckCompatible_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow}
 
 /-- All 7 host fields of `PeerFinGoInputs` follow directly from `peerFin_go_row_fields`
 once `c'.recv.next.val < seq.LIMIT.val` (in particular, from `ProcRowOk` + `HasFourTuple c'.state`). -/
-theorem peerFin_go_host_fields_of_procRowOk {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+theorem peerFin_go_host_fields_of_procRowOk {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
@@ -482,10 +482,10 @@ discharges `c'.state = .CloseWait`, `c'.recv = c.recv`, `c'.reports = c.reports`
 all 7 host fields of `PeerFinGoInputs`, `ReceiveQueueOk` with `q = []`, `CrossingAckCompatible`,
 `receiveState_finDone_snoc_received`, `optUrg = none` reports clause, and
 `c'.ack_owed = true ∧ c'.owes = true` (accepted or through the zero-window allowance). -/
-theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
@@ -601,10 +601,10 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
 (`rxVerd = .outsideWindow`): the segment is not acceptable, so the tail takes the `<CWR>` step and
 no CE step (RFC 3168 section 6.1.5: a CE mark on an out-of-window segment is not honored), and the
 row's ECN state is `tailEcnCe c2 sg false`. -/
-theorem peerFin_closeWait_dup_outside_ecn {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_closeWait_dup_outside_ecn {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
@@ -694,10 +694,10 @@ theorem peerFin_closeWait_dup_outside_ecn {M Bf Rn Rw Ow : Type}
   rw [hc4, htail3]
 
 /-- Unconditional `Fld.snd_sync` on `CloseWait` duplicate `<FIN>` via `go_snd_sync_open`. -/
-theorem peerFin_closeWait_dup_snd_sync {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_closeWait_dup_snd_sync {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -733,10 +733,10 @@ theorem peerFin_closeWait_dup_snd_sync {M Bf Rn Rw Ow : Type}
 
 /-- Discharged structural, row, and `DueInv` readiness clauses of `ProcRowOk` for a
 `CloseWait` duplicate `<FIN>` (`c.state = .CloseWait`, `c.recv.fin = true`, `rxVerd = .accept`). -/
-theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
@@ -941,8 +941,8 @@ theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow : Type}
 
 /-- Unconditional `Fld.snd_sync` on a bare in-order `<FIN>` whenever `c.send.iss.val < c.send.una.val`
 (automatic on `Established` and `FinWait2`) via `go_snd_sync_open`. -/
-theorem peerFin_bare_snd_sync {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_bare_snd_sync {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -977,8 +977,8 @@ theorem peerFin_bare_snd_sync {M Bf Rn Rw Ow : Type}
 /-- **What the ACK check keeps on an ACK that does not advance** (`SEG.ACK ≤ SND.UNA`, any open
 state; `arrive_ack_with_sync_total_detail_spec`): SND.UNA, SND.MAX, the agreed options and the
 ends, and it records the segment's window as the last one seen. -/
-theorem peerFin_nonAdv_ack_row {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_nonAdv_ack_row {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
@@ -1024,8 +1024,8 @@ log with `quietReaction` after the receive. The receive tail keeps what the ACK 
 answers a fast retransmit: `same_ack_quiet_cong`, `same_ack_round_cold`, and
 `same_ack_cong_sync_quiet` discharge `Fld.cong_sync`. A round count the SACK ingest reset is
 read against the agreed SACK option (`agreed_sack_sync`). -/
-theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -1167,7 +1167,7 @@ def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (_sg : arrive.Seg) (a
 that joins the held runs (outside `TailGeometry`), case (4)(iii): the run cuts the text at the kept
 FIN, takes it and ignores the segment's (RFC 9293 section 3.10.7.4). Routed through the kept-join
 `other_go` steps (`KeptFinOk`) on ESTABLISHED, FIN-WAIT-1 and FIN-WAIT-2. -/
-def PeerFinKeptJoinCase {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def PeerFinKeptJoinCase {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (laws : TcpStorageLaws mem) (c _c2 : conn.Conn Bf Rn) (sg : arrive.Seg) (arv : Arrival) : Prop :=
   TcpLayerArrive.KeptFin c ∧
     c.recv_cold.early_fin.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
@@ -1196,9 +1196,9 @@ structure PeerFinGoInputsResidual : Prop where
   `c'.owes = true` + all `peerFin_closeWait_dup_row_clauses` are already discharged. The CE mark
   is honored only on an in-window segment (`rxInWin`, RFC 3168 section 6.1.5). -/
   closeWait_dup :
-    ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
-      {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+      {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
       {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
       {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1289,9 +1289,9 @@ structure PeerFinGoInputsResidual : Prop where
   `Fld.cong_sync` (`peerFin_est_bare_adv_cong_sync_any`
   covering both `¬ advEntered` and `advEntered`) are already discharged. -/
   est_bare_adv :
-    ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
-      {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+      {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
       {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
       {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1407,9 +1407,9 @@ structure PeerFinGoInputsResidual : Prop where
   `StateSyncAt`, `RcvFinAt`, `needsAck = true`, `Fld.snd_sync`,
   and `Fld.cong_sync` (`peerFin_est_bare_same_ack_cong_sync`) are already discharged. -/
   est_bare_same_ack :
-    ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
-      {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+      {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
       {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
       {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1516,9 +1516,9 @@ structure PeerFinGoInputsResidual : Prop where
   `FinInOrder`, `RcvFinAt`, `needsAck = true`, and `FinWait2 → TimeWait` (`TwEntered`, `TwExactAt`,
   `StateSyncAt`) are already discharged. -/
   bare_in_order_fw :
-    ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
-      {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+      {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
       {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
       {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1632,9 +1632,9 @@ structure PeerFinGoInputsResidual : Prop where
           (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c c' n)) ∧ HasFourTuple c'.state
 /-- `PeerFinGoStep` strengthened with `RowRecords (runsLaw laws) c inc`. -/
 def PeerFinGoPlusStep : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1702,9 +1702,9 @@ def PeerFinGoPlusStep : Prop :=
 `TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds` through the `other_go` slices
 widened to `FinUntaken`, and passed to `peerFinGoPlusStep_of_inputsResidual`. -/
 def PeerFinUntakenStep : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1774,9 +1774,9 @@ def PeerFinUntakenStep : Prop :=
 `TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds` through the kept-join
 `other_go` steps widened to `KeptFinOk`, and passed to `peerFinGoPlusStep_of_inputsResidual`. -/
 def PeerFinKeptJoinStep : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1847,7 +1847,7 @@ simultaneous open whose SYN is not yet acknowledged reads its send shift from th
 reads (`RowReads.shift_off`). -/
 theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
     (untaken : PeerFinUntakenStep) (keptJoin : PeerFinKeptJoinStep) : PeerFinGoPlusStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts harv hrep hdisc
     hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk
@@ -2096,10 +2096,10 @@ automatically extracts `RowRecords` on the bumped row `row0` (via `TcpLayerTopDa
 RFC 5961 `challenge` via `TcpLayerTopChallengeWire.challengeCount_of_rowReads`, discharges
 `CrossingOffers` via `RowMatchesInc.crossing_offers`, and routes the `.Go` branch through
 `PeerFinGoPlusStep` (zero `challengeCountOk`, zero `unaIssCrossingOffers`). -/
-theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)
@@ -2137,7 +2137,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
     Or.inr ⟨openRow, rfl⟩
   obtain ⟨rows', hsame, htwc⟩ := take_with_ce_phase3_to_general_received mem laws s net bytes sy
     (dgCeBit dg) now hdec hfind hslot hfin_eq hp3
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows' }
   let L : List (CallsEv Msg) := l ++ [.clockTick t]
   obtain ⟨relPlusClk, atC, onC⟩ := tcpTopInvPlus_clock_step now relPlus
   have hobs : TcpObsEq mem s1 (if now > s.clock then { s with clock := now } else s) := by
@@ -2169,7 +2169,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
   rw [hread1] at erow
   obtain rfl := TcpLayerArrive.ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s1.rows i row back emut row0
-  let s1b : Tcp M Bf Rn Rw Ow := { s1 with rows := back (some row0) }
+  let s1b : Tcp M Bf Rn Rw Ow Ls := { s1 with rows := back (some row0) }
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 s1b i row0 :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ecount,
       fun j hj => by
@@ -2288,7 +2288,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
     cases he : s.advice_owed with
     | false => rw [rel.host_queue.advice_owed_sound he i row hslot]; rfl
     | true => exact Bool.or_true _
-  have harrive_of : ∀ (after : Tcp M Bf Rn Rw Ow),
+  have harrive_of : ∀ (after : Tcp M Bf Rn Rw Ow Ls),
       Tcp.take_general mem s1 net bytes sy (dgCeBit dg) now1 = ok (.Row i, after) →
       (tcpTakes mem).arrive s now b = ok (.Done, after) := by
     intro after htake
@@ -2354,7 +2354,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
       (fun ht => absurd ht Bool.false_ne_true)
     have hwf := hRows.slot_wf i row0 hslot1b
     have hnr : row0.reset = conn.Reset.None := hRows.live_no_reset i row0 hslot1b (open_data_state_ne openRow).1
-    let afterR : Tcp M Bf Rn Rw Ow := { s1 with
+    let afterR : Tcp M Bf Rn Rw Ow Ls := { s1 with
       clock := now1
       rows := rows_final
       reports_owed := true || (row.reports.pending || s1.reports_owed)
@@ -2466,7 +2466,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
         | false =>
           have := rel.host_queue.reports_owed_sound hro i row hslot
           rw [hp] at this; cases this
-    let afterN : Tcp M Bf Rn Rw Ow := { s1 with
+    let afterN : Tcp M Bf Rn Rw Ow Ls := { s1 with
       clock := now1
       rows := rows_final
       reports_owed := (owing row0 ak ow ch ece cm).reports.pending ||
@@ -2520,7 +2520,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
     rw [hup.at_row] at erow'
     obtain rfl := TcpLayerArrive.ok_inj erow'
     obtain ⟨ecount', eread'⟩ := laws.rows.2.1 s1b.rows i row0 back' emut' final
-    let s' : Tcp M Bf Rn Rw Ow := { s1b with
+    let s' : Tcp M Bf Rn Rw Ow Ls := { s1b with
       rows := back' (some final)
       reports_owed := final.reports.pending || (row.reports.pending || s1.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || s1.advice_owed }
@@ -2559,7 +2559,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws s1
       net bytes sy (dgCeBit dg) now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩
       openRow hclk1 hle quiet htw harr ⟨hout.not_closed, hout.not_listen⟩
-    let after : Tcp M Bf Rn Rw Ow := { s1 with
+    let after : Tcp M Bf Rn Rw Ow Ls := { s1 with
       clock := now1
       rows := rows_final
       reports_owed := final.reports.pending || (row.reports.pending || s1.reports_owed)
@@ -2591,10 +2591,10 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
 /-- **Top-level peer-`<FIN>` arrival over `TcpTopInvPlus`**: combines
 `peerFin_arrival_quiet_plus` on the quiet branch with `onDue` on the due branch
 (zero `challengeCountOk`, zero `unaIssCrossingOffers`). -/
-theorem peerFin_arrival_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem peerFin_arrival_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)

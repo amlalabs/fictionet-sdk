@@ -64,9 +64,9 @@ private theorem no_owed_replies_of_reopen {B E : Type}
     · rw [quiet] at owed; cases owed
     · rw [equal] at sent; omega
 
-private theorem reopen_all_acks_sent {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+private theorem reopen_all_acks_sent {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (dueInv : DueInv mem laws s cs l) (active : ActiveRowInc mem laws s cs l i row inc)
     (seg : arrive.Seg) (can : canReopenTw row seg = true) :
@@ -294,9 +294,9 @@ private theorem tx_tos_rst_spec {B E : Type}
       unfold arrive.SYN arrive.RST; decide
     simp [bind_ok, lift, hbit]
 
-private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
+private theorem take_general_reopen_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -334,7 +334,7 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c') ∧
       (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
     rw [TcpLayerStepClock.step_clock_ite]
     have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
@@ -430,9 +430,9 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
       simp only [hreported, hs_ro, ↓reduceIte, bind_ok, s1]
     | simp only [hreported, Bool.false_eq_true, ↓reduceIte, bind_ok, s1]
 
-theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -470,7 +470,7 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
         TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row1 := by
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
     rw [TcpLayerStepClock.step_clock_ite]
     have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
@@ -485,7 +485,7 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
   obtain ⟨row1, rows1, htick, htp1, _, _, _, _, _, _, _, hcnt1, hget1_i, hget1_ne, tickRun⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
       hnot_idl hidle_eq hka_far unarmed hrep_sound hadv_sound
-  let stepped : Tcp M Bf Rn Rw Ow := { s1 with rows := rows1 }
+  let stepped : Tcp M Bf Rn Rw Ow Ls := { s1 with rows := rows1 }
   have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row stepped.rows i =
       ok (some row1) := hget1_i
   have tw : row1.incarnation.state = .TimeWait := htp1.state
@@ -536,9 +536,9 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
   exact ⟨row1, rows1, raw, htp1, hcnt1.trans hsame.1, hget1_i,
     (fun j other => (hget1_ne j other).trans (hsame.2 j)), tickRun⟩
 
-private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s step : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s step : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (slot : Usize) (row final : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
@@ -603,9 +603,9 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
       cases reply <;> cases reports : final.reports.pending <;>
         simp [endRead, bind_ok, reports, stamps, uncurry_apply_pair]
 
-theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (rows : Rw) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_reopen_retained {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (rows : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {slot : Usize} {row : conn.Conn Bf Rn}
@@ -659,7 +659,7 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
           let after ← Tcp.owe_with_ts mem written row.ends reply (final.settings.tos &&& 252#u8)
             final.settings.hop_limit seg.stamps.isSome (negotiatedResetTimestampValue final) ((seg.stamps.map (·.1)).getD 0#u32)
           ok (.Row slot, after)) := by
-  let started : Tcp M Bf Rn Rw Ow := { s with clock := now, rows := rows }
+  let started : Tcp M Bf Rn Rw Ow Ls := { s with clock := now, rows := rows }
   have clock : Tcp.step_clock mem started now = ok (now, started) := by
     rw [TcpLayerStepClock.step_clock_ite]
     have sameTime : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
@@ -675,7 +675,7 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
     countTicked, getTicked, getOther, _⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws started slot row now initial tw time live
       notIdleTimer idle keepAlive unarmed reports advice
-  let step : Tcp M Bf Rn Rw Ow := { started with rows := tickedRows }
+  let step : Tcp M Bf Rn Rw Ow Ls := { started with rows := tickedRows }
   obtain ⟨observed, put, getSame, mutate⟩ := laws.rows.1 tickedRows slot
   rw [getTicked] at getSame
   obtain rfl := Result.ok_injective getSame
@@ -830,10 +830,10 @@ private theorem le32_not_lt32_reop {a b : UInt32} (h : le32 a b = true) : lt32 b
 
 /-- Construct the RFC 6191 §2 closing arrival `x_reop` on the old `TIME-WAIT`
 incarnation and prove `RecvOk`. -/
-private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem reopen_recvOk_old {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -1019,10 +1019,10 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     · intro _ _ hproc; exact False.elim (notProcess hproc)
 
 /-- A stale eligible SYN supplies a silent receive observation for the old owner. -/
-theorem stale_reopen_observation {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem stale_reopen_observation {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -1305,10 +1305,10 @@ private theorem reopenCarried_lastReductionOffset {M : Type} (a : Agreed) (old :
       | _ => simp [Entry.setting] at he
   exact settingsOnly _ (fun e he => (List.mem_filter.mp he).2)
 
-private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem rmi_reopen_new {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l l' : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row row2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment}
@@ -1884,10 +1884,10 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         rw [hru]
         exact ⟨by rw [hrf.recv_urgent, hrf.recv_next, hrf.recv_irs], fun _ _ h => by cases h⟩ }
 
-private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem slotWf_reopen_new {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l l' : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {i : Usize} {row row2 c' : conn.Conn Bf Rn}
     {inc cNew : Inc Msg} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {now1 : U64}
@@ -2100,8 +2100,8 @@ When a decoded, non-ignored `Transport` segment targets a live `TimeWait` row
 (`isTimeWaitDue = false`, `user_timeout_at` not due) and satisfies
 `canReopenTw row seg = true`, proves `ArriveObl` (unparameterized `TcpTopRel`,
 `Kept`, `At`, and `OnTime`). -/
-def ReopenInput {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (b : Bl) (slot : Usize)
+def ReopenInput {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (b : Bl) (slot : Usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) : Prop :=
   ∃ proto dg src dst net bytes syns,
     b = .Upward (.Transport proto dg) ∧
@@ -2166,10 +2166,10 @@ theorem reopen_noSendRoom {B E : Type} {row : conn.Conn B E}
 
 /-- The fresh, zero-room SYN can be logged as a reset reply on the existing
 TIME-WAIT incarnation using the actual native timestamp setting. -/
-theorem zero_room_reopen_observation {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem zero_room_reopen_observation {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -2197,10 +2197,10 @@ theorem zero_room_reopen_observation {M Bf Rn Rw Ow : Type}
   exact reopen_recvOk_old reads active state wire options sequence flags timestamps admitted localHost
     .replyRst (.inl ⟨fresh, .inr ⟨reopen_noSendRoom options timestamps zero, rfl⟩⟩)
 
-theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -2287,7 +2287,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
     take_general_reopen_spec mem laws s rows' net bytes sy (dgCeBit dg) now1 hsame hdec hseg hign_seg
       hfind hrow_get htw (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le)
       hnot_tw1 hnot_ut1 hka_far hidle_eq retransmitUnarmed room hrep_sound_i hadv_sound_i hends_ok hcan
-  let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final }
+  let s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows_final }
   have harr : (tcpTakes mem).arrive s now b = ok (.Done, s') := by
     rw [hb_eq]
     exact takes_arrive_of_take_with_ce mem s s' now proto dg haddr hnet hbytes hsy hce
@@ -3484,10 +3484,10 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
   show t' = (tcpHostForm config.receive_bytes key).clock l now
   rw [← hnow1_clk]; exact ht'.symm
 
-theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem arrive_phase3_reopen {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -3509,8 +3509,8 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
 
 /-- Select the live TIME-WAIT arm from the decoded reopen guard, SYN freshness
 and effective send room. -/
-theorem timeWait_reopen_cases {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+theorem timeWait_reopen_cases {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {s : Tcp M Bf Rn Rw Ow Ls}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {P : Prop}
     (target : TargetsRow mem s b i row hasFin)
     (stay : (∀ decoded seg, ReopenInput mem s b i decoded seg → reopenTwScope row seg = false) → P)
@@ -3566,10 +3566,10 @@ theorem timeWait_reopen_cases {M Bf Rn Rw Ow : Type}
 
 /-- Dispatch a live TIME-WAIT arrival using the actual decoded reopen eligibility,
 SYN freshness, and effective MSS for that datagram. -/
-theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (target : TargetsRow mem s b i row hasFin) (timeWait : row.state = .TimeWait)

@@ -350,7 +350,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
 /-- The native crossing `<SYN>` branch of `arrive.Conn.arrive_syn_sent`: no ACK,
 no RST, a SYN, and a nonzero effective send MSS (RFC 9293 section 3.7.1; the
 zero case is `TcpLayerTopHandshakeSynSentZeroMss.SynSentZeroBareGuard`). -/
-def SynSentCrossingGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentCrossingGuard {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
@@ -398,9 +398,9 @@ match, the decoded segment, the native run of the crossing branch
 (`SynSentCrossingGuard`), the network the row is on, and what the new log
 agrees and receives (`AgreedOk`, `RecvOk`). -/
 def CrossingRowOk : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {base : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row after : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -542,10 +542,10 @@ theorem crossing_agreedOk {B E : Type} {p : List Event} {x : Rx} (v : IpVersion)
 section 3.10.7.3, fourth check): the row moves to SYN-RECEIVED owing the
 SYN,ACK, and the record's log takes the processed arrival, read from then on
 under the `Agreed` the SYN fixes. `rowOk` names the row clauses of the new row. -/
-theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_synSent_crossing {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (target : TargetsRow mem s b at_ row hasFin)
@@ -851,7 +851,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
     (by rw [clockAtMax]; exact Nat.le_max_right _ _) oldClock callTime.symm quietAtClock decode
     segment received header optionsRep rfl rfl ports arrival
     (controls hb addresses netRead datagram decode) reverseNetwork pairNetwork agreedOk receive count atRow other
-  let afterHost : Tcp M Bf Rn Rw Ow :=
+  let afterHost : Tcp M Bf Rn Rw Ow Ls :=
     { base with
       clock := nativeClock
       rows := rowsFinal

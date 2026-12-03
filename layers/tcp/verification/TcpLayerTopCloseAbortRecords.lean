@@ -21,7 +21,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopCloseAbort
 
 section main
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TsClockOk` for `tcpLocalConfigOf` (`clock := { ticks := id, offset := 0 }`, `tolPpm := 0`)
@@ -101,7 +101,7 @@ state (stale, `Closed`, `Listen`, `SynSent`, `SynReceived`, `Established`,
 `FinWait1`, `FinWait2`, `Closing`, `LastAck`, `TimeWait` active & expired),
 over all valid configs, arenas, memory, and keys. -/
 theorem call_abort_records
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
@@ -170,7 +170,7 @@ theorem call_abort_records
     have hrep_eq : r1.reports = r.reports := by rw [hr1_eq]
     have hb_eq : b = s.reports_owed := by
       rw [hb, hrep_eq]; exact reports_owed_keep hrel hrow
-    set s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := b }
+    set s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := t_rows, reports_owed := b }
     set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
     have ht_eq : t = now1.val := by
       show max now.val ((tcpHostForm config.receive_bytes key).latest l) = now1.val
@@ -1225,7 +1225,7 @@ theorem call_abort_records
 
 /-- **Phase 3, Field 3 (`call_abort`).** -/
 theorem call_abort
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h) :
     CallObl mem laws config key s l h now (.Abort nm, data, out) := by
@@ -1234,7 +1234,7 @@ theorem call_abort
 
 /-- **`call_abort`, carried** over `TcpTopInvPlus`. -/
 theorem call_abort_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
     TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key s l h now (.Abort nm, data, out) :=

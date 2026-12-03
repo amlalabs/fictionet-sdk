@@ -38,7 +38,7 @@ namespace TcpLayerTopTimersTickRelCalm
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem hasFourTuple_of_due {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -102,7 +102,7 @@ theorem arrival_row_tick_exists
 #print axioms arrival_row_tick_exists
 
 /-- The due tick with no host events keeps the same incarnation histories. -/
-theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -176,7 +176,7 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
 #print axioms tick_row_out_calm_with_records
 
 /-- A due tick that logs nothing gives the row outcome. -/
-theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
     (hnow : s.clock = now)
@@ -192,7 +192,7 @@ include laws in
 /-- Listener settlement always answers for a valid occupied slot, whether
 it retains the returned listener or closes a conflicting one. -/
 private theorem settle_listen_exists_for_tick
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row : conn.Conn Bf Rn)
     (slot : SlotSome mem s at_ row) :
     ∃ closed after, Tcp.settle_listen mem s at_ = ok (closed, after) := by
   classical
@@ -213,7 +213,7 @@ before the captured report and advice flags are raised. -/
 theorem tick_row_for_take_due_exists
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn}
-    (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (inv : SlotInv laws config key cs l clk ro ao at_ row)
     (slot : SlotSome mem s at_ row) (due : TickDue row now) :
     ∃ row1 back closed after,

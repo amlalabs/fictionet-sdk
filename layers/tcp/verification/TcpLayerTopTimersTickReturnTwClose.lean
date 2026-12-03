@@ -43,7 +43,7 @@ namespace TcpLayerTopTimersTickReturnTwClose
 
 section
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The selected saved incarnation supplies its four-tuple and restoration facts. -/
@@ -102,7 +102,7 @@ theorem twOf_clear_cold (rI : conn.Conn Bf Rn) (saved : conn.Incarnation) (mask 
     rw [hrx]; exact h.2 hr
 
 /-- `return_tw_close_step_with_timing` for a restored row whose `COLD_DEFERRED` bit is clear. -/
-theorem return_tw_close_step_with_timing_of {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_tw_close_step_with_timing_of {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -243,10 +243,10 @@ theorem return_tw_close_step_with_timing_of {s : Tcp M Bf Rn Rw Ow} {l : List (C
         rw [hreadB at_]
         simp }
   have hroB : (raiseFlags row1
-      ({ s with rows := back (some row1) } : Tcp M Bf Rn Rw Ow)).reports_owed = true := by
+      ({ s with rows := back (some row1) } : Tcp M Bf Rn Rw Ow Ls)).reports_owed = true := by
     simp only [raiseFlags, hpend1, Bool.true_or]
   have haoB : (raiseFlags row1
-      ({ s with rows := back (some row1) } : Tcp M Bf Rn Rw Ow)).advice_owed = true := by
+      ({ s with rows := back (some row1) } : Tcp M Bf Rn Rw Ow Ls)).advice_owed = true := by
     simp only [raiseFlags, hadv1, Bool.true_or]
   have framed3 := rel_of_slot_update_with_records hrel2 hR2 hRows2 hnb2 hdueBefore2 hslotA hupAB (fun _ => hroB) (fun _ => haoB) rfl rfl rfl
     rfl rfl rfl rfl rfl (fun _ hm => hm)
@@ -278,7 +278,7 @@ theorem return_tw_close_step_with_timing_of {s : Tcp M Bf Rn Rw Ow} {l : List (C
       simpa only [List.append_assoc] using timing2 (timing1 recoverable)
 
 /-- **An R2 return to a TIME-WAIT whose 2 MSL already ran out.** -/
-theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -340,7 +340,7 @@ theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2 hno hk present hnoProbe
     (fun h0 => absurd hbits.1 h0) hbits.1 (twOf_clear_cold rowI saved mask hcold) hdue1 hcl' hrt hsyn_pa
 
-theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     (hRel : TcpTopRel mem laws config key s l h)

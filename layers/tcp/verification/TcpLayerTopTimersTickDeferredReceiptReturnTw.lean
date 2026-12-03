@@ -78,14 +78,14 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersTickDeferredReceipt
 
 section UnifiedBranches
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Branch A (R2 return to saved `TIME-WAIT`): handles a reopened `SYN-RECEIVED` row
 with a waiting deferred SYN-ACK whose R2 timer expires (both kept in `TIME-WAIT` and
 immediately closed if 2 MSL already elapsed). -/
 theorem deferred_return_tw_branch
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -671,9 +671,9 @@ theorem deferred_return_tw_branch
           change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some rowRto)) at_ = _
           rw [hreadB at_]; simp }
     have hroB : (raiseFlags rowRto ({ s with rows := back (some rowRto) } :
-        Tcp M Bf Rn Rw Ow)).reports_owed = true := by simp only [raiseFlags, hpend1, Bool.true_or]
+        Tcp M Bf Rn Rw Ow Ls)).reports_owed = true := by simp only [raiseFlags, hpend1, Bool.true_or]
     have haoB : (raiseFlags rowRto ({ s with rows := back (some rowRto) } :
-        Tcp M Bf Rn Rw Ow)).advice_owed = true := by simp only [raiseFlags, hadv1, Bool.true_or]
+        Tcp M Bf Rn Rw Ow Ls)).advice_owed = true := by simp only [raiseFlags, hadv1, Bool.true_or]
     have framed3 := rel_of_slot_update_with_records hrel2 hR2' hRows2 hnb2 hdue2 hslotA hupAB
       (fun _ => hroB) (fun _ => haoB) rfl rfl rfl rfl rfl rfl rfl rfl (fun _ h0 => h0)
       (fun hS0 => slotInv_host hS0 rfl (fun _ => hroB) (fun _ => haoB))

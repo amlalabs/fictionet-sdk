@@ -1883,7 +1883,7 @@ abbrev Configure6QueueFrame (s s' : Stack) : Prop :=
       IpLayerHost.redirOf s'.ip.host = IpLayerHost.redirOf s.ip.host ∧
       host.icmp = s.ip.host.icmp ∧ host.v6_len.val ≤ 4 ∧
       host.routes6_len = s.ip.host.routes6_len ∧
-      (let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ :=
+      (let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ _ _ _ _ _ :=
          { host with
            config := { host.config with gateway6 := gateway }
            last6 := (0#u128, 0#u128, none)
@@ -1934,7 +1934,7 @@ theorem configure6_install_frame (s s' : Stack)
     configure6_loop_queue_clock hlaws s.addrs6 s.addrs6_len s.link
       { s.ip.host with v6_len := 0#usize } host 0#usize (by scalar_tac) hloop
   obtain ⟨updated, queueRun, run⟩ := (do_eq_ok_iff _ _ _).mp run
-  let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ :=
+  let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ _ _ _ _ _ :=
     { host with
       config := { host.config with gateway6 := gateway }
       last6 := (0#u128, 0#u128, none)
@@ -2036,7 +2036,7 @@ theorem configure6_owed_geometry (s s' : Stack) (frames : List StackBoundary.Fra
       s'.ip.host.icmp.start = s.ip.host.icmp.start := by
   obtain ⟨_, _, host, gateway, _, _, addresses, addressCount, config, _, _, _, _, _,
     queue, capacity, routes, queueRun⟩ := configure6_queue_clock s s' laws run
-  let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ :=
+  let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ _ _ _ _ _ :=
     { host with
       config := { host.config with gateway6 := gateway }
       last6 := (0#u128, 0#u128, none)
@@ -2304,10 +2304,10 @@ private theorem slotMatches_config_frame {cfg cfg' : HostConfig}
     intro active
     simpa only [sameIpv4] using matched.gathering active
 
-private theorem reasmInv_config_frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+private theorem reasmInv_config_frame {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {cfg cfg' : HostConfig}
-    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {table : List (Key × Reassembly)}
     (sameTimeout : timeout cfg' = timeout cfg)
     (sameIpv4 : destined4 cfg' = destined4 cfg)
@@ -2387,11 +2387,11 @@ theorem sync6_config_ok (s s' : Stack) (changed : Bool)
 
 #print axioms sync6_config_ok
 
-private theorem reasm_v4_expirable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+private theorem reasm_v4_expirable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
-    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
     {table : List (Key × Reassembly)}
     (valid : ConfigOk c e4 e6 g4 g6)
     (matched : ReasmInv mem (hostOf c e4 e6 g4 g6) reasm table) :
@@ -3431,11 +3431,11 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
 #print axioms emit_ip_ready_source
 
 /-- A successful prepare identifies the actual settled queue head used by emit. -/
-theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (e6 : List fictionet_layer_ip.Cidr6) (g4 : List U32) (g6 : List U128)
-    (before ready : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (before ready : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (q : FictionetSpec.Ip.Host.Whole.State) (now emitNow : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (inv : IpLayerSend.IpInv mem c e4 e6 g4 g6 before q)
@@ -3483,11 +3483,11 @@ theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms ip_prepared_emit_leaf_with_inv
 
-theorem ip_prepared_emit_leaf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem ip_prepared_emit_leaf {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (e6 : List fictionet_layer_ip.Cidr6) (g4 : List U32) (g6 : List U128)
-    (before ready : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (before ready : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (q : FictionetSpec.Ip.Host.Whole.State) (now emitNow : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (inv : IpLayerSend.IpInv mem c e4 e6 g4 g6 before q)

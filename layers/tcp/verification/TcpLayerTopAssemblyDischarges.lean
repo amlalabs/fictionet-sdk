@@ -152,14 +152,14 @@ namespace TcpLayerTopAssemblyDischarges
 
 section SharedHelpers
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Unconditional discharge of the `listenerTimestamp` continuation from
 `RowMatchesInc.settings_reads.1` via
 `TcpLayerTopHandshakeArriveListenSyn.listener_timestamp_of_row_readback`. -/
 theorem listenerTimestamp_of_rowMatchesInc
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (_rel : TcpTopRel mem laws config key s l h) :
     ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .Listen →
@@ -173,7 +173,7 @@ theorem listenerTimestamp_of_rowMatchesInc
 /-- `TwRowFacts` discharged directly from `TcpLayerTopRowsInvPlus.TcpTopInvPlus` via
 `RowsInvPlus.reads` (`RowReads.tw_probes_zero` and `RowReads.ecn_off_quiet`). -/
 theorem twRowFacts_of_tcpTopInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopInvPlus mem laws config key s l h) (b : Bl) :
     TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b where
   idle_off_probes i row hasFin sel htw _ := by
@@ -203,7 +203,7 @@ end SharedHelpers
 
 section Phase1Plus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Full `TcpTopInvPlus` `SYN-SENT` Phase-1 continuation powered by
@@ -213,9 +213,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 (eliminating `synSentFirstNoFast`, `facts`, `crossingExtra`, `react`, `synw`, `procRow`, and
 `urgProcRow`). -/
 theorem connected_synSent_plus_joined
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config key
@@ -241,9 +241,9 @@ twOrdinary_of_twChallenge, savedTwRecords_of_rowsInvPlus, synRecvProcArmTakenPlu
 `savedTwRecords`, `plusRecords`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
 `synRecvDueTwStay`, and due-tick `hco`/`hnc`/`hchallenge`. -/
 theorem connected_synRecv_crossing_plus_joined
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key)
@@ -389,13 +389,13 @@ theorem connected_synRecv_crossing_plus_joined
 `handshakeTransport`), `listenerTimestamp_of_rowMatchesInc`, `connected_synSent_plus_joined`, and
 `connected_synRecv_crossing_plus_joined`. -/
 theorem arrive_phase_one_plus
-    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config key
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key)
-    (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
         (fun row => row.send.max.val ≤ row.send.iss.val ∧
@@ -406,7 +406,7 @@ theorem arrive_phase_one_plus
               ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
           (3 ≤ row.retrans.retransmissions.val ∧
             row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val))) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b →
@@ -426,7 +426,7 @@ end Phase1Plus
 
 section Phase4MinimalHz
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TcpLayerTopRowsInvPlusPrepare.RowEmitPlusResidual`, via
@@ -451,9 +451,9 @@ theorem rowEmitPlusResidual_of_minimal :
 
 /-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_` with
 `HostLinkMtuZero s'` available (paired via `meetsRfc_pair_hostLinkMtuZero`). -/
-def TimerRowUnsentPlusHz (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def TimerRowUnsentPlusHz (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize),
     let m := tcpTakes mem
@@ -496,7 +496,7 @@ theorem timer_row_unsent_plus_of_minimal :
   subst row0
   obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ :=
     refused_chosen_row_eq_unsent_chosen mem laws.rows hz selected hr_at (now := now)
-  let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }
+  let s_ref : Tcp M Bf Rn Rw Ow Ls := { s' with rows := t_ref }
   have hstep_ref : stepped s_ref now = s_ref := by
     unfold stepped
     split
@@ -521,7 +521,7 @@ theorem timer_row_unsent_plus_of_minimal :
   have hcnt_t_back : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row')) =
       ok cnt := hcnt_back.trans (ht_cnt.trans hcnt)
   let turn' : Usize := if next_turn < cnt then next_turn else 0#usize
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s' with rows := back (some row'), turn := turn', prepared := .Nothing }
   have hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'' := by
     change Tcp.refused_chosen mem s' now = ok s''
@@ -1115,7 +1115,7 @@ theorem timer_row_unsent_plus_of_minimal :
 
 /-- `PrepareStepPlus` variant where `HostLinkMtuZero s'` is available to the `o = some hd`
 continuation, matching `meetsRfc_pair_hostLinkMtuZero`. -/
-def PrepareStepPlusHz (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def PrepareStepPlusHz (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64),
     TcpTopInvPlus mem laws config key s l h →
@@ -1149,7 +1149,7 @@ def PrepareStepPlusHz (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
             r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
 
 /-- Complete Phase-4 interface over `TcpTopInvPlus` with `HostLinkMtuZero`-paired `prepare`. -/
-structure Phase4TimersPlusHz (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure Phase4TimersPlusHz (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   prepare_step : PrepareStepPlusHz mem laws config key
   unblocked_step : ∀ {s l h},
@@ -1258,7 +1258,7 @@ end Phase4MinimalHz
 
 section CloseDuePlusWire
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Definitional bridge from `TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus` to
@@ -1277,11 +1277,11 @@ eliminating `prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`, `LAST-ACK` `
 `lastAckFinAckedLog`, `timerTickRecordInputs`, and `timerTickDeferredReceipt`, and shrinking
 `PeerFinGoInputs` to nothing. -/
 theorem closeInputs_plus_of_duePlus
-    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+    (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config key) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
@@ -1347,20 +1347,20 @@ end CloseDuePlusWire
 
 section MatchedArriveLeaves
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The strictly minimal 7 matched-connection / ICMP / unicast-decode-error `ArriveOblPlus`
 leaves remaining after `TcpLayerTopRowsInvPlusArrive` discharges `ProbeDue`, group decoded,
 group decode-error, ignored SYN, closed-port stateless reset, and `LISTEN` non-SYN / RST /
 ACK / full-queue / zero-MSS arrivals unconditionally on `TcpTopInvPlus`. -/
-structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
+structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  icmp : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  icmp : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)),
     TcpTopInvPlus mem laws config key s l h →
     ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e))
-  discardedUnicast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  discardedUnicast : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
@@ -1376,12 +1376,12 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input) →
     Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) →
-    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
        else Tcp.take mem s net bytes sy now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
-  listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -1403,7 +1403,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     (Flags.ofNat decoded.fields.flags.val).syn = true →
     ListenSynMssUsable row decoded →
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
-  synSent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  synSent : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -1421,7 +1421,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynSent →
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
-  synReceived : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  synReceived : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -1439,7 +1439,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived →
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
-  openData : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  openData : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -1457,7 +1457,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → IsOpenDataState row.state →
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
-  closing : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  closing : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -1481,11 +1481,11 @@ discharging `ProbeDue`, group decoded/decode-error, ignored SYN, closed-port sta
 `LISTEN` non-SYN / RST / ACK / full-queue / zero-MSS, and `listenerTimestamp` unconditionally
 and leaving only `ArriveMatchedLeaves`. -/
 theorem arriveOblPlus_of_matched_leaves
-    (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
     (leaves : ArriveMatchedLeaves mem laws config key)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (H : TcpTopInvPlus mem laws config key s l h) :
     ArriveOblPlus mem laws config key s l h now b := by
@@ -1514,7 +1514,7 @@ theorem arriveOblPlus_of_matched_leaves
 unicast decode-error and ICMP arrivals and the carried `SYN-RECEIVED` arrival
 (`TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`). -/
 theorem arriveMatchedLeaves_of_producers
-    (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config key
@@ -1595,7 +1595,7 @@ theorem arriveMatchedLeaves_of_producers
 /-- Direct `MeetsRfc` composition over `WithHostLinkMtuZero (TcpTopInvPlus ...)` from ONLY
 `ArriveMatchedLeaves` and `Phase4TimersPlusHz` — requiring **ZERO `RecordsPreserved`**! -/
 theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
-    (mem : memory.Memory M Bf Rn Rw Ow)
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -1607,8 +1607,8 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow Ls)
+    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow Ls)
     (start : Tcp.new mem config arenas key = ok (some s₀))
     (arriveLeaves : ArriveMatchedLeaves mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     (p4Hz : Phase4TimersPlusHz mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
@@ -1621,7 +1621,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
              let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
              ok ((ans, out'), s')
            admits := fun _ _ => True } :
-          Api (Tcp M Bf Rn Rw Ow)
+          Api (Tcp M Bf Rn Rw Ow Ls)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
         (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
@@ -1632,7 +1632,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         Rel := by
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro s l h now H
@@ -1680,7 +1680,7 @@ end MatchedArriveLeaves
 
 section CanonicalTopTheorem
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Canonical discharged top theorem (`tcp_meets_rfc_discharged`):**
@@ -1706,7 +1706,7 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers:
   `TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_plus`, open data and `CLOSING` /
   `LAST-ACK` are discharged with `OpenGoRowRecords`). -/
 theorem tcp_meets_rfc_discharged
-    (mem : memory.Memory M Bf Rn Rw Ow)
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -1718,8 +1718,8 @@ theorem tcp_meets_rfc_discharged
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow Ls)
+    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow Ls)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` leaves; `prepareTotal`, `rowReads`, `savedTwRecords`,
     -- `synSentUnsent`, `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`,
@@ -1743,7 +1743,7 @@ theorem tcp_meets_rfc_discharged
              let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
              ok ((ans, out'), s')
            admits := fun _ _ => True } :
-          Api (Tcp M Bf Rn Rw Ow)
+          Api (Tcp M Bf Rn Rw Ow Ls)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
         (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
@@ -1767,7 +1767,7 @@ theorem tcp_meets_rfc_discharged
     phaseFourTimersPlusHz_of_minimal
       hTickDefPlus
       idleRestartReceiptPlus
-  have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro s l h now H

@@ -30,17 +30,17 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusHost
 
 section StatusSet
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Field 6 (`call_status`) — EXACT `RecordsPreserved.call_status` signature.** -/
 theorem call_status_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (H : TcpTopInvPlus mem laws config key s l h) :
     CallOblPlus mem laws config key s l h now (.Status nm, data, out) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   obtain ⟨ans, hans, hcases⟩ := TcpLayerTopHandshakeSpecs.host_status_spec laws.rows s1 nm
   rcases hcases with ⟨row, ho, hgen, hne_cl, st, _, rfl⟩ | ⟨href, rfl⟩
   · obtain ⟨cs, _, hRows, hNB, _⟩ := H.witness
@@ -55,7 +55,7 @@ theorem call_status_plus
     have hcall : (tcpHostApi mem).call s now (.Status nm, data, out) = ok ((.Status st, out), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
         unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
         rw [hs1, hans, bind_ok])
     have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
     have hstep_stat : TcpLayerTopHandshakeStatusSet.RowStepOk row row
@@ -116,7 +116,7 @@ theorem call_status_plus
         ok ((.Refused .ConnectionDoesNotExist, out), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
         unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s1 := rfl
         rw [hs1, hans, bind_ok])
     exact callOblPlus_of_refused_rowsEquiv now eff (.Status nm) data out .ConnectionDoesNotExist
       .connectionDoesNotExist H heff hcall (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial

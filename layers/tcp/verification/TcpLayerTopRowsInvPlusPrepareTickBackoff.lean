@@ -56,7 +56,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowTickOfferAndPreparePlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem saved_flight_from_log_local {Secret : Type} {cfgOf : Secret → LocalConfig}
@@ -229,7 +229,7 @@ private theorem tick_rto_extra_preserved
 
 /-- `RowsInvPlus` upgrade of `TickBackoffOut`. -/
 def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (s s' : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s s' : Tcp M Bf Rn Rw Ow Ls)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (i : Usize) (r row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   let es := TcpLayerTopTimersTickRtoCond.rtoEntries inc r row.congestion s.clock
@@ -257,7 +257,7 @@ def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersTickRtoOk.tick_row_out_backoff`:
 preserves `RowRecords` and `RowsInvPlus` across an ordinary RTO backoff (`TickRtoBackoff`). -/
-theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow Ls}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {init : List (Inc Msg)} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
@@ -283,7 +283,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   let tags := es.map (TcpLayerTopTimersTickReads.tickTag inc.pair)
   let after := TcpLayerTopFrame.Inc.appendOwn inc (es.map Ev.entry)
   let records := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
-  let installed : Tcp M Bf Rn Rw Ow :=
+  let installed : Tcp M Bf Rn Rw Ow Ls :=
     TcpLayerTopTimersTickTake.raiseFlags row { s with rows := back (some row) }
   have slot := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present

@@ -73,9 +73,9 @@ private theorem opening_hard_icmp_entries_quiet (t : Nat) (ie : IcmpError Msg)
 
 /-- Append the hard quote, close and any report to the selected record when
 no listener record follows. -/
-theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem opening_hard_icmp_host_reads_last {M B E W O Ls : Type} {mem : memory.Memory M B E W O Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (active : ActiveRowInc mem laws s cs l slot row inc)
@@ -238,9 +238,9 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
 /-- The selected passive hard error appends its validated quote, typed close
 and any queued report. The native binding conflict determines whether a
 LISTEN incarnation follows or the ended incarnation remains last. -/
-theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem passive_hard_icmp_host_reads {M B E W O Ls : Type} {mem : memory.Memory M B E W O Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key s cs l)
@@ -455,9 +455,9 @@ theorem opening_hard_icmp_call_frame
 
 /-- A hard error terminates the opening record and preserves its timed ACK
 history and any passive listener prefix. -/
-theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem opening_hard_icmp_closed_record {M B E W O Ls : Type} {mem : memory.Memory M B E W O Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key s cs l)
@@ -576,9 +576,9 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
 
 /-- The old passive opening record is closed and retains its timed ACK and
 listener history facts after the exact hard-error response. -/
-theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem passive_hard_icmp_closed_record {M B E W O Ls : Type} {mem : memory.Memory M B E W O Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key s cs l)
@@ -730,10 +730,10 @@ theorem closed_record_of_post_icmp_readback {config : memory.Config} {key : Std.
 
 /-- A selected passive hard error preserves the outer relation after the
 native slot has been settled. The actual lower event is retained. -/
-theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem passive_hard_icmp_rel_of_settled_slot {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl} {slot : Usize} {row after : conn.Conn B E} {inc : Inc Msg}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -1003,8 +1003,8 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     · exact Or.inl ⟨namesBefore n named, by rwa [← otherRecords n same], oldNotOwned⟩
 
 /-- The restored native listener keeps the slot facts of a passive opening. -/
-theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem passive_hard_icmp_listen_slot_inv {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
     {clk : U64} {ro ao ro' ao' : Bool} {row : conn.Conn B E} {d : Inc Msg}
@@ -1032,10 +1032,10 @@ theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
 #print axioms passive_hard_icmp_listen_slot_inv
 
 /-- Read the restored listener against the actual hard-error log suffix. -/
-theorem passive_hard_icmp_listen_readback {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem passive_hard_icmp_listen_readback {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M B E W O Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key s cs l)
@@ -1076,8 +1076,8 @@ theorem passive_hard_icmp_listen_readback {M B E W O : Type}
     valid localAddress).1
 
 /-- The blocked listener writeback closes a drained row without dropping its reports. -/
-theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+theorem passive_hard_icmp_closed_slot_inv {M B E W O Ls : Type}
+    {mem : memory.Memory M B E W O Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
     {clk : U64} {ro ao ro' ao' : Bool} {row after : conn.Conn B E}

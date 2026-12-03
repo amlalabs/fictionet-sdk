@@ -80,13 +80,13 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersTickDeferredReceipt
 
 section UnifiedBranches
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Unified dispatcher over the 4 branches of `retransmit_timeout` on a waiting deferred
 first handoff (shared by `unheld` and `heldExpiry`). -/
 private theorem deferred_ready_receipt
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -151,7 +151,7 @@ end UnifiedBranches
 
 section ExportedReceipts
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Waiting deferred unheld receipt (`TickDeferredDue`).**
@@ -159,7 +159,7 @@ Closes the `unheld` branch of `TickDeferredReceipt` for any row satisfying `RowR
 and `DeferredOriginFacts` across all four `retransmit_timeout` outcomes (return to `TIME-WAIT`,
 return to `LISTEN`, R2 abort close, and `backoff_waiting_first`). -/
 theorem tick_deferred_unheld_receipt_with_r2
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -201,7 +201,7 @@ theorem tick_deferred_unheld_receipt_with_r2
   exact ⟨out, keep, installed, hdef⟩
 
 theorem tick_deferred_unheld_receipt
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -220,7 +220,7 @@ theorem tick_deferred_unheld_receipt
 Closes the `heldExpiry` branch of `TickDeferredReceipt` for any row satisfying `RowRecovery`
 and `DeferredOriginFacts` across all four `retransmit_timeout` outcomes. -/
 theorem tick_deferred_heldExpiry_receipt_with_r2
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -250,7 +250,7 @@ theorem tick_deferred_heldExpiry_receipt_with_r2
     hw hafter inputs tick
 
 theorem tick_deferred_heldExpiry_receipt
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -268,7 +268,7 @@ theorem tick_deferred_heldExpiry_receipt
 /-- Assembles `TickDeferredReceipt` from per-host deferred-origin inputs (`RowRecovery` +
 `DeferredOriginFacts`) and the `heldFuture` pacing-release branch. -/
 theorem tickDeferredReceipt_of_inputs
-    (inputs : ∀ (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+    (inputs : ∀ (s : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
       (h : List LayerEv),
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →

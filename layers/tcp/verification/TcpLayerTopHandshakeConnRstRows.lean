@@ -51,9 +51,9 @@ theorem nextStart_ne_listen (c : Inc Msg) (hend : ended c.proto = false) :
       cases live
     | _ => simp [nextStart, last] at next
 
-theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rowsInv_after {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init inc inc2)

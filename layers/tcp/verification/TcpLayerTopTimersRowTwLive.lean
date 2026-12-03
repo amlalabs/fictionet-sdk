@@ -204,7 +204,7 @@ def RowTw {B E : Type}
 
 section Walk
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- `tick_if_not_deferred`: a deferred row comes back as it was; otherwise the row is
 ticked, and the relisten flag means the tick left it in LISTEN. -/
@@ -245,7 +245,7 @@ private theorem plan_again_ne : PLAN_AGAIN ≠ 0#u8 := by unfold PLAN_AGAIN; dec
 
 private theorem one_ne : (1#u8 : U8) ≠ 0#u8 := by decide
 
-private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow) (eff : U64)
+private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow Ls) (eff : U64)
     (row : conn.Conn Bf Rn) (built : output.Built) (flags : U8) :
     Result (output.Built × conn.Conn Bf Rn × U8) :=
   if flags = PLAN_AGAIN then do
@@ -260,7 +260,7 @@ private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow) (eff : U64)
 /-- `offerTail` keeps the state, the deadline and `tw_at_far` of the row it plans. -/
 private theorem offerTail_keep
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (len : Usize)
     (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (h : offerTail mem s at_ now row back = ok (some len, s1)) :
@@ -325,7 +325,7 @@ private theorem offerTail_keep
 it read satisfies `RowTw eff`. -/
 theorem offer_tw_live
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (asked eff : U64) (len : Usize) (r : conn.Conn Bf Rn)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (asked eff : U64) (len : Usize) (r : conn.Conn Bf Rn)
     (heff : effNow s asked = eff)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r))
     (hr : RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -432,7 +432,7 @@ theorem offer_tw_live
 
 /-- The rows not yet visited (cyclic distance from `at_` below `count - seen`)
 satisfy `RowTw eff`. -/
-private def UnvisitedTw (s : Tcp M Bf Rn Rw Ow) (eff : U64) (count at_ seen : Usize) : Prop :=
+private def UnvisitedTw (s : Tcp M Bf Rn Rw Ow Ls) (eff : U64) (count at_ seen : Usize) : Prop :=
   ∀ j r, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) →
     RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -445,7 +445,7 @@ private theorem cycDist_step_tw (count at_ at1 j0 : Nat)
   unfold cycDist; split at hat1 <;> (subst hat1; split <;> split <;> omega)
 
 private theorem unvisitedTw_step
-    {s s1 : Tcp M Bf Rn Rw Ow} {eff : U64} {count at_ at1 seen seen1 : Usize}
+    {s s1 : Tcp M Bf Rn Rw Ow Ls} {eff : U64} {count at_ at1 seen seen1 : Usize}
     (hlt : seen.val < count.val) (hat : at_.val < count.val)
     (hseen1 : seen1.val = seen.val + 1) (hat1 : at1.val = at_.val + 1)
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
@@ -472,7 +472,7 @@ private theorem unvisitedTw_step
   have ⟨_, hds⟩ := cycDist_step_tw count.val at_.val nextAt.val j.val hat hj hne_v hnv
   exact huv j row hj (by omega) hrow0
 
-private theorem effNow_between_tw (s s1 : Tcp M Bf Rn Rw Ow) (now : U64)
+private theorem effNow_between_tw (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (h1 : s.clock.val ≤ s1.clock.val) (h2 : s1.clock.val ≤ max s.clock.val now.val) :
     effNow s1 now = effNow s now := by
   apply UScalar.eq_of_val_eq
@@ -480,7 +480,7 @@ private theorem effNow_between_tw (s s1 : Tcp M Bf Rn Rw Ow) (now : U64)
   omega
 
 /-- The row the walk visits at `at_` was not visited before (cyclic distance 0). -/
-private theorem visit_rowTw {s : Tcp M Bf Rn Rw Ow} {eff : U64} {count at_ seen : Usize}
+private theorem visit_rowTw {s : Tcp M Bf Rn Rw Ow Ls} {eff : U64} {count at_ seen : Usize}
     (hlt : seen.val < count.val) (hat : at_.val < count.val)
     (huv : UnvisitedTw mem s eff count at_ seen) (r : conn.Conn Bf Rn)
     (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r)) :
@@ -490,7 +490,7 @@ private theorem visit_rowTw {s : Tcp M Bf Rn Rw Ow} {eff : U64} {count at_ seen 
 
 private theorem choose_len_loop0_tw
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) (eff : U64) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize)
       (o : Option Usize),
       count.val - seen.val ≤ fuel →
       (seen.val < count.val → at_.val < count.val) →
@@ -563,7 +563,7 @@ private theorem choose_len_loop0_tw
 
 private theorem choose_rows_cold_loop_tw
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) (eff : U64) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
       (seen.val < count.val → at_.val < count.val) →
@@ -640,12 +640,12 @@ end Walk
 
 section Main
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `RowTw` of every row of a host with the invariants, at a clock `eff` at or past
 its own, when a deferral is at `eff`. -/
-theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key s l h) (eff : U64)
     (hda : s.deferred_mask ≠ 0#u8 → s.deferred_at = eff)
     (j : Usize) (r : conn.Conn Bf Rn) (hslot : SlotSome mem s j r) :
@@ -690,14 +690,14 @@ theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
       inc, _, hrm, _⟩ := hfr hft
     exact hrm.tw_retransmit_clear htw
 
-private theorem slotSome_of_count {s : Tcp M Bf Rn Rw Ow} {count : Usize}
+private theorem slotSome_of_count {s : Tcp M Bf Rn Rw Ow Ls} {count : Usize}
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count) {j : Usize}
     {r : conn.Conn Bf Rn} (hj : j.val < count.val)
     (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r)) : SlotSome mem s j r :=
   ⟨count, hcnt, hj, hr⟩
 
 /-- **The walk.** The row `choose_len` prepares is live at `effNow s now`. -/
-theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key s l h) (now : U64) (o : Option Usize) (count ridx : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hcl : Tcp.choose_len mem s now = ok (o, s1))
@@ -824,7 +824,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         (slotSome_of_count hcnt hj hr)) hcl ridx hprep
 
 /-- **The prepared row is live in TIME-WAIT** at the prepared host's clock. -/
-theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {at_ : Usize}
     (rel : TcpTopRel mem laws config key s l h)

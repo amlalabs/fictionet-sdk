@@ -69,7 +69,7 @@ open TcpLayerArrive (ok_inj bind_ok_inv)
 
 section NonProcAndRstRecords
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem established_false_of_synReceived (a : Agreed) (p : List Event)
@@ -1487,17 +1487,17 @@ end NonProcNativeExtra
 
 section HostStepPlusHelpers
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Carried counterpart of `TakenArriveObl`: the arrival is taken (`Arrival.Done`) and
 preserves `TcpTopInvPlus`, `At`, and `OnTime`. -/
 def TakenArriveOblPlus
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
-  ∃ (s' : Tcp M Bf Rn Rw Ow) (events : List (CallsEv Msg)),
+  ∃ (s' : Tcp M Bf Rn Rw Ow Ls) (events : List (CallsEv Msg)),
     (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
     TcpTopInvPlus mem laws config key s' (l ++ events) (h ++ .below b :: answer .Done) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) events ∧
@@ -1506,7 +1506,7 @@ def TakenArriveOblPlus
       ((tcpHostForm config.receive_bytes key).clock l now)
 
 theorem TakenArriveOblPlus.toArriveOblPlus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     (htaken : TakenArriveOblPlus mem laws config key s l h now b) :
     ArriveOblPlus mem laws config key s l h now b := by
@@ -1515,7 +1515,7 @@ theorem TakenArriveOblPlus.toArriveOblPlus
 
 /-- Carried `CloseStep`: combines `close_step_rel` with `close_rowsInvPlus`. -/
 theorem close_step_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (H : TcpLayerTopHandshakeSynRecvCloseDefs.CloseStep mem laws config key s s' cs l now at_ row row2 init inc x m)
@@ -1545,7 +1545,7 @@ theorem close_step_plus
 
 /-- Carried `EndNextStep`: combines `endNext_step_rel` with `endNext_rowsInvPlus`. -/
 theorem endNext_step_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
     (H : TcpLayerTopHandshakeSynRecvEndNextDefs.EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
@@ -1594,7 +1594,7 @@ theorem endNext_step_plus
 
 /-- Carried `<RST>`-reply step on a `SYN-RECEIVED` row (`replyRst` or `replyRst0`). -/
 theorem synRecv_connRst_step_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -1813,7 +1813,7 @@ theorem synRecv_connRst_step_plus
 
 /-- Carried non-processing arrival step (`nonProc`) on a `SYN-RECEIVED` row. -/
 theorem synRecv_nonProcess_step_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -2202,7 +2202,7 @@ theorem synRecv_nonProcess_step_plus
 
 /-- Carried active `<RST>` refusal step (`reset`) on a `SYN-RECEIVED` row. -/
 theorem synRecv_reset_step_plus
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -2298,7 +2298,7 @@ theorem synRecv_reset_step_plus
 /-- `TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out` upgraded with `RecordsStep`
 via `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`. -/
 theorem arrive_process_step_records_of_out
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}

@@ -21,18 +21,18 @@ open DhcpServerView
 namespace DhcpServerInv
 
 /-- The binding rows in use. -/
-def rowsOf {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+def rowsOf {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     List server.Binding :=
   (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings).take
     s.bindings_len.val
 
 /-- The held offers in use. -/
-def offersOf {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+def offersOf {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     List server.Offer :=
   (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers).take s.offers_len.val
 
 /-- The declined rows in use. -/
-def declinedOf {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+def declinedOf {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     List server.Declined :=
   (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
     s.declined_len.val
@@ -73,8 +73,8 @@ structure OfferOk (config : server.config.Config) (o : server.Offer) : Prop wher
   leaseMax : o.lease ≠ .Seconds 4294967295#u32
 
 /-- The invariant. -/
-structure Inv {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) : Prop where
+structure Inv {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) : Prop where
   cfg : s.config = config
   sound : server.config.sound config = ok true
   now : s.now_ms.val ≤ 2 ^ 62

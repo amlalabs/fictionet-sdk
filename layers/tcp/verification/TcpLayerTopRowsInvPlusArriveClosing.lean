@@ -69,7 +69,7 @@ namespace TcpLayerTopRowsInvPlusArriveClosing
 
 section ClosingDuePlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Post-kept-tick `CLOSING` / `LAST-ACK` arrival handler over `RowsInvPlus`:**
@@ -77,11 +77,11 @@ discharges all arrival outcomes (`reset`, `nonProc`, `Go`, and `LAST-ACK -> CLOS
 post-tick host `(after1, cs1, l ++ events)` using `rowsPlus1 : RowsInvPlus` directly, with
 **zero** `challengeCountOk`, **zero** `unaIssCrossingOffers`, and **zero** `lastAckFinAckedLog`. -/
 theorem closing_due_kept_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
-    {rows : Rw} {after1 : Tcp M Bf Rn Rw Ow} {cT0 : conn.Conn Bf Rn}
+    {rows : Rw} {after1 : Tcp M Bf Rn Rw Ow Ls} {cT0 : conn.Conn Bf Rn}
     {events : List (CallsEv Msg)} {cs1 : Nat → List (Inc Msg)}
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (unicast : DestinationUnicast b)
@@ -101,11 +101,11 @@ theorem closing_due_kept_plus
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final))
     (hstep : Tcp.step_clock mem { s with rows := rows } now =
-      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now,
-        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now))
-    (htick : Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) i
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) = ok (false, after1))
-    (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after1 i)
+      ok (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now,
+        stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now))
+    (htick : Tcp.tick_row_for_take mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) i
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) = ok (false, after1))
+    (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now) after1 i)
     (curSlot : SlotSome mem after1 i cT0)
     (curState : cT0.state = row.state)
     (rel1 : TcpTopRel mem laws config key after1 (l ++ events) h)
@@ -115,10 +115,10 @@ theorem closing_due_kept_plus
     (nb1 : NotBeforeInv mem laws after1 cs1 (l ++ events))
     (due1 : DueInv mem laws after1 cs1 (l ++ events))
     (at1 : (tcpHostForm config.receive_bytes key).At
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events)
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val events)
     (on1 : OnTime (tcpHostForm config.receive_bytes key) l events
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) now).val)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs) :
     ArriveObl mem laws config key s l h now b ∧
       (TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords →
@@ -126,7 +126,7 @@ theorem closing_due_kept_plus
   have rows1 := rowsPlus1.1
   obtain ⟨proto, dg, src, dst, decoded, hb_eq, haddr, hnet, hbytes, hdec, hsy, hign,
     hfind, hslot, hce⟩ := observed
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   let now1 : U64 := effNow start now
   have hstepped : stepped start now = { start with clock := now1 } := by
     unfold stepped now1 effNow; split_ifs <;> rfl
@@ -383,8 +383,8 @@ theorem closing_due_kept_plus
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hrun
   -- one finisher for the plain relation and the carried one
-  have finish : ∀ (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
-      (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
+  have finish : ∀ (Rel : Tcp M Bf Rn Rw Ow Ls → List (CallsEv Msg) → List LayerEv → Prop)
+      (afterF : Tcp M Bf Rn Rw Ow Ls) (es' : List (CallsEv Msg)),
       Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF) →
       Rel afterF (L1 ++ es') (h ++ [.below b]) →
       (tcpHostForm config.receive_bytes key).At now1.val es' →
@@ -450,7 +450,7 @@ theorem closing_due_kept_plus
     rw [hnow1] at hchallenge
     have hwf := rows1.slot_wf i cT0 curSlot
     have hnr : cT0.reset = conn.Reset.None := rows1.live_no_reset i cT0 curSlot (close_state_ne state1).1
-    let afterR : Tcp M Bf Rn Rw Ow := { after1 with
+    let afterR : Tcp M Bf Rn Rw Ow Ls := { after1 with
       rows := rows_final
       reports_owed := true || after1.reports_owed }
     have H := TcpLayerTopDataArriveRst.arrive_reset_step_with (x := xR) (m := m) (s' := afterR)
@@ -529,7 +529,7 @@ theorem closing_due_kept_plus
         Bool.and_false]
       rw [show ece = cT0.ecn.ece_owed from hece_eq]
       exact (hmatch.ecn_sync h4t1).2.2.2.1
-    let afterN : Tcp M Bf Rn Rw Ow := { after1 with
+    let afterN : Tcp M Bf Rn Rw Ow Ls := { after1 with
       rows := rows_final
       reports_owed := (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).reports.pending ||
         after1.reports_owed }
@@ -569,7 +569,7 @@ theorem closing_due_kept_plus
       obtain ⟨-, -, -, hr1⟩ := hcurSlot2
       rw [hr1] at erow'; obtain rfl := ok_inj erow'
       obtain ⟨ecount', eread'⟩ := laws.rows.2.1 after1.rows i cT0 back' emut' final
-      let s' : Tcp M Bf Rn Rw Ow := { after1 with
+      let s' : Tcp M Bf Rn Rw Ow Ls := { after1 with
         rows := back' (some final)
         reports_owed := final.reports.pending || after1.reports_owed }
       have hrep' : s'.reports_owed = (after1.reports_owed || cT0.reports.pending || final.reports.pending) := by
@@ -621,7 +621,7 @@ theorem closing_due_kept_plus
         TcpLayerTopCloseArriveClosingDueSurvive.take_general_closing_after_tick mem laws start net
           bytes sy (dgCeBit dg) now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot state1 harr
           (Or.inr ⟨hout.not_closed, hout.not_listen⟩)
-      let afterP : Tcp M Bf Rn Rw Ow := { after1 with
+      let afterP : Tcp M Bf Rn Rw Ow Ls := { after1 with
         rows := rows_final
         reports_owed := final.reports.pending || after1.reports_owed }
       have hobs' : TcpObsEq mem afterP s' := by
@@ -800,13 +800,13 @@ theorem closing_due_kept_plus
             hrem_a.symm hloc_a.symm hloc_port hrem_port hnet_pair hcount hrowF hotherF
             hxt hxb hxarr hact_proc hndL hrsL hdoneL hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1
             hrsEL htrkL hno1 hclose
-          let afterT : Tcp M Bf Rn Rw Ow :=
+          let afterT : Tcp M Bf Rn Rw Ow Ls :=
             { after1 with rows := rows_final, reports_owed := final.reports.pending || after1.reports_owed }
-          let afterS : Tcp M Bf Rn Rw Ow :=
+          let afterS : Tcp M Bf Rn Rw Ow Ls :=
             { after1 with clock := now1, rows := rows_final, reports_owed := true }
           have heq : afterT = afterS := by
-            change ({ after1 with rows := rows_final, reports_owed := final.reports.pending || after1.reports_owed } : Tcp M Bf Rn Rw Ow) =
-              ({ after1 with clock := now1, rows := rows_final, reports_owed := true } : Tcp M Bf Rn Rw Ow)
+            change ({ after1 with rows := rows_final, reports_owed := final.reports.pending || after1.reports_owed } : Tcp M Bf Rn Rw Ow Ls) =
+              ({ after1 with clock := now1, rows := rows_final, reports_owed := true } : Tcp M Bf Rn Rw Ow Ls)
             simp only [hclose.reports, Bool.true_or]
             rw [← hclk1]
           rw [hL1] at hat htime
@@ -822,7 +822,7 @@ obligation over the carried relation given `OpenGoRowRecords`. Quiet and state-k
 go through `closing_due_kept_plus`; closing ticks through `finish_open_after_closing_tick_plus`
 (which needs no `OpenGoRowRecords`). -/
 theorem closing_due_unicast_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
@@ -856,7 +856,7 @@ theorem closing_due_unicast_plus
     startTarget, publicRun⟩ :=
     phase3_public_take_general_plus now b rel reads rowsPlus notBefore dueBefore
       selected.target (.inl (close_state_closing state)) unicast
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
   by_cases due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val
   · have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
@@ -938,7 +938,7 @@ theorem closing_due_unicast_plus
         · exact due h0
         · rw [htwA] at h0; cases h0
       simp only [hnot, ↓reduceIte]; rfl
-    let after1 : Tcp M Bf Rn Rw Ow :=
+    let after1 : Tcp M Bf Rn Rw Ow Ls :=
       raiseFlags row0 { stepped start now with rows := back (some row0) }
     have hcl_false : stateClosed row0.state = false := by
       rcases state with h0 | h0 <;> (change stateClosed row.state = false; rw [h0]; rfl)
@@ -983,7 +983,7 @@ discharges quiet ticks, closing ticks, and state-keeping due ticks from `TcpTopI
 `challengeCountOk`, `unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`,
 and `timerTickDeferredReceipt`. -/
 theorem closing_due_arrive_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
@@ -1016,7 +1016,7 @@ requires **zero** `TickDeferredPlusReceipt` and **zero**
 `deferredControl`, **zero** `PrepareTotal`, **zero** `rowReads`, **zero** `challengeCountOk`,
 **zero** `unaIssCrossingOffers`, and **zero** `lastAckFinAckedLog`. -/
 theorem lastAck_due_arrive_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)

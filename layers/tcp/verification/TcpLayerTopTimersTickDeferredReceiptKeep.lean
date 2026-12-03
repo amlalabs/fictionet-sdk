@@ -80,14 +80,14 @@ namespace TcpLayerTopTimersTickDeferredReceipt
 
 section UnifiedBranches
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ### The records each branch keeps -/
 
 /-- The row installed by a deferred R2 expiry, indexed by the native tick result. -/
-inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow)
-    (after : Tcp M Bf Rn Rw Ow) (slot : Usize) (row : conn.Conn Bf Rn) (now : U64) :
+inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (after : Tcp M Bf Rn Rw Ow Ls) (slot : Usize) (row : conn.Conn Bf Rn) (now : U64) :
     Bool → Prop where
   | closed {current} (selected : SlotSome mem after slot current) (state : current.state = .Closed) :
       DeferredR2Installed mem after slot row now true
@@ -107,7 +107,7 @@ inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow)
 /-- `TickRowRecords` of the tick of slot `at_` (row `row`) whose new records keep
 `RecordsInv`. -/
 def TickRowRecordsKeep (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (s s' : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s s' : Tcp M Bf Rn Rw Ow Ls)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (at_ : Usize) (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
   ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -122,7 +122,7 @@ def TickRowRecordsKeep (laws : TcpStorageLaws mem) (config : memory.Config)
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l es clock.val clock.val ∧
       (RecordsInv laws s cs → RecordsInv laws s' cs')
 
-theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {clock : U64} (keep : TickRowRecordsKeep laws config key s s' cs l h at_ row clock) :
     TickRowRecords laws config key s' cs l h (slotRecordId at_ row) clock := by
@@ -130,7 +130,7 @@ theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩
 
 /-- A tick that leaves no connection in its slot keeps the records. -/
-theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
     (out : TickRowOut mem laws config key s l h at_ row now closed s')
@@ -142,7 +142,7 @@ theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     fun hold => TcpLayerTopRowsInvPlusTimers.recordsInv_out_gone hold hslot out gone off⟩
 
 /-- Two rows in one slot are the same row. -/
-theorem slot_eq {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {a b : conn.Conn Bf Rn}
+theorem slot_eq {s : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {a b : conn.Conn Bf Rn}
     (ha : SlotSome mem s at_ a) (hb : SlotSome mem s at_ b) : a = b := by
   obtain ⟨_, _, _, ra⟩ := ha
   obtain ⟨_, _, _, rb⟩ := hb
@@ -150,7 +150,7 @@ theorem slot_eq {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {a b : conn.Conn Bf Rn}
   exact Option.some.inj (ok_inj rb)
 
 /-- `keep_of_gone` paired with its tick outcome. -/
-theorem keep_pair_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem keep_pair_of_gone {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
     (out : TickRowOut mem laws config key s l h at_ row now closed s')
@@ -161,7 +161,7 @@ theorem keep_pair_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
   ⟨out, keep_of_gone hslot out rec gone⟩
 
 /-- The slot's row after a slot update is the written row. -/
-theorem slot_after_update {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+theorem slot_after_update {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize}
     {row' r : conn.Conn Bf Rn} (hup : SlotUpdate mem s s' at_ row')
     (hslot : SlotSome mem s' at_ r) : r = row' := by
   obtain ⟨_, _, _, hr⟩ := hslot

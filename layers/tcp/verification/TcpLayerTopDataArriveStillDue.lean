@@ -106,9 +106,9 @@ theorem openWith_of_open {st : conn.State} (h : IsOpenDataState st) :
 row is written back as it was, and the host owes reports and negative advice
 when the row does (`TcpLayerTopDataGeneralGoHost.tick_row_for_take_quiet`'s
 conclusion). -/
-theorem tick_row_for_take_fixed {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
+theorem tick_row_for_take_fixed {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (hopen : IsOpenDataState row.state)
     (hfix : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -146,9 +146,9 @@ declaration per open data state (`write_open_body`). -/
 
 section write
 
-variable {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
+variable {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (netR : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c' : conn.Conn Bf Rn}
@@ -169,7 +169,7 @@ variable {M Bf Rn Rw Ow : Type}
       decoded.fields.source_port decoded.fields.destination_port ce c.now = ok (.None, c'))
 
 /-- What `take_general_write_open_row` concludes. -/
-def OpenWritten (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+def OpenWritten (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls)
     (netR : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
     (now : U64) (at_ : Usize) (c c' : conn.Conn Bf Rn) : Prop :=
     ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
@@ -353,9 +353,9 @@ branch (`hroute`) and `arrive_open_general_with` answers no reply with the row
 `c'`, the host's clock is the row's, `c'` is written back to slot `at_`,
 every other slot is kept, and the host owes reports when `c` or `c'` does and
 negative advice when `c` does. -/
-theorem take_general_go_row_fixed {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
+theorem take_general_go_row_fixed {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (netR : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c' : conn.Conn Bf Rn}

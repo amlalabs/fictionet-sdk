@@ -351,8 +351,8 @@ theorem timeout_step_ok {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
 #print axioms rtoR1Hit_iff
 /-- A nonclosing tick with a SYN physically outstanding keeps its selected
 ordinary clock and records the exact counted expiry through all reactions. -/
-theorem syn_retry_readback_tick_backoff {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem syn_retry_readback_tick_backoff {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn B E}

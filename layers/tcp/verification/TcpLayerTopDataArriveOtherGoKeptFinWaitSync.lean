@@ -161,7 +161,7 @@ theorem retained_fin_receive_of_open_row {B E : Type}
 
 end receive
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The ACK check on a row that takes text keeps our FIN's state, sets SND.UNA to the lifted ACK
@@ -210,7 +210,7 @@ when its in-order text reaches a retained FIN (`KeptJoinTextFw`), on an establis
 (none left), `rcv_sync`, the ring and early-run bytes, `early_above_next` and `kept_fin_backed` (no
 early runs, the FIN taken). -/
 theorem kept_join_recv_fw_open
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -308,7 +308,7 @@ theorem kept_join_recv_fw_open
 
 /-- `kept_join_recv_fw_open` (which does not read `TextIss`). -/
 theorem kept_join_recv_fw
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -355,7 +355,7 @@ the ACK check) and TIME-WAIT with our FIN acknowledged when the row is; never LA
 (`StateSyncAt`). Our FIN is still queued or sent on the moved row (`fin_in_closing`). The peer's FIN
 in the log after the receive (`hpeer`) is `kept_join_recv_fw`'s `rcv_sync`. -/
 theorem kept_join_state_sync_fw_open
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
@@ -582,7 +582,7 @@ theorem kept_join_state_sync_fw_open
 
 /-- `kept_join_state_sync_fw_open` (which does not read `TextIss`). -/
 theorem kept_join_state_sync_fw
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}

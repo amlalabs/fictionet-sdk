@@ -174,9 +174,9 @@ structure SynSentFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
 whose SYN was sent, against its record's last log, from the records of the
 witness. -/
 def SynSentFactsOk : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {base : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
     TcpTopRel mem laws config key base l h →
@@ -365,10 +365,10 @@ theorem recvOk_synAck_rttm (net : Network) (cfg : LocalConfig) (a : Agreed) (p :
 /-- The facts of the SYN-SENT row the arrival reads, against its record's last
 log, at every witness with its records: `SynSentFacts`, the SACK scoreboard
 and the further row facts `R`. -/
-def SynSentFactsAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentFactsAt {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (R : conn.Conn Bf Rn → Inc Msg → Prop) : Prop :=
-  ∀ {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  ∀ {base : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
     TcpTopRel mem laws config key base l h →
@@ -395,7 +395,7 @@ agrees them (RFC 7323 section 3.2). Given the row facts `R`, the native row
 the native RTT sample (`synAckSample`, RFC 7323 section 4.1), the row's
 timestamp offset the configuration gives the connection (`RowsInv`'s
 `ts_offset_sync`), and the log's ports through the arrival. -/
-def SynAckBareReact {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynAckBareReact {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (R : conn.Conn Bf Rn → Inc Msg → Prop) : Prop :=
   ∀ {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -470,7 +470,7 @@ def SynAckBareReact {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Named: `SynAckBareReact` from the row records (`RowRecords`), for every
 memory. Proved by `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`. -/
 def SynAckReactOk : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize},
     SynAckBareReact mem laws config key
       (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc)
@@ -481,7 +481,7 @@ def SynAckReactOk : Prop :=
 set and acceptable (`SND.UNA < SEG.ACK =< SND.NXT`), no RST, a SYN, a
 nonzero effective send MSS, and no URG, text or FIN (RFC 9293 section
 3.10.7.3). -/
-def SynSentSynAckBareGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckBareGuard {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
     Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧

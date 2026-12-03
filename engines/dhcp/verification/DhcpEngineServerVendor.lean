@@ -430,8 +430,8 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
 
 /-- With several items, the option 43 value of every binding the database
 view shows is encapsulated. -/
-theorem db_enc {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
-    (s : server.Server M B O D J) (hI : Inv inst config s) (hsev : config.vendor_items = .Several) :
+theorem db_enc {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) (hI : Inv inst config s) (hsev : config.vendor_items = .Several) :
     ∀ k b v, (dbOf inst s).binding k = some b → b.params 43 = some v → VendorEnc v := by
   intro k b v hb hv
   simp only [dbOf, Option.map_eq_some_iff] at hb

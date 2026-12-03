@@ -32,8 +32,8 @@ theorem iface_reach_joined_real
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
     (linkSeed : U64)
-    {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
+    {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       ipMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
     (hA6 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
@@ -52,13 +52,13 @@ theorem iface_reach_joined_real
       ipMem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
     (ipCfg : fictionet_layer_ip.Config)
     (ipLimits : fictionet_layer_ip.memory.Limits)
-    (ipArenas : fictionet_layer_ip.memory.Arenas MI A4 A6 R4 R6 Sl Re Ms Mb)
+    (ipArenas : fictionet_layer_ip.memory.Arenas MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (addrs4 : Slice fictionet_layer_ip.Cidr4)
     (addrs6 : Slice fictionet_layer_ip.Cidr6)
     (groups4 : Slice U32)
     (groups6 : Slice U128)
-    {MT Bf Rn Rw Ow Secret : Type}
-    (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
+    {MT Bf Rn Rw Ow Ls Secret : Type}
+    (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow Ls)
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
     (tcpCfg : TcpProtoSpec.EndpointConfig) (nTcp : Usize)
     (hOwed : lawfulOwedN tcpMem)
@@ -93,7 +93,7 @@ theorem iface_reach_joined_real
     (run : Reach (chainT (pairT ipUpRouted (udpTakes udpMem) (tcpTakes tcpMem))
         (chainT (ipTakes ipMem) linkTakes))
       (chainApi
-        (L := layer.Chain ArrayLink (fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb)
+        (L := layer.Chain ArrayLink (fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
           (fictionet_interface_frames.Wire (Slice U8))
           (fictionet_interface_packets.ToIp (Slice U8))
           fictionet_interface_frames.Device
@@ -119,7 +119,7 @@ theorem iface_reach_joined_real
         (Bl := fictionet_interface_frames.Wire (Slice U8))
         (Rf := fictionet_interface_frames.Device)
         (Rd := fictionet_interface_frames.Device)
-        (pairApi (Api.none (fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow)) (udpApi udpMem)))
+        (pairApi (Api.none (fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow Ls)) (udpApi udpMem)))
       (pairBackUp (fun _ _ => False) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
@@ -169,8 +169,8 @@ theorem stack_reach_joined_real
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
     (linkSeed : U64)
-    {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
+    {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       ipMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
     (hA6 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
@@ -189,13 +189,13 @@ theorem stack_reach_joined_real
       ipMem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
     (ipCfg : fictionet_layer_ip.Config)
     (ipLimits : fictionet_layer_ip.memory.Limits)
-    (ipArenas : fictionet_layer_ip.memory.Arenas MI A4 A6 R4 R6 Sl Re Ms Mb)
+    (ipArenas : fictionet_layer_ip.memory.Arenas MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (addrs4 : Slice fictionet_layer_ip.Cidr4)
     (addrs6 : Slice fictionet_layer_ip.Cidr6)
     (groups4 : Slice U32)
     (groups6 : Slice U128)
-    {MT Bf Rn Rw Ow Secret : Type}
-    (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
+    {MT Bf Rn Rw Ow Ls Secret : Type}
+    (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow Ls)
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
     (tcpCfg : TcpProtoSpec.EndpointConfig) (nTcp : Usize)
     (hOwed : lawfulOwedN tcpMem)
@@ -238,11 +238,11 @@ theorem stack_reach_joined_real
         (Rf := fictionet_interface_frames.Device)
         (Rd := fictionet_interface_frames.Device)
         (chainApi
-          (L := fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb)
+          (L := fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
           (Bl := fictionet_interface_packets.ToIp (Slice U8))
           (Rf := fictionet_interface_packets.Taken)
           (Rd := fictionet_interface_packets.Frame U32)
-          (pairApi (Api.none (fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow)) (udpApi udpMem))))
+          (pairApi (Api.none (fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow Ls)) (udpApi udpMem))))
       (pairBackUp (fun _ _ => False) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
     let r₁ := _root_.Link.Calls.rfc
@@ -297,8 +297,8 @@ theorem iface_reach_joined_open_api
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
     (linkSeed : U64)
-    {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
+    {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       ipMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
     (hA6 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
@@ -317,13 +317,13 @@ theorem iface_reach_joined_open_api
       ipMem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
     (ipCfg : fictionet_layer_ip.Config)
     (ipLimits : fictionet_layer_ip.memory.Limits)
-    (ipArenas : fictionet_layer_ip.memory.Arenas MI A4 A6 R4 R6 Sl Re Ms Mb)
+    (ipArenas : fictionet_layer_ip.memory.Arenas MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (addrs4 : Slice fictionet_layer_ip.Cidr4)
     (addrs6 : Slice fictionet_layer_ip.Cidr6)
     (groups4 : Slice U32)
     (groups6 : Slice U128)
-    {MT Bf Rn Rw Ow : Type}
-    (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
+    {MT Bf Rn Rw Ow Ls : Type}
+    (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow Ls)
     (hTBuf : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_BufferSliceU8Inst
       tcpMem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (hTRuns : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -332,7 +332,7 @@ theorem iface_reach_joined_open_api
     (hTOwed : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_OwedSliceOwedInst
       tcpMem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (tcpCfg : fictionet_layer_tcp.memory.Config)
-    (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
+    (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow Ls)
     (tcpKey : Std.Array U8 32#usize)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
@@ -356,7 +356,7 @@ theorem iface_reach_joined_open_api
     (run : Reach (chainT (pairT ipUpRouted (udpTakes udpMem) (tcpTakes tcpMem))
         (chainT (ipTakes ipMem) linkTakes))
       (chainApi
-        (L := layer.Chain ArrayLink (fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb)
+        (L := layer.Chain ArrayLink (fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
           (fictionet_interface_frames.Wire (Slice U8))
           (fictionet_interface_packets.ToIp (Slice U8))
           fictionet_interface_frames.Device
@@ -433,8 +433,8 @@ theorem stack_reach_joined_open_api
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
     (linkSeed : U64)
-    {MI A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb)
+    {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
       ipMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
     (hA6 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
@@ -453,13 +453,13 @@ theorem stack_reach_joined_open_api
       ipMem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
     (ipCfg : fictionet_layer_ip.Config)
     (ipLimits : fictionet_layer_ip.memory.Limits)
-    (ipArenas : fictionet_layer_ip.memory.Arenas MI A4 A6 R4 R6 Sl Re Ms Mb)
+    (ipArenas : fictionet_layer_ip.memory.Arenas MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (addrs4 : Slice fictionet_layer_ip.Cidr4)
     (addrs6 : Slice fictionet_layer_ip.Cidr6)
     (groups4 : Slice U32)
     (groups6 : Slice U128)
-    {MT Bf Rn Rw Ow : Type}
-    (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
+    {MT Bf Rn Rw Ow Ls : Type}
+    (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow Ls)
     (hTBuf : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_BufferSliceU8Inst
       tcpMem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (hTRuns : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -468,7 +468,7 @@ theorem stack_reach_joined_open_api
     (hTOwed : Machines.Storage.SliceLawful tcpMem.coreconvertAsRefSelf_OwedSliceOwedInst
       tcpMem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (tcpCfg : fictionet_layer_tcp.memory.Config)
-    (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
+    (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow Ls)
     (tcpKey : Std.Array U8 32#usize)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
@@ -497,7 +497,7 @@ theorem stack_reach_joined_open_api
         (Rf := fictionet_interface_frames.Device)
         (Rd := fictionet_interface_frames.Device)
         (chainApi
-          (L := fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb)
+          (L := fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
           (Bl := fictionet_interface_packets.ToIp (Slice U8))
           (Rf := fictionet_interface_packets.Taken)
           (Rd := fictionet_interface_packets.Frame U32)

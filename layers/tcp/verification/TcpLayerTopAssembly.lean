@@ -39,9 +39,9 @@ namespace TcpLayerTopAssembly
 /-! ## Disjoint arrival partition across Phases 1, 2, and 3 -/
 
 /-- The `arrive` obligation of `MeetsRfc` at one specific `(s, l, h, now, b)`. -/
-def ArriveObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ArriveObl {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let m := tcpTakes mem
   let r := tcpHostForm config.receive_bytes key
@@ -59,9 +59,9 @@ def ArriveObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 
 /-- The `call` obligation of `MeetsRfc` at one specific `(s, l, h, now, q)`. -/
-def CallObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CallObl {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (q : HostQ) : Prop :=
   let api := tcpHostApi mem
   let r := tcpHostForm config.receive_bytes key
@@ -84,8 +84,8 @@ def IsClosingState : conn.State → Prop
 
 /-- Whether `b` is a decoded, non-ignored `Transport` segment targeting slot `i`
 holding `row`, with header `FIN` bit `hasFin`. -/
-def TargetsRow {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool) : Prop :=
+def TargetsRow {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool) : Prop :=
   ∃ proto dg src dst net bytes decoded sy,
     b = .Upward (.Transport proto dg) ∧
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -100,22 +100,22 @@ def TargetsRow {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Phase 2 arrivals: decoded, non-ignored `Transport` segments targeting a row
 in `Established`/`FinWait1`/`FinWait2`/`CloseWait` with `FIN = false`. -/
-def IsPhase2Arrival {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (b : Bl) : Prop :=
+def IsPhase2Arrival {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (b : Bl) : Prop :=
   ∃ i row, TargetsRow mem s b i row false ∧ IsOpenDataState row.state
 
 /-- Phase 3 arrivals: decoded, non-ignored `Transport` segments targeting a row
 in `Closing`/`LastAck`/`TimeWait`, OR targeting an open data row with `FIN = true`. -/
-def IsPhase3Arrival {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (b : Bl) : Prop :=
+def IsPhase3Arrival {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (b : Bl) : Prop :=
   ∃ i row hasFin, TargetsRow mem s b i row hasFin ∧
     (IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true))
 
 /-- Phase 1 arrivals: everything else (`PathMtu`, `ProbeDue`, ICMP `Error`,
 malformed/dropped/ignored segments, CLOSED-port segments, and segments targeting
 `Closed`/`Listen`/`SynSent`/`SynReceived` rows). -/
-def IsPhase1Arrival {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (b : Bl) : Prop :=
+def IsPhase1Arrival {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (b : Bl) : Prop :=
   ¬ IsPhase2Arrival mem s b ∧ ¬ IsPhase3Arrival mem s b
 
 /-! ## The 4 frozen phase interfaces -/
@@ -123,7 +123,7 @@ def IsPhase1Arrival {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- **Phase 1 (`Handshake` — AGY Worker 1):**
 Non-data/handshake/control/unmatched arrivals (`IsPhase1Arrival`) plus
 `OpenActive`, `OpenPassive`, `Status`, and `Set` in `host_call`. -/
-structure Phase1Handshake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure Phase1Handshake {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
   arrive_handshake : ∀ {s l h} (now : U64) (b : Bl),
@@ -151,7 +151,7 @@ structure Phase1Handshake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
 /-- **Phase 2 (`Data` — AGY Worker 2):**
 Synchronized non-FIN arrivals (`IsPhase2Arrival`: fast RX path + slow RX path,
 window/PAWS/SACK/ECN/Reno/NewReno/CUBIC) plus `Send` and `Receive` in `host_call`. -/
-structure Phase2Data {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure Phase2Data {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
   arrive_data : ∀ {s l h} (now : U64) (b : Bl),
@@ -170,7 +170,7 @@ structure Phase2Data {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- **Phase 3 (`Close` — Claude Worker 1):**
 Closing-state & incoming-`<FIN>` arrivals (`IsPhase3Arrival`), `Close` and
 `Abort` in `host_call`, and `Takes.pull` draining pending upward reports. -/
-structure Phase3Close {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure Phase3Close {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
   arrive_close_fin : ∀ {s l h} (now : U64) (b : Bl),
@@ -201,7 +201,7 @@ structure Phase3Close {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 `Layer.prepare` (`emit`, `unsent`, `deferred`, and quiet `none` with `CleanAt`,
 `Due`, and `Finished`), `Layer.unblocked`, `Layer.wake` (`HostWakeEq` +
 `Recoverable`), and `MeetsRfc.progress` (`rank`, `burst`). -/
-structure Phase4Timers {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure Phase4Timers {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
   prepare_step : ∀ {s l h} (now : U64),
@@ -245,7 +245,7 @@ structure Phase4Timers {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     let Rel := TcpTopRel mem laws config key
-    ∃ (rank burst : Tcp M Bf Rn Rw Ow → Nat),
+    ∃ (rank burst : Tcp M Bf Rn Rw Ow Ls → Nat),
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
@@ -274,8 +274,8 @@ structure Phase4Timers {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 `Phase4Timers`), `Tcp` constructed by `Tcp.new` meets `TcpProtoSpec.HostCalls`
 (`tcpHostForm`) in `Machines.Calls.MeetsRfc` with the exact `#stack_shape`
 Checks B1/B2/B3 & C1–C4 target statement! -/
-theorem tcp_meets_rfc_of_phases {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+theorem tcp_meets_rfc_of_phases {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -287,8 +287,8 @@ theorem tcp_meets_rfc_of_phases {M Bf Rn Rw Ow : Type}
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow Ls)
+    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow Ls)
     (start : Tcp.new mem config arenas key = ok (some s₀))
     (p1 : Phase1Handshake mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
@@ -303,7 +303,7 @@ theorem tcp_meets_rfc_of_phases {M Bf Rn Rw Ow : Type}
              let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
              ok ((ans, out'), s')
            admits := fun _ _ => True } :
-          Api (Tcp M Bf Rn Rw Ow)
+          Api (Tcp M Bf Rn Rw Ow Ls)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
         (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)

@@ -54,7 +54,7 @@ private theorem ended_of_mem_init_linked' {b : Option (Conn Msg)} :
 
 
 /-- The accepted row has nothing in flight: SND.UNA = SND.MAX. -/
-theorem accept_syn_una_max {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem accept_syn_una_max {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
     {sp : fictionet_proto_tcp.segment.Permitted} {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
     (hacc : user.Conn.accept_syn
@@ -77,9 +77,9 @@ theorem accept_syn_una_max {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 host relation after the received record. The proof of
 `TcpLayerTopHandshakeArriveListenSyn.arrive_transport_listen_syn` from its
 step facts on, so that it holds for any run that produces them. -/
-theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listen_syn_accept_rel {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
@@ -127,7 +127,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (hloc_grp_false : (netSwap (netOf net)).localGroup = false)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (eff : U64) (ts_off : U32) (s2 : Tcp M Bf Rn Rw Ow) (row' : conn.Conn Bf Rn)
+    (eff : U64) (ts_off : U32) (s2 : Tcp M Bf Rn Rw Ow Ls) (row' : conn.Conn Bf Rn)
     (sg : arrive.Seg) (ends : conn.Ends)
     (heff : eff.val = max s.clock.val now.val)
     (hsg_seq : sg.seq = decoded.fields.sequence)
@@ -291,7 +291,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     rw [heff, hRel.clock_inv.clock_eq]
     show max now.val (r.latest l) = max (r.latest l) now.val; exact Nat.max_comm _ _
   have rowFacts :=
-    @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
+    @accept_syn_row_wf M Bf Rn Rw Ow Ls mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
   have hcms' := rowFacts.1

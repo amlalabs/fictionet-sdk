@@ -57,9 +57,9 @@ local notation "net⟦" n "⟧" => (match n with
   | fictionet_proto_tcp.segment.Network.V4 s d => TcpProtoSpec.Network.ipv4 (UScalar.bv s) (UScalar.bv d)
   | fictionet_proto_tcp.segment.Network.V6 s d => TcpProtoSpec.Network.ipv6 (UScalar.bv s) (UScalar.bv d))
 
-theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_row_written {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -69,7 +69,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hz : HostLinkMtuZero s')
     (f : Nr) :
     ∃ (row after row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
-      (out' : Slice U8) (seg : TcpProtoSpec.Segment) (endSeq : U64) (s'' : Tcp M Bf Rn Rw Ow),
+      (out' : Slice U8) (seg : TcpProtoSpec.Segment) (endSeq : U64) (s'' : Tcp M Bf Rn Rw Ow Ls),
       SlotSome mem s' at_ row ∧
       TcpLayerTopTimersBurstHost.PreparedRowReady
         mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -166,7 +166,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (span_of_room hspan) htext hrsh hedge_lt hle_edge hcong.1
   obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ :=
     refused_chosen_row_eq_unsent_chosen mem laws.rows hz hsel hn_row (now := now)
-  let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }
+  let s_ref : Tcp M Bf Rn Rw Ow Ls := { s' with rows := t_ref }
   have hclk_ref : s_ref.clock = s'.clock := rfl
   have hsel_ref : s_ref.prepared = Prepared.Row at_ := hsel
   have hcnt_ref : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_ref.rows = ok n_slot := by
@@ -200,7 +200,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hcnt_t : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t_back = ok n_slot := by
     change mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row')) = ok n_slot
     rw [hcnt_back, hrows_s1, ht_cnt, hcnt_ok]
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     if next < n_slot then { s1 with rows := t_back, turn := next, prepared := Prepared.Nothing }
     else { s1 with rows := t_back, turn := 0#usize, prepared := Prepared.Nothing }
   have hunsent_chosen : Tcp.unsent_chosen mem s_ref now = ok s'' := by

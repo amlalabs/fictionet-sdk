@@ -500,9 +500,9 @@ theorem conn_tx_tos_spec {B E : Type}
     simp only [lift, bind_ok, ↓reduceIte]
     split <;> exact ⟨_, rfl⟩
 
-theorem tcp_owe_with_ts_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply : arrive.Reply)
+theorem tcp_owe_with_ts_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (ends : conn.Ends) (reply : arrive.Reply)
     (tos : U8) (hop : Option U8) (ts_present : Bool) (ts_val ts_ecr : U32)
     (_hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
@@ -589,9 +589,9 @@ theorem tcp_owe_with_ts_spec {M Bf Rn Rw Ow : Type}
       exact ⟨_, rfl, rfl, by rw [hv]; exact hpl1_len, by dsimp only; rw [hv, hpl1_len]; omega,
         (fun h => nomatch h), fun _ _ => by dsimp only; omega⟩
 
-theorem find_for_congr {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    (s1 s2 : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+theorem find_for_congr {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s1 s2 : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows)
     (hrow : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j =
@@ -1772,9 +1772,9 @@ private theorem conn_with_state_now {B E : Type} (row : conn.Conn B E) (st : con
     ({ row with incarnation.state := st, now := n } : conn.Conn B E) = { row with now := n } := by
   subst h; rfl
 
-theorem tcp_tick_row_for_take_open_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
+theorem tcp_tick_row_for_take_open_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hslot : SlotSome mem s at_ row)
     (hwf : OpenRowWf (bufLaw laws) (runsLaw laws) row) :
     ∃ closed s2 row1,
@@ -1854,10 +1854,10 @@ theorem tcp_tick_row_for_take_open_spec {M Bf Rn Rw Ow : Type}
   obtain ⟨row1, hrow1, hpost1, hnow1, hcl_tick⟩ := hstep
   obtain ⟨hcnt1, hread1⟩ := laws.rows.2.1 s.rows at_ row back hmut_r row1
   set closed : Bool := match row1.incarnation.state with | .Closed => true | _ => false with hclosed
-  obtain ⟨s1, hs1def⟩ : ∃ s1 : Tcp M Bf Rn Rw Ow, s1 =
+  obtain ⟨s1, hs1def⟩ : ∃ s1 : Tcp M Bf Rn Rw Ow Ls, s1 =
       if row1.reports.pending then { s with rows := back (some row1), reports_owed := true }
       else { s with rows := back (some row1) } := ⟨_, rfl⟩
-  obtain ⟨s2, hs2def⟩ : ∃ s2 : Tcp M Bf Rn Rw Ow, s2 =
+  obtain ⟨s2, hs2def⟩ : ∃ s2 : Tcp M Bf Rn Rw Ow Ls, s2 =
       if row1.incarnation.retrans.negative_advice_owed then { s1 with advice_owed := true } else s1 := ⟨_, rfl⟩
   have hs2_f : s2.clock = s.clock ∧ s2.key = s.key ∧ s2.turn = s.turn ∧
       s2.owed = s.owed ∧ s2.owed_len = s.owed_len ∧ s2.owed_start = s.owed_start ∧
@@ -2149,10 +2149,10 @@ theorem arrive_ack_with_open_spec {B E : Type}
       i23, i24, hst', fun h => by rw [hao]; exact h, hdef, hack_t, htw_eq, hpers, hwake⟩
 
 /-- The data receive row facts follow from the selected slot and its open state. -/
-theorem openRowWf_of_slot {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem openRowWf_of_slot {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
     (state : IsOpenDataState row.incarnation.state) : OpenRowWf (bufLaw laws) (runsLaw laws) row := by

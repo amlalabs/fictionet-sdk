@@ -30,7 +30,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusArriveMatched
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ## A unicast segment that does not decode -/
@@ -38,7 +38,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- A unicast segment that does not decode, at a named witness: the host records the discard,
 and `Tcp.take` either keeps the row table or has copied the payload into one row's free
 receive space, which keeps that row's records. -/
-theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -55,7 +55,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
-    (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       Tcp.take mem s net bytes sy now = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
@@ -64,7 +64,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l) :
     ArriveOblRecords mem laws config key s cs l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, clock, effVal, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := eff }
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let he : HostEv Msg := .discarded t (tcpToAddr src) (tcpToAddr dst) input (decodeErrorOf decErr)
   have swapped := received_swap (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) wire
@@ -117,7 +117,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
 `ArriveMatchedLeaves.discardedUnicast`. With the CE mark, `Tcp.take_with_ce` only steps the
 clock (`arrive_transport_discarded_same_plus`); without it, see
 `arrive_transport_discarded_unicast_records`. -/
-theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -134,7 +134,7 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
-    (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
        else Tcp.take mem s net bytes sy now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :

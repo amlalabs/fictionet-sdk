@@ -83,9 +83,9 @@ private theorem keepAlivesUnanswered_of_syn_not_acked (a : Agreed) (p : List Eve
     cases e <;> simp [keepAliveForm, before]
 
 /-- An unsent SYN-RECEIVED row has no outstanding send or unanswered keep-alive. -/
-theorem synRecv_unsent_idle_far {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_idle_far {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (nb : NotBeforeInv mem laws s cs l) (atRow : SlotSome mem s slot row)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
@@ -115,10 +115,10 @@ theorem synRecv_unsent_idle_far {M Bf Rn Rw Ow : Type}
   refine ⟨hut, UScalar.eq_of_val_eq ?_⟩
   rw [idle, hka, hut, Nat.min_self]
 
-private theorem synRecv_unsent_after_quiet_native_tick {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem synRecv_unsent_after_quiet_native_tick {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {s0 after : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s0 l h)
@@ -185,10 +185,10 @@ private theorem synRecv_unsent_after_quiet_native_tick {M Bf Rn Rw Ow : Type}
 
 /-- A selected pacing release before any retry keeps an unsent SYN-RECEIVED
 row at the same tuple and leaves the arrival tick quiet. -/
-theorem synRecv_unsent_after_ecn_release {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_unsent_after_ecn_release {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {s0 after : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s0 l h)
@@ -220,10 +220,10 @@ theorem synRecv_unsent_after_ecn_release {M Bf Rn Rw Ow : Type}
 
 /-- A deferred SYN-RECEIVED retry below R2 keeps the same unsent selected row
 and leaves no second tick due at the arrival clock. -/
-theorem synRecv_unsent_after_deferred_retry {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_unsent_after_deferred_retry {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {s0 after : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s0 l h)
@@ -252,10 +252,10 @@ theorem synRecv_unsent_after_deferred_retry {M Bf Rn Rw Ow : Type}
   exact TcpLayerTopTimersTickDeferredReceipt.synRecv_deferred_retry_waiting_fields
     inv rfl state retry notR2 run
 
-theorem synRecv_unsent_deferred_retry_guard {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_unsent_deferred_retry_guard {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (rows : RowsInv mem laws config key s cs l)
     (selected : SlotSome mem s slot row)
@@ -288,10 +288,10 @@ theorem synRecv_unsent_deferred_retry_guard {M Bf Rn Rw Ow : Type}
 
 /-- The selected deferred retry receipts cover both expiry branches of an unsent
 SYN-RECEIVED tick and retain the resulting records for the arrival. -/
-theorem synRecv_unsent_deferred_retry_tick_plus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_unsent_deferred_retry_tick_plus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64} {closed : Bool}
     (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key)

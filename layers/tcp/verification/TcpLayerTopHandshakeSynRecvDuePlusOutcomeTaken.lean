@@ -69,15 +69,15 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 /-- Carried (`TcpTopInvPlus` / `RowsInvPlus`) counterpart of `synRecv_of_outcome_taken`,
 discharging `hchallenge` unconditionally from `RowsInvPlus` and passing `TcpTopInvPlus`
 and `RowsInvPlus` into `hprocTaken`. -/
-theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
@@ -108,7 +108,7 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
@@ -180,7 +180,7 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled)
       (m := segIn.ip)
       (s' := { ({ s2 with rows := back2 (some (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm)) } :
-        Tcp M Bf Rn Rw Ow) with
+        Tcp M Bf Rn Rw Ow Ls) with
           reports_owed := (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm).reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft (by rw [hsr]; exact conn.State.noConfusion)
       (by rw [env.phase]; intro h0; cases h0) hcs_nm hm hact.symm hcross
@@ -249,7 +249,7 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       (m := segIn.ip)
       (row' := TcpLayerTopHandshakeSynRecvClassifyEnv.refusedRow { row with now := eff } m rs')
       (s' := { ({ s2 with rows := back2 (some (TcpLayerTopHandshakeSynRecvClassifyEnv.refusedRow { row with now := eff } m rs')) } :
-        Tcp M Bf Rn Rw Ow) with
+        Tcp M Bf Rn Rw Ow Ls) with
           reports_owed := (TcpLayerTopHandshakeSynRecvClassifyEnv.refusedRow { row with now := eff } m rs').reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft (by rw [hsr]; exact conn.State.noConfusion)
       (by rw [env.phase]; intro h0; cases h0) hcs_nm hm rfl
@@ -302,8 +302,8 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     have hpair : (arrOf srcA dstA segIn seg).pair = inc.pair := F.pair_eq.trans (hm.pair_eq hft)
     obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
     let c1' : conn.Conn Bf Rn := { row with now := eff, owes := row.ack_owed || row.owes }
-    let s3 : Tcp M Bf Rn Rw Ow := { s2 with rows := back2 (some c1') }
-    let s3' : Tcp M Bf Rn Rw Ow := { s3 with reports_owed := c1'.reports.pending || s3.reports_owed }
+    let s3 : Tcp M Bf Rn Rw Ow Ls := { s2 with rows := back2 (some c1') }
+    let s3' : Tcp M Bf Rn Rw Ow Ls := { s3 with reports_owed := c1'.reports.pending || s3.reports_owed }
     obtain ⟨s4, howe, rowsEq, keyEq, turnEq, _, _, reportsEq, adviceEq, maskEq, atEq, startEq,
       hcap4, _, hsome4⟩ :=
       TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3'

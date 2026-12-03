@@ -46,7 +46,7 @@ namespace TcpLayerTopCloseArriveClosingArms
 /-! ## The host with the row ticked to the arrival clock -/
 
 /-- The arrival clock is the host clock stepped to `now`. -/
-theorem arrivalClock_val {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+theorem arrivalClock_val {M Bf Rn Rw Ow Ls : Type} (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) :
     (arrivalClock s now).val = max now.val s.clock.val := by
   unfold arrivalClock
   by_cases hgt : now > s.clock
@@ -56,18 +56,18 @@ theorem arrivalClock_val {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U
 /-- The clock tick at the call's clock, then the selected row's clock moved
 to the arrival clock: `TcpTopRel` holds of the host this leaves, whose slot
 `i` holds the ticked row. -/
-theorem bumped_rel {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem bumped_rel {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
-    ∃ (s1 : Tcp M Bf Rn Rw Ow) (L : List (CallsEv Msg)),
+    ∃ (s1 : Tcp M Bf Rn Rw Ow Ls) (L : List (CallsEv Msg)),
       TcpTopRel mem laws config key s1 L h ∧
       SlotSome mem s1 i { row with now := arrivalClock s now } := by
   obtain ⟨relC, -, -⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
-  let sC : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+  let sC : Tcp M Bf Rn Rw Ow Ls := if now > s.clock then { s with clock := now } else s
   have relC' : TcpTopRel mem laws config key sC
       (l ++ [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)]) h := by
     simpa only [List.append_nil] using relC
@@ -83,7 +83,7 @@ theorem bumped_rel {M Bf Rn Rw Ow : Type}
   rw [hread1] at erow
   obtain rfl := TcpLayerArrive.ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 sC.rows i row back emut row0
-  let s1 : Tcp M Bf Rn Rw Ow := { sC with rows := back (some row0) }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { sC with rows := back (some row0) }
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem sC s1 i row0 :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ecount,
       fun j hj => by
@@ -106,10 +106,10 @@ theorem bumped_rel {M Bf Rn Rw Ow : Type}
 /-- **The native run on the ticked row returns** (`close_quiet`'s
 `returns`): on a selected CLOSING or LAST-ACK row, the open-row arrival of
 every decoding of `b`, on the row ticked to the arrival clock, returns. -/
-theorem close_returns {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem close_returns {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin)
@@ -273,9 +273,9 @@ theorem lastAck_closed_run_checks {B E : Type}
 clock `now1` by the quiet tick, is written back by the actual
 `Tcp.take_general` when the decoded arrival leaves it CLOSED with no reply:
 `take_general_closing_ticked` for a closed row (no reset marks). -/
-theorem take_general_closing_ticked_closed {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_closing_ticked_closed {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row final : conn.Conn Bf Rn}
@@ -315,7 +315,7 @@ theorem take_general_closing_ticked_closed {M Bf Rn Rw Ow : Type}
   rw [hrow] at erow
   obtain rfl := TcpLayerArrive.ok_inj erow
   obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows i row back emut row0
-  let s2 : Tcp M Bf Rn Rw Ow := { s with
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s with
     clock := now1
     rows := back (some row0)
     reports_owed := row.reports.pending || s.reports_owed

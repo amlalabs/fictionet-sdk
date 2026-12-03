@@ -137,10 +137,10 @@ theorem crossingInc_proto (inc : Inc Msg) (a' : Agreed) (x : Rx) (m : RecvMore) 
 /-- The host step of a crossing `<SYN>` on a SYN-SENT row whose SYN was sent:
 the row `row'` the native arrival writes back, the record's last log
 `crossingInc inc a' x m`. -/
-theorem synSent_crossing_step_rel {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synSent_crossing_step_rel {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}

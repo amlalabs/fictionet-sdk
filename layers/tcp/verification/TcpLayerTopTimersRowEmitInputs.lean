@@ -1529,10 +1529,10 @@ section ResidualAndAssembly
   `tx.seg.header.flags.rst = false` (from `no_rst_bit` + `emit_ports_from_pair`);
 * `keptObs = emitBaseKeptObs` (`[.names, .awaits, .rxProc, .pfx, .pathRoom]`,
   proved unconditionally by `emit_obs_kept_base`). -/
-structure RowEmitStepResidual {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure RowEmitStepResidual {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+    (s' s'' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -1623,11 +1623,11 @@ structure RowEmitStepResidual {M Bf Rn Rw Ow : Type}
       ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2
 
 /-- Host-wide residual bundle quantified over prepared row steps. -/
-structure RowEmitResidual {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure RowEmitResidual {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   step :
-    ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    ∀ {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {at_ : Usize}
       {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
       {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -1672,15 +1672,15 @@ structure RowEmitResidual {M Bf Rn Rw Ow : Type}
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
       (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
-      (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+      (∃ (s0 : Tcp M Bf Rn Rw Ow Ls) (now0 : U64),
         (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
       s'.prepared = .Row at_ →
       RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg
 
 /-- **Build verbatim `RowEmitInputs` from `RowEmitResidual`** (discharging `loc`, `aux = []`,
 `keptObs`, port alignment, `rst = false`, `AuxTraceChainOk`, and `Obs.Kept` automatically). -/
-theorem rowEmitInputs_of_residual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rowEmitInputs_of_residual {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (res : RowEmitResidual mem laws config key) :
     RowEmitInputs mem laws config key := by
@@ -1714,10 +1714,10 @@ theorem rowEmitInputs_of_residual {M Bf Rn Rw Ow : Type}
 
 /-- Standalone `RowMatchesInc` frame producer across `Layer.emit` (`emitChangedParts` and
 `emitBaseKeptObs`, zero 61-field `RowMatchesInc` constructors). -/
-theorem rowMatchesInc_after_emit {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rowMatchesInc_after_emit {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {t : Nat} {tx : Tx} {more : SendMore}
     (hRows : RowsInv mem laws config key s' cs l)
@@ -1738,11 +1738,11 @@ theorem rowMatchesInc_after_emit {M Bf Rn Rw Ow : Type}
 
 /-- Direct producer matching `TcpLayerTopAssemblyDischarges.timerRowEmit` verbatim from
 `RowEmitResidual`. -/
-theorem timer_row_emit_of_residual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem timer_row_emit_of_residual {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (res : RowEmitResidual mem laws config key)
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (rel : TcpTopRel mem laws config key s l h)
@@ -1762,9 +1762,9 @@ theorem timer_row_emit_of_residual {M Bf Rn Rw Ow : Type}
 /-- Full `RecordsInv` preservation across a single-slot `Layer.emit` `SlotStep`, combining
 `rowPathCong_after_emit` and `rowSackCong_after_emit` with the changed row's `RowRecovery`,
 `RowReads`, and `ReopenKept` preservation. -/
-theorem recordsInv_after_emit {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s' s'' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_after_emit {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
+    {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {tx : Tx} {more : SendMore}

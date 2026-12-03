@@ -391,9 +391,9 @@ theorem no_evidence_at_fin {b : Board} {Dr mss at0 mx k : Nat} (hap : Apart b)
   · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at bytes
     omega
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-  {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  {s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- **Every position of the segment `plan_lost` plans is lost on the SACK history** (RFC 6675

@@ -19,8 +19,8 @@ namespace TcpLayerTopHandshakeArrivalRoute
 
 /-- The actual slot found by a decoded transport arrival in the handshake
 phase. A closed port is represented by a failed lookup. -/
-inductive TransportTarget {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
+inductive TransportTarget {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (host : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) : Prop where
   | closedPort (find : Tcp.find_for mem host net sp dp = ok none)
   | listen (slot : Usize) (row : conn.Conn Bf Rn)
@@ -36,10 +36,10 @@ inductive TransportTarget {M Bf Rn Rw Ow : Type}
 /-- The native lookup of a decoded and admitted handshake segment can find a
 listener or one of the two handshake states. The phase premise rules out the
 actual selected slot being a data or closing row. -/
-theorem phase_one_transport_target {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem phase_one_transport_target {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {host : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {events : List LayerEv}
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -90,9 +90,9 @@ theorem phase_one_transport_target {M Bf Rn Rw Ow : Type}
 /-- The listener selected in storage owns the RFC listening endpoint for
 this decoded pair. -/
 theorem selected_listener_dispatch
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {host : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (sp dp : U16) (slot : Usize) (row : conn.Conn Bf Rn)
     (network : network_of src dst = ok (some net))
@@ -142,9 +142,9 @@ theorem selected_listener_dispatch
 listener's reset ring is full. The policy readback relates the native
 listener's Timestamp setting to the selected host record. -/
 theorem arrive_phase_one_listener_zero_mss_full
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {host : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (ce : Bool)
@@ -177,7 +177,7 @@ theorem arrive_phase_one_listener_zero_mss_full
       HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ = some (netSwap (netOf net)))
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
-    (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+    (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
@@ -244,10 +244,10 @@ theorem arrive_phase_one_listener_zero_mss_full
 /-- Dispatch a decoded handshake arrival through the native selection.
 The two connected handshake states are passed to their respective
 continuations at the exact translated lookup. -/
-theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {host : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -288,7 +288,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
   have netEq := Option.some.inj (TcpLayerArrive.ok_inj (netRead.symm.trans network))
   have bytesEq := TcpLayerArrive.ok_inj (dataRead.symm.trans datagram)
   subst actualNet actualBytes
-  have finishUnicast (r : Arrived) (next : Tcp M Bf Rn Rw Ow) :=
+  have finishUnicast (r : Arrived) (next : Tcp M Bf Rn Rw Ow Ls) :=
     finish host next now r (broadcast.trans unicast)
   obtain ⟨seg, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -381,10 +381,10 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
 
 /-- Classify decoded group traffic before dispatching to rows. Invalid
 segments retain the decoder's exact reason for either destination. -/
-theorem arrive_transport_of_decoded {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_transport_of_decoded {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {host : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (rel : TcpTopRel mem laws config key host log events)
     (decoded : ∀ (src dst : fictionet_core.addresses.Address)
@@ -438,10 +438,10 @@ theorem arrive_transport_of_decoded {M Bf Rn Rw Ow : Type}
 
 /-- A connected handshake arrival receives the original datagram and each
 translated equation selecting its slot before any timer work. -/
-def ConnectedHandshakeArrival {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def ConnectedHandshakeArrival {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
-    (host : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (events : List LayerEv)
+    (host : Tcp M Bf Rn Rw Ow Ls) (log : List (CallsEv Msg)) (events : List LayerEv)
     (now : U64) (state : conn.State) : Prop :=
   ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -461,10 +461,10 @@ def ConnectedHandshakeArrival {M Bf Rn Rw Ow : Type}
 
 /-- Dispatch the Phase 1 arrival obligation across all public input
 constructors, with a continuation for each connected handshake state. -/
-theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_phase_one {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {host : Tcp M Bf Rn Rw Ow Ls} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (input : Bl)
     (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key host log events)
     (phase : IsPhase1Arrival mem host input)
@@ -499,8 +499,8 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
 which `Phase4Timers.prepare_step` gives for every related state. The
 listener Timestamp readback and the two connected handshake states stay
 continuations. -/
-theorem arrive_handshake_of_continuations {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arrive_handshake_of_continuations {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (prepareTotal : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))

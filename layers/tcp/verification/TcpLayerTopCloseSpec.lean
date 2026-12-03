@@ -665,7 +665,7 @@ theorem take_report_spec (c : conn.Conn B E) :
 end conn
 
 section host
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- The row a host call runs on, after the call: the rows store `t'` holds
 `c'` at slot `i` and every other slot as `t` did. -/
@@ -683,7 +683,7 @@ row is written back, `reports_owed` is set when the row then holds a report,
 and the answer is `Taken` or the refusal `close` gave. Only `rows` and
 `reports_owed` change. -/
 theorem host_close_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) :
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ ans t b, Tcp.host_close mem s now nm = ok (ans, { s with rows := t, reports_owed := b }) ∧
       ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok o ∧
       (o = none → ans = .Refused .ConnectionDoesNotExist ∧ t = s.rows ∧ b = s.reports_owed) ∧
@@ -770,7 +770,7 @@ with `ConnectionDoesNotExist` and sets `reports_owed = true`; otherwise
 `Conn::abort` runs directly on the clock-bumped row (`abort_spec`). Only `rows`
 and `reports_owed` change. -/
 theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) :
+    (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ ans t b, Tcp.host_abort mem s now nm = ok (ans, { s with rows := t, reports_owed := b }) ∧
       ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok o ∧
       (o = none → ans = .Refused .ConnectionDoesNotExist ∧ t = s.rows ∧ b = s.reports_owed) ∧

@@ -36,9 +36,9 @@ namespace TcpLayerTopHandshakeArriveListenSyn
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 theorem listener_timestamp_of_row_readback
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (i : Usize) (row : conn.Conn Bf Rn)
     (selected : SlotSome mem s i row) (listen : row.state = .Listen)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

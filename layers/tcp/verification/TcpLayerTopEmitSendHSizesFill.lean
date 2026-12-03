@@ -21,9 +21,9 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHSizesFill
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
-  {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -31,17 +31,17 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-! ## Reductions -/
 
-@[simp] theorem emitTx_ipOptionSize (s' : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (inc : Inc Msg)
+@[simp] theorem emitTx_ipOptionSize (s' : Tcp M Bf Rn Rw Ow Ls) (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) :
     (emitTx s' row inc hd out' seg).loc.ipOptionSize = 0 := rfl
 
-@[simp] theorem emitTx_pathProbeLimit (s' : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (inc : Inc Msg)
+@[simp] theorem emitTx_pathProbeLimit (s' : Tcp M Bf Rn Rw Ow Ls) (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) :
     (emitTx s' row inc hd out' seg).pathProbeLimit = none := rfl
 
-@[simp] theorem emitTx_dontFragment (s' : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (inc : Inc Msg)
+@[simp] theorem emitTx_dontFragment (s' : Tcp M Bf Rn Rw Ow Ls) (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) :
     (emitTx s' row inc hd out' seg).dontFragment = true := rfl

@@ -48,15 +48,15 @@ def endCs (cs : Nat → List (Inc Msg)) (nm : Nat) (init : List (Inc Msg))
 
 /-- `RowsInv.slot_wf` for one slot whose record is `nm` and whose record's
 last log is `last`. -/
-def SlotWf {Bf Rn : Type} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def SlotWf {Bf Rn : Type} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (laws : TcpStorageLaws mem) (config : memory.Config) (last : Option (Inc Msg))
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) : Prop :=
   RowSlotWf laws config last l nm row
 
 /-- `RowsInv.slot_wf` read at one slot is `SlotWf` of that slot. -/
-theorem slotWf_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slotWf_of_rowsInv {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hs : SlotSome mem s i row) :
     SlotWf laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
@@ -67,9 +67,9 @@ arrival `x` and starts the next log `d` reads: the row and its log before,
 the arrival, the ended log and the next one, the host state after (`s'`), and
 the row after (`row'`, LISTEN or TIME-WAIT) with the invariant's facts about
 its slot read against `d`. -/
-structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure EndNextStep {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+    (s s' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (now : U64) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg) (x : Rx) (m : RecvMore) (d : Inc Msg) : Prop where
   -- The row and its record before the arrival.

@@ -50,10 +50,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvDueR2
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn Bf Rn}
+private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
   obtain ⟨_, _, _, readA⟩ := first
   obtain ⟨_, _, _, readB⟩ := second
@@ -65,7 +65,7 @@ whose wake is due, with no idle / user-timeout close, its retransmission timer d
 reached: the clock-stepped host `s0`, the tick of the row over the carried relation, and
 the state the tick left it in (CLOSED, the saved TIME-WAIT, or LISTEN after a passive
 open), with every fact a post-tick finisher reads. -/
-theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -91,7 +91,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       row.timers.retransmit.val < seq.FAR.val)
     (hr2 : RtoR2Hit row (effNow s now)) :
     ∃ (sg : arrive.Seg) (wireSeg : TcpProtoSpec.Segment) (ce : Bool)
-      (cs0 : Nat → List (Inc Msg)) (s0 after : Tcp M Bf Rn Rw Ow) (current : conn.Conn Bf Rn)
+      (cs0 : Nat → List (Inc Msg)) (s0 after : Tcp M Bf Rn Rw Ow Ls) (current : conn.Conn Bf Rn)
       (closed : Bool) (events : List (CallsEv Msg)),
       arrive.seg_of decoded (Slice.len bytes) = ok sg ∧
       syn_ignored sg.flags sy net = ok false ∧
@@ -251,9 +251,9 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 
 /-- A due tick that left the row CLOSED: the second lookup over the carried relation
 (`finish_synSent_due_closed_plus`: a redispatched listener, or the CLOSED-port arms). -/
-theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -270,7 +270,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hsr : row.state = .SynReceived)
     {sg : arrive.Seg} {ce : Bool} {cs0 : Nat → List (Inc Msg)}
-    {s0 after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn} {closed : Bool}
+    {s0 after : Tcp M Bf Rn Rw Ow Ls} {current : conn.Conn Bf Rn} {closed : Bool}
     {events : List (CallsEv Msg)}
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign_sg : syn_ignored sg.flags sy net = ok false)
@@ -318,9 +318,9 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 /-- **Route 11 (sent, due, R2 active abort), carried.** The tick aborts the row to CLOSED
 (it was not reopened from a saved TIME-WAIT and not opened passively), then the second
 lookup over the carried relation. -/
-theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -368,9 +368,9 @@ theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
 the row in the saved TIME-WAIT (or closes it at once: `synRecv_due_r2_closed`); the
 arrival is then the TIME-WAIT row's (`arrive_time_wait_plus` with a full reset ring and
 no RST, the taken TIME-WAIT arms otherwise), lifted over the open tick. -/
-theorem synRecv_due_r2_time_wait_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_time_wait_plus {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

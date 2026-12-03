@@ -77,12 +77,12 @@ set_option autoImplicit false
 namespace TcpLayerTopDataArriveDuePlus
 
 section OpenDueTickPlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `RowRecords` across a waiting deferred RTO backoff on an open data row. -/
 private theorem rowRecords_open_deferred_backoff
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row rowI row1 marked : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     {rtt' : fictionet_core.rtt.Tcp} {deadline : U64}
     (hS : SlotInv laws config key cs l now
@@ -390,9 +390,9 @@ private theorem rowRecords_open_deferred_backoff
 /-- Unified waiting deferred RTO backoff (`unheld` or `heldExpiry` with `¬ RtoR2Hit`)
 on an open data row, preserving `TcpTopInvPlus`. -/
 theorem deferred_backoff_step_plus
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
-    {after : Tcp M Bf Rn Rw Ow} {ack : Bool} {ackAt persist wake : U64} {closed : Bool}
+    {after : Tcp M Bf Rn Rw Ow Ls} {ack : Bool} {ackAt persist wake : U64} {closed : Bool}
     {inc : Inc Msg} {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -1240,7 +1240,7 @@ theorem deferred_backoff_step_plus
       pending_report_pullable := fun inc1 ha hnot => by
         obtain rfl := hcur inc1 ha
         exact (hnot hno').elim }
-  let installed : Tcp M Bf Rn Rw Ow := raiseFlags row1 { s with rows := back (some row1) }
+  let installed : Tcp M Bf Rn Rw Ow Ls := raiseFlags row1 { s with rows := back (some row1) }
   have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) hmut
   have hatNow := TcpLayerTopTimersTickShared.at_of_time_list (tcpHostForm config.receive_bytes key) htime
   have hownEs : ∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e :=

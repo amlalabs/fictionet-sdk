@@ -103,9 +103,9 @@ private theorem rowMatchesInc_of_set_ts_offset {Bf Rn : Type}
     RowMatchesInc lwB lwE l nm row inc := by
   cases hm; constructor <;> assumption
 
-theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} (ts_off : U32)
     (hRel : TcpTopRel mem laws config key s l h)
     (hslot : SlotSome mem s at_ row)

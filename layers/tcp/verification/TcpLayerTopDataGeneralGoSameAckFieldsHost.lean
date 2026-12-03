@@ -194,10 +194,10 @@ Named: `hstep` (the reaction's endpoint rules; producer
 `TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`, or
 `reactionStep_nil` when the reaction is empty), `halive`,
 `hretrans`, `hrtimer_armed`. -/
-theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
     {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
@@ -318,7 +318,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
           ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
-      let s' : Tcp M Bf Rn Rw Ow := { s with
+      let s' : Tcp M Bf Rn Rw Ow Ls := { s with
         clock := c.now
         rows := rows'
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending
@@ -591,10 +591,10 @@ stays). Named: `halive`, `hretrans`, `hrtimer_armed`, and the fresh loss's
 `hnewreno` (NewReno's recovery end against the row's `recover`), `hlimited`
 (Limited Transmit octets against `limited_sent`) and `hsmssCap`
 (the row's SMSS within the endpoint's segment size cap after the receive). -/
-theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem take_general_go_same_ack_third {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
     {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
@@ -708,7 +708,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
           [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m]))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
-      let s' : Tcp M Bf Rn Rw Ow := { s with
+      let s' : Tcp M Bf Rn Rw Ow Ls := { s with
         clock := c.now
         rows := rows'
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending

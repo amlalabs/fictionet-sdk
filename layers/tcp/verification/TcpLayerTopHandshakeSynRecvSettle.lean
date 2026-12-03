@@ -83,7 +83,7 @@ theorem bounds_overlap_false (a b : conn.Bound) (h : bounds_overlap a b ≠ ok t
   | true => exact absurd hv h
 
 /-- The rows from `i` on that `has_listen_conflict_loop` finds. -/
-def ConflictFrom {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw)
+def ConflictFrom {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls) (t : Rw)
     (at_ : Usize) (port : U16) (bound : conn.Bound) (count : Usize) (i : Nat) : Prop :=
   ∃ j : Usize, i ≤ j.val ∧ j.val < count.val ∧ j ≠ at_ ∧
     ∃ r : conn.Conn Bf Rn,
@@ -93,8 +93,8 @@ def ConflictFrom {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (t :
 /-- `has_listen_conflict_loop` from `i`, every row of the table readable:
 `true` exactly when a row from `i` on (not `at_`) listens on the port with an
 overlapping bound. -/
-theorem has_listen_conflict_loop_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (at_ : Usize) (port : U16)
+theorem has_listen_conflict_loop_spec {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (t : Rw) (at_ : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize)
     (hrows : ∀ j : Usize, ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o)
     (k : Nat) :
@@ -208,15 +208,15 @@ theorem has_listen_conflict_loop_spec {M Bf Rn Rw Ow : Type}
         exact hlt (show i.val < count.val by omega)
 
 /-- Another slot holds a row in LISTEN on `port` whose bound overlaps `bound`. -/
-def ListenConflict {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U16) (bound : conn.Bound) : Prop :=
+def ListenConflict {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (port : U16) (bound : conn.Bound) : Prop :=
   ∃ j r, j ≠ at_ ∧ SlotSome mem s j r ∧ r.state = .Listen ∧
     r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true
 
 /-- `has_listen_conflict` on a lawful table whose count reads: `true` exactly
 when `ListenConflict`. -/
-theorem has_listen_conflict_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U16)
+theorem has_listen_conflict_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (port : U16)
     (bound : conn.Bound) (n : Usize)
     (hn : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n) :
     ∃ b, Tcp.has_listen_conflict mem s at_ port bound = ok b ∧
@@ -242,8 +242,8 @@ theorem has_listen_conflict_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
 
 /-- `settle_listen` on a slot whose row has no conflicting listener changes
 nothing. -/
-theorem settle_listen_keep_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
+theorem settle_listen_keep_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row : conn.Conn Bf Rn)
     (hslot : SlotSome mem s at_ row)
     (hno : ¬ ListenConflict mem s at_ row.ends.local_port row.bound) :
     Tcp.settle_listen mem s at_ = ok (false, s) := by
@@ -262,8 +262,8 @@ theorem settle_listen_keep_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
 
 /-- `settle_listen` on a slot whose row has a conflicting listener closes the
 row in place: `row2` is what `close_row` returns on the row. -/
-theorem settle_listen_close_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row row2 : conn.Conn Bf Rn)
+theorem settle_listen_close_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row row2 : conn.Conn Bf Rn)
     (hslot : SlotSome mem s at_ row)
     (hyes : ListenConflict mem s at_ row.ends.local_port row.bound)
     (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -290,8 +290,8 @@ theorem settle_listen_close_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
 
 /-- The listen conflict scan and closing writeback depend only on the rows.
 The host can raise its report and advice flags before or after settling. -/
-theorem settle_listen_report_advice {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow}
+theorem settle_listen_report_advice {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {s s' : Tcp M Bf Rn Rw Ow Ls}
     {at_ : Usize} {closed reports advice : Bool}
     (settled : Tcp.settle_listen mem s at_ = ok (closed, s')) :
     Tcp.settle_listen mem { s with reports_owed := reports, advice_owed := advice } at_ =
@@ -334,8 +334,8 @@ theorem settle_listen_report_advice {M Bf Rn Rw Ow : Type}
 
 /-- No conflicting listener, in both orders of `bounds_overlap`: the form the
 LISTEN step takes. -/
-theorem no_conflict_both {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
+theorem no_conflict_both {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (row : conn.Conn Bf Rn)
     (hno : ¬ ListenConflict mem s at_ row.ends.local_port row.bound) :
     ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →

@@ -318,18 +318,18 @@ theorem plan_row_fin_span {B E : Type}
       · obtain ⟨clk, _, finished⟩ := bind_ok_inv hrun
         exact finishSelected selected restarted clk pl planned hrest_st hrest_send hrest_buf finished
 
-private theorem offer_reset_not_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem offer_reset_not_row {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer_reset mem s at_ now = ok (some len, s1)) (ridx : Usize) :
     s1.prepared ≠ Prepared.Row ridx := by
   have hp := (TcpLayerTopTimersProgress.offer_reset_facts mem hRows s s1 at_ now (some len) h).2.2.2.1 len rfl
   rw [hp]
   intro hc; cases hc
 
-private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem offer_row_origin {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at0 at_ : Usize) (now : U64) (len : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at0 at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at0 now = ok (some len, s1))
     (hsel : s1.prepared = Prepared.Row at_) :
     at0 = at_ ∧ now.val ≤ s1.clock.val ∧
@@ -338,7 +338,7 @@ private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
         s1.clock.val ≤ row.now.val ∧
         PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags := by
-  have tailOrigin (base : Tcp M Bf Rn Rw Ow) (r_in : conn.Conn Bf Rn)
+  have tailOrigin (base : Tcp M Bf Rn Rw Ow Ls) (r_in : conn.Conn Bf Rn)
       (back : Option (conn.Conn Bf Rn) → Rw)
       (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut base.rows at0 = ok (some r_in, back))
       (htail : (if r_in.owes then do
@@ -456,9 +456,9 @@ private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       · exact tailOrigin s row back hmut h
     · exact tailOrigin s row back hmut h
 
-private theorem choose_rows_cold_loop_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem choose_rows_cold_loop_origin {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem s now count at0 seen = ok (some (at_, len), s1) →
       s1.prepared = Prepared.Row at_ ∧ now.val ≤ s1.clock.val ∧
@@ -498,9 +498,9 @@ private theorem choose_rows_cold_loop_origin {M Bf Rn Rw Ow : Type} {mem : memor
     · simp only [hlt, ↓reduceIte] at h
       cases (Prod.mk.inj (ok_inj h)).1
 
-private theorem choose_len_loop0_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem choose_len_loop0_origin {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop0 mem s now count at0 seen = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
@@ -536,9 +536,9 @@ private theorem choose_len_loop0_origin {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     · simp only [hlt, ↓reduceIte] at h
       cases (Prod.mk.inj (ok_inj h)).1
 
-private theorem choose_len_loop1_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem choose_len_loop1_origin {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
       Tcp.choose_len_loop1 mem s now count at0 seen = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
@@ -637,9 +637,9 @@ private theorem tx_tos_div4 {B E : Type}
 gives the selected row, `PreparedRowReady`, `FinOk`, `PlanTextSpan`, clock alignment
 (`effNow s' now = s'.clock` and `row.now = s'.clock`), and the exact IP header fields
 in `hd.requested`. -/
-theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_origin_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (rel : TcpTopRel mem laws config key s l h)
@@ -2536,9 +2536,9 @@ theorem sent_total_and_core {B E : Type}
 
 /-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when
 `prepare s now = ok (some hd, s')` selects `s'.prepared = .Row at_`. -/
-theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_exec_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (out : Slice U8)
     (rel : TcpTopRel mem laws config key s l h)
@@ -2546,7 +2546,7 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key s' (l ++ es) h)
     (hout : out.length = hd.len.val) :
-    ∃ (s'' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (row row' : conn.Conn Bf Rn),
+    ∃ (s'' : Tcp M Bf Rn Rw Ow Ls) (out' : Slice U8) (row row' : conn.Conn Bf Rn),
       (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') ∧
       out'.length = hd.len.val ∧
       SlotSome mem s' at_ row ∧
@@ -2625,7 +2625,7 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       rw [effNow_val] at hev; omega
     · rfl
   let turn' : Usize := if next_turn < cnt then next_turn else 0#usize
-  let s'' : Tcp M Bf Rn Rw Ow :=
+  let s'' : Tcp M Bf Rn Rw Ow Ls :=
     { s' with rows := back0 (some row'), turn := turn', prepared := .Nothing }
   have hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') := by
     change Tcp.write_chosen mem s' now out = ok (s'', out')
@@ -2682,9 +2682,9 @@ def rowSendMore {B E : Type} (row : conn.Conn B E) (pair : Lookup.Pair Address) 
 
 /-- Unconditional wire decoding and `tcpReading.down` correspondence for a prepared row
 segment written by `output.Conn.write`. -/
-theorem emit_row_wire_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_wire_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn) (pair : Lookup.Pair Address) (out out' : Slice U8)
     (rel : TcpTopRel mem laws config key s l h)
@@ -3066,10 +3066,10 @@ private theorem emitCallsEvs_projections (nm : Nat) (pair : Lookup.Pair Address)
 /-- `ChangedPairs` when the updated row keeps `ends`, `bound`, `HasFourTuple`, and non-`Listen`
 status (handling `after_fin_sent` transitions `.SynReceived`/`.Established` -> `.FinWait1` and
 `.CloseWait` -> `.LastAck`). -/
-theorem changedPairs_of_fourTuple {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem changedPairs_of_fourTuple {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
@@ -3381,11 +3381,11 @@ private theorem pair_mem_stateOf_tcbs_of_fourTuple {Bf Rn : Type}
   `Fld.retrans_sync` when `old.retrans.first_handoff = .Deferred`);
 * `changed_rows`, `changed_nb`, `changed_due`: single-slot frame clauses for `rowsInv_after`,
   `notBefore_after`, and `due_after`. -/
-structure RowEmitInputs {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure RowEmitInputs {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   step_of_prepared :
-    ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    ∀ {s' s'' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {at_ : Usize}
       {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
       {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -3432,7 +3432,7 @@ structure RowEmitInputs {M Bf Rn Rw Ow : Type}
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
       (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
-      (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+      (∃ (s0 : Tcp M Bf Rn Rw Ow Ls) (now0 : U64),
         (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
       s'.prepared = .Row at_ →
       ∃ (loc : SendLocal) (aux : List TimerAuxEntry) (keptObs : List Obs),
@@ -3519,11 +3519,11 @@ private theorem proto_appendOwn_emit (t : Nat) (tx : Tx)
 /-- Top-level `timerRowEmit` discharge (`TcpLayerTopAssemblyDischarges:677-690`), proved from
 the concrete `prepare` + `emit` execution, wire segment decoding, frame theorems
 (`rowMatchesInc_frame`, `rowsInv_after`, `notBefore_after`, `due_after`), and `RowEmitInputs`. -/
-theorem timer_row_emit {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem timer_row_emit {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (inputs : RowEmitInputs mem laws config key)
-    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (rel : TcpTopRel mem laws config key s l h)

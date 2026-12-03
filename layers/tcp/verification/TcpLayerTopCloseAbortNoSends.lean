@@ -19,11 +19,11 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopCloseAbort
 
 section main
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem call_abort_no_sends
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
@@ -83,7 +83,7 @@ theorem call_abort_no_sends
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
   have hle : s.clock.val ≤ now1.val := by omega
   have hb_eq : b = s.reports_owed := by rw [hb, hrep_eq]; exact reports_owed_keep hrel hrow
-  set s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := b }
+  set s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := t_rows, reports_owed := b }
   set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
   have ht_eq : t = now1.val := by
     show max now.val ((tcpHostForm config.receive_bytes key).latest l) = now1.val

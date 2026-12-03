@@ -34,10 +34,10 @@ namespace TcpLayerTopTimersOfferRowInputs
 
 section Bridges
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-private theorem s_clock_le_effNow {s : Tcp M Bf Rn Rw Ow} (now : U64) :
+private theorem s_clock_le_effNow {s : Tcp M Bf Rn Rw Ow Ls} (now : U64) :
     s.clock.val ≤ (effNow s now).val := by
   rw [effNow_val]
   exact Nat.le_max_right _ _
@@ -45,7 +45,7 @@ private theorem s_clock_le_effNow {s : Tcp M Bf Rn Rw Ow} (now : U64) :
 /-- Discharge `OfferRowInputs.rto` from `DueInv.unacked_rto_armed` whenever
 `row.owes = false` and `HasFourTuple row.state`. -/
 theorem offerRow_rto_of_not_owes
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (rows : RowsInv mem laws config key s cs l)

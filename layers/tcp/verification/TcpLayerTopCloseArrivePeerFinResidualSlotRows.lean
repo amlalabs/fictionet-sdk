@@ -178,7 +178,7 @@ namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section Infrastructure
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true → P) : P := by
@@ -188,7 +188,7 @@ theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true �
 
 /-- All 13 ACK-stage `slot_wf` conjuncts, send window bound, and send-sequence bounds
 for any open-data peer-`<FIN>` row whose receive tail satisfies `FinTailKeep c2 c'`. -/
-theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
@@ -311,7 +311,7 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
 /-- Discharges `ProcRowOk.send_max_le_buf` and `slot_wf`'s `fin_wf` across any open-data
 peer-`<FIN>` transition with `FinTailKeep c2 c'` (for `Established`, `CloseWait`, `FinWait2`,
 and `FinWait1`). -/
-theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}

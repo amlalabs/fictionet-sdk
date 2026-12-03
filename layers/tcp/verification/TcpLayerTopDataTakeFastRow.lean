@@ -236,8 +236,8 @@ end reports
 `arrive_open` answers on the row at the call's clock (`c1`), and
 `arrive_open` answers no reply. The fast path's guards give `arrive_open`'s
 header prediction; its copy into the ring is `Ring::write` (`hwrite`). -/
-theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
-    (self1 : Tcp M Bf Rn Rw Ow) (row_mut_back : Option (conn.Conn Bf Rn) → Rw) (at_ : Usize)
+theorem fast_data_tail {M Bf Rn Rw Ow Ls : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow Ls)
+    (self1 : Tcp M Bf Rn Rw Ow Ls) (row_mut_back : Option (conn.Conn Bf Rn) → Rw) (at_ : Usize)
     (row c1 X : conn.Conn Bf Rn) (rep : arrive.Reply) (s : conn.State) (i17 : conn.Idle)
     (a : conn.Agreed) (f : conn.Fin) (r : ring.Ring Bf) (now1 : U64) (window : U16)
     (text : Usize) (text64 : U64) (stamps : Option (U32 × U32)) (seg : arrive.Seg)
@@ -405,7 +405,7 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
                 row_mut_back (some
                   { row2 with incarnation.resend := r2, incarnation.keep_alive_owed := ka })
               ok (Arrived.Row at_, { self1 with rows := t })
-    ) : Result (Arrived × Tcp M Bf Rn Rw Ow)) =
+    ) : Result (Arrived × Tcp M Bf Rn Rw Ow Ls)) =
       ok (Arrived.Row at_, { self1 with rows := row_mut_back (some X) }) := by
   -- the general path's run, step by step
   have hc1st : c1.state = .Established := by rw [hc1]; exact hst
@@ -526,8 +526,8 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
 /-- `Tcp::take`'s pure ACK writer, from its checksum check on, writes the row
 `arrive_open` answers on the row at the call's clock (`c1`), and
 `arrive_open` answers no reply. -/
-theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
-    (self1 : Tcp M Bf Rn Rw Ow) (row_mut_back : Option (conn.Conn Bf Rn) → Rw) (at_ : Usize)
+theorem fast_ack_tail {M Bf Rn Rw Ow Ls : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow Ls)
+    (self1 : Tcp M Bf Rn Rw Ow Ls) (row_mut_back : Option (conn.Conn Bf Rn) → Rw) (at_ : Usize)
     (row c1 X : conn.Conn Bf Rn) (rep : arrive.Reply) (s : conn.State) (i17 : conn.Idle)
     (a : conn.Agreed) (f : conn.Fin) (now1 : U64) (window : U16)
     (stamps : Option (U32 × U32)) (seg : arrive.Seg) (bytes : Slice U8) (ack : U64)
@@ -693,7 +693,7 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
                     incarnation.recv_cold := rc
                 })
             ok (Arrived.Row at_, { self1 with rows := t })
-    ) : Result (Arrived × Tcp M Bf Rn Rw Ow)) =
+    ) : Result (Arrived × Tcp M Bf Rn Rw Ow Ls)) =
       ok (Arrived.Row at_, { self1 with rows := row_mut_back (some X) }) := by
   have hc1st : c1.state = .Established := by rw [hc1]; exact hst
   have hc1recv : c1.recv = row.recv := by rw [hc1]

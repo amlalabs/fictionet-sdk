@@ -79,11 +79,11 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersTickDeferredReceipt
 
 section UnifiedBranches
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem deferred_backoff_branch
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -754,7 +754,7 @@ theorem deferred_backoff_branch
         pending_report_pullable := fun inc0 ha hnot => by
           obtain rfl := hcur inc0 ha
           exact (hnot hno').elim }
-    let installed : Tcp M Bf Rn Rw Ow := raiseFlags row1 { s with rows := back (some row1) }
+    let installed : Tcp M Bf Rn Rw Ow Ls := raiseFlags row1 { s with rows := back (some row1) }
     have hatNow := TcpLayerTopTimersTickShared.at_of_time_list (tcpHostForm config.receive_bytes key) htime
     have hownEs : ∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e :=
       fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩

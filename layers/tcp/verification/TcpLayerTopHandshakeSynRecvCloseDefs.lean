@@ -38,9 +38,9 @@ def closeCs (cs : Nat → List (Inc Msg)) (nm : Nat) (init : List (Inc Msg))
 arrival `x` and closes the slot reads: the row and its log before, the
 arrival, the ended log, the host state after (`s'`), and the CLOSED row after
 (`row2`). -/
-structure CloseStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure CloseStep {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+    (s s' : Tcp M Bf Rn Rw Ow Ls) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (now : U64) (at_ : Usize) (row row2 : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg) (x : Rx) (m : RecvMore) : Prop where
   -- The row and its record before the arrival.
@@ -122,9 +122,9 @@ structure CloseStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   cold : ColdMaskSound row2
   now_le : row2.now.val ≤ s'.clock.val
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-  {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+  {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {now : U64} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
 

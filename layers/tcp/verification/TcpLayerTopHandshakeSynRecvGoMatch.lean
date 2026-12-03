@@ -58,8 +58,8 @@ namespace TcpLayerTopHandshakeSynRecvGoMatch
 
 /-- **The send side of the ACK stage of a SYN-RECEIVED row** (see the module
 comment). -/
-theorem synRecv_go_ack_send {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_ack_send {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 : conn.Conn B E}
@@ -258,7 +258,7 @@ theorem SynRecvGoKeep.live_state {c c' : conn.Conn B E} {sg : arrive.Seg} {b : B
 /-- **What the processed SYN-RECEIVED row keeps** (`SynRecvGoKeep`). The
 receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_keep {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -532,8 +532,8 @@ acknowledged-SYN latch and takes SND.WND, SND.WL1 and SND.WL2 from the
 segment (RFC 9293 section 3.10.7.4, SYN-RECEIVED STATE), as the row does
 (`synRecv_go_ack_send`). The receive premises are `open_tail_shape`'s;
 `hshift` is the send shift the log has settled. -/
-theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_snd_sync {M B E Rw Ow Ls : Type}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -1120,7 +1120,7 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 row: the old row keeps none (`hnoKept`) and the text stage of a FIN-free segment
 holds none (`arrive_text_nofin_open_bytes_with_fin_frame`). -/
 theorem synRecv_go_kept_none {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -1203,7 +1203,7 @@ theorem synRecv_go_kept_none {M Rw Ow : Type}
 the text and FIN stage is `TcpLayerTopDataGeneralGoTextFin.text_fin_accept` (or `text_fin_zero` for
 the zero-window allowance). -/
 theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -1376,7 +1376,7 @@ log's receive state, octets and early runs after the arrival; the reaction
 entries leave them (`receive_obs_cwnd`). Also the decision's queue
 (`ReceiveQueueOk`). `hest1` is `synRecv_go_established`. -/
 theorem synRecv_go_recv_fields {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -1550,7 +1550,7 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
 /-- The receive tail keeps every run above RCV.NXT. A FIN taken in order
 clears the runs, and a FIN kept for later is backed by a run ending at it. -/
 theorem synRecv_go_early_fields {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc' : Inc Msg}
@@ -1767,7 +1767,7 @@ is not sent (`hfin0`, `SynRecvEnv.fin`), so
 `TcpLayerTopDataGeneralGoAckBuf.written_eq_go` and `send_buf_bytes_go` apply.
 `hsmb` is the old row's `RowsInv.send_max_le_buf`. -/
 theorem synRecv_go_send_fields {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -1873,7 +1873,7 @@ the clock, the agreement, Last.ACK.sent and the window's right edge kept by
 every step of the run (the ACK stage `synRecv_go_ack_send`, `heard`, the ECN
 steps, `arrive_text` through `arrive_text_ts_at`, the final `owes`). -/
 theorem synRecv_go_ts_sync {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
@@ -2117,7 +2117,7 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
 reports: `accept_ack` on `synAckedRow` (`accept_ack_stage_detail_spec`) keeps
 them, and without a sent FIN (`hfin0`) the stage's row is its result. -/
 theorem synRecv_go_ack_timer {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 : conn.Conn B E}
@@ -2215,7 +2215,7 @@ then `TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react`) and arms the
 timer only over unacknowledged text (`TcpLayerTopDataGeneralGo.arrive_text_arm_open`,
 from the old row's `ack_timer_unacked`); the final `owes` step keeps both. -/
 theorem synRecv_go_ack_fields {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -2303,7 +2303,7 @@ held FIN and the cold mask), so `TcpLayerTopDataGeneralGo.go_text_urgent_open` o
 stage gives RCV.UP and the urgent signal: `note_urgent` reads the same sequence number, urgent
 pointer and URG bit on both segments. -/
 theorem synRecv_go_urgent_fields_fin {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -2464,7 +2464,7 @@ signal against the log after the arrival; the reaction entries leave the
 delivered stream and the urgent offset (`receive_obs_cwnd`). `hurgp` is the
 segment's urgent pointer; `hest1` is `synRecv_go_established`. -/
 theorem synRecv_go_urgent_fields {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -2594,7 +2594,7 @@ and clears the urgent flag exactly when the lifted SEG.ACK reaches it
 (`accept_ack_stage_detail_spec`, `AdvanceUnaTimers`); without a sent FIN
 (`hfin0`) the stage's row is its result. -/
 theorem synRecv_go_ack_urgent {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 : conn.Conn B E}
@@ -2703,7 +2703,7 @@ theorem synRecv_go_ack_urgent {M Rw Ow : Type}
 ACK stage's (`synRecv_go_ack_urgent`), the receive tail keeping the send-side
 cold fields, with or without <FIN> (`open_tail_frame`, `tailKeep_of_tailFrame`). -/
 theorem synRecv_go_cold_urgent {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -2904,7 +2904,7 @@ open TcpLayerTopDataGeneralGoAckBuf (finAt) in
 text (SEG.ACK <= the text start: only our SYN): the ACK stage drops nothing
 (`synRecv_go_ack_send`) and the receive tail keeps the send side. -/
 theorem synRecv_go_send_len {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -2962,7 +2962,7 @@ and moves RCV.NXT up to at most the edge with the text it takes
 (`TcpLayerTopDataProcText.TakeTextBytesPost`); the final step raises `owes`
 for unsent octets (`tailOwes`). The receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_tail_rows {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E}
@@ -3450,7 +3450,7 @@ idle on; with idle off the probes are the old row's, none with keep-alives off,
 `RowReads.probe_sync`, the ACK stage's probe answer, and the window read against
 the log with the arrival, `adoptedZero_of_snd_sync` on `synRecv_go_snd_sync`). -/
 theorem synRecv_go_alive_sync {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -3534,7 +3534,7 @@ itself, when it moves RCV.NXT (`needsAck`), leaves the ACK owed or the timer arm
 at now plus `ack_delay_ms <= 200` (`TcpLayerTopDataGeneralGo.arrive_text_arm_open`;
 the ACK stage keeps the timer, `synRecv_go_ack_timer`). -/
 theorem synRecv_go_ack_armed {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm0 : Nat} {l l0 l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {clock clock' : Nat}
@@ -3984,7 +3984,7 @@ old row's `RowReads`), `no_pending_obl` from the step's endpoint trace (`hnpo`,
 `hsmb` the old row's
 `RowsInv.send_max_le_buf`; the receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm : Nat} {l r : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
@@ -4250,7 +4250,7 @@ end Match
 
 section Proc
 
-variable {M B E Rw Ow : Type}
+variable {M B E Rw Ow Ls : Type}
 
 /-- **`slot_wf` of the processed SYN-RECEIVED row**, as `ProcRowOk` states it: the
 slot rows the run leaves (`synRecv_go_tail_rows`), the old row's slot rows for what
@@ -4258,7 +4258,7 @@ the run keeps (ISS, SND.MAX, the shifts, IRS, the receive edge, the RTT
 configuration, the buffer sizes), SND.UNA = ISS + 1 after the ACK, no FIN sent
 (`hfin0`), the timer and clock rows (`TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses`,
 given as `t_*`) and the row's match (`hrm`). -/
-theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc' : Inc Msg}
@@ -4391,11 +4391,11 @@ old row's `DueInv.owed_conn_replies` (`old_owed`) carries over. The old row `c`
 (the slot's row with its clock step) meets the clauses given as `old_*`, against
 the host clock `clk`, at most the new one. -/
 theorem synRecv_go_procRowOk
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {mem : memory.Memory M B E Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {l rest : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)} {at_ : Usize}
-    {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {s' : Tcp M B E Rw Ow} {clk : U64}
+    {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {s' : Tcp M B E Rw Ow Ls} {clk : U64}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened)
     (state : c.incarnation.state = .SynReceived)

@@ -222,10 +222,10 @@ theorem rtoSince_lt_far_of_zwp {Bf Rn : Type} {r : conn.Conn Bf Rn}
 
 /-- **Guarded `SynRetryMatches` discharge:** once `HasFourTuple r.state ∧ r.send.una.val < r.send.max.val`
 holds on `RtoR2Hit`, `SynRetryMatches` follows unconditionally from `RowsInvPlus`. -/
-theorem synRetryMatches_of_rowsInvPlus_rtoR2Hit {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRetryMatches_of_rowsInvPlus_rtoR2Hit {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (slot : SlotSome mem s i r)
@@ -360,8 +360,8 @@ theorem rtoR2Hit_unguarded_idle_counterexample :
 any row with `4#u8 ≤ r.retrans.retransmissions`, shifting `retrans.retransmissions` between
 `4#u8` and `5#u8` preserves `RowMatchesInc` (and `RtoR2Hit`) while making at least one fail
 `R2RetryMatches`. -/
-theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} (laws : TcpStorageLaws mem)
     {l : List (CallsEv Msg)} {i : Usize}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {clk : U64}
     (_bounds : HasFourTuple r.state → RowBounds r)
@@ -516,10 +516,10 @@ section DeferredOriginSection
 
 /-- The deferred first-handoff facts a tick reads, from the row records of the
 witness (`RowRecovery.deferred_origin`, `handoff_sync`, `una_since_far`). -/
-theorem deferredOriginFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem deferredOriginFacts_of_rowsInvPlus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -571,10 +571,10 @@ theorem deferredOriginFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     rfl
 
 /-- `DeferredHostInputs` from the row records of the witness. -/
-theorem deferredHostInputs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem deferredHostInputs_of_rowsInvPlus {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rowsPlus : RowsInvPlus mem laws config key s cs l) :
     DeferredHostInputs mem s cs :=

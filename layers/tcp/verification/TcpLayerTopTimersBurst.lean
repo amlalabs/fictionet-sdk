@@ -3,7 +3,7 @@ import TcpLayerStepClock
 
 /-! # Phase 4: `burst` metric and Clauses 5–6 foundations
 
-Defines the 6-level lexicographic `burst : Tcp M Bf Rn Rw Ow → Nat` metric via
+Defines the 6-level lexicographic `burst : Tcp M Bf Rn Rw Ow Ls → Nat` metric via
 parametric `lex6` (completely symbolic bases so kernel checks run in milliseconds):
 1. `L6`: `seq.FAR.val - s.clock.val` (strictly drops whenever `s.clock` advances)
 2. `L5`: `if s.deferred_mask ≠ 0 ∧ s.deferred_at < s.clock then 1 else 0`
@@ -180,7 +180,7 @@ theorem lex6_le {b1 b2 b3 b4 b5 a6 a5 a4 a3 a2 a1 c5 c4 c3 c2 c1 : Nat}
 
 section RowSums
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 theorem usize_le_max (u : Usize) : u.val ≤ Usize.max := by
   scalar_tac
@@ -491,7 +491,7 @@ theorem rowMssBudget_live_lt {B E : Type} {before after : conn.Conn B E}
 
 section BurstDef
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 def B1 : Nat := (Usize.max + 1) * B_ROW
 def B2 : Nat := 2 * (Usize.max + 1)
@@ -499,52 +499,52 @@ def B3 : Nat := 6 * (Usize.max + 1) + 1
 def B4 : Nat := 3 * (Usize.max + 1)
 def B5 : Nat := 2
 
-noncomputable def L1 (s : Tcp M Bf Rn Rw Ow) : Nat := sumRows mem s.rows rowSendProgress
-noncomputable def L2 (s : Tcp M Bf Rn Rw Ow) : Nat := s.owed_len.val + sumRows mem s.rows resetBit
-noncomputable def L3 (s : Tcp M Bf Rn Rw Ow) : Nat := sumRows mem s.rows (tickingCount s.clock)
-noncomputable def L4 (s : Tcp M Bf Rn Rw Ow) : Nat := sumRows mem s.rows probeAnsBit
-def L5 (s : Tcp M Bf Rn Rw Ow) : Nat :=
+noncomputable def L1 (s : Tcp M Bf Rn Rw Ow Ls) : Nat := sumRows mem s.rows rowSendProgress
+noncomputable def L2 (s : Tcp M Bf Rn Rw Ow Ls) : Nat := s.owed_len.val + sumRows mem s.rows resetBit
+noncomputable def L3 (s : Tcp M Bf Rn Rw Ow Ls) : Nat := sumRows mem s.rows (tickingCount s.clock)
+noncomputable def L4 (s : Tcp M Bf Rn Rw Ow Ls) : Nat := sumRows mem s.rows probeAnsBit
+def L5 (s : Tcp M Bf Rn Rw Ow Ls) : Nat :=
   if s.deferred_mask ≠ 0#u8 ∧ s.deferred_at.val < s.clock.val then 1 else 0
-def L6 (s : Tcp M Bf Rn Rw Ow) : Nat := seq.FAR.val - s.clock.val
+def L6 (s : Tcp M Bf Rn Rw Ow Ls) : Nat := seq.FAR.val - s.clock.val
 
 /-- 6-level lexicographic `burst` measure for Clauses 5 & 6 of `Phase4Timers.progress_step`. -/
-noncomputable def burst (s : Tcp M Bf Rn Rw Ow) : Nat :=
+noncomputable def burst (s : Tcp M Bf Rn Rw Ow Ls) : Nat :=
   lex6 B1 B2 B3 B4 B5 (L6 s) (L5 s) (L4 mem s) (L3 mem s) (L2 mem s) (L1 mem s)
 
 def B_MSS : Nat := Usize.max * (2 * U64.max) + 1
 
-noncomputable def mssBudget (s : Tcp M Bf Rn Rw Ow) : Nat :=
+noncomputable def mssBudget (s : Tcp M Bf Rn Rw Ow Ls) : Nat :=
   sumRows mem s.rows rowMssBudget
 
 /-- A path-MTU retry consumes MSS budget while keeping every earlier tier. -/
-noncomputable def retryBurst (s : Tcp M Bf Rn Rw Ow) : Nat :=
+noncomputable def retryBurst (s : Tcp M Bf Rn Rw Ow Ls) : Nat :=
   burst mem s * B_MSS + mssBudget mem s
 
-theorem mssBudget_lt (s : Tcp M Bf Rn Rw Ow) : mssBudget mem s < B_MSS :=
+theorem mssBudget_lt (s : Tcp M Bf Rn Rw Ow Ls) : mssBudget mem s < B_MSS :=
   Nat.lt_succ_of_le (sumRows_le_mul mem s.rows rowMssBudget _ rowMssBudget_le)
 
-theorem retryBurst_le {s s' : Tcp M Bf Rn Rw Ow}
+theorem retryBurst_le {s s' : Tcp M Bf Rn Rw Ow Ls}
     (previous : burst mem s' ≤ burst mem s) (mss : mssBudget mem s' ≤ mssBudget mem s) :
     retryBurst mem s' ≤ retryBurst mem s :=
   lex2_le previous mss
 
-theorem retryBurst_lt_of_burst {s s' : Tcp M Bf Rn Rw Ow}
+theorem retryBurst_lt_of_burst {s s' : Tcp M Bf Rn Rw Ow Ls}
     (previous : burst mem s' < burst mem s) : retryBurst mem s' < retryBurst mem s :=
   lex2_lt_left previous (mssBudget_lt mem s')
 
-theorem burst_le_of_retryBurst_le {s s' : Tcp M Bf Rn Rw Ow}
+theorem burst_le_of_retryBurst_le {s s' : Tcp M Bf Rn Rw Ow Ls}
     (bound : retryBurst mem s' ≤ retryBurst mem s) : burst mem s' ≤ burst mem s := by
   by_contra larger
   exact (not_lt_of_ge bound) (retryBurst_lt_of_burst mem (Nat.lt_of_not_ge larger))
 
-theorem retryBurst_lt_of_mss {s s' : Tcp M Bf Rn Rw Ow}
+theorem retryBurst_lt_of_mss {s s' : Tcp M Bf Rn Rw Ow Ls}
     (previous : burst mem s' = burst mem s) (mss : mssBudget mem s' < mssBudget mem s) :
     retryBurst mem s' < retryBurst mem s := by
   unfold retryBurst
   rw [previous]
   exact Nat.add_lt_add_left mss _
 
-theorem mssBudget_update {s s' : Tcp M Bf Rn Rw Ow} {n i : Usize}
+theorem mssBudget_update {s s' : Tcp M Bf Rn Rw Ow Ls} {n i : Usize}
     {before after : conn.Conn Bf Rn}
     (oldCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (newCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok n)
@@ -557,61 +557,61 @@ theorem mssBudget_update {s s' : Tcp M Bf Rn Rw Ow} {n i : Usize}
   sumRows_update mem s.rows s'.rows rowMssBudget n i before after
     oldCount newCount bound oldRead newRead other
 
-theorem L1_lt (s : Tcp M Bf Rn Rw Ow) : L1 mem s < B1 := by
+theorem L1_lt (s : Tcp M Bf Rn Rw Ow Ls) : L1 mem s < B1 := by
   unfold L1 B1
   have hle := sumRows_le_mul mem s.rows rowSendProgress B_ROW (fun r => Nat.le_of_lt (rowSendProgress_lt r))
   have hpos := B_ROW_pos
   have : Usize.max * B_ROW + B_ROW = (Usize.max + 1) * B_ROW := by rw [Nat.add_mul, Nat.one_mul]
   omega
 
-theorem L2_lt (s : Tcp M Bf Rn Rw Ow) : L2 mem s < B2 := by
+theorem L2_lt (s : Tcp M Bf Rn Rw Ow Ls) : L2 mem s < B2 := by
   unfold L2 B2
   have h1 := usize_le_max s.owed_len
   have h2 := sumRows_le_mul mem s.rows resetBit 1 resetBit_le
   rw [Nat.mul_one] at h2
   omega
 
-theorem L3_lt (s : Tcp M Bf Rn Rw Ow) : L3 mem s < B3 := by
+theorem L3_lt (s : Tcp M Bf Rn Rw Ow Ls) : L3 mem s < B3 := by
   unfold L3 B3
   have h := sumRows_le_mul mem s.rows (tickingCount s.clock) 6 (tickingCount_le s.clock)
   omega
 
-theorem L4_lt (s : Tcp M Bf Rn Rw Ow) : L4 mem s < B4 := by
+theorem L4_lt (s : Tcp M Bf Rn Rw Ow Ls) : L4 mem s < B4 := by
   unfold L4 B4
   have h := sumRows_le_mul mem s.rows probeAnsBit 3 probeAnsBit_le
   omega
 
-theorem L5_lt (s : Tcp M Bf Rn Rw Ow) : L5 s < B5 := by
+theorem L5_lt (s : Tcp M Bf Rn Rw Ow Ls) : L5 s < B5 := by
   unfold L5 B5; split <;> decide
 
-theorem burst_lt_of_clock_gt {s s' : Tcp M Bf Rn Rw Ow}
+theorem burst_lt_of_clock_gt {s s' : Tcp M Bf Rn Rw Ow Ls}
     (hlt : s.clock.val < s'.clock.val) : burst mem s' < burst mem s := by
   have hfar : s'.clock.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
   unfold burst
   exact lex6_lt_6 (L1_lt mem s') (L2_lt mem s') (L3_lt mem s') (L4_lt mem s') (L5_lt s')
     (by unfold L6; omega)
 
-theorem burst_lt_of_L5 {s s' : Tcp M Bf Rn Rw Ow}
+theorem burst_lt_of_L5 {s s' : Tcp M Bf Rn Rw Ow Ls}
     (hclk : s'.clock = s.clock) (h5 : L5 s' < L5 s) : burst mem s' < burst mem s := by
   unfold burst
   rw [show L6 s' = L6 s by unfold L6; rw [hclk]]
   exact lex6_lt_5 (L1_lt mem s') (L2_lt mem s') (L3_lt mem s') (L4_lt mem s') h5
 
-theorem burst_lt_of_L4 {s s' : Tcp M Bf Rn Rw Ow}
+theorem burst_lt_of_L4 {s s' : Tcp M Bf Rn Rw Ow Ls}
     (hclk : s'.clock = s.clock) (h5 : L5 s' ≤ L5 s) (h4 : L4 mem s' < L4 mem s) :
     burst mem s' < burst mem s := by
   unfold burst
   rw [show L6 s' = L6 s by unfold L6; rw [hclk]]
   exact lex6_lt_4 (L1_lt mem s') (L2_lt mem s') (L3_lt mem s') (L4_lt mem s') h5 h4
 
-theorem burst_lt_of_L3 {s s' : Tcp M Bf Rn Rw Ow}
+theorem burst_lt_of_L3 {s s' : Tcp M Bf Rn Rw Ow Ls}
     (hclk : s'.clock = s.clock) (h5 : L5 s' ≤ L5 s) (h4 : L4 mem s' ≤ L4 mem s)
     (h3 : L3 mem s' < L3 mem s) : burst mem s' < burst mem s := by
   unfold burst
   rw [show L6 s' = L6 s by unfold L6; rw [hclk]]
   exact lex6_lt_3 (L1_lt mem s') (L2_lt mem s') (L3_lt mem s') (L4_lt mem s') h5 h4 h3
 
-theorem burst_lt_of_L2 {s s' : Tcp M Bf Rn Rw Ow}
+theorem burst_lt_of_L2 {s s' : Tcp M Bf Rn Rw Ow Ls}
     (hclk : s'.clock = s.clock) (h5 : L5 s' ≤ L5 s) (h4 : L4 mem s' ≤ L4 mem s)
     (h3 : L3 mem s' ≤ L3 mem s) (h2 : L2 mem s' < L2 mem s) :
     burst mem s' < burst mem s := by
@@ -619,7 +619,7 @@ theorem burst_lt_of_L2 {s s' : Tcp M Bf Rn Rw Ow}
   rw [show L6 s' = L6 s by unfold L6; rw [hclk]]
   exact lex6_lt_2 (L1_lt mem s') (L2_lt mem s') (L3_lt mem s') (L4_lt mem s') h5 h4 h3 h2
 
-theorem burst_lt_of_L1 {s s' : Tcp M Bf Rn Rw Ow}
+theorem burst_lt_of_L1 {s s' : Tcp M Bf Rn Rw Ow Ls}
     (hclk : s'.clock = s.clock) (h5 : L5 s' ≤ L5 s) (h4 : L4 mem s' ≤ L4 mem s)
     (h3 : L3 mem s' ≤ L3 mem s) (h2 : L2 mem s' ≤ L2 mem s) (h1 : L1 mem s' < L1 mem s) :
     burst mem s' < burst mem s := by
@@ -627,7 +627,7 @@ theorem burst_lt_of_L1 {s s' : Tcp M Bf Rn Rw Ow}
   rw [show L6 s' = L6 s by unfold L6; rw [hclk]]
   exact lex6_lt_1 (L1_lt mem s') (L2_lt mem s') (L3_lt mem s') (L4_lt mem s') h5 h4 h3 h2 h1
 
-theorem burst_le_of_eq_or_lt {s s' : Tcp M Bf Rn Rw Ow}
+theorem burst_le_of_eq_or_lt {s s' : Tcp M Bf Rn Rw Ow Ls}
     (hclk : s'.clock = s.clock) (h5 : L5 s' ≤ L5 s) (h4 : L4 mem s' ≤ L4 mem s)
     (h3 : L3 mem s' ≤ L3 mem s) (h2 : L2 mem s' ≤ L2 mem s) (h1 : L1 mem s' ≤ L1 mem s) :
     burst mem s' ≤ burst mem s := by
@@ -677,7 +677,7 @@ theorem rowBurstLe_trans {clk : U64} {r1 r2 r3 : conn.Conn Bf Rn}
     · exact Or.inr ⟨by omega, Or.inr ⟨by omega, Or.inl (by omega)⟩⟩
     · exact Or.inr ⟨by omega, Or.inr ⟨by omega, Or.inr ⟨by omega, le_trans h1' h1⟩⟩⟩
 
-theorem burst_le_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize} {r1 r2 : conn.Conn Bf Rn}
+theorem burst_le_of_row_update {s s' : Tcp M Bf Rn Rw Ow Ls} {n at_ : Usize} {r1 r2 : conn.Conn Bf Rn}
     (hclk : s'.clock = s.clock)
     (hL5 : L5 s' ≤ L5 s)
     (howed : s'.owed_len.val ≤ s.owed_len.val)
@@ -703,7 +703,7 @@ theorem burst_le_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize} {r1 r2
   · exact burst_le_of_eq_or_lt mem hclk hL5 (by unfold L4; omega) (by rw [hL3_eq]; unfold L3; omega)
       (by unfold L2; omega) (by unfold L1; omega)
 
-theorem burst_lt_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize} {r1 r2 : conn.Conn Bf Rn}
+theorem burst_lt_of_row_update {s s' : Tcp M Bf Rn Rw Ow Ls} {n at_ : Usize} {r1 r2 : conn.Conn Bf Rn}
     (hclk : s'.clock = s.clock)
     (hL5 : L5 s' ≤ L5 s)
     (howed : s'.owed_len.val ≤ s.owed_len.val)
@@ -733,7 +733,7 @@ theorem burst_lt_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize} {r1 r2
 
 theorem clear_deferred_burst_lt
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (n : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (n : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hdm : s.deferred_mask ≠ 0#u8)
     (hlt : s.deferred_at.val < s.clock.val)
@@ -746,7 +746,7 @@ theorem clear_deferred_burst_lt
   unfold L5 TcpLayerTopTimersDeferred.cleared
   simp [hdm, hlt]
 
-theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
+theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow Ls) (owed : Owed)
     (h : Tcp.take_owed mem s = ok (owed, s1)) :
     burst mem s1 < burst mem s := by
   unfold Tcp.take_owed at h
@@ -759,7 +759,7 @@ theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
   split at h
   · rename_i h0
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
-    let s1' : Tcp M Bf Rn Rw Ow :=
+    let s1' : Tcp M Bf Rn Rw Ow Ls :=
       { s with owed_start := i1, owed_len := i2,
                deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED, deferred_at := seq.FAR }
     have hL5_le : L5 s1' ≤ L5 s := by
@@ -771,7 +771,7 @@ theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
         have : (1#usize).val = 1 := rfl
         omega)
   · rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
-    let s1' : Tcp M Bf Rn Rw Ow :=
+    let s1' : Tcp M Bf Rn Rw Ow Ls :=
       { s with owed_start := i1, owed_len := i2,
                deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED }
     have hL5_le : L5 s1' ≤ L5 s := by
@@ -794,7 +794,7 @@ theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
         omega)
 
 private theorem owe_with_burst_fields
-    (s s1 : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (rep : arrive.Reply) (tos : U8) (hop : Option U8)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (ends : conn.Ends) (rep : arrive.Reply) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
     (h : Tcp.owe_with_ts mem s ends rep tos hop ts_p ts_v ts_e = ok s1) :
     s1.rows = s.rows ∧ s1.clock = s.clock ∧
@@ -825,7 +825,7 @@ private theorem owe_with_burst_fields
 
 theorem offer_reset_burst_and_retry_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize) (n : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (o : Option Usize) (n : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hat : at_.val < n.val)
     (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
@@ -925,7 +925,7 @@ theorem offer_reset_burst_and_retry_le
           obtain ⟨hrows2, hclk2, hdm2, hda2, howed2⟩ :=
             owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
           dsimp only at hrows2 hclk2 hdm2 hda2 howed2
-          have hclk2' : ({ s2 with prepared := Prepared.Reset } : Tcp M Bf Rn Rw Ow).clock = s.clock := hclk2
+          have hclk2' : ({ s2 with prepared := Prepared.Reset } : Tcp M Bf Rn Rw Ow Ls).clock = s.clock := hclk2
           have hcnt2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok n := by
             rw [hrows2]; exact hc1.trans hcnt
           have hhr2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some r2) := by
@@ -952,7 +952,7 @@ theorem offer_reset_burst_and_retry_le
             omega
           have hL1 : L1 mem { s2 with prepared := Prepared.Reset } ≤ L1 mem s := by
             unfold L1; change sumRows mem s2.rows rowSendProgress ≤ sumRows mem s.rows rowSendProgress; omega
-          have hL5 : L5 ({ s2 with prepared := Prepared.Reset } : Tcp M Bf Rn Rw Ow) ≤ L5 s := by
+          have hL5 : L5 ({ s2 with prepared := Prepared.Reset } : Tcp M Bf Rn Rw Ow Ls) ≤ L5 s := by
             unfold L5
             change (if s2.deferred_mask ≠ 0#u8 ∧ s2.deferred_at.val < s2.clock.val then 1 else 0) ≤ _
             rw [hdm2, hda2, hclk2]
@@ -964,14 +964,14 @@ theorem offer_reset_burst_and_retry_le
 
 theorem offer_reset_burst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize) (n : Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize) (now : U64) (o : Option Usize) (n : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hat : at_.val < n.val)
     (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
     burst mem s1 ≤ burst mem s :=
   (offer_reset_burst_and_retry_le mem hRows s s1 at_ now o n hcnt hat h).1
 
-theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8)
+theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (out out' : Slice U8)
     (hp : s.prepared = Prepared.Reset)
     (h : Tcp.write_chosen mem s now out = ok (s'', out')) :
     burst mem s'' < burst mem s := by
@@ -1007,7 +1007,7 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
     rw [hstep_eq] at htake_lt
     exact htake_lt
 
-theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
+theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     (hp : s.prepared = Prepared.Reset)
     (h : Tcp.unsent_chosen mem s now = ok s'') :
     burst mem s'' < burst mem s := by
@@ -1331,7 +1331,7 @@ theorem rowAtClock_mono {B E : Type} (clock : U64) (row : conn.Conn B E) :
 and restores the timer-resend frontier before writing the row back. -/
 theorem unsent_chosen_row_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (at_ : Usize) (c : conn.Conn Bf Rn)
+    (s s'' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (at_ : Usize) (c : conn.Conn Bf Rn)
     (hp : s.prepared = Prepared.Row at_)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
     (h : Tcp.unsent_chosen mem s now = ok s'') :
@@ -1373,7 +1373,7 @@ theorem unsent_chosen_row_spec
 
 theorem unsent_chosen_row_burst_lt
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (at_ n : Usize) (c : conn.Conn Bf Rn)
+    (s s'' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (at_ n : Usize) (c : conn.Conn Bf Rn)
     (hp : s.prepared = Prepared.Row at_)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hat : at_.val < n.val)
@@ -1407,7 +1407,7 @@ theorem unsent_chosen_row_burst_lt
 the translated sender update, and writes the returned row back. -/
 theorem write_chosen_row_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8) (at_ : Usize)
+    (s s' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (out out' : Slice U8) (at_ : Usize)
     (c : conn.Conn Bf Rn)
     (prepared : s.prepared = Prepared.Row at_)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
@@ -1464,7 +1464,7 @@ theorem write_chosen_row_spec
 
 theorem write_chosen_row_burst_lt
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8) (at_ n : Usize) (c : conn.Conn Bf Rn)
+    (s s'' : Tcp M Bf Rn Rw Ow Ls) (now : U64) (out out' : Slice U8) (at_ n : Usize) (c : conn.Conn Bf Rn)
     (hp : s.prepared = Prepared.Row at_)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hat : at_.val < n.val)

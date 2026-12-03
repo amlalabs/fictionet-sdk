@@ -118,12 +118,12 @@ theorem rowTick_of_tickRun_fixed {B E : Type}
 
 /-- `R2RetryMatches` read directly from `TickRecordInputs`, since `R2Hit` and
 `RtoR2Hit` are definitionally identical. -/
-theorem r2RetryMatches_of_tickRecordInputs {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem r2RetryMatches_of_tickRecordInputs {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {now : U64} {i : Usize} {row : conn.Conn Bf Rn}
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -139,9 +139,9 @@ theorem r2RetryMatches_of_tickRecordInputs {M Bf Rn Rw Ow : Type}
 /-- On an open data row that is a fixed point of `TickRun` at `effective`
 (with `base.clock ≤ effective`), `Tcp.take_general` runs the tick in place and
 writes back any non-closed, non-listen `arrive_row_with` result. -/
-theorem take_general_open_fixed_row {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (base : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_open_fixed_row {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (base : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (effective : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {row final : conn.Conn Bf Rn}
@@ -198,7 +198,7 @@ theorem take_general_open_fixed_row {M Bf Rn Rw Ow : Type}
   have htick' : Tcp.tick_row_for_take mem { base with clock := effective } at_ effective =
       ok (false, raiseFlags row { base with clock := effective, rows := back0 (some row) }) := by
     rcases open_cases hopen with hs | hs | hs | hs <;> simp only [hs] at htick ⊢ <;> exact htick
-  let s2 : Tcp M Bf Rn Rw Ow := raiseFlags row { base with clock := effective, rows := back0 (some row) }
+  let s2 : Tcp M Bf Rn Rw Ow Ls := raiseFlags row { base with clock := effective, rows := back0 (some row) }
   obtain ⟨ecnt0, eread0⟩ := laws.rows.2.1 base.rows at_ row back0 hmut0 row
   have hslot2 : SlotSome mem s2 at_ row := by
     refine ⟨n0, ?_, hlt0, ?_⟩
@@ -214,9 +214,9 @@ theorem take_general_open_fixed_row {M Bf Rn Rw Ow : Type}
   rw [eread0]; simp only [hj, ↓reduceIte]
 
 /-- Closed-row (`<RST>`) counterpart of `take_general_open_fixed_row`. -/
-theorem take_general_open_fixed_closed {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (base : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+theorem take_general_open_fixed_closed {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
+    (base : Tcp M Bf Rn Rw Ow Ls) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (effective : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {row final : conn.Conn Bf Rn}
@@ -272,7 +272,7 @@ theorem take_general_open_fixed_closed {M Bf Rn Rw Ow : Type}
   have htick' : Tcp.tick_row_for_take mem { base with clock := effective } at_ effective =
       ok (false, raiseFlags row { base with clock := effective, rows := back0 (some row) }) := by
     rcases open_cases hopen with hs | hs | hs | hs <;> simp only [hs] at htick ⊢ <;> exact htick
-  let s2 : Tcp M Bf Rn Rw Ow := raiseFlags row { base with clock := effective, rows := back0 (some row) }
+  let s2 : Tcp M Bf Rn Rw Ow Ls := raiseFlags row { base with clock := effective, rows := back0 (some row) }
   obtain ⟨ecnt0, eread0⟩ := laws.rows.2.1 base.rows at_ row back0 hmut0 row
   have hslot2 : SlotSome mem s2 at_ row := by
     refine ⟨n0, ?_, hlt0, ?_⟩
@@ -293,7 +293,7 @@ end Helpers
 
 section PeerFinKept
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Complete discharge of `TcpLayerTopCloseArrivePeerFinDue.PeerFinKeptArm`**
@@ -314,7 +314,7 @@ theorem peerFinKept_of_inputs
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (peerFinGoInputs : TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
+    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow Ls} (now : U64) (row : conn.Conn Bf Rn)
       (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
       (row.state = .Closing ∨ row.state = .FinWait1) →
       row.send.una = row.send.iss →
@@ -328,7 +328,7 @@ theorem peerFinKept_of_inputs
     hstep htick frame curSlot curState rel1 reads1 rows1 nb1 due1 at1 on1
   obtain ⟨proto, dg, src, dst, decoded, hb_eq, haddr, hnet, hbytes, hdec, hsy, hign,
     hfind, hslot, hce⟩ := observed
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let start : Tcp M Bf Rn Rw Ow Ls := { s with rows := rows }
   let now1 : U64 := effNow start now
   have hstepped : stepped start now = { start with clock := now1 } := by
     unfold stepped now1 effNow; split_ifs <;> rfl
@@ -611,7 +611,7 @@ theorem peerFinKept_of_inputs
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hce' hrun
-  have finish : ∀ (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
+  have finish : ∀ (afterF : Tcp M Bf Rn Rw Ow Ls) (es' : List (CallsEv Msg)),
       Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF) →
       TcpTopRel mem laws config key afterF (L1 ++ es') (h ++ [.below b]) →
       (tcpHostForm config.receive_bytes key).At now1.val es' →
@@ -679,7 +679,7 @@ theorem peerFinKept_of_inputs
     rw [hnow1] at hchallenge
     have hwf := rows1.slot_wf i cT0 curSlot
     have hnr : cT0.reset = conn.Reset.None := rows1.live_no_reset i cT0 curSlot (open_data_state_ne hopen1).1
-    let afterR : Tcp M Bf Rn Rw Ow := { after1 with
+    let afterR : Tcp M Bf Rn Rw Ow Ls := { after1 with
       rows := rows_final
       reports_owed := true || after1.reports_owed }
     have H := TcpLayerTopDataArriveRst.arrive_reset_step_rel (x := xR) (m := m) (s' := afterR)
@@ -769,7 +769,7 @@ theorem peerFinKept_of_inputs
         simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
         rw [hece2, Bool.or_false]
         exact (hmatch.ecn_sync h4t1).2.2.2.1
-    let afterN : Tcp M Bf Rn Rw Ow := { after1 with
+    let afterN : Tcp M Bf Rn Rw Ow Ls := { after1 with
       rows := rows_final
       reports_owed := (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).reports.pending ||
         after1.reports_owed }
@@ -808,7 +808,7 @@ theorem peerFinKept_of_inputs
     obtain ⟨-, -, -, hr1⟩ := hcurSlot
     rw [hr1] at erow'; obtain rfl := TcpLayerArrive.ok_inj erow'
     obtain ⟨ecount', eread'⟩ := laws.rows.2.1 after1.rows i cT0 back' emut' final
-    let s' : Tcp M Bf Rn Rw Ow := { after1 with
+    let s' : Tcp M Bf Rn Rw Ow Ls := { after1 with
       rows := back' (some final)
       reports_owed := final.reports.pending || after1.reports_owed }
     have hrep' : s'.reports_owed = (after1.reports_owed || cT0.reports.pending || final.reports.pending) := by
@@ -853,7 +853,7 @@ theorem peerFinKept_of_inputs
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       take_general_open_after_kept_tick_row mem laws start net bytes sy (dgCeBit dg) now now1
         hdec hseg hign_seg hfind0 hclk0 htick0 curSlot hopen1 harr ⟨hout.not_closed, hout.not_listen⟩
-    let afterP : Tcp M Bf Rn Rw Ow := { after1 with
+    let afterP : Tcp M Bf Rn Rw Ow Ls := { after1 with
       rows := rows_final
       reports_owed := final.reports.pending || after1.reports_owed }
     have hobs' : TcpObsEq mem afterP s' := by
@@ -876,7 +876,7 @@ end PeerFinKept
 
 section LastAckClosed
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Unconditional `FinAckedLog` from `FinAckedRun` (no `quiet` hypothesis)**:
@@ -885,7 +885,7 @@ FIN without requiring `¬ (row.timers.wake ≤ arrivalClock s now ∧ ...)`, usi
 `lastAck_close_row_fin_acked` directly for `final.state = .Closed` and
 `TcpLayerTopCloseArriveLastAckFinLog.finAckedLog_of_recvOk` for the log. -/
 theorem lastAck_finAckedLog_of_run
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool)
     (rel : TcpTopRel mem laws config key s l h)
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
@@ -1126,14 +1126,14 @@ theorem lastAck_finAckedLog_of_run
 internally**: same proof as `lastAck_fin_acked_due` with `lastAck_finAckedLog_of_run`
 called directly on `(rel1b, hR)` instead of taking an external `log` callback. -/
 theorem lastAck_fin_acked_due_closed
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
     (hlaR : row.state = .LastAck)
     (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    (tickOut : ∀ (s1 : Tcp M Bf Rn Rw Ow) (L : List (CallsEv Msg)) (closed : Bool)
-      (s' : Tcp M Bf Rn Rw Ow),
+    (tickOut : ∀ (s1 : Tcp M Bf Rn Rw Ow Ls) (L : List (CallsEv Msg)) (closed : Bool)
+      (s' : Tcp M Bf Rn Rw Ow Ls),
       TcpTopRel mem laws config key s1 L h → SlotSome mem s1 i row → s1.clock = arrivalClock s now →
       Tcp.tick_row_for_take mem s1 i (arrivalClock s now) = ok (closed, s') →
       TickRowOut mem laws config key s1 L h i row (arrivalClock s now) closed s' ∧
@@ -1174,7 +1174,7 @@ theorem lastAck_fin_acked_due_closed
     Or.inl (close_state_closing state)
   obtain ⟨rows', hsame, htwc⟩ := take_with_ce_phase3_to_general_received mem laws s net bytes sy
     (dgCeBit dg) now hdec hfind hslot hfin_eq hp3
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
+  let s1 : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := rows' }
   obtain ⟨relC, atC, onC⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
   let L : List (CallsEv Msg) := l ++ [.clockTick t]
@@ -1454,7 +1454,7 @@ theorem lastAck_fin_acked_due_closed
   have hfind1 : Tcp.find_for mem { s1 with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     TcpLayerTopDataTake.find_for_congr mem s { s1 with clock := now1 } net _ _ hsame.1 hsame.2 _ hfind
-  have harrive_of : ∀ (after : Tcp M Bf Rn Rw Ow),
+  have harrive_of : ∀ (after : Tcp M Bf Rn Rw Ow Ls),
       Tcp.take_general mem s1 net bytes sy (dgCeBit dg) now1 = ok (.Row i, after) →
       (tcpTakes mem).arrive s now b = ok (.Done, after) := by
     intro after htake
@@ -1485,11 +1485,11 @@ theorem lastAck_fin_acked_due_closed
     hrem_a.symm hloc_a.symm hloc_port hrem_port hnet_pair hcount hrowF hotherF
     hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1
     hrsE htrk hno1 hclose
-  let afterT : Tcp M Bf Rn Rw Ow := { s1b with rows := rows_final, reports_owed := final.reports.pending || s1b.reports_owed }
-  let afterS : Tcp M Bf Rn Rw Ow := { s1b with clock := now1, rows := rows_final, reports_owed := true }
+  let afterT : Tcp M Bf Rn Rw Ow Ls := { s1b with rows := rows_final, reports_owed := final.reports.pending || s1b.reports_owed }
+  let afterS : Tcp M Bf Rn Rw Ow Ls := { s1b with clock := now1, rows := rows_final, reports_owed := true }
   have heq : afterT = afterS := by
-    show ({ s1b with rows := rows_final, reports_owed := final.reports.pending || s1b.reports_owed } : Tcp M Bf Rn Rw Ow) =
-      ({ s1b with clock := now1, rows := rows_final, reports_owed := true } : Tcp M Bf Rn Rw Ow)
+    show ({ s1b with rows := rows_final, reports_owed := final.reports.pending || s1b.reports_owed } : Tcp M Bf Rn Rw Ow Ls) =
+      ({ s1b with clock := now1, rows := rows_final, reports_owed := true } : Tcp M Bf Rn Rw Ow Ls)
     simp only [hclose.reports, Bool.true_or]
     rw [← hs1b_clk]
   rw [hcL1now] at hat htime
@@ -1513,7 +1513,7 @@ end LastAckClosed
 
 section DataStillDue
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 private theorem arrive_open_ts_step_total {B E : Type} (c : conn.Conn B E) (value : U32) :
@@ -2263,9 +2263,9 @@ theorem arrive_open_with_sync_total_general
 data rows (`Established`, `FinWait1`, `FinWait2`, `CloseWait`), mirroring
 `TcpLayerTopCloseArrivePeerFin.PeerFinGoStep`. -/
 def OpenDataGoStep : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -2331,9 +2331,9 @@ def OpenDataGoStep : Prop :=
 /-- Factored `OpenDataGoInputs` for Phase 2 (`hasFin = false`) open data rows,
 mirroring `TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs`. -/
 def OpenDataGoInputs : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -2453,7 +2453,7 @@ def OpenDataGoInputs : Prop :=
 /-- Build `OpenDataGoStep` from `OpenDataGoInputs` through
 `go_slice_reads_open_compatible` and `procOut_of_adv`. -/
 theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc hnc
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk howed hstart hlen
@@ -2534,7 +2534,7 @@ theorem dataStillDue_of_open_go
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (openDataGoInputs : OpenDataGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
+    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow Ls} (now : U64) (row : conn.Conn Bf Rn)
       (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
       (row.state = .Closing ∨ row.state = .FinWait1) →
       row.send.una = row.send.iss →
@@ -2542,7 +2542,7 @@ theorem dataStillDue_of_open_go
         { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
         { row with now := arrivalClock s now } inc.agreed inc.proto) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
@@ -2817,7 +2817,7 @@ theorem dataStillDue_of_open_go
     rw [hnow_eq] at hchallenge
     have hwf' := hRows.slot_wf at_ row hslot
     have hnr : row.reset = conn.Reset.None := hRows.live_no_reset at_ row hslot (open_data_state_ne openRow).1
-    let afterR : Tcp M Bf Rn Rw Ow := { base with
+    let afterR : Tcp M Bf Rn Rw Ow Ls := { base with
       clock := effective
       rows := rows_final
       reports_owed := true || (row.reports.pending || base.reports_owed)
@@ -2914,7 +2914,7 @@ theorem dataStillDue_of_open_go
         (row.reports.pending || base.reports_owed)) = base.reports_owed := by
       show (row.reports.pending || (row.reports.pending || base.reports_owed)) = base.reports_owed
       rw [hrep_base, hrep_base]
-    let afterN : Tcp M Bf Rn Rw Ow := { base with
+    let afterN : Tcp M Bf Rn Rw Ow Ls := { base with
       clock := effective
       rows := rows_final
       reports_owed := (TcpLayerTopDataGeneralClassify.owing row ak ow ch ece cm).reports.pending ||
@@ -2955,7 +2955,7 @@ theorem dataStillDue_of_open_go
     obtain ⟨-, -, -, hr0⟩ := hslot0
     rw [hr0] at erow'; obtain rfl := TcpLayerArrive.ok_inj erow'
     obtain ⟨ecount', eread'⟩ := laws.rows.2.1 base.rows at_ row back' emut' final
-    let s' : Tcp M Bf Rn Rw Ow := { base with
+    let s' : Tcp M Bf Rn Rw Ow Ls := { base with
       clock := effective
       rows := back' (some final)
       reports_owed := final.reports.pending || (row.reports.pending || base.reports_owed)
@@ -2993,7 +2993,7 @@ theorem dataStillDue_of_open_go
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       take_general_open_fixed_row mem laws base net bytes sy (dgCeBit dg) effective
         hdec hseg hign_seg hfind hslot openRow hclk_le hfixed harr ⟨hout.not_closed, hout.not_listen⟩
-    let afterP : Tcp M Bf Rn Rw Ow := { base with
+    let afterP : Tcp M Bf Rn Rw Ow Ls := { base with
       clock := effective
       rows := rows_final
       reports_owed := final.reports.pending || (row.reports.pending || base.reports_owed)
@@ -3021,7 +3021,7 @@ theorem dataKeptArm_of_quiet_and_open_go
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (openDataGoInputs : OpenDataGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
+    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow Ls} (now : U64) (row : conn.Conn Bf Rn)
       (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
       (row.state = .Closing ∨ row.state = .FinWait1) →
       row.send.una = row.send.iss →
@@ -3029,7 +3029,7 @@ theorem dataKeptArm_of_quiet_and_open_go
         { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
         { row with now := arrivalClock s now } inc.agreed inc.proto)
-    (dataQuietEst : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (dataQuietEst : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
@@ -3052,7 +3052,7 @@ theorem dataKeptArm_of_quiet_and_open_go
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    (dataQuietOther : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (dataQuietOther : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
@@ -3080,7 +3080,7 @@ theorem dataKeptArm_of_quiet_and_open_go
   intro s l h now b at_ row net bytes sy ce rows after1 cT0 events cs' _ _ openRow due unicast relS
     hex targetS publicRun hstep htick frame curSlot curState rel1 _ rows1 nb1 due1 at1 on1
   obtain ⟨proto, dg, src, dst, decoded, hb, ha, hn, hd, hdecode, hsy, hign, hfind, hslot, hce⟩ := hex
-  generalize hbase : ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) = base at relS hstep htick frame hfind hslot targetS publicRun at1 on1
+  generalize hbase : ({ s with rows := rows } : Tcp M Bf Rn Rw Ow Ls) = base at relS hstep htick frame hfind hslot targetS publicRun at1 on1
   have heffs : effNow base now = effNow s now := by rw [← hbase]; rfl
   have due' : row.timers.wake.val ≤ (effNow base now).val ∧ row.timers.wake.val < seq.FAR.val := by
     rw [heffs]; exact due

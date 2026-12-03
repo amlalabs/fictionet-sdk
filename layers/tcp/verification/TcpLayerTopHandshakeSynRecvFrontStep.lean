@@ -70,9 +70,9 @@ theorem segRel_of_front_fields (decoded : fictionet_proto_tcp.segment.Decoded)
   · rw [hheader, hurg]
     exact UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.urgent.hBounds)
 
-theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_front {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -200,7 +200,7 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           exact hrows_w.unique_tcb j at_ rj row hja hsj hslot hc.1 hft
             ((ends_of_matchesPeerConn hc hends).trans hrow_ends.symm)
       · exact absurd hmc (hno at_ row hslot0)
-  have hs0eta : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by rw [← hclk0_eq]
+  have hs0eta : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = s0 := by rw [← hclk0_eq]
   -- The tick moves only the row's clock.
   have htw_far : row.incarnation.tw_at_far = false :=
     (hnb_w.time_wait_only at_ row hslot (by rw [hsr]; intro h0; cases h0)).2
@@ -239,7 +239,7 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         exfalso
         have := hRel.host_queue.advice_owed_sound (by rw [← hadv0, hao]) at_ row hslot
         rw [ha] at this; cases this
-  let s2 : Tcp M Bf Rn Rw Ow := { s0 with clock := eff, rows := back (some row1) }
+  let s2 : Tcp M Bf Rn Rw Ow Ls := { s0 with clock := eff, rows := back (some row1) }
   have htick : Tcp.tick_row_for_take mem { s0 with clock := eff } at_ eff = ok (false, s2) := by
     rw [TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem { s0 with clock := eff }
       at_ eff row back hmut hwake' (by rw [htw_far]; intro h0; cases h0.2) hne_cl]
@@ -360,14 +360,14 @@ host form accepts the octets the row decodes (`SynRecvFront.bytes_eq`), whose
 header is the decoded one (`decode_received_rfc_with_options`), so the
 segment's data starts at the decoded data offset, which is `sg.at`
 (`SynRecvFront.sg_fields`). -/
-theorem synRecv_front_seg_data {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_front_seg_data {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends) :

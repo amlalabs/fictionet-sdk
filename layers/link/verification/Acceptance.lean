@@ -106,7 +106,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
     buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
     by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap :=
-    fun {M A N O N6 R6 W} _ s _ _ out => ok (s, out))
+    fun {M A N O N6 R6 D6 W OU} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨out', written, -, -, -, -, frame⟩ :=
       claim Mem x xCache x_cache_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
@@ -247,7 +247,7 @@ theorem link_starts_net_default :
   (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, 1#u64,
     Classical.choose link_starts_net_default, Classical.choose_spec link_starts_net_default, trivial⟩)
   (mutant Link.call :=
-    fun {M A N O N6 R6 W} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
+    fun {M A N O N6 R6 D6 W OU} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
   (refutes := fun claim => by
     obtain ⟨s₀, hstart⟩ := link_starts_net_default
     obtain ⟨Rel, hRel0, hMeets⟩ :=

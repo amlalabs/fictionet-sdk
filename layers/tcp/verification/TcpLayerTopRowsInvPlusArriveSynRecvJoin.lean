@@ -52,15 +52,15 @@ namespace TcpLayerTopRowsInvPlusArriveSynRecvJoin
 returns, the processed row meets `RowRecords` against the record's new last incarnation
 (as `TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords` for an open row). -/
 def SynRecvGoRowRecords : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow Ls} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
@@ -83,7 +83,7 @@ def SynRecvGoRowRecords : Prop :=
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
     (∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net))) →
-    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+    (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
@@ -134,21 +134,21 @@ def SynRecvGoRowRecords : Prop :=
     ∀ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
       (inc' : Inc Msg) (urg : Option Nat),
     ProcOut mem laws config key
-      ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+      ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow Ls) with
         reports_owed := c'.reports.pending || s2.reports_owed })
       cs l ((tcpHostForm config.receive_bytes key).clock l now) at_ row c' init inc
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .process ceHon q samp) segIn.ip rest inc' urg →
     RowRecords (runsLaw laws) c' inc'
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute` over the carried relation: every
 matched `SYN-RECEIVED` transport arrival whose row meets `cond` meets `ArriveOblPlus`. -/
-def SynRecvRoutePlus (mem : memory.Memory M Bf Rn Rw Ow)
+def SynRecvRoutePlus (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64)
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64)
     (cond : conn.Conn Bf Rn → Prop) : Prop :=
   ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -167,9 +167,9 @@ def SynRecvRoutePlus (mem : memory.Memory M Bf Rn Rw Ow)
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- The prepare totality every route reads (`prepareTotalPlus` of the top theorem). -/
-abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+  ∀ {s' : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
     ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')
 
@@ -184,7 +184,7 @@ theorem synRecvGoRowRecords : SynRecvGoRowRecords :=
 /-! ## SYN,ACK unsent (`SND.MAX <= ISS`) -/
 
 /-- A selected SYN-RECEIVED row holds no ECN pacing timer (`RowReads.syn_recv_unheld`). -/
-theorem synRecv_selected_unheld {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_selected_unheld {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} (H : TcpTopInvPlus mem laws config key s l h) {slot : Usize}
     {row : conn.Conn Bf Rn} (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived) : row.ecn.timer_hold = false := by
@@ -201,7 +201,7 @@ no delayed ACK, persist or 2 MSL timer runs (`RowReads.syn_timers_quiet`,
 CLOSE-WAIT and FIN-WAIT-2 (`NotBeforeInv.idle_deadlines_exact`). Before the SYN,ACK goes
 (SND.MAX <= ISS) the user timeout is FAR too: nothing is outstanding and no probe is
 unanswered. -/
-theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} (H : TcpTopInvPlus mem laws config key s l h) {slot : Usize}
     {row : conn.Conn Bf Rn} (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived) :
@@ -234,7 +234,7 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     simp at h2
 
 /-- Route 2 (unsent, paced): never reached, a SYN-RECEIVED row holds no pacing timer. -/
-theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
@@ -249,7 +249,7 @@ theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   cases clear
 
 /-- Route 3 (unsent, held future): never reached, a SYN-RECEIVED row holds no pacing timer. -/
-theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
@@ -266,7 +266,7 @@ theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
 
 /-- Route 4 (unsent, R2): the retry limit is reached
 (`TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus`). -/
-theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key)
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key
@@ -288,7 +288,7 @@ theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
 
 /-- Route 5 (unsent, deferred waiting): a retry below the limit
 (`synRecv_unsent_deferred_waiting_carried_of`). -/
-theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
+theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key)
@@ -311,7 +311,7 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
 
 /-- Route 6 (unsent, calm): the retransmission timer is not due
 (`arrive_synRecv_unsent_calm_plus`). -/
-theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
@@ -327,7 +327,7 @@ theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   exact absurd ⟨by omega, by omega⟩ calm
 
 /-- Route 7 (unsent, wake not due): no tick (`synRecv_unsent_quiet_selected_plus`). -/
-theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
@@ -355,12 +355,12 @@ def RetransmitDue (row : conn.Conn Bf Rn) (eff : U64) : Prop :=
   row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val
 
 /-- A sent `SYN-RECEIVED` row whose wake is due. -/
-def SentDue (s : Tcp M Bf Rn Rw Ow) (now : U64) (row : conn.Conn Bf Rn) : Prop :=
+def SentDue (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (row : conn.Conn Bf Rn) : Prop :=
   row.send.iss.val < row.send.max.val ∧
     (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)
 
 /-- Route 8 (sent, due, branch 1): idle / user-timeout close. -/
-theorem synRecv_due_idle_close_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_idle_close_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
@@ -368,7 +368,7 @@ theorem synRecv_due_idle_close_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   TcpLayerTopRowsInvPlusArriveSynRecvDueIdle.synRecv_due_idle_close_plus H prepareTotal
 
 /-- Route 9 (sent, due, branch 2): R2 return to the saved TIME-WAIT. -/
-theorem synRecv_due_r2_time_wait_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_time_wait_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
@@ -379,7 +379,7 @@ theorem synRecv_due_r2_time_wait_carried {s : Tcp M Bf Rn Rw Ow} {l : List (Call
   TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_time_wait_plus H prepareTotal
 
 /-- Route 10 (sent, due, branch 3): R2 passive return to LISTEN. -/
-theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
@@ -391,7 +391,7 @@ theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
   TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen.synRecv_due_r2_listen_plus H prepareTotal
 
 /-- Route 11 (sent, due, branch 4): R2 active abort. -/
-theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
@@ -408,7 +408,7 @@ ACK through `SynRecvGoRowRecords`. -/
 theorem outcomeTakenPlus (goRecords : SynRecvGoRowRecords) :
     TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus := by
   unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus
-  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
+  intro M Bf Rn Rw Ow Ls mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast
     hseg_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hsegrel hopen hce' hceOn
@@ -430,7 +430,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
 
 /-- Route 12 (sent, due, branch 5): RTO backoff; the row stays SYN-RECEIVED and the
 arrival is dispatched as on a row not due (`synRecv_due_backoff_route`). -/
-theorem synRecv_due_backoff_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_backoff_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key)
     (goRecords : SynRecvGoRowRecords) :
@@ -447,7 +447,7 @@ theorem synRecv_due_backoff_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
 
 /-- Route 13 (sent, due, branch 6): calm tick; the row stays SYN-RECEIVED and the arrival
 is processed. -/
-theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key)
     (_goRecords : SynRecvGoRowRecords) :
@@ -471,7 +471,7 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
 
 /-- Route 14 (sent, quiet): no crossing SYN,ACK awaited; the classifier's outcome
 (`synRecv_of_outcome`), the processed ACK through `SynRecvGoRowRecords`. -/
-theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key)
     (goRecords : SynRecvGoRowRecords) :
@@ -484,7 +484,7 @@ theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
 
 /-- Route 15 (sent, crossing): a crossing SYN,ACK awaited (`crossing_syn_ack`: marked,
 `crossingTakenPlus`; not marked, `outcomeTakenPlus`). -/
-theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key)
     (goRecords : SynRecvGoRowRecords) :
@@ -507,7 +507,7 @@ theorem synRecv_matched_plus
       (fun row clock => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row clock ∧
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock))
     (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (H : TcpTopInvPlus mem laws config key s l h) :
     SynRecvRoutePlus mem laws config key s l h now (fun _ => True) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast

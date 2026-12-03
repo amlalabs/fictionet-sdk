@@ -2581,12 +2581,12 @@ theorem reopen_saved_path_room
 end conn
 
 section host
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- `Tcp.row_would_owe_reset` on a Phase 3 or Phase 2 row (`IsClosingState` or
 `IsOpenDataState`): always `ok false` in 2H (since `tick_row_for_take` runs
 before `row_would_owe_reset`). -/
-theorem row_would_owe_reset_phase3_spec (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
+theorem row_would_owe_reset_phase3_spec (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize)
     (row : conn.Conn Bf Rn) (seg : arrive.Seg)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (hst : IsClosingState row.state ∨ IsOpenDataState row.state) :

@@ -238,15 +238,15 @@ def unavailableIn (decl : List server.Declined) (a : Dhcp.IPv4) : Prop :=
 def declinedAtIn (decl : List server.Declined) (a : Dhcp.IPv4) : Option Nat :=
   (decl.find? (fun d => ip d.address == a)).map (fun d => d.at_s.val)
 
-theorem dbOf_binding {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+theorem dbOf_binding {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     (dbOf inst s).binding = bindingIn s.config.pools.val (rowsOf inst s) := rfl
 
-theorem dbOf_unavailable {M B O D J : Type} (inst : server.Memory M B O D J)
-    (s : server.Server M B O D J) :
+theorem dbOf_unavailable {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) :
     (dbOf inst s).unavailable = unavailableIn (declinedOf inst s) := rfl
 
-theorem dbOf_declinedAt {M B O D J : Type} (inst : server.Memory M B O D J)
-    (s : server.Server M B O D J) :
+theorem dbOf_declinedAt {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) :
     (dbOf inst s).declinedAt = declinedAtIn (declinedOf inst s) := rfl
 
 /-- The scoped key of a row on a pool of the configuration. -/
@@ -272,8 +272,8 @@ theorem scopedOf_eq_iff {c : server.config.Config} (hs : server.config.sound c =
 
 /-- The binding of a client of pool row `p` is the row `binding_for`
 finds. -/
-theorem binding_for_db {M B O D J : Type} {inst : server.Memory M B O D J}
-    {config : server.config.Config} {s : server.Server M B O D J} (hinv : Inv inst config s)
+theorem binding_for_db {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {config : server.config.Config} {s : server.Server M B O D Pl J} (hinv : Inv inst config s)
     {sb : Slice server.Binding}
     (hsb : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       s.arenas.bindings = ok sb)
@@ -346,12 +346,12 @@ def dbFrom (pools : List server.config.Pool) (rows : List server.Binding)
   offered := offeredIn pools offers
   declinedAt := declinedAtIn decl
 
-theorem dbOf_eq {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+theorem dbOf_eq {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     dbOf inst s = dbFrom s.config.pools.val (rowsOf inst s) (offersOf inst s) (declinedOf inst s) :=
   rfl
 
 /-- Two states with the same configuration and tables are one database. -/
-theorem dbOf_congr {M B O D J : Type} {inst : server.Memory M B O D J} {s s' : server.Server M B O D J}
+theorem dbOf_congr {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J} {s s' : server.Server M B O D Pl J}
     (hc : s'.config = s.config) (hb : rowsOf inst s' = rowsOf inst s)
     (ho : offersOf inst s' = offersOf inst s) (hd : declinedOf inst s' = declinedOf inst s) :
     dbOf inst s' = dbOf inst s := by
@@ -384,8 +384,8 @@ theorem bindingOf_released (b : server.Binding) :
     bindingOf { b with state := .Released } = { bindingOf b with released := true } := rfl
 
 /-- The rows in use after row `j` of the arena is written back. -/
-theorem rowsOf_write {M B O D J : Type} {inst : server.Memory M B O D J}
-    {s s' : server.Server M B O D J} {sb : Slice server.Binding}
+theorem rowsOf_write {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
+    {s s' : server.Server M B O D Pl J} {sb : Slice server.Binding}
     {back : Slice server.Binding → B}
     (hview : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = sb.val)
     (hback : ∀ t : Slice server.Binding, t.val.length = sb.val.length →
@@ -562,8 +562,8 @@ theorem marked_times {old new : List server.Declined} {a : U32} {t : U64} {n : N
 /-- The invariant after a change that keeps the configuration, the clock and
 the offers, keeps the binding rows or changes one row's state, and keeps
 the declined rows or marks one address. -/
-theorem inv_update {M B O D J : Type} {inst : server.Memory M B O D J} {config : server.config.Config}
-    {s s' : server.Server M B O D J} (hinv : Inv inst config s)
+theorem inv_update {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J} {config : server.config.Config}
+    {s s' : server.Server M B O D Pl J} (hinv : Inv inst config s)
     (hcfg : s'.config = s.config) (hnow : s'.now_ms = s.now_ms)
     (hrows : rowsOf inst s' = rowsOf inst s ∨ ∃ j, ∃ hj : j < (rowsOf inst s).length,
       ∃ st, rowsOf inst s' = (rowsOf inst s).set j { (rowsOf inst s)[j] with state := st })

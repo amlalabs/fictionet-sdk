@@ -54,8 +54,8 @@ theorem new_ok1 : server.Server.new mem cfg arenas1 1000#u64 restored0 = ok (som
   rfl
 
 /-- The mutant: a `tick` that keeps the arena's offer row as held. -/
-def keepTick {M B O D J : Type} (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
-    (_ms : U64) : Result (Bool × server.Server M B O D J) :=
+def keepTick {M B O D Pl J : Type} (_inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
+    (_ms : U64) : Result (Bool × server.Server M B O D Pl J) :=
   ok (true, { s with offers_len := 1#usize })
 
 /-- RFC 2131 section 3.1 step 2: a server whose tick keeps an offer whose
@@ -76,7 +76,7 @@ theorem refutes_keep : ¬ (srvShouldsRfc @keepTick) := by
 /-- The witness of `server_meets_rfc_rfc` (`DhcpServerCheck.witness`), the
 one-call run of a real `tick`, with its first call. -/
 theorem witness :
-    ∃ (M B O D J : Type) (inst : server.Memory M B O D J)
+    ∃ (M B O D Pl J : Type) (inst : server.Memory M B O D Pl J)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
@@ -85,10 +85,10 @@ theorem witness :
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
         inst.coreconvertAsMutSelf_JoinedSliceU8Inst)
-      (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
-      (restored : server.Restored) (s0 : server.Server M B O D J)
+      (config : server.config.Config) (arenas : server.Arenas M B O D Pl J) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D Pl J)
       (_ : server.Server.new inst config arenas now restored = ok (some s0))
-      (n : Nat) (st : Nat → server.Server M B O D J) (ticks : Nat → Bool) (ms : Nat → U64)
+      (n : Nat) (st : Nat → server.Server M B O D Pl J) (ticks : Nat → Bool) (ms : Nat → U64)
       (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
       (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8)
       (_ : st 0 = s0)

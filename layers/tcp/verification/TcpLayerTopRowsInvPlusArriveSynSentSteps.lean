@@ -86,7 +86,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusArriveSynSent
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ## Section 1: Carried helpers and `RowRecords` across `SYN-SENT` reset replies -/
@@ -96,7 +96,7 @@ theorem netSwap_eq_untaken (n : TcpProtoSpec.Network) :
   cases n <;> rfl
 
 /-- Transfer `TcpTopInvPlus` across `TcpRowsEquiv`. -/
-theorem tcpTopInvPlus_of_rowsEquiv {s0 s : Tcp M Bf Rn Rw Ow}
+theorem tcpTopInvPlus_of_rowsEquiv {s0 s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s) (H : TcpTopInvPlus mem laws config key s l h) :
     TcpTopInvPlus mem laws config key s0 l h := by
@@ -109,7 +109,7 @@ theorem tcpTopInvPlus_of_rowsEquiv {s0 s : Tcp M Bf Rn Rw Ow}
 
 /-- Every `SYN-SENT` row under `TcpTopInvPlus` has `12 < row.send_cold.path_mss.val`
 from `RowPathCong.path_floor`, discharging `PathRoomOk` automatically. -/
-theorem pathRoom_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem pathRoom_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn}
     (rows : RowsInv mem laws config key s cs l) (records : RecordsInv laws s cs)
     (hslot : SlotSome mem s slot row) (hst : row.state = .SynSent) :
@@ -600,7 +600,7 @@ theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         (fun fast => absurd fast.1 (h.2.1.syn_sent hss).not_fast) Or.inr)⟩
 
 /-- `RecordsInv` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/
-theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {tx : Tx} {more : SendMore}
     (eff : U64) (ow : Bool)
@@ -658,7 +658,7 @@ private theorem start_not_reopened_not_resumed_of_synSent
 /-- `SYN-SENT` `dropSilent` arrival upgraded with `RecordsStep`, on a sent row or on an
 unsent active-OPEN row (`openTcb`). -/
 theorem synSent_drop_step_records
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
@@ -922,7 +922,7 @@ theorem synSent_drop_step_records
 /-- `SYN-SENT` acceptable-ACK reset arrival (`row' = resetRow ...`) upgraded with `RecordsStep`
 (discharging `RecordsInv` via `recordsInv_of_closed_or_listen`). -/
 theorem synSent_reset_step_records
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
@@ -1342,7 +1342,7 @@ theorem synSent_reset_step_records
 /-- `SYN-SENT` reset-reply step (`connRst_step_rel_rstTx`) upgraded with `RecordsStep`
 via `recordsInv_synSent_connRst`. -/
 theorem connRst_step_records_rstTx
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
@@ -1779,7 +1779,7 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
 /-- `SYN-SENT` crossing `<SYN>` step (`synSent_crossing_step_rel`) upgraded with `RecordsStep`
 via `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`. -/
 theorem synSent_crossing_step_records
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {a' : Agreed}
@@ -1867,7 +1867,7 @@ theorem synSent_crossing_step_records
 /-- `TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out` upgraded with `RecordsStep`
 via `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`. -/
 theorem arrive_process_step_records_of_out
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
@@ -1965,7 +1965,7 @@ private theorem bad_ack_iff_loc (iss ak : Nat) (hge : 4294967296 ≤ iss) (hak :
 /-- All three quiet non-processing `SYN-SENT` arms (`.dropSilent`, `.reset`,
 `.replyRst` with room) discharged as `TakenArriveOblPlus`. -/
 theorem arrive_synSent_quiet_taken_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     {outcome : RxAction}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -2236,7 +2236,7 @@ theorem arrive_synSent_quiet_taken_plus
       · rw [baseRel.host_queue.advice_owed_sound pending at_ row slot]; rfl
       · exact Bool.or_true _
     rw [reports, advice] at take
-    let afterHost : Tcp M Bf Rn Rw Ow := { base with clock := nativeClock, rows := rowsFinal }
+    let afterHost : Tcp M Bf Rn Rw Ow Ls := { base with clock := nativeClock, rows := rowsFinal }
     obtain ⟨related, atTime, onTime, recStep⟩ :=
       synSent_drop_step_records (s' := afterHost) (n' := nativeClock)
         baseRel reads rows notBefore due slot state list matched openTcb (x := x) (m := m)
@@ -2256,7 +2256,7 @@ theorem arrive_synSent_quiet_taken_plus
       · rw [baseRel.host_queue.advice_owed_sound has at_ row slot]; rfl
       · exact Bool.or_true _
     rw [advice] at take
-    let afterHost : Tcp M Bf Rn Rw Ow := { base with clock := nativeClock, rows := rows', reports_owed := true }
+    let afterHost : Tcp M Bf Rn Rw Ow Ls := { base with clock := nativeClock, rows := rows', reports_owed := true }
     obtain ⟨related, atTime, onTime, recStep⟩ :=
       synSent_reset_step_records (s' := afterHost)
         baseRel reads rows notBefore due slot state sent list matched resetNative
@@ -2271,9 +2271,9 @@ theorem arrive_synSent_quiet_taken_plus
       cases ce
       · have eq := baseObservation.1.1
         have owedEq : base.owed = s.owed :=
-          (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed) eq).trans (by split <;> rfl)
+          (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed) eq).trans (by split <;> rfl)
         have lenEq : base.owed_len = s.owed_len :=
-          (congrArg (fun host : Tcp M Bf Rn Rw Ow => host.owed_len) eq).trans (by split <;> rfl)
+          (congrArg (fun host : Tcp M Bf Rn Rw Ow Ls => host.owed_len) eq).trans (by split <;> rfl)
         rw [owedEq, lenEq]; exact originalRoom
       · have eq := baseObservation.1; subst base; exact originalRoom
     have geometry := baseRel.clock_inv
@@ -2386,7 +2386,7 @@ theorem arrive_synSent_quiet_taken_plus
 
 /-- Quiet non-processing `SYN-SENT` arms as `ArriveOblPlus`. -/
 theorem arrive_synSent_quiet_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     {outcome : RxAction}
     (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -2406,7 +2406,7 @@ theorem arrive_synSent_quiet_plus
     (arrive_synSent_quiet_taken_plus H target state ready quiet controls)
 
 /-- A taken carried arrival is a taken arrival. -/
-theorem takenArriveObl_of_plus {s : Tcp M Bf Rn Rw Ow}
+theorem takenArriveObl_of_plus {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     (ht : TakenArriveOblPlus mem laws config key s l h now b) :
     TakenArriveObl mem laws config key s l h now b := by
@@ -2416,7 +2416,7 @@ theorem takenArriveObl_of_plus {s : Tcp M Bf Rn Rw Ow}
 
 /-! ## Section 4: Open-tick lifts of a `SYN-SENT` arrival over the carried relation -/
 
-private theorem finish_after_tick_plus {s final : Tcp M Bf Rn Rw Ow}
+private theorem finish_after_tick_plus {s final : Tcp M Bf Rn Rw Ow Ls}
     {l events suffix : List (CallsEv Msg)} {h : List LayerEv} (now clock : U64) (b : Bl)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
@@ -2438,7 +2438,7 @@ private theorem finish_after_tick_plus {s final : Tcp M Bf Rn Rw Ow}
         rw [← clockBefore]
         intro hrec; simpa only [List.append_assoc] using onTime (priorOnTime hrec)⟩
 
-private theorem tcpTopInvPlus_of_offered {s : Tcp M Bf Rn Rw Ow}
+private theorem tcpTopInvPlus_of_offered {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)} {h : List LayerEv} {b : Bl}
     (H : TcpTopInvPlus mem laws config key s l h) :
     TcpTopInvPlus mem laws config key s l (h ++ [.offered b]) := by
@@ -2453,7 +2453,7 @@ private theorem tcpTopInvPlus_of_offered {s : Tcp M Bf Rn Rw Ow}
 /-- Lift `TakenArriveOblPlus` on the open-ticked host `after` (at `eff`, log `l ++ events`)
 back to `ArriveOblPlus` on `s` (at `now`, log `l`). -/
 theorem arriveOblPlus_of_open_tick_taken
-    {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s s0 after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -2530,7 +2530,7 @@ theorem arriveOblPlus_of_open_tick_taken
 `0 < s.owed_len.val` back to `ArriveOblPlus` on `s`; an offered segment reads as
 control only on `s` (`hctrl_s`: the selected `SYN-SENT` row, its SYN sent or not). -/
 theorem arriveOblPlus_of_open_tick_owed_pos
-    {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {s s0 after : Tcp M Bf Rn Rw Ow Ls} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -2627,7 +2627,7 @@ non-RST, RST) here, and every redispatched-listener arm through
 `TcpLayerTopRowsInvPlusArriveOpenData.finish_after_closing_tick_listener_plus`. A non-RST
 segment offered reads as control only on `s` (`hctrl_s`: the selected row). -/
 theorem finish_synSent_due_closed_plus
-    {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
+    {s s0 after : Tcp M Bf Rn Rw Ow Ls} {cs0 : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -2973,7 +2973,7 @@ theorem finish_synSent_due_closed_plus
         (by simp [CallsEv.down, HostEv.down, downs])
         readsA rowsA nbA dueA
       obtain ⟨rel1, at1, ot1, reads1, rows1, nb1, due1⟩ := hhost_closed
-      have hstep_eq : ({ after with clock := eff } : Tcp M Bf Rn Rw Ow) = after := by
+      have hstep_eq : ({ after with clock := eff } : Tcp M Bf Rn Rw Ow Ls) = after := by
         cases after; simp at hafter_clk; subst hafter_clk; rfl
       rw [hstep_eq] at rel1 rows1 nb1 due1
       obtain ⟨rel2, rows2, nb2, due2⟩ := tcpTopRel_of_owed_view_eq_with

@@ -33,9 +33,9 @@ open TcpLayerScoreboard (ok_inj)
 
 /-! ## Case 2b: Matched `TooBig` `path_mtu` lowering `congestion.mss` on an established row -/
 
-theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row : conn.Conn Bf Rn) (pmss smss cmss : U64) (ow : Bool)
     (v6 : Bool) (msg : fictionet_interface_datagrams.IcmpMessage)

@@ -78,7 +78,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersTickDeferredReceipt
 
 section UnifiedBranches
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Below R2, both deferred retry paths keep the selected SYN-RECEIVED row
@@ -175,7 +175,7 @@ theorem synRecv_deferred_retry_waiting_fields
 /-- Branch C (R2 abort close): handles deferred SYN, open-window data, and ZWP when
 `RtoR2Hit` fires and the row is not a `SYN-RECEIVED` return to `LISTEN` or `TIME-WAIT`. -/
 theorem deferred_r2_abort_branch
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key s l h)

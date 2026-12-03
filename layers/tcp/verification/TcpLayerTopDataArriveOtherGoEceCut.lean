@@ -61,8 +61,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveOtherGoEceCut
 
-variable {M Bf Rn Rw Ow : Type}
-  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow Ls : Type}
+  {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-! ## The reaction -/
@@ -257,7 +257,7 @@ any CE mark and queue and every urgent report: the cut's record (`est_adv_cut_co
 yet reduced (`adv_reaction_ece_cut`, `eceCut_facts`), the log not in LAST-ACK after the receive
 (`hlast`, the caller's: `lastAck_of_fin_unsent` while our FIN is unsent). -/
 theorem adv_cut_reaction_ok_any
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -364,7 +364,7 @@ recovery and with no SACK entry, for every queue and urgent report: `adv_cut_rea
 past our SYN (`advKept_iss_lt_una`), the log outside LAST-ACK after the receive
 (`lastAck_takesText_receive`). -/
 theorem est_adv_cut_reaction_ok
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -555,7 +555,7 @@ outside fast recovery and with no SACK entry (`est_adv_procOut_no_cut` with the 
 congestion record then `cwndReduced`). `cong_sync` from `est_adv_cong_sync_any` and
 `cong_sync_snoc_cwndReduced`, `ecn_sync` from `adv_ecn_sync_slice_any`, `cubic_sync` from
 `est_adv_cut_cubic_sync`; the rest as without a cut. -/
-theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -968,7 +968,7 @@ leaving our FIN unacknowledged, accepted or of the zero-window allowance): in fa
 recovery an ECN-Echo is no cut (`not_eceCut_of_fast`), so the row is outside it; the reaction is
 `est_adv_cut_reaction_ok`, then `est_adv_procOut_cut`. -/
 theorem otherGoEstAdvCutStep_holds : OtherGoEstAdvCutStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
@@ -1083,7 +1083,7 @@ record the ACK check left and `cwndReduced` (`quietReaction_of_ru_ne`); its step
 `same_ack_record_step` with `cwndReduced` caused by the processed ECN-Echo in a window not yet
 reduced (`eceCut_facts`), and no fast recovery starts (`not_entersFastRecovery_of_quiet`). -/
 theorem quiet_cut_step_and_latch_tail
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1250,7 +1250,7 @@ theorem quiet_cut_step_and_latch_tail
 /-- `quiet_cut_step_and_latch_tail` on an ESTABLISHED row (ISS < SND.UNA from
 `RowsInv.syn_una_iss_sync`, no received FIN). -/
 theorem est_quiet_cut_step_and_latch_tail
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1316,7 +1316,7 @@ cut** (SEG.ACK below SND.UNA, or at it and not the third duplicate ACK; recovery
 `quiet_cut_step_and_latch_tail` with the receive tail's facts
 (`go_slice_ack_view_with_retransmit`, `go_slice_ecn_tail`). -/
 theorem est_quiet_cut_step_and_latch
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1399,7 +1399,7 @@ theorem est_quiet_cut_step_and_latch
 `est_quiet_cut_step_and_latch`, `retrans_timer_ge_lastSend` from `same_ack_retransmit` (the cut
 may arm the retransmission timer at one SMSS), `ecn_sync` with the cut's `ecnMayMark`. With or
 without URG; `hretrans` as without a cut. -/
-theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -1726,7 +1726,7 @@ advances nothing and the native third-duplicate guard fails off SND.UNA
 (`quiet_slice_noadv_guard`), then `est_quiet_cut_procOut`; `retrans_sync` from
 `same_ack_retrans_sync_any`. -/
 theorem otherGoEstQuietCutStep_holds : OtherGoEstQuietCutStep := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun

@@ -21,7 +21,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopCloseCall
 
 section main
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Phase 3, Field 2 (`call_close`)**: complete `HostQ.Close` proof in every
@@ -29,7 +29,7 @@ state (stale, `Closed`, refusals, `Listen`, `SynSent` empty/non-empty,
 `SynReceived`, `Established` with `arm_idle`, `CloseWait`), over all valid
 configs, arenas, memory, and keys. -/
 theorem call_close_records
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
@@ -102,7 +102,7 @@ theorem call_close_records
     · -- Non-refusal: `r.send.fin = .None` and `r.state ∈ {Listen, SynSent, SynReceived, Established, CloseWait}`
       push Not at href
       obtain ⟨hfin_none, hnot_cl⟩ := href
-      set s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := b }
+      set s' : Tcp M Bf Rn Rw Ow Ls := { s with clock := now1, rows := t_rows, reports_owed := b }
       set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
       have ht_eq : t = now1.val := by
         show max now.val ((tcpHostForm config.receive_bytes key).latest l) = now1.val
@@ -1618,7 +1618,7 @@ theorem call_close_records
 
 /-- **Phase 3, Field 2 (`call_close`).** -/
 theorem call_close
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h) :
     CallObl mem laws config key s l h now (.Close nm, data, out) := by
@@ -1627,7 +1627,7 @@ theorem call_close
 
 /-- **`call_close`, carried** over `TcpTopInvPlus`. -/
 theorem call_close_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
     TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key s l h now (.Close nm, data, out) :=

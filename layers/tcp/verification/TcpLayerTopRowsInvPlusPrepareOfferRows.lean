@@ -54,12 +54,12 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowTickOfferAndPreparePlus
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Complete `offerTail` `TcpTopInvPlus` discharge across every planner branch. -/
 theorem offer_tail_records_plus
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -68,7 +68,7 @@ theorem offer_tail_records_plus
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
     (idleRestart : IdleRestartReceiptPlus mem laws config key)
-    (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+    (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key s0 l0 h0 →
       SlotSome mem s0 j r0 →
@@ -114,7 +114,7 @@ theorem offer_tail_records_plus
       obtain ⟨esIdle, csIdle, hRel2, hReads2, hRows2, hNb2, hDue2, hAtIdle, hOnIdle⟩ :=
         idleRestart now nextRel nextReads nextRows nextNotBefore nextDue nextSlot nextMut
           clockSettled.symm owes noReset hSynFalse hp hPos (by rwa [hEffStep])
-      let s2 : Tcp M Bf Rn Rw Ow := { stepped s now with rows := back (some restarted) }
+      let s2 : Tcp M Bf Rn Rw Ow Ls := { stepped s now with rows := back (some restarted) }
       obtain ⟨sameCountR, readBackR⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut restarted
       have hRead2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some restarted) := by
         change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some restarted)) i = _
@@ -178,7 +178,7 @@ theorem offer_tail_records_plus
         · obtain ⟨hBuiltEq, rfl, hAfter2Eq⟩ := hF0 rfl
           rw [hS2Built] at hBuiltEq
           subst hBuiltEq
-          let afterFinal : Tcp M Bf Rn Rw Ow :=
+          let afterFinal : Tcp M Bf Rn Rw Ow Ls :=
             { s with rows := back (some selected2), clock := effNow s now }
           have hObs : TcpLayerTopDataGeneralDefs.TcpObsEq mem afterFinal after2 := by
             rw [hAfter2Eq]
@@ -192,7 +192,7 @@ theorem offer_tail_records_plus
             offer_tail_plan_row_replan_none_local now owes noReset hPlanAgain hPlan2,
             by simpa only [List.append_assoc] using hPlusFinal, hEventsAt, hEventsOn⟩
         · obtain ⟨len, hlen, rfl, hAfter2Eq⟩ := hF1 rfl
-          let afterFinal : Tcp M Bf Rn Rw Ow :=
+          let afterFinal : Tcp M Bf Rn Rw Ow Ls :=
             { s with rows := back (some selected2), prepared := .Row i, built := nextBuilt2, clock := effNow s now }
           have hObs : TcpLayerTopDataGeneralDefs.TcpObsEq mem afterFinal after2 := by
             rw [hAfter2Eq]
@@ -220,13 +220,13 @@ theorem offer_tail_records_plus
 
 /-- Complete `Tcp.offer` `TcpTopInvPlus` discharge at `(s, l, h, now, i, row)`. -/
 theorem offer_row_records_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (slot : SlotSome mem s i row)
     (dueOffer : DueOfferReceiptPlus mem laws config key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key)
-    (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+    (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key s0 l0 h0 →
       SlotSome mem s0 j r0 →
@@ -277,7 +277,7 @@ theorem offer_row_records_plus
         have h2 := hOnTick (by rwa [hEffClk])
         have h3 := hOnTail (by simpa only [List.append_assoc, hEffClk] using h2)
         simpa only [List.append_assoc] using h3
-    · let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
+    · let written : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some row) }
       obtain ⟨sameCnt1, readBack1⟩ := laws.rows.2.1 s.rows i row back mutable row
       have hObs1 : TcpLayerTopDataGeneralDefs.TcpObsEq mem written s := by
         refine ⟨rfl, sameCnt1, fun j => ?_⟩
@@ -312,7 +312,7 @@ theorem offer_row_records_plus
         (hObs2.2.2 i).trans hRead1
       obtain ⟨_, back2, act2, mut2⟩ := laws.rows.1 (back1 (some row)) i
       rw [hRead2] at act2; obtain rfl := ok_inj act2
-      let ready : Tcp M Bf Rn Rw Ow := { written with rows := back1 (some row), clock := effNow s now }
+      let ready : Tcp M Bf Rn Rw Ow Ls := { written with rows := back1 (some row), clock := effNow s now }
       have hObsReady : TcpLayerTopDataGeneralDefs.TcpObsEq mem ready clocked := by
         rw [hClockedEq]
         exact ⟨rfl, hObs2.2.1, hObs2.2.2⟩
@@ -357,7 +357,7 @@ theorem offer_row_records_plus
 
 /-- `TcpTopInvPlus` upgrade of `offer_row_records_at_prior`. -/
 theorem offer_row_records_at_prior_plus
-    {s current : Tcp M Bf Rn Rw Ow} {l prior : List (CallsEv Msg)} {h : List LayerEv}
+    {s current : Tcp M Bf Rn Rw Ow Ls} {l prior : List (CallsEv Msg)} {h : List LayerEv}
     (now asked : U64) {i : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hAsked : asked = now ∨ asked = effNow s now)
@@ -367,7 +367,7 @@ theorem offer_row_records_at_prior_plus
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row current.rows i = ok (some row))
     (dueOffer : DueOfferReceiptPlus mem laws config key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key)
-    (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+    (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key s0 l0 h0 →
       SlotSome mem s0 j r0 →

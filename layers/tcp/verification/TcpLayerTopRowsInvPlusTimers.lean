@@ -33,11 +33,11 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusTimers
 
 section
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- One write at slot `at_` of a row without a four-tuple, flags raised. -/
-theorem recordsInv_write_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_write_gone {s : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (hold : RecordsInv laws s cs) (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
@@ -52,7 +52,7 @@ theorem recordsInv_write_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
 
 /-- Two writes at slot `at_` (the second on the table the first left), the
 last row without a four-tuple, flags raised. -/
-theorem recordsInv_write2_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_write2_gone {s : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row R row2 : conn.Conn Bf Rn} {back back2 : Option (conn.Conn Bf Rn) → Rw}
     (hold : RecordsInv laws s cs) (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
@@ -76,7 +76,7 @@ theorem recordsInv_write2_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     simp
 
 /-- A `TickRowOut` step whose slot is left without a four-tuple. -/
-theorem recordsInv_out_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_out_gone {s s' : Tcp M Bf Rn Rw Ow Ls} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool}
     (hold : RecordsInv laws s cs) (hslot : SlotSome mem s at_ row)
@@ -122,12 +122,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseIdle
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_timing`. -/
 theorem tick_row_idle_rel_with_timing_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -196,12 +196,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseIdle
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_reads`. -/
 theorem tick_row_idle_rel_with_reads_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -268,12 +268,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseR2
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing`. -/
 theorem tick_row_r2_rel_with_timing_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -344,12 +344,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseR2
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_reads`. -/
 theorem tick_row_r2_rel_with_reads_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -415,12 +415,12 @@ open TcpLayerTopTimersTickCloseInc
 open TcpLayerTopTimersTickCloseRel
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseRel.tick_close_rel_with_timing`. -/
 theorem tick_close_rel_with_timing_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -506,12 +506,12 @@ open TcpLayerTopTimersTickCloseInc
 open TcpLayerTopTimersTickCloseRel
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseRel.tick_close_rel`. -/
 theorem tick_close_rel_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -589,12 +589,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseTw
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseTw.tick_row_tw_rel_with_timing`. -/
 theorem tick_row_tw_rel_with_timing_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -656,12 +656,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseTw
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseTw.tick_row_tw_rel_with_reads`. -/
 theorem tick_row_tw_rel_with_reads_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -724,12 +724,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickReturnTwClose
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnTwClose.return_tw_close_step_with_timing`. -/
 theorem return_tw_close_step_with_timing_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -800,12 +800,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickReturnTwClose
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnTwClose.return_tw_close_step`. -/
 theorem return_tw_close_step_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -879,12 +879,12 @@ open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopTimersTickReturnListenStep
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnListenStep.return_listen_keep_step`. -/
 theorem return_listen_keep_step_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -948,12 +948,12 @@ open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopTimersTickReturnListenClose
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnListenClose.return_listen_close_step_with_timing`. -/
 theorem return_listen_close_step_with_timing_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -1025,12 +1025,12 @@ open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopTimersTickReturnListenClose
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnListenClose.return_listen_close_step`. -/
 theorem return_listen_close_step_plus
-    {s : Tcp M Bf Rn Rw Ow}
+    {s : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -1097,12 +1097,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseIdle
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing`. -/
 theorem tick_row_out_close_with_timing_plus
-    {s s' : Tcp M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -1163,12 +1163,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseIdle
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_reads`. -/
 theorem tick_row_out_close_with_reads_plus
-    {s s' : Tcp M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -1227,12 +1227,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseR2
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing`. -/
 theorem tick_row_out_r2_with_timing_plus
-    {s s' : Tcp M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -1293,12 +1293,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickCloseR2
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_reads`. -/
 theorem tick_row_out_r2_with_reads_plus
-    {s s' : Tcp M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -1352,12 +1352,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickReturnOut
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_of_run_with_timing`. -/
 theorem tick_row_out_return_listen_of_run_with_timing_plus
-    {s s' : Tcp M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -1415,12 +1415,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickReturnOut
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_of_run_with_reads`. -/
 theorem tick_row_out_return_listen_of_run_with_reads_plus
-    {s s' : Tcp M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -1476,12 +1476,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickReturnOut
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing`. -/
 theorem tick_row_out_return_listen_with_timing_plus
-    {s s' : Tcp M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}
@@ -1539,12 +1539,12 @@ open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopTimersTickReturnOut
 open TcpLayerTopRowsInvPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_reads`. -/
 theorem tick_row_out_return_listen_with_reads_plus
-    {s s' : Tcp M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow Ls}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {at_ : Usize}

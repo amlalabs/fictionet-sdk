@@ -33,14 +33,14 @@ namespace TcpLayerTopTimersWakeStep
 
 section DeferredWalk
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- Whether a row is marked `COLD_DEFERRED` when deferred rows exist. -/
 def isDefRow {Bf Rn : Type} (hasDef : Bool) (row : conn.Conn Bf Rn) : Prop :=
   hasDef = true ∧ (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
 
 /-- Some non-deferred row in `at_..count` is hot. -/
-def HotNonDefIn (s : Tcp M Bf Rn Rw Ow) (hasDef : Bool) (count at_ : Usize) : Prop :=
+def HotNonDefIn (s : Tcp M Bf Rn Rw Ow Ls) (hasDef : Bool) (count at_ : Usize) : Prop :=
   ∃ (j : Usize) (row : conn.Conn Bf Rn) (p : output.Planned),
     at_.val ≤ j.val ∧ j.val < count.val ∧
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) ∧
@@ -48,7 +48,7 @@ def HotNonDefIn (s : Tcp M Bf Rn Rw Ow) (hasDef : Bool) (count at_ : Usize) : Pr
 
 /-- The wake contribution of a single row in `earliest_deferred_loop`, bounded
 above by `row.incarnation.timers.wake` for non-deferred rows. -/
-def NonDefLeIn (s : Tcp M Bf Rn Rw Ow) (hasDef : Bool) (count at_ : Usize) (wake m : U64) : Prop :=
+def NonDefLeIn (s : Tcp M Bf Rn Rw Ow Ls) (hasDef : Bool) (count at_ : Usize) (wake m : U64) : Prop :=
   m.val ≤ wake.val ∧
   (∀ (j : Usize) (row : conn.Conn Bf Rn),
     at_.val ≤ j.val → j.val < count.val →
@@ -57,7 +57,7 @@ def NonDefLeIn (s : Tcp M Bf Rn Rw Ow) (hasDef : Bool) (count at_ : Usize) (wake
     m.val ≤ row.incarnation.timers.wake.val)
 
 /-- How `earliest_deferred_loop` finishes at `at_ ≥ count`. -/
-def dwalkEnd (s : Tcp M Bf Rn Rw Ow) (far1 m : U64) : Result U64 :=
+def dwalkEnd (s : Tcp M Bf Rn Rw Ow Ls) (far1 m : U64) : Result U64 :=
   if (s.owed_len > 0#usize) && (m = seq.FAR) then ok far1
   else walkEnd mem s m
 
@@ -68,7 +68,7 @@ private theorem u8_and_ne_zero_iff (a b : U8) :
   · intro h hv; exact h (UScalar.eq_of_val_eq (by rw [hv]; rfl))
   · intro h heq; exact h (by rw [heq]; rfl)
 
-private theorem dwalk_end (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool)
+private theorem dwalk_end (s : Tcp M Bf Rn Rw Ow Ls) (far1 : U64) (hasDef : Bool)
     (floor : U64) (count at_ : Usize) (wake : U64) (hge : ¬ at_ < count) :
     dwalk mem s far1 hasDef floor count wake at_ = dwalkEnd mem s far1 wake := by
   unfold dwalk dwalkEnd walkEnd
@@ -92,7 +92,7 @@ private theorem dwalk_end (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool)
 
 private theorem dwalkEnd_total
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (far1 m : U64) :
     ∃ w, dwalkEnd mem s far1 m = ok w ∧ (m ≠ seq.FAR → w = m) := by
@@ -115,7 +115,7 @@ def defWake {Bf Rn : Type} (far1 floor : U64) (row : conn.Conn Bf Rn) : Nat :=
   if row.incarnation.timers.wake.val < seq.FAR.val then max floor.val row.incarnation.timers.wake.val else far1.val
 
 /-- Every deferred occupied slot bounds the accumulated wake from above. -/
-def DefLeIn (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool) (floor : U64)
+def DefLeIn (s : Tcp M Bf Rn Rw Ow Ls) (far1 : U64) (hasDef : Bool) (floor : U64)
     (count at_ : Usize) (m : U64) : Prop :=
   ∀ j row, at_.val ≤ j.val → j.val < count.val →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
@@ -128,7 +128,7 @@ def DefLeIn (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool) (floor : U64)
   `m.val ≥ min wake.val floor.val` whenever all non-deferred rows have `wake ≥ floor`). -/
 theorem earliest_deferred_loop_with_bounds
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool) (floor : U64) :
+    (s : Tcp M Bf Rn Rw Ow Ls) (far1 : U64) (hasDef : Bool) (floor : U64) :
     ∀ (fuel : Nat) (count at_ : Usize) (wake : U64),
       count.val - at_.val ≤ fuel →
       (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
@@ -430,7 +430,7 @@ theorem earliest_deferred_loop_with_bounds
 
 theorem earliest_deferred_loop_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool) (floor : U64) :
+    (s : Tcp M Bf Rn Rw Ow Ls) (far1 : U64) (hasDef : Bool) (floor : U64) :
     ∀ (fuel : Nat) (count at_ : Usize) (wake : U64),
       count.val - at_.val ≤ fuel →
       (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
@@ -455,7 +455,7 @@ theorem earliest_deferred_loop_spec
 guard landed in `d2a2906a7c`). -/
 theorem earliest_deferred_with_bounds
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hplan : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
@@ -544,7 +544,7 @@ theorem earliest_deferred_with_bounds
       · rw [hwm hmfar]; omega
 theorem earliest_deferred_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hplan : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
@@ -568,7 +568,7 @@ theorem earliest_deferred_spec
 /-- A host whose actual wake is FAR has no deferred row. -/
 theorem wake_far_no_deferred
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key s cs l) (queue : HostQueueInv mem laws s l)
     (wake : (tcpTakes mem).LayerInst.wake s = ok seq.FAR) :
     ∀ i row, SlotSome mem s i row → (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
@@ -619,9 +619,9 @@ end DeferredWalk
 either is already deferred at `s.clock` (giving `AckDeferredBelow`) or is quiet for ACKs
 with `t ≤ timers.ack`. -/
 theorem recoverable_of_rel_due_at_sync
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key s l)
     (hQ : HostQueueInv mem laws s l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -684,9 +684,9 @@ theorem recoverable_of_rel_due_at_sync
 /-! ## `wake_step` theorem -/
 
 /-- Complete unconditional proof of `Phase4Timers.wake_step`. -/
-theorem wake_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem wake_step {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h) :
     let r := tcpHostForm config.receive_bytes key
     ∃ w : U64, (tcpTakes mem).LayerInst.wake s = ok w ∧

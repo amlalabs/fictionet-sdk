@@ -18,14 +18,14 @@ set_option autoImplicit false
 
 namespace IpLayerPads
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
 
 /-- The IP layer's `Takes` instance, over caller memory `M`. -/
 local notation "ipTakes" =>
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 
 /-- `Host.route6_for` never answers `Err (Sending.Now _)`. -/
-private theorem route6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem route6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : Host.route6_for mem self rq d = ok (.Err (.Now hd))) : False := by
@@ -102,7 +102,7 @@ private theorem route6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
 
 /-- `Host.hop6_for` never answers `Err (Sending.Now _)`: it passes on what
 `Host.route6_for` answers, or refuses a payload longer than the path allows. -/
-private theorem hop6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+private theorem hop6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : Host.hop6_for mem self rq d = ok (.Err (.Now hd))) : False := by
@@ -177,7 +177,7 @@ private theorem least_after {α : Type} (step : Result α)
   | div => rw [run] at h; simp at h
 
 /-- Every header IP answers has least length zero. -/
-theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : (ipTakes).LayerInst.header s rq = ok (.Now hd)) : hd.least.val = 0 := by

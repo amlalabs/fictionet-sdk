@@ -622,9 +622,9 @@ zeroes and SYN-SENT never sets, `layers/tcp/src/user.rs` `start_sending`):
 Timestamps and ECN not agreed, no zero-window probe running (a SYN is never
 a probe), and the row opened actively (only `open_active` enters SYN-SENT). -/
 def CrossingSynSentExtra : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {base : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
     TcpTopRel mem laws config key base l h →
@@ -644,7 +644,7 @@ row through the generic producer, then the other clauses. -/
 theorem crossingRowOk_of
     (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
     (extra : CrossingSynSentExtra) : CrossingRowOk := by
-  intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row after init inc net bytes decoded sg
+  intro M Bf Rn Rw Ow Ls mem laws config key base l h cs at_ row after init inc net bytes decoded sg
     clock x m rowsFinal rel reads rows notBefore due records slot state sent list matched baseClock oldClock
     callTime _ decode segment _ header optionsRep hx route ports harr guard netMatch
     pairNet agreedOk receive _ _ _
@@ -2499,7 +2499,7 @@ theorem selected_crossing_recovery {B E : Type}
 /-- `CrossingSynSentExtra` holds: the four facts are the `SynSentFresh` clause of the
 row's records against its record's last log (`crossingSynSentExtra_of_fresh`). -/
 theorem crossingSynSentExtra_of_records : CrossingSynSentExtra := by
-  intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _ _ _ records slot state
+  intro M Bf Rn Rw Ow Ls mem laws config key base l h cs at_ row init inc _ _ _ records slot state
     _ list _
   exact TcpLayerTopRowsInvPlusAccept.crossingSynSentExtra_of_fresh
     (((records at_ row slot).last inc (by rw [list]; simp)).2.1.syn_sent state)

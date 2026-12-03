@@ -31,9 +31,9 @@ namespace TcpLayerTopDataArriveQuietFw2
 
 /-- **A FIN-WAIT-2 row is not in fast recovery** (SND.UNA = SND.MAX; in fast recovery
 SND.UNA ≤ `recover` < SND.MAX). -/
-theorem finWait2_not_fast {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finWait2_not_fast {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -70,7 +70,7 @@ theorem finWait2_not_fast {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
 (SND.UNA = SND.MAX): the third duplicate ACK needs SND.MAX > SND.UNA (`duplicateAckTest`), the
 SACK loss entry SND.UNA < SND.MAX (`AckSackStage.nonadvancing_recovery`); otherwise the ACK
 check keeps the recovery state. -/
-theorem no_nonadv_entry_of_una_eq_max {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem no_nonadv_entry_of_una_eq_max {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ack : U64}
@@ -123,15 +123,15 @@ theorem no_nonadv_entry_of_una_eq_max {M Bf Rn Rw Ow : Type} {mem : memory.Memor
 recovery, or whose ACK check enters fast recovery on an ACK of nothing new, holds on no step
 (`finWait2_not_fast`, `no_nonadv_entry_of_una_eq_max`). -/
 theorem finWait2_vacuous
-    {slice : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
+    {slice : (M Bf Rn Rw Ow Ls : Type) → (mem : memory.Memory M Bf Rn Rw Ow Ls) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
-    (hvac : ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (hvac : ∀ {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
       {laws : TcpStorageLaws mem} {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
-      {ack : U64}, slice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
+      {ack : U64}, slice M Bf Rn Rw Ow Ls mem laws c c2 c' arv sg ack →
         c.state = .FinWait2 ∧ (c.congestion.recovery = .Fast ∨
           (c2.congestion.recovery = .Fast ∧ ¬ c.send.una.val < ack.val))) :
     OtherGoKeptStepOf slice := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+  intro M Bf Rn Rw Ow Ls mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hs _hrel hR hRows _hNB _hDue hslot _hst hcs_nm hmatch0
     hrec env _hnow _hrecv _hdec _hsg _hbts _harv _hrep _hdisc _hce _hce_back _hnet _hloc _hdst _hsrc
     _hrr _hv1 _hv2 _hrst _hsyn _hack _hfin _hingress _hact hgo _hrun hlift

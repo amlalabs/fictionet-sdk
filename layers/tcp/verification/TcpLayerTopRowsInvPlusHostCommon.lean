@@ -87,11 +87,11 @@ namespace TcpLayerTopRowsInvPlusHost
 
 section Common
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem slotSome_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+theorem slotSome_row {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+    {s : Tcp M Bf Rn Rw Ow Ls} {i : Usize} {row : conn.Conn Bf Rn}
     (h : SlotSome mem s i row) :
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
   obtain ⟨_, _, _, hr⟩ := h; exact hr
@@ -133,13 +133,13 @@ theorem finishedAckOkCalls_mono_local {l l' : List (CallsEv Msg)} {nm : Nat}
   · exact Or.inr ⟨k, e, hk, hget, htime.imp id (ackDeferredBelow_mono_local hsub), hend⟩
 
 /-- The carried row facts for a specific reconstruction of the host log. -/
-def RowsWitnessAt (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def RowsWitnessAt (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg)) : Prop :=
+    (s : Tcp M Bf Rn Rw Ow Ls) (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg)) : Prop :=
   HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
   RowsInvPlus mem laws config key s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l
 
-theorem plus_of_rowsWitness {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem plus_of_rowsWitness {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key s l h)
     (witness : RowsWitnessAt mem laws config key s l cs) :
@@ -147,7 +147,7 @@ theorem plus_of_rowsWitness {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
   ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, witness⟩, rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
 
 theorem rowsWitnessAt_of_same_rows_same_hostLog
-    {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (witness : RowsWitnessAt mem laws config key s l cs)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
@@ -287,7 +287,7 @@ does not move the host clock back, keeps deferred markers and pulls back
 `Recoverable` lifts a plain `TcpTopRel` conclusion directly to `TcpTopInvPlus`
 by reusing the old witness `cs`. -/
 theorem tcpTopInvPlus_of_same_rows_same_hostLog
-    {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {h h' : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l l' : List (CallsEv Msg)} {h h' : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hRel' : TcpTopRel mem laws config key s' l' h')
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
@@ -305,7 +305,7 @@ theorem tcpTopInvPlus_of_same_rows_same_hostLog
   exact plus_of_rowsWitness hRel'
     (rowsWitnessAt_of_same_rows_same_hostLog (cs := cs) witness hcnt hslot_iff hsame hclk hsub hrecBack)
 
-theorem slotSome_iff_of_rows {s s' : Tcp M Bf Rn Rw Ow}
+theorem slotSome_iff_of_rows {s s' : Tcp M Bf Rn Rw Ow Ls}
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hrow : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
@@ -318,7 +318,7 @@ theorem slotSome_iff_of_rows {s s' : Tcp M Bf Rn Rw Ow}
 /-- Lift a refused host call (returning `.Refused te` with unchanged rows and
 `es = [.hostRefused t ask err]`) directly to `CallOblPlus`. -/
 theorem callOblPlus_of_refused_rowsEquiv
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data out : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
     (H : TcpTopInvPlus mem laws config key s l h)
@@ -369,7 +369,7 @@ end Common
 
 section StatusSet
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem closed_ack_of_recoverable_latest_local

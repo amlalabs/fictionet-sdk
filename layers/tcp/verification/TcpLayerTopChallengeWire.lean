@@ -112,7 +112,7 @@ namespace TcpLayerTopChallengeWire
 
 section CoreReadback
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Every `IsOpenDataState` row has a four-tuple. -/
@@ -191,7 +191,7 @@ theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64
 
 /-- Extract `RowReads row inc` from `RecordsInv` for an occupied slot and its
 last incarnation. -/
-theorem rowReads_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem rowReads_of_recordsInv {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrec : RecordsInv laws s cs) (slot : SlotSome mem s i row)
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
@@ -200,7 +200,7 @@ theorem rowReads_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
 
 /-- Extract `RowReads row inc` from `RowsInvPlus` for an occupied slot and its
 last incarnation. -/
-theorem rowReads_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem rowReads_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l) (slot : SlotSome mem s i row)
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
@@ -208,7 +208,7 @@ theorem rowReads_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
   rowsPlus.reads slot last
 
 /-- Extract `RowReads row inc` from `RecordsInv` and `ActiveRowInc`. -/
-theorem rowReads_of_activeRowInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem rowReads_of_activeRowInc {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrec : RecordsInv laws s cs)
     (act : ActiveRowInc mem laws s cs l i row inc) :
@@ -216,7 +216,7 @@ theorem rowReads_of_activeRowInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   rowReads_of_recordsInv hrec act.1 act.2.2.1
 
 /-- Extract `RowReads row inc` from `RowsInvPlus` and `ActiveRowInc`. -/
-theorem rowReads_of_rowsInvPlus_active {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem rowReads_of_rowsInvPlus_active {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (act : ActiveRowInc mem laws s cs l i row inc) :
@@ -224,7 +224,7 @@ theorem rowReads_of_rowsInvPlus_active {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
   rowsPlus.reads act.1 act.2.2.1
 
 /-- Extract the challenge count bound from `RecordsInv` on a four-tuple slot. -/
-theorem challengeCount_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem challengeCount_of_recordsInv {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrec : RecordsInv laws s cs) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state)
@@ -236,7 +236,7 @@ theorem challengeCount_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
     (rowReads_of_recordsInv hrec slot last) four
 
 /-- Extract the challenge count bound from `RowsInvPlus` on a four-tuple slot. -/
-theorem challengeCount_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem challengeCount_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state)
@@ -249,7 +249,7 @@ theorem challengeCount_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
 
 /-- Extract the full 3-conjunct challenge triple from `RecordsInv`, `SlotSome`,
 `getLast? = some inc`, and `RowMatchesInc`. -/
-theorem challengeTriple_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem challengeTriple_of_recordsInv {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {L : List (CallsEv Msg)} {nm : Nat} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrec : RecordsInv laws s cs) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state)
@@ -265,7 +265,7 @@ theorem challengeTriple_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
 
 /-- Extract the full 3-conjunct challenge triple from `RowsInvPlus`, `SlotSome`,
 `getLast? = some inc`, and `RowMatchesInc` (or from `rowsPlus.rows.slot_wf` automatically). -/
-theorem challengeTriple_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem challengeTriple_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state)
@@ -283,7 +283,7 @@ theorem challengeTriple_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     (rowsPlus.reads slot last) four
 
 /-- Extract the full 3-conjunct challenge triple from `RecordsInv` and `ActiveRowInc`. -/
-theorem challengeTriple_of_activeRowInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem challengeTriple_of_activeRowInc {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrec : RecordsInv laws s cs)
     (act : ActiveRowInc mem laws s cs l i row inc)
@@ -296,7 +296,7 @@ theorem challengeTriple_of_activeRowInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
   challengeTriple_of_recordsInv hrec act.1 four act.2.2.1 act.2.2.2
 
 /-- Extract the full 3-conjunct challenge triple from `RowsInvPlus` and `ActiveRowInc`. -/
-theorem challengeTriple_of_rowsInvPlus_active {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem challengeTriple_of_rowsInvPlus_active {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (act : ActiveRowInc mem laws s cs l i row inc)
@@ -310,7 +310,7 @@ theorem challengeTriple_of_rowsInvPlus_active {s : Tcp M Bf Rn Rw Ow} {cs : Nat 
 
 /-- Extract the full 3-conjunct challenge triple for a clock-bumped row
 `{ row with now := now' }` from `RecordsInv` on the pre-bump host `s`. -/
-theorem challengeTriple_bumped_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem challengeTriple_bumped_of_recordsInv {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {L : List (CallsEv Msg)} {nm : Nat} {i : Usize} {row : conn.Conn Bf Rn}
     {now' : U64} {inc : Inc Msg}
     (hrec : RecordsInv laws s cs) (slot : SlotSome mem s i row)
@@ -327,7 +327,7 @@ theorem challengeTriple_bumped_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
 
 /-- Extract the full 3-conjunct challenge triple for a clock-bumped row
 `{ row with now := now' }` from `RowsInvPlus` on the pre-bump host `s`. -/
-theorem challengeTriple_bumped_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem challengeTriple_bumped_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l L : List (CallsEv Msg)} {nm : Nat} {i : Usize} {row : conn.Conn Bf Rn}
     {now' : U64} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l) (slot : SlotSome mem s i row)
@@ -351,7 +351,7 @@ theorem crossingTaken_of_rowReads {row : conn.Conn Bf Rn} {inc : Inc Msg}
   reads.crossing_taken hsr initial hawaited
 
 /-- Extract `CrossingTaken` from `RecordsInv` on a `SynReceived` slot that sent an initial SYN. -/
-theorem crossingTaken_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem crossingTaken_of_recordsInv {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrec : RecordsInv laws s cs) (slot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
@@ -362,7 +362,7 @@ theorem crossingTaken_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   crossingTaken_of_rowReads (rowReads_of_recordsInv hrec slot last) hsr hawaited initial
 
 /-- Extract `CrossingTaken` from `RowsInvPlus` on a `SynReceived` slot that sent an initial SYN. -/
-theorem crossingTaken_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem crossingTaken_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l) (slot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
@@ -435,13 +435,13 @@ end CoreReadback
 
 section TimeWaitDischarges
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Discharge `TcpLayerTopCloseTwStay.TwRowFacts` from `RowsInv` and `RecordsInv`
 on `(s, cs, l)`. -/
 theorem twRowFacts_of_recordsInv
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key s cs l)
     (records : RecordsInv laws s cs) (b : Bl) :
     TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b where
@@ -460,14 +460,14 @@ theorem twRowFacts_of_recordsInv
 
 /-- Discharge `TcpLayerTopCloseTwStay.TwRowFacts` from `RowsInvPlus`. -/
 theorem twRowFacts_of_rowsInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rowsPlus : RowsInvPlus mem laws config key s cs l) (b : Bl) :
     TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b :=
   twRowFacts_of_recordsInv rowsPlus.1 rowsPlus.2 b
 
 /-- Discharge `TcpLayerTopCloseTwStay.TwRowFacts` from `TcpTopInvPlus`. -/
 theorem twRowFacts_of_tcpTopInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopInvPlus mem laws config key s l h) (b : Bl) :
     TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b where
   idle_off_probes i row hasFin sel htw hOff := by
@@ -479,7 +479,7 @@ theorem twRowFacts_of_tcpTopInvPlus
 
 /-- Discharge `TcpLayerTopCloseTwStay.TwRowFacts` from `RowReadsFour`. -/
 theorem twRowFacts_of_rowReadsFour
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)}
     (reads : RowReadsFour laws) (b : Bl) :
     TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b :=
   TcpLayerTopCloseTwFacts.twRowFacts_of_rowReads
@@ -488,7 +488,7 @@ theorem twRowFacts_of_rowReadsFour
 /-- Discharge `CloseArrivalInputs.time_wait_challenge` /
 `CloseArrivalLeaves.time_wait_challenge` from per-active-row `RowReads`. -/
 theorem time_wait_challenge_of_rowReads
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {b : Bl}
     (reads : ∀ i row cs inc, ActiveRowInc mem laws s cs l i row inc → RowReads row inc) :
     ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
       row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
@@ -502,7 +502,7 @@ theorem time_wait_challenge_of_rowReads
 /-- Discharge `CloseArrivalInputs.time_wait_challenge` /
 `CloseArrivalLeaves.time_wait_challenge` from `ChallengeCountFour`. -/
 theorem time_wait_challenge_of_challengeCountFour
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {b : Bl}
     (hcnt : ChallengeCountFour laws config key) :
     ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
       row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
@@ -519,7 +519,7 @@ theorem time_wait_challenge_of_challengeCountFour
 /-- Discharge `CloseArrivalInputs.time_wait_challenge` /
 `CloseArrivalLeaves.time_wait_challenge` from `RowReadsFour`. -/
 theorem time_wait_challenge_of_rowReadsFour
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {b : Bl}
     (reads : RowReadsFour laws) :
     ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
       row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
@@ -532,7 +532,7 @@ theorem time_wait_challenge_of_rowReadsFour
 
 /-- Discharge `time_wait_challenge` on any witness `cs` carrying `RecordsInv laws s cs`. -/
 theorem time_wait_challenge_of_recordsInv
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrec : RecordsInv laws s cs)
     (state : row.state = .TimeWait)
@@ -546,7 +546,7 @@ theorem time_wait_challenge_of_recordsInv
 
 /-- Discharge `time_wait_challenge` on any witness `cs` carrying `RowsInvPlus`. -/
 theorem time_wait_challenge_of_rowsInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (state : row.state = .TimeWait)
@@ -564,13 +564,13 @@ end TimeWaitDischarges
 
 section ClosingLastAckDischarges
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Discharge the `challenge` callback of `close_quiet` / `close_arrival_quiet`
 from `ChallengeCountFour` using `state : row.state = .Closing ∨ row.state = .LastAck`. -/
 theorem close_quiet_challenge_of_challengeCountFour
-    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn} (now : U64)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (hcnt : ChallengeCountFour laws config key) :
     ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
@@ -589,7 +589,7 @@ theorem close_quiet_challenge_of_challengeCountFour
 /-- Discharge the `challenge` callback of `close_quiet` / `close_arrival_quiet`
 from `RowReadsFour`. -/
 theorem close_quiet_challenge_of_rowReads
-    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn} (now : U64)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (reads : RowReadsFour laws) :
     ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
@@ -605,7 +605,7 @@ theorem close_quiet_challenge_of_rowReads
 from `ChallengeCountFour` using `kept : ∀ row1, TickRun ... row (arrivalClock s now) row1 → row1.state = row.state`
 and `state : row.state = .Closing ∨ row.state = .LastAck`. -/
 theorem close_arrival_due_challenge_of_challengeCountFour
-    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn} (now : U64)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (kept : ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -632,7 +632,7 @@ theorem close_arrival_due_challenge_of_challengeCountFour
 /-- Discharge the `challenge` callback of `close_arrival_due` / `close_arrival_due_full`
 from `RowReadsFour`. -/
 theorem close_arrival_due_challenge_of_rowReads
-    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn} (now : U64)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (kept : ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -658,13 +658,13 @@ end ClosingLastAckDischarges
 
 section PeerFinDischarges
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Discharge the `challenge` callback of `peerFin_arrival_quiet` / `peerFin_arrival`
 from `ChallengeCountFour` using `openRow : IsOpenDataState row.state`. -/
 theorem peerFin_challenge_of_challengeCountFour
-    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn} (now : U64)
     (openRow : IsOpenDataState row.state)
     (hcnt : ChallengeCountFour laws config key) :
     ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
@@ -683,7 +683,7 @@ theorem peerFin_challenge_of_challengeCountFour
 /-- Discharge the `challenge` callback of `peerFin_arrival_quiet` / `peerFin_arrival`
 from `RowReadsFour`. -/
 theorem peerFin_challenge_of_rowReads
-    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn} (now : U64)
     (openRow : IsOpenDataState row.state)
     (reads : RowReadsFour laws) :
     ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
@@ -697,7 +697,7 @@ theorem peerFin_challenge_of_rowReads
 
 /-- A SYN on a synchronized peer-FIN row is outside the crossing handshake. -/
 theorem peerFin_crossing_of_openDataState
-    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {row : conn.Conn Bf Rn} (now : U64)
     (openRow : IsOpenDataState row.state) :
     ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
@@ -711,7 +711,7 @@ theorem peerFin_crossing_of_openDataState
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet` with `challenge` discharged
 from `ChallengeCountFour`. -/
 theorem peerFin_arrival_quiet_of_challengeCountFour
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : SelectedCloseArrival mem laws config key s l b i row true)
@@ -730,7 +730,7 @@ theorem peerFin_arrival_quiet_of_challengeCountFour
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet` with `challenge` discharged
 from `RowReadsFour`. -/
 theorem peerFin_arrival_quiet_of_rowReads
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : SelectedCloseArrival mem laws config key s l b i row true)
@@ -749,7 +749,7 @@ theorem peerFin_arrival_quiet_of_rowReads
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `ChallengeCountFour`. -/
 theorem peerFin_arrival_of_challengeCountFour
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : SelectedCloseArrival mem laws config key s l b i row true)
@@ -770,7 +770,7 @@ theorem peerFin_arrival_of_challengeCountFour
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `RowReadsFour`. -/
 theorem peerFin_arrival_of_rowReads
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : SelectedCloseArrival mem laws config key s l b i row true)
@@ -793,7 +793,7 @@ end PeerFinDischarges
 
 section SynRecvDischarges
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Discharge `synRecv_dispatch`'s `hchallenge` from `ChallengeCountFour`. -/
@@ -830,7 +830,7 @@ theorem synRecv_hchallenge_of_rowReads
 /-- Discharge `synRecv_dispatch`'s `hchallenge` on the active incarnation in `cs`
 from `RowsInvPlus`. -/
 theorem synRecv_hchallenge_of_rowsInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (slot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
@@ -859,7 +859,7 @@ theorem synRecv_hnc_of_rowReads
 /-- Discharge `synRecv_dispatch`'s `hnc` on the active incarnation in `cs` from
 `RowsInvPlus`. -/
 theorem synRecv_hnc_of_rowsInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (slot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
@@ -872,7 +872,7 @@ theorem synRecv_hnc_of_rowsInvPlus
 /-- **`synRecv_dispatch` over `RowsInvPlus`**, discharging BOTH `hchallenge` and `hnc`
 unconditionally from `RowsInvPlus.reads` (`challenge_sync` and `crossing_taken`). -/
 theorem synRecv_dispatch_of_rowsInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -950,7 +950,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
       decoded seg at_ row hRel hnet_of hdec hsyns hign hfind hslot hsr hwake hrec_raw hseg_hdr
       hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
-  have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+  have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow Ls),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
@@ -1036,7 +1036,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
 /-- **`synRecv_dispatch` over `TcpTopInvPlus`**, discharging BOTH `hchallenge` and
 `hnc` unconditionally. -/
 theorem synRecv_dispatch_of_tcpTopInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -1095,7 +1095,7 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
 /-- **`connected_synRecv_of_routes` over `TcpTopInvPlus`**, discharging BOTH
 `hchallenge` and `hnc` unconditionally from `TcpTopInvPlus`. -/
 theorem connected_synRecv_of_routes_of_tcpTopInvPlus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (relPlus : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (unsent : SynRecvRoute mem laws config key s l h now
@@ -1178,7 +1178,7 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
 /-- Discharge `SynRecvDueInputs.twChallenge` from `ChallengeCountFour`. -/
 theorem synRecvDue_twChallenge_of_challengeCountFour
     {h : List LayerEv} (hcnt : ChallengeCountFour laws config key) :
-    ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg},
       TcpTopRel mem laws config key after l' h →
       ActiveRowInc mem laws after cs' l' slot current inc →
@@ -1196,7 +1196,7 @@ theorem synRecvDue_twChallenge_of_challengeCountFour
 /-- Discharge `SynRecvDueInputs.twChallenge` from `RowReadsFour`. -/
 theorem synRecvDue_twChallenge_of_rowReads
     {h : List LayerEv} (reads : RowReadsFour laws) :
-    ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg},
       TcpTopRel mem laws config key after l' h →
       ActiveRowInc mem laws after cs' l' slot current inc →
@@ -1211,7 +1211,7 @@ theorem synRecvDue_twChallenge_of_rowReads
 /-- Discharge `SynRecvDueInputs.twChallenge` on any post-tick witness `cs'` carrying
 `RecordsInv laws after cs'`. -/
 theorem synRecvDue_twChallenge_of_recordsInv
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
     (hrec : RecordsInv laws after cs')
     (hact : ActiveRowInc mem laws after cs' l' slot current inc)
@@ -1226,7 +1226,7 @@ theorem synRecvDue_twChallenge_of_recordsInv
 /-- Discharge `SynRecvDueInputs.twChallenge` on any post-tick witness `cs'` carrying
 `RowsInvPlus mem laws config key after cs' l'`. -/
 theorem synRecvDue_twChallenge_of_rowsInvPlus
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key after cs' l')
     (hact : ActiveRowInc mem laws after cs' l' slot current inc)
@@ -1241,7 +1241,7 @@ theorem synRecvDue_twChallenge_of_rowsInvPlus
 /-- Discharge `SynRecvDueInputs.hchallenge` from `ChallengeCountFour`. -/
 theorem synRecvDue_hchallenge_of_challengeCountFour
     {h : List LayerEv} (hcnt : ChallengeCountFour laws config key) :
-    ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {inc : Inc Msg},
       TcpTopRel mem laws config key after l' h →
       SlotSome mem after slot current → current.state = .SynReceived →
@@ -1259,7 +1259,7 @@ theorem synRecvDue_hchallenge_of_challengeCountFour
 /-- Discharge `SynRecvDueInputs.hchallenge` from `RowReadsFour`. -/
 theorem synRecvDue_hchallenge_of_rowReads
     {h : List LayerEv} (reads : RowReadsFour laws) :
-    ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {inc : Inc Msg},
       TcpTopRel mem laws config key after l' h →
       SlotSome mem after slot current → current.state = .SynReceived →
@@ -1274,7 +1274,7 @@ theorem synRecvDue_hchallenge_of_rowReads
 /-- Discharge `SynRecvDueInputs.hchallenge` on the active incarnation in `cs'` from
 `RecordsInv laws after cs'`. -/
 theorem synRecvDue_hchallenge_of_recordsInv
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
     (hrec : RecordsInv laws after cs')
     (slotSome : SlotSome mem after slot current)
@@ -1291,7 +1291,7 @@ theorem synRecvDue_hchallenge_of_recordsInv
 /-- Discharge `SynRecvDueInputs.hchallenge` on the active incarnation in `cs'` from
 `RowsInvPlus mem laws config key after cs' l'`. -/
 theorem synRecvDue_hchallenge_of_rowsInvPlus
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key after cs' l')
     (slotSome : SlotSome mem after slot current)
@@ -1307,7 +1307,7 @@ theorem synRecvDue_hchallenge_of_rowsInvPlus
 /-- Discharge `SynRecvDueInputs.hnc` from `RowReadsFour`. -/
 theorem synRecvDue_hnc_of_rowReads
     {h : List LayerEv} (reads : RowReadsFour laws) :
-    ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+    ∀ {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)}
       {slot : Usize} {current : conn.Conn Bf Rn} {inc : Inc Msg},
       TcpTopRel mem laws config key after l' h →
       SlotSome mem after slot current → current.state = .SynReceived →
@@ -1322,7 +1322,7 @@ theorem synRecvDue_hnc_of_rowReads
 /-- Discharge `SynRecvDueInputs.hnc` on the active incarnation in `cs'` from
 `RecordsInv laws after cs'`. -/
 theorem synRecvDue_hnc_of_recordsInv
-    {after : Tcp M Bf Rn Rw Ow} {slot : Usize}
+    {after : Tcp M Bf Rn Rw Ow Ls} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
     (hrec : RecordsInv laws after cs')
     (slotSome : SlotSome mem after slot current)
@@ -1336,7 +1336,7 @@ theorem synRecvDue_hnc_of_recordsInv
 /-- Discharge `SynRecvDueInputs.hnc` on the active incarnation in `cs'` from
 `RowsInvPlus mem laws config key after cs' l'`. -/
 theorem synRecvDue_hnc_of_rowsInvPlus
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+    {after : Tcp M Bf Rn Rw Ow Ls} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key after cs' l')
     (slotSome : SlotSome mem after slot current)

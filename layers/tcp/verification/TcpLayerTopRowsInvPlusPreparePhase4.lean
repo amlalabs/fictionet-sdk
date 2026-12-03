@@ -58,12 +58,12 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 section PrepareStepPlusAndPhase4TimersPlus
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TcpTopInvPlus` analogue of `TcpLayerTopPhases.PrepareStep`: preserves `TcpTopInvPlus`
 across `Layer.prepare` and its `emit`, `unsent`, `deferred`, and `none` continuations. -/
-def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64),
     TcpTopInvPlus mem laws config key s l h →
@@ -112,12 +112,12 @@ theorem PrepareStepPlus.toPrepareStep
     exact ⟨s'', es', hd', hP''.toRel, ha, ho'⟩
 
 /-- `TcpTopInvPlus` analogue of `TcpLayerTopTimersProgressWrap.TimerProgress`. -/
-abbrev TimerProgressPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+abbrev TimerProgressPlus (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   let m := tcpTakes mem
   let r := tcpHostForm config.receive_bytes key
   let Rel := TcpTopInvPlus mem laws config key
-  ∃ (rk bs : Tcp M Bf Rn Rw Ow → Nat),
+  ∃ (rk bs : Tcp M Bf Rn Rw Ow Ls → Nat),
     (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rk s' < rk s) ∧
     (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rk s' ≤ rk s) ∧
     (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rk s' ≤ rk s) ∧
@@ -142,7 +142,7 @@ abbrev TimerProgressPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
 
 /-- Assemble `TimerProgressPlus` from `TcpTopInvPlus` preservation across `Layer.prepare`. -/
 theorem progress_step_of_prepare_step_plus
-    (hprep_plus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
+    (hprep_plus : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopInvPlus mem laws config key s l h →
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
         TcpTopInvPlus mem laws config key s' (l ++ es) h) :
@@ -175,7 +175,7 @@ theorem progress_step_of_prepare_step_plus
 
 /-- `TcpTopInvPlus` analogue of `TcpLayerTopAssembly.Phase4Timers`: complete Phase 4 interface
 over `Rel := TcpTopInvPlus mem laws config key`. -/
-structure Phase4TimersPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure Phase4TimersPlus (mem : memory.Memory M Bf Rn Rw Ow Ls) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   prepare_step : PrepareStepPlus mem laws config key
   unblocked_step : ∀ {s l h},

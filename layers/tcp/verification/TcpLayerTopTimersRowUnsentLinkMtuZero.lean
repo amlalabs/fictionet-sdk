@@ -49,12 +49,12 @@ namespace TcpLayerTopTimersRowUnsent
 section Section1_LinkMtuZero
 
 /-- Every reachable `Tcp` host state keeps `link_mtu = (0#u32, 0#u32)`. -/
-def HostLinkMtuZero {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) : Prop :=
+def HostLinkMtuZero {M Bf Rn Rw Ow Ls : Type} (s : Tcp M Bf Rn Rw Ow Ls) : Prop :=
   s.link_mtu = (0#u32, 0#u32)
 
-theorem hostLinkMtuZero_new {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Array U8 32#usize) {s : Tcp M Bf Rn Rw Ow}
+theorem hostLinkMtuZero_new {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow Ls)
+    (key : Array U8 32#usize) {s : Tcp M Bf Rn Rw Ow Ls}
     (hnew : Tcp.new mem config arenas key = ok (some s)) :
     HostLinkMtuZero s := by
   unfold Tcp.new at hnew
@@ -77,8 +77,8 @@ theorem hostLinkMtuZero_new {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn 
           rfl
         · simp at hnew
 
-theorem hostLinkMtuZero_step_clock {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now clk : U64}
+theorem hostLinkMtuZero_step_clock {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now clk : U64}
     (hz : HostLinkMtuZero s)
     (hstep : Tcp.step_clock mem s now = ok (clk, s')) :
     HostLinkMtuZero s' := by
@@ -89,8 +89,8 @@ theorem hostLinkMtuZero_step_clock {M Bf Rn Rw Ow : Type} (mem : memory.Memory M
   unfold stepped
   split <;> exact hz
 
-private theorem hostLinkMtuZero_owe_with_ts {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply}
+private theorem hostLinkMtuZero_owe_with_ts {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {ends : conn.Ends} {reply : arrive.Reply}
     {tos : U8} {hop : Option U8} {tsp : Bool} {tsv tse : U32}
     (hz : HostLinkMtuZero s)
     (h : Tcp.owe_with_ts mem s ends reply tos hop tsp tsv tse = ok s') :
@@ -116,8 +116,8 @@ private theorem hostLinkMtuZero_owe_with_ts {M Bf Rn Rw Ow : Type} (mem : memory
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain rfl := ok_inj h; exact hz
 
-theorem hostLinkMtuZero_offer_reset {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {b : Option Usize}
+theorem hostLinkMtuZero_offer_reset {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {now : U64} {b : Option Usize}
     (hz : HostLinkMtuZero s)
     (h : Tcp.offer_reset mem s at_ now = ok (b, s')) :
     HostLinkMtuZero s' := by
@@ -159,9 +159,9 @@ theorem hostLinkMtuZero_offer_reset {M Bf Rn Rw Ow : Type} (mem : memory.Memory 
         · obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
           subst hs; exact hz2
 
-private theorem hostLinkMtuZero_settle_listen {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {b : Bool}
+private theorem hostLinkMtuZero_settle_listen {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {b : Bool}
     (hz : HostLinkMtuZero s)
     (h : Tcp.settle_listen mem s at_ = ok (b, s')) :
     HostLinkMtuZero s' := by
@@ -189,9 +189,9 @@ private theorem hostLinkMtuZero_settle_listen {M Bf Rn Rw Ow : Type}
         obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
         subst hs; exact hz
 
-private theorem hostLinkMtuZero_offer_after_tick {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now eff : U64} {o : Option Usize}
+private theorem hostLinkMtuZero_offer_after_tick {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {now eff : U64} {o : Option Usize}
     (hz : HostLinkMtuZero s)
     (h : Tcp.offer_after_tick mem s at_ now eff = ok (o, s')) :
     HostLinkMtuZero s' := by
@@ -251,12 +251,12 @@ private theorem hostLinkMtuZero_offer_after_tick {M Bf Rn Rw Ow : Type}
       · obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
         subst hs; exact hz1
 
-private theorem hostLinkMtuZero_offer {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {o : Option Usize}
+private theorem hostLinkMtuZero_offer {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {at_ : Usize} {now : U64} {o : Option Usize}
     (hz : HostLinkMtuZero s)
     (h : Tcp.offer mem s at_ now = ok (o, s')) :
     HostLinkMtuZero s' := by
-  have hplan_arm : ∀ {s0 : Tcp M Bf Rn Rw Ow} {row0 : conn.Conn Bf Rn}
+  have hplan_arm : ∀ {s0 : Tcp M Bf Rn Rw Ow Ls} {row0 : conn.Conn Bf Rn}
       {back0 : Option (conn.Conn Bf Rn) → Rw},
       HostLinkMtuZero s0 →
       (if row0.owes then do
@@ -335,9 +335,9 @@ private theorem hostLinkMtuZero_offer {M Bf Rn Rw Ow : Type} (mem : memory.Memor
       · exact hplan_arm hz h
     · exact hplan_arm hz h
 
-private theorem hostLinkMtuZero_maybe_clear_deferred {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+private theorem hostLinkMtuZero_maybe_clear_deferred {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64}
     (hz : HostLinkMtuZero s)
     (h : Tcp.maybe_clear_deferred mem s now = ok s') :
     HostLinkMtuZero s' := by
@@ -352,9 +352,9 @@ private theorem hostLinkMtuZero_maybe_clear_deferred {M Bf Rn Rw Ow : Type}
     · obtain rfl := ok_inj h; exact hz
   · obtain rfl := ok_inj h; exact hz
 
-private theorem hostLinkMtuZero_choose_rows_cold_loop {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) :
-    ∀ (fuel : Nat) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+private theorem hostLinkMtuZero_choose_rows_cold_loop {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) :
+    ∀ (fuel : Nat) {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64}
       {count at_ seen : Usize} {o : Option (Usize × Usize)},
       count.val - seen.val ≤ fuel →
       HostLinkMtuZero s →
@@ -392,9 +392,9 @@ private theorem hostLinkMtuZero_choose_rows_cold_loop {M Bf Rn Rw Ow : Type}
       simp only [hlt', Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
 
-private theorem hostLinkMtuZero_choose_rows_cold {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option (Usize × Usize)}
+private theorem hostLinkMtuZero_choose_rows_cold {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64} {o : Option (Usize × Usize)}
     (hz : HostLinkMtuZero s)
     (h : Tcp.choose_rows_cold mem s now = ok (o, s')) :
     HostLinkMtuZero s' := by
@@ -403,9 +403,9 @@ private theorem hostLinkMtuZero_choose_rows_cold {M Bf Rn Rw Ow : Type}
   obtain ⟨at0, _, h⟩ := bind_ok_inv h
   exact hostLinkMtuZero_choose_rows_cold_loop mem cnt.val (Nat.le_refl _) hz h
 
-private theorem hostLinkMtuZero_choose_len_loop0 {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) :
-    ∀ (fuel : Nat) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+private theorem hostLinkMtuZero_choose_len_loop0 {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) :
+    ∀ (fuel : Nat) {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64}
       {count at_ seen : Usize} {o : Option Usize},
       count.val - seen.val ≤ fuel →
       HostLinkMtuZero s →
@@ -442,9 +442,9 @@ private theorem hostLinkMtuZero_choose_len_loop0 {M Bf Rn Rw Ow : Type}
       simp only [hlt', Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
 
-private theorem hostLinkMtuZero_choose_len_loop1 {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) :
-    ∀ (fuel : Nat) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+private theorem hostLinkMtuZero_choose_len_loop1 {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) :
+    ∀ (fuel : Nat) {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64}
       {count at_ seen : Usize} {o : Option Usize},
       count.val - seen.val ≤ fuel →
       HostLinkMtuZero s →
@@ -481,8 +481,8 @@ private theorem hostLinkMtuZero_choose_len_loop1 {M Bf Rn Rw Ow : Type}
       simp only [hlt', Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
 
-theorem hostLinkMtuZero_choose_len {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option Usize}
+theorem hostLinkMtuZero_choose_len {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64} {o : Option Usize}
     (hz : HostLinkMtuZero s)
     (h : Tcp.choose_len mem s now = ok (o, s')) :
     HostLinkMtuZero s' := by
@@ -524,8 +524,8 @@ theorem hostLinkMtuZero_choose_len {M Bf Rn Rw Ow : Type} (mem : memory.Memory M
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     exact hostLinkMtuZero_choose_len_loop1 mem cnt.val (Nat.le_refl _) hz h
 
-theorem hostLinkMtuZero_prepare {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem hostLinkMtuZero_prepare {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64}
     {hd : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
     (hz : HostLinkMtuZero s)
     (h : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (hd, s')) :
@@ -566,8 +566,8 @@ theorem hostLinkMtuZero_prepare {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf
         obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
         subst hs; exact hz1
 
-theorem hostLinkMtuZero_unsent_chosen {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem hostLinkMtuZero_unsent_chosen {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64}
     (hz : HostLinkMtuZero s)
     (h : Tcp.unsent_chosen mem s now = ok s') :
     HostLinkMtuZero s' := by
@@ -598,8 +598,8 @@ theorem hostLinkMtuZero_unsent_chosen {M Bf Rn Rw Ow : Type} (mem : memory.Memor
     obtain ⟨cnt, _, h⟩ := bind_ok_inv h
     split at h <;> (obtain rfl := ok_inj h; exact hz1)
 
-theorem hostLinkMtuZero_too_large_chosen {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {mtu : U32}
+theorem hostLinkMtuZero_too_large_chosen {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64} {mtu : U32}
     (hz : HostLinkMtuZero s)
     (h : Tcp.too_large_chosen mem s now mtu = ok s') :
     HostLinkMtuZero s' := by
@@ -624,8 +624,8 @@ theorem hostLinkMtuZero_too_large_chosen {M Bf Rn Rw Ow : Type} (mem : memory.Me
       · exact hostLinkMtuZero_unsent_chosen mem
           (s := { s with rows := back (some c1), prepared := .Row at_ }) hz h
 
-theorem hostLinkMtuZero_unsent {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
+theorem hostLinkMtuZero_unsent {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
     (hz : HostLinkMtuZero s)
     (h : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok s') :
     HostLinkMtuZero s' := by
@@ -639,8 +639,8 @@ theorem hostLinkMtuZero_unsent {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     exact hostLinkMtuZero_too_large_chosen mem hz h
 
-theorem hostLinkMtuZero_emit {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {out out' : Slice U8}
+theorem hostLinkMtuZero_emit {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64} {out out' : Slice U8}
     (hz : HostLinkMtuZero s)
     (h : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out = ok (s', out')) :
     HostLinkMtuZero s' := by
@@ -689,8 +689,8 @@ theorem hostLinkMtuZero_emit {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h <;> (obtain ⟨hs, _⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz1)
 
-theorem hostLinkMtuZero_deferred {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem hostLinkMtuZero_deferred {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {now : U64}
     (hz : HostLinkMtuZero s)
     (h : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s now = ok s') :
     HostLinkMtuZero s' := by
@@ -739,10 +739,10 @@ theorem path_mtu_zero_noop {B E : Type}
 /-- Under `HostLinkMtuZero s`, `Tcp.refused_chosen` on `Prepared.Row at_`
 reduces to `Tcp.unsent_chosen` on `{ s with rows := t }` for a `Rows`-equivalent
 table `t`. -/
-theorem refused_chosen_row_eq_unsent_chosen {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+theorem refused_chosen_row_eq_unsent_chosen {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s : Tcp M Bf Rn Rw Ow} {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {s : Tcp M Bf Rn Rw Ow Ls} {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     (hz : HostLinkMtuZero s)
     (hp : s.prepared = Prepared.Row at_)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row)) :

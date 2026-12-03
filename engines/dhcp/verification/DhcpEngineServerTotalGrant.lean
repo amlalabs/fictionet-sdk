@@ -284,7 +284,7 @@ theorem grant_total {c p k r j m out} (h : Prem c p k r j m out) (prm : server.P
     simp only [hdst, bind_ok]
     exact ⟨_, rfl⟩
 
-theorem nak_total {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem nak_total {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     {p k r j m out} (h : Prem s.config p k r j m out)
     (hj : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j) :
     ∃ x, server.acknowledge.Server.nak inst s r p out = ok x := by

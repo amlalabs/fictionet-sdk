@@ -36,8 +36,8 @@ open TcpLayerArrive (ok_inj)
 open TcpLayerTopDataGeneralGo (receiveSettings) in
 open TcpLayerTopDataGeneralGoLog (procInc) in
 open TcpLayerTopFrame (Fld) in
-private theorem received_settings_field {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+private theorem received_settings_field {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hmatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -157,10 +157,10 @@ arrival appended: every field except `ts_sync`, `ack_timer_unacked` and
 `retrans_sync`, `karn_sync`, `retrans_timer_ge_lastSend`) and `cubic_sync`, which
 reads the reaction log. The premises are
 the same-ACK take path's. -/
-theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem go_slice_match_fields {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow Ls} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

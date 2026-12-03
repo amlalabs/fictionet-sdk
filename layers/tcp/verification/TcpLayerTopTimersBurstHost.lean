@@ -2104,7 +2104,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
 
 section HostBurst
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- `close_row` keeps `BurstRowWf`: the closed row has no four-tuple, no timers and no
 deadlines, and its clock reading is the row's. -/
@@ -2129,7 +2129,7 @@ private theorem offerTail_burst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ n : Usize) (now : U64) (o : Option Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ n : Usize) (now : U64) (o : Option Usize)
     (row : conn.Conn Bf Rn) (back0 : Option (conn.Conn Bf Rn) → Rw)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hat : at_.val < n.val)
@@ -2164,7 +2164,7 @@ private theorem offerTail_burst_le
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       have hr1_eq : { row with reset := r_rst } = row := by rw [hrst_eq]
       rw [hr1_eq] at h
-      let s_mid : Tcp M Bf Rn Rw Ow := { s with rows := back0 (some row) }
+      let s_mid : Tcp M Bf Rn Rw Ow Ls := { s with rows := back0 (some row) }
       obtain ⟨hcnt_mid, hread_mid⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
       have hcnt_m : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_mid.rows = ok n := hcnt_mid.trans hcnt
       have hb_rst := (offer_reset_burst_and_retry_le mem hRows s_mid s1 at_ now o n hcnt_m hat h).2
@@ -2230,7 +2230,7 @@ private theorem offerTail_burst_le
           exact ⟨firstRank, firstMss, firstReady.2⟩
       obtain ⟨hrb_plan, mss_plan, ready⟩ := finalFacts
       obtain ⟨hcnt3, hread3⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row4
-      have hburst_row4 : ∀ (s_out : Tcp M Bf Rn Rw Ow),
+      have hburst_row4 : ∀ (s_out : Tcp M Bf Rn Rw Ow Ls),
           s_out.clock = i_clk → s_out.rows = back0 (some row4) →
           s_out.owed_len = s.owed_len → s_out.deferred_mask = s.deferred_mask →
           s_out.deferred_at = s.deferred_at →
@@ -2295,7 +2295,7 @@ private theorem offer_after_tick_burst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ n : Usize) (now eff : U64) (o : Option Usize)
+    (s0 s1 : Tcp M Bf Rn Rw Ow Ls) (at_ n : Usize) (now eff : U64) (o : Option Usize)
     (row : conn.Conn Bf Rn)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s0.rows = ok n)
     (hat : at_.val < n.val)
@@ -2409,7 +2409,7 @@ private theorem offer_burst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ n : Usize) (now : U64) (o : Option Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (at_ n : Usize) (now : U64) (o : Option Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hat : at_.val < n.val)
     (hwf_at : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) →
@@ -2451,7 +2451,7 @@ private theorem offer_burst_le
       by_cases hle : row.timers.wake <= eff
       · simp only [hle, ↓reduceIte] at h
         obtain ⟨hc0, hread0⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
-        let s0 : Tcp M Bf Rn Rw Ow := { s with rows := back0 (some row) }
+        let s0 : Tcp M Bf Rn Rw Ow Ls := { s with rows := back0 (some row) }
         have hcnt0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s0.rows = ok n := hc0.trans hcnt
         have hrow_s0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows at_ = ok (some row) := by
           change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = _
@@ -2478,7 +2478,7 @@ private theorem offer_burst_le
 private def UnvisitedWf
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s : Tcp M Bf Rn Rw Ow) (count at_ seen : Usize) : Prop :=
+    (s : Tcp M Bf Rn Rw Ow Ls) (count at_ seen : Usize) : Prop :=
   ∀ j row, j.val < count.val → cycDist count.val at_.val j.val < count.val - seen.val →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
     BurstRowWf lwE s.clock row
@@ -2492,7 +2492,7 @@ private theorem cycDist_step_host (count at_ at1 j0 : Nat)
 private theorem unvisitedWf_step
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    {s s1 : Tcp M Bf Rn Rw Ow} {count at_ at1 seen seen1 : Usize}
+    {s s1 : Tcp M Bf Rn Rw Ow Ls} {count at_ at1 seen seen1 : Usize}
     (hlt : seen.val < count.val) (hat : at_.val < count.val)
     (hseen1 : seen1.val = seen.val + 1) (hat1 : at1.val = at_.val + 1)
     (hclk : s.clock.val ≤ s1.clock.val)
@@ -2524,7 +2524,7 @@ private theorem choose_rows_cold_loop_burst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count →
@@ -2595,7 +2595,7 @@ private theorem choose_len_loop0_burst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize)
       (o : Option Usize),
       count.val - seen.val ≤ fuel →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count →
@@ -2661,7 +2661,7 @@ private theorem choose_len_loop1_burst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst) :
-    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
+    ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (count at_ seen : Usize)
       (o : Option Usize),
       count.val - seen.val ≤ fuel →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count →
@@ -2727,7 +2727,7 @@ theorem choose_len_retryBurst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (n : Usize) (o : Option Usize)
+    (s s1 : Tcp M Bf Rn Rw Ow Ls) (now : U64) (n : Usize) (o : Option Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hdef_clk : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val)
     (hwf_all : ∀ i row, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
@@ -2743,7 +2743,7 @@ theorem choose_len_retryBurst_le
           mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c s1.built len) := by
-  have huv_of_all : ∀ (sx : Tcp M Bf Rn Rw Ow) (at_ : Usize),
+  have huv_of_all : ∀ (sx : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize),
       (∀ i row, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsConnInst.row sx.rows i = ok (some row) →
         BurstRowWf lwE sx.clock row) →
       UnvisitedWf mem lwE sx n at_ 0#usize :=
@@ -2865,9 +2865,9 @@ end HostBurst
 
 /-! ## 4. Clauses 5 & 6 of `Phase4Timers.progress_step` (`prepare_emit_burst_lt`, `prepare_unsent_burst_lt`) -/
 
-theorem prepare_some_retry_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_some_retry_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) :
@@ -2912,15 +2912,15 @@ theorem prepare_some_retry_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
         obtain ⟨hhd, rfl⟩ := Prod.mk.inj (ok_inj hprep)
         have hd_len : hd.len = len := (congrArg fictionet_core.layer.Header.len (Option.some.inj hhd)).symm
-        have hs'_eq : ({ s1 with prepared := Prepared.Row at_, built := b_out } : Tcp M Bf Rn Rw Ow) = s1 := by
+        have hs'_eq : ({ s1 with prepared := Prepared.Row at_, built := b_out } : Tcp M Bf Rn Rw Ow Ls) = s1 := by
           rw [← hp, hb_eq]
         rw [hs'_eq]
         rw [hd_len]
         exact ⟨hb1, Or.inr ⟨at_, c, hp, ⟨n, hcnt1, hr_lt, hrow_c⟩, hready⟩⟩
 
-theorem prepare_some_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_some_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) :
@@ -2934,9 +2934,9 @@ theorem prepare_some_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   obtain ⟨bound, ready⟩ := prepare_some_retry_spec now hd hRel hprep
   exact ⟨burst_le_of_retryBurst_le mem bound, ready⟩
 
-theorem prepare_row_payload_bound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_payload_bound {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {i : Usize}
     (rel : TcpTopRel mem laws config key s l h)
@@ -2950,9 +2950,9 @@ theorem prepare_row_payload_bound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     rw [ready.len_eq]
     exact size.trans limit
 
-theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_emit_burst_lt {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' s'' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out out' : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -2976,8 +2976,8 @@ theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 
 /-- A too-large refusal checks the selected row against the path MTU `pmtu`.
 A smaller MSS leaves that row ready for another preparation. -/
-private theorem too_large_chosen_row_readback {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {s after : Tcp M Bf Rn Rw Ow}
+private theorem too_large_chosen_row_readback {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {s after : Tcp M Bf Rn Rw Ow Ls}
     {now : U64} {pmtu : U32} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (selected : s.prepared = .Row i)
@@ -2999,10 +2999,10 @@ private theorem too_large_chosen_row_readback {M Bf Rn Rw Ow : Type}
 
 /-- A resized refusal keeps the send and retransmit state available for a retry.
 A terminal refusal runs the same logical send bookkeeping as before. -/
-private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem too_large_prepared_row {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64} {pmtu : U32}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64} {pmtu : U32}
     (selected : s.prepared = .Row i) (present : SlotSome mem s i old)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3039,7 +3039,7 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
     · exact ⟨pmss, smss, cmss, cwnd, owes, write⟩
   obtain ⟨pmss, smss, cmss, cwnd, owes, rfl⟩ := written
   let checked := adjusted pmss smss cmss cwnd owes
-  let mid : Tcp M Bf Rn Rw Ow := { s with rows := back (some checked) }
+  let mid : Tcp M Bf Rn Rw Ow Ls := { s with rows := back (some checked) }
   obtain ⟨sameCount, atIndex⟩ := storage.2.1 s.rows i old back edit checked
   have checkedCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count mid.rows = ok n :=
     sameCount.trans counted
@@ -3092,10 +3092,10 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
       occupied tail
 
 /-- Refusal on a selected row is the too-large check against the row family's link MTU. -/
-private theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem refused_prepared_row {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64}
+    {s after : Tcp M Bf Rn Rw Ow Ls} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64}
     (selected : s.prepared = .Row i) (present : SlotSome mem s i old)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3116,9 +3116,9 @@ private theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, run⟩ := bind_ok_inv run
   exact too_large_prepared_row storage selected present ready run
 
-theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' s'' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (f : fictionet_interface_datagrams.SendRefusal)
     (hRel : TcpTopRel mem laws config key s l h)
@@ -3134,10 +3134,10 @@ theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
       (retryBurst_lt_of_burst mem (unsent_chosen_reset_burst_lt mem s' s'' now reset terminal)) bound
   · exact lt_of_lt_of_le (refused_prepared_row laws.rows selected present ready hunsent).1 bound
 
-theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' s'' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {i : Usize}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3164,10 +3164,10 @@ theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
         emit
     exact ⟨old, row, endSeq, present, present', cursor, rtt, timer⟩
 
-theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow Ls : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow Ls} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' s'' : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {i : Usize} {why : fictionet_interface_datagrams.SendRefusal}
     (rel : TcpTopRel mem laws config key s l h)
@@ -3394,14 +3394,14 @@ open TcpLayerTopTimersBurstHost
 
 section ProgressStep
 
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
   (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
 
 abbrev TimerProgress : Prop :=
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     let Rel := TcpTopRel mem laws config key
-    ∃ (rk bs : Tcp M Bf Rn Rw Ow → Nat),
+    ∃ (rk bs : Tcp M Bf Rn Rw Ow Ls → Nat),
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rk s' < rk s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rk s' ≤ rk s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rk s' ≤ rk s) ∧
@@ -3426,7 +3426,7 @@ abbrev TimerProgress : Prop :=
 
 /-- Assemble timer progress using preservation of the host relation across preparation. -/
 theorem progress_step_of_prepare_step
-    (hprep_rel : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
+    (hprep_rel : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopRel mem laws config key s l h →
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
         TcpTopRel mem laws config key s' (l ++ es) h) :
@@ -3459,7 +3459,7 @@ theorem progress_step_of_prepare_step
 /-- Slot-level preservation supplies both preparations needed by the
 progress proof, including the preparation scheduled at the next wake. -/
 theorem progress_step_of_offers
-    (offer : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
+    (offer : ∀ {s : Tcp M Bf Rn Rw Ow Ls} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopRel mem laws config key s l h →
       ∀ count, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count →
       ∀ asked current prior i, (asked = now ∨ asked = effNow s now) →
