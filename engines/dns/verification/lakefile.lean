@@ -20,6 +20,7 @@ package engineDns where
     `DnsEngineNames,
     `DnsEngineReply,
     `DnsEngineReplyLookup,
+    `DnsNameWithCase,
     `DnsEngineTakeReplyRetry,
     `DnsEngineTakeReplyHeader,
     `DnsEngineTakeReplyFault,

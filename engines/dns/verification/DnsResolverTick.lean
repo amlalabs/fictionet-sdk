@@ -1,4 +1,5 @@
 import DnsResolverInv
+import DnsNameWithCase
 
 /-! # The invariant through `Transition.tick`
 
@@ -523,21 +524,21 @@ theorem question_ok {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 ×
     exact ⟨by simp only; rw [h1]; exact h2, h3⟩
 
 theorem send_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
-    (s : Dns L S A C Q P X) (slot server : Usize) (route : Route) (id : U16) (delay : U64)
+    (s : Dns L S A C Q P X) (slot server : Usize) (route : Route) (draw : Draw) (delay : U64)
     (all_in : Bool) (h : Inv cfg d s) (hsrv : server.val < S.val)
     (hnext : ∀ p, Array.index_usize s.lookups.rows slot = ok p →
       ∃ ai, lookup.is_next p server s.config.retry_limit ai = ok true)
-    (hdraw : ∃ port, (id, port) ∈ d ∧ ∀ loc rem, route = .Udp loc rem → loc.port = port)
+    (hdraw : ∃ port, (draw.id, port) ∈ d ∧ ∀ loc rem, route = .Udp loc rem → loc.port = port)
     (hudp : ∀ loc rem, route = .Udp loc rem →
       Dns.QueryPortRange (portFin loc.port) ∧ portFin loc.port ∉ excludedOf cfg ∧
         Dns.Endpoint.SameFamily (epOf loc) (epOf rem) ∧ (epOf loc).addr ∈ unicastOf cfg) :
-    Ok (tick.Dns.send s slot server route id delay all_in) (Inv cfg d) := by
+    Ok (tick.Dns.send s slot server route draw delay all_in) (Inv cfg d) := by
   intro s' h'
   unfold tick.Dns.send at h'
   split at h'
   · ok_simp h'
     obtain ⟨p, hp, opt, hopt, p1, back, hmut, p2, hrec, i, -, s1, htouch, i1, -, question, hq,
-      p3, -, h'⟩ := h'
+      nm, hnm, p3, -, h'⟩ := h'
     obtain ⟨hs, rfl⟩ := rows_index _ _ _ hp
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     have hrow := rowsOk_get h.rows slot hs
@@ -550,10 +551,14 @@ theorem send_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U1
       h.row slot p2 hrow2 rfl rfl rfl rfl
     have hs1 := touch_inv _ route hinv0 s1 htouch
     have hs1' : Inv cfg d { s1 with draw := none } :=
-      ⟨hs1.config, hs1.cfgOk, hs1.queue, hs1.rows, (fun _ _ h => by cases h), hs1.dims⟩
+      ⟨hs1.config, hs1.cfgOk, hs1.queue, hs1.rows, (fun _ h => by cases h), hs1.dims⟩
     obtain ⟨hqn, hqt⟩ := question_ok _ i1 hs1' question hq
+    -- draft-vixie-dnsext-dns0x20: the query asks the question's name in the draw's case.
+    have hnmok : NameOk nm := by
+      obtain ⟨n, hv, hw⟩ := hqn
+      exact DnsNameWithCase.with_case_valid _ nm draw.case hnm n hv hw
     refine enqueue_inv _ _ hs1' ?_ s' h'
-    refine ⟨hqn, hqt, ?_, hdraw, hudp⟩
+    refine ⟨hnmok, hqt, ?_, hdraw, hudp⟩
     intro sz hsz
     split at hopt
     · rw [ok_eq_ok] at hopt; subst hopt
@@ -576,7 +581,7 @@ def FromSource {P X : Usize} (c : Config P X) (port : U16) (r : Route) : Prop :=
   FromSources c.sources c.source_count port r
 
 theorem udp_source_loop_src {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
-    (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
+    (o : Option Draw) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (c : Config P X) (a : Array (Pending S A) L) (a1 : Array U16 L) (i4 : Usize)
     (s : slots.Slots Rtt 1024#usize) (a2 : Array Connection C) (a3 : Array Open C)
     (id port : U16) (remote : Endpoint) (wanted : Address) :
@@ -639,7 +644,7 @@ theorem udp_source_src {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot 
     exact udp_source_loop_src _ _ _ _ _ _ _ _ _ _ _ _ _ _ id port remote wanted _ r h
 
 theorem udp_route_loop_src {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
-    (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
+    (o : Option Draw) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
     (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
     (i14 : Usize) (a3 : Array (Pending S A) L) (a4 : Array U16 L) (i15 : Usize)
@@ -699,7 +704,7 @@ theorem udp_route_src {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot :
   · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
 
 theorem udp_route_loop_next {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
-    (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
+    (o : Option Draw) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
     (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
     (i14 : Usize) (a3 : Array (Pending S A) L) (a4 : Array U16 L) (i15 : Usize)
@@ -783,7 +788,7 @@ theorem udp_route_next {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot 
   · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
 
 theorem tcp_route_loop_next {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
-    (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
+    (o : Option Draw) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
     (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
     (i14 : Usize) (a3 : Array (Pending S A) L) (a4 : Array U16 L) (i15 : Usize)
@@ -898,22 +903,21 @@ theorem service_udp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U1
       (SameCount.refl' rfl rfl rfl rfl rfl)
   · split at h'
     · rw [ok_eq_ok] at h'; subst h'; exact h
-    · rename_i pr hdraw
-      obtain ⟨id, port⟩ := pr
+    · rename_i dr hdraw
       ok_simp h'
       obtain ⟨o, ho, h'⟩ := h'
       split at h'
       · rw [ok_eq_ok] at h'; subst h'
-        exact ⟨h.config, h.cfgOk, h.queue, h.rows, (fun _ _ h => by cases h), h.dims⟩
+        exact ⟨h.config, h.cfgOk, h.queue, h.rows, (fun _ h => by cases h), h.dims⟩
       · rename_i pr2
         obtain ⟨srv, route⟩ := pr2
         ok_simp h'
         obtain ⟨delay, -, s1, hs1, rfl⟩ := h'
-        obtain ⟨hdr, hudp⟩ := udp_route_ok s slot hs all_in id port h (h.draw id port hdraw) srv
+        obtain ⟨hdr, hudp⟩ := udp_route_ok s slot hs all_in dr.id dr.port h (h.draw dr hdraw) srv
           route ho
-        obtain ⟨hsrv, hnx⟩ := udp_route_next s slot all_in id port _ ho srv route rfl
+        obtain ⟨hsrv, hnx⟩ := udp_route_next s slot all_in dr.id dr.port _ ho srv route rfl
         replace hnx := fun p hp => (hnx p hp).1
-        exact send_inv s slot srv route id delay all_in h hsrv (fun p hp => ⟨all_in, hnx p hp⟩)
+        exact send_inv s slot srv route dr delay all_in h hsrv (fun p hp => ⟨all_in, hnx p hp⟩)
           hdr hudp s1 hs1
 
 theorem start_open_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
@@ -950,21 +954,20 @@ theorem service_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U1
   split at h'
   · split at h'
     · rw [ok_eq_ok] at h'; subst h'; exact h
-    · rename_i pr hdraw
-      obtain ⟨id, port⟩ := pr
+    · rename_i dr hdraw
       ok_simp h'
       obtain ⟨o, ho, h'⟩ := h'
       split at h'
       · rw [ok_eq_ok] at h'; subst h'
-        exact ⟨h.config, h.cfgOk, h.queue, h.rows, (fun _ _ h => by cases h), h.dims⟩
+        exact ⟨h.config, h.cfgOk, h.queue, h.rows, (fun _ h => by cases h), h.dims⟩
       · rename_i pr2
         obtain ⟨srv, key⟩ := pr2
         ok_simp h'
         obtain ⟨s1, hs1, rfl⟩ := h'
-        obtain ⟨hsrv, hnx⟩ := tcp_route_next s slot all_in id _ ho srv key rfl
-        refine send_inv s slot srv (Route.Tcp key) id _ all_in h hsrv
+        obtain ⟨hsrv, hnx⟩ := tcp_route_next s slot all_in dr.id _ ho srv key rfl
+        refine send_inv s slot srv (Route.Tcp key) dr _ all_in h hsrv
           (fun p hp => ⟨all_in, hnx p hp⟩)
-          ⟨port, h.draw id port hdraw, fun _ _ he => by cases he⟩ (fun _ _ he => by cases he) s1 hs1
+          ⟨dr.port, h.draw dr hdraw, fun _ _ he => by cases he⟩ (fun _ _ he => by cases he) s1 hs1
   · ok_simp h'
     obtain ⟨p, -, choice, -, h'⟩ := h'
     split at h'
