@@ -377,7 +377,8 @@ theorem limit_payload4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s : 
 /-- Lowering an IPv4 path MTU (`Host::lower_pmtu4`), read on the cache of
 61 entries (`ipv4CacheOf`): a report whose MTU, raised to the floor, is below
 the path's current MTU replaces the destination's slot (`Pmtu4Cache.lower`);
-one above it changes nothing. Occupied entries stay at or above 68. -/
+one above it changes nothing; one equal to it keeps the path's MTU and every
+other slot (the entry may be refreshed). Occupied entries stay at or above 68. -/
 theorem lower_pmtu4_observed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) {s : Slice PathMtu4}
     (hs : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref h.pmtu4 = ok s)
@@ -394,7 +395,10 @@ theorem lower_pmtu4_observed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
         ipv4CacheOf h' s' = (ipv4CacheOf h s).lower link dst.bv (max mtu.val (floorU4 h).val)) ∧
       ((ipv4CacheOf h s).limit link dst.bv < max mtu.val (floorU4 h).val → h' = h ∧ s' = s) ∧
       ((∀ row ∈ s.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) →
-        ∀ row ∈ s'.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) := by
+        ∀ row ∈ s'.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) ∧
+      (max mtu.val (floorU4 h).val = (ipv4CacheOf h s).limit link dst.bv →
+        (ipv4CacheOf h' s').limit link dst.bv = (ipv4CacheOf h s).limit link dst.bv ∧
+        ∀ j, j ≠ Whole.Pmtu4Cache.slot dst.bv → ipv4CacheOf h' s' j = ipv4CacheOf h s j) := by
   obtain ⟨h', hrun, hkeep, hwrite⟩ :=
     lower_pmtu4_spec mem h hs law (by omega) (by omega) dst mtu
   have hlim := limit_payload4 h s hn link hpayload dst hfloor
@@ -402,7 +406,7 @@ theorem lower_pmtu4_observed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
   by_cases hk : lowerKeeps4 h s dst mtu
   · have h'h := hkeep hk
     subst h'h
-    refine ⟨h', s, hrun, hs, fun hlt => ?_, fun _ => ⟨rfl, rfl⟩, id⟩
+    refine ⟨h', s, hrun, hs, fun hlt => ?_, fun _ => ⟨rfl, rfl⟩, id, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
     exfalso
     unfold lowerKeeps4 at hk
     rcases hk with h0 | h1 | ⟨h2, _⟩ <;> omega
@@ -412,40 +416,51 @@ theorem lower_pmtu4_observed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     have hrowm : (rowOf4 h dst mtu).mtu.val = max mtu.val (floorU4 h).val := rowOf4_mtu h dst mtu
     have hslotv : dst.val % h.path_mtu_entries.1.val < s.val.length := by
       rw [hn]; have := Nat.mod_lt dst.val (show 0 < 61 by decide); simp only [Slice.length] at hlen; omega
-    refine ⟨h', s', hrun, hs', fun hlt => ?_, fun hgt => ?_, fun old row inside occupied => ?_⟩
+    have hself : ipv4CacheOf h' s' (Whole.Pmtu4Cache.slot dst.bv) =
+        some (dst.bv, max mtu.val (floorU4 h).val) := by
+      have hjv : (Whole.Pmtu4Cache.slot dst.bv).val = dst.val % h.path_mtu_entries.1.val := by
+        rw [hn]; rfl
+      unfold ipv4CacheOf
+      simp only [hsv, hjv, getD_set_self' _ hslotv]
+      have hz : (rowOf4 h dst mtu).mtu ≠ 0#u16 := by
+        intro hz
+        have := congrArg UScalar.val hz
+        rw [hrowm] at this
+        simp at this
+        omega
+      have ht : h'.now < (rowOf4 h dst mtu).expires := by rw [hnow]; exact hfresh
+      rw [ite_eq_left ⟨hlearned, hz, ht⟩, hrowm]
+      rfl
+    have hother : ∀ j, j ≠ Whole.Pmtu4Cache.slot dst.bv → ipv4CacheOf h' s' j = ipv4CacheOf h s j := by
+      intro j hj
+      have hjv : dst.val % h.path_mtu_entries.1.val ≠ j.val := by
+        intro he
+        apply hj
+        apply Fin.ext
+        rw [← he, hn]
+        rfl
+      unfold ipv4CacheOf
+      simp only [hsv, getD_set_ne' _ hjv]
+      cases hb : h.learned_pmtu.1
+      · have hrow : (s.val.getD j.val NO_PMTU4).mtu = 0#u16 := by
+          rcases getD_mem_or s.val j.val NO_PMTU4 with hm | hm
+          · exact hclean hb _ hm
+          · rw [hm]; unfold NO_PMTU4; rfl
+        simp only [hrow, ne_eq, not_true_eq_false, false_and, and_false, ↓reduceIte]
+      · simp only [hlearned, hnow]
+    have hlimit' : (ipv4CacheOf h' s').limit link dst.bv = min link (max mtu.val (floorU4 h).val) := by
+      unfold Whole.Pmtu4Cache.limit
+      rw [hself]
+      simp
+    have hle : payload4 h s dst ≤ h.payload_max.1.val := payload4_le h s dst
+    refine ⟨h', s', hrun, hs', fun hlt => ?_, fun hgt => ?_, fun old row inside occupied => ?_,
+      fun heq => ⟨by rw [hlimit']; omega, hother⟩⟩
     · funext j
       unfold Whole.Pmtu4Cache.lower
       rw [ite_eq_left hlt]
       by_cases hj : j = Whole.Pmtu4Cache.slot dst.bv
-      · rw [ite_eq_left hj]
-        have hjv : j.val = dst.val % h.path_mtu_entries.1.val := by rw [hj, hn]; rfl
-        unfold ipv4CacheOf
-        simp only [hsv, hjv, getD_set_self' _ hslotv]
-        have hz : (rowOf4 h dst mtu).mtu ≠ 0#u16 := by
-          intro hz
-          have := congrArg UScalar.val hz
-          rw [hrowm] at this
-          simp at this
-          omega
-        have ht : h'.now < (rowOf4 h dst mtu).expires := by rw [hnow]; exact hfresh
-        rw [ite_eq_left ⟨hlearned, hz, ht⟩, hrowm]
-        rfl
-      · rw [ite_eq_right hj]
-        have hjv : dst.val % h.path_mtu_entries.1.val ≠ j.val := by
-          intro he
-          apply hj
-          apply Fin.ext
-          rw [← he, hn]
-          rfl
-        unfold ipv4CacheOf
-        simp only [hsv, getD_set_ne' _ hjv]
-        cases hb : h.learned_pmtu.1
-        · have hrow : (s.val.getD j.val NO_PMTU4).mtu = 0#u16 := by
-            rcases getD_mem_or s.val j.val NO_PMTU4 with hm | hm
-            · exact hclean hb _ hm
-            · rw [hm]; unfold NO_PMTU4; rfl
-          simp only [hrow, ne_eq, not_true_eq_false, false_and, and_false, ↓reduceIte]
-        · simp only [hlearned, hnow]
+      · rw [ite_eq_left hj, hj, hself]
+      · rw [ite_eq_right hj, hother j hj]
     · exfalso
       exact hk (Or.inr (Or.inl (by omega)))
     · rw [hsv] at inside
