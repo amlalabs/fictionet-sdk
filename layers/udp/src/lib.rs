@@ -2063,12 +2063,12 @@ impl<M: Memory> Udp<M> {
     #[inline(never)]
     fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
         let (held, waits, not_local) = match self.first(at) {
-            Some(&m) => {
-                if unspecified_source(&m, &self.bootstrap) {
+            Some(m) => {
+                if unspecified_source(m, &self.bootstrap) {
                     let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                     (false, false, fits)
                 } else {
-                    (self.held_source(&m), self.awaits_source(&m), false)
+                    (self.held_source(m), self.awaits_source(m), false)
                 }
             }
             None => (false, false, false),
