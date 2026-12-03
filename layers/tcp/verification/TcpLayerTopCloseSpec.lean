@@ -41,8 +41,11 @@ theorem reopenState_NONE_eq : conn.ReopenState.NONE = reopenStateNoneVal := by
 
 /-- The flight `Flight::clear` leaves: no groups, no packet bytes, no retry. -/
 def clearedFlight (f : flight.Flight E) : flight.Flight E :=
-  { f with len := 0#usize, tail := { f.tail with packet_len := 0#u64 },
-    retry_end := 0#u64, pending_packet_end := 0#u64 }
+  { f with
+    len := 0#usize
+    tail.packet_len := 0#u64
+    retry_end := 0#u64
+    pending_packet_end := 0#u64 }
 
 theorem flight_clear_spec (f : flight.Flight E) :
     flight.Flight.clear f = ok (clearedFlight f) := by
