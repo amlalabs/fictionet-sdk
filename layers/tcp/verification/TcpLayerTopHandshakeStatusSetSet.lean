@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeRowSpecs
+import TcpLayerStepClock
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerUser
 import TcpLayerTopHandshakeUserTrace
@@ -49,7 +50,7 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     · exact call_set_refused now nm setting data out hRel (Or.inr ⟨row, ho, hbad⟩)
     · push Not at hbad
       obtain ⟨hgen, hne_cl⟩ := hbad
-      obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+      obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
       let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
       obtain ⟨cs, _, hrows, hnb, _⟩ := hRel.witness
       obtain ⟨n, hn, _⟩ := hrows.count_ok
@@ -78,11 +79,11 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row_now setting
         (hrows.cold_mask_sound nm.row row hslot)
-        hwf_i.2.2.2.2.2.2.2.2.1
-        hwf_i.2.2.2.2.2.2.2.2.2.1
-        hwf_i.2.2.2.2.2.2.2.2.2.2.1
-        hwf_i.2.2.2.2.2.2.2.2.2.2.2.1
-        hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1
+        hwf_i.ack_delay_le
+        hwf_i.challenge_le
+        hwf_i.keep_alive_ms_ok
+        hwf_i.user_timeout_ms_ok
+        hwf_i.idle_off_iff
         (fun hlis => (hwf_i.listener hlis).1)
         (hnb.timers_wake_eq nm.row row hslot)
         (fun hft => by

@@ -1,4 +1,5 @@
 import TcpLayerTopOpenGoSettle
+import TcpLayerStepClock
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopCloseArrivePeerFin
 import TcpLayerTopCloseArrivePeerFinDue
@@ -300,8 +301,8 @@ theorem peerFin_go_host_fields_of_procRowOk {s' : Tcp M Bf Rn Rw Ow} {l' : List 
     (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hne', -, -, hedge', -⟩ :=
-    hok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hfour'
+  have hne' := (hok.slot_wf.connected hfour').next_le_edge
+  have hedge' := (hok.slot_wf.connected hfour').edge_lt_limit
   exact peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hst hr hm hpass hsyn hya hgo hrun
     (by omega)
 
@@ -895,9 +896,7 @@ theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow : Type}
       cases hf : c.reopen.from_tw with
       | false => rfl
       | true =>
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          -, -, ⟨inc0, hlast0, hm0, -⟩⟩ :=
-          (hRows.slot_wf at_ c hslot).connected hft
+        obtain ⟨inc0, hlast0, hm0, -⟩ := ((hRows.slot_wf at_ c hslot).connected hft).matched
         have hsr := (hRows.reopen_saved_sync at_ c inc0 ⟨hslot, hncl, hlast0, hm0⟩ hf).1
         rw [hcw] at hsr; cases hsr
   have hne_iss : c.send.una ≠ c.send.iss :=
@@ -2191,8 +2190,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
   have hslot1b : SlotSome mem s1b i row0 :=
     ⟨n1, ecount.trans hcount1, hi1, hup.at_row⟩
   have h4t0 : HasFourTuple row0.state := h4t
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf i row0 hslot1b).connected h4t0
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf i row0 hslot1b).connected h4t0).matched
   have hrec0 : RowRecords (runsLaw laws) row0 inc := (hRec1b i row0 hslot1b).last inc hlast
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId i row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId i row0) with
@@ -2276,7 +2274,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
     (open_data_state_ne openRow).2.2.2.1
   dsimp only at hroute
   have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     have hng : ¬ (now1 > s1.clock) := Nat.lt_irrefl _
     simp only [hng, ↓reduceIte]
     rfl
@@ -2376,9 +2374,9 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1b.host_queue.advice_owed_sound hadv i row0 hslot1b)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
+      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound (le_refl _)
     obtain ⟨hR1, hAt, hOT⟩ := H
     rw [hL] at hR1 hAt hOT

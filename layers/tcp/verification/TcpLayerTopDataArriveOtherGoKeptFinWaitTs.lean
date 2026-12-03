@@ -163,8 +163,7 @@ theorem kept_join_ts_sync_fw
   obtain ⟨htk, hmove, -, -, hnext', -, hedge', -, -, hnow', -⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin hslice
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedgeL, -, -, -, -, -, -,
-    -, -, -, -, -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+  have hedgeL := ((hRows.slot_wf at_ c hslot).connected hft).edge_lt_limit
   have hlimE : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedgeL (Nat.sub_le _ _)
   have hlim' : c'.recv.next.val < seq.LIMIT.val := by
     rw [hnext']

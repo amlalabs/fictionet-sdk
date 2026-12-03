@@ -33,6 +33,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
@@ -170,9 +171,11 @@ theorem open_due_controlOnly {M Bf Rn Rw Ow : Type}
     (tcpHostForm config.receive_bytes key).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
-  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hflight, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, inc, last, matched, _⟩ :=
-    (rows.slot_wf i row selected).connected four
+  have hiss_le_una := ((rows.slot_wf i row selected).connected four).iss_le_una
+  have huna_le_nxt := ((rows.slot_wf i row selected).connected four).una_le_next
+  have hnxt_le_max := ((rows.slot_wf i row selected).connected four).next_le_max
+  have hflight := ((rows.slot_wf i row selected).connected four).send_room
+  obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by
     have nonempty : cs (slotRecordId i row) ≠ [] := by
       intro empty

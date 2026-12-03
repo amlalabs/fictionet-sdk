@@ -1,4 +1,5 @@
 import TcpLayerTopRowDeferredOriginNative
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
@@ -46,7 +47,7 @@ theorem call_open_passive_plus
   obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows row
   cases o with
   | none =>
-    obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+    obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
     let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
     have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
         ok ((.Refused .InsufficientResources, out), s1) :=
@@ -68,7 +69,7 @@ theorem call_open_passive_plus
       obtain ⟨oref, href, href_cl, href_ne⟩ := TcpLayerTopHandshakeOpen.open_passive_refusal_spec c
       cases oref with
       | some e =>
-        obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+        obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
         let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
         have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
         obtain ⟨te, hte, hmatch_fn, -⟩ := TcpLayerTopHandshakeHostSpecs.tcp_error_of_spec e
@@ -87,7 +88,7 @@ theorem call_open_passive_plus
         obtain ⟨breus, hreus, hreus_iff⟩ := TcpLayerTopHandshakeSpecs.row_reusable_spec laws s row
         cases breus with
         | false =>
-          obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+          obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
           let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
           have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
           have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [Tcp.row_reusable, s1] using hreus
@@ -112,7 +113,7 @@ theorem call_open_passive_plus
           cases hrst : c.reset with
           | None => exact call_open_passive_fresh_plus now row lp bound cb data out c H hcb hslot hcl hrst hgen hrep0 hconf
           | Owed ends sq tos hop ts_p ts_v ts_e =>
-            obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+            obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
             let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
             have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
             have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [Tcp.row_reusable, s1] using hreus

@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvArmListenRestore
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynRecvConnected
 import TcpLayerTopCloseArriveTwNoRoom
 import TcpLayerTopCloseArriveTwLeaves
@@ -54,7 +55,7 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopCloseArriveUntaken (NetMatches SameRows find_for_conn_ends below_transport_eq find_for_congr_ok)
 open TcpLayerTopTimersTickRelOut (TickFrame)
-open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 
 set_option autoImplicit false
 
@@ -210,8 +211,8 @@ theorem synRecv_controlOnly_of_sent_or_ack {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
   have wf := (rows.slot_wf slot row selected).connected four
-  obtain ⟨_, _, _, _, _, hdiff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, inc, last, matched, _⟩ := wf
+  have hdiff := wf.send_room
+  obtain ⟨inc, last, matched, _⟩ := wf.matched
   apply synRecv_controlOnly_of_rto_or_ack reads selected state last matched addr network data decode
     segment find ?_ noReset
   rcases control with sent | ack
@@ -889,7 +890,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
   obtain ⟨after1, htick1, hobs1⟩ := htick_after0
   have hafter0_clk : Tcp.step_clock mem after0 eff = ok (eff, after0) := by
     have hc0 : after0.clock = eff := hobs.2.2.2.2.2.2.2.2.2.2.2.1.trans hafter_clk
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [hc0]
   have hfind0 : Tcp.find_for mem after0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) := by
@@ -1454,7 +1455,7 @@ theorem arrive_take_unicast_inv {M Bf Rn Rw Ow : Type}
         exact hnotEst)
       hrec_raw hseg_hdr
   have hstep_self : Tcp.step_clock mem after eff = ok (eff, after) := by
-    unfold Tcp.step_clock; simp [hclk]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hclk]
   rw [hstep_self] at hstep'
   obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstep')
   have hclkEq : ({ after with clock := eff } : Tcp M Bf Rn Rw Ow) = after := by
@@ -1796,7 +1797,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
     (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
     (hft : HasFourTuple row.state) :
     TcpLayerTopTimersTickReturnRun.RunPre row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hinv.slot_wf
+  have hfr := hinv.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
   obtain ⟨e1, _, e3, e4, -⟩ := hinv.idle_deadlines_exact
@@ -2360,9 +2361,9 @@ theorem finish_synRecv_due_closed_case_of_control {M Bf Rn Rw Ow : Type}
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) := by
-    unfold Tcp.step_clock; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
   have hs0_clk_now : Tcp.step_clock mem s0 now = ok (eff, s0) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     have hng : ¬ now > s0.clock := by rw [hs0_clk_eq]; exact Nat.not_lt.mpr hnow_le
     split
     · rename_i hgt; exact absurd hgt hng
@@ -2495,7 +2496,7 @@ theorem finish_synRecv_due_closed_case_of_control {M Bf Rn Rw Ow : Type}
             full (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact same))
           omega
         have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) := by
-          unfold Tcp.step_clock; simp [hafter_clk]
+          rw [TcpLayerStepClock.step_clock_ite]; simp [hafter_clk]
         have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk stepAfter hdec hseg
           hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
@@ -2681,7 +2682,7 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
     have hclk : s0.clock = eff := hs0_clk_eq
     cases s0; simp only [Tcp.mk.injEq, true_and, and_true]; exact hclk.symm
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
-    rw [hs0_self]; unfold Tcp.step_clock; simp [hs0_clk_eq]
+    rw [hs0_self]; rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
   have sameLen : after.owed_len = s.owed_len := hframe.owed_len.trans hs0_owed_len
   have sameOwed : after.owed = s.owed := hframe.owed.trans hs0_owed
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :
@@ -2828,7 +2829,7 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
         (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
     · -- Branch B2: Full reset ring and listener would owe a reset -> Untaken.
       have take := take_general_open_listen_untaken (laws := laws) (ce := ce)
-        (by unfold Tcp.step_clock; simp [hs0_clk_eq]) hdec hseg hign_seg hfind_s0 htick
+        (by rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]) hdec hseg hign_seg hfind_s0 htick
         offered.1 wouldReset opening offered.2
       have control := hcontrol (by simp [noRst])
       exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ hRel_s
@@ -3508,8 +3509,8 @@ theorem synRecv_of_outcome_taken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       env.challenge_le rfl (Or.inr ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.1)
-      (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.2.1)
+      (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.recv_ring)
+      (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hm0 hcold
       (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
@@ -3931,7 +3932,7 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
     rw [hstep_s] at hs1
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max now.val s.clock.val := TcpLayerTopTimersChosen.effNow_val s now
+  have heff_val : (effNow s now).val = max now.val s.clock.val := TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
@@ -3956,7 +3957,7 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
   have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    unfold Tcp.step_clock; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
@@ -4136,8 +4137,8 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
     have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_sr1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-      have hmax_lt := hwf'.2.2.2.2.1
-      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.2.2.1 hwf'.2.2.2.1
+      have hmax_lt := hwf'.max_lt_limit
+      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega
     obtain ⟨wr, hwr_ok⟩ : ∃ wr, Tcp.row_would_owe_reset mem after2 slot sg' = ok wr := by
       obtain ⟨b, hb, _⟩ :=

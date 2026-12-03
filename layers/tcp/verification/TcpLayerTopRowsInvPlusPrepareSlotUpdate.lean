@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
@@ -42,8 +43,8 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
-  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -126,18 +127,24 @@ theorem slotInv_update_cc_local
       unsent_progress := fun inc ha => h.unsent_progress inc (hback inc ha)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, bounds⟩ := h.slot_wf
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14,
-    fun hl => by
-      obtain ⟨w1, inc, last, matched, g⟩ := h15 hl
-      exact ⟨w1, inc, last, rmi_update_cc_local matched cc epoch, g⟩,
-    fun ft => by
-      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
-        a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-        inc, last, matched, g⟩ := bounds ft
-      exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
-        a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-        inc, last, rmi_update_cc_local matched cc epoch, g⟩⟩
+  have h1 := h.slot_wf.recv_ring
+  have h2 := h.slot_wf.send_ring
+  have h3 := h.slot_wf.recv_storage
+  have h4 := h.slot_wf.send_storage
+  have h5 := h.slot_wf.early_rows
+  have h15 := h.slot_wf.listener
+  have bounds := h.slot_wf.connected
+  refine { h.slot_wf with
+      listener := fun hl => by
+          obtain ⟨w1, inc, last, matched, g⟩ := h15 hl
+          exact ⟨w1, inc, last, rmi_update_cc_local matched cc epoch, g⟩
+      connected := fun ft => by
+          obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+            a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
+            inc, last, matched, g⟩ := bounds ft
+          exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+            a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
+            inc, last, rmi_update_cc_local matched cc epoch, g⟩ }
 
 theorem rmi_denied_shape_update_local
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -172,7 +179,9 @@ theorem build_inputs_of_slotInv_local
     (row.state ≠ .SynSent → row.agreed.send_mss.val ≤ 1460) ∧
     TcpLayerTopTimersBurstHost.ColdTxSound row ∧
     TxChecksumAndMtuOk row := by
-  obtain ⟨hRing, _, _, _, _, _, _, hRuns, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+  have hRing := inv.slot_wf.recv_ring
+  have hRuns := inv.slot_wf.early_runs
+  have bounds := inv.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, hShift, _, _, _, hWnd, _, _, _, _, _, _, _, _, _, _, hTx, _, _, _, _,
     _, _, matched, _⟩ := bounds four
   refine ⟨hRing, hRuns.1, hShift, hWnd, fun hns => ?_, inv.cold_mask_sound.1, hTx⟩
@@ -187,7 +196,7 @@ theorem next_lim_of_slotInv_local
     (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row)
     (four : HasFourTuple row.state) :
     row.recv.next.val ≤ seq.LIMIT.val - 2 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+  have bounds := inv.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hle, _, _, hlt, _⟩ := bounds four
   omega
 

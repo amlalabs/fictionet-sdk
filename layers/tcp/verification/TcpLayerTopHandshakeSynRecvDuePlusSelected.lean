@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvArmListenRestore
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynRecvDue
 import TcpLayerTopHandshakeSynRecvUnsentRoute
 import TcpLayerTopHandshakeSynRecvCrossingStep
@@ -42,7 +43,7 @@ open TcpLayerTopCloseArriveUntaken hiding netSwap
 open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
-open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -123,7 +124,7 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
   have heff_val : (effNow s now).val = max now.val s.clock.val :=
-    TcpLayerTopTimersChosen.effNow_val s now
+    TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
@@ -153,7 +154,7 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
   have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    unfold Tcp.step_clock; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
@@ -358,8 +359,8 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
     have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_sr1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-      have hmax_lt := hwf'.2.2.2.2.1
-      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.2.2.1 hwf'.2.2.2.1
+      have hmax_lt := hwf'.max_lt_limit
+      have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega
     obtain ⟨wr, hwr_ok⟩ : ∃ wr, Tcp.row_would_owe_reset mem after2 slot sg' = ok wr := by
       obtain ⟨b, hb, _⟩ :=

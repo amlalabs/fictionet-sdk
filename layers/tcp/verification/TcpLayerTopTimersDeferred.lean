@@ -705,17 +705,17 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           by_cases hclr : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
           · rw [walkRow_of_clear b row hclr]
             exact hw
-          · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := hw
-            have hncl : row.state ≠ .Closed := fun hc => hclr (hcl hc).2.2
+          · have hncl : row.state ≠ .Closed := fun hc => hclr (hw.closed hc).2.2
             obtain ⟨o, c, heq⟩ := walkRow_eq b row
             rw [heq]
-            refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-              fun hc => absurd hc hncl, fun hl => ?_, fun hf => ?_⟩
-            · obtain ⟨hw', inc, hl1, hm, hg⟩ := hli hl
+            refine { hw with
+                closed := fun hc => absurd hc hncl
+                listener := fun hl => ?_
+                connected := fun hf => ?_ }
+            · obtain ⟨hw', inc, hl1, hm, hg⟩ := hw.listener hl
               exact ⟨hw', inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
-            · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, hl1, hm, hg⟩ := hft hf
-              exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-                inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
+            · obtain ⟨inc, hl1, hm, hg⟩ := (hw.connected hf).matched
+              exact { hw.connected hf with matched := ⟨inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩ }
         closed_inc_ended := fun nm hnm inc hinc hno =>
           hrows.closed_inc_ended nm hnm inc hinc (fun ho => hno (owns_fwd (b := b) hiff ho))
         unique_tcb := fun i j r1' r2' hij hs1 hs2 hf1 hf2 => by
@@ -1207,10 +1207,10 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hnow_le := hRel.clock_inv.row_now_le i row hslot
   have hmin := (hNb.rtt_min_floor i row hslot).1
   have hde := hNb.idle_deadlines_exact i row hslot
-  have hidle_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hidle_iff := hwf.idle_off_iff
   have hft_all := hwf.connected
   have hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val := fun hft =>
-    (hft_all hft).2.1
+    (hft_all hft).iss_le_una
   have hid : IdleDeadlineOk row := by
     refine ⟨hde.1, ?_, ?_, ?_⟩
     · apply Nat.le_of_eq
@@ -1240,8 +1240,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       SavedBurstRowWf saved := by
     intro saved hsr hftw hsaved
     have hft_sr : HasFourTuple row.state := by rw [hsr]; trivial
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc, hlast, hmatch, _⟩ := hft_all hft_sr
+    obtain ⟨inc, hlast, hmatch, _⟩ := (hft_all hft_sr).matched
     have hact_inc : ActiveRowInc mem laws s cs l i row inc :=
       ⟨hslot, (by rw [hsr]; intro hc; cases hc), hlast, hmatch⟩
     obtain ⟨_, _, old, _, _, hold, _, hbody, -⟩ :=
@@ -1262,20 +1261,24 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     fun hcl => (hwf.closed hcl).2.1,
     fun hli => (hwf.listener hli).1,
     hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2.1⟩, fun hft => ?_, hnow_le, ?_⟩
-  · rcases hwf.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
+  · rcases hwf.keep_alive_ms_ok with h1 | ⟨h1, _⟩
     · exact Or.inl h1
     · exact Or.inr h1
-  · rcases hwf.2.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
+  · rcases hwf.user_timeout_ms_ok with h1 | ⟨h1, _⟩
     · exact Or.inl h1
     · exact Or.inr h1
-  · rcases hft_all hft with ⟨_, h_iu, h_un, h_nm, h_ml, _, _, _, _, _, _, _, _, _, _, _,
-      h_cfg, h_bnd, h_rto, _, h_ka, _, _, _, h_tx, _⟩
-    have hsb := TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) hwf.2.2.2.2.2.2.1
+  · have w := hft_all hft
+    have h_iu := w.iss_le_una
+    have h_un := w.una_le_next
+    have h_nm := w.next_le_max
+    have h_ml := w.max_lt_limit
+    have h_ka := w.keep_alive_from
+    have hsb := TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) hwf.sack_board
     exact ⟨hcm.1, h_iu, le_trans h_iu h_un, fun _ => h_un, h_nm, le_trans h_un h_nm, h_ml,
-      h_cfg, h_bnd, h_rto, hmin, le_trans h_ka hnow_le, hid, h_tx, fun _ hl => hsb hl⟩
+      w.config_valid, w.estimate_bounded, w.rto_min, hmin, le_trans h_ka hnow_le, hid, w.tx_checksum_mtu,
+      fun _ hl => hsb hl⟩
   · intro hft
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, cap, _⟩ := hft_all hft
+    have cap := (hft_all hft).rto_max
     exact rto_le_standard_cap row.rtt_config row.rtt.rto.val
       (hNb.rtt_min_floor i row hslot).2 cap
 

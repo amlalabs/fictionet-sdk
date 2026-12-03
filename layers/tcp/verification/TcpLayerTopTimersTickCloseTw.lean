@@ -65,7 +65,10 @@ private theorem time_wait_closed_slot {cs cs' : Nat → List (Inc Msg)}
       simp only [coldRx, TcpLayerTopCloseSpec.reopenStateNoneVal, Bool.or_eq_true, Bool.false_eq_true,
         or_false] at rx ⊢
       tauto
-  obtain ⟨recv, send, _, _, _, _, sack, early, _⟩ := slot.slot_wf
+  have recv := slot.slot_wf.recv_ring
+  have send := slot.slot_wf.send_ring
+  have sack := slot.slot_wf.sack_board
+  have early := slot.slot_wf.early_runs
   exact slotInv_closed (row0 := row) (row1 := closed) slot four rfl clockBound
     (fun flag => (Bool.or_eq_false_iff.mp flag).1) (fun flag => (Bool.or_eq_false_iff.mp flag).1)
     cold rfl rfl rfl rfl recv send sack early rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

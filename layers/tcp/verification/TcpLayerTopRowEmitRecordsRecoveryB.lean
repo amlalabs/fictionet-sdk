@@ -734,7 +734,8 @@ theorem emit_quiet (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' 
     have hge : s'.built.plan.seq.val ≤ end1.val := by
       rw [hend]; split <;> split <;> omega
     have hne' : end1.val ≠ s'.built.plan.seq.val := fun e => hne (UScalar.eq_of_val_eq e)
-    obtain ⟨_, _, una_next, next_max, _⟩ := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
+    have una_next := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).una_le_next
+    have next_max := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).next_le_max
     have hseq := C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ
     rw [hu] at hv
     omega

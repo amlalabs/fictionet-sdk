@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickCalmMask
+import TcpLayerStepClock
 import TcpLayerTopDataRing
 
 /-! # Per-function `*_spec` lemmas for `user.Conn` and `Tcp.{host_send, host_receive}`
@@ -1381,31 +1382,9 @@ theorem user_send_data_cold_sound {B E : Type}
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         exact refresh_cold_mask_sound bR bM eR eM _ c1 hc1
 
-theorem tcp_step_clock_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    let now1 : U64 := if now > s.clock then now else s.clock
-    let s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
-    Tcp.step_clock mem s now = ok (now1, s1) ∧
-    now1.val = max now.val s.clock.val ∧
-    s1 = { s with clock := now1 } := by
-  intro now1 s1
-  unfold Tcp.step_clock
-  by_cases h : now > s.clock
-  · have hv : s.clock.val < now.val := h
-    have hnow1 : now1 = now := by simp [now1, h]
-    have hs1 : s1 = { s with clock := now } := by simp [s1, h]
-    refine ⟨by simp [h, hnow1, hs1], ?_, by rw [hnow1, hs1]⟩
-    rw [hnow1]; exact (Nat.max_eq_left (Nat.le_of_lt hv)).symm
-  · have hv : ¬ s.clock.val < now.val := h
-    have hnow1 : now1 = s.clock := by simp [now1, h]
-    have hs1 : s1 = s := by simp [s1, h]
-    refine ⟨by simp [h, hnow1, hs1], ?_, by rw [hnow1, hs1]⟩
-    rw [hnow1]; exact (Nat.max_eq_right (by omega)).symm
-
 #print axioms refresh_cold_mask_sound
 #print axioms user_consume_cold_sound
 #print axioms user_consume_urgent_and_cold
 #print axioms user_send_data_cold_sound
-#print axioms tcp_step_clock_spec
 
 end TcpLayerTopDataUser

@@ -179,8 +179,11 @@ theorem slotWf_reports {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {r : conn.Conn Bf Rn} {rs : conn.Reports} (hen : ({ r with reports := rs } : conn.Conn Bf Rn).settings.reports = r.settings.reports)
     (h : SlotWf laws config cs l i r) (hl : toHostLog l' = toHostLog l) :
     SlotWf laws config cs l' i { r with reports := rs } := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h
-  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, ?_, ?_⟩
+  have a15 := h.listener
+  have a16 := h.connected
+  refine { h with
+      listener := ?_
+      connected := ?_ }
   · intro hst
     obtain ⟨w, inc, h1, h2, h3⟩ := a15 hst
     exact ⟨w, inc, h1, rmi_reports hen h2 hl, h3⟩

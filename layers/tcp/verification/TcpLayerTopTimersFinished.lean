@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerStepClock
 import TcpLayerTopTimersTickCloseTw
 import TcpLayerTopTimersTickRelOut
 
@@ -19,11 +20,13 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
-open TcpLayerTopTimersWake (Hot planOf walk MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
-open TcpLayerTopTimersChosen (earliest_spec effNow effNow_val)
+open TcpLayerTopTimersWake (Hot planOf MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
+open TcpLayerTopTimersChosen (earliest_spec)
+open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
 open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec
-  earliest_deferred_loop_spec dwalk dwalkEnd)
+  earliest_deferred_loop_spec dwalkEnd)
+open TcpLayerHostWalks (walk dwalk)
 open TcpLayerTopTimersProgress (choose_len_facts prepare_none_inv)
 open TcpLayerTopTimersQuiet (prepare_none_quiet)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
@@ -492,6 +495,19 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 private theorem u64_max_eq_far : U64.max = seq.FAR.val := by
   rw [far_val]; simp [U64.max, UScalar.max, U64.numBits]
 
+/-- A row with nothing to do: every timer at `FAR`, no reset owed, nothing
+ready, and (past `FAR / 2`) no near work. What `wake = FAR` says of each row. -/
+structure FarRow {Bf Rn : Type} (clock : U64) (row : conn.Conn Bf Rn) : Prop where
+  wake : row.incarnation.timers.wake = seq.FAR
+  retransmit : row.incarnation.timers.retransmit = seq.FAR
+  ack : row.incarnation.timers.ack = seq.FAR
+  time_wait : row.incarnation.timers.time_wait = seq.FAR
+  persist : row.incarnation.timers.persist = seq.FAR
+  idle : row.incarnation.timers.idle = seq.FAR
+  no_reset : row.reset = conn.Reset.None
+  not_ready : row.incarnation.state ≠ .Closed → ¬ RowReadyOrDeferred row
+  no_near : seq.FAR.val / 2 ≤ clock.val → ¬ NearWork row
+
 private theorem wake_far_facts
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
@@ -506,16 +522,7 @@ private theorem wake_far_facts
     (hno_def : ∀ i row, SlotSome mem s' i row →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) :
     s'.owed_len = 0#usize ∧
-    (∀ i row, SlotSome mem s' i row →
-      row.incarnation.timers.wake = seq.FAR ∧
-      row.incarnation.timers.retransmit = seq.FAR ∧
-      row.incarnation.timers.ack = seq.FAR ∧
-      row.incarnation.timers.time_wait = seq.FAR ∧
-      row.incarnation.timers.persist = seq.FAR ∧
-      row.incarnation.timers.idle = seq.FAR ∧
-      row.reset = conn.Reset.None ∧
-      (row.incarnation.state ≠ .Closed → ¬ RowReadyOrDeferred row) ∧
-      (seq.FAR.val / 2 ≤ s'.clock.val → ¬ NearWork row)) := by
+    (∀ i row, SlotSome mem s' i row → FarRow s'.clock row) := by
   have hw_eq : w = seq.FAR := UScalar.eq_of_val_eq (hw_max.trans u64_max_eq_far)
   subst hw_eq
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
@@ -666,7 +673,10 @@ private theorem wake_far_facts
     rcases hrd with how | hdef
     · rw [hq.1] at how; cases how
     · exact hdef (hno_def i row ⟨count, hcnt', hilt, hrow⟩)
-  exact ⟨hwake_row, hret_far, hack_far, htw_far, hpers_far, hidle_far, hrst_none, hnot_ready, hno_near⟩
+  exact
+    { wake := hwake_row, retransmit := hret_far, ack := hack_far, time_wait := htw_far,
+      persist := hpers_far, idle := hidle_far, no_reset := hrst_none, not_ready := hnot_ready,
+      no_near := hno_near }
 
 end WakeFar
 
@@ -757,7 +767,7 @@ theorem prepare_none_finished_of_rel
         exfalso
         obtain ⟨i, row, ends, sq, tos, hop, ts_p, ts_v, ts_e, hslot, _, hrst, _⟩ :=
           hab_mem p.1 p.2 (by rw [hab]; exact List.mem_cons_self)
-        have hnone := (hslots i row hslot).2.2.2.2.2.2.1
+        have hnone := (hslots i row hslot).no_reset
         rw [hnone] at hrst; cases hrst
     have host_eq : ost = OwedState.empty := by
       cases ost; simp only [OwedState.empty]; congr 1
@@ -787,7 +797,12 @@ theorem prepare_none_finished_of_rel
     have hlast : (cs' (slotRecordId i row)).getLast? = some inc :=
       getLast?_of_not_ended (hR'.1 (slotRecordId i row) hnm).2.1 hinc hmatch.not_ended
     have hact : ActiveRowInc mem laws s' cs' (l ++ es) i row inc := ⟨hslot, hlive, hlast, hmatch⟩
-    obtain ⟨_, hret_far, hack_far, htw_far, hpers_far, _, _, hnot_ready, hno_near⟩ := hslots i row hslot
+    have hret_far := (hslots i row hslot).retransmit
+    have hack_far := (hslots i row hslot).ack
+    have htw_far := (hslots i row hslot).time_wait
+    have hpers_far := (hslots i row hslot).persist
+    have hnot_ready := (hslots i row hslot).not_ready
+    have hno_near := (hslots i row hslot).no_near
     have hnr := hnot_ready hlive
     obtain ⟨net, hnet, _, het⟩ := (hR'.1 (slotRecordId i row) hnm).2.2.2.2.2.2.2.2 inc hinc
     -- Helper: `earliestOutstanding inc.agreed inc.proto = none`
@@ -810,7 +825,7 @@ theorem prepare_none_finished_of_rel
               have hsnd := sndState_init_of_ourSyns_empty inc.agreed inc.proto hlist.2
               unfold earliestOutstanding at heo; rw [hsnd] at heo; simp [SndState.init] at heo
             | _ => trivial
-          have hrto_le : row.rtt.rto.val ≤ 60000 := (hRows'.connected_rtt_bounds hslot hft).rto_max
+          have hrto_le : row.rtt.rto.val ≤ 60000 := ((hRows'.connected hslot hft)).rto_max
           have hhalf := hsat.near_max hrto_le
           have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft, Or.inr (Or.inl huna_lt)⟩
           exact hno_near hhalf hnw
@@ -901,13 +916,13 @@ theorem prepare_none_finished_of_rel
           have hwf := (hRows'.slot_wf i row hslot).connected hft
           rcases hDue'.fin_queued_progress i row inc hact hf with hrd | huna_lt | hne_pers | hsat
           · exact hnr hrd
-          · have hiss_lt : row.send.iss.val < row.send.max.val := by have := hwf.2.1; omega
+          · have hiss_lt : row.send.iss.val < row.send.max.val := by have := hwf.iss_le_una; omega
             have hsnd := hmatch.snd_sync hft hiss_lt
             have hne_u : UInt32.ofNat row.send.una.val ≠ UInt32.ofNat row.send.max.val := by
               intro heq
               have hval := congrArg UInt32.toNat heq
               simp only [UInt32.toNat_ofNat'] at hval
-              have hdiff := hwf.2.2.2.2.2.1
+              have hdiff := hwf.send_room
               omega
             have hne_b : ((sndState inc.agreed inc.proto).una != (sndState inc.agreed inc.proto).nxt) = true := by
               rw [hsnd.2.1, hsnd.2.2.1]; exact bne_iff_ne.mpr hne_u
@@ -932,7 +947,7 @@ theorem prepare_none_finished_of_rel
               have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
                 Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
               exact hno_near hhalf hnw
-          · have hrto_le : row.rtt.rto.val ≤ 60000 := (hRows'.connected_rtt_bounds hslot hft).rto_max
+          · have hrto_le : row.rtt.rto.val ≤ 60000 := ((hRows'.connected hslot hft)).rto_max
             have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
             have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
               Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩
@@ -987,11 +1002,11 @@ theorem prepare_none_finished_of_rel
             intro hlt; simp [hlt] at hrp
           have hwf := (hRows'.slot_wf i row hslot).connected hft
           have hnx_eq : row.send.next = row.send.iss :=
-            UScalar.eq_of_val_eq (by have := hwf.2.1; have := hwf.2.2.1; have := hwf.2.2.2.1; omega)
+            UScalar.eq_of_val_eq (by have := hwf.iss_le_una; have := hwf.una_le_next; have := hwf.next_le_max; omega)
           rcases hDue'.active_open_syn_due i row inc hact hst hnx_eq with hrd | ⟨hlt, hne_ret | _⟩
           · exact hnr hrd
           · exact hne_ret hret_far
-          · exact hnot_lt (by have := hwf.2.1; have := hwf.2.2.1; have := hwf.2.2.2.1; omega)
+          · exact hnot_lt (by have := hwf.iss_le_una; have := hwf.una_le_next; have := hwf.next_le_max; omega)
         | _ => rw [hst] at hrp; cases hrp
     -- Assemble all 11 conjuncts of `IncFinishedCalls`!
     exact ⟨net, hnet, het, hack_all (slotRecordId i row) hnm inc hinc, hno_owed,
@@ -1156,12 +1171,12 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   have observed : TcpLayerTopDataGeneralDefs.TcpObsEq mem written s := ⟨rfl, sameCount, sameRead⟩
   obtain ⟨writtenRel, writtenRows, writtenBefore, writtenDue⟩ :=
     TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records observed rel reads rows before due
-  let clocked := TcpLayerTopTimersChosen.stepped written now
+  let clocked := TcpLayerStepClock.stepped written now
   obtain ⟨_, sameRows, clockEq, _, clockedRel, clockedReads, clockedRows, clockedBefore,
     clockedDue, atClock, onClock⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now writtenRel reads writtenRows writtenBefore writtenDue
   have clockedEq : clocked = { written with clock := eff } := by
-    unfold clocked TcpLayerTopTimersChosen.stepped eff effNow
+    unfold clocked TcpLayerStepClock.stepped eff effNow
     change (if now > s.clock then { written with clock := now } else written) =
       { written with clock := if now > s.clock then now else s.clock }
     split <;> rfl

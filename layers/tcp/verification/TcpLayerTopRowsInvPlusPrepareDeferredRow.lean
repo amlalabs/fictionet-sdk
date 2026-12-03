@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
@@ -42,8 +43,8 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
-  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -513,7 +514,8 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     · have live : r0.state ≠ .Closed := by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hst
       have last : (cs (slotRecordId j r0)).getLast? = some inc := by
         simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hlast
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, listening, tuple⟩ := hRows.slot_wf j r0 hs0
+      have listening := (hRows.slot_wf j r0 hs0).listener
+      have tuple := (hRows.slot_wf j r0 hs0).connected
       have oldMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r0) r0 inc := by
         by_cases isListen : r0.state = .Listen
         · obtain ⟨_, oldInc, oldLast, read, _⟩ := listening isListen
@@ -603,9 +605,17 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       all_syns_ws := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.all_syns_ws nm' hnm'
       slot_wf := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := hRows.slot_wf j r0 hs0
+        have h1 := (hRows.slot_wf j r0 hs0).recv_ring
+        have h2 := (hRows.slot_wf j r0 hs0).send_ring
+        have h3 := (hRows.slot_wf j r0 hs0).recv_storage
+        have h4 := (hRows.slot_wf j r0 hs0).send_storage
+        have hcl := (hRows.slot_wf j r0 hs0).closed
+        have hli := (hRows.slot_wf j r0 hs0).listener
+        have hft := (hRows.slot_wf j r0 hs0).connected
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
-        · refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
+        · refine { (hRows.slot_wf j r0 hs0) with
+            listener := fun hl => ?_
+            connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl; exact ⟨a, inc, b, rmi_same_host_local _ _ hsame hm, c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf
@@ -613,8 +623,10 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
               rmi_same_host_local _ _ hsame hm, c⟩
         · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId]
-          refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-            fun hc => absurd hc hlive, fun hl => ?_, fun hf => ?_⟩
+          refine { (hRows.slot_wf j r0 hs0) with
+              closed := fun hc => absurd hc hlive
+              listener := fun hl => ?_
+              connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl
             refine ⟨by rw [armListen hl]; exact a, inc, b, ?_, c⟩
             simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using
@@ -694,7 +706,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
               hne (by simpa only [marked, armListen listen, deferRow] using oldTimer)
             have isTuple : HasFourTuple r0.state := by
               cases state : r0.state <;> simp [HasFourTuple, state] at hlive notListen ⊢
-            obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, tuple⟩ := hRows.slot_wf j r0 ha0.1
+            have tuple := (hRows.slot_wf j r0 ha0.1).connected
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, minimum, _⟩ := tuple isTuple
             have bound : min ((effNow s now).val + r0.rtt.rto.val) seq.FAR.val ≤ deadline.val := by
               rw [when]

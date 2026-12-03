@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
@@ -46,8 +47,8 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
-  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -99,7 +100,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have freshHo : row.retrans.first_handoff = .None := by
       cases hh : row.retrans.first_handoff <;> simp [hh] at guards ⊢
     have seqEq : s.built.plan.seq = row.send.una := by tauto
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft0⟩ := hRows.slot_wf at_ row hslot
+    have hft0 := (hRows.slot_wf at_ row hslot).connected
     obtain ⟨_, issUna, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc, lastInc, hm0, _⟩ := hft0 four
     obtain ⟨pre, hcs_nm⟩ := List.getLast?_eq_some_iff.mp lastInc
@@ -111,7 +112,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hm0 hfw2
       have hne := TcpLayerTopDataGeneralGoTakesText.takesText_una_ne_iss hRows hslot
         (Or.inr (Or.inr hfw2)) (by rw [hfw2]; intro h; cases h)
-      have unaNext : row.send.una.val ≤ row.send.next.val := (hft0 four).2.2.1
+      have unaNext : row.send.una.val ≤ row.send.next.val := (hft0 four).una_le_next
       have noArm := TcpLayerTopTimersRowEmitResidual.finAcked_cannot_arm planFlags planSpan
         hsent hlt hlen0 unaNext hne
       rw [noArm] at canArm
@@ -178,7 +179,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have hmarked_four : HasFourTuple marked.state := hmarked_state ▸ four
     have hnm_marked : slotRecordId at_ marked = nm := by unfold nm slotRecordId; rw [hmarked_gen]
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft_mid⟩ := hRows_mid.slot_wf at_ marked written
+    have hft_mid := (hRows_mid.slot_wf at_ marked written).connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc_m, last_m, hm_mid, _⟩ := hft_mid hmarked_four
     rw [hnm_marked, lastInc] at last_m

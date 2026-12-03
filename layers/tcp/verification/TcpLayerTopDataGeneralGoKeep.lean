@@ -405,13 +405,15 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           minimum := 1000#u64, maximum := some 60000#u64 }) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, hos0, -, -, -,
-    -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hos0 := (hwf.connected hft).outstanding_since
+  have hroom := (hwf.connected hft).window_storage
   obtain ⟨hrtt, hper, huna, hnxt, hnow, hst, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hagr⟩ :=
-    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
+    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle
       (by have := hedge; omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd
       hnoadv hbytes
-      hwf.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 hos0
+      hwf.keep_alive_ms_ok hwf.user_timeout_ms_ok hwf.idle_off_iff hos0
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   refine ⟨?_, ?_, ?_, ?_⟩

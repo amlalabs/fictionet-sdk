@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataArriveDueClose
@@ -38,6 +39,7 @@ open TcpLayerTopRowReads
 open TcpLayerTopRowPath
 open TcpLayerTopRowSack
 open TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail
@@ -136,8 +138,9 @@ theorem dataStillDue_plus
     have : row.timers.wake.val ≤ row.timers.persist.val := by rw [hwake_eq]; omega
     omega
   have hwf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwf) h4t
+  have a17 := (hwf.connected h4t).config_valid
+  have a18 := (hwf.connected h4t).estimate_bounded
+  have a26 := (hwf.connected h4t).congestion_wf
   have hns : ({ row with now := if effective > row.now then effective else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1
   have htc : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -152,7 +155,7 @@ theorem dataStillDue_plus
   obtain ⟨cT, htc', -, -, -, -, -, -, -, -, -, -, hnow_cT, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if effective > row.now then effective else row.now } : conn.Conn Bf Rn)
-      effective hns hwf.2.1 hwf.1 a26.1 a17 a18
+      effective hns hwf.send_ring hwf.recv_ring a26.1 a17 a18
   have hcT_eq : cT = row := TcpLayerArrive.ok_inj (htc'.symm.trans htc)
   subst cT
   have hrow_le_eff : row.now.val ≤ effective.val :=
@@ -180,8 +183,7 @@ theorem dataStillDue_plus
     rw [← relP.clock_inv.clock_eq]
     exact (Nat.max_eq_left hclk_le).symm
   have hnow0 : row.now.val = r.clock L1 effective := by rw [clockP, hnow_eq, heff_t]
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row hslot).connected h4t
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf at_ row hslot).connected h4t).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.1 hlast
   have hst6 := TcpLayerTopCloseArrivePeerFin.open_data_state6 (st := row.state) openRow
   have hco : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto :=
@@ -342,9 +344,9 @@ theorem dataStillDue_plus
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => relP.host_queue.advice_owed_sound hadv at_ row hslot)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
+      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound hrow_le_eff
     obtain ⟨hR1, hAt, hOT⟩ := H
     let ev1 : CallsEv Msg :=
@@ -595,14 +597,15 @@ theorem open_data_kept_arm_plus
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := relS.witness
   have h4t : HasFourTuple row.state := open_four openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4t
+  have a17 := (hwfA.connected h4t).config_valid
+  have a18 := (hwfA.connected h4t).estimate_bounded
+  have a26 := (hwfA.connected h4t).congestion_wf
   have hnsA : ({ row with now := if effNow base now > row.now then effNow base now else row.now } :
       conn.Conn Bf Rn).incarnation.state ≠ .SynReceived := (open_ne openRow).2.2.1
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if effNow base now > row.now then effNow base now else row.now } : conn.Conn Bf Rn)
-      (effNow base now) hnsA hwfA.2.1 hwfA.1 a26.1 a17 a18
+      (effNow base now) hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
   have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow base now) cT := by

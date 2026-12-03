@@ -1,4 +1,5 @@
 import TcpLayerTopCloseHelpers
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusKit
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseCallSync
@@ -56,14 +57,13 @@ theorem call_close_records
         exact ⟨inc, hlast, hrmi⟩
       | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
         have hft : HasFourTuple r.state := by simp [HasFourTuple, hst]
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hrmi, _⟩ :=
-          hwfI.connected hft
+        obtain ⟨inc, hlast, hrmi, _⟩ := (hwfI.connected hft).matched
         exact ⟨inc, hlast, hrmi⟩
     obtain ⟨inc, hlast, hm⟩ := hinc_ex
     obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
     have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
     -- Run `step_clock` + `host_close` + `Conn::close`
-    obtain ⟨now1, hsc, hnow1⟩ := step_clock_ex mem s now
+    obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
     have hle : s.clock.val ≤ now1.val := by omega
     obtain ⟨ans, t_rows, b, hcl_host, o, hrow', -, -, hmat⟩ :=
       TcpLayerTopCloseSpec.host_close_spec mem laws.rows { s with clock := now1 } now1 nm
@@ -573,20 +573,20 @@ theorem call_close_records
             exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
               (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
           have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 := by
-            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-            · rw [hr1_eq']; exact hwfI.1
-            · rw [hr1_eq']; exact ringWf_clear hwfI.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.2.1
+            refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_ }
+            · rw [hr1_eq']; exact hwfI.recv_ring
+            · rw [hr1_eq']; exact ringWf_clear hwfI.send_ring
+            · rw [hr1_eq']; exact hwfI.recv_storage
+            · rw [hr1_eq']; exact hwfI.send_storage
+            · rw [hr1_eq']; exact hwfI.early_rows
+            · rw [hr1_eq']; exact hwfI.sacked_rows
+            · rw [hr1_eq']; exact hwfI.sack_board
+            · rw [hr1_eq']; exact hwfI.early_runs
+            · rw [hr1_eq']; exact hwfI.ack_delay_le
+            · rw [hr1_eq']; exact hwfI.challenge_le
+            · rw [hr1_eq']; exact hwfI.keep_alive_ms_ok
+            · rw [hr1_eq']; exact hwfI.user_timeout_ms_ok
+            · rw [hr1_eq']; exact hwfI.idle_off_iff
             · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE],
                 by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
             · intro hlis; rw [hst1] at hlis; cases hlis
@@ -800,7 +800,7 @@ theorem call_close_records
                 rw [hr1_eq']
                 rcases hearly with hst | hst
                 · exact ((hrows.pre_sync_clean nm.row r hslI).2.1 hst).2.2.2
-                · exact (hwfI.connected (by simp [HasFourTuple, hst])).receive_bounds.window_limit
+                · exact (hwfI.connected (by simp [HasFourTuple, hst])).window_limit
               · exact hrows.pre_sync_clean j r' hsl0
             send_max_le_buf := fun j r' hsl hft => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -1159,22 +1159,22 @@ theorem call_close_records
             exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
               (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
           have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 := by
-            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-            · rw [hr1_eq']; exact hwfI.1
+            refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_ }
+            · rw [hr1_eq']; exact hwfI.recv_ring
             · rw [hr1_eq']; rcases hearly with hst | hst
-              · rw [hst]; exact hwfI.2.1
-              · rw [hst]; exact ringWf_clear hwfI.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.1
-            · rw [hr1_eq']; rcases hearly with hst | hst <;> (rw [hst]; exact hwfI.2.2.2.1)
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.1
-            · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.2.1
+              · rw [hst]; exact hwfI.send_ring
+              · rw [hst]; exact ringWf_clear hwfI.send_ring
+            · rw [hr1_eq']; exact hwfI.recv_storage
+            · rw [hr1_eq']; rcases hearly with hst | hst <;> (rw [hst]; exact hwfI.send_storage)
+            · rw [hr1_eq']; exact hwfI.early_rows
+            · rw [hr1_eq']; exact hwfI.sacked_rows
+            · rw [hr1_eq']; exact hwfI.sack_board
+            · rw [hr1_eq']; exact hwfI.early_runs
+            · rw [hr1_eq']; exact hwfI.ack_delay_le
+            · rw [hr1_eq']; exact hwfI.challenge_le
+            · rw [hr1_eq']; exact hwfI.keep_alive_ms_ok
+            · rw [hr1_eq']; exact hwfI.user_timeout_ms_ok
+            · rw [hr1_eq']; exact hwfI.idle_off_iff
             · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE],
                 by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
             · intro hlis; rw [hst1] at hlis; cases hlis
@@ -1385,7 +1385,7 @@ theorem call_close_records
                 rw [hr1_eq']
                 rcases hearly with hst | hst
                 · exact ((hrows.pre_sync_clean nm.row r hslI).2.1 hst).2.2.2
-                · exact (hwfI.connected (by simp [HasFourTuple, hst])).receive_bounds.window_limit
+                · exact (hwfI.connected (by simp [HasFourTuple, hst])).window_limit
               · exact hrows.pre_sync_clean j r' hsl0
             send_max_le_buf := fun j r' hsl hft => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

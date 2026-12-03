@@ -1,4 +1,5 @@
 import TcpLayerTopTimersBurstHost
+import TcpLayerStepClock
 import TcpLayerTopTimersBurstSentSentFacts
 import TcpLayerTopTimersTickRow
 import TcpLayerTopTimersRtoSpecs
@@ -30,7 +31,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
 open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
@@ -97,11 +98,11 @@ theorem timerRowUnsent_of_cond
         mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerStepClock.effNow s' now) = ok after →
       SlotSome mem s'' at_ row' →
       TcpLayerTopTimersBurstSent.SentCursor row s'.built.plan after endSeq →
       row' = unsentAfterSent (planOccupies s'.built.plan) after →
-      s''.clock = TcpLayerTopTimersChosen.effNow s' now →
+      s''.clock = TcpLayerStepClock.effNow s' now →
       cs (slotRecordId at_ row) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc →
       UnsentSentCond mem laws config key s' s'' cs init l es now at_ row row' inc out' seg tos hop f) :
@@ -120,8 +121,8 @@ theorem timerRowUnsent_of_cond
     hs_ow, hs_os, hs_ol, hs_dm, hs_da, hs_ro, hs_ao, _, hturn, hs_key⟩ :=
     unsent_row_written now hd at_ hRel hprep hsel hRel' hz f
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft0⟩ := hRows'.slot_wf at_ row hslot
-  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hgl, hmatch0, _⟩ :=
-    hft0 hready.live
+  obtain ⟨inc, hgl, hmatch0, _⟩ :=
+    (hft0 hready.live).matched
   have hne_cs : cs (slotRecordId at_ row) ≠ [] := fun h0 => by rw [h0] at hgl; cases hgl
   obtain ⟨init, last, hsplit⟩ := (List.eq_nil_or_concat (cs (slotRecordId at_ row))).resolve_left hne_cs
   rw [List.concat_eq_append] at hsplit

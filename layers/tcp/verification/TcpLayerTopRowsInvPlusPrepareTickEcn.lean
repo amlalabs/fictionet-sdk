@@ -1,4 +1,5 @@
 import TcpLayerTopRowIwFrames
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopRowRecoveryFrame
@@ -44,8 +45,8 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
-  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -288,8 +289,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       have hinc'_proto : inc'.proto = inc.proto := by
         change proj (entries inc'.log) = proj (entries inc.log)
         rw [hinc'_ent]; unfold proj; rw [List.filterMap_append]; simp [Entry.event?]
-      obtain ⟨_, _, _, _, _, _, hsack_wf, _, _, _, _, _, _, _, _, hft_wf⟩ :=
-        hRows.1.slot_wf at_ row slot
+      have hsack_wf := (hRows.1.slot_wf at_ row slot).sack_board
+      have hft_wf := (hRows.1.slot_wf at_ row slot).connected
       obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft_wf hft
       rw [hlast_some] at last0

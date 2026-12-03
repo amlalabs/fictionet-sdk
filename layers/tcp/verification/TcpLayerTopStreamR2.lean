@@ -94,8 +94,9 @@ theorem row_r2_new {nm : Nat} {x : Tx}
         probesAnswered a (proj tr) = true := by
   intro a tr y hocc hout r2 hr2
   have hproto : proj (entries inc.log) = inc.proto := rfl
-  obtain ⟨_, issUna, una_next, next_max, _⟩ :=
-    (rows.slot_wf at_ row slot).connected four
+  have issUna := ((rows.slot_wf at_ row slot).connected four).iss_le_una
+  have una_next := ((rows.slot_wf at_ row slot).connected four).una_le_next
+  have next_max := ((rows.slot_wf at_ row slot).connected four).next_le_max
   have hset := hrm.settings_sync.2.2.1
   obtain ⟨ms, rfl⟩ := r2_shape a tr y r2
     ⟨_, hset, fun t ht => by

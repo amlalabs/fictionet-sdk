@@ -237,7 +237,7 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (closeEvs_no_wire_close_of_close (closeEntries_close now.val adv fresh expired cause r)) (closeEvs_no_rtt_cleared_of_close (closeEntries_close now.val adv fresh expired cause r)) hxopen
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend' hR hRows oldNotBefore oldDue ?_)
   intro hold
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hold.slot_wf
+  have hft4 := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, inc, hlast, hrmi, _⟩ := hft4 hft
   obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast

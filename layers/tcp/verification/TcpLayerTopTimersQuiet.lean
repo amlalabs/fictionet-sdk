@@ -28,6 +28,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRecoverable TcpLayerTopTimersWake TcpLayerTopTimersChosen
+open TcpLayerStepClock
   TcpLayerTopTimersWakeStep TcpLayerTopTimersProgress TcpLayerTopTimersBurstRows
   TcpLayerTopTimersBurstHost TcpLayerTopTimersReset TcpLayerTopTimersDeferred
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
@@ -1003,8 +1004,7 @@ private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, reads, rows, notBefore, _⟩ := hRel.witness
   have fourTuple : HasFourTuple row.incarnation.state := by rw [htw]; trivial
   have facts := (rows.slot_wf i row hslot).connected fourTuple
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, last, matched, _⟩ := facts
+  obtain ⟨inc, last, matched, _⟩ := facts.matched
   have active : ActiveRowInc mem laws s cs l i row inc := by
     refine ⟨hslot, ?_, last, matched⟩
     change row.incarnation.state ≠ .Closed
@@ -1025,23 +1025,23 @@ theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hde := hNb.idle_deadlines_exact i row hslot
   have hwf := hRows.slot_wf i row hslot
   have hiss_una : HasFourTuple row.incarnation.state → row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := fun hft =>
-    (hwf.connected hft).2.1
+    (hwf.connected hft).iss_le_una
   refine ⟨burstRowWf_of_rel hRel hslot, hRows.live_no_reset i row hslot,
     hNb.time_wait_only i row hslot, hNb.timers_wake_eq i row hslot,
     ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2.1 hi).1, kaDeadline_eq_keepAliveDeadline],
       by rw [(hde.2.2.2.1 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
     fun hft hns => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw, ?_⟩
   · have hf := hwf.connected hft
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc, _, hmatch, _⟩ := hf
+    obtain ⟨_, _, hmatch, _⟩ := hf.matched
     have hag := (hmatch.agreed_sync hft hns).1
     change row.agreed.send_mss.val ≤ 1460
     cases h1 : row.ends.network <;> cases h2 : row.agreed.stamps <;>
       rw [h1, h2] at hag <;> dsimp only at hag <;> omega
   · intro hft
     have facts := hwf.connected hft
-    obtain ⟨_, _, _, _, _, span, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _, _, _, _, _,
-      congestion, _⟩ := facts
+    have span := facts.send_room
+    have cap := facts.rto_max
+    have congestion := facts.congestion_wf
     exact ⟨(span_of_room span), congestion.1, (hNb.rtt_min_floor i row hslot).2, cap⟩
 
 private theorem quietRowWf_mono {Bf Rn : Type}

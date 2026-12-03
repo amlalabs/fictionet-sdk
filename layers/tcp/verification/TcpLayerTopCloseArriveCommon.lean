@@ -1973,8 +1973,11 @@ theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
   have hrmi := hact.2.2.2
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf := hRows.slot_wf i row hslot
-  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hmax_diff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin_wf, _⟩ :=
-    hwf.connected h4t
+  have hiss_le_una := (hwf.connected h4t).iss_le_una
+  have huna_le_nxt := (hwf.connected h4t).una_le_next
+  have hnxt_le_max := (hwf.connected h4t).next_le_max
+  have hmax_diff := (hwf.connected h4t).send_room
+  have hfin_wf := (hwf.connected h4t).fin_sent
   have hstate := hrmi.state_sync h4t
   rw [htw] at hstate
   have hofa : ourFinAcked inc.agreed inc.proto = true := hstate.2.2.2

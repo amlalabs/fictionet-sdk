@@ -529,7 +529,7 @@ theorem recordsInv_of_empty {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (rows : RowsInv mem laws config key s cs []) : RecordsInv laws s cs := by
   intro i row slot
   by_cases four : HasFourTuple row.state
-  · obtain ⟨inc0, _, matches0, _⟩ := rows.four_tuple_incarnation slot four
+  · obtain ⟨inc0, _, matches0, _⟩ := (rows.connected slot four).matched
     have named := matches0.in_names
     simp [toHostLog, names] at named
   · exact LastRecords.of_not_four four

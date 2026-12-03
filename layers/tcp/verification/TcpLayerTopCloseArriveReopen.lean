@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseReceiveState
 import TcpLayerTopDataGeneralEnvTraceSyn
@@ -335,7 +336,7 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
     simp [s1, hnot]
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
@@ -471,7 +472,7 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
           mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row1 := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
     simp [s1, hnot]
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
@@ -660,7 +661,7 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
           ok (.Row slot, after)) := by
   let started : Tcp M Bf Rn Rw Ow := { s with clock := now, rows := rows }
   have clock : Tcp.step_clock mem started now = ok (now, started) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     have sameTime : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
     simp [started, sameTime]
   have selected : Tcp.find_for mem started net decoded.fields.source_port decoded.fields.destination_port =
@@ -1904,8 +1905,16 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
   have hslot := hact.1
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
-  obtain ⟨hrbuf0, hsbuf0, hrcap0, hscap0, hre0, hsk0, _, _, ackDelay, _, keepAlive,
-    timeout, _, _, _, h4t0⟩ := hwf0
+  have hrbuf0 := hwf0.recv_ring
+  have hsbuf0 := hwf0.send_ring
+  have hrcap0 := hwf0.recv_storage
+  have hscap0 := hwf0.send_storage
+  have hre0 := hwf0.early_rows
+  have hsk0 := hwf0.sacked_rows
+  have ackDelay := hwf0.ack_delay_le
+  have keepAlive := hwf0.keep_alive_ms_ok
+  have timeout := hwf0.user_timeout_ms_ok
+  have h4t0 := hwf0.connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, _, _, _, hgen0⟩ :=
     h4t0 h4t
   have hrf := reopen_facts_of_ok
@@ -2238,7 +2247,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
   have hQ := hrel.host_queue
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, connected⟩ := hwf0
+  have connected := hwf0.connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, inc, hinc_last, hrmi, hgen_pos⟩ :=
     connected h4t
   have hact : ActiveRowInc mem laws s cs l i row inc :=
@@ -2568,8 +2577,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi0⟩
       · have hftj : HasFourTuple r'.state := by
           cases h0 : r'.state <;> first | exact absurd h0 hne_cl' | exact absurd h0 hlis | trivial
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          c0, hlast0, hrmi0, -⟩ := hwfj.connected hftj
+        obtain ⟨_, hlast0, hrmi0, -⟩ := (hwfj.connected hftj).matched
         rw [hlast'] at hlast0; obtain rfl := Option.some.inj hlast0
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi0⟩
   -- Prove `ClockInv` on `s'`, `l'`
@@ -2983,7 +2991,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           simp [established, peerSynFound, oldSnd.2.2.2.1, hiss_lt_una]
         obtain ⟨congestionNow, mssLow, mssHigh, dupThreshold, dupCount, fast, inLoss,
           episode, recoveryPoint, _, _, previousLoss, _⟩ := hrmi.cong_sync h4t oldEstablished
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, congestionWf, _⟩ := connected h4t
+        have congestionWf := (connected h4t).congestion_wf
         have sendKept : row2.incarnation.send = row.incarnation.send := htp02.send
         have recvKept : row2.incarnation.recv = row.incarnation.recv := htp02.recv
         have tsRecentKept : row2.incarnation.ts_recent = row.incarnation.ts_recent := htp02.ts_recent
@@ -3123,13 +3131,13 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
               fun g => oldEcn.2.2.2.2.2.2.2.2.2.2 (Or.inl (by rw [agreedKept] at g; exact g))⟩,
           by rw [hdl_ent, hdl_proto, sendKept, sendColdKept]; exact hrmi.urgent_sync h4t,
           by rw [rttKept]; exact (by
-            obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, bounded, _⟩ := connected h4t
+            have bounded := (connected h4t).estimate_bounded
             exact bounded),
           by rw [rttKept]; exact (by
-            obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, floor, _⟩ := connected h4t
+            have floor := (connected h4t).rto_min
             exact floor),
           by rw [rttKept]; exact (by
-            obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ceiling, _⟩ := connected h4t
+            have ceiling := (connected h4t).rto_max
             exact ceiling),
           by rw [hdl_ent, rttKept]; exact (hrmi.rto_sync h4t).1,
           by rw [hdl_ent, rttKept]; exact (hrmi.rto_sync h4t).2,
@@ -3154,13 +3162,13 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
             rw [hrmi.sent_le_now t (Nat.le_trans oldClock ht), hrmi.sent_le_now now1.val oldClock],
           by rw [agreedKept]; exact hrmi.receive_mss_ok h4t,
           by rw [agreedKept]; exact (by
-            obtain ⟨-, -, -, -, -, -, -, -, shift, _⟩ := connected h4t
+            have shift := (connected h4t).send_shift_le
             exact shift),
           by rw [agreedKept]; exact (by
-            obtain ⟨-, -, -, -, -, -, -, -, -, shift, _⟩ := connected h4t
+            have shift := (connected h4t).receive_shift_le
             exact shift),
-          by rw [newSettings]; exact oldSlot.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [newSettings]; exact oldSlot.2.2.2.2.2.2.2.2.2.2.2.1,
+          by rw [newSettings]; exact oldSlot.keep_alive_ms_ok,
+          by rw [newSettings]; exact oldSlot.user_timeout_ms_ok,
           by rw [hdl_proto]; exact hRows.all_syns_ws nmId hrmi.in_names inc hinc_mem,
           by rw [hdl_proto]; exact hrmi.path_room, htp02.state,
           by rw [sendKept, unaMax],

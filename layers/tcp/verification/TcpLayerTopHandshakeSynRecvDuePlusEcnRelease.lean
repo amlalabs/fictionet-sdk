@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvArmListenRestore
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynRecvDue
 import TcpLayerTopHandshakeSynRecvUnsentRoute
 import TcpLayerTopHandshakeSynRecvCrossingStep
@@ -41,7 +42,7 @@ open TcpLayerTopCloseArriveUntaken hiding netSwap
 open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
-open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -405,7 +406,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       (fun _ => by rw [hproto])
   have hsacked_empty : row1.sacked.len.val = 0 := by
     rw [hsacked]
-    have hruns := hinv.slot_wf.2.2.2.2.2.2.1
+    have hruns := hinv.slot_wf.sack_board
     have hsro := TcpLayerSackInv.board_to_sliceRunsOk hruns.len_le hruns.apart hruns.within
     by_cases hpos : 0 < row.sacked.len.val
     · obtain ⟨hlo, hlt, hhi⟩ := hsro.bounds 0 hpos

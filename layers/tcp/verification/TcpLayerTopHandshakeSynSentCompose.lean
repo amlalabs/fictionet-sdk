@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentFolded
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentDue
 import TcpLayerTopHandshakeSynSentZeroMss
 import TcpLayerTopHandshakeSynSentZeroMssAbort
@@ -66,10 +67,10 @@ open TcpLayerTopHandshakeSynSentProcess
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec)
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event step_noop_event_with)
+open TcpLayerTopHandshakeSpecs (step_noop_event step_noop_event_with)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv tcpTopRel_of_rowsEquiv_with)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
@@ -169,8 +170,7 @@ theorem synSent_unsent_ack_controlOnly {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
   have wf := (rows.slot_wf slot row selected).connected four
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, inc, last, matched, _⟩ := wf
+  obtain ⟨inc, last, matched, _⟩ := wf.matched
   have hphase : phase inc.agreed inc.proto = .start := by
     have hp := matched.phase_eq
     unfold rowPhase at hp
@@ -304,7 +304,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have equivFields := equiv
@@ -362,7 +362,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
@@ -377,8 +377,11 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeRowSpecs.seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected).connected tuple
+  have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
+  have := ((rows.slot_wf slot row selected).connected tuple).iss_min
+  have := ((rows.slot_wf slot row selected).connected tuple).iss_le_una
+  have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
+  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have fullNext : next.owed_len = Slice.len ((owedLaw laws).view next.owed) := by
@@ -514,7 +517,7 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have equivFields := equiv
@@ -573,7 +576,7 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
@@ -588,8 +591,11 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeRowSpecs.seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected).connected tuple
+  have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
+  have := ((rows.slot_wf slot row selected).connected tuple).iss_min
+  have := ((rows.slot_wf slot row selected).connected tuple).iss_le_una
+  have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
+  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have legacyFalse : Tcp.row_would_owe_reset mem next slot sg = ok false := by
@@ -968,7 +974,7 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   obtain ⟨owed, owedStart, owedLen, _, _, _, _, _, _, _, _, startClock, startCount, startRows⟩ := equiv
@@ -982,8 +988,9 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
       startCount startRows _ find
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple
+  have unaNext := ((rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple).una_le_next
+  have nextMax := ((rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple).next_le_max
+  have maxLimit := ((rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple).max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
@@ -1097,7 +1104,7 @@ theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   obtain ⟨owed, owedStart, owedLen, _, _, _, _, _, _, _, _, startClock, startCount, startRows⟩ := equiv
@@ -1112,8 +1119,9 @@ theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow : Type}
       startCount startRows _ find
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected').connected tuple
+  have unaNext := ((rows.slot_wf slot row selected').connected tuple).una_le_next
+  have nextMax := ((rows.slot_wf slot row selected').connected tuple).next_le_max
+  have maxLimit := ((rows.slot_wf slot row selected').connected tuple).max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have sameUna : row.send.una = row.send.iss :=
@@ -1778,7 +1786,7 @@ theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, startClock, startCount, startRows⟩ := equiv
@@ -1793,12 +1801,12 @@ theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   have hwf := (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple
-  obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ := hwf
+  have unaNext := hwf.una_le_next
+  have nextMax := hwf.next_le_max
+  have maxLimit := hwf.max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
-  have hshift : row.agreed.receive_shift.val ≤ 14 := by
-    have hwfShift := (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).listener
-    omega
+  have hshift : row.agreed.receive_shift.val ≤ 14 := hwf.receive_shift_le
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
@@ -1909,7 +1917,7 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, startClock, startCount, startRows⟩ := equiv
@@ -1929,10 +1937,14 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
   obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
   have far : row.incarnation.recv_cold.early_fin = seq.FAR :=
     (facts rel reads rows records selected' state sent list matched).1.early_far
-  have hwfRing := (rows.slot_wf slot row selected').1
+  have hwfRing := (rows.slot_wf slot row selected').recv_ring
   have hwf := (rows.slot_wf slot row selected').connected tuple
-  obtain ⟨_, _, unaNext, nextMax, maxLimit, _, _, _, _, hshift, _, _, _, _, _, _,
-    rttValid, rttBounded, _⟩ := hwf
+  have unaNext := hwf.una_le_next
+  have nextMax := hwf.next_le_max
+  have maxLimit := hwf.max_lt_limit
+  have hshift := hwf.receive_shift_le
+  have rttValid := hwf.config_valid
+  have rttBounded := hwf.estimate_bounded
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   obtain ⟨rfin0, _, maxBound, _, early0⟩ := (rows.pre_sync_clean slot row selected').2.2 state

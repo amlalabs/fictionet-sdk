@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
@@ -136,8 +137,8 @@ open TcpLayerTopRowPath (RowPathCong)
 
 open TcpLayerTopRowSack (RowSackCong)
 
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
-  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 
@@ -310,10 +311,11 @@ theorem recordsStep_same_host_same_rows
           rw [hsame] at hnm; exact hRows.listen_start_clean nm hnm
         all_syns_ws := fun nm hnm => by rw [hsame] at hnm; exact hRows.all_syns_ws nm hnm
         slot_wf := fun i row hs => by
-          obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ :=
-            hRows.slot_wf i row ((hslot_iff i row).1 hs)
-          refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl,
-            fun hl => ?_, fun hf => ?_⟩
+          have hli := (hRows.slot_wf i row ((hslot_iff i row).1 hs)).listener
+          have hft := (hRows.slot_wf i row ((hslot_iff i row).1 hs)).connected
+          refine { (hRows.slot_wf i row ((hslot_iff i row).1 hs)) with
+              listener := fun hl => ?_
+              connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl
             exact ⟨a, inc, b, rmi_same_host_local _ _ hsame hm, c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
@@ -629,19 +631,17 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         by_cases hclr : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
         · rw [walkRow_of_clear b row hclr]
           exact hw
-        · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := hw
-          have hncl : row.state ≠ .Closed := fun hc => hclr (hcl hc).2.2
+        · have hncl : row.state ≠ .Closed := fun hc => hclr (hw.closed hc).2.2
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq]
-          refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-            fun hc => absurd hc hncl, fun hl => ?_, fun hf => ?_⟩
-          · obtain ⟨hw', inc, hl1, hm, hg⟩ := hli hl
+          refine { hw with
+              closed := fun hc => absurd hc hncl
+              listener := fun hl => ?_
+              connected := fun hf => ?_ }
+          · obtain ⟨hw', inc, hl1, hm, hg⟩ := hw.listener hl
             exact ⟨hw', inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
-          · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-              a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, hl1, hm, hg⟩ := hft hf
-            exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-              a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-              inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
+          · obtain ⟨inc, hl1, hm, hg⟩ := (hw.connected hf).matched
+            exact { hw.connected hf with matched := ⟨inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩ }
       closed_inc_ended := fun nm hnm inc hinc hno =>
         hrows.1.closed_inc_ended nm hnm inc hinc (fun ho => hno (owns_fwd (b := b) hiff ho))
       unique_tcb := fun i j r1' r2' hij hs1 hs2 hf1 hf2 => by

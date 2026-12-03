@@ -1,4 +1,5 @@
 import TcpLayerTopDataCong
+import TcpLayerStepClock
 import TcpLayerArrive
 import TcpLayerTopCloseArriveAckOfSynSpec
 import TcpLayerTopCloseArriveAckSpec
@@ -11,7 +12,7 @@ Total, named-projection `*_spec` lemmas for rows in an open data state
 `OpenRowWf`, the per-slot structural clauses of `RowsInv`:
 * Decode/segment/host helpers: `decode_ok_bounds`, `decode_received_ok_bounds`,
   `arrive_seg_of_spec`, `arrive_segment_length_spec`, `arrive_reset_for_spec`,
-  `ends_of_spec`, `tcp_step_clock_spec`, `conn_tx_tos_spec`, `tcp_owe_with_ts_spec`,
+  `ends_of_spec`, `conn_tx_tos_spec`, `tcp_owe_with_ts_spec`,
   `find_for_congr`
 * Open-row text with no FIN kept ahead of RCV.NXT, SACK ingest, and the tick:
   `arrive_text_nofin_open_spec`, `arrive_ingest_sack_sync_spec`, `output_tick_open_spec`
@@ -486,14 +487,6 @@ theorem ends_of_spec (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
     ∃ e : conn.Ends, ends_of net sp dp = ok e ∧ e.local_port = dp ∧ e.remote_port = sp := by
   unfold ends_of
   cases net <;> exact ⟨_, rfl, rfl, rfl⟩
-
-theorem tcp_step_clock_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    Tcp.step_clock mem s now =
-      ok (if now > s.clock then now else s.clock,
-          if now > s.clock then { s with clock := now } else s) := by
-  unfold Tcp.step_clock
-  by_cases h : now > s.clock <;> simp only [h, ↓reduceIte]
 
 theorem conn_tx_tos_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -2163,8 +2156,11 @@ theorem openRowWf_of_slot {M Bf Rn Rw Ow : Type}
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
     (state : IsOpenDataState row.incarnation.state) : OpenRowWf (bufLaw laws) (runsLaw laws) row := by
-  obtain ⟨recvRing, sendRing, -, -, -, -, sack, early, -, -, -, -, -, -, -, live⟩ :=
-    rows.slot_wf i row slot
+  have recvRing := (rows.slot_wf i row slot).recv_ring
+  have sendRing := (rows.slot_wf i row slot).send_ring
+  have sack := (rows.slot_wf i row slot).sack_board
+  have early := (rows.slot_wf i row slot).early_runs
+  have live := (rows.slot_wf i row slot).connected
   obtain ⟨sendCycle, issUna, unaNext, nextMax, maxLimit, sendSpan, sendWindow, maxWindow,
     sendShift, recvShift, recvCycle, irsNext, nextEdge, recvWindow, -, edgeLimit, rttConfig,
     rttBound, -, -, -, -, -, -, checksum, congestion, -⟩ := live (open_has_four_tuple state)
@@ -2206,7 +2202,6 @@ theorem openRowWf_of_slot {M Bf Rn Rw Ow : Type}
 #print axioms arrive_segment_length_spec
 #print axioms arrive_reset_for_spec
 #print axioms ends_of_spec
-#print axioms tcp_step_clock_spec
 #print axioms conn_tx_tos_spec
 #print axioms tcp_owe_with_ts_spec
 #print axioms find_for_congr

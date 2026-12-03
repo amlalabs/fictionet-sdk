@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveDuePlusTop
+import TcpLayerStepClock
 import TcpLayerTopRowSackFirstEmit
 import TcpLayerTopPhases
 import TcpLayerTopRowsInvPlus
@@ -109,7 +110,7 @@ open TcpLayerTopRowsInvPlus (ReopenKept RowRecords RecordsInv RowsInvPlus TcpTop
   ArriveOblPlus tcp_new_inv_plus)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
 open TcpLayerTopTimersSendEndpoint (endpointTraceUntimed_and_noPending_snoc_sent)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag emitCallsEvs
@@ -180,14 +181,14 @@ theorem twRowFacts_of_tcpTopInvPlus
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
     have four : HasFourTuple row.state := by rw [htw]; trivial
     obtain ⟨_, last, _, _⟩ :=
-      rowsPlus.rows.four_tuple_incarnation hslot four
+      (rowsPlus.rows.connected hslot four).matched
     exact (rowsPlus.reads hslot last).tw_probes_zero htw
   ecn_off_quiet i row hasFin sel htw := by
     obtain ⟨_, _, rowsPlus, _, _⟩ := hRel.witness
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
     have four : HasFourTuple row.state := by rw [htw]; trivial
     obtain ⟨_, last, _, _⟩ :=
-      rowsPlus.rows.four_tuple_incarnation hslot four
+      (rowsPlus.rows.connected hslot four).matched
     exact (rowsPlus.reads hslot last).ecn_off_quiet four
 
 /-- Direct export of `TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs`. -/
@@ -568,8 +569,7 @@ theorem timer_row_unsent_plus_of_minimal :
   have hRows := hRowsP.1
   set nm := slotRecordId at_ row
   have hwf_ft := (hRows.slot_wf at_ row hslot).connected ready0.live
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, inc, hlast_inc, hrm0, _⟩ := hwf_ft
+  obtain ⟨inc, hlast_inc, hrm0, _⟩ := hwf_ft.matched
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hlast_inc
   have hpair_eq : endsToPair row.ends = inc.pair := hrm0.pair_eq ready0.live
   obtain ⟨seg, hencs, _, hseq, hack, hdlen, hsyn, hfin, _⟩ :=
@@ -621,8 +621,8 @@ theorem timer_row_unsent_plus_of_minimal :
       (slotRecordId at_ after) after inc2 := by
     simpa only [hrec_id_after] using hrm_emit
   have sendBounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val := by
-    obtain ⟨_, _, unaNext, nextMax, _, _⟩ :=
-      (TcpLayerTopInv.RowSlotWf.connected hCR_e.slot_wf) hft_after
+    have unaNext := (hCR_e.slot_wf.connected hft_after).una_le_next
+    have nextMax := (hCR_e.slot_wf.connected hft_after).next_le_max
     exact ⟨unaNext, nextMax⟩
   have noSynAck : after.state ≠ .TimeWait → Reply.synAck ∉ owedReplies inc2.agreed inc2.proto := by
     intro notTimeWait
@@ -893,8 +893,9 @@ theorem timer_row_unsent_plus_of_minimal :
           obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ s'.clock row after
             s'.built hsent
           have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
-            obtain ⟨_, a, b, c, _⟩ :=
-              (hRows.slot_wf at_ row hslot).connected ready0.live
+            have a := ((hRows.slot_wf at_ row hslot).connected ready0.live).iss_le_una
+            have b := ((hRows.slot_wf at_ row hslot).connected ready0.live).una_le_next
+            have c := ((hRows.slot_wf at_ row hslot).connected ready0.live).next_le_max
             change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
             change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
             change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c

@@ -195,7 +195,11 @@ theorem tick_row_r2_rel_with_timing_cs
       OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
   dsimp only [R2Hit] at hr2
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hutms, hidle_iff, hcl, hli, hft4⟩ := hS.slot_wf
+  have hutms := hS.slot_wf.user_timeout_ms_ok
+  have hidle_iff := hS.slot_wf.idle_off_iff
+  have hcl := hS.slot_wf.closed
+  have hli := hS.slot_wf.listener
+  have hft4 := hS.slot_wf.connected
   have hft : HasFourTuple row.state := by
     have hcl' : row.state ≠ .Closed := fun h0 => by
       have hw := (hcl h0).2.1; rw [hw] at hwake; exact lt_irrefl _ hwake.2
@@ -328,8 +332,8 @@ theorem tick_row_r2_rel_with_timing_cs
         (fun h0 => (Bool.or_eq_false_iff.1 h0).1) (fun h0 => (Bool.or_eq_false_iff.1 h0).1)
         hcold
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
-        (by rw [hrowF, hIeq]; exact ringWf_cleared hold.slot_wf.1)
-        (by rw [hrowF, hIeq]; exact ringWf_cleared hold.slot_wf.2.1)
+        (by rw [hrowF, hIeq]; exact ringWf_cleared hold.slot_wf.recv_ring)
+        (by rw [hrowF, hIeq]; exact ringWf_cleared hold.slot_wf.send_ring)
         (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
         (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
@@ -338,7 +342,7 @@ theorem tick_row_r2_rel_with_timing_cs
         (by rw [hrowF]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
         (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]))
     (fun inc net hold hlast hrmi hnet htr0 htimes => by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hold.slot_wf
+      have hft4 := hold.slot_wf.connected
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hus, _, _, _, _, _, _,
         hps, _⟩ := hft4 hft
       have hrnow := hold.row_now_le
@@ -502,7 +506,9 @@ theorem tick_row_r2_rel_with_timing
       OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
   refine tick_row_r2_rel_with_timing_cs hRel hR hRows oldNotBefore oldDue hnow hslot hmut hrun
     hwake hnut hret hmax hr2 (fun inc hlast => ?_) hnsr
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hft4⟩ := hRows.slot_wf at_ row hslot
+  have hcl := (hRows.slot_wf at_ row hslot).closed
+  have hli := (hRows.slot_wf at_ row hslot).listener
+  have hft4 := (hRows.slot_wf at_ row hslot).connected
   have hft : HasFourTuple row.state := by
     have hcl' : row.state ≠ .Closed := fun h0 => by rw [(hcl h0).2.1] at hwake; exact lt_irrefl _ hwake.2
     have hli' : row.state ≠ .Listen := fun h0 => by rw [(hli h0).1] at hwake; exact lt_irrefl _ hwake.2
@@ -698,7 +704,9 @@ theorem tick_row_out_r2_with_timing
         OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
   refine tick_row_out_r2_with_timing_cs hR hRows oldNotBefore oldDue rel clock slot wake notIdle
     retransmit outstanding reached (fun inc hlast => ?_) direct tick
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hft4⟩ := hRows.slot_wf at_ row slot
+  have hcl := (hRows.slot_wf at_ row slot).closed
+  have hli := (hRows.slot_wf at_ row slot).listener
+  have hft4 := (hRows.slot_wf at_ row slot).connected
   have hft : HasFourTuple row.state := by
     have hcl' : row.state ≠ .Closed := fun h0 => by rw [(hcl h0).2.1] at wake; exact lt_irrefl _ wake.2
     have hli' : row.state ≠ .Listen := fun h0 => by rw [(hli h0).1] at wake; exact lt_irrefl _ wake.2

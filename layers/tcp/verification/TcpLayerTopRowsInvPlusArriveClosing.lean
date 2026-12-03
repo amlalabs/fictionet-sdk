@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusArriveOpenData
+import TcpLayerStepClock
 
 /-! # `CLOSING` / `LAST-ACK` arrival producers over `TcpTopInvPlus` (`TcpLayerTopRowsInvPlusArriveClosing`)
 
@@ -17,7 +18,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoCond
@@ -154,8 +155,9 @@ theorem closing_due_kept_plus
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := relS.witness
   have h4tA : HasFourTuple row.state := (IsCloseOrOpenState.of_closing state).four
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA
+  have a17 := (hwfA.connected h4tA).config_valid
+  have a18 := (hwfA.connected h4tA).estimate_bounded
+  have a26 := (hwfA.connected h4tA).congestion_wf
   have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (IsCloseOrOpenState.of_closing state).ne_synReceived
   have hwakeA := hNbA.timers_wake_eq i row hslot
@@ -168,7 +170,7 @@ theorem closing_due_kept_plus
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
-      now1 hnsA hwfA.2.1 hwfA.1 a26.1 a17 a18
+      now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
   have hbl_row : ∀ r' : conn.Conn Bf Rn, backToListen row.state r'.state = false :=
     fun r' => (IsCloseOrOpenState.of_closing state).backToListen_false r'.state
   have state1 : cT0.state = .Closing ∨ cT0.state = .LastAck := curState ▸ state
@@ -275,8 +277,7 @@ theorem closing_due_kept_plus
   have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key).clock L1 now1 := by
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (rows1.slot_wf i cT0 curSlot).connected h4t1
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((rows1.slot_wf i cT0 curSlot).connected h4t1).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hrec1 : RowRecords (runsLaw laws) cT0 inc := (rowsPlus1.2 i cT0 curSlot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
@@ -460,9 +461,9 @@ theorem closing_due_kept_plus
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes cT0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1.host_queue.advice_owed_sound hadv i cT0 curSlot)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
+      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
     obtain ⟨⟨hR1, hAt, hOT⟩, stepR⟩ := H
@@ -727,9 +728,14 @@ theorem closing_due_kept_plus
           have hndL : Lookup.discardsIngress x.arrival = false := by rw [hxarr]; exact hnd
           have hinc_mem : inc ∈ cs1 (slotRecordId i cT0) := by
             rw [hcs_eq]; exact List.mem_append_right _ (List.mem_singleton_self _)
-          obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, -, -,
-            -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-            (TcpLayerTopInv.RowSlotWf.connected hwf1) h4t1
+          have hiss_lo := (hwf1.connected h4t1).iss_min
+          have hiss_una := (hwf1.connected h4t1).iss_le_una
+          have huna_nxt := (hwf1.connected h4t1).una_le_next
+          have hnxt_max := (hwf1.connected h4t1).next_le_max
+          have hmax_lim := (hwf1.connected h4t1).max_lt_limit
+          have hflight := (hwf1.connected h4t1).send_room
+          have hmaxw := (hwf1.connected h4t1).max_window_limit
+          have hfin_wf := (hwf1.connected h4t1).fin_sent
           have hmax_buf := rows1.send_max_le_buf i cT0 curSlot h4t1
           have huna_iss := (rows1.syn_una_iss_sync i cT0 curSlot h4t1).2
           have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl

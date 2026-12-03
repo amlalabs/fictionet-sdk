@@ -25,6 +25,7 @@ actual row operations called inside `Tcp.choose_len`, `Tcp.offer`,
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersBurst
+open TcpLayerStepClock
 open TcpLayerTopTimersWake (far_val)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 

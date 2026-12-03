@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusKit
+import TcpLayerStepClock
 import TcpLayerTopPhases
 import TcpLayerTopCloseTwFacts
 import TcpLayerTopCloseArrivalInputs
@@ -100,7 +101,7 @@ open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 open TcpLayerTopHandshakeSynRecvDispatchProc (SynRecvProcArm)
 open TcpLayerTopHandshakeSynRecvConnected (SynRecvRoute)
 open TcpLayerTopHandshakeSynRecvDue (SynRecvDueInputs SynRecvProcArmTaken)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 open TcpLayerTopTimersTickTake (TickRun)
 
 set_option autoImplicit false
@@ -962,8 +963,8 @@ theorem synRecv_dispatch_of_rowsInvPlus
   have hwf := (hRows.slot_wf at_ row hslot).connected hft
   have huna : row.send.una.val < 2 ^ 62 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-    have hmax_lt := hwf.2.2.2.2.1
-    have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.2.2.1 hwf.2.2.2.1
+    have hmax_lt := hwf.max_lt_limit
+    have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.una_le_next hwf.next_le_max
     omega
   obtain ⟨wr, hwr_ok⟩ : ∃ wr, Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := by
     obtain ⟨b, hb, _⟩ :=

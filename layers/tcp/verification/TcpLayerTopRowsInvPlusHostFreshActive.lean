@@ -1,4 +1,5 @@
 import TcpLayerTopRowDeferredOriginNative
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
@@ -129,7 +130,7 @@ theorem step_fresh_open_active_plus
       ⟨n_cnt, hcnt'.trans hcnt_s, hat_lt0, by rw [hrow' at_]; simp⟩
     have hft_row'' : HasFourTuple row''.state := by change HasFourTuple row'.state; rw [hrow''_facts.1]; trivial
     obtain ⟨inc0, hlast0, hrm0, -⟩ :=
-      hRows_rel'.four_tuple_incarnation hslot_at' hft_row''
+      (hRows_rel'.connected hslot_at' hft_row'').matched
     have hinc0_eq : inc0 = inc' := by
       have : (cs_rel' nm').getLast? = some inc0 := hlast0
       rw [hcs_eq, List.getLast?_singleton, Option.some.injEq] at this
@@ -279,7 +280,7 @@ theorem call_open_active_fresh_plus
   obtain ⟨breus, hreus, hreus_iff⟩ := TcpLayerTopHandshakeSpecs.row_reusable_spec laws s row
   have hbreus : breus = true := hreus_iff.mpr ⟨c, ho, hgen, hrep0, fun imp => absurd hrst imp⟩
   rw [hbreus] at hreus
-  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
   have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [Tcp.row_reusable, s1] using hreus

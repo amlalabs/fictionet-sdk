@@ -927,7 +927,19 @@ theorem slotWf_tw_stay {M Bf Rn Rw Ow : Type}
     SlotWf laws config cs' l' i c' := by
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hact.1
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, -, h11, h12, h13, -, -, h16⟩ := hwf0
+  have h1 := hwf0.recv_ring
+  have h2 := hwf0.send_ring
+  have h3 := hwf0.recv_storage
+  have h4 := hwf0.send_storage
+  have h5 := hwf0.early_rows
+  have h6 := hwf0.sacked_rows
+  have h7 := hwf0.sack_board
+  have h8 := hwf0.early_runs
+  have h9 := hwf0.ack_delay_le
+  have h11 := hwf0.keep_alive_ms_ok
+  have h12 := hwf0.user_timeout_ms_ok
+  have h13 := hwf0.idle_off_iff
+  have h16 := hwf0.connected
   obtain ⟨f1, f2, f3, f4, f5, f6, f7, -, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20,
     -, f22, -, -, f25, f26, f27, f28, f29, f30⟩ := h16 h4t
   have hsb_inv' : TcpLayerSackInv.SackBoardInv (runsLaw laws) c' := by
@@ -1156,9 +1168,11 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
     have hsy : synced inc.agreed inc.proto = true := by unfold synced; rw [hph_sync]
     have hrn0 := (hrecv_ok.2.2.2.2.2.2.2.2.2.2 hsy).2.1
     unfold RcvNxtOk at hrn0; rw [hrs] at hrn0; exact hrn0
-  obtain ⟨-, -, hun_le0, hnm_le0, -, -, -, -, -, -, -, -, -, hen0, -, -, -, -, -, -, hkaf_le0, -, -,
-      hlh_le0, -⟩ :=
-    (hRows.slot_wf i row hslot).connected h4t
+  have hun_le0 := ((hRows.slot_wf i row hslot).connected h4t).una_le_next
+  have hnm_le0 := ((hRows.slot_wf i row hslot).connected h4t).next_le_max
+  have hen0 := ((hRows.slot_wf i row hslot).connected h4t).window_limit
+  have hkaf_le0 := ((hRows.slot_wf i row hslot).connected h4t).keep_alive_from
+  have hlh_le0 := ((hRows.slot_wf i row hslot).connected h4t).last_heard
   have hrmi' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' inc' :=
     rmi_tw_stay hact htw huna_max hiss_lt (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le)
       hlh_le0 hkaf_le0 hxt hnsyn hact_stay hrs hdone hq hrn hps_some hstay hopen hno'
@@ -1183,8 +1197,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
       · have hftj : HasFourTuple r'.state := by
           cases h0 : r'.state <;> first | exact absurd h0 hne_cl' | exact absurd h0 hlis | trivial
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          c1, hlast1, hrmi1, -⟩ := hwfj.connected hftj
+        obtain ⟨_, hlast1, hrmi1, -⟩ := (hwfj.connected hftj).matched
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
   -- `ClockInv`
@@ -2021,8 +2034,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
       · have hftj : HasFourTuple r'.state := by
           cases h0 : r'.state <;> first | exact absurd h0 hne_cl' | exact absurd h0 hlis | trivial
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          c1, hlast1, hrmi1, -⟩ := hwfj.connected hftj
+        obtain ⟨_, hlast1, hrmi1, -⟩ := (hwfj.connected hftj).matched
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
   -- `ClockInv`
@@ -2170,7 +2182,17 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
   -- `SlotWf` for closed `c'`
   have hwf0 := hRows.slot_wf i row hslot
   have hslotWf_cl : SlotWf laws config cs' l' i c' := by
-    obtain ⟨h1, h2, h3, h4, h5, h6, -, -, h9, h10, h11, h12, h13, -, -, -⟩ := hwf0
+    have h1 := hwf0.recv_ring
+    have h2 := hwf0.send_ring
+    have h3 := hwf0.recv_storage
+    have h4 := hwf0.send_storage
+    have h5 := hwf0.early_rows
+    have h6 := hwf0.sacked_rows
+    have h9 := hwf0.ack_delay_le
+    have h10 := hwf0.challenge_le
+    have h11 := hwf0.keep_alive_ms_ok
+    have h12 := hwf0.user_timeout_ms_ok
+    have h13 := hwf0.idle_off_iff
     refine ⟨by rw [hrst.recv_buf]; exact ringWf_clear h1,
       by rw [hrst.send_buf]; exact ringWf_clear h2,
       by rw [hrst.recv_buf]; exact h3, by rw [hrst.send_buf]; exact h4,
@@ -2261,7 +2283,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · refine ⟨fun _ => ?_, (fun h0 => by rw [hrst.state] at h0; cases h0), (fun h0 => by rw [hrst.state] at h0; cases h0)⟩
           rw [hrst.recv_edge, hrst.recv_next]
-          exact (hwf0.connected h4t).receive_bounds.window_limit
+          exact (hwf0.connected h4t).window_limit
         · exact hRows.pre_sync_clean j r' hsl0
       send_max_le_buf := fun j r' hsl' hft => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
@@ -2822,8 +2844,7 @@ theorem arrive_phase3_timeWait_reset_full {M Bf Rn Rw Ow : Type}
   have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, read⟩ := selected
     exact read
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, last, matched, _⟩ := (invariants.slot_wf i row selected).connected four
+  obtain ⟨inc, last, matched, _⟩ := ((invariants.slot_wf i row selected).connected four).matched
   have active : ActiveRowInc mem laws s cs l i row inc := by
     refine ⟨selected, ?_, last, matched⟩
     rw [timeWait]
@@ -2946,10 +2967,24 @@ theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
   have hQ := hrel.host_queue
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
-  obtain ⟨hiss_lo, _, _, _, hmax_lim, -, -, maxWin, hsh_snd, -,
-    hirs_lo, hirs_nxt, hnxt_edge, hW_le, _, hedge_lim, -, -, -, -, fromTime, _, outTime,
-    heardTime, -, -, -, -, -, inc, hinc_last, hrmi, _⟩ :=
-    hwf0.connected h4t
+  have hiss_lo := (hwf0.connected h4t).iss_min
+  have hmax_lim := (hwf0.connected h4t).max_lt_limit
+  have := (hwf0.connected h4t).iss_le_una
+  have := (hwf0.connected h4t).una_le_next
+  have := (hwf0.connected h4t).next_le_max
+  have := (hwf0.connected h4t).window_fits_shift
+  have := (hwf0.connected h4t).una_since
+  have maxWin := (hwf0.connected h4t).max_window_limit
+  have hsh_snd := (hwf0.connected h4t).send_shift_le
+  have hirs_lo := (hwf0.connected h4t).irs_min
+  have hirs_nxt := (hwf0.connected h4t).irs_le_next
+  have hnxt_edge := (hwf0.connected h4t).next_le_edge
+  have hW_le := (hwf0.connected h4t).window_limit
+  have hedge_lim := (hwf0.connected h4t).edge_lt_limit
+  have fromTime := (hwf0.connected h4t).keep_alive_from
+  have outTime := (hwf0.connected h4t).outstanding_since
+  have heardTime := (hwf0.connected h4t).last_heard
+  obtain ⟨inc, hinc_last, hrmi, _⟩ := (hwf0.connected h4t).matched
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
   obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, -⟩ :=
@@ -3086,7 +3121,7 @@ theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
   have stays : TwStayRel row ticked now1 inc x :=
     timeWait_silent_stay step silent quietRead.2.1 hxt (hRows.live_no_reset i row hslot hact.2.1)
       (hRows.cold_mask_sound i row hslot) (hidle_eq.trans configuredUt) hka_far configuredUt
-      fromTime outTime heardTime nativeTime window.symm maxWin hwf0.2.2.2.2.2.2.2.2.2.1
+      fromTime outTime heardTime nativeTime window.symm maxWin hwf0.challenge_le
       (by rw [issued]; rfl) (by rw [una, next, huna_max]) phase' state waitEq farEq ece.mp
       hrecv_ok.2.2.2.2.1 headTs
   have eceSame : eceOn (inc.proto ++ [.received x]) = eceOn inc.proto := by
@@ -3271,9 +3306,19 @@ theorem arrive_phase3_timeWait_taken {M Bf Rn Rw Ow : Type}
   have hQ := hrel.host_queue
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
-  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, -, -, -, hsh_snd, -,
-    hirs_lo, hirs_nxt, hnxt_edge, hW_le, hshift_wnd, hedge_lim, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    inc, hinc_last, hrmi, _⟩ := hwf0.connected h4t
+  have hiss_lo := (hwf0.connected h4t).iss_min
+  have hiss_una := (hwf0.connected h4t).iss_le_una
+  have huna_nxt := (hwf0.connected h4t).una_le_next
+  have hnxt_max := (hwf0.connected h4t).next_le_max
+  have hmax_lim := (hwf0.connected h4t).max_lt_limit
+  have hsh_snd := (hwf0.connected h4t).send_shift_le
+  have hirs_lo := (hwf0.connected h4t).irs_min
+  have hirs_nxt := (hwf0.connected h4t).irs_le_next
+  have hnxt_edge := (hwf0.connected h4t).next_le_edge
+  have hW_le := (hwf0.connected h4t).window_limit
+  have hshift_wnd := (hwf0.connected h4t).window_fits_shift
+  have hedge_lim := (hwf0.connected h4t).edge_lt_limit
+  obtain ⟨inc, hinc_last, hrmi, _⟩ := (hwf0.connected h4t).matched
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
   obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, -⟩ :=

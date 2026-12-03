@@ -20,6 +20,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveTwClassify
 open TcpLayerTopCloseArriveTimeWait TcpLayerTopCloseArriveSpec
@@ -54,8 +55,7 @@ theorem due_control {M Bf Rn Rw Ow : Type}
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, last, matched, _⟩ := (rows.slot_wf i row selected).connected four
+  obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched
   have active : ActiveRowInc mem laws s cs l i row inc :=
     ⟨selected, by rw [state]; exact conn.State.noConfusion, last, matched⟩
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by

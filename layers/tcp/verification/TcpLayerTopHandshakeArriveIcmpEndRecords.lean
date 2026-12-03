@@ -1,4 +1,5 @@
 import TcpLayerTopDataGeneralProcHost
+import TcpLayerStepClock
 import TcpLayerTopTimersTickCloseRow
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopHandshakeArriveIcmpQuoted
@@ -67,7 +68,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (hnbW : NotBeforeInv mem laws s cs l) (hdueW : DueInv mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
       (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s') := fun s' hrep => by
@@ -277,7 +278,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                 have hf_i := hwf_i.connected hft
                 have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
                 have huna_lt : row.send.una.val < 2 ^ 62 := by
-                  have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega
+                  have := hf_i.una_le_next; have := hf_i.next_le_max; have := hf_i.max_lt_limit; omega
                 obtain ⟨said, eff_i, row1, hreading, hicmp, hcases⟩ := icmp_error_with_quote_spec
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst

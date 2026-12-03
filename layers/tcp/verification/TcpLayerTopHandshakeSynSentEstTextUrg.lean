@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentEstTextCompose
+import TcpLayerStepClock
 import TcpLayerTopCloseArrivePeerFinGoRow
 
 /-! # SYN-SENT `<SYN,ACK>` with URG: the arrival
@@ -506,7 +507,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
   have pair := matched.pair_eq fourTuple
   rw [pair] at remoteAddr localAddr pairNetwork
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by
@@ -545,8 +546,13 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _, _, _, _, _, _,
-    rttValid, rttBounded, _⟩ := bound
+  have cycle := bound.iss_min
+  have unaNext := bound.una_le_next
+  have nextMax := bound.next_le_max
+  have maxLimit := bound.max_lt_limit
+  have shiftBound := bound.receive_shift_le
+  have rttValid := bound.config_valid
+  have rttBounded := bound.estimate_bounded
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   obtain ⟨rfin0, rbuf0, maxBound, shiftWanted, early0⟩ := (rows.pre_sync_clean at_ row slot).2.2 state
@@ -609,7 +615,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     · show ack.val ≤ row.send.max.val
       omega
   -- The native run.
-  have hwf := (rows.slot_wf at_ row slot).1
+  have hwf := (rows.slot_wf at_ row slot).recv_ring
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
   have rowR : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc :=
     (records at_ row slot).last inc (by rw [list]; simp)
@@ -1179,7 +1185,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
   have pair := matched.pair_eq fourTuple
   rw [pair] at remoteAddr localAddr pairNetwork
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by
@@ -1218,8 +1224,13 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _, _, _, _, _, _,
-    rttValid, rttBounded, _⟩ := bound
+  have cycle := bound.iss_min
+  have unaNext := bound.una_le_next
+  have nextMax := bound.next_le_max
+  have maxLimit := bound.max_lt_limit
+  have shiftBound := bound.receive_shift_le
+  have rttValid := bound.config_valid
+  have rttBounded := bound.estimate_bounded
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   obtain ⟨rfin0, rbuf0, maxBound, shiftWanted, early0⟩ := (rows.pre_sync_clean at_ row slot).2.2 state
@@ -1282,7 +1293,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     · show ack.val ≤ row.send.max.val
       omega
   -- The native run.
-  have hwf := (rows.slot_wf at_ row slot).1
+  have hwf := (rows.slot_wf at_ row slot).recv_ring
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
   have rowR : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc :=
     (records at_ row slot).last inc (by rw [list]; simp)

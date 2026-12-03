@@ -1,4 +1,5 @@
 import TcpLayerTopDataTakeFastRow
+import TcpLayerStepClock
 import TcpLayerTopDataGeneralRowWith
 import TcpLayerTopDataTake
 import TcpLayerTopHandshakeTakeRow
@@ -145,7 +146,7 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
     (by rw [hc1st]; exact conn.State.noConfusion) (by rw [hc1st]; exact conn.State.noConfusion)
     notSynSent
   have hsc : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
-    rw [TcpLayerTopDataTake.tcp_step_clock_spec]
+    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.effNow, TcpLayerStepClock.stepped]
     have hng : ¬ (now1 > now1) := Nat.lt_irrefl _
     simp only [hclk, hng, ↓reduceIte]
   have hign : syn_ignored seg.flags sy net = ok false := by
@@ -400,7 +401,10 @@ theorem fastRow_of_slot {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (hest : row.state = .Established) : FastRow laws row := by
   have hft : HasFourTuple row.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf i row hslot
-  obtain ⟨hrx, htx, -, -, -, -, hsack, -, -, -, -, -, -, -, -, hY⟩ := hwf
+  have hrx := hwf.recv_ring
+  have htx := hwf.send_ring
+  have hsack := hwf.sack_board
+  have hY := hwf.connected
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, -, hsh, -,
     -, -, hnxt_edge, -, -, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, htx_ok, hcong, -⟩ := hY hft
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl

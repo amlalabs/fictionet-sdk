@@ -645,8 +645,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot sack sack_len hlift
         hadvA hle hlowA
     have hwfR := hRows.slot_wf at_ row hslot
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, hroomR, -⟩ := hwfR.connected hft
+    have hroomR := (hwfR.connected hft).window_storage
     have hlo : 4294967296 ≤ row.recv.next.val := by
       have hc := env.recv_cycle
       have hi := env.recv_irs_nxt
@@ -666,7 +665,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         segIn.ip optRtt optUrg optCong emitCwndRed := by
       have nat := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native
         (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
-        env.recv_win hwfR.2.2.2.2.2.2.2.1 hroomR
+        env.recv_win hwfR.early_runs hroomR
         (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))
         hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen freshR.not_fast
         freshR.prev_loss_zero env.una_iss (readsR.synrecv_max hsr)
@@ -769,7 +768,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         (slotRecordId at_ row) s.clock.val :=
       fun idx rx h1 h2 h3 => hDue.ack_deadline_armed at_ row inc idx rx hactive h1 h2 h3
     have hnotB := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft)
-    have hruns := hwfR.2.2.2.2.2.2.2.1
+    have hruns := hwfR.early_runs
     have hclk2 : s.clock.val ≤ s2.clock.val := by
       rw [F.clock2, F.eff_eq]; exact Nat.le_max_right _ _
     have hdata := TcpLayerTopHandshakeSynRecvFrontStep.synRecv_front_seg_data F

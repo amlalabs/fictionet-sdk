@@ -589,8 +589,7 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
       · have hftj : HasFourTuple r'.state := by
           cases h0 : r'.state <;> first | exact absurd h0 hne_cl' | exact absurd h0 hlis | trivial
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          c1, hlast1, hrmi1, -⟩ := hwfj.connected hftj
+        obtain ⟨_, hlast1, hrmi1, -⟩ := (hwfj.connected hftj).matched
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
   -- `ClockInv`

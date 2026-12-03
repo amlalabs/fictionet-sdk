@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentFolded
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentProcessStep
 import TcpLayerTopHandshakeSynSentClassify
 import TcpLayerTopCloseArriveTwClassifyRel
@@ -405,7 +406,12 @@ theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, issUna, unaNext, nextMax, maxLimit, flight, _⟩ := bound
+  have cycle := bound.iss_min
+  have issUna := bound.iss_le_una
+  have unaNext := bound.una_le_next
+  have nextMax := bound.next_le_max
+  have maxLimit := bound.max_lt_limit
+  have flight := bound.send_room
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   rw [cycleValue] at cycle
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -476,7 +482,7 @@ theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
     simp only [kept, unicast, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     exact action
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by

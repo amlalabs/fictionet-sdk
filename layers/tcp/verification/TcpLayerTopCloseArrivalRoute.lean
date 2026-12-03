@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveTimeWait
+import TcpLayerStepClock
 import TcpLayerTopCloseCallRecords
 import TcpLayerTopCloseAbortRecords
 import TcpLayerTopClosePullStep
@@ -41,8 +42,7 @@ theorem selectedCloseArrival {M Bf Rn Rw Ow : Type}
     exact slot
   obtain ⟨cs, reads, rows, notBefore, due⟩ := rel.witness
   have wf := rows.slot_wf i row selected
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, last, matched, _⟩ := wf.connected four
+  obtain ⟨inc, last, matched, _⟩ := (wf.connected four).matched
   have live : row.state ≠ .Closed := by
     intro closed
     rw [closed] at four
@@ -200,7 +200,7 @@ theorem arrive_close_transport_cases {M Bf Rn Rw Ow : Type}
   obtain rfl := Result.ok_injective datagram'
   cases group : input.facts.broadcastDestination with
   | true =>
-      obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+      obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
       have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
           time ≤ (tcpHostForm config.receive_bytes key).clock l now := by
         intro event member time recorded

@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveTwSpec
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveTwRfcEndpointStay
 import TcpLayerTopCloseArriveTwRfcEndpointReset
 import TcpLayerTopCloseArriveTwRfcHostReads
@@ -474,7 +475,7 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
     simp [s1, hnot]
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=

@@ -1,4 +1,5 @@
 import TcpLayerTopInv
+import TcpLayerStepClock
 import TcpLayerTopTimersWake
 import TcpLayerTopTimersChosen
 
@@ -24,7 +25,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersWake (planOf far_val)
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
 open TcpLayerTopTimersTickRow (seq_sub0_spec)
 
@@ -1535,7 +1536,8 @@ theorem plan_held_buffer_positive {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Held) :
       0 < row.send_buffer.len.val := by
-    obtain ⟨_, _, _, _, _, _, sack, _, _, _, _, _, _, _, _, bounds⟩ := wf
+    have sack := wf.sack_board
+    have bounds := wf.connected
     obtain ⟨_, _, lower, upper, maximum, span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, congestion, _⟩ := bounds four
     exact plan_open_held_buffer_positive _ _ _ _ (runsLaw laws) row sack congestion.1 maximum
       (lower.trans upper) (span_of_room span) run
@@ -1589,8 +1591,8 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   have hu64 := u64_max_val
   have husz := usize_max_le_u64_max
   have hbuf2 : 2 * row.send_buffer.len.val ≤ U64.max := by
-    have h1 := hwf.2.1.1
-    have h2 := hwf.2.1.2.1
+    have h1 := hwf.send_ring.1
+    have h2 := hwf.send_ring.2.1
     omega
   have hopen : HasFourTuple row.incarnation.state →
       ∃ p, output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1599,12 +1601,18 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
     intro h4
     have h4w := hwf.connected h4
-    simp only [ConnectedRowWf, conn.Conn.send, conn.Conn.congestion] at h4w
-    have hsack := hwf.2.2.2.2.2.2.1
+    have hiss_min := h4w.iss_min
+    have hiss_una := h4w.iss_le_una
+    have huna_next := h4w.una_le_next
+    have hnext_max := h4w.next_le_max
+    have hmax_lim := h4w.max_lt_limit
+    have hwnd_lim := h4w.send_window_limit
+    simp only [conn.Conn.send] at hiss_min hiss_una huna_next hnext_max hmax_lim hwnd_lim
+    have hsack := hwf.sack_board
     have hnext : 1 ≤ row.incarnation.send.next.val := by omega
     have hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max := by omega
     have hiss : row.incarnation.send.iss.val < U64.max := by omega
-    have hmss : row.incarnation.congestion.mss.val ≤ 65535 := (hRows.congestion_wf hslot h4).1
+    have hmss : row.incarnation.congestion.mss.val ≤ 65535 := ((hRows.connected hslot h4).congestion_wf).1
     unfold output.Conn.plan_open
     by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
     · simp only [hni, ↓reduceIte, lift, bind_ok]
@@ -1624,8 +1632,8 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         unfold output.Conn.plan_owed output.Conn.plan_resend
         simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         rw [hwith]
-        obtain ⟨o, ho⟩ := plan_first_total _ _ _ _ (runsLaw laws) row hsack h4w.2.2.2.2.1
-          (Nat.le_trans h4w.2.2.1 h4w.2.2.2.1)
+        obtain ⟨o, ho⟩ := plan_first_total _ _ _ _ (runsLaw laws) row hsack h4w.max_lt_limit
+          (Nat.le_trans h4w.una_le_next h4w.next_le_max)
         rw [ho, bind_ok]
         cases o with
         | some p =>
@@ -1646,7 +1654,7 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte]
         rw [hwith]
         obtain ⟨o, ho⟩ := plan_lost_total _ _ _ _ (runsLaw laws) row hsack hmss
-          h4w.2.2.2.2.1 (span_of_room h4w.2.2.2.2.2.1)
+          h4w.max_lt_limit (span_of_room h4w.send_room)
         rw [ho, bind_ok]
         cases o with
         | some p =>

@@ -972,7 +972,11 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   have hobs' : ∀ o ∈ emitAllKeptObs, o.Kept nm l inc (l ++ evs) sfx := by
     intro o ho; simpa only [evs, hxt] using hobs o ho
   have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
-  obtain ⟨_, f_iss_una, f_una_nxt, f_nxt_max, _, f_max_span, _, _, _, _, _, _, _, _, _, f_ed_lim, _⟩ := hwf0
+  have f_iss_una := hwf0.iss_le_una
+  have f_una_nxt := hwf0.una_le_next
+  have f_nxt_max := hwf0.next_le_max
+  have f_max_span := hwf0.send_room
+  have f_ed_lim := hwf0.edge_lt_limit
   dsimp only [conn.Conn.send, conn.Conn.recv] at f_iss_una f_una_nxt f_nxt_max f_max_span f_ed_lim
   have hedge_le : row.incarnation.recv.edge.val ≤ row'.incarnation.recv.edge.val := by
     by_cases ha : (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8
@@ -1134,8 +1138,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
             (by rw [List.getElem?_append_left hk]; exact hkt))
         have hk := hno inc.proto.length tx hi (by rw [hlen]; omega)
           (by rw [List.getElem?_append_right (Nat.le_refl _)]; simp)
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -⟩ :=
-          (hRows.slot_wf at_ row hslot).connected hft
+        have recvLe := ((hRows.slot_wf at_ row hslot).connected hft).next_le_edge
         have h2' : n ≤ row.incarnation.recv.next.val := h2
         have h3' : row.incarnation.recv.edge.val < n + 2 ^ 31 := h3
         have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe
@@ -1422,11 +1425,10 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     have a_max : row.send.max.val = row.incarnation.send.max.val := rfl
     have hwfA := hRows.slot_wf at_ row hslot
     have hkaf : row.incarnation.keep_alive_from.val ≤ row.now.val := by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h, _⟩ :=
-        hwfA.connected hft
+      have h := (hwfA.connected hft).keep_alive_from
       exact h
     have hlen : row.sacked.len.val ≤ ((runsLaw laws).view row.sacked.rows).length :=
-      hwfA.2.2.2.2.2.2.1.len_le
+      hwfA.sack_board.len_le
     have hc3 := hheld.2.2.1 (runsLaw laws) f_iss_una f_una_nxt f_nxt_max
     have hc5 := hheld.2.2.2.2.1 (runsLaw laws) hlen
     have hc6 := hheld.2.2.2.2.2.1

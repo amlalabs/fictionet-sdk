@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentZeroMss
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentZeroMssTrace
 import TcpLayerTopHandshakeSynSentResetStep
 import TcpLayerTopTimersTickCloseRel
@@ -178,7 +179,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (closeEvs_no_wire_close_of_close (closeEntries_close now.val adv fresh expired cause r)) (closeEvs_no_rtt_cleared_of_close (closeEntries_close now.val adv fresh expired cause r)) hxopen
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend' hR hRows oldNotBefore oldDue ?_)
   intro hold
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hold.slot_wf
+  have hft4 := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, inc, hlast, hrmi, _⟩ := hft4 hft
   obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast
@@ -264,7 +265,8 @@ theorem reset_slot_inv {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (sound : ColdMaskSound (resetRow row cm))
     (deferred : (cm.val &&& conn.COLD_DEFERRED.val) = 0) :
     SlotInv laws config key cs' l' clk ro' ao' slot (resetRow row cm) := by
-  obtain ⟨recv, send, _⟩ := old.slot_wf
+  have recv := old.slot_wf.recv_ring
+  have send := old.slot_wf.send_ring
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed old tuple rfl old.row_now_le
     hro hao sound rfl rfl rfl rfl
     (TcpLayerTopTimersTickCloseRow.ringWf_cleared recv)
@@ -513,7 +515,12 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, issUna, unaNext, nextMax, maxLimit, flight, _⟩ := bound
+  have cycle := bound.iss_min
+  have issUna := bound.iss_le_una
+  have unaNext := bound.una_le_next
+  have nextMax := bound.next_le_max
+  have maxLimit := bound.max_lt_limit
+  have flight := bound.send_room
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   rw [cycleValue] at cycle
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -611,7 +618,7 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     simp only [kept, unicast, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     exact action
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by

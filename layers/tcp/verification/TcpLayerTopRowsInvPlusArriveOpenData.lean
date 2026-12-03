@@ -1,4 +1,5 @@
 import TcpLayerTopRowIwFrames
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusArrive
 import TcpLayerTopRowsInvPlusProc
 import TcpLayerTopRowsInvPlusClose
@@ -69,7 +70,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
 open TcpLayerTopTimersTickReturnRun (R2Hit)
@@ -1023,7 +1024,7 @@ theorem arrive_nonProcess_step_records
   have hft_wf0 := hwf0.connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
-    ⟨hft_wf0.2.1, Nat.le_trans hft_wf0.2.2.1 hft_wf0.2.2.2.1, (span_of_room hft_wf0.2.2.2.2.2.1)⟩
+    ⟨hft_wf0.iss_le_una, Nat.le_trans hft_wf0.una_le_next hft_wf0.next_le_max, (span_of_room hft_wf0.send_room)⟩
   have hflt_at : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
@@ -1133,7 +1134,7 @@ theorem arrive_nonProcess_step_records
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
-      hflt_row hft_wf0.receive_bounds.window_limit hrn hack_mono
+      hflt_row hft_wf0.window_limit hrn hack_mono
       (fun hrep => ⟨hreply_ack hrep, hne_st.2.2.2.2⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -1239,14 +1240,30 @@ theorem arrive_nonProcess_step_records
       pre_sync_clean := hRows.pre_sync_clean at_ row hslot
       send_max_le_buf := hRows.send_max_le_buf at_ row hslot
       slot_wf := by
-        refine ⟨hwf0.1, hwf0.2.1, hwf0.2.2.1, hwf0.2.2.2.1, hwf0.2.2.2.2.1, hwf0.2.2.2.2.2.1,
-          hwf0.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.1, hchal_le,
-          hwf0.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.1, hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          fun hcl => absurd hcl hne_st.1, fun hlis => absurd hlis hne_st.2.2.1, fun _ => ?_⟩
-        obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-          a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, _, _, _, hgen_pos⟩ := hft_wf0
-        exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-          a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, hmatch', hgen_pos⟩
+        refine { hwf0 with
+            challenge_le := hchal_le
+            closed := fun hcl => absurd hcl hne_st.1
+            listener := fun hlis => absurd hlis hne_st.2.2.1
+            connected := fun _ => ?_ }
+        have a2 := hft_wf0.iss_le_una
+        have a3 := hft_wf0.una_le_next
+        have a4 := hft_wf0.next_le_max
+        have a5 := hft_wf0.max_lt_limit
+        have a6 := hft_wf0.send_room
+        have a7 := hft_wf0.send_window_limit
+        have a8 := hft_wf0.max_window_limit
+        have a9 := hft_wf0.send_shift_le
+        have a10 := hft_wf0.receive_shift_le
+        have a11 := hft_wf0.irs_min
+        have a12 := hft_wf0.irs_le_next
+        have a13 := hft_wf0.next_le_edge
+        have a14 := hft_wf0.window_limit
+        have a17 := hft_wf0.config_valid
+        have a18 := hft_wf0.estimate_bounded
+        have a26 := hft_wf0.congestion_wf
+        obtain ⟨_, _, _, hgen_pos⟩ := hft_wf0.matched
+        exact { hft_wf0 with
+            matched := ⟨hmatch', hgen_pos⟩ }
       rto_floor := hNB.rto_floor at_ row inc hact0
       persist_floor := hNB.persist_floor at_ row inc hact0
       persist_at_una := (hNB.persist_at_una at_ row inc hact0).clock_mono (by rw [hs'_clk]; omega)
@@ -1609,8 +1626,7 @@ theorem openData_classified_step_records
     rw [← hrel.clock_inv.clock_eq, hclk_s, Nat.max_self]
   have hnow0 : row0.now.val = r.clock l now1 := by rw [hL, hnow_row]
   have hwf0 := slotWf_of_rowsInv hRows hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf at_ row0 hslot).connected h4t0
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf at_ row0 hslot).connected h4t0).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hrec0 : RowRecords (runsLaw laws) row0 inc := (hRec at_ row0 hslot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
@@ -1743,8 +1759,8 @@ theorem openData_classified_step_records
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvR)
       hclk_s' rfl rfl rfl rfl rfl rfl rfl rfl rfl ecount hother' hat'
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr0]; rfl)
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hwf.2.2.2.2.2.2.2.2.2.1 rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hwf.challenge_le rfl rfl rfl
+      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change row0.now.val ≤ s.clock.val; rw [hnow_row, hclk_s])
     rw [hL] at hRel' hAt' hOT' hStep'
@@ -2919,7 +2935,7 @@ theorem finish_open_due_listener_accept_plus
   have hsameClkB : ({ base2 with clock := clock } : Tcp M Bf Rn Rw Ow) = base2 := by
     cases base2; subst hclkB; rfl
   have hstepB : Tcp.step_clock mem base2 clock = ok (clock, { base2 with clock := clock }) := by
-    unfold Tcp.step_clock; simp [hclkB, hsameClkB]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hclkB, hsameClkB]
   have hfindB : Tcp.find_for mem { base2 with clock := clock } net
       decoded.fields.source_port decoded.fields.destination_port = ok (some index) := by
     rw [hsameClkB]
@@ -3488,8 +3504,7 @@ theorem openData_quiet_arrive_plus
     -- 3. Establish `arrive_row_with` and `arrive_open_general_with` totality on `row0`.
     have hwf1b := slotWf_of_rowsInv hRows1b hslot1b
     have hsound1b := hRows1b.cold_mask_sound _ _ hslot1b
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc0, hlast0, hmatch0, _⟩ := (hRows1b.slot_wf at_ row0 hslot1b).connected h4t
+    obtain ⟨inc0, hlast0, hmatch0, _⟩ := ((hRows1b.slot_wf at_ row0 hslot1b).connected h4t).matched
     have hst6 := open_data_state6 (st := row0.state) openRow
     have hco0 : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row0 inc0.agreed inc0.proto :=
       hmatch0.crossing_offers h4t
@@ -3541,7 +3556,7 @@ theorem openData_quiet_arrive_plus
         hdp_eq hsp_eq hnet_m hfin_eq hrun_row0 quietGo peerFinGo @goRecords
     -- 5. Execute `Tcp.take_general` on `base` and transport `TcpTopRel` + `RecordsStep` via `TcpObsEq`.
     have hclk_step : Tcp.step_clock mem base effective = ok (now1, { base with clock := now1 }) := by
-      unfold Tcp.step_clock; dsimp only [now1, arrivalClock]; split <;> rfl
+      rw [TcpLayerStepClock.step_clock_ite]; dsimp only [now1, arrivalClock]; split <;> rfl
     have hfind1 : Tcp.find_for mem { base with clock := now1 } net decoded.fields.source_port
         decoded.fields.destination_port = ok (some at_) :=
       TcpLayerTopDataTake.find_for_congr mem base { base with clock := now1 } net _ _
@@ -3852,8 +3867,9 @@ theorem openData_due_arrive_plus
     obtain ⟨-, -, -, hrC⟩ := slotC
     rw [hrC] at hreadC; obtain rfl := ok_inj hreadC
     have hwfA := slotWf_of_rowsInv startRowsPlus.1 startSlot
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-      _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA
+    have a17 := (hwfA.connected h4tA).config_valid
+    have a18 := (hwfA.connected h4tA).estimate_bounded
+    have a26 := (hwfA.connected h4tA).congestion_wf
     have hnsA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).incarnation.state
         ≠ .SynReceived := (open_data_state_ne hopen).2.2.2.1
     have hwakeA := startNb.timers_wake_eq at_ row startSlot
@@ -3874,7 +3890,7 @@ theorem openData_due_arrive_plus
     obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
       TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
         ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
-        now1 hnsA hwfA.2.1 hwfA.1 a26.1 a17 a18
+        now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
     have hbl_row : ∀ r' : conn.Conn Bf Rn, backToListen row.state r'.state = false :=
       fun r' => (TcpLayerTopCloseArriveDuePlus.IsCloseOrOpenState.of_open hopen).backToListen_false r'.state
     have ⟨hnow1, hends1, hrowTick1, hrtoFar1⟩ :
@@ -3925,8 +3941,7 @@ theorem openData_due_arrive_plus
     have hign_seg : syn_ignored sg.flags sy net = ok false := by rw [hseg_fl]; exact hign
     have hwf1 := slotWf_of_rowsInv keptRowsPlus'.1 curSlot
     have hsound1 := keptRowsPlus'.1.cold_mask_sound _ _ curSlot
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc1, hlast1, hmatch1, _⟩ := (keptRowsPlus'.1.slot_wf at_ cT0 curSlot).connected h4t1
+    obtain ⟨inc1, hlast1, hmatch1, _⟩ := ((keptRowsPlus'.1.slot_wf at_ cT0 curSlot).connected h4t1).matched
     have hst6 := open_data_state6 (st := cT0.state) hopen1
     have hco1 : TcpLayerTopDataGeneralEnvTrace.CrossingOffers cT0 inc1.agreed inc1.proto :=
       hmatch1.crossing_offers h4t1

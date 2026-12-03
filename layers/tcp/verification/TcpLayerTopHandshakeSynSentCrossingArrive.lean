@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentCrossingStep
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentCrossingRecv
 import TcpLayerTopHandshakeSynSentSynTrace
 import TcpLayerTopDataPhaseSelectPlus
@@ -625,7 +626,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
   have pair := matched.pair_eq fourTuple
   rw [pair] at remoteAddr localAddr pairNetwork
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by
@@ -659,7 +660,12 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _⟩ := bound
+  have cycle := bound.iss_min
+  have := bound.iss_le_una
+  have unaNext := bound.una_le_next
+  have nextMax := bound.next_le_max
+  have maxLimit := bound.max_lt_limit
+  have shiftBound := bound.receive_shift_le
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have maxBound := ((rows.pre_sync_clean at_ row slot).2.2 state).2.2.1

@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerStepClock
 import TcpLayerTopRowSackFirstEmit
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
@@ -45,8 +46,8 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
-  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -93,7 +94,7 @@ theorem timer_row_emit_plus
   obtain ⟨cs, hR, hRowsP, hNB, hDue⟩ := H'.witness
   have hRows := hRowsP.1
   set nm := slotRecordId at_ row
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hwf_ft0⟩ := hRows.slot_wf at_ row hslot
+  have hwf_ft0 := (hRows.slot_wf at_ row hslot).connected
   have hwf_ft := hwf_ft0 ready0.live
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, inc, hlast_inc, hrm0, _⟩ := hwf_ft
@@ -321,8 +322,9 @@ theorem timer_row_emit_plus
           obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ s'.clock row row'
             s'.built hsent
           have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
-            obtain ⟨_, a, b, c, _⟩ :=
-              (hRows.slot_wf at_ row hslot).connected ready0.live
+            have a := ((hRows.slot_wf at_ row hslot).connected ready0.live).iss_le_una
+            have b := ((hRows.slot_wf at_ row hslot).connected ready0.live).una_le_next
+            have c := ((hRows.slot_wf at_ row hslot).connected ready0.live).next_le_max
             change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
             change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
             change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c

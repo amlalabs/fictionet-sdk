@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickTwLive
+import TcpLayerStepClock
 import TcpLayerTopTimersProgress
 import TcpLayerTopTimersReset
 import TcpLayerTopTimersTickRelCalm
@@ -26,7 +27,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersProgress (offerTail offer_reset_facts offer_none_facts cycDist
   settle_listen_facts choose_len_loop1_eq_loop0 choose_len_facts)
@@ -684,7 +685,7 @@ theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
     have prem := TcpLayerTopTimersTickCloseRow.tick_premises inv hft
     refine ⟨TcpLayerTopTimersTickRelCalm.output_tick_exists _ _ _ _ eff inv hft, fun r1 ht => ?_⟩
     refine TcpLayerTopTimersTickTwLive.tick_tw_live _ _ _ _ r r1 eff prem (fun htw => ?_) ht
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := rows.slot_wf j r hslot
+    have hfr := (rows.slot_wf j r hslot).connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc, _, hrm, _⟩ := hfr hft
     exact hrm.tw_retransmit_clear htw

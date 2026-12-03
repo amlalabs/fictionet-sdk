@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeConnSpecs
+import TcpLayerStepClock
 import TcpLayerTopHandshakeHostLog
 import TcpSegment
 import TcpLayerTopArriveOver
@@ -105,7 +106,7 @@ theorem arrive_icmp_unmatched_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key s cs) s l h now (.Upward (.Error p e)) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
@@ -131,7 +132,7 @@ theorem call_open_active_refused_invalid_remote {M Bf Rn Rw Ow : Type} {mem : me
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok none) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
       ok ((.Refused .InvalidRemote, out), s1) :=
@@ -153,7 +154,7 @@ theorem call_open_active_refused_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hnet : network_of la ra = ok (some net))
     (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok none) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
@@ -178,7 +179,7 @@ theorem call_open_active_refused_conflicts {M Bf Rn Rw Ow : Type} {mem : memory.
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok true := by
@@ -206,7 +207,7 @@ theorem call_open_active_refused_listen {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
     (hlis : c.state = .Listen) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
@@ -236,7 +237,7 @@ theorem call_open_active_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok (some e))
     (hne : e ≠ .PortInUse) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
@@ -273,7 +274,7 @@ theorem call_open_active_refused_not_reusable {M Bf Rn Rw Ow : Type} {mem : memo
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok none)
     (hreus : Tcp.row_reusable mem s row = ok false) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
@@ -310,7 +311,7 @@ theorem call_open_active_refused_owed_matches {M Bf Rn Rw Ow : Type} {mem : memo
     (hreus : Tcp.row_reusable mem s row = ok true)
     (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok true) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
@@ -344,7 +345,7 @@ theorem call_open_passive_refused_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.M
     (hRel : TcpTopRel mem laws config key s l h)
     (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok none) :
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   obtain ⟨cb, hcb, -⟩ := bound_of_spec bound
@@ -372,7 +373,7 @@ theorem call_open_passive_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     (href : user.Conn.open_passive_refusal c = ok (some e))
     (hne : e ≠ .PortInUse) :
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
@@ -402,7 +403,7 @@ theorem call_open_passive_refused_not_reusable {M Bf Rn Rw Ow : Type} {mem : mem
     (href : user.Conn.open_passive_refusal c = ok none)
     (hreus : Tcp.row_reusable mem s row = ok false) :
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
@@ -1349,20 +1350,16 @@ theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [← hnames])
           slot_wf := fun i row hslot => by
             have hwf := hrows.slot_wf i row hslot
-            refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-              hwf.closed, ?_, ?_⟩
+            refine { hwf with
+                listener := ?_
+                connected := ?_ }
             · intro hlis
               obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
               exact ⟨hwk, inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
             · intro hft
-              obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
-                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-                inc, hlast, hrm, hpos⟩ := hwf.connected hft
-              exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
-                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
-                inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
+              obtain ⟨inc, hlast, hrm, hpos⟩ := (hwf.connected hft).matched
+              exact { (hwf.connected hft) with
+                  matched := ⟨inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩ }
           closed_inc_ended := fun nm hnm inc hinc hna => by
             obtain ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
               hrows.closed_inc_ended nm (by rwa [← hnames]) inc hinc (fun h => hna (hown_mpr nm inc h))
@@ -1600,8 +1597,7 @@ theorem slot_tcb_inc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
       row.generation.val > 0 := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    inc, hlast, hrm, hpos⟩ := (hrows.slot_wf i row hslot).connected hft
+  obtain ⟨inc, hlast, hrm, hpos⟩ := ((hrows.slot_wf i row hslot).connected hft).matched
   exact ⟨inc, hlast, hrm, hpos⟩
 
 /-- An unended log whose last OPEN is not passive, but which has an OPEN, was opened actively. -/

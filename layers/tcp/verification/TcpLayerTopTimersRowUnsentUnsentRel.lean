@@ -1,4 +1,5 @@
 import TcpLayerTopTimersBurstHost
+import TcpLayerStepClock
 import TcpLayerTopTimersBurstSentSentFacts
 import TcpLayerTopTimersTickRow
 import TcpLayerTopTimersRtoSpecs
@@ -29,7 +30,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
 open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
@@ -65,7 +66,7 @@ structure UnsentSentCond {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
     (f : Nr) : Type where
   tx : TcpProtoSpec.Tx
   more : TcpProtoSpec.SendMore
-  t_eq : tx.t = (TcpLayerTopTimersChosen.effNow s' now).val
+  t_eq : tx.t = (TcpLayerStepClock.effNow s' now).val
   bytes_eq : tx.bytes = ⟪out'.val⟫
   seg_eq : tx.seg = seg
   ect_eq : tx.ect = ((tos.val % 4 == 2) || (tos.val % 4 == 1))
@@ -143,10 +144,10 @@ private theorem unsent_on_time {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (now : U64) (at_ : Usize) {row row' : conn.Conn Bf Rn}
     {cs cs' : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     {ev : CallsEv Msg} {tq : Nat}
-    (hclk_le : s'.clock.val ≤ (TcpLayerTopTimersChosen.effNow s' now).val)
+    (hclk_le : s'.clock.val ≤ (TcpLayerStepClock.effNow s' now).val)
     (hclk_eq_form : (tcpHostForm config.receive_bytes key).clock (l ++ es) now =
-      (TcpLayerTopTimersChosen.effNow s' now).val)
-    (hclk'' : s''.clock = TcpLayerTopTimersChosen.effNow s' now)
+      (TcpLayerStepClock.effNow s' now).val)
+    (hclk'' : s''.clock = TcpLayerStepClock.effNow s' now)
     (hci' : ClockInv mem laws config.receive_bytes key s' (l ++ es))
     (hreads' : TcpProtoSpec.HostForm.HostReads (tcpLocalConfigOf config.receive_bytes) key 0
       tcpEndpointConfig (toHostLog (l ++ es)) cs)
@@ -302,15 +303,15 @@ private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
     (hci' : ClockInv mem laws config.receive_bytes key s' l)
     (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerStepClock.effNow s' now) = ok after)
     (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
     (hrow'_eq : row' = unsentAfterSent (planOccupies s'.built.plan) after)
     (hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
     (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
-    (hclk_le : s'.clock.val ≤ (TcpLayerTopTimersChosen.effNow s' now).val) :
-    ∀ j rj, SlotSome mem s'' j rj → EcnHoldClock rj (TcpLayerTopTimersChosen.effNow s' now) := by
+    (hclk_le : s'.clock.val ≤ (TcpLayerStepClock.effNow s' now).val) :
+    ∀ j rj, SlotSome mem s'' j rj → EcnHoldClock rj (TcpLayerStepClock.effNow s' now) := by
   intro j rj hsj
   by_cases hje : j = at_
   · subst j
@@ -319,9 +320,9 @@ private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
     rw [hslot'_row] at hsj_row
     obtain rfl := Option.some.inj (ok_inj hsj_row)
     rw [hrow'_eq]
-    change EcnHoldClock after (TcpLayerTopTimersChosen.effNow s' now)
+    change EcnHoldClock after (TcpLayerStepClock.effNow s' now)
     have hwf := (hRows'.slot_wf at_ row hslot).connected four
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ := hwf
+    have cap := hwf.rto_max
     exact ecn_hold_clock_after_sent hsent hcore four lower cap
       (hci'.row_ecn_hold_clock at_ row hslot) hclk_le
   · have hsj' : SlotSome mem s' j rj := by
@@ -340,15 +341,15 @@ private theorem unsent_row_fresh_isn {M Bf Rn Rw Ow : Type}
     (hci' : ClockInv mem laws config.receive_bytes key s' l)
     (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerStepClock.effNow s' now) = ok after)
     (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
     (hrow'_eq : row' = unsentAfterSent (planOccupies s'.built.plan) after)
     (hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
     (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
-    (hclk_le : s'.clock.val ≤ (TcpLayerTopTimersChosen.effNow s' now).val) :
-    ∀ j rj, SlotSome mem s'' j rj → FreshIsnClock key rj (TcpLayerTopTimersChosen.effNow s' now) := by
+    (hclk_le : s'.clock.val ≤ (TcpLayerStepClock.effNow s' now).val) :
+    ∀ j rj, SlotSome mem s'' j rj → FreshIsnClock key rj (TcpLayerStepClock.effNow s' now) := by
   intro j rj hsj
   by_cases hje : j = at_
   · subst j
@@ -359,7 +360,9 @@ private theorem unsent_row_fresh_isn {M Bf Rn Rw Ow : Type}
     rw [hrow'_eq]
     obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ row after s'.built hsent
     have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
-      obtain ⟨_, a, b, c, _⟩ := (hRows'.slot_wf at_ row hslot).connected four
+      have a := ((hRows'.slot_wf at_ row hslot).connected four).iss_le_una
+      have b := ((hRows'.slot_wf at_ row hslot).connected four).una_le_next
+      have c := ((hRows'.slot_wf at_ row hslot).connected four).next_le_max
       change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
       change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
       change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c
@@ -401,11 +404,11 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerStepClock.effNow s' now) = ok after)
     (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
     (hrow'_eq : row' = unsentAfterSent (planOccupies s'.built.plan) after)
     (hslot' : SlotSome mem s'' at_ row')
-    (hclk'' : s''.clock = TcpLayerTopTimersChosen.effNow s' now)
+    (hclk'' : s''.clock = TcpLayerStepClock.effNow s' now)
     (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
     (hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
@@ -430,7 +433,7 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   let x_tag : TcpProtoSpec.HostForm.Tagged Msg := ⟨some inc.pair, none, .entry (.sent hcond.tx hcond.more)⟩
   let inc2 : Inc Msg := Inc.appendOwn inc [.entry (.sent hcond.tx hcond.more)]
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
-  have hstatic := sent_static_frame _ _ _ _ row after s'.built (TcpLayerTopTimersChosen.effNow s' now) hsent
+  have hstatic := sent_static_frame _ _ _ _ row after s'.built (TcpLayerStepClock.effNow s' now) hsent
   have hrow'_gen : row'.generation = row.generation := by rw [hrow'_eq]; exact hstatic.1
   have hrow'_ends : row'.incarnation.ends = row.incarnation.ends := by rw [hrow'_eq]; exact hstatic.2.1
   have hrow'_bound : row'.bound = row.bound := by rw [hrow'_eq]; exact hstatic.2.2.1
@@ -450,13 +453,13 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [hrow'_eq]; exact hstatic.2.2.2.2.2.2.2.2.2.2
   have hci' := hRel'.clock_inv
   have hq' := hRel'.host_queue
-  have hclk_le : s'.clock.val ≤ (TcpLayerTopTimersChosen.effNow s' now).val := by
-    rw [TcpLayerTopTimersChosen.effNow_val]; exact le_max_right _ _
+  have hclk_le : s'.clock.val ≤ (TcpLayerStepClock.effNow s' now).val := by
+    rw [TcpLayerStepClock.effNow_val]; exact le_max_right _ _
   have hclk_eq_form : (tcpHostForm config.receive_bytes key).clock (l ++ es) now =
-      (TcpLayerTopTimersChosen.effNow s' now).val := by
+      (TcpLayerStepClock.effNow s' now).val := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci']
-  have heff_val : (TcpLayerTopTimersChosen.effNow s' now).val = max now.val s'.clock.val :=
-    TcpLayerTopTimersChosen.effNow_val s' now
+  have heff_val : (TcpLayerStepClock.effNow s' now).val = max now.val s'.clock.val :=
+    TcpLayerStepClock.effNow_val s' now
   have hnd : NonDecreasing (l ++ es ++ [ev]) :=
     nonDecreasing_append_singleton hci'.non_decreasing
       (fun e he ta hta => le_trans (calls_time_le_clock hci' e he ta hta) hclk_le)
@@ -587,8 +590,8 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [hrow'_eq]; exact hstatic.2.2.2.2.2.2.2.2.1
   have hmatch2_ex : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es ++ [ev]) nm row' inc2 := by
     have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft2⟩ := hcond.changed_rows.slot_wf
-    have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc_w, hgl_w, hm_w, _⟩ :=
-      hft2 (hrow'_ft.mpr hready.live)
+    obtain ⟨inc_w, hgl_w, hm_w, _⟩ :=
+      (hft2 (hrow'_ft.mpr hready.live)).matched
     have hrec_id : slotRecordId at_ row' = nm := by unfold slotRecordId; rw [hrow'_gen]; rfl
     rw [hrec_id] at hgl_w hm_w
     have hinc_eq : inc_w = inc2 := by
@@ -702,7 +705,7 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have hci2 : ClockInv mem laws config.receive_bytes key s'' (l ++ es ++ [ev]) := by as_aux_lemma =>
     have hclock_eq2 : s''.clock.val = (tcpHostForm config.receive_bytes key).latest (l ++ es ++ [ev]) := by
       have hlat : (tcpHostForm config.receive_bytes key).latest (l ++ es ++ [ev]) =
-          (TcpLayerTopTimersChosen.effNow s' now).val := by
+          (TcpLayerStepClock.effNow s' now).val := by
         rw [TcpLayerTopTimersReset.latest_append,
           TcpLayerTopTimersReset.latest_singleton _ _ hcond.tx.t (by simp [tcpHostForm, TcpProtoSpec.HostCalls.form, ev, CallsEv.time]),
           hcond.t_eq, ← hci'.clock_eq]

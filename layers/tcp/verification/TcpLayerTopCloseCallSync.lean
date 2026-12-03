@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerStepClock
 import TcpLayerTopCloseHelpers
 import TcpLayerTopRowsInvPlusKit
 import TcpProtoSpec.Progress
@@ -51,7 +52,20 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
     (hlast1 : (cs' (slotRecordId i r1)).getLast? = some inc1)
     (hrmi_r1 : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i r1) r1 inc1) :
     SlotWf laws config cs' l' i r1 := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, _, _, a16⟩ := hwfI
+  have a1 := hwfI.recv_ring
+  have a2 := hwfI.send_ring
+  have a3 := hwfI.recv_storage
+  have a4 := hwfI.send_storage
+  have a5 := hwfI.early_rows
+  have a6 := hwfI.sacked_rows
+  have a7 := hwfI.sack_board
+  have a8 := hwfI.early_runs
+  have a9 := hwfI.ack_delay_le
+  have a10 := hwfI.challenge_le
+  have a11 := hwfI.keep_alive_ms_ok
+  have a12 := hwfI.user_timeout_ms_ok
+  have a13 := hwfI.idle_off_iff
+  have a16 := hwfI.connected
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b14b, b15, b16, b17, b18,
     b19, b20, b20b, b21, b22, b23, b24, _, b26, b27, _, _, _, hgen_pos⟩ := a16 hft_r
   refine ⟨by rw [hr1_eq']; exact a1, by rw [hr1_eq']; exact a2, by rw [hr1_eq']; exact a3,
@@ -106,11 +120,15 @@ theorem call_close_sync
   have hwfI := hrows.slot_wf nm.row r hslI
   have hft_r0 : HasFourTuple r.state := by
     rcases hsync_st with hst | hst | hst <;> simp [HasFourTuple, hst]
-  obtain ⟨_, b2_iss_le, _, nextLeMax, _, b6_span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
-    hwfI.connected hft_r0
+  have b2_iss_le := (hwfI.connected hft_r0).iss_le_una
+  have nextLeMax := (hwfI.connected hft_r0).next_le_max
+  have := (hwfI.connected hft_r0).una_le_next
+  have := (hwfI.connected hft_r0).max_lt_limit
+  have b6_span := (hwfI.connected hft_r0).send_room
+  obtain ⟨inc, hlast, hm, _⟩ := (hwfI.connected hft_r0).matched
   obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
-  obtain ⟨now1, hsc, hnow1⟩ := step_clock_ex mem s now
+  obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
   obtain ⟨ans, t_rows, b, hcl_host, o, hrow', -, -, hmat⟩ :=
     TcpLayerTopCloseSpec.host_close_spec mem laws.rows { s with clock := now1 } now1 nm
@@ -234,13 +252,13 @@ theorem call_close_sync
           seq.FAR, TcpLayerTopCloseSpec.finWait1UserTimeout r,
           by rw [show TcpLayerTopCloseSpec.finQueuedState r.state = conn.State.FinWait1 by rw [hst]; rfl]; exact hr1_eq,
           rfl, rfl, rfl, rfl, hwv, fun hne0 => ?_⟩
-        have clocks := hrows.connected_clock_bounds hslI hft_r
+        have clocks := (hrows.connected hslI hft_r)
         have hout_le : r.outstanding_since.val ≤ X.val :=
           Nat.le_trans clocks.outstanding_since hX.1
         have hlh_le : r.last_heard.val ≤ X.val :=
           Nat.le_trans clocks.last_heard hX.1
         have hnb_fw := arm_idle_finWait1_notBefore (c := r) (now1 := X) hi
-          hwfI.2.2.2.2.2.2.2.2.2.2.2.1 hout_le hlh_le b2_iss_le hne0
+          hwfI.user_timeout_ms_ok hout_le hlh_le b2_iss_le hne0
         refine ⟨?_, hnb_fw.2⟩
         rw [hr1_eq]; exact hnb_fw.1
     · obtain ⟨_, hr1_eq⟩ := hsr_cw_sp hfin_none (Or.inr hst)
@@ -1368,8 +1386,8 @@ theorem call_close_sync
                 have hut_eq : r'.user_timeout_at = TcpLayerTopCloseSpec.finWait1UserTimeout r := by
                   rw [hr1_on]; rfl
                 have hne_fut : TcpLayerTopCloseSpec.finWait1UserTimeout r ≠ seq.FAR := by rwa [← hut_eq]
-                have clocks := hrows.connected_clock_bounds hslI hft_r
-                have hnb_fw := arm_idle_finWait1_notBefore hi hwfI.2.2.2.2.2.2.2.2.2.2.2.1
+                have clocks := (hrows.connected hslI hft_r)
+                have hnb_fw := arm_idle_finWait1_notBefore hi hwfI.user_timeout_ms_ok
                   (Nat.le_trans clocks.outstanding_since hX.1)
                   (Nat.le_trans clocks.last_heard hX.1) b2_iss_le hne_fut
                 rcases hnb_fw.1.2 with ⟨hka_ne, _⟩ | ⟨_, hms_ne, _, _, hdisj⟩

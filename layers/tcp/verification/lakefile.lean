@@ -1135,6 +1135,8 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersTickTake,
     `TcpLayerTopTimersTickTwLive,
     `TcpLayerTopTimersUserTimeout,
+    `TcpLayerHostWalks,
+    `TcpLayerStepClock,
     `TcpLayerTopTimersWake,
     `TcpLayerTopTimersWakeStep,
     `TcpLayerUser,

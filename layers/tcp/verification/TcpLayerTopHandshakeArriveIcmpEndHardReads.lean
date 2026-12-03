@@ -881,7 +881,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     intro notClosed
     have listening : after.state = .Listen :=
       outcome.elim (fun h => (notClosed h.2).elim) And.right
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, listenFacts, _⟩ := slotInv.slot_wf
+    have listenFacts := slotInv.slot_wf.listener
     obtain ⟨_, lastInc, last, readback, _⟩ := listenFacts listening
     have id : slotRecordId slot after = nm := by unfold slotRecordId; rw [generation]; rfl
     rw [id, lastListen listening] at last
@@ -1110,7 +1110,9 @@ theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
     · intro ready
       exact sound.2 (TcpLayerTopTimersTickCloseRow.coldRx_close_row
         (row := listener) ready rfl rfl (le_refl _) notRestored rfl rfl rfl rfl rfl)
-  obtain ⟨recvWf, sendWf, _, _, _, _, sack, _⟩ := old.slot_wf
+  have recvWf := old.slot_wf.recv_ring
+  have sendWf := old.slot_wf.send_ring
+  have sack := old.slot_wf.sack_board
   rw [shape] at deferred noReport noAdvice cold ⊢
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed_of_challenge_count
     old tuple rfl old.row_now_le noReport noAdvice cold rfl rfl rfl rfl

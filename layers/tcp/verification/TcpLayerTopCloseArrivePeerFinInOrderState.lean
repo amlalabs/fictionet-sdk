@@ -153,10 +153,11 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
   have hrfd' : rs0.finDone = false := hrfd.trans hfresh
   have hearly := hmatch0.recv_early_bytes hft hnss
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
-  have hruns := hwf.2.2.2.2.2.2.2.1
+  have hruns := hwf.early_runs
   have hmin : min c.recv.edge.val
       (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
@@ -381,8 +382,7 @@ theorem peerFin_finWait2_in_order_state_sync {M Bf Rn Rw Ow : Type}
     have hfs_eq : fs = UInt32.ofNat at'.val := by
       have h0 := (hmatch0.fin_sent_iff hft).1 at' hsent
       rw [hof_eq] at h0; exact Option.some.inj h0
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf,
-        -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+    have hfin_wf := ((hRows.slot_wf at_ c hslot).connected hft).fin_sent
     have hmax_buf := hRows.send_max_le_buf at_ c hslot hft
     have hne_iss := peerFin_una_ne_iss_of_not_finWait1 hRows hslot hopen (by rw [hfw2]; intro h; cases h)
     have hiu : c.send.iss.val < c.send.una.val := by

@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataArriveDueClose
@@ -41,6 +42,7 @@ open TcpLayerTopRowReads
 open TcpLayerTopRowPath
 open TcpLayerTopRowSack
 open TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail
@@ -187,8 +189,7 @@ theorem open_data_due_tick_plus
       hAtMerge hatEv, hOTMerge hotEv,
       Or.inl ⟨rfl, isCl.mp rfl, by simpa only [List.append_assoc] using hrelAfter⟩⟩
   have hlast_ex : ∃ inc, (cs (slotRecordId at_ row)).getLast? = some inc := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc0, hlast0, _, _⟩ := (steppedRows.slot_wf at_ row steppedSlot).connected hft
+    obtain ⟨inc0, hlast0, _, _⟩ := ((steppedRows.slot_wf at_ row steppedSlot).connected hft).matched
     exact ⟨inc0, hlast0⟩
   obtain ⟨inc, hlast⟩ := hlast_ex
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.1 hlast
@@ -196,8 +197,7 @@ theorem open_data_due_tick_plus
     ⟨steppedRowsPlus.recovery steppedSlot hlast, steppedRowsPlus.reads steppedSlot hlast,
       steppedRowsPlus.path steppedSlot hlast, steppedRowsPlus.sack steppedSlot hlast⟩
   have hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ clockEvents) (slotRecordId at_ row) row inc := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc0, hlast0, hm0, _⟩ := (steppedRows.slot_wf at_ row steppedSlot).connected hft
+    obtain ⟨_, hlast0, hm0, _⟩ := ((steppedRows.slot_wf at_ row steppedSlot).connected hft).matched
     rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0
     exact hm0
   obtain ⟨_, backC, hrdC, hmutC⟩ := laws.rows.1 clocked.rows at_
@@ -291,7 +291,7 @@ theorem open_data_due_tick_plus
           have hinputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
             (clk := clocked.clock) steppedRel steppedReads steppedRowsPlus steppedSlot
           obtain ⟨hres, hretry⟩ := hinputs.1 hbr init inc hcs_eq
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wfF⟩ := inv.slot_wf
+          have wfF := inv.slot_wf.connected
           obtain ⟨_, hiss, _, _, _, hflight, _⟩ := wfF hft
           let nm := slotRecordId at_ row
           let es := rtoEntries inc row row1.congestion clocked.clock
@@ -467,9 +467,9 @@ theorem open_data_due_tick_plus
           exact finishKept (cs' := records) hclF hframe' curSlot' hst1 hatEv hotEv hPlus1'
       · -- `¬ row.send.una.val < row.send.max.val` -> `row.send.una = row.send.max`
         have huna : row.send.una = row.send.max := by
-          have wfF := (TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) hft
-          have hsu := wfF.2.2.1
-          have hsm := wfF.2.2.2.1
+          have wfF := (inv.slot_wf.connected hft)
+          have hsu := wfF.una_le_next
+          have hsm := wfF.next_le_max
           exact UScalar.eq_of_val_eq (by omega)
         by_cases hecnHold : row.ecn.timer_hold = true
         · have hbrEcn : TickEcnRelease row clocked.clock :=
@@ -566,8 +566,11 @@ theorem open_data_due_tick_plus
                   have hr2R : RtoR2Hit ready clocked.clock := by
                     unfold RtoR2Hit at hr2 ⊢
                     rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact hr2
-                  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _, _, a26, _⟩ :=
-                    (TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) hft'
+                  have a17 := (inv.slot_wf.connected hft').config_valid
+                  have a18 := (inv.slot_wf.connected hft').estimate_bounded
+                  have a19 := (inv.slot_wf.connected hft').rto_min
+                  have a20 := (inv.slot_wf.connected hft').rto_max
+                  have a26 := (inv.slot_wf.connected hft').congestion_wf
                   have ⟨hmssR, hcfgR, hvalR, hbndR, hloR, hhiR⟩ :
                       ready.congestion.mss.val ≤ 65535 ∧
                       ready.rtt_config = row.rtt_config ∧
@@ -660,8 +663,11 @@ theorem open_data_due_tick_plus
               have hr2R : RtoR2Hit ready clocked.clock := by
                 unfold RtoR2Hit at hr2 ⊢
                 rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact hr2
-              have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _, _, a26, _⟩ :=
-                (TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) hft'
+              have a17 := (inv.slot_wf.connected hft').config_valid
+              have a18 := (inv.slot_wf.connected hft').estimate_bounded
+              have a19 := (inv.slot_wf.connected hft').rto_min
+              have a20 := (inv.slot_wf.connected hft').rto_max
+              have a26 := (inv.slot_wf.connected hft').congestion_wf
               have ⟨hmssR, hcfgR, hvalR, hbndR, hloR, hhiR⟩ :
                   ready.congestion.mss.val ≤ 65535 ∧
                   ready.rtt_config = row.rtt_config ∧
@@ -730,15 +736,15 @@ theorem open_data_due_tick_plus
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row clocked.clock
-        (fun _ => ((TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) hft).2.1)
-        (by have := (TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) hft; exact this.2.2.1.trans this.2.2.2.1)
-        (span_of_room ((TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) hft).2.2.2.2.2.1)
-        (inv.congestion_wf hft).1
+        (fun _ => ((inv.slot_wf.connected hft)).iss_le_una)
+        (by have := (inv.slot_wf.connected hft); exact this.una_le_next.trans this.next_le_max)
+        (span_of_room ((inv.slot_wf.connected hft)).send_room)
+        ((inv.connected hft).congestion_wf).1
         inv.rtt_min_floor.2
-        (inv.connected_rtt_bounds hft).config_valid
-        (inv.connected_rtt_bounds hft).estimate_bounded
-        (inv.connected_rtt_bounds hft).rto_min
-        (inv.connected_rtt_bounds hft).rto_max
+        ((inv.connected hft)).config_valid
+        ((inv.connected hft)).estimate_bounded
+        ((inv.connected hft)).rto_min
+        ((inv.connected hft)).rto_max
         ⟨inv.idle_deadlines_exact.1, fun hoff => ⟨(inv.idle_deadlines_exact.2.2.1 hoff).1,
           (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2.1⟩
       have hbumped_now' : (if row.now.val < clocked.clock.val then clocked.clock else row.now) =
@@ -754,7 +760,7 @@ theorem open_data_due_tick_plus
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         ({ ({ row with now := clocked.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
-        clocked.clock (fun _ => ((TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) hft).2.1)
+        clocked.clock (fun _ => ((inv.slot_wf.connected hft)).iss_le_una)
         ⟨inv.idle_deadlines_exact.1, fun hoff => ⟨(inv.idle_deadlines_exact.2.2.1 hoff).1,
           (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2.1⟩ hnoIdle
       have hpairI : (clI, rowI) = (false, rI') := ok_inj (hidl.symm.trans hI')
@@ -765,7 +771,7 @@ theorem open_data_due_tick_plus
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         ({ ({ row with now := clocked.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
-        rowI clocked.clock (fun _ => ((TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) hft).2.1)
+        rowI clocked.clock (fun _ => ((inv.slot_wf.connected hft)).iss_le_una)
         ⟨inv.idle_deadlines_exact.1, fun hoff => ⟨(inv.idle_deadlines_exact.2.2.1 hoff).1,
           (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2.1⟩ hI'
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, f15, _, _, _, _, _, _⟩ := idleKept_fields hk

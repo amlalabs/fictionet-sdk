@@ -1,4 +1,5 @@
 import TcpLayerTopRowDeferredOriginNative
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
@@ -38,7 +39,7 @@ theorem call_status_plus
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (H : TcpTopInvPlus mem laws config key s l h) :
     CallOblPlus mem laws config key s l h now (.Status nm, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ans, hans, hcases⟩ := TcpLayerTopHandshakeSpecs.host_status_spec laws.rows s1 nm
   rcases hcases with ⟨row, ho, hgen, hne_cl, st, _, rfl⟩ | ⟨href, rfl⟩
@@ -71,11 +72,11 @@ theorem call_status_plus
           exact (hm.retrans_sync hft hlt).2.1 hon,
         r1_adv_reports := fun _ h0 => h0,
         cold_mask_sound := hRows.1.cold_mask_sound nm.row row hslot,
-        ack_delay_le := hwf_i.2.2.2.2.2.2.2.2.1,
-        challenge_le := hwf_i.2.2.2.2.2.2.2.2.2.1,
-        keep_alive_ms := hwf_i.2.2.2.2.2.2.2.2.2.2.1,
-        user_timeout_ms := hwf_i.2.2.2.2.2.2.2.2.2.2.2.1,
-        idle_off_iff := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        ack_delay_le := hwf_i.ack_delay_le,
+        challenge_le := hwf_i.challenge_le,
+        keep_alive_ms := hwf_i.keep_alive_ms_ok,
+        user_timeout_ms := hwf_i.user_timeout_ms_ok,
+        idle_off_iff := hwf_i.idle_off_iff,
         listen_wake := fun hlis => (hwf_i.listener hlis).1,
         idle_times_le := fun hft => by
           rcases hwf_i.connected hft with

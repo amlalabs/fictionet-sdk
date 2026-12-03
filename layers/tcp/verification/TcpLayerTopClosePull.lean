@@ -1,4 +1,5 @@
 import TcpLayerTopCloseSpec
+import TcpLayerStepClock
 
 /-! # `Tcp::pull_report` and `Takes::pull` (Phase 3)
 
@@ -242,22 +243,9 @@ theorem pull_report_spec
   unfold Tcp.pull_report
   simp [hcount, hloop]
 
-/-- `Tcp::step_clock`: the host clock moves to `now` when `now` is later, and
-the step's time is the clock after it. -/
-theorem step_clock_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    Tcp.step_clock mem s now =
-      ok (if s.clock.val < now.val then now else s.clock,
-        if s.clock.val < now.val then { s with clock := now } else s) := by
-  unfold Tcp.step_clock
-  by_cases h : s.clock.val < now.val
-  · have h' : now > s.clock := h
-    simp [h, h']
-  · have h' : ¬ now > s.clock := h
-    simp [h, h']
-
 /-- `Takes::pull` for TCP: with no report owed (`reports_owed` false) it
 answers `Nothing` and changes nothing; else the host clock steps to `now`
-(`step_clock_spec`) and it is `Tcp::pull_report`. -/
+(`TcpLayerStepClock.step_clock_ite`) and it is `Tcp::pull_report`. -/
 theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
         mem s now =
@@ -266,7 +254,7 @@ theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
       else ok (.Nothing, s) := by
   unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
   unfold Tcp.pull_report_at
-  rw [step_clock_spec]
+  rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped]
   cases s.reports_owed <;> simp
 
 end loop

@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentDue
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentZeroMssAbort
 import TcpLayerTopHandshakeSynSentEstArrive
 import TcpLayerTopHandshakeSynSentEstArriveRecords
@@ -34,7 +35,7 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopHandshakeSynSentFolded
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event step_noop_event_with)
+open TcpLayerTopHandshakeSpecs (step_noop_event step_noop_event_with)
 open TcpLayerTopHandshakeRowSpecs (tcpTopRel_of_rowsEquiv tcpTopRel_of_rowsEquiv_with)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
 open TcpLayerTopHandshakeSynSentCrossingArrive (SynSentCrossingGuard CrossingRowOk
@@ -46,7 +47,7 @@ open TcpLayerTopHandshakeSynSentEstArrive (SynSentSynAckBareGuard SynSentFactsOk
 open TcpLayerTopHandshakeSynSentEstText (Textual)
 open TcpLayerTopHandshakeSynSentDue (SynSentDueInputs TakenArriveObl arrive_synSent_due
   synSent_sent_controlOnly)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
@@ -163,7 +164,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (TcpLayerArrive.ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have equivFields := equiv
@@ -222,7 +223,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
@@ -237,8 +238,9 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeRowSpecs.seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, _, _, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected).connected tuple
+  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
+  have := ((rows.slot_wf slot row selected).connected tuple).una_le_next
+  have := ((rows.slot_wf slot row selected).connected tuple).next_le_max
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have legacy : Tcp.row_would_owe_reset mem next slot sg = ok false := by

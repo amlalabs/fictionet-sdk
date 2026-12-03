@@ -379,7 +379,7 @@ theorem syn_retry_readback_tick_backoff {M B E Rw Ow : Type}
     _, _, _, native, _, _, unchanged⟩ :=
     TcpLayerTopTimersTickRtoShape.tick_rto_shape _ _ _ _ slot rfl branch run
   obtain ⟨_, _, _, _, outstanding, _⟩ := branch
-  have issUna := ((TcpLayerTopInv.RowSlotWf.connected slot.slot_wf) four).2.1
+  have issUna := ((slot.slot_wf.connected four)).iss_le_una
   have unacknowledged := (synAcked_false_iff matched four issUna outstanding).mpr syn
   have finiteClock : row.retrans.retry_since.val < seq.FAR.val := by
     have armed : after.timers.retransmit.val < seq.FAR.val :=

@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
@@ -46,8 +47,8 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
-  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -183,8 +184,7 @@ theorem offer_tail_single_pass_plus
     have hUnaIss : row.send.una = row.send.iss :=
       (inv.syn_una_iss_sync four0).1 hSeats.2.1
     have hFinUnsent : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        inc0, hlast0, hm0, _⟩ := (nextRows.1.slot_wf i row nextSlot).connected four0
+      obtain ⟨inc0, hlast0, hm0, _⟩ := ((nextRows.1.slot_wf i row nextSlot).connected four0).matched
       obtain ⟨_, _, _, trace0⟩ :=
         (nextReads.1 _ hm0.in_names).2.2.2.2.2.2.2.2 inc0 (List.mem_of_getLast? hlast0)
       exact fin_unsent_of_seat hm0 hSeats.2.1 hSeats.2.2 trace0.events_ok
@@ -412,7 +412,7 @@ theorem offer_tail_single_pass_plus
           ∃ armedAt, armedAt ≤ (effNow (stepped s now) now).val ∧
             min (armedAt + 1) seq.FAR.val ≤ row.timers.persist.val := by
         intro hfin
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+        have bounds := inv.slot_wf.connected
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           inc, last, matched, _⟩ := bounds four
         obtain ⟨at_, before, fl⟩ := inv.persist_floor inc
@@ -422,7 +422,7 @@ theorem offer_tail_single_pass_plus
           ∃ armedAt, armedAt ≤ (effNow (stepped s now) now).val ∧
             min (armedAt + 1) seq.FAR.val ≤ row.timers.retransmit.val := by
         intro _ hfin
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+        have bounds := inv.slot_wf.connected
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           inc, last, matched, _⟩ := bounds four
         obtain ⟨at_, before, fl⟩ := inv.rto_floor inc
@@ -430,13 +430,13 @@ theorem offer_tail_single_pass_plus
         exact ⟨at_, before.trans (by rw [clockSettled, nextClock]; exact rowNowLe), (min_le_min_right seq.FAR.val
           (Nat.add_le_add_left ((by decide : 1 ≤ 1000).trans (Nat.le_max_left 1000 _)) _)).trans fl⟩
       have hRtoPos : 1 ≤ row.rtt.rto.val := by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+        have bounds := inv.slot_wf.connected
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlo, _⟩ := bounds four
         omega
       obtain ⟨persist, wake, hHold, hSettled, hFloor, hArmed, _, _, hWake, hRmi⟩ :=
         TcpLayerTopTimersProgress.offer_tail_held_timers_spec mem (stepped s now) i now row row back false
           owes noReset hSynFalse rfl hp hPrevFloor hRtFloor hRtoPos (by
-            obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+            have bounds := inv.slot_wf.connected
             exact ⟨(bounds four).2.2.1, (bounds four).2.2.2.1⟩)
       rw [clockSettled] at hHold hFloor hArmed hWake
       let nextRow : conn.Conn Bf Rn :=
@@ -504,7 +504,7 @@ theorem offer_tail_single_pass_plus
       obtain ⟨hRing, hEarly, hShift, hWnd, hMss, hCold, hTx⟩ := build_inputs_of_slotInv_local inv four
       have hNxt := next_lim_of_slotInv_local inv four
       have hCongMss : row.incarnation.congestion.mss.val ≤ 65535 := by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+        have bounds := inv.slot_wf.connected
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hcw, _⟩ := bounds four
         exact hcw.1
       have hGuard :
@@ -721,7 +721,7 @@ theorem offer_tail_single_pass_plus
                   row row row2 checked s.key s.built (effNow s now) false plan
                   hSynFalse rfl hp hCont hEarlier hOcc hCheck
               have hUnaLtMax : row2.send.una.val < row2.send.max.val := by
-                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+                have bounds := inv.slot_wf.connected
                 obtain ⟨_, hIU, hUN, hNM, _⟩ := bounds four
                 have hle := TcpLayerTopTimersOfferRow.plan_segment_occupies_una_le
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

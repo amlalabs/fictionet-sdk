@@ -125,11 +125,12 @@ theorem goStep_slice_recv_tail {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         c' = { c6 with incarnation.ack_owed := true, owes := true }) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-    -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   obtain ⟨c5, c6, h6, hk, hwindow, hx, -, hcl, hncl⟩ :=
-    go_slice_recv_tail config.receive_bytes key net (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hrecv hseg hdisc hce hce_back
+    go_slice_recv_tail config.receive_bytes key net (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+      hwf.early_runs hroom hle (by have := hedge; omega) hrecv hseg hdisc hce hce_back
       hrst hsyn hack hgo hrun (hRows.syn_una_iss_sync at_ c hslot hft).2 hest hkf1 hrfin hgeometry
       history hfin hverd hbytes hdata samp hsamp
   exact ⟨c5, c6, h6, hk, hwindow, hx, hcl, hncl⟩
@@ -268,12 +269,13 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       (fun h _ => hce_back h) hbytes hdata samp hsamp
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-    -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   have noFinKept6 : keptPeerFin c6 = none :=
     text_keeps_no_fin (bufLaw laws) (runsLaw laws) hmatch0 hk
-      (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established hest) hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hsyn hfin0 hrfin hbytes hnoKept h6
+      (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established hest) hwf.recv_ring
+      hwf.early_runs hroom hle (by have := hedge; omega) hseg hsyn hfin0 hrfin hbytes hnoKept h6
   rw [noFinKept6] at hx
   simp only [Option.toList, List.append_nil] at hx
   obtain ⟨h1, h2, h3, h4, h5, h6', -, -⟩ := hx

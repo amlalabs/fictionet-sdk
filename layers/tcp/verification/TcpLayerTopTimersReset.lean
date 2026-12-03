@@ -1,4 +1,5 @@
 import TcpLayerTopInv
+import TcpLayerStepClock
 import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersChosen
 import TcpLayerTopTimersTickReadsEntries
@@ -23,8 +24,8 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersDeferred (rmi_with deferred_bit_iff u8_bne_zero_iff)
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock
-  deferRow deferred_chosen_reset deferred_chosen_row)
+open TcpLayerTopTimersChosen (deferRow deferred_chosen_reset deferred_chosen_row)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopRecoverable (onTime_of_rel_same_host ackDeferredBelow_append_right)
 open TcpLayerTopTimersTickReads (extendMany extendMany_log)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
@@ -440,9 +441,11 @@ private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
       listen_start_clean := fun nm hnm => by rw [hsame] at hnm; exact hRows.listen_start_clean nm hnm
       all_syns_ws := fun nm hnm => by rw [hsame] at hnm; exact hRows.all_syns_ws nm hnm
       slot_wf := fun i row hs => by
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ :=
-          hRows.slot_wf i row ((hslot_iff i row).1 hs)
-        refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
+        have hli := (hRows.slot_wf i row ((hslot_iff i row).1 hs)).listener
+        have hft := (hRows.slot_wf i row ((hslot_iff i row).1 hs)).connected
+        refine { (hRows.slot_wf i row ((hslot_iff i row).1 hs)) with
+            listener := fun hl => ?_
+            connected := fun hf => ?_ }
         · obtain ⟨a, inc, b, hm, c⟩ := hli hl
           exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
@@ -1265,7 +1268,8 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     · have live : r0.state ≠ .Closed := by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hst
       have last : (cs (slotRecordId j r0)).getLast? = some inc := by
         simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hlast
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, listening, tuple⟩ := hRows.slot_wf j r0 hs0
+      have listening := (hRows.slot_wf j r0 hs0).listener
+      have tuple := (hRows.slot_wf j r0 hs0).connected
       have oldMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r0) r0 inc := by
         by_cases isListen : r0.state = .Listen
         · obtain ⟨_, oldInc, oldLast, read, _⟩ := listening isListen
@@ -1362,17 +1366,36 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       all_syns_ws := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.all_syns_ws nm' hnm'
       slot_wf := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := hRows.slot_wf j r0 hs0
+        have h1 := (hRows.slot_wf j r0 hs0).recv_ring
+        have h2 := (hRows.slot_wf j r0 hs0).send_ring
+        have h3 := (hRows.slot_wf j r0 hs0).recv_storage
+        have h4 := (hRows.slot_wf j r0 hs0).send_storage
+        have h5 := (hRows.slot_wf j r0 hs0).early_rows
+        have h6 := (hRows.slot_wf j r0 hs0).sacked_rows
+        have h7 := (hRows.slot_wf j r0 hs0).sack_board
+        have h8 := (hRows.slot_wf j r0 hs0).early_runs
+        have h9 := (hRows.slot_wf j r0 hs0).ack_delay_le
+        have h10 := (hRows.slot_wf j r0 hs0).challenge_le
+        have h11 := (hRows.slot_wf j r0 hs0).keep_alive_ms_ok
+        have h12 := (hRows.slot_wf j r0 hs0).user_timeout_ms_ok
+        have h13 := (hRows.slot_wf j r0 hs0).idle_off_iff
+        have hcl := (hRows.slot_wf j r0 hs0).closed
+        have hli := (hRows.slot_wf j r0 hs0).listener
+        have hft := (hRows.slot_wf j r0 hs0).connected
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
-        · refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
+        · refine { (hRows.slot_wf j r0 hs0) with
+            listener := fun hl => ?_
+            connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl; exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, rmi_same_host _ _ hsame hm, c⟩
         · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId]
-          refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-            fun hc => absurd hc hlive, fun hl => ?_, fun hf => ?_⟩
+          refine { (hRows.slot_wf j r0 hs0) with
+              closed := fun hc => absurd hc hlive
+              listener := fun hl => ?_
+              connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl
             refine ⟨by rw [armListen hl]; exact a, inc, b, ?_, c⟩
             simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using markedMatch _ _ (rmi_same_host _ _ hsame hm)
@@ -1463,7 +1486,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               simpa only [marked, armListen listen, deferRow] using oldTimer
             have isTuple : HasFourTuple r0.state := by
               cases state : r0.state <;> simp [HasFourTuple, state] at hlive notListen ⊢
-            obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, tuple⟩ := hRows.slot_wf j r0 ha0.1
+            have tuple := (hRows.slot_wf j r0 ha0.1).connected
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, minimum, _⟩ := tuple isTuple
             have bound : min ((effNow s now).val + r0.rtt.rto.val) seq.FAR.val ≤ deadline.val := by
               rw [when]
@@ -2362,10 +2385,14 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, _, _⟩ := hRows.slot_wf j row hslot'
           obtain ⟨_, htim, hcm⟩ := hcl hclosed
-          refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
-            (fun _ => ⟨by simp [r2], htim, hcm⟩), (fun hl => by cases hl), (fun hf => False.elim hf)⟩
+          refine { (hRows.slot_wf j row hslot') with
+              closed := (fun _ => ⟨by simp [r2], htim, hcm⟩)
+              listener := (fun hl => by cases hl)
+              connected := (fun hf => False.elim hf) }
         · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := hRows.slot_wf j r' hs0
-          refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
+          refine { (hRows.slot_wf j r' hs0) with
+              listener := fun hl => ?_
+              connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl; exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf

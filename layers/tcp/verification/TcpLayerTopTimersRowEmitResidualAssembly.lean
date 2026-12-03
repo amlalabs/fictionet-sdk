@@ -562,7 +562,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     obtain ⟨_, _, _, _, _, _, _, _, _, a_shift, _, _, a_next_edge, a_kept, _, a_edge_lt, _⟩ := w_ftA hft
     have hrsync := hRows.receive_shift_sync at_ row hslot hft
     exact hack_allow_of_emit hrm0 ready hspan hwr hencs hff hplanF.2 hseq hack hdlen hsyn hfin
-      a_una_nxt (hRows.syn_una_iss_sync at_ row hslot hft).2 hwfA.1 a_kept a_shift
+      a_una_nxt (hRows.syn_una_iss_sync at_ row hslot hft).2 hwfA.recv_ring a_kept a_shift
       (by change row.recv.next.val ≤ seq.LIMIT.val - 2; omega)
       (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0)
       (fun hss hsc => (rshift_on_off hrsync hss).2 hsc)
@@ -897,7 +897,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
                 lt32 seg.header.seq up = true ∧ 65536 ≤ (up - seg.header.seq).toNat
           else loc.sndUp = none := by
     have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
-      span_of_room (hwf0.connected hft).2.2.2.2.2.1
+      span_of_room (hwf0.connected hft).send_room
     refine emitStep_hurg_active (bufLaw laws) (runsLaw laws) htr0 hrm0 hft f_iss_una ready.una_max hsp
       (hRows.send_max_le_buf at_ row hslot hft) (fun at' hs => f_fin_slot at' hs)
       (hreads.fin_past_iss hft) hseq ready.plan_facts.seq_le_max hseq_ge ?_
@@ -984,7 +984,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   have htext_acked : 0 < s'.built.plan.text.val →
       row.incarnation.send.iss.val < row.incarnation.send.una.val := by
     intro hpos
-    obtain ⟨_, f_iss_una, _⟩ := hwf0.connected hft
+    have f_iss_una := (hwf0.connected hft).iss_le_una
     dsimp only [conn.Conn.send] at f_iss_una
     by_contra hle
     have hu : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by
@@ -1057,7 +1057,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopTimersRowEmitStreamPush.emit_push_new _ _ _ _ row s'.built hd.len out out' hff ready
         hspan hbuf hwr tcpEndpointConfig inc.agreed (entries inc.log) tx more hencs hdlen)
       (TcpLayerTopTimersRowEmitStreamSendData.emit_sendData_new s'.built hd.len out out' tx hrm0 hft
-        hwf0.2.1 hff ready hspan hwr hencs hseq hdlen hsyn ready.plan_facts.seq_le_max
+        hwf0.send_ring hff ready hspan hwr hencs hseq hdlen hsyn ready.plan_facts.seq_le_max
         (span_of_room f_max_span) f_iss_una (hRows.syn_una_iss_sync at_ row hslot hft).2
         (fun h1 h2 => hrm0.syn_unacked_no_text hft h2 h1) hreads.closing_no_text)
       (by
@@ -1302,7 +1302,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have hempty : row.state = .SynSent → row.recv_buffer.len.val = 0 := fun hss => by
       rw [((hRows.pre_sync_clean at_ row hslot).2.2 hss).2.1]; rfl
     exact TcpLayerTopTimersRowEmitActive.syn_sent_syns_after_emit (tx := tx) (more := more)
-      hrm0 hcore ready hspan hbuf hwf0.1 hempty hrm0.syn_sent_edge (fun hss => (hreads.syn_sent hss).stamps_off)
+      hrm0 hcore ready hspan hbuf hwf0.recv_ring hempty hrm0.syn_sent_edge (fun hss => (hreads.syn_sent hss).stamps_off)
       (fun _ => hb4) hsyn hack_bit hb5 hb6 hb7 hwr hencs hoff hss'
   have hstk : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .syn_ack_ts_stamps := by
     dsimp only [Fld.holds]
@@ -1391,8 +1391,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
           hceil hcnq (by
             intro _ idx rx q hlt hidx hneeds hra hno
             obtain ⟨n, h1, h2, h3⟩ := (hrm0.unacked_rx_le hft).2 idx rx q hlt hidx hneeds hra hno
-            obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -⟩ :=
-              hwf0.connected hft
+            have recvLe := (hwf0.connected hft).next_le_edge
             have h2' : n ≤ row.incarnation.recv.next.val := h2
             have h3' : row.incarnation.recv.edge.val < n + 2 ^ 31 := h3
             have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe
@@ -1452,7 +1451,8 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot
-  obtain ⟨w_rb, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft0⟩ := hwf0
+  have w_rb := hwf0.recv_ring
+  have w_ft0 := hwf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, f_rsh, _, _, f_nxt_ed, f_ed_1g, f_ed_sh, f_ed_lim,
     _, _, _, _, _, _, _, _, _, _, _, f_ed_rm, _, _, _, _, _⟩ := w_ft0 hft
   have hka_off : row.settings.keep_alive_ms = seq.FAR → row.incarnation.keep_alive_owed = conn.KeepAlive.No :=

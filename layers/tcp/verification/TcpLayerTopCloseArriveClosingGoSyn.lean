@@ -187,7 +187,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
     rcases hst with h | h | h <;> simp [h]
   have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [hcs_nm]; simp
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
+  have w_four := (hRows.slot_wf at_ c hslot).connected
   obtain ⟨-, -, hun_nx, -⟩ := w_four hft
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot hst6 hlast
     hmatch0

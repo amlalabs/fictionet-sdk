@@ -1132,10 +1132,9 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
       all_syns_ws := by rw [hto]; exact hRows.all_syns_ws
       slot_wf := fun i row hs => by
         have hw := hRows.slot_wf i row ((hslot_iff i row).mp hs)
-        refine ⟨hw.1, hw.2.1, hw.2.2.1, hw.2.2.2.1, hw.2.2.2.2.1, hw.2.2.2.2.2.1,
-          hw.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.1,
-          hw.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hw.closed, ?_, ?_⟩
+        refine { hw with
+            listener := ?_
+            connected := ?_ }
         · intro hli
           obtain ⟨hw1, inc, hgl, hm, hg⟩ := hw.listener hli
           exact ⟨hw1, inc, hgl, (hmatch_iff _ _ _).mpr hm, hg⟩

@@ -54,7 +54,7 @@ theorem saved_restore_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv M
     (present : row.reopen.saved = some saved) :
     saved.ends = row.ends ∧ SavedRestoreWf saved row.now.val := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, fourTuple⟩ := slot.slot_wf
+  have fourTuple := slot.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, inc, last, matchInc, _⟩ := fourTuple hft
   obtain ⟨_, _, actual, _, _, actualRead, _, body, -⟩ := slot.reopen_saved_sync inc

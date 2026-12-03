@@ -911,7 +911,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (fun hold => by
         have h1 := slotInv_now_bump (slotInv_now_bump hold hle hclk) hle0 hnc
         have hB := slotInv_idle_kept (slotInv_owes_true h1 hft) hft rfl hk
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hold.slot_wf
+        have hfr := hold.slot_wf.connected
         obtain ⟨_, issLE, unaLE, nextLE, _, flight, _, maxWindow, _, _, _, _, _, _, _, _, _, _,
           _, _, lastClock, _, _, _, _, _, _, _, _, inc, last, hrm0, _⟩ := hfr hft
         obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.mp last

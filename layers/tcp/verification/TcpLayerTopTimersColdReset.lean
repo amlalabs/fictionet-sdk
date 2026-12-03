@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerStepClock
 
 /-! # Phase 4: `.Reset` fallback continuations of `Layer.prepare` (`timerResetColdFallback`)
 
@@ -20,7 +21,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersReset (owedHdrLen)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
@@ -573,7 +574,7 @@ theorem timerResetColdFallback_live {M Bf Rn Rw Ow : Type}
     TcpTopRel mem laws config key s l h →
     (s.owed_len = 0#usize ∨
       ((s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
-        s.deferred_at = TcpLayerTopTimersChosen.effNow s now)) →
+        s.deferred_at = TcpLayerStepClock.effNow s now)) →
     m.LayerInst.prepare s now = ok (some hd, s') →
     s'.prepared = .Reset →
     TcpTopRel mem laws config key s' (l ++ es) h →

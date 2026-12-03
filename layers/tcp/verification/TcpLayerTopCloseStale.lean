@@ -1,4 +1,5 @@
 import TcpLayerTopAssembly
+import TcpLayerStepClock
 import TcpLayerTopCloseSpec
 import TcpLayerTopClosePull
 import TcpLayerTopCloseFrame
@@ -29,19 +30,6 @@ namespace TcpLayerTopCloseStale
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- `Tcp::step_clock` moves the host clock to `max clock now`. -/
-theorem step_clock_ex (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    ∃ now1 : U64, Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }) ∧
-      now1.val = max s.clock.val now.val := by
-  rw [TcpLayerTopClosePull.step_clock_spec]
-  by_cases h : s.clock.val < now.val
-  · refine ⟨now, ?_, ?_⟩
-    · simp only [h, ↓reduceIte]
-    · omega
-  · refine ⟨s.clock, ?_, ?_⟩
-    · simp only [h, ↓reduceIte]
-    · omega
 
 /-- A row the rows store holds at `i` is in a slot below the count. -/
 theorem slot_of_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -239,7 +227,7 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hst : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
       r.generation = nm.generation → r.state = conn.State.Closed) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data, out) := by
-  obtain ⟨now1, hsc, hnow1⟩ := step_clock_ex mem s now
+  obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
   have hclk : now.val ≤ now1.val := by omega
   obtain ⟨ans, t, b, hcl, o, hrow, hnone, hmis, hmat⟩ :=
@@ -306,7 +294,7 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hst : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
       r.generation = nm.generation → r.state = conn.State.Closed) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data, out) := by
-  obtain ⟨now1, hsc, hnow1⟩ := step_clock_ex mem s now
+  obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
   have hclk : now.val ≤ now1.val := by omega
   obtain ⟨ans, t, b, hab, o, hrow, hnone, hmis, hmat⟩ :=

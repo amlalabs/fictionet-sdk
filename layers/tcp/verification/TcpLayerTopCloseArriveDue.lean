@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickCloseTw
+import TcpLayerStepClock
 import TcpLayerTopTimersTickRelOut
 import TcpLayerTopTimersReset
 import TcpLayerTopCloseSpec
@@ -14,6 +15,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTopTimersTickTake
 open TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
@@ -219,7 +221,7 @@ theorem time_wait_public_take_general {M Bf Rn Rw Ow : Type}
   intro r after run
   have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
       (effNow s now) = Tcp.take_general mem start net bytes sy ce now := by
-    unfold Tcp.take_general Tcp.step_clock
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
     by_cases later : now > s.clock
     · have notLater : ¬ now > now := Nat.lt_irrefl _
       simp only [effNow, later, ↓reduceIte, notLater, start, bind_ok, uncurry_apply_pair]
@@ -405,8 +407,7 @@ private theorem time_wait_due_control {M Bf Rn Rw Ow : Type}
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, last, matched, _⟩ := (rows.slot_wf i row selected).connected four
+  obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched
   have active : ActiveRowInc mem laws s cs l i row inc :=
     ⟨selected, by rw [state]; exact conn.State.noConfusion, last, matched⟩
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by

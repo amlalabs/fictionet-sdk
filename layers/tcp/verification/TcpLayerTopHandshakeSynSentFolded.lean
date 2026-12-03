@@ -1,4 +1,5 @@
 import TcpLayerTopDataPhaseSelect
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentDropStep
 import TcpLayerTopHandshakeSynSentResetStep
 import TcpLayerTopHandshakeSynRecvFrontNow
@@ -20,7 +21,7 @@ open TcpLayerTopDataGeneralRx (rxRcvNxt rxRcvWnd)
 open TcpLayerTopHandshakeSynSentDropStep (SynSentDropGuard)
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec lifted)
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1 controlOnly_of_row_would_owe_reset)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event step_noop_event_with)
+open TcpLayerTopHandshakeSpecs (step_noop_event step_noop_event_with)
 open TcpLayerTopHandshakeRowSpecs (tcpTopRel_of_rowsEquiv tcpTopRel_of_rowsEquiv_with)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
 open TcpLayerTopHandshakeSynRecvArmRstItem (rstStamp rstMore tx_tos_rst_spec owedItem_replyRst)
@@ -319,7 +320,12 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  obtain ⟨cycle, issUna, unaNext, nextMax, maxLimit, flight, _⟩ := bound
+  have cycle := bound.iss_min
+  have issUna := bound.iss_le_una
+  have unaNext := bound.una_le_next
+  have nextMax := bound.next_le_max
+  have maxLimit := bound.max_lt_limit
+  have flight := bound.send_room
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   rw [cycleValue] at cycle
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -447,7 +453,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
     simp only [kept, unicast, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     exact action
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by
@@ -788,7 +794,7 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (TcpLayerArrive.ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have equivFields := equiv
@@ -847,7 +853,7 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
@@ -862,8 +868,9 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeRowSpecs.seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
-    (rows.slot_wf slot row selected).connected tuple
+  have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
+  have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
+  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have wouldReset : ∀ (host : Tcp M Bf Rn Rw Ow) (r : conn.Conn Bf Rn),
@@ -1072,8 +1079,9 @@ theorem connected_synSent_of_remainder_stamps {M Bf Rn Rw Ow : Type}
   · exact continueWith (Or.inr (Or.inl due))
   obtain ⟨_, _, rows, _, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, unaNext, nextMax, limitBound, _⟩ :=
-    (rows.slot_wf slot row selected).connected tuple
+  have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
+  have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
+  have limitBound := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaBound : row.send.una.val < 2 ^ 62 := by rw [limit] at limitBound; omega
   rcases quiet_synSent_partition sent due unaBound rel.clock_inv.owed_len_le

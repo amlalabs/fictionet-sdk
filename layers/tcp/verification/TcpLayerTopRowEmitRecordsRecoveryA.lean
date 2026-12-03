@@ -557,8 +557,11 @@ theorem emit_send_wf (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row
     row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.next.val ∧
       row.send.next.val ≤ row.send.max.val ∧ row.send.max.val < seq.LIMIT.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
-  obtain ⟨_, h1, h2, h3, h4, h5, _⟩ :=
-    (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
+  have h1 := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).iss_le_una
+  have h2 := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).una_le_next
+  have h3 := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).next_le_max
+  have h4 := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).max_lt_limit
+  have h5 := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).send_room
   exact ⟨h1, h2, h3, h4, (span_of_room h5)⟩
 
 /-- The old row's reads. -/
@@ -726,7 +729,7 @@ theorem emit_fin_kept (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
         have hnev : row.send.next.val ≠ row.send.iss.val := fun e => hne (UScalar.eq_of_val_eq e)
         rcases hflags.fin_sent_at_ge hb p hp with e | hnp
         · exact e
-        · have hfa := C.hRowsP.rows.fin_send_buffer C.hslot C.hfour p hp
+        · have hfa := (C.hRowsP.rows.connected C.hslot C.hfour).fin_sent p hp
           have hge : row.send.una.val ≤ p.val := by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
           have hat := hfa.1 hge
           unfold textStart at hat
@@ -1037,7 +1040,7 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
   have nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := C.ready.next_max
   have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
   have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
-  obtain ⟨_, _, unaNext, _, _, _, _⟩ := hwf
+  have unaNext := hwf.una_le_next
   have lost := TcpLayerTopInv.hlost_of_rowsInv C.hRowsP.1 C.hslot
   obtain ⟨atNext, kind⟩ := TcpLayerTopTimersBurstSent.plan_text_at_max _ _ _ _ src s'.built.plan
     (fun _ => by rw [esend]; exact issUna) (fun _ => by rw [esend]; exact issNext)
@@ -1125,8 +1128,9 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
       have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour
       have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
-        (span_of_room hwf.2.2.2.2.2.1)
-      obtain ⟨_, _, una_next, next_max, _, _, _⟩ := hwf
+        (span_of_room hwf.send_room)
+      have una_next := hwf.una_le_next
+      have next_max := hwf.next_le_max
       have hissMax : row.incarnation.send.iss.val < row.incarnation.send.max.val := by
         by_contra hge
         have hmi : row.send.max.val = row.send.iss.val := by

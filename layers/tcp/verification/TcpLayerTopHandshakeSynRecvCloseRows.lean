@@ -176,7 +176,7 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · have hft : HasFourTuple row.state := by rw [H.syn_recv]; trivial
       have hfw := (hRows.slot_wf i row H.slot).connected hft
-      exact ⟨fun _ => by rw [H.recv_edge, H.recv_next]; exact hfw.receive_bounds.window_limit,
+      exact ⟨fun _ => by rw [H.recv_edge, H.recv_next]; exact hfw.window_limit,
         (fun h => by rw [H.closed] at h; cases h), (fun h => by rw [H.closed] at h; cases h)⟩
     · exact hRows.pre_sync_clean i r0 hs
   · intro i r0 hs' hft0
@@ -194,34 +194,32 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨hne_i, hs⟩
     · have hwf0 := hRows.slot_wf i row H.slot
       refine ⟨H.rx_wf, H.tx_wf,
-        by rw [H.rx_storage]; exact hwf0.2.2.1,
-        by rw [H.tx_storage]; exact hwf0.2.2.2.1,
-        by rw [H.early_rows]; exact hwf0.2.2.2.2.1,
-        by rw [H.sacked_rows]; exact hwf0.2.2.2.2.2.1,
+        by rw [H.rx_storage]; exact hwf0.recv_storage,
+        by rw [H.tx_storage]; exact hwf0.send_storage,
+        by rw [H.early_rows]; exact hwf0.early_rows,
+        by rw [H.sacked_rows]; exact hwf0.sacked_rows,
         H.sack,
         runsInv_len_zero (runsLaw laws) _ H.early_len _ _,
-        by rw [H.ack_delay_ms]; exact hwf0.2.2.2.2.2.2.2.2.1,
+        by rw [H.ack_delay_ms]; exact hwf0.ack_delay_le,
         by rw [H.challenge_count]; exact Nat.zero_le _,
-        by rw [H.keep_alive_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.1,
-        by rw [H.user_timeout_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.2.1,
-        by rw [H.idle, H.keep_alive_ms, H.user_timeout_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        by rw [H.keep_alive_ms]; exact hwf0.keep_alive_ms_ok,
+        by rw [H.user_timeout_ms]; exact hwf0.user_timeout_ms_ok,
+        by rw [H.idle, H.keep_alive_ms, H.user_timeout_ms]; exact hwf0.idle_off_iff,
         (fun _ => ⟨H.owes, by rw [H.timers]; unfold conn.Timers.NONE; rfl, H.deferred_zero⟩),
         (fun h => by rw [H.closed] at h; cases h),
         (fun h => by rw [H.closed] at h; exact False.elim h)⟩
     · have hwf := hRows.slot_wf i r0 hs
       have hcs_eq := hslot_cs i r0 hne_i
-      refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-        hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-        hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        hwf.closed, fun hst => ?_, fun hft0 => ?_⟩
+      refine { hwf with
+          listener := fun hst => ?_
+          connected := fun hft0 => ?_ }
       · obtain ⟨hwk, inc0, hgl, hm0, hg⟩ := hwf.listener hst
         exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, close_matchOther H i r0 inc0 hne_i hm0, hg⟩
       · obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19,
           b20, b21, b22, b23, b24, b25, b26, b27, b28, b29, inc0, hgl, hm0, hg⟩ :=
           hwf.connected hft0
-        exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19,
-          b20, b21, b22, b23, b24, b25, b26, b27, b28, b29, inc0, by rw [hcs_eq]; exact hgl,
-          close_matchOther H i r0 inc0 hne_i hm0, hg⟩
+        exact { (hwf.connected hft0) with
+            matched := ⟨inc0, by rw [hcs_eq]; exact hgl, close_matchOther H i r0 inc0 hne_i hm0, hg⟩ }
   · -- closed_inc_ended
     intro nm0 hnm0 inc0 hinc0 hno
     have hnm_l := (close_names H nm0).mp hnm0

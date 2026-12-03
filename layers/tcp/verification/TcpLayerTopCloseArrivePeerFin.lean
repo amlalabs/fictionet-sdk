@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveFinTake
+import TcpLayerStepClock
 import TcpLayerTopOpenGoSettle
 import TcpLayerTopCloseArriveClosingGo
 import TcpLayerTopCloseArriveClosingGoStep
@@ -1028,8 +1029,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
   -- The record of the ticked row
   obtain ⟨cs, hR, hRows, hNb, hDue⟩ := rel1b.witness
   have h4t0 : HasFourTuple row0.state := h4t
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, hlast, hmatch, _⟩ := (hRows.slot_wf i row0 hslot1b).connected h4t0
+  obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf i row0 hslot1b).connected h4t0).matched
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId i row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId i row0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -1129,7 +1129,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
   dsimp only at hroute
   -- The take setup
   have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     have hng : ¬ (now1 > s1.clock) := Nat.lt_irrefl _
     simp only [hng, ↓reduceIte]
     rfl
@@ -1232,9 +1232,9 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1b.host_queue.advice_owed_sound hadv i row0 hslot1b)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+      hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
+      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound (le_refl _)
     obtain ⟨hR1, hAt, hOT⟩ := H
     rw [hL] at hR1 hAt hOT
@@ -1512,13 +1512,14 @@ theorem open_data_due_tick {M Bf Rn Rw Ow : Type}
   obtain ⟨cs, -, hRows, -, -⟩ := rel.witness
   have hwf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot
   have h4t : HasFourTuple row.state := open_data_has_four_tuple openRow
-  have hfr := (TcpLayerTopInv.RowSlotWf.connected hwf) h4t
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := hfr
+  have hfr := (hwf.connected h4t)
+  have a17 := hfr.config_valid
+  have a18 := hfr.estimate_bounded
+  have a26 := hfr.congestion_wf
   have hns : row0.incarnation.state ≠ .SynReceived := (open_data_state_ne openRow).2.2.2.1
   obtain ⟨row1, htick, -, -, -, -, -, -, -, -, -, -, hnow1, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws) row0 now1 hns
-      hwf.2.1 hwf.1 a26.1 a17 a18
+      hwf.send_ring hwf.recv_ring a26.1 a17 a18
   have hrow1 : row1.now = now1 := by
     apply UScalar.eq_of_val_eq
     rw [hnow1, hrow0]; exact Nat.max_self _

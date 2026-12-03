@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerStepClock
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopHandshakeConnOps
 import TcpLayerTopHandshakeStatusSetTimes
@@ -619,8 +620,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
             · dsimp only [row_ts]
               have hwf := hrows0.slot_wf at_ row hslot
-              refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.2.2.1), (by rw [hr'_sbs]; exact hwf.2.2.2.1),
-                (by rw [hr'_er]; exact hwf.2.2.2.2.1), (by rw [hr'_sr]; exact hwf.2.2.2.2.2.1),
+              refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
+                (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sr]; exact hwf.sacked_rows),
                 ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT]),
                 Or.inl hr'_ka, Or.inl hr'_ut, (by
                   change row'.idle = .Off ↔
@@ -629,9 +630,9 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
                 (fun h => by rw [hr'_st] at h; cases h),
                 (fun h => by rw [hr'_st] at h; cases h),
                 (fun _ => ?_)⟩
-              · refine ⟨by rw [hr'_rbs]; exact hwf.1.1, by rw [hr'_rbl]; exact Nat.zero_le _,
+              · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
-              · refine ⟨by rw [hr'_sbs]; exact hwf.2.1.1, by rw [hr'_sbl]; exact Nat.zero_le _,
+              · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_sbst]; exact hpos, fun _ => ⟨by simp [hr'_sbst], by simp [hr'_sbl]⟩⟩
               · exact
                   { len_le := by rw [hr'_sl]; exact Nat.zero_le _
@@ -658,10 +659,9 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
                   inc, (by change (cs' nm).getLast? = some inc; simp [cs']), hrm_new, by dsimp only; omega⟩
             · have hwf := hrows0.slot_wf j rj hsj
               have hne_id := hslot_ne_nm j rj hja hsj
-              refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
-                hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-                hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hwf.closed, ?_, ?_⟩
+              refine { hwf with
+                  listener := ?_
+                  connected := ?_ }
               · intro hl; obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf.listener hl
                 exact ⟨hw, c0, by simp [cs', hne_id, cs, hm.in_names, hlast], hrm_other _ _ _ hne_id hm, hgp⟩
               · intro hft
@@ -1077,7 +1077,7 @@ theorem call_open_active_fresh {M Bf Rn Rw Ow : Type}
   have canReuse : reuse = true := reuse_iff.mpr
     ⟨c, ho, hgen, hrep0, fun impossible => False.elim (impossible hrst)⟩
   rw [canReuse] at hreus
-  obtain ⟨eff, hclk, heff, _, _⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by
     simpa [Tcp.connect_conflicts, s1] using hconf

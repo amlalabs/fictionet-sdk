@@ -302,7 +302,9 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   have hft : HasFourTuple c.state := by rw [hfw1]; trivial
   have wf0 := slotWf_of_rowsInv hRows hslot
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨-, sendRing, -, -, -, -, board, -, -, -, -, -, -, -, -, hConnected⟩ := wf0
+  have sendRing := wf0.send_ring
+  have board := wf0.sack_board
+  have hConnected := wf0.connected
   obtain ⟨issCycle, -, -, -, maxLimit, span, -, -, shift, -, -, -, -, -, -, -, rttConfig, rtt,
     -, -, -, -, -, -, -, congestion, -⟩ := hConnected hft
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -949,8 +951,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
       rw [hnet] at hnet0_eq; obtain rfl := Option.some.inj hnet0_eq
       have hsmb := hRows.send_max_le_buf at_ c hslot hft
-      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinpos,
-        -, -, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+      have hfinpos := ((hRows.slot_wf at_ c hslot).connected hft).fin_sent
       have hts : textStart c = c.send.una.val := by unfold textStart; omega
       have hold_off : ackedStreamOffset inc.agreed inc.proto =
           c.send.una.val - (c.send.iss.val + 1) := by
@@ -1149,7 +1150,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rcases hsa with hiu | hui
     · exact peerFin_bare_owed_sync hmatch0 env hft
         (fun h => by
-          obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).connected hft
+          have o_un := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
           have := congrArg UScalar.val h; omega)
         rfl hverd hes hack_owed' hmono_rn hcap_rn hedge'
     · -- At SND.UNA = ISS the old log is synchronized (`phase_eq`) but not established, so it holds

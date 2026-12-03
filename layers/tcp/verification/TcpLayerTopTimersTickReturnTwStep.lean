@@ -103,7 +103,9 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hle : row.now.val ≤ now.val := by rw [← hclk]; exact hold.row_now_le
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, a12, a13, _, _, hF⟩ := hold.slot_wf
+  have a12 := hold.slot_wf.user_timeout_ms_ok
+  have a13 := hold.slot_wf.idle_off_iff
+  have hF := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, b6, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b22, _, _, _, _, _,
     _, b29, inc, hlast, hm, _⟩ := hF hft
   obtain ⟨_, hreop, saved, pre, prev, present, hcs, hsv, -⟩ := hold.reopen_saved_sync inc
@@ -269,7 +271,7 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
   have hcs' : cs nm = (pre ++ [prev]) ++ [inc] := by rw [hcs]; simp
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hF⟩ := hold.slot_wf
+  have hF := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b21, _⟩ := hF hft
   have hsv' := hsv
   unfold SavedTw ReopenBody at hsv'

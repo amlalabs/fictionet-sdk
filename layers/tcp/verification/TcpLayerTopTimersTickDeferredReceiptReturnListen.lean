@@ -212,7 +212,7 @@ theorem deferred_return_listen_branch
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := by
     dsimp only [t]; rw [← hnow]; exact hci.host_time_le
   have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hS.row_now_le
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hF⟩ := hS.slot_wf
+  have hF := hS.slot_wf.connected
   obtain ⟨_, hiss, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b21, hus, _, _, _, _,
     _, _, hps, inc, hlast, hm, _⟩ := hF hft
   obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast
@@ -373,9 +373,9 @@ theorem deferred_return_listen_branch
         (by rw [hrow2]; exact congrArg (·.storage) rr.send_buffer)
         (by rw [hrow2]; exact congrArg (·.rows) rr.early)
         (by rw [hrow2]; exact congrArg (·.rows) rr.sacked)
-        (by rw [hrow2]; change RingWf (bufLaw laws) { ready.recv_buffer with start := 0#usize, len := 0#usize }; rw [rr.recv_buffer]; exact ringWf_cleared hS.slot_wf.1)
-        (by rw [hrow2]; change RingWf (bufLaw laws) { ready.send_buffer with start := 0#usize, len := 0#usize }; rw [rr.send_buffer]; exact ringWf_cleared hS.slot_wf.2.1)
-        (by rw [hrow2]; unfold TcpLayerSackInv.SackBoardInv; dsimp only [R, listenOf, listenRow, clearLimitedTransmit]; rw [rr.sacked, rr.send]; exact hS.slot_wf.2.2.2.2.2.2.1)
+        (by rw [hrow2]; change RingWf (bufLaw laws) { ready.recv_buffer with start := 0#usize, len := 0#usize }; rw [rr.recv_buffer]; exact ringWf_cleared hS.slot_wf.recv_ring)
+        (by rw [hrow2]; change RingWf (bufLaw laws) { ready.send_buffer with start := 0#usize, len := 0#usize }; rw [rr.send_buffer]; exact ringWf_cleared hS.slot_wf.send_ring)
+        (by rw [hrow2]; unfold TcpLayerSackInv.SackBoardInv; dsimp only [R, listenOf, listenRow, clearLimitedTransmit]; rw [rr.sacked, rr.send]; exact hS.slot_wf.sack_board)
         (by rw [hrow2]; exact runsInv_cleared _ _ _ _)
         (by rw [hrow2]; exact congrArg (·.edge) rr.recv)
         (by rw [hrow2]; exact congrArg (·.next) rr.recv)

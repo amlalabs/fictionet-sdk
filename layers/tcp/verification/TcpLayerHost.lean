@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayerStepClock
 import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_addresses
 import TcpProtoSpec.Lookup
 import TcpProtoSpec.Endpoint
@@ -396,12 +397,12 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
   rw [transport_network_readback d source destination n addresses network]
   by_cases addressGroup : transportLocalGroup n = true
   · simp only [addressGroup, ↓reduceIte]
-    by_cases advance : s.clock.val < now.val <;> simp [Tcp.step_clock, UScalar.lt_equiv, advance]
+    by_cases advance : s.clock.val < now.val <;> simp [TcpLayerStepClock.step_clock_ite, UScalar.lt_equiv, advance]
   · have unicast : transportLocalGroup n = false := Bool.eq_false_of_not_eq_true addressGroup
     rw [unicast] at group
     simp only [unicast, Bool.false_eq_true, ↓reduceIte]
     cases link : d.link <;> cases directed : d.directed_broadcast <;>
-      simp [link, directed, Tcp.step_clock] at group ⊢ <;>
+      simp [link, directed, TcpLayerStepClock.step_clock_ite] at group ⊢ <;>
       (by_cases advance : s.clock.val < now.val <;> simp [UScalar.lt_equiv, advance])
 
 /-- The clock-only native arrival is the host form's silent discard for
@@ -499,7 +500,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
   obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
   let s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
   have hsc : Tcp.step_clock mem s now = ok (if now > s.clock then now else s.clock, s1) := by
-    unfold Tcp.step_clock; by_cases hgt : now > s.clock <;> simp [s1, hgt]
+    rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : now > s.clock <;> simp [s1, hgt]
   have hs1_owed : s1.owed = s.owed := by dsimp [s1]; split <;> rfl
   have hs1_start : s1.owed_start = s.owed_start := by dsimp [s1]; split <;> rfl
   have hs1_len : s1.owed_len = s.owed_len := by dsimp [s1]; split <;> rfl
@@ -560,7 +561,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
   have heq : s.owed_len = Slice.len (lw.view s.owed) :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
   refine ⟨by
-    unfold Tcp.take_general Tcp.step_clock
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
     by_cases hgt : now > s.clock
     · cases hst : sg.stamps with
       | none =>

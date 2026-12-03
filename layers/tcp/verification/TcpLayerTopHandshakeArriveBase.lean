@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeHostSpecs
+import TcpLayerStepClock
 import TcpLayerHost
 import TcpLayerTopArriveOver
 
@@ -345,7 +346,7 @@ theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
     have arrived := TcpLayerHost.arrive_discard_group mem s now proto dg srcA dstA net
       haddr hnet_of (by cases net <;> exact group)
     rw [arrived]
-    unfold Tcp.step_clock at clock
+    rw [TcpLayerStepClock.step_clock_ite] at clock
     by_cases advance : now > s.clock
     · simp only [advance, ↓reduceIte] at clock ⊢
       obtain ⟨rfl, _⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj clock)
@@ -555,7 +556,7 @@ private theorem take_falls_to_general_of_syn {M Bf Rn Rw Ow : Type}
     ∃ eff, Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
       Tcp.take mem s net bytes syns now =
         Tcp.take_general mem { s with clock := eff } net bytes syns false eff := by
-  obtain ⟨eff, hclk, -, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   refine ⟨eff, hclk, ?_⟩
   unfold Tcp.take
   rw [hclk, bind_ok]
@@ -703,10 +704,10 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := by
-    unfold Tcp.step_clock; simp [s1]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [s1]
   have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1
@@ -1026,12 +1027,12 @@ theorem take_eq_take_general_of_phase1 {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) =
         Tcp.take_general mem s0 net bytes syns ce eff := by
-  obtain ⟨eff, hclk, -, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   cases ce with
   | true =>
     have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := by
-      unfold Tcp.step_clock; simp [s1]
+      rw [TcpLayerStepClock.step_clock_ite]; simp [s1]
     refine ⟨eff, s1, hclk, tcpRowsEquiv_refl mem s1, ?_⟩
     simp only [↓reduceIte, Tcp.take_with_ce]
     unfold Tcp.take_general

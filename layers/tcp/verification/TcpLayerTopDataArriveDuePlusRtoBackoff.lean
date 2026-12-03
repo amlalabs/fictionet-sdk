@@ -1,4 +1,5 @@
 import TcpLayerTopRowIwRto
+import TcpLayerStepClock
 import TcpLayerTopRowRecoveryR1Tick
 import TcpLayerTopRowRecoveryRto
 import TcpLayerTopCongFloor
@@ -43,6 +44,7 @@ open TcpLayerTopRowReads
 open TcpLayerTopRowPath
 open TcpLayerTopRowSack
 open TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail
@@ -104,8 +106,12 @@ private theorem open_rto_backoff_extra_fields
       row1.retrans.probe_at = row.retrans.probe_at := by
   have ⟨_, _, _, _, hlt, noR2⟩ := hbr
   have hft : HasFourTuple row.state := open_four openRow
-  obtain ⟨_, _, _, _, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft
+  have a6 := (hinv.slot_wf.connected hft).send_room
+  have a17 := (hinv.slot_wf.connected hft).config_valid
+  have a18 := (hinv.slot_wf.connected hft).estimate_bounded
+  have a19 := (hinv.slot_wf.connected hft).rto_min
+  have a20 := (hinv.slot_wf.connected hft).rto_max
+  have a26 := (hinv.slot_wf.connected hft).congestion_wf
   obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, _, _, _, _, _, _, _, f19, f20, f21⟩ :=
     idleKept_fields hk
   have hI_eqs : rowI.send_cold = row.send_cold ∧
@@ -169,8 +175,11 @@ theorem rowRecords_open_rto_backoff
   set es := rtoEntries inc row row1.congestion clk
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)
   have hft : HasFourTuple row.state := open_four openRow
-  obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, congWf, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hinv.slot_wf) hft
+  have issUna := (hinv.slot_wf.connected hft).iss_le_una
+  have unaNext := (hinv.slot_wf.connected hft).una_le_next
+  have nextMax := (hinv.slot_wf.connected hft).next_le_max
+  have flightLe := (hinv.slot_wf.connected hft).send_room
+  have congWf := (hinv.slot_wf.connected hft).congestion_wf
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
     hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, hnext_rto, _,
     hecn, hcong, hloss, fields, _, _, keptParts⟩ :=

@@ -477,8 +477,19 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hact : ActiveRowInc mem laws s cs l at_ row inc :=
     ⟨hslot, (by rw [hst]; intro h; cases h), (by rw [hcs]; simp), hm⟩
-  obtain ⟨o_rwf, o_swf, o_rcap, o_scap, o_ecap, o_kcap, o_sack, -, o_ad, o_ch, o_kam, o_utm,
-    o_iff, -, -, o_four⟩ := hRows.slot_wf at_ row hslot
+  have o_rwf := (hRows.slot_wf at_ row hslot).recv_ring
+  have o_swf := (hRows.slot_wf at_ row hslot).send_ring
+  have o_rcap := (hRows.slot_wf at_ row hslot).recv_storage
+  have o_scap := (hRows.slot_wf at_ row hslot).send_storage
+  have o_ecap := (hRows.slot_wf at_ row hslot).early_rows
+  have o_kcap := (hRows.slot_wf at_ row hslot).sacked_rows
+  have o_sack := (hRows.slot_wf at_ row hslot).sack_board
+  have o_ad := (hRows.slot_wf at_ row hslot).ack_delay_le
+  have o_ch := (hRows.slot_wf at_ row hslot).challenge_le
+  have o_kam := (hRows.slot_wf at_ row hslot).keep_alive_ms_ok
+  have o_utm := (hRows.slot_wf at_ row hslot).user_timeout_ms_ok
+  have o_iff := (hRows.slot_wf at_ row hslot).idle_off_iff
+  have o_four := (hRows.slot_wf at_ row hslot).connected
   obtain ⟨o_cyc, o_iu, o_un, o_nm, o_lim, o_fl6, -, -, -, o_rs14, -, -, -, -, -, -, o_valid, o_bnd,
     o_rlo, o_rhi, o_kaf, o_us, o_os, o_lh, o_tx, -, -, -, -, o_inc⟩ := o_four hft
   obtain ⟨-, -, -, o_gen⟩ := o_inc

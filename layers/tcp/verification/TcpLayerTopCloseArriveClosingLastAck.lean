@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArrivalRoute
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveLastAckFinish
 import TcpLayerTopCloseArriveClosingHost
 import TcpLayerTopCloseArriveFinAckRfc
@@ -312,7 +313,7 @@ theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
   intro useWith sack sack_len ce' reply run r
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hclk0 : Tcp.step_clock mem s0 now1 = ok (now1, { s0 with clock := now1 }) := by
-    unfold Tcp.step_clock
+    rw [TcpLayerStepClock.step_clock_ite]
     have hng : ¬ (now1 > s0.clock) := Nat.lt_irrefl _
     simp only [hng, ↓reduceIte]
     rfl
@@ -551,9 +552,14 @@ theorem lastAck_fin_acked {M Bf Rn Rw Ow : Type}
     exact Bool.or_eq_false_iff.mpr ⟨unicast _ _ _ _ _ hb_eq haddr hnet, hdis_f⟩
   -- the row's send facts
   have hwf0 := hRows.slot_wf i row hslot
-  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_wf, -, -, -⟩ :=
-    hwf0.connected h4t
+  have hiss_lo := (hwf0.connected h4t).iss_min
+  have hiss_una := (hwf0.connected h4t).iss_le_una
+  have huna_nxt := (hwf0.connected h4t).una_le_next
+  have hnxt_max := (hwf0.connected h4t).next_le_max
+  have hmax_lim := (hwf0.connected h4t).max_lt_limit
+  have hflight := (hwf0.connected h4t).send_room
+  have hmaxw := (hwf0.connected h4t).max_window_limit
+  have hfin_wf := (hwf0.connected h4t).fin_sent
   have hmax_buf := hRows.send_max_le_buf i row hslot h4t
   have huna_iss := (hRows.syn_una_iss_sync i row hslot h4t).2
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl

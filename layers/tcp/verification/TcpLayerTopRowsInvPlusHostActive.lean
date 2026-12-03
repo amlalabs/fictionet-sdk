@@ -1,4 +1,5 @@
 import TcpLayerTopRowDeferredOriginNative
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
@@ -46,7 +47,7 @@ theorem call_open_active_plus
   obtain ⟨onet, hnet⟩ := TcpLayerTopHandshakeOpen.network_of_spec la ra
   cases onet with
   | none =>
-    obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+    obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
     let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
     have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
         ok ((.Refused .InvalidRemote, out), s1) :=
@@ -61,7 +62,7 @@ theorem call_open_active_plus
     obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows row
     cases o with
     | none =>
-      obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+      obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
       let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
       have hrows : s1.rows = s.rows := rfl
       have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
@@ -80,7 +81,7 @@ theorem call_open_active_plus
       obtain ⟨bconf, hconf, -⟩ := TcpLayerTopHandshakeSpecs.connect_conflicts_spec laws.rows s n_cnt hcnt_s row ends
       cases bconf with
       | true =>
-        obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+        obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
         let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
         have hrows : s1.rows = s.rows := rfl
         have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
@@ -97,7 +98,7 @@ theorem call_open_active_plus
           (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
       | false =>
         by_cases hlis : c.state = .Listen
-        · obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+        · obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
           let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
           have hrows : s1.rows = s.rows := rfl
           have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
@@ -116,7 +117,7 @@ theorem call_open_active_plus
         · obtain ⟨oref, href, href_ne⟩ := TcpLayerTopHandshakeOpen.open_active_refusal_spec c ends
           cases oref with
           | some e =>
-            obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+            obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
             let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
             have hrows : s1.rows = s.rows := rfl
             have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
@@ -144,7 +145,7 @@ theorem call_open_active_plus
             obtain ⟨breus, hreus, hreus_iff⟩ := TcpLayerTopHandshakeSpecs.row_reusable_spec laws s row
             cases breus with
             | false =>
-              obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+              obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
               let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
               have hrows : s1.rows = s.rows := rfl
               have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
@@ -168,7 +169,7 @@ theorem call_open_active_plus
               obtain ⟨bowed, howed⟩ := TcpLayerTopHandshakeSpecs.owed_matches_ends_spec laws s ends H.clock_inv.owed_cap_ok
               cases bowed with
               | true =>
-                obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+                obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
                 let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
                 have hrows : s1.rows = s.rows := rfl
                 have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
@@ -202,7 +203,7 @@ theorem call_open_active_plus
                   exact call_open_active_fresh_plus now row la lp ra rp data out net c H
                     hnet hslot hcl hrst hgen hrep0 hconf href howed
                 | Owed ends_o sq tos hop ts_p ts_v ts_e =>
-                  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+                  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
                   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
                   have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [Tcp.connect_conflicts, s1] using hconf
                   have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [Tcp.row_reusable, s1] using hreus

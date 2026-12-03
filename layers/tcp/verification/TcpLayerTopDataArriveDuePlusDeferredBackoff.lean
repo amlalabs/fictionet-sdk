@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecoveryR1Tick
+import TcpLayerStepClock
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopRowRecoveryFrame
 import TcpLayerTopRowRecoveryFastGateIdle
@@ -43,6 +44,7 @@ open TcpLayerTopRowReads
 open TcpLayerTopRowPath
 open TcpLayerTopRowSack
 open TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail
@@ -119,7 +121,7 @@ private theorem rowRecords_open_deferred_backoff
   let inc' := Inc.appendOwn inc (entriesB.map Ev.entry)
   have hft : HasFourTuple row.state := open_four hopen
   have hiss : row.send.iss.val ≤ row.send.una.val :=
-    ((TcpLayerTopInv.RowSlotWf.connected hS.slot_wf) hft).2.1
+    ((hS.slot_wf.connected hft)).iss_le_una
   have heo : earliestOutstanding inc.agreed inc.proto = none :=
     TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
   have hentries : entries inc'.log = entries inc.log ++ entriesB := by
@@ -247,8 +249,8 @@ private theorem rowRecords_open_deferred_backoff
       fast_gate := by
         -- SND.NXT = SND.MAX at the held expiry (SND.UNA <= SND.NXT <= SND.MAX = SND.UNA)
         have hnext : row.send.next = row.send.max := by
-          have hw := (TcpLayerTopInv.RowSlotWf.connected hS.slot_wf) hft
-          have h1 := hw.2.2.1; have h2 := hw.2.2.2.1
+          have hw := (hS.slot_wf.connected hft)
+          have h1 := hw.una_le_next; have h2 := hw.next_le_max
           have hu := congrArg UScalar.val huna
           exact UScalar.eq_of_val_eq (by omega)
         exact TcpLayerTopRowRecovery.FastGate.of_not_fast
@@ -379,7 +381,7 @@ private theorem rowRecords_open_deferred_backoff
         rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
           exact ⟨(by intro h; cases h), (by intro h; cases h)⟩)
   have hSack1 : RowSackCong (runsLaw laws) row1 inc' :=
-    rowSackCong_of_una_eq_max (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hmax1, huna1]; have := congrArg UScalar.val huna; omega)) hS.slot_wf.2.2.2.2.2.2.1 huna (by rw [hwf.sacked])
+    rowSackCong_of_una_eq_max (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hmax1, huna1]; have := congrArg UScalar.val huna; omega)) hS.slot_wf.sack_board huna (by rw [hwf.sacked])
       (fun _ => by
         rw [hagreed, hentries, hwb]
         exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
@@ -1155,36 +1157,19 @@ theorem deferred_backoff_step_plus
       send_max_le_buf := by
         simpa only [hwf.state, hwf.send, textStart, hwf.send_buffer] using hS.send_max_le_buf
       slot_wf := by
-        obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, _, _, _⟩ := hS.slot_wf
-        refine ⟨by simpa only [hwf.recv_buffer] using r1,
-          by simpa only [hwf.send_buffer] using r2,
-          by simpa only [hwf.recv_buffer] using r3,
-          by simpa only [hwf.send_buffer] using r4,
-          by simpa only [hwf.early] using r5,
-          by simpa only [hwf.sacked] using r6,
-          by simpa only [TcpLayerSackInv.SackBoardInv, hwf.send, hwf.sacked] using r7,
-          by simpa only [hwf.recv, hwf.recv_buffer, hwf.early] using r8,
-          by simpa only [hwf.ack_delay_ms] using r9,
-          by simpa only [hwf.settings, hwf.challenge] using r10,
-          by simpa only [hwf.keep_alive_ms] using r11,
-          by simpa only [hwf.user_timeout_ms] using r12,
-          by simpa only [hwf.idle, hwf.keep_alive_ms, hwf.user_timeout_ms] using r13,
-          fun hc => absurd (hwf.state.symm.trans hc) hlive,
-          fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft),
-          fun _ => by
-            simp only [TcpLayerTopInv.ConnectedRowWf, hwf.send, hwf.rtt, hwf.rtt_config, hwf.now, hwf.congestion,
-              hwf.cc, hwf.agreed, hwf.recv, hwf.send_buffer,
-              hwf.recv_buffer, hwf.last_heard, hwf.outstanding_since, hunaSinceEq, hprobeSinceEq]
-            refine ⟨h1, hiss, h3, h4, h5,
-              ⟨h6.1, (slotSpan_of_eqs h6 hwf.send (by rw [hwf.send_buffer]) hisn1).2⟩, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
-              hrttBnd, hrtoLo, hrtoHi, hkeepFromNow, hus.trans hle, houtS.trans hle,
-              hlastH.trans hle,
-              by simpa only [TxChecksumAndMtuOk, hwf.ends, hwf.tx_base_sum, hwf.tx_max_len] using hchk,
-              -- the held expiry sets `recover` to SND.UNA, inside [CYCLE, LIMIT)
-              (by unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩),
-              by simpa only [textStart, hwf.send, hwf.send_buffer] using hfin,
-              hrecvR, hps.imp id (fun h0 => h0.trans hle), inc', hlast', hrm1',
-              by rw [hwf.generation]; exact hgen⟩⟩
+        have w := hS.slot_wf
+        exact
+          w.frame hwf.recv_buffer hwf.send_buffer hwf.early hwf.sacked hwf.recv hwf.send hwf.ack_delay_ms
+            hwf.settings hwf.challenge hwf.keep_alive_ms hwf.user_timeout_ms hwf.idle
+            (fun hc => absurd (hwf.state.symm.trans hc) hlive)
+            (fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft))
+            (fun _ => (w.connected hft).frame hwf.send hwf.recv hwf.agreed hwf.send_buffer
+              hwf.recv_buffer hisn1 hwf.ends hwf.tx_base_sum hwf.tx_max_len hwf.rtt_config hunaSinceEq
+              hprobeSinceEq hwf.outstanding_since hwf.last_heard (by rw [hwf.now]; exact hle)
+              (by rw [hwf.rtt]; exact hrttBnd) (by rw [hwf.rtt]; exact hrtoLo) (by rw [hwf.rtt]; exact hrtoHi)
+              (by rw [hwf.now]; exact hkeepFromNow)
+              (by rw [hwf.congestion, hwf.cc]; unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩)
+              ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩)
       reopen_saved_sync := fun inc1 ha htw' => by
         obtain rfl := hcur inc1 ha
         rw [hwf.reopen] at htw'

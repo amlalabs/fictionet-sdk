@@ -288,7 +288,7 @@ theorem opening_hard_icmp_model_inputs {M B E W O : Type}
   obtain ⟨hard, notTooBig, feedback⟩ := hard_icmp_quote_facts ie msg v6 hardRead version kind code
   have wf := (rows.slot_wf slot row active.1).connected tuple
   have sent : row.send.iss.val < row.send.max.val := by
-    have lower := wf.2.1
+    have lower := wf.iss_le_una
     have before : row.send.una.val ≤ pos.val := inFlight.1
     have after : pos.val < row.send.max.val := inFlight.2
     omega
@@ -297,9 +297,9 @@ theorem opening_hard_icmp_model_inputs {M B E W O : Type}
   have limit : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
   have flight : ie.seqInFlight inc.agreed inc.proto = true :=
     seqInFlight_of_lift_seq (by rw [iss]; rfl) una nxt quotedSequence
-      (by have := wf.1; have := wf.2.1; omega)
-      (by have := wf.2.2.1; have := wf.2.2.2.1; have := wf.2.2.2.2.1; omega)
-      (span_of_room wf.2.2.2.2.2.1) position inFlight.1 inFlight.2
+      (by have := wf.iss_min; have := wf.iss_le_una; omega)
+      (by have := wf.una_le_next; have := wf.next_le_max; have := wf.max_lt_limit; omega)
+      (span_of_room wf.send_room) position inFlight.1 inFlight.2
   refine ⟨by rw [← matched.pair_eq tuple]; exact quote, hard, notTooBig, flight, ?_⟩
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, ⟨_, path⟩, _⟩ := trace

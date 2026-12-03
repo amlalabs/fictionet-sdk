@@ -99,8 +99,9 @@ theorem in_order_tail
     rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨hcms2, h2recv, cold2, -, -, -, -, -, h2st⟩ :=
@@ -124,7 +125,7 @@ theorem in_order_tail
     hrun6, -, -, hyfin, hynext, hylt, hyedge, hyfresh, hyst, hc6f, hc6l, hyT, hyB, -, -, hkrows,
     hfinal⟩ :=
     TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
-      env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
+      env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
       hrst hsyn hack hfin hverdG hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2 htaken
   have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
   have hc'eq : ∃ u : Bool, c' = { c6 with owes := u } := by
@@ -194,8 +195,9 @@ theorem peerFin_in_order_recv_fields
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen
   have hnss : c.state ≠ .SynSent := (TcpLayerTopCloseArrivePeerFin.open_data_state_ne hopen).2.2.2.2
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨c5, c6, y, h5st, h5recv, h5buf, h5early, h5fin, hu5, hcons5, hcms5, h2st', hrun6,
@@ -225,7 +227,7 @@ theorem peerFin_in_order_recv_fields
   have hmin : min c.recv.edge.val
       (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
-  have hruns := hwf.2.2.2.2.2.2.2.1
+  have hruns := hwf.early_runs
   rw [hmin] at hruns
   have hk6 : keptPeerFin c6 = none :=
     (keptPeerFin_none_iff c6).2 (fun ⟨h, _, _⟩ => by rw [hc6f] at h; cases h)
@@ -333,9 +335,11 @@ theorem peerFin_in_order_ring
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen
   have hwf := hRows.slot_wf at_ c hslot
   have hwf0 := hwf
-  obtain ⟨-, -, w_rc, -, w_early_cap, -, -, -, -, -, -, -, -, -, -, -⟩ := hwf0
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
-    -, -, -, -, -, hroom, -⟩ := hwf.connected hft
+  have w_rc := hwf0.recv_storage
+  have w_early_cap := hwf0.early_rows
+  have hle := (hwf.connected hft).next_le_edge
+  have hedge := (hwf.connected hft).edge_lt_limit
+  have hroom := (hwf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   obtain ⟨c5, c6, y, h5st, h5recv, h5buf, h5early, h5fin, -, -, hcms5, h2st', hrun6,
     hc', hyfin, hynext, hylt, hyedge, hyfresh, hyst, -, hc6l, hyT, hyB, hkrows⟩ :=
@@ -370,8 +374,8 @@ theorem peerFin_in_order_ring
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           (bufLaw laws) (runsLaw laws) c5 sg bytes (by rw [h5st]; exact h2st')
-          (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.1)
-          (by rw [h5early, h5recv, h5buf]; exact hwf.2.2.2.2.2.2.2.1)
+          (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.recv_ring)
+          (by rw [h5early, h5recv, h5buf]; exact hwf.early_runs)
           (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.next_lim)
           (by rw [h5recv]; exact hedge') hbytes
           (fun pos hpos => by

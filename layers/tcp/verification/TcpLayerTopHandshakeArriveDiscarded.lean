@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeDiscardedHelpers
+import TcpLayerStepClock
 import TcpLayerCalls
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
@@ -58,7 +59,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have htg_drop : ∀ s0 : Tcp M Bf Rn Rw Ow, s0.clock = eff →
       Tcp.take_general mem s0 net bytes syns false eff = ok (.Dropped, s0) := fun s0 hcs0 => by
-    unfold Tcp.take_general Tcp.step_clock
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
     have hnl : ¬ (eff > s0.clock) := by rw [hcs0]; intro h; exact Nat.lt_irrefl _ h
     simp only [hnl, ↓reduceIte, bind_ok, uncurry_apply_pair, hdec]
   have hspec_err : ∃ e, TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .error e := by
@@ -195,19 +196,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                 else
                   let t := back (some { row with incarnation.state := st_v, incarnation.idle := i17, incarnation.send := { row.send with fin := f } })
                   Tcp.take_general mem
-                    { rows := t,
-                      owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed,
-                      owed_start := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_start,
-                      owed_len := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_len,
-                      key := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).key,
-                      turn := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).turn,
-                      prepared := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).prepared,
-                      built := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).built,
-                      reports_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).reports_owed,
-                      advice_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).advice_owed,
-                      deferred_mask := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_mask,
-                      deferred_at := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_at,
-                      clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock, link_mtu := s.link_mtu }
+                    { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := t, link_mtu := s.link_mtu }
                     net bytes syns false eff) =
               ok (.Dropped, { s1 with rows := back (some row) }) := by
           rintro st_v m_fin m_idl A hst_e ⟨b1, hm_fin⟩ ⟨b2, hm_idl⟩
@@ -222,19 +211,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
             row.state = st_v → row.send.fin = fin_v → row.idle = idl_v →
             ∃ s_out,
               Tcp.take_general mem
-                { rows := back (some { row with incarnation.state := st_v, incarnation.idle := idl_v, incarnation.send := { row.send with fin := fin_v } }),
-                  owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed,
-                  owed_start := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_start,
-                  owed_len := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_len,
-                  key := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).key,
-                  turn := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).turn,
-                  prepared := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).prepared,
-                  built := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).built,
-                  reports_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).reports_owed,
-                  advice_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).advice_owed,
-                  deferred_mask := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_mask,
-                  deferred_at := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_at,
-                  clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock, link_mtu := s.link_mtu }
+                { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := back (some { row with incarnation.state := st_v, incarnation.idle := idl_v, incarnation.send := { row.send with fin := fin_v } }), link_mtu := s.link_mtu }
                 net bytes syns false eff = ok (.Dropped, s_out) ∧
               (TcpRowsEquiv mem s_out s1 ∨
                 ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
@@ -289,7 +266,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                 have hwf_row := hrows.slot_wf at_ row hslot
                 have hwf_ft := hwf_row.connected hft
                 have hwf_ft' := hwf_ft
-                obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, htx_ok, -⟩ := hwf_ft'
+                have htx_ok := hwf_ft'.tx_checksum_mtu
                 have hconn_m : MatchesPeerConn row net sp dp := by
                   rcases hmatch with hc | ⟨hl, -⟩
                   · exact hc
@@ -394,7 +371,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                       rw [(bufLaw laws).as_ref, bind_ok]
                       obtain ⟨d, hd, hdv, -⟩ := ok_of_spec (UScalar.sub_spec
                         (x := Slice.len ((bufLaw laws).view row.recv_buffer.storage)) (y := row.recv_buffer.len)
-                        (by rw [Slice.len_val]; exact hwf_row.1.2.1))
+                        (by rw [Slice.len_val]; exact hwf_row.recv_ring.2.1))
                       rw [hd, bind_ok]
                       exact ⟨UScalar.cast .U64 d, rfl, by rw [TcpLayerArrive.cast_usize_u64, hdv, Slice.len_val]⟩
                     obtain ⟨i33, hi33, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec row.recv.next 61#i32 (by decide) (by decide))
@@ -415,8 +392,8 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                         have hsl : s2.length = s2.val.length := rfl
                         omega
                       obtain ⟨r_buf, sum1, hcopy, hsum1, hblen, hbst, hbrl, hblive⟩ :=
-                        copy_into_free_spec (bufLaw laws) row.recv_buffer sum_hdr s2 hwf_row.1
-                          (by rw [hs2_len]; exact htext_gt0) (by rw [hs2_len]; have := hwf_row.1.2.1; omega)
+                        copy_into_free_spec (bufLaw laws) row.recv_buffer sum_hdr s2 hwf_row.recv_ring
+                          (by rw [hs2_len]; exact htext_gt0) (by rw [hs2_len]; have := hwf_row.recv_ring.2.1; omega)
                       have hholds_all : CodecMeaning.Holds sum1 (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
                         have h1 := CodecMeaning.holds_foldl s2.val _ _ hhdr_holds
                         rw [← hsum1, List.append_assoc, hs2v, List.take_append_drop] at h1
@@ -436,8 +413,8 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
                     have huna_lt : row.send.una.val < 2 ^ 62 := by
                       have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
                       have hpow : (2 : Nat) ^ 62 = 4611686018427387904 := by norm_num
-                      have := hwf_ft.2.2.2.2.1
-                      have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf_ft.2.2.1 hwf_ft.2.2.2.1
+                      have := hwf_ft.max_lt_limit
+                      have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf_ft.una_le_next hwf_ft.next_le_max
                       omega
                     obtain ⟨ack, hack, -⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.send.una ack_wire huna_lt)
                     rw [hack, bind_ok]
@@ -507,7 +484,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let he : HostEv Msg := .discarded t (tcpToAddr srcA) (tcpToAddr dstA) segIn (decodeErrorOf decErr)

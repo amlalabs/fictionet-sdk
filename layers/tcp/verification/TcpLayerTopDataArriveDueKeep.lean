@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveDueClose
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveClosingTick
 import TcpLayerTopDataPhaseSelect
 import TcpLayerTopTimersTickCalmIdle
@@ -1020,7 +1021,7 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
   have hs1eq : ({ s1 with clock := now1 } : Tcp M Bf Rn Rw Ow) = s1 := by
     rw [← hclk1]
   have hclk1' : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    rw [TcpLayerTopDataTake.tcp_step_clock_spec, hs1eq]
+    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.effNow, TcpLayerStepClock.stepped, hs1eq]
     have hng : ¬ (now1 > s1.clock) := by rw [hclk1]; exact Nat.lt_irrefl _
     simp only [hng, ↓reduceIte]
     rw [hclk1]
@@ -1302,61 +1303,62 @@ theorem data_kept_arm
     hex targetS publicRun hstep htick frame curSlot curState rel1 _ rows1 nb1 due1 at1 on1
   obtain ⟨proto, dg, src, dst, decoded, hb, ha, hn, hd, hdecode, hsy, hign, hfind, hslot, hce⟩ := hex
   generalize hbase : ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) = base at relS hstep htick frame hfind hslot targetS publicRun at1 on1
-  have heffs : TcpLayerTopTimersChosen.effNow base now = TcpLayerTopTimersChosen.effNow s now := by
+  have heffs : TcpLayerStepClock.effNow base now = TcpLayerStepClock.effNow s now := by
     rw [← hbase]; rfl
-  have due' : row.timers.wake.val ≤ (TcpLayerTopTimersChosen.effNow base now).val ∧
+  have due' : row.timers.wake.val ≤ (TcpLayerStepClock.effNow base now).val ∧
       row.timers.wake.val < seq.FAR.val := by
     rw [heffs]; exact due
-  have hstepped : TcpLayerTopTimersChosen.stepped base now =
-      { base with clock := TcpLayerTopTimersChosen.effNow base now } := by
-    unfold TcpLayerTopTimersChosen.stepped TcpLayerTopTimersChosen.effNow
+  have hstepped : TcpLayerStepClock.stepped base now =
+      { base with clock := TcpLayerStepClock.effNow base now } := by
+    unfold TcpLayerStepClock.stepped TcpLayerStepClock.effNow
     split_ifs <;> rfl
-  have heffT : (TcpLayerTopTimersChosen.effNow base now).val =
+  have heffT : (TcpLayerStepClock.effNow base now).val =
       (tcpHostForm config.receive_bytes key).clock l now := by
-    rw [TcpLayerTopTimersChosen.effNow_val]
+    rw [TcpLayerStepClock.effNow_val]
     unfold Machines.Rfc.clock
     rw [← relS.clock_inv.clock_eq]
   -- the take's tick of the row
-  have slotC : SlotSome mem (TcpLayerTopTimersChosen.stepped base now) at_ row := by
+  have slotC : SlotSome mem (TcpLayerStepClock.stepped base now) at_ row := by
     rw [hstepped]; exact hslot
   obtain ⟨oC, backC, hreadC, hmutC⟩ :=
-    laws.rows.1 (TcpLayerTopTimersChosen.stepped base now).rows at_
+    laws.rows.1 (TcpLayerStepClock.stepped base now).rows at_
   obtain ⟨-, -, -, hrC⟩ := slotC
   rw [hrC] at hreadC
   obtain rfl := TcpLayerScoreboard.ok_inj hreadC
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := relS.witness
   have h4t : HasFourTuple row.state := open_four openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a17, a18, _, _, _, _, _, _,
-    _, a26, _⟩ := (TcpLayerTopInv.RowSlotWf.connected hwfA) h4t
-  have hnsA : ({ row with now := if TcpLayerTopTimersChosen.effNow base now > row.now
-      then TcpLayerTopTimersChosen.effNow base now else row.now } : conn.Conn Bf Rn).incarnation.state
+  have a17 := (hwfA.connected h4t).config_valid
+  have a18 := (hwfA.connected h4t).estimate_bounded
+  have a26 := (hwfA.connected h4t).congestion_wf
+  have hnsA : ({ row with now := if TcpLayerStepClock.effNow base now > row.now
+      then TcpLayerStepClock.effNow base now else row.now } : conn.Conn Bf Rn).incarnation.state
       ≠ .SynReceived := (open_ne openRow).2.2.1
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
-      ({ row with now := if TcpLayerTopTimersChosen.effNow base now > row.now
-        then TcpLayerTopTimersChosen.effNow base now else row.now } : conn.Conn Bf Rn)
-      (TcpLayerTopTimersChosen.effNow base now) hnsA hwfA.2.1 hwfA.1 a26.1 a17 a18
+      ({ row with now := if TcpLayerStepClock.effNow base now > row.now
+        then TcpLayerStepClock.effNow base now else row.now } : conn.Conn Bf Rn)
+      (TcpLayerStepClock.effNow base now) hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
   have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow base now) cT := by
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerStepClock.effNow base now) cT := by
     unfold TickRun
-    simp only [show ((row.timers.wake.val ≤ (TcpLayerTopTimersChosen.effNow base now).val ∧
+    simp only [show ((row.timers.wake.val ≤ (TcpLayerStepClock.effNow base now).val ∧
       row.timers.wake.val < seq.FAR.val) ∨
-      (TcpLayerTopTimersChosen.effNow base now = seq.FAR ∧ row.incarnation.tw_at_far = true))
+      (TcpLayerStepClock.effNow base now = seq.FAR ∧ row.incarnation.tw_at_far = true))
       from Or.inl due', ↓reduceIte]
     exact htc
-  have htickC := tick_row_for_take_spec mem (TcpLayerTopTimersChosen.stepped base now) at_
-    (TcpLayerTopTimersChosen.effNow base now) row cT backC hmutC hrun
+  have htickC := tick_row_for_take_spec mem (TcpLayerStepClock.stepped base now) at_
+    (TcpLayerStepClock.effNow base now) row cT backC hmutC hrun
   have hbl : backToListen row.state cT.state = false := by
     rcases open_cases openRow with hs | hs | hs | hs <;> simp [backToListen, hs]
   rw [hbl] at htickC
   simp only [Bool.false_eq_true, ↓reduceIte] at htickC
   obtain ⟨-, hafter⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (htick.symm.trans htickC))
   -- the ticked host
-  have hclk1 : after1.clock = TcpLayerTopTimersChosen.effNow base now :=
+  have hclk1 : after1.clock = TcpLayerStepClock.effNow base now :=
     frame.clock.trans (by rw [hstepped])
-  obtain ⟨-, hrdC⟩ := laws.rows.2.1 (TcpLayerTopTimersChosen.stepped base now).rows at_
+  obtain ⟨-, hrdC⟩ := laws.rows.2.1 (TcpLayerStepClock.stepped base now).rows at_
     row backC hmutC cT
   have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows at_ = ok (some cT) := by
     rw [hafter]
@@ -1380,34 +1382,34 @@ theorem data_kept_arm
     (TcpLayerTopTimersTickSlot.slotInv_of_invs rel1.clock_inv rel1.host_queue rows1 nb1 due1
       cSlot1) (open_four open1)
   have hwakeA := hNbA.timers_wake_eq at_ row hslot
-  have hleA : row.now.val ≤ (TcpLayerTopTimersChosen.effNow base now).val := by
+  have hleA : row.now.val ≤ (TcpLayerStepClock.effNow base now).val := by
     have h1 := relS.clock_inv.row_now_le at_ row hslot
-    rw [TcpLayerTopTimersChosen.effNow_val]
+    rw [TcpLayerStepClock.effNow_val]
     omega
-  have hstepA : ({ row with now := if TcpLayerTopTimersChosen.effNow base now > row.now
-      then TcpLayerTopTimersChosen.effNow base now else row.now } : conn.Conn Bf Rn).now.val
-      ≤ (TcpLayerTopTimersChosen.effNow base now).val := by
-    show (if TcpLayerTopTimersChosen.effNow base now > row.now
-      then TcpLayerTopTimersChosen.effNow base now else row.now).val ≤ _
-    by_cases hgt : TcpLayerTopTimersChosen.effNow base now > row.now
+  have hstepA : ({ row with now := if TcpLayerStepClock.effNow base now > row.now
+      then TcpLayerStepClock.effNow base now else row.now } : conn.Conn Bf Rn).now.val
+      ≤ (TcpLayerStepClock.effNow base now).val := by
+    show (if TcpLayerStepClock.effNow base now > row.now
+      then TcpLayerStepClock.effNow base now else row.now).val ≤ _
+    by_cases hgt : TcpLayerStepClock.effNow base now > row.now
     · simp only [hgt, ↓reduceIte]; exact Nat.le_refl _
     · simp only [hgt, ↓reduceIte]; exact hleA
   obtain ⟨hnow1, hset1, hka1⟩ := tick_settles_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst
-    ({ row with now := if TcpLayerTopTimersChosen.effNow base now > row.now
-      then TcpLayerTopTimersChosen.effNow base now else row.now } : conn.Conn Bf Rn)
-    cT (TcpLayerTopTimersChosen.effNow base now) premA openRow hstepA hwakeA due' htc hkept
+    ({ row with now := if TcpLayerStepClock.effNow base now > row.now
+      then TcpLayerStepClock.effNow base now else row.now } : conn.Conn Bf Rn)
+    cT (TcpLayerStepClock.effNow base now) premA openRow hstepA hwakeA due' htc hkept
   have hfixed := tick_fixed_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst cT (TcpLayerTopTimersChosen.effNow base now)
+    mem.coreconvertAsMutSelf_RunsSliceRunInst cT (TcpLayerStepClock.effNow base now)
     prem1 open1 hnow1 hset1 hka1
   -- a segment that finds the row on `base` finds the ticked row
   have hfindAfter : ∀ (net' : fictionet_proto_tcp.segment.Network) (sp dp : U16),
       Tcp.find_for mem base net' sp dp = ok (some at_) →
       Tcp.find_for mem after1 net' sp dp = ok (some at_) := by
     intro net' sp dp hf
-    have hfC : Tcp.find_for mem (TcpLayerTopTimersChosen.stepped base now) net' sp dp =
+    have hfC : Tcp.find_for mem (TcpLayerStepClock.stepped base now) net' sp dp =
         ok (some at_) := by
       rw [hstepped]
       exact TcpLayerTopDataTake.find_for_congr mem base _ net' _ _ rfl (fun _ => rfl) _ hf
@@ -1424,58 +1426,58 @@ theorem data_kept_arm
     exact ⟨p', d', a', z', n', bs', dec', sy'', hb', ha', hn', hd', hdec', hsy', hign',
       hfindAfter n' _ _ hfind', cSlot1, hfin'⟩
   -- the arrival on the ticked host
-  have hng : ¬ (TcpLayerTopTimersChosen.effNow base now > after1.clock) := by
+  have hng : ¬ (TcpLayerStepClock.effNow base now > after1.clock) := by
     rw [hclk1]; exact Nat.lt_irrefl _
   have hroute1 : (if ce then after1 = after1 ∧
-        TcpLayerTopTimersChosen.effNow base now = TcpLayerTopTimersChosen.effNow base now
-      else TcpObsEq mem after1 (if TcpLayerTopTimersChosen.effNow base now > after1.clock
-          then { after1 with clock := TcpLayerTopTimersChosen.effNow base now } else after1) ∧
-        TcpLayerTopTimersChosen.effNow base now =
-          (if TcpLayerTopTimersChosen.effNow base now > after1.clock
-            then TcpLayerTopTimersChosen.effNow base now else after1.clock)) := by
+        TcpLayerStepClock.effNow base now = TcpLayerStepClock.effNow base now
+      else TcpObsEq mem after1 (if TcpLayerStepClock.effNow base now > after1.clock
+          then { after1 with clock := TcpLayerStepClock.effNow base now } else after1) ∧
+        TcpLayerStepClock.effNow base now =
+          (if TcpLayerStepClock.effNow base now > after1.clock
+            then TcpLayerStepClock.effNow base now else after1.clock)) := by
     split
     · exact ⟨rfl, rfl⟩
     · exact ⟨TcpObsEq.refl mem after1, hclk1.symm⟩
   obtain ⟨relP, atP, onP, clockP⟩ := prelude_step rel1 hclk1 ce _ rfl
-  have notdue : ¬ (cT.timers.persist.val ≤ (TcpLayerTopTimersChosen.effNow base now).val ∧
+  have notdue : ¬ (cT.timers.persist.val ≤ (TcpLayerStepClock.effNow base now).val ∧
         cT.timers.persist.val < seq.FAR.val) →
-      ¬ (cT.timers.wake.val ≤ (TcpLayerTopTimersChosen.effNow base now).val ∧
+      ¬ (cT.timers.wake.val ≤ (TcpLayerStepClock.effNow base now).val ∧
         cT.timers.wake.val < seq.FAR.val) := by
     intro hper hw
     obtain ⟨-, sUt, -, sRet, sAck, -, sWake⟩ := hset1
     obtain ⟨-, -, -, -, -, -, -, -, -, pIdle, -, -⟩ := prem1
     have hTW := (nb1.time_wait_only at_ cT cSlot1 (open_ne open1).2.1).1
-    have hka' : ¬ (cT.keep_alive_at.val ≤ (TcpLayerTopTimersChosen.effNow base now).val ∧
+    have hka' : ¬ (cT.keep_alive_at.val ≤ (TcpLayerStepClock.effNow base now).val ∧
         cT.keep_alive_at.val < seq.FAR.val) := hka1
     rw [hTW] at sWake
     omega
   obtain ⟨i', A', es', htake1, relA, atA, onA⟩ :=
-    if hper : cT.timers.persist.val ≤ (TcpLayerTopTimersChosen.effNow base now).val ∧
+    if hper : cT.timers.persist.val ≤ (TcpLayerStepClock.effNow base now).val ∧
         cT.timers.persist.val < seq.FAR.val then
-      dataStillDue (TcpLayerTopTimersChosen.effNow base now) b rel1 proto dg src dst net bytes
-        sy ce after1 (TcpLayerTopTimersChosen.effNow base now) at_ cT hb ha hn hd hsy hce
+      dataStillDue (TcpLayerStepClock.effNow base now) b rel1 proto dg src dst net bytes
+        sy ce after1 (TcpLayerStepClock.effNow base now) at_ cT hb ha hn hd hsy hce
         hroute1 relP clockP targets1 open1 hfixed hper
     else
       match open_cases open1 with
       | .inl hs =>
-        dataQuietEst (TcpLayerTopTimersChosen.effNow base now) b rel1 proto dg src dst net
-          bytes sy ce after1 (TcpLayerTopTimersChosen.effNow base now) at_ cT hb ha hn hd hsy
+        dataQuietEst (TcpLayerStepClock.effNow base now) b rel1 proto dg src dst net
+          bytes sy ce after1 (TcpLayerStepClock.effNow base now) at_ cT hb ha hn hd hsy
           hce hroute1 relP clockP targets1 hs (notdue hper)
       | .inr hs =>
-        dataQuietOther (TcpLayerTopTimersChosen.effNow base now) b rel1 proto dg src dst net
-          bytes sy ce after1 (TcpLayerTopTimersChosen.effNow base now) at_ cT hb ha hn hd hsy
+        dataQuietOther (TcpLayerStepClock.effNow base now) b rel1 proto dg src dst net
+          bytes sy ce after1 (TcpLayerStepClock.effNow base now) at_ cT hb ha hn hd hsy
           hce hroute1 relP clockP targets1 hs (notdue hper)
   -- the public take answers the same
   have hclk0 : Tcp.step_clock mem base now =
-      ok (TcpLayerTopTimersChosen.effNow base now,
-        { base with clock := TcpLayerTopTimersChosen.effNow base now }) := by
+      ok (TcpLayerStepClock.effNow base now,
+        { base with clock := TcpLayerStepClock.effNow base now }) := by
     rw [hstep, hstepped]
-  have hfind0 : Tcp.find_for mem { base with clock := TcpLayerTopTimersChosen.effNow base now }
+  have hfind0 : Tcp.find_for mem { base with clock := TcpLayerStepClock.effNow base now }
       net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) :=
     TcpLayerTopDataTake.find_for_congr mem base _ net _ _ rfl (fun _ => rfl) _ hfind
   have htick0 : Tcp.tick_row_for_take mem
-      { base with clock := TcpLayerTopTimersChosen.effNow base now } at_
-      (TcpLayerTopTimersChosen.effNow base now) = ok (false, after1) := by
+      { base with clock := TcpLayerStepClock.effNow base now } at_
+      (TcpLayerStepClock.effNow base now) = ok (false, after1) := by
     rw [← hstepped]; exact htick
   obtain ⟨_, _, _, h4do, _⟩ := TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts hdecode
   obtain ⟨sg, hseg, -, -, hseg_fl, -⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes h4do
@@ -1485,7 +1487,7 @@ theorem data_kept_arm
   have hadv : cT.retrans.negative_advice_owed = true → after1.advice_owed = true := by
     intro hp; rw [hafter]; simp [raiseFlags, hp]
   obtain ⟨A, htake0, obs⟩ := take_general_retake mem laws base after1 net bytes sy ce now
-    (TcpLayerTopTimersChosen.effNow base now) hdecode hseg hign_seg hclk0 hfind0 htick0 hclk1
+    (TcpLayerStepClock.effNow base now) hdecode hseg hign_seg hclk0 hfind0 htick0 hclk1
     hmut1 open1 hfixed hrep hadv rel1.clock_inv.owed_cap_pos rel1.clock_inv.owed_cap_ok
     rel1.clock_inv.owed_len_le rel1.clock_inv.owed_start_lt hfind1 htake1
   obtain ⟨i2, A2, es, htake2, relF, atF, onF⟩ := keep_finish (L0 := l) htake0 obs relA at1 on1 atP

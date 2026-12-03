@@ -1,4 +1,5 @@
 import TcpLayerTopTimersBurstHost
+import TcpLayerStepClock
 import TcpLayerTopTimersBurstSentPlan
 import TcpLayerTopTimersBurstSentSentFacts
 import TcpLayerTopTimersTickRow
@@ -31,7 +32,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
 open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
@@ -659,11 +660,11 @@ theorem prepare_row_buf_bound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           have hwf := (hRows'.slot_wf at1 row hslot).connected hft
           have huna_next : source.incarnation.state ≠ .SynSent ∧ source.incarnation.state ≠ .SynReceived →
               source.incarnation.send.una.val ≤ source.incarnation.send.next.val := by
-            rw [hs_st, hs_snd]; exact fun _ => hwf.2.2.1
+            rw [hs_st, hs_snd]; exact fun _ => hwf.una_le_next
           have hnext_max : source.incarnation.send.next.val ≤ source.incarnation.send.max.val := by
-            rw [hs_snd]; exact hwf.2.2.2.1
+            rw [hs_snd]; exact hwf.next_le_max
           have huna_max : source.incarnation.send.una.val ≤ source.incarnation.send.max.val := by
-            rw [hs_snd]; exact le_trans hwf.2.2.1 hwf.2.2.2.1
+            rw [hs_snd]; exact le_trans hwf.una_le_next hwf.next_le_max
           have hres := plan_text_le_unsent _ _ _ _ source self1.built.plan hpos huna_next hnext_max huna_max
             hplan
           rw [hs_snd, hs_buf] at hres

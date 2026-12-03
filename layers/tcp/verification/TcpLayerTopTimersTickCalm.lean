@@ -76,7 +76,7 @@ theorem slotInv_tick_calm
     (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row1 inc) := by
   subst hnow
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := h.slot_wf
+  have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
     _, a26, _⟩ := hfr hft
   have hle : row.now.val ≤ now.val := h.row_now_le
@@ -172,7 +172,7 @@ theorem tick_calm_tw_keep
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
     row1.timers.time_wait = row.timers.time_wait ∧ row1.tw_at_far = row.tw_at_far := by
   subst hnow
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := h.slot_wf
+  have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
     _, a26, _⟩ := hfr hft
   have hle : row.now.val ≤ now.val := h.row_now_le

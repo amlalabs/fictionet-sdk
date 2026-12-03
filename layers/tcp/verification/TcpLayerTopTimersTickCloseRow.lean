@@ -53,7 +53,7 @@ theorem tick_premises {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       (row.idle = conn.Idle.On →
         row.keep_alive_at.val = keepAliveDeadline row ∧
         row.user_timeout_at.val = userTimeoutDeadline row)) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := h.slot_wf
+  have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
   obtain ⟨e1, _, e3, e4, -⟩ := h.idle_deadlines_exact

@@ -78,7 +78,10 @@ theorem openEnv_of_slot {M Bf Rn Rw Ow : Type}
     ∃ rs, OpenEnv (bufLaw laws) (runsLaw laws) row inc.agreed inc.proto rs := by
   obtain ⟨hft, hnss, hntw⟩ := four_of hst
   have hwf := hRows.slot_wf i row hslot
-  obtain ⟨-, hsend_wf, -, -, -, -, hsack, -, -, hchal, -, -, -, -, -, hY⟩ := hwf
+  have hsend_wf := hwf.send_ring
+  have hsack := hwf.sack_board
+  have hchal := hwf.challenge_le
+  have hY := hwf.connected
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, hmaxw, hsh, -,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, hW_sh, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, -,
     hcong, -⟩ := hY hft
