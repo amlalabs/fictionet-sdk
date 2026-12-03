@@ -271,11 +271,11 @@ theorem data_mss_cold_extra (c : conn.Conn B E) (m : U64) (k : Usize)
     obtain ⟨i1, hi1, hextra⟩ := bind_ok_inv hextra
     have hi1v := mul_ok _ _ _ hi1
     have hev := add_ok _ _ _ hextra
-    simp only at hi1v hev
     rw [hcast] at hi1v
     have h8 : (8#u64 : U64).val = 8 := rfl
     have h4 : (4#u64 : U64).val = 4 := rfl
     rw [h8] at hi1v; rw [h4] at hev
+    show _ + (4 + 8 * k.val) = _
     omega
   · rw [hs] at hbst; obtain rfl := ok_inj hbst
     simp only [↓reduceIte] at hextra
@@ -283,7 +283,7 @@ theorem data_mss_cold_extra (c : conn.Conn B E) (m : U64) (k : Usize)
     rw [hcast] at hev
     have h8 : (8#u64 : U64).val = 8 := rfl
     rw [h8] at hev
-    simp only
+    show _ + 8 * k.val = _
     omega
 
 /-- **The octets of a row's segment with text** are at most the fixed header, the row's
