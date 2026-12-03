@@ -623,7 +623,7 @@ theorem server_half_close_finish_raw {ch : Choices} {config : Config}
         unfold Http1EngineRules.rowAt at hrow
         rw [hrows2.1, hrows2.2.1, hrows1.1, hrows1.2.1] at hrow
         exact herr k (by rw [← hrows1.2.2.1, ← hrows2.2.2]; exact hk) info reason st hrow he⟩,
-      es, hu1 ▸ hp, hb⟩
+      es, hu1 ▸ hp, fun e he => (hb e he).1⟩
 
 /-- Transition for `half_close` followed by `finish_closure` on a server state. -/
 theorem server_half_close_finish {ch : Choices} {config : Config}
@@ -691,7 +691,7 @@ theorem server_close_raw {ch : Choices} {config : Config}
     fun k hk info reason st hrow he => by
       unfold Http1EngineRules.rowAt at hrow; rw [hrows1.1, hrows1.2.1] at hrow
       exact herr k (hrows1.2.2 ▸ hk) info reason st hrow he⟩,
-    es, hp, hb⟩
+    es, hp, fun e he => (hb e he).1⟩
 
 theorem server_close_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
@@ -793,7 +793,7 @@ theorem server_finish_sending_step {ch : Choices} {config : Config}
       fun k hk info reason st hrow he => by
         unfold Http1EngineRules.rowAt at hrow; rw [hrows2.1, hrows2.2.1] at hrow
         exact hI.errors_final k (hrows2.2.2 ▸ hk) info reason st hrow he⟩,
-      es, hp, hb⟩
+      es, hp, fun e he => (hb e he).1⟩
   · obtain ⟨hr, hre, hwe, hconn, hex, hold, hu, hph⟩ := hstay
     refine ⟨[], Or.inl rfl, ?_, [], hu ▸ Pushed.refl _, by simp⟩
     simp only [List.append_nil]
@@ -2759,7 +2759,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
                 exact hs1_err k (hrows2.2.2 ▸ hk) info reason st hrow he⟩
           · rcases List.mem_append.mp he with h1 | h2
             · exact hno1 e h1
-            · exact noReqHead_of_benign (hb2 e h2)
+            · exact noReqHead_of_benign (hb2 e h2).1
       | Ended =>
         rw [hread1] at h; ok_simp h; obtain ⟨-, rfl⟩ := h
         refine ⟨evs1, ⟨hs1_srv, hs1_cfg, hs1_ds, hs1_dc, hs1_dhb, hs1_ri, hs1_tr,
@@ -3299,7 +3299,7 @@ theorem server_switch_commit {ch : Choices} {config : Config}
       rw [her_rows.1, her_rows.2.1, sc3.rules, hd_meta.2.2.1] at hrow
       rw [her_rows.2.2, sc3.rules, hd_meta.2.2.1] at hk
       exact herr_r k hk info reason st' hrow he⟩,
-    es, by rw [hu3, hd_meta.2.2.2.2.2] at hp; exact hp, hb⟩
+    es, by rw [hu3, hd_meta.2.2.2.2.2] at hp; exact hp, fun e he => (hb e he).1⟩
 
 theorem server_respond_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
