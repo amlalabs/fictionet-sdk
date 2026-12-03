@@ -259,7 +259,7 @@ theorem reroute4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       q.count.val + q.count.val ≤ Usize.max →
       ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe,
         icmp.Icmp.reroute4_loop mem q src dst tos gw j =
-          ok (q'.queue, q'.bytes, q'.count, q'.size, q'.start, q'.len) ∧
+          ok (q'.queue, q'.bytes, q'.count, q'.size, q'.start, q'.len, q'.peers, q'.peer_places) ∧
         q'.bytes = q.bytes ∧ q'.count = q.count ∧ q'.size = q.size ∧ q'.start = q.start ∧
         q'.len = q.len ∧
         Owes mem q' (fs.take j.val ++ (fs.drop j.val).map
@@ -268,7 +268,7 @@ theorem reroute4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       j.val ≤ q.len.val → ¬ j < q.len → Owes mem q fs →
       ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe,
         icmp.Icmp.reroute4_loop mem q src dst tos gw j =
-          ok (q'.queue, q'.bytes, q'.count, q'.size, q'.start, q'.len) ∧
+          ok (q'.queue, q'.bytes, q'.count, q'.size, q'.start, q'.len, q'.peers, q'.peer_places) ∧
         q'.bytes = q.bytes ∧ q'.count = q.count ∧ q'.size = q.size ∧ q'.start = q.start ∧
         q'.len = q.len ∧
         Owes mem q' (fs.take j.val ++ (fs.drop j.val).map
