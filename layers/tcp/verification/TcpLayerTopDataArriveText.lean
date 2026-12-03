@@ -1,8 +1,7 @@
 import TcpLayerTopDataArriveCore
-import FictionetLayerTcp.Groups.arrive_Conn_evict_highest_run
+import TcpLayerRunsFits
 import TcpLayerTopDataRuns
 import TcpLayerTopCloseArriveSyncSpec
-import TcpLayerTopTimersTickRow
 
 
 /-! # Per-function `*_spec` lemmas for synchronized RX text assembly & reset (`arrive.rs`)
@@ -69,6 +68,24 @@ theorem arrive_has_spec (flags bit : U8) :
 
 /-! ## Closing and resetting a connection -/
 
+/-- The cold mask `close_row` leaves has no deferred bit. -/
+theorem close_row_mask_deferred (mask : U8) :
+    ((mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) = 0 := by
+  have hval : (mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
+      (mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)).toNat := rfl
+  have hbv : (mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&&
+      conn.COLD_DEFERRED.bv = 0#8 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro k hk
+    simp
+    intro _ _ h _
+    exact h
+  rw [hval]
+  have hnat := congrArg BitVec.toNat hbv
+  simpa [BitVec.toNat_and] using hnat
+
+/-- `close_row` closes the row: the flight is cleared, the reopen state is
+`ReopenState.NONE`, and the listed incarnation fields are set. -/
 theorem arrive_close_row_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -87,12 +104,14 @@ theorem arrive_close_row_spec {B E : Type}
         incarnation.tw_at_far := false
         incarnation.send := { c.send with fin := .None }
         incarnation.retrans.first_handoff := .None
-        reopen := c'.reopen } ∧
+        reopen := c'.reopen
+        flight := c'.flight } ∧
       c'.owes = (match c.reset with | .None => false | .Owed .. => true) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-  obtain ⟨_, c', _, run, row, deferred, _, _, _⟩ :=
-    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM c
-  exact ⟨c', run, by cases row; rfl, congrArg conn.Conn.owes row, deferred⟩
+  unfold arrive.Conn.close_row flight.Flight.clear flight.Flight.clear_groups flight.Flight.cancel_retry
+  have hmask := close_row_mask_deferred c.incarnation.cold_mask
+  cases hr : c.reset <;> simp only [lift, bind_ok, uncurry_apply_pair] <;>
+    exact ⟨_, rfl, rfl, rfl, hmask⟩
 
 theorem arrive_reset_sync_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -207,8 +226,8 @@ theorem arrive_reset_sync_spec {B E : Type}
   cases hst : c.incarnation.state with
   | SynReceived => exact absurd hst hne
   | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    cases hop : c.incarnation.opened <;> cases hsav : c.reopen.saved <;>
-      simpa only [conn.ReopenState.has_saved, hsav, lift, bind_ok, uncurry_apply_pair,
+    cases hop : c.incarnation.opened <;>
+      simpa only [lift, bind_ok, uncurry_apply_pair,
         Bool.false_and, Bool.false_eq_true, ↓reduceIte] using hbody _ _ hst.symm hop.symm
 
 theorem arrive_reset_sync_rtt_spec {B E : Type}
@@ -233,8 +252,7 @@ theorem arrive_reset_sync_rtt_spec {B E : Type}
   have hrtt : c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt := by
     unfold arrive.Conn.reset at hc'
     cases hs : c.incarnation.state <;> cases ho : c.incarnation.opened <;>
-      cases hsav : c.reopen.saved <;>
-      simp [conn.Conn.state, conn.ReopenState.has_saved, hs, ho, hsav, lift, bind_ok] at hne hc'
+      simp [conn.Conn.state, hs, ho, lift, bind_ok] at hne hc'
     all_goals
       obtain ⟨c2, hc2, hc'⟩ := bind_ok_inv hc'
       obtain ⟨_, _, hc'⟩ := bind_ok_inv hc'
@@ -327,34 +345,6 @@ theorem arrive_join_early_held_spec {B E : Type}
       by rw [bind_ok]; exact hkc _ _ _ rfl rfl heq', rfl,
       hwf_buf, rfl, rfl, hinv_r, hcap_r, Nat.le_refl _, hnext_le, by simp, rfl, by rw [heq']⟩
 
-
-/-- Evicting the highest held run removes its text and clears the stored
-FIN exactly when that run ended at the FIN. -/
-theorem evict_highest_kept_fin_spec {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (law : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
-    (nonempty : 0 < c.early.len.val)
-    (fits : c.early.len.val ≤ (law.view c.early.rows).length) :
-    ∃ (last : Usize) (removed : assemble.Run) (after : conn.Conn B E),
-      last.val + 1 = c.early.len.val ∧
-      Slice.index_usize (law.view c.early.rows) last = ok removed ∧
-      arrive.Conn.evict_highest_run bR bM eR eM c = ok after ∧
-      after = { c with
-        early := { c.early with len := last },
-        incarnation.recv_cold := if removed.«end» = c.recv_cold.early_fin
-          then { c.recv_cold with early_fin := seq.FAR } else c.recv_cold } := by
-  have one : (1#usize).val = 1 := rfl
-  obtain ⟨last, sub, index, _⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.sub_spec (x := c.early.len) (y := 1#usize) (by rw [one]; omega))
-  obtain ⟨removed, read, _⟩ := TcpLayerAcceptable.ok_of_spec
-    (Slice.index_usize_spec (law.view c.early.rows) last (by rw [one] at index; omega))
-  refine ⟨last, removed, _, by rw [one] at index; omega, read, ?_, rfl⟩
-  unfold arrive.Conn.evict_highest_run
-  simp only [sub, bind_ok, law.as_ref, read]
-  by_cases removedEnd : removed.«end» = c.recv_cold.early_fin
-  · simp only [removedEnd, ↓reduceIte]
-  · simp only [removedEnd, ↓reduceIte]
 
 /-! ## `arrive.Conn.write_uncovered` and `arrive.Conn.hold_early` -/
 
@@ -727,9 +717,15 @@ theorem arrive_hold_early_min_spec {B E : Type}
         · rw [hc'eq]; dsimp only [c2]; show (lwE.view c1.early.rows).length = _; rw [hc1eq]; exact hcap_r
         · show (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = _; rw [hdef]; dsimp only [c2]; rw [hc1eq]
     · simp only [hz, ↓reduceIte]
-      have hlen_pos : 0 < c.early.len.val := by
-        have h0v : (0#usize).val = 0 := rfl
-        by_contra h0; apply hz; apply UScalar.eq_of_val_eq; omega
+      simp only [hi2, bind_ok]
+      obtain ⟨fits, hfits⟩ := TcpLayerRunsFits.runs_fits_ok lwE c.early position i2 hinv_early.len_le
+      rw [hfits, bind_ok]
+      cases fits
+      case false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact ⟨{ c with incarnation.ack_owed := true }, rfl, rfl, hwf_buf, rfl, rfl, rfl, rfl,
+          hinv_early, rfl, rfl, fun h => h⟩
+      simp only [↓reduceIte]
       obtain ⟨c1, hc1, hc1eq, hwf1, hcap1, hst1, hlen1, hrb1⟩ :=
         arrive_write_uncovered_spec lwB lwE { c with incarnation.ack_owed := true } position s lo hi
           hwf_buf hinv_early hpos_ge (by
@@ -737,10 +733,10 @@ theorem arrive_hold_early_min_spec {B E : Type}
               (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val
             omega) (by omega)
       have hc1_early : c1.early = c.early := by rw [hc1eq]
-      obtain ⟨o, r, hadd, hinv_r, hcap_r, hidx_r, hnone_r⟩ :=
+      obtain ⟨o, r, hadd, hinv_r, hcap_r, hidx_r, -⟩ :=
         runs_add_at_idx_spec lwE c1.early position i2 lo hi
           (by rw [hc1_early]; exact hinv_early) hlo (by omega)
-      have hfin_evict : ∀ (b : conn.Conn B E) (r1 : assemble.Runs E) (added : Option Usize),
+      have hfinish : ∀ (b : conn.Conn B E) (r1 : assemble.Runs E) (added : Option Usize),
           b = { c1 with early := b.early, incarnation.recv_cold := b.recv_cold } →
           RunsInv lwE r1 lo hi →
           (lwE.view r1.rows).length = (lwE.view c.early.rows).length →
@@ -809,31 +805,14 @@ theorem arrive_hold_early_min_spec {B E : Type}
             rw [hdef, hc3eq]
             change b.cold_mask.val &&& conn.COLD_DEFERRED.val = _
             rw [hcm_b, hc1eq]
-      simp only [hi4, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hc1, hi2, hadd,
+      simp only [hi4, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hc1, hadd,
         bind_ok, uncurry_apply_pair]
       cases o with
       | some idx =>
         simp only [bind_ok, uncurry_apply_pair]
-        exact hfin_evict c1 r (some idx) rfl hinv_r (by rw [hcap_r, hc1_early]) hidx_r
+        exact hfinish c1 r (some idx) rfl hinv_r (by rw [hcap_r, hc1_early]) hidx_r
       | none =>
-        have hr_pos : 0 < r.len.val := by rw [hnone_r rfl, hc1_early]; exact hlen_pos
-        obtain ⟨last, removed, ev, hlast, -, hev, hev_eq⟩ :=
-          evict_highest_kept_fin_spec (bR := bR) (bM := bM) lwE
-            { c1 with early := r } hr_pos hinv_r.len_le
-        have hlast' : last.val + 1 = r.len.val := hlast
-        have hinv_drop : RunsInv lwE { r with len := last } lo hi :=
-          runsInv_drop_len lwE r last lo hi hinv_r (by omega)
-        have hev_early : ev.early = { r with len := last } := by rw [hev_eq]
-        obtain ⟨added1, r2, hadd2, hinv_r2, hcap_r2, hidx_r2, -⟩ :=
-          runs_add_at_idx_spec lwE { r with len := last } position i2 lo hi hinv_drop
-            hlo (by omega)
-        have hev_b : ev = { c1 with early := ev.early, incarnation.recv_cold := ev.recv_cold } := by
-          rw [hev_eq]
-        rw [hev_early] at hev_b
-        simp only [hev, hev_early, hadd2, bind_ok, uncurry_apply_pair]
-        cases added1 <;>
-          exact hfin_evict ev r2 _ (by rw [hev_early]; exact hev_b) hinv_r2
-            (by rw [hcap_r2]; show (lwE.view r.rows).length = _; rw [hcap_r, hc1_early]) hidx_r2
+        exact hfinish c1 r none rfl hinv_r (by rw [hcap_r, hc1_early]) hidx_r
 
 theorem arrive_hold_early_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -1605,4 +1584,3 @@ theorem arrive_text_returns_with_held_fin {B E : Type}
 
 end TcpLayerTopDataArriveText
 
-#print axioms TcpLayerTopDataArriveText.evict_highest_kept_fin_spec
