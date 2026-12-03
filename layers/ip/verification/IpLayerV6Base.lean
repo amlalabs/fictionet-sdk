@@ -254,7 +254,8 @@ theorem source_ok_spec (s : U128) :
 private theorem for_us6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (hany : host.config.any_ip = false)
-    (hg6_le : host.groups6_len.val ≤ 8)
+    {sg : Slice U128} (hsg : mem.coreconvertAsRefSelf_Groups6SliceU128Inst.as_ref host.groups6 = ok sg)
+    (hg6_le : host.groups6_len.val ≤ sg.length)
     (d : U128) (s : Slice Cidr6) (hle : host.v6_len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), host.v6_len.val - k.val ≤ n →
       v6.Host.for_us6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len host.address_limits
@@ -267,7 +268,7 @@ private theorem for_us6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Ty
               (fun c => (natBytes 16 d.val == natBytes 16 c.address.val) ||
                 (natBytes 16 d.val == solicitedOf c.address)) ||
              (decide (d.val / 2 ^ 120 = 255) &&
-              (host.groups6.val.take host.groups6_len.val).any (fun g => decide (g = d)))) ⦄ := by
+              (sg.val.take host.groups6_len.val).any (fun g => decide (g = d)))) ⦄ := by
   intro n
   induction n with
   | zero =>
@@ -282,7 +283,7 @@ private theorem for_us6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Ty
     by_cases h255 : sh = 255#u128
     · simp only [h255, ↓reduceIte]
       have hd255 : d.val / 2 ^ 120 = 255 := by rw [← hshv, h255]; rfl
-      obtain ⟨b2, hb2_ok, hb2⟩ := ok_of_spec (host_has_group6_spec mem host d hg6_le)
+      obtain ⟨b2, hb2_ok, hb2⟩ := ok_of_spec (host_has_group6_spec mem host d hsg hg6_le)
       change (do let b2 ← Host.has_group6 mem host d; if b2 then ok true else if host.config.any_ip then v6.Host.any_ip_ours6 mem host d else ok false) ⦃ _ ⦄
       rw [hb2_ok, bind_ok]
       by_cases hb2t : b2 = true
@@ -337,7 +338,7 @@ private theorem for_us6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Ty
       by_cases h255 : sh = 255#u128
       · simp only [h255, ↓reduceIte]
         have hd255 : d.val / 2 ^ 120 = 255 := by rw [← hshv, h255]; rfl
-        obtain ⟨b2, hb2_ok, hb2⟩ := ok_of_spec (host_has_group6_spec mem host d hg6_le)
+        obtain ⟨b2, hb2_ok, hb2⟩ := ok_of_spec (host_has_group6_spec mem host d hsg hg6_le)
         change (do let b2 ← Host.has_group6 mem host d; if b2 then ok true else if host.config.any_ip then v6.Host.any_ip_ours6 mem host d else ok false) ⦃ _ ⦄
         rw [hb2_ok, bind_ok]
         by_cases hb2t : b2 = true
@@ -357,7 +358,7 @@ theorem for_us6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     v6.Host.for_us6 mem s.host d ⦃ b =>
       b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
-  obtain ⟨hg6_le, hg6_eq⟩ := hinv.groups6
+  obtain ⟨sg6, hsg6, hg6_le, hg6_cap, hg6_eq⟩ := hinv.groups6
   unfold v6.Host.for_us6
   have hall1 : (d = v6.ALL_NODES_1) ↔ natBytes 16 d.val = allNodes1 := by
     rw [← natBytes_allNodes1]
@@ -380,7 +381,7 @@ theorem for_us6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       simp only [Bool.or_eq_true, decide_eq_true_eq, hall1, hall2, not_or] at ha
       exact ha
     refine WP.spec_mono (for_us6_loop_spec mem s.host (by rw [hinv.cfgEq]; exact hinv.defaults.1)
-      hg6_le d s6 hs6le s.host.v6_len.val 0#usize (by simp)) ?_
+      hsg6 (Nat.le_trans hg6_le hg6_cap) d s6 hs6le s.host.v6_len.val 0#usize (by simp)) ?_
     intro b hb
     rw [hb, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs6eq, hg6_eq, hostOf_own6, hostOf_groups6]
     rw [Bool.eq_iff_iff]
