@@ -228,7 +228,7 @@ structure Inv {L S A C Q P X : Usize} (cfg : Config P X) (draws : List (U16 × U
   cfgOk : CfgOk cfg
   queue : QGood cfg draws s.output
   rows : RowsOk cfg s.lookups.rows
-  draw : ∀ id port, s.draw = some (id, port) → (id, port) ∈ draws
+  draw : ∀ dr : Draw, s.draw = some dr → (dr.id, dr.port) ∈ draws
   /-- What `Dns::new` checked of the table sizes: at most 64 servers, and
   room for every transmission's record. -/
   dims : S.val ≤ 64 ∧ cfg.work_limit.val ≤ A.val
@@ -250,7 +250,7 @@ theorem inv_mono {L S A C Q P X : Usize} {cfg : Config P X} {d d' : List (U16 ×
     {s : Dns L S A C Q P X} (h : ∀ x ∈ d, x ∈ d') (hi : Inv cfg d s) : Inv cfg d' s := by
   obtain ⟨hc, hok, ⟨xs, hxs, hall⟩, hrows, hdraw, hdims⟩ := hi
   exact ⟨hc, hok, ⟨xs, hxs, fun x hx => queuedOk_mono h x (hall x hx)⟩, hrows,
-    fun id port hd => h _ (hdraw id port hd), hdims⟩
+    fun dr hd => h _ (hdraw dr hd), hdims⟩
 
 /-! ## The queue -/
 
