@@ -111,7 +111,7 @@ theorem arrive_close_row_spec {B E : Type}
   unfold arrive.Conn.close_row flight.Flight.clear flight.Flight.clear_groups flight.Flight.cancel_retry
   have hmask := close_row_mask_deferred c.incarnation.cold_mask
   cases hr : c.reset <;> simp only [lift, bind_ok, uncurry_apply_pair] <;>
-    exact ⟨_, rfl, rfl, by first | rfl | simp, hmask⟩
+    exact ⟨_, rfl, rfl, rfl, hmask⟩
 
 theorem arrive_reset_sync_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
