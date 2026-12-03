@@ -155,8 +155,9 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_
     intro a ha ta hta
     have h1 := hclk.host_time_le a ha ta hta
     rw [H.xt]
-    show ta ≤ max now.val ((tcpHostForm config.receive_bytes key).latest l)
-    rw [← hclk.clock_eq]; omega
+    have h2 : ta ≤ (tcpHostForm config.receive_bytes key).latest l := by
+      rw [← hclk.clock_eq]; exact h1
+    exact Nat.le_trans h2 (Nat.le_max_right _ _)
   refine hostReads_snoc_end_next hR nm ⟨some inc.pair, none, .entry (.received x m)⟩ init inc d
     hnm H.cs_nm H.d_own H.follows H.d_pair H.d_not_ended
     H.reopens ?_ H.inc1_ok H.d_ok ?_ (fun t la h => by cases h) ?_ ?_ (fun t l b r p h => by cases h)
@@ -245,12 +246,9 @@ theorem endNext_clock (H : EndNextStep mem laws config key s s' cs l now at_ row
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   set r := tcpHostForm config.receive_bytes key
   set t := r.clock l now
-  have ht_val : t = max now.val s.clock.val := by
-    show (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val
-    unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val := hclk.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
-    rw [hlat]
+  have ht_val : t = max (callTime now) s.clock.val := by
+    show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
+    rw [Rfc.clock, ← hclk.clock_eq]
   have hle_l : r.latest l ≤ t := latest_le_clock (config := config) (key := key) l now
   have hev_time : (endEv (slotRecordId at_ row) inc.pair x m).time = some t := by
     simp only [endEv, CallsEv.time, HostEv.time, Ev.time, Entry.time, H.xt]; rfl
