@@ -323,7 +323,7 @@ theorem reasm_free_other_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     obtain ⟨ss', bs', hss', hbs', _⟩ := hwf'.memSlices
     rw [hss, Result.ok.injEq] at h1; subst h1
     rw [hss', Result.ok.injEq] at h1'; subst h1'
-    exact (hrel ss1 bs ss1' bs' hss hbs hss' hbs').2.2.2.1
+    exact (hrel _ bs _ bs' hss hbs hss' hbs').2.2.2.1
   · obtain ⟨ss, bs0, hss, hbs0, _⟩ := hpre.memSlices
     obtain ⟨ss', bs1, hss', hbs1, _⟩ := hwf'.memSlices
     rw [hbs, Result.ok.injEq] at hbs0; subst hbs0
