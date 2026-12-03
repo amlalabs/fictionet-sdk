@@ -952,6 +952,8 @@ lean_lib LayerTcp where
     `TcpLayerTopEmitSendHNonSynFill,
     `TcpLayerTopEmitSendHOptionsEcnFill,
     `TcpLayerTopEmitSendHWindowFill,
+    `TcpLayerTopTsSynAckPrefix,
+    `TcpLayerTopTsSynAckUnsent,
     `TcpLayerTopEmitSendHTsFill,
     `TcpLayerTopEmitSendHSackFill,
     `TcpLayerTopEmitSendHUrgFill,
