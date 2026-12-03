@@ -30,6 +30,7 @@ package layerLink where
     `LinkLayerArp,
     `LinkLayerNdWire,
     `LinkNdVictim,
+    `LinkNdOwedFrame,
     `LinkLayerNdCore,
     `LinkLayerProgress,
     `LinkLayerEthDecodeMax,
