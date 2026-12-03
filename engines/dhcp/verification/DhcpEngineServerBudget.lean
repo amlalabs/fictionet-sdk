@@ -380,7 +380,7 @@ theorem sizes_loop_spec (c : server.config.Config) (hc : CfgOk c) :
       ∃ x, server.budget.sizes_fit_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items total code = ok x ∧ x.val = total.val + sumCost c code.val := by
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max total code = ok x ∧ x.val = total.val + sumCost c code.val := by
   have hmax := DhcpEncode.usize_max_ge_2_32
   intro n
   induction n with
