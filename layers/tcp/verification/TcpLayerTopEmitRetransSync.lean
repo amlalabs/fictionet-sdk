@@ -3,6 +3,7 @@ import TcpLayerTopEmitSentStallNative
 import TcpLayerTopTimersRowEmitActive
 import TcpLayerTopEmitSentClocksNative
 import TcpLayerTopEmitRetransOutstanding
+import TcpLayerTopEmitRetransFresh
 
 /-! # Row emit: `RowMatchesInc.retrans_sync` for the row after the segment goes out
 
@@ -217,7 +218,8 @@ theorem fresh_stream_occupies
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     streamSend inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg = true ∧
       occupies (emitTx s' row inc hd out' seg).seg (UInt32.ofNat row.send.una.val) = true := by
-  sorry
+  obtain ⟨_, _, hss, hocc⟩ := TcpLayerTopEmitRetransFresh.stream_occupies C hmu hlt'
+  exact ⟨hss, hocc⟩
 
 /-- With nothing outstanding the specification's stall clock at SND.UNA is off: no stream send
 occupies SND.UNA yet (`RowMatchesInc.snd_sync`: SND.NXT of the log is SND.MAX), and the ACK that
