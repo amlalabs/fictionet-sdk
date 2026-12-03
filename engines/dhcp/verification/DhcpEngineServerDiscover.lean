@@ -376,7 +376,17 @@ theorem discover_contract (hg : GrantContract) {M B O D Pl J : Type} (inst : ser
       rw [dbOf_binding inst s.config s inv p key hp, hrowv]
     obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 := by
       cases r.requested <;> simp [server.request.Address.valid]
-    rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok] at h
+    rw [hjsl, bind_ok, hkey, bind_ok] at h
+    -- the client's hardware has no room for another offer (`offers_room`): silent
+    obtain ⟨hw1, -, h⟩ := bind_eq_ok h
+    obtain ⟨room, -, h⟩ := bind_eq_ok h
+    cases room
+    case false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact silent out rfl rfl rfl
+    simp only [↓reduceIte] at h
+    rw [hrow, bind_ok] at h
     -- no binding row for an offer to commit: silent
     obtain ⟨sl, -, h⟩ := bind_eq_ok h
     cases sl
@@ -429,8 +439,8 @@ theorem discover_contract (hg : GrantContract) {M B O D Pl J : Type} (inst : ser
           obtain ⟨i1, -, h⟩ := bind_eq_ok h
           obtain ⟨⟨b1, s1⟩, hh, h⟩ := bind_eq_ok h
           set offer : server.Offer :=
-            { pool := p, key := key, address := a, xid := r.header.xid, lease := lease,
-              params := params, held_until_ms := i1 } with hoffer
+            { pool := p, key := key, hardware := hw1, address := a, xid := r.header.xid,
+              lease := lease, params := params, held_until_ms := i1 } with hoffer
           have hok : OfferOk s.config offer :=
             ⟨hp, hklen, hcount, hent, hcodes, hleaseok.ne_zero, hleaseok.ne_max⟩
           obtain ⟨inv1, hnow1, hsame, hheld, hnot⟩ :=
