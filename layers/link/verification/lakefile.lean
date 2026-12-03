@@ -29,6 +29,7 @@ package layerLink where
     `LinkArpLearn,
     `LinkLayerArp,
     `LinkLayerNdWire,
+    `LinkNdVictim,
     `LinkLayerNdCore,
     `LinkLayerProgress,
     `LinkLayerEthDecodeMax,
