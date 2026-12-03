@@ -3,6 +3,8 @@ import Http1EngineLengthBodyRfc
 import Http1BridgeDecoder
 import Http1BridgeEncoderState
 import Http1EngineOverPipe
+import Http1EngineRuns
+import Http1Reference.Config
 
 /-! # HTTP/1.1 engine: the RFC acceptance test
 
@@ -438,6 +440,187 @@ open Http1OverPipeAcceptance
   )
   (pin := 557836364422085394)
 
+/-! ## Full HTTP/1.1 server and client engine runs against `Http1Connection`
+
+`Http1EngineRuns.http1_server_meets_rfc` and `Http1EngineRuns.http1_client_meets_rfc`
+checked by `#rfc_acceptance` against `rfc/http1` (`Http1Spec`):
+- Server witness: a fresh server engine made by `Http1::new` with the test configuration
+  and `Http1Spec.Ref.serverChoices`. Mutant: a `command` handler that accepts
+  `Command.Process 0` on a fresh connection without refusing it, violating RFC 9112 9.2
+  (`ServerTraceOk`: cannot process a request that was never received).
+- Client witness: a fresh client engine made by `Http1::new` with the test configuration
+  and `Http1Spec.Ref.clientChoices`. Mutant: an `advance` handler that delivers an
+  unsolicited 200 `ResponseHead` on a fresh connection with no outstanding request,
+  violating RFC 9112 9.2 (`ClientTraceOk`). -/
+
+namespace Http1EngineRunsAcceptance
+
+open Http1EngineAcceptance Http1OverPipeAcceptance
+
+/-- A server `command` mutant that silently accepts commands without refusing them. -/
+def mutServerCommand {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+    (_aR : core.convert.AsRef B (Slice U8)) (_aM : core.convert.AsMut B (Slice U8))
+    (_cB : core.clone.Clone B) (_hH : fields.Head H)
+    (_kK : fictionet_proto_http1.http1.send.Knowledge K) (_cC : Clock C)
+    (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (_cmd : Command B H) :
+    Result (Http1 B H K C HEAD LINES PENDING USER WIRE) :=
+  ok s
+
+/-- A client `advance` step that delivers an unsolicited 200 response head on an empty queue. -/
+def mutClientStep {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+    (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+    Bool × Http1 B H K C HEAD LINES PENDING USER WIRE :=
+  (true, { s with
+    user := ⟨s.user.slots.set 0#usize (some (Event.ResponseHead 0#u64 200#u16 200#u16)),
+      0#usize, 1#usize⟩ })
+
+/-- A client `advance` mutant that emits an unsolicited 200 response head. -/
+def mutClientAdvance {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+    (_aR : core.convert.AsRef B (Slice U8)) (_aM : core.convert.AsMut B (Slice U8))
+    (_cB : core.clone.Clone B) (_hH : fields.Head H)
+    (_kK : fictionet_proto_http1.http1.send.Knowledge K) (_cC : Clock C)
+    (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+    Result (Bool × Http1 B H K C HEAD LINES PENDING USER WIRE) :=
+  ok (mutClientStep s)
+
+theorem strictServer_serverChoices : Http1Spec.Ref.StrictServer Http1Spec.Ref.serverChoices :=
+  ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem strictClient_clientChoices : Http1Spec.Ref.StrictClient Http1Spec.Ref.clientChoices :=
+  ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem server_new_cmd_ok :
+    ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
+        NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧
+      rules.Http1.takes_command aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s0 = ok true ∧
+      s0.user.len.val = 0 := by
+  obtain ⟨d, hd⟩ := server_ok
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
+  obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
+  obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
+  obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
+  unfold Http1.new
+  rw [fits_ok]
+  simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
+  refine ⟨_, rfl, ?_, by simp⟩
+  unfold rules.Http1.takes_command rules.Http1.command_room rules.Http1.room
+  simp [cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.RULE_EVENTS,
+    fictionet_core.queue.Queue.impl.len, connection.Rules.full,
+    usize_add_eq 4#usize 2#usize 6#usize (by simp),
+    usize_sub_eq 6#usize 0#usize 6#usize (by simp) (by simp),
+    usize_sub_eq 128#usize 0#usize 128#usize (by simp) (by simp)]
+
+theorem client_new_ok :
+    ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
+        NoClock.Insts.Fictionet_engine_http1Clock cfg false () () = ok (some s0) ∧
+      s0.user.head.val = 0 ∧ s0.user.len.val = 0 := by
+  obtain ⟨d, hd⟩ := client_ok
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
+  obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
+  obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
+  obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
+  unfold Http1.new
+  rw [fits_ok]
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
+  exact ⟨_, rfl, by simp, by simp⟩
+
+theorem outstandingMethods_nil_of_no_send {pre : List Http1Spec.ClientEvent}
+    (hno : ∀ m c, Http1Spec.ClientEvent.sendRequest m c ∉ pre) :
+    Http1Spec.outstandingMethods pre = [] := by
+  induction pre using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton l e ih =>
+    have hpre : Http1Spec.outstandingMethods l = [] :=
+      ih (fun m c hm => hno m c (List.mem_append_left [e] hm))
+    unfold Http1Spec.outstandingMethods
+    rw [List.foldl_append]
+    change (match e with
+      | .sendRequest m _ => Http1Spec.outstandingMethods l ++ [m]
+      | .recvResponse _ s _ _ _ =>
+        if Http1Spec.isInformational s then Http1Spec.outstandingMethods l
+        else (Http1Spec.outstandingMethods l).drop 1
+      | _ => Http1Spec.outstandingMethods l) = []
+    rw [hpre]
+    cases e with
+    | sendRequest m c => exact absurd (by simp) (hno m c)
+    | recvResponse _ s _ _ _ => simp
+    | recvUnsolicited | deliverUnsolicited | close => rfl
+
+end Http1EngineRunsAcceptance
+
+open Http1EngineRunsAcceptance
+
+#rfc_acceptance Http1EngineRuns.http1_server_meets_rfc
+  (witness :=
+    let ⟨s0, hnew, _⟩ := new_ok
+    ⟨Unit, Unit, Unit, NoClock, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize,
+      aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
+      Http1Spec.Ref.serverChoices, cfg, (), (),
+      strictServer_serverChoices, rfl, rfl, rfl, by scalar_tac, by simp [cfg]; scalar_tac,
+      s0, hnew, trivial⟩)
+  (mutant rules.Http1.command := @mutServerCommand)
+  (refutes := fun claim => by
+    obtain ⟨s0, hnew, htakes, hlen⟩ := server_new_cmd_ok
+    obtain ⟨log, htr, -, hno2, -, hcmd⟩ :=
+      (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
+        Http1Spec.Ref.serverChoices cfg () ()
+        strictServer_serverChoices rfl rfl rfl (by scalar_tac) (by simp [cfg]; scalar_tac)
+        s0 hnew).1 1
+        (fun _ => s0) (fun _ => 3) (fun _ => 0#u64) (fun _ => .Closed)
+        (fun _ => .Process 0#u64) (fun _ => false) (fun _ => none) (fun _ => none)
+        rfl (fun i hi => by
+          match i, hi with
+          | 0, _ => exact ⟨htakes, rfl⟩)
+    rcases hcmd 0 (by decide) rfl with href | ⟨k, -, hproc⟩
+    · have hlen1 := (href (by simp [hlen])).1
+      omega
+    · obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hproc
+      obtain ⟨m, v, fs, hrecv⟩ := (htr pre (.process k) post hsplit).2.2.2.2.1 k rfl |>.1
+      exact hno2 (fun i hi => by match i, hi with | 0, _ => decide) k m v fs
+        (hsplit ▸ List.mem_append_left _ hrecv)
+  )
+  (pin := 12524475999186372107)
+
+#rfc_acceptance Http1EngineRuns.http1_client_meets_rfc
+  (witness :=
+    let ⟨s0, hnew, _⟩ := client_new_ok
+    ⟨Unit, Unit, Unit, NoClock, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize,
+      aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
+      Http1Spec.Ref.clientChoices, cfg, (), (),
+      strictClient_clientChoices, rfl, rfl, by scalar_tac, by simp [cfg]; scalar_tac,
+      s0, hnew, trivial⟩)
+  (mutant rules.Http1.advance := @mutClientAdvance)
+  (refutes := fun claim => by
+    obtain ⟨s0, hnew, hhead, hlen⟩ := client_new_ok
+    obtain ⟨log, htr, -, -, hno3, hadv, -⟩ :=
+      (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
+        Http1Spec.Ref.clientChoices cfg () ()
+        strictClient_clientChoices rfl rfl (by scalar_tac) (by simp [cfg]; scalar_tac)
+        s0 hnew).1 1
+        (fun i => if i = 0 then s0 else (mutClientStep s0).2)
+        (fun _ => 2) (fun _ => 0#u64) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
+        (fun _ => none) (fun _ => none)
+        rfl (fun i hi => by
+          match i, hi with
+          | 0, _ => rfl)
+    obtain ⟨m, v, fs, t, hrecv, -⟩ :=
+      (hadv 0 (by decide) rfl).1 0#u64 200#u16 200#u16 (by simp [mutClientStep, hhead, hlen])
+    obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hrecv
+    have hhead_m := ((htr pre (.recvResponse m 200 v fs t) post hsplit).2.2.2.2.1 m 200 v fs t rfl).1
+    have hnil : Http1Spec.outstandingMethods pre = [] :=
+      outstandingMethods_nil_of_no_send (fun m' c' hm' =>
+        hno3 (fun i hi => by match i, hi with | 0, _ => decide) m' c'
+          (hsplit ▸ List.mem_append_left _ hm'))
+    rw [hnil] at hhead_m
+    cases hhead_m
+  )
+  (pin := 2059759640123473955)
+
 #rfc_coverage (spec := Http1Connection)
   Http1Spec.LengthBodyTraceOk => Http1EngineLengthBody.length_body_rfc
   Http1Spec.LengthBodyStopOk => not covered
+  Http1Spec.ServerTraceOk => Http1EngineRuns.http1_server_meets_rfc
+  Http1Spec.ClientTraceOk => Http1EngineRuns.http1_client_meets_rfc
+  Http1Spec.ClientStopOk => Http1EngineRuns.http1_client_meets_rfc
