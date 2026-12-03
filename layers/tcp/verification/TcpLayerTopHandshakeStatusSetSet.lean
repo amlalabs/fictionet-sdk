@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeRowSpecs
+import TcpLayerStepClock
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerUser
 import TcpLayerTopHandshakeUserTrace
@@ -49,7 +50,7 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     · exact call_set_refused now nm setting data out hRel (Or.inr ⟨row, ho, hbad⟩)
     · push Not at hbad
       obtain ⟨hgen, hne_cl⟩ := hbad
-      obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+      obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
       let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
       obtain ⟨cs, _, hrows, hnb, _⟩ := hRel.witness
       obtain ⟨n, hn, _⟩ := hrows.count_ok

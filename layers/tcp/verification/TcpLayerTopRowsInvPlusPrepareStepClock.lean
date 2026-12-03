@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
@@ -136,8 +137,8 @@ open TcpLayerTopRowPath (RowPathCong)
 
 open TcpLayerTopRowSack (RowSackCong)
 
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
-  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 

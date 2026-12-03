@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusArrive
+import TcpLayerStepClock
 import TcpLayerTopHandshakeArriveDispatch
 import TcpLayerTopHandshakeListenBackpressure
 import TcpLayerTopHandshakeSynRecvArmOtherUntaken
@@ -220,7 +221,7 @@ open TcpLayerTopDataGeneralRx (rxRcvNxt rxRcvWnd)
 open TcpLayerTopHandshakeSynSentDropStep (SynSentDropGuard)
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec lifted)
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1 controlOnly_of_row_would_owe_reset)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event step_noop_event_with)
+open TcpLayerTopHandshakeSpecs (step_noop_event step_noop_event_with)
 open TcpLayerTopHandshakeRowSpecs (tcpTopRel_of_rowsEquiv tcpTopRel_of_rowsEquiv_with)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
 open TcpLayerTopHandshakeSynRecvArmRstItem (rstStamp rstMore tx_tos_rst_spec owedItem_replyRst)
@@ -398,7 +399,7 @@ open TcpLayerTopHandshakeSynSentCrossingArrive
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec)
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event step_noop_event_with)
+open TcpLayerTopHandshakeSpecs (step_noop_event step_noop_event_with)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv tcpTopRel_of_rowsEquiv_with)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
 open TcpLayerArrive (ok_inj)
@@ -485,7 +486,7 @@ open TcpLayerTopHandshakeSynSentCrossingArrive
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec)
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event step_noop_event_with)
+open TcpLayerTopHandshakeSpecs (step_noop_event step_noop_event_with)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv tcpTopRel_of_rowsEquiv_with)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
 open TcpLayerArrive (ok_inj)
@@ -574,7 +575,7 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopHandshakeSynSentFolded
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event step_noop_event_with)
+open TcpLayerTopHandshakeSpecs (step_noop_event step_noop_event_with)
 open TcpLayerTopHandshakeRowSpecs (tcpTopRel_of_rowsEquiv tcpTopRel_of_rowsEquiv_with)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
 open TcpLayerTopHandshakeSynSentCrossingArrive (SynSentCrossingGuard CrossingRowOk
@@ -586,7 +587,7 @@ open TcpLayerTopHandshakeSynSentEstArrive (SynSentSynAckBareGuard SynSentFactsOk
 open TcpLayerTopHandshakeSynSentEstText (Textual)
 open TcpLayerTopHandshakeSynSentDue (SynSentDueInputs TakenArriveObl arrive_synSent_due
   synSent_sent_controlOnly)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 open TcpLayerArrive (ok_inj)
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusArrive
 open TcpLayerTopHandshakeSynSentProcess

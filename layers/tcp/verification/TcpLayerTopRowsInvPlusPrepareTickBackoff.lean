@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecoveryR1Tick
+import TcpLayerStepClock
 import TcpLayerTopRowRecoveryRto
 import TcpLayerTopRowIwRto
 import TcpLayerTopCongFloor
@@ -46,8 +47,8 @@ open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   AwaitedFresh SynRecvMaxLe)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
-  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

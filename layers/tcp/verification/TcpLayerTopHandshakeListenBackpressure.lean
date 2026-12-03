@@ -123,7 +123,7 @@ theorem arrive_listen_reset_full_of_guard_with {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem host now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have equivFields := equiv
@@ -174,7 +174,7 @@ theorem arrive_listen_reset_full_of_guard_with {M Bf Rn Rw Ow : Type}
       (by rw [wake]; simp) (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1

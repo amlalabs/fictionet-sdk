@@ -70,7 +70,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
 open TcpLayerTopTimersTickReturnRun (R2Hit)
@@ -2935,7 +2935,7 @@ theorem finish_open_due_listener_accept_plus
   have hsameClkB : ({ base2 with clock := clock } : Tcp M Bf Rn Rw Ow) = base2 := by
     cases base2; subst hclkB; rfl
   have hstepB : Tcp.step_clock mem base2 clock = ok (clock, { base2 with clock := clock }) := by
-    rw [TcpLayerStepClock.step_clock_eq]; simp [hclkB, hsameClkB]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hclkB, hsameClkB]
   have hfindB : Tcp.find_for mem { base2 with clock := clock } net
       decoded.fields.source_port decoded.fields.destination_port = ok (some index) := by
     rw [hsameClkB]
@@ -3556,7 +3556,7 @@ theorem openData_quiet_arrive_plus
         hdp_eq hsp_eq hnet_m hfin_eq hrun_row0 quietGo peerFinGo @goRecords
     -- 5. Execute `Tcp.take_general` on `base` and transport `TcpTopRel` + `RecordsStep` via `TcpObsEq`.
     have hclk_step : Tcp.step_clock mem base effective = ok (now1, { base with clock := now1 }) := by
-      rw [TcpLayerStepClock.step_clock_eq]; dsimp only [now1, arrivalClock]; split <;> rfl
+      rw [TcpLayerStepClock.step_clock_ite]; dsimp only [now1, arrivalClock]; split <;> rfl
     have hfind1 : Tcp.find_for mem { base with clock := now1 } net decoded.fields.source_port
         decoded.fields.destination_port = ok (some at_) :=
       TcpLayerTopDataTake.find_for_congr mem base { base with clock := now1 } net _ _

@@ -1,4 +1,5 @@
 import TcpLayerTopRowIwRto
+import TcpLayerStepClock
 import TcpLayerTopRowRecoveryR1Tick
 import TcpLayerTopRowRecoveryRto
 import TcpLayerTopCongFloor
@@ -43,6 +44,7 @@ open TcpLayerTopRowReads
 open TcpLayerTopRowPath
 open TcpLayerTopRowSack
 open TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail

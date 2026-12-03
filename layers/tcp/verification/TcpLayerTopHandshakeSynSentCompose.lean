@@ -67,10 +67,10 @@ open TcpLayerTopHandshakeSynSentProcess
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec)
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event step_noop_event_with)
+open TcpLayerTopHandshakeSpecs (step_noop_event step_noop_event_with)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv tcpTopRel_of_rowsEquiv_with)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
@@ -304,7 +304,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have equivFields := equiv
@@ -362,7 +362,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
@@ -517,7 +517,7 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have equivFields := equiv
@@ -576,7 +576,7 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
@@ -974,7 +974,7 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   obtain ⟨owed, owedStart, owedLen, _, _, _, _, _, _, _, _, startClock, startCount, startRows⟩ := equiv
@@ -1104,7 +1104,7 @@ theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   obtain ⟨owed, owedStart, owedLen, _, _, _, _, _, _, _, _, startClock, startCount, startRows⟩ := equiv
@@ -1786,7 +1786,7 @@ theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, startClock, startCount, startRows⟩ := equiv
@@ -1917,7 +1917,7 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, startClock, startCount, startRows⟩ := equiv

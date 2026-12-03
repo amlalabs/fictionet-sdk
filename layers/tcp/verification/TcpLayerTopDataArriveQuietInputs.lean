@@ -125,7 +125,7 @@ open TcpLayerTopDataArriveQuiet
    una_ne_iss_of_not_finWait1 fin_bit_u8_false_of_nat flags_fin_false_of_u8
    arrive_open_with_open_data_reduce_and_total dataQuietEst_live dataQuietOther_live
    dataArrive_of_due_and_go)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -3412,7 +3412,7 @@ theorem dataQuiet_open_step_plus {M Bf Rn Rw Ow : Type}
         ok (.None, final) := by
     rw [hrow]; exact hopen_with
   have hclk_step : Tcp.step_clock mem base effective = ok (now1, { base with clock := now1 }) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     dsimp only [now1, arrivalClock]
     split <;> rfl
   have hfind1 : Tcp.find_for mem { base with clock := now1 } net decoded.fields.source_port

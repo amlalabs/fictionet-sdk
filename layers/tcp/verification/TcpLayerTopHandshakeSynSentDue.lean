@@ -47,12 +47,12 @@ open TcpLayerTopDataGeneralRx (rxRcvNxt rxRcvWnd)
 open TcpLayerTopHandshakeSynSentDropStep (SynSentDropGuard)
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec lifted)
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1 controlOnly_of_row_would_owe_reset)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event)
+open TcpLayerTopHandshakeSpecs (step_noop_event)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopHandshakeSynRecvArmRstItem (rstStamp rstMore tx_tos_rst_spec owedItem_replyRst)
 open TcpLayerTopHandshakeSynRecvRstObs (rstHeld rstHeld_ok)
 open TcpLayerTopTimersTickRelOut (TickFrame)
-open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 
 set_option autoImplicit false
 
@@ -653,7 +653,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
   obtain ⟨after1, htick1, hobs1⟩ := htick_after0
   have hafter0_clk : Tcp.step_clock mem after0 eff = ok (eff, after0) := by
     have hc0 : after0.clock = eff := hobs.2.2.2.2.2.2.2.2.2.2.2.1.trans hafter_clk
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [hc0]
   have hfind0 : Tcp.find_for mem after0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) := by
@@ -1218,7 +1218,7 @@ theorem arrive_take_unicast_inv {M Bf Rn Rw Ow : Type}
         exact hnotEst)
       hrec_raw hseg_hdr
   have hstep_self : Tcp.step_clock mem after eff = ok (eff, after) := by
-    rw [TcpLayerStepClock.step_clock_eq]; simp [hclk]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hclk]
   rw [hstep_self] at hstep'
   obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstep')
   have hclkEq : ({ after with clock := eff } : Tcp M Bf Rn Rw Ow) = after := by
@@ -1920,9 +1920,9 @@ theorem finish_synSent_due_closed_case {M Bf Rn Rw Ow : Type}
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) := by
-    rw [TcpLayerStepClock.step_clock_eq]; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
   have hs0_clk_now : Tcp.step_clock mem s0 now = ok (eff, s0) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     have hng : ¬ now > s0.clock := by rw [hs0_clk_eq]; exact Nat.not_lt.mpr hnow_le
     split
     · rename_i hgt; exact absurd hgt hng
@@ -2057,7 +2057,7 @@ theorem finish_synSent_due_closed_case {M Bf Rn Rw Ow : Type}
             full (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact same))
           omega
         have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) := by
-          rw [TcpLayerStepClock.step_clock_eq]; simp [hafter_clk]
+          rw [TcpLayerStepClock.step_clock_ite]; simp [hafter_clk]
         have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk stepAfter hdec hseg
           hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
@@ -2176,7 +2176,7 @@ theorem takenArrive_selected_of_general_step_unicast {M Bf Rn Rw Ow : Type}
   rw [datagram] at datagram'
   obtain rfl := Result.ok_injective datagram'
   by_cases group : input.facts.broadcastDestination = true
-  · obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+  · obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
     have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
         time ≤ (tcpHostForm config.receive_bytes key).clock l now := by
       intro event member time recorded
@@ -2504,7 +2504,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff {M Bf Rn Rw Ow : Type}
     simp only [kept, unicast, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     exact action
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by
@@ -2920,7 +2920,7 @@ theorem arrive_synSent_due_sent {M Bf Rn Rw Ow : Type}
     rw [hstep_s] at hs1
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max now.val s.clock.val := TcpLayerTopTimersChosen.effNow_val s now
+  have heff_val : (effNow s now).val = max now.val s.clock.val := TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
@@ -2944,7 +2944,7 @@ theorem arrive_synSent_due_sent {M Bf Rn Rw Ow : Type}
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
   have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    rw [TcpLayerStepClock.step_clock_eq]; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=

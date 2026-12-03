@@ -1,4 +1,5 @@
 import TcpLayerTopInv
+import TcpLayerStepClock
 import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersChosen
 import TcpLayerTopTimersTickReadsEntries
@@ -23,8 +24,8 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersDeferred (rmi_with deferred_bit_iff u8_bne_zero_iff)
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock
-  deferRow deferred_chosen_reset deferred_chosen_row)
+open TcpLayerTopTimersChosen (deferRow deferred_chosen_reset deferred_chosen_row)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopRecoverable (onTime_of_rel_same_host ackDeferredBelow_append_right)
 open TcpLayerTopTimersTickReads (extendMany extendMany_log)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)

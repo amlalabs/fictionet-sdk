@@ -87,7 +87,7 @@ open TcpLayerTopHandshakeSynRecvRstObs (QuietRst quietRst_replyRst quietRst_rstT
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx rstTx)
 open TcpLayerTopHandshakeSynRecvArmRstItem (rstStamp rstMore tx_tos_rst_spec owedItem_replyRst)
 open TcpLayerTopDataGeneralRx (rxRcvNxt rxRcvWnd)
-open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickRelOut (TickFrame)
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec lifted)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
@@ -272,7 +272,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     have unicast' : (x.seg.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false :=
       localAdmitted
     simp only [kept, unicast', Bool.false_or, Bool.false_eq_true, ↓reduceIte]; exact action
-  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by rw [clockAtMax, baseRel.clock_inv.clock_eq]; exact clock
@@ -605,7 +605,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     have unicast' : (x.seg.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false :=
       localAdmitted
     simp only [kept, unicast', Bool.false_or, Bool.false_eq_true, ↓reduceIte]; exact action
-  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by rw [clockAtMax, baseRel.clock_inv.clock_eq]; exact clock
@@ -967,7 +967,7 @@ theorem arrive_synSent_crossing_taken_plus
   rw [netSwap_eq_untaken] at pairNetwork
   have pair := matched.pair_eq fourTuple
   rw [pair] at remoteAddr localAddr pairNetwork
-  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by rw [clockAtMax, baseRel.clock_inv.clock_eq]; exact clock
@@ -1326,7 +1326,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   rw [netSwap_eq_untaken] at pairNetwork
   have pair := matched.pair_eq fourTuple
   rw [pair] at remoteAddr localAddr pairNetwork
-  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by rw [clockAtMax, baseRel.clock_inv.clock_eq]; exact clock
@@ -2021,7 +2021,7 @@ theorem arrive_synSent_due_sent_plus_obl
   have heff_eq : eff = effNow s now := by
     have hs1 := step_clock_eq mem s now; rw [hstep_s] at hs1; exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max now.val s.clock.val := TcpLayerTopTimersChosen.effNow_val s now
+  have heff_val : (effNow s now).val = max now.val s.clock.val := TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
@@ -2043,7 +2043,7 @@ theorem arrive_synSent_due_sent_plus_obl
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
   have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    rw [TcpLayerStepClock.step_clock_eq]; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=

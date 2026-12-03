@@ -20,6 +20,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
@@ -54,13 +55,13 @@ theorem take_with_ce_due_to_general_received {M Bf Rn Rw Ow : Type}
         Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 := by
   intro now1 sClk
   have hsc : Tcp.step_clock mem s now = ok (now1, sClk) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     by_cases hgt : now > s.clock <;> simp [now1, sClk, hgt]
   have htg_idem : ∀ rows', SameRows mem rows' s.rows →
       Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 =
       Tcp.take_general mem { s with rows := rows' } net bytes syns ce now := by
     intro rows' _
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_eq]
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
     by_cases hgt : now > s.clock
     · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
       simp [now1, sClk, hgt, hnot]
@@ -171,7 +172,7 @@ theorem data_due_public_take_general {M Bf Rn Rw Ow : Type}
   intro r after run
   have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
       (effNow s now) = Tcp.take_general mem start net bytes sy ce now := by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_eq]
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
     by_cases later : now > s.clock
     · have notLater : ¬ now > now := Nat.lt_irrefl _
       simp only [effNow, later, ↓reduceIte, notLater, start, bind_ok, uncurry_apply_pair]
@@ -206,7 +207,7 @@ theorem arrive_data_transport {M Bf Rn Rw Ow : Type}
   obtain rfl := Result.ok_injective datagram'
   cases group : input.facts.broadcastDestination with
   | true =>
-      obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+      obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
       have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
           time ≤ (tcpHostForm config.receive_bytes key).clock l now := by
         intro event member time recorded

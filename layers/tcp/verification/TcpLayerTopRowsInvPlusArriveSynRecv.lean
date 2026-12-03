@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecoveryR1Sent
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentConnRstRow
 import TcpLayerTopRowsInvPlusFolds
 import TcpLayerTopRowsInvPlusProc
@@ -56,7 +57,7 @@ open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw savedTw_of_rowsInv restoredRow)
 open TcpLayerTopHandshakeSynRecvResumed (resumedNext)
 open TcpLayerTopHandshakeConnRstStep (rstInc)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 

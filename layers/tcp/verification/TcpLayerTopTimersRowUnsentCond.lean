@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecoveryFrame
+import TcpLayerStepClock
 import TcpLayerTopTimersRowUnsentTimerRowUnsent
 import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopRowReadsFrame
@@ -50,7 +51,7 @@ open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val)
 open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refusedRow refusalPhase unsentAfterSent_persist unsentAfterSent_finite_persist
   unsentAfterSent_persistWake unsentAfterSent_timersWake)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)

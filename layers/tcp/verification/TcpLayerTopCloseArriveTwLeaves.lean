@@ -20,6 +20,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen
+open TcpLayerStepClock
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveTwClassify
 open TcpLayerTopCloseArriveTimeWait TcpLayerTopCloseArriveSpec

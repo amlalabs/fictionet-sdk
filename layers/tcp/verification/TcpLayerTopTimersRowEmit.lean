@@ -1,4 +1,5 @@
 import TcpLayerSegmentFin
+import TcpLayerStepClock
 import TcpLayerTopDataRing
 import TcpLayerTopCloseHelpers
 import TcpLayerTopFrameEvents
@@ -77,7 +78,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersEmitRow (PreparedPlanRuns)
 open TcpLayerTopFrame
 open TcpLayerTopFrameHost TcpLayerTopFrameHostRows TcpLayerTopFrameHostDue
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurst (rowAtClock_result_same write_chosen_row_spec)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built prepare_some_spec)
 open TcpLayerTopTimersBurstSent (SentCursor sent_cursor sent_retransmit_timer sent_starts_wire_retry

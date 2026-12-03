@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentRecv
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentSpecs
 import TcpLayerTopDataArriveRfcCoreStep
 import TcpLayerTopHandshakeTakeRow
@@ -105,7 +106,7 @@ theorem take_general_synSent_quiet_front_of_lookup {M Bf Rn Rw Ow : Type}
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
       ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
       TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr := by
-  obtain ⟨eff, hclock, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+  obtain ⟨eff, hclock, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have he : eff = clock := UScalar.eq_of_val_eq (by rw [heff, hnow]; omega)
   subst eff
   let stepped : conn.Conn Bf Rn := { row with now := clock }
@@ -814,7 +815,7 @@ theorem take_general_synSent_no_controls {M Bf Rn Rw Ow : Type}
         ok (some { row with owes := true }) ∧
       ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
-  obtain ⟨eff, hclock, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+  obtain ⟨eff, hclock, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have he : eff = row.now := UScalar.eq_of_val_eq (by rw [heff, hnow]; omega)
   subst eff
   obtain ⟨n, hcount, hi, hrow⟩ := hslot

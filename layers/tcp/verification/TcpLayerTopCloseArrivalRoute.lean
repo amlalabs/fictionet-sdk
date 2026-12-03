@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveTimeWait
+import TcpLayerStepClock
 import TcpLayerTopCloseCallRecords
 import TcpLayerTopCloseAbortRecords
 import TcpLayerTopClosePullStep
@@ -199,7 +200,7 @@ theorem arrive_close_transport_cases {M Bf Rn Rw Ow : Type}
   obtain rfl := Result.ok_injective datagram'
   cases group : input.facts.broadcastDestination with
   | true =>
-      obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+      obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
       have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
           time ≤ (tcpHostForm config.receive_bytes key).clock l now := by
         intro event member time recorded

@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickTwLive
+import TcpLayerStepClock
 import TcpLayerTopTimersProgress
 import TcpLayerTopTimersReset
 import TcpLayerTopTimersTickRelCalm
@@ -26,7 +27,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersProgress (offerTail offer_reset_facts offer_none_facts cycDist
   settle_listen_facts choose_len_loop1_eq_loop0 choose_len_facts)

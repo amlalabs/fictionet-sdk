@@ -1,4 +1,5 @@
 import TcpLayerTopTimersOfferRow
+import TcpLayerStepClock
 import TcpLayerTopTimersTickRtoOk
 import TcpLayerTopRowsInvPlus
 
@@ -23,7 +24,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (effNow effNow_val)
+open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj)
 

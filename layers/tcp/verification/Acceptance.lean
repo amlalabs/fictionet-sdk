@@ -1354,7 +1354,7 @@ theorem missing_row_mut :
 theorem call_missing :
     Tcp.call testMem testHost 0#u64 missingName .Close =
       ok (.Gone .ConnectionDoesNotExist, testHost) := by
-  unfold Tcp.call; simp only [TcpLayerStepClock.step_clock_eq]
+  unfold Tcp.call; simp only [TcpLayerStepClock.step_clock_ite]
   simp only [show ¬ ((0#u64 : U64) > testHost.clock) from by decide, ↓reduceIte, bind_ok,
     missingName, missing_row_mut, uncurry_apply_pair]
 
@@ -1372,7 +1372,7 @@ theorem listen_missing :
 
 theorem take_empty_dropped :
     Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Dropped, testHost) := by
-  unfold Tcp.take Tcp.take_general fictionet_proto_tcp.segment.decode_received; simp only [TcpLayerStepClock.step_clock_eq]
+  unfold Tcp.take Tcp.take_general fictionet_proto_tcp.segment.decode_received; simp only [TcpLayerStepClock.step_clock_ite]
   simp [testHost, sl, fictionet_proto_tcp.segment.FIXED_LEN]
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by

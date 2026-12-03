@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeArriveListenSynZeroMss
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusArrive
 import TcpLayerTopHandshakeArriveDiscarded
 import TcpLayerTopHandshakeArriveIcmpEndRecords
@@ -401,7 +402,7 @@ theorem arrive_transport_of_decoded {M Bf Rn Rw Ow : Type}
     _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, finish⟩ :=
       arrive_transport_setup mem proto dg events
   obtain ⟨read, decode, decodedWire⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
-  obtain ⟨eff, clock, effVal, _, _⟩ := step_clock_spec mem host now
+  obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
   have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time →
       time ≤ (tcpHostForm config.receive_bytes key).clock log now := by
     intro event member time recorded

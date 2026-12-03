@@ -23,6 +23,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersChosen
 
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
+
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 section FirstDeferred
@@ -277,26 +279,6 @@ theorem deferRow_iw (c : conn.Conn Bf Rn) :
     c.incarnation.cold_mask.val &&& conn.COLD_IW.val
   rw [UScalar.val_or, Nat.and_or_distrib_right, separate, Nat.or_zero]
 
-/-- The host after `step_clock` at `now`. -/
-def stepped (s : Tcp M Bf Rn Rw Ow) (now : U64) : Tcp M Bf Rn Rw Ow :=
-  if now > s.clock then { s with clock := now } else s
-
-/-- The clock `step_clock` answers at `now`. -/
-def effNow (s : Tcp M Bf Rn Rw Ow) (now : U64) : U64 :=
-  if now > s.clock then now else s.clock
-
-theorem step_clock_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    Tcp.step_clock mem s now = ok (effNow s now, stepped s now) := by
-  unfold effNow stepped; rw [TcpLayerStepClock.step_clock_eq]
-  split <;> rfl
-
-theorem effNow_val (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    (effNow s now).val = max now.val s.clock.val := by
-  unfold effNow
-  split
-  · rename_i h; have : s.clock.val < now.val := h; omega
-  · rename_i h; have : ¬ s.clock.val < now.val := h; omega
-
 section DeferredLog
 
 open TcpLayerTopInv TcpProtoSpec.HostCalls
@@ -349,10 +331,6 @@ theorem first_deferred_ecn_frame {B E : Type}
     simp only [timer, held, ↓reduceIte, noTimer]
 
 #print axioms first_deferred_ecn_frame
-
-theorem stepped_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    (stepped s now).clock = effNow s now := by
-  unfold stepped effNow; split <;> rfl
 
 theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (hp : s.prepared = Prepared.Reset) :

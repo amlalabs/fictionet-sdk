@@ -1,4 +1,5 @@
 import TcpLayerTopRowDeferredOriginNative
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
@@ -96,7 +97,7 @@ theorem call_set_plus
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
     (H : TcpTopInvPlus mem laws config key s l h) :
     CallOblPlus mem laws config key s l h now (.Set nm setting, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s.rows nm.row
   cases o with

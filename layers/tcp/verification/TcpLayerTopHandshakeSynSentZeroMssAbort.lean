@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentZeroMss
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentZeroMssTrace
 import TcpLayerTopHandshakeSynSentResetStep
 import TcpLayerTopTimersTickCloseRel
@@ -617,7 +618,7 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     simp only [kept, unicast, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     exact action
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by
