@@ -1,6 +1,6 @@
 import TcpLayerTopEmitSendCtx
 import TcpLayerTopTsSynAckPrefix
-import TcpLayerTopTsSynAckUnsent
+import TcpLayerTopRowEmitRecordsUnsent
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopHandshakeReclaim
 
@@ -711,7 +711,7 @@ theorem tsSynAck_of_ctx
         cases hst : row.state <;> simp only [hst] at hnsync hft hne ⊢ <;>
           simp_all [HasFourTuple]
       have hfin := TcpLayerTopRowEmitRecords.ourFinSeq_none_of_phase_synReceived hphS
-      rw [TcpLayerTopTsSynAckUnsent.peerSyns_unsent hEvs hnil hfin] at hpw
+      rw [TcpLayerTopRowEmitRecords.peerSyns_unsent hEvs hnil hfin] at hpw
       left
       unfold peerInitialSynHas
       cases hpi : peerInitialSyn inc.proto with
