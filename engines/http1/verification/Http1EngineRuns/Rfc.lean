@@ -14,6 +14,83 @@ open Aeneas Aeneas.Std Result fictionet_engine_http1
 
 namespace Http1EngineRuns
 
+private theorem server_command_step_log
+    {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (cB : core.clone.Clone B) (hH : fields.Head H)
+    (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+    {ch : Http1Spec.Choices} {config : Config}
+    {ctx : ServerCtx ch config HEAD LINES}
+    {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List Http1Spec.ServerEvent}
+    (hI : ServerInv ctx s log) (cmd : Command B H)
+    (h : rules.Http1.command aR aM cB hH kK cC s cmd = ok s') :
+    ∃ evs : List Http1Spec.ServerEvent,
+      (∀ e ∈ evs, match e with | .recvRequest .. => False | _ => True) ∧
+      ServerInv ctx s' (log ++ evs) ∧
+      ((s.user.len.val + 1 ≤ USER.val →
+          s'.user.len.val = s.user.len.val + 1 ∧
+          ∃ r, s'.user.slots.val[
+              if s.user.head.val + s.user.len.val < USER.val
+              then s.user.head.val + s.user.len.val
+              else s.user.head.val + s.user.len.val - USER.val]? =
+            some (some (Event.Refused r))) ∨
+       (match (generalizing := false) cmd with
+        | .Process n => ∃ k, k % 2 ^ 64 = n.val ∧ Http1Spec.ServerEvent.process k ∈ log ++ evs
+        | .Processed n => ∃ k, k % 2 ^ 64 = n.val ∧ Http1Spec.ServerEvent.finishProcessing k ∈ log ++ evs
+        | .Response _ _ _ st_c _ _ _ _ => ∃ k c, Http1Spec.ServerEvent.sendResponse k st_c.val c ∈ log ++ evs
+        | .Close => Http1Spec.ServerEvent.close ∈ log ++ evs
+        | _ => True)) := by
+  cases cmd with
+  | Process _ =>
+    obtain ⟨evs, hnr, hI', hact⟩ := server_command_step aR aM cB hH kK cC hI _ h
+    exact ⟨evs, hnr, hI', hact.imp id fun ⟨k, hm, hevs⟩ => ⟨k, hm, by rw [hevs]; simp⟩⟩
+  | Processed _ =>
+    obtain ⟨evs, hnr, hI', hact⟩ := server_command_step aR aM cB hH kK cC hI _ h
+    exact ⟨evs, hnr, hI', hact.imp id fun ⟨k, hm, hevs⟩ => ⟨k, hm, by rw [hevs]; simp⟩⟩
+  | Response _ _ _ _ _ _ _ _ =>
+    obtain ⟨evs, hnr, hI', hact⟩ := server_command_step aR aM cB hH kK cC hI _ h
+    exact ⟨evs, hnr, hI', hact.imp id fun ⟨k, c, hm⟩ => ⟨k, c, List.mem_append_right log hm⟩⟩
+  | Close =>
+    obtain ⟨evs, hnr, hI', hact⟩ := server_command_step aR aM cB hH kK cC hI _ h
+    exact ⟨evs, hnr, hI', hact⟩
+  | Request _ _ _ _ _ _ _ _ | Content _ | Finish | FinishWith _ _ =>
+    obtain ⟨evs, hnr, hI', hact⟩ := server_command_step aR aM cB hH kK cC hI _ h
+    exact ⟨evs, hnr, hI', hact.imp id fun _ => trivial⟩
+
+private theorem client_command_step_log
+    {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (cB : core.clone.Clone B) (hH : fields.Head H)
+    (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+    {ch : Http1Spec.Choices} {config : Config}
+    {ctx : ClientCtx ch config HEAD LINES}
+    {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List Http1Spec.ClientEvent}
+    (hI : ClientInvFull ctx s log) (cmd : Command B H)
+    (h : rules.Http1.command aR aM cB hH kK cC s cmd = ok s') :
+    ∃ evs : List Http1Spec.ClientEvent,
+      ClientInvFull ctx s' (log ++ evs) ∧
+      ((s.user.len.val + 1 ≤ USER.val →
+          s'.user.len.val = s.user.len.val + 1 ∧
+          ∃ r, s'.user.slots.val[
+              if s.user.head.val + s.user.len.val < USER.val
+              then s.user.head.val + s.user.len.val
+              else s.user.head.val + s.user.len.val - USER.val]? =
+            some (some (Event.Refused r))) ∨
+       (match (generalizing := false) cmd with
+        | .Request head _ method _ _ _ _ _ =>
+          ∃ oc meth c, hH.octets head = ok oc ∧
+            fields.part oc method.start method.end = ok meth ∧
+            Http1Spec.ClientEvent.sendRequest (meth.val.map fun b => UInt8.ofNat b.val) c ∈ log ++ evs
+        | _ => True)) := by
+  cases cmd with
+  | Request _ _ _ _ _ _ _ _ =>
+    obtain ⟨evs, hI', hact⟩ := client_command_step aR aM cB hH kK cC hI _ h
+    exact ⟨evs, hI', hact.imp id fun ⟨oc, meth, c, hoc, hpart, hm⟩ =>
+      ⟨oc, meth, c, hoc, hpart, List.mem_append_right log hm⟩⟩
+  | Response _ _ _ _ _ _ _ _ | Content _ | Finish | FinishWith _ _ | Process _ | Processed _ | Close =>
+    obtain ⟨evs, hI', hact⟩ := client_command_step aR aM cB hH kK cC hI _ h
+    exact ⟨evs, hI', hact.imp id fun _ => trivial⟩
+
 private theorem server_run_inv
     {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
@@ -63,7 +140,7 @@ private theorem server_run_inv
   induction N with
   | zero =>
     intro _
-    exact ⟨[], h0, fun _ _ _ _ _ hm => by cases hm,
+    exact ⟨[], h0, (fun _ _ _ _ _ hm => by cases hm),
       fun i hi => absurd hi (Nat.not_lt_zero i),
       fun i hi => absurd hi (Nat.not_lt_zero i)⟩
   | succ n ih =>
@@ -151,7 +228,7 @@ private theorem server_run_inv
           cases k3 with
           | zero =>
             rw [hkn] at hstep
-            obtain ⟨evs, hnoreq, hI', hact⟩ := server_command_step aR aM cB hH kK cC hI (cmd n) hstep.2
+            obtain ⟨evs, hnoreq, hI', hact⟩ := server_command_step_log aR aM cB hH kK cC hI (cmd n) hstep.2
             refine ⟨log ++ evs, hI', ?_, ?_, ?_⟩
             · intro hno k m v fs hm
               rcases List.mem_append.mp hm with h1 | h2
@@ -164,18 +241,7 @@ private theorem server_run_inv
             · intro i hi hk3
               rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | rfl
               · exact lift_cmd evs i hlt hk3
-              · rcases hact with href | hact
-                · exact Or.inl href
-                · refine Or.inr ?_
-                  cases hci : cmd n <;> rw [hci] at hact
-                  · exact trivial
-                  · obtain ⟨k, c, hm⟩ := hact; exact ⟨k, c, List.mem_append_right log hm⟩
-                  · exact trivial
-                  · exact trivial
-                  · exact trivial
-                  · obtain ⟨k, hmod, rfl⟩ := hact; exact ⟨k, hmod, by simp⟩
-                  · obtain ⟨k, hmod, rfl⟩ := hact; exact ⟨k, hmod, by simp⟩
-                  · exact hact
+              · exact hact
           | succ k4 =>
             cases k4 with
             | zero =>
@@ -258,7 +324,7 @@ private theorem client_run_inv
   induction N with
   | zero =>
     intro _
-    exact ⟨[], h0, fun _ _ _ hm => by cases hm,
+    exact ⟨[], h0, (fun _ _ _ hm => by cases hm),
       fun i hi => absurd hi (Nat.not_lt_zero i),
       fun i hi => absurd hi (Nat.not_lt_zero i)⟩
   | succ n ih =>
@@ -360,7 +426,7 @@ private theorem client_run_inv
           cases k3 with
           | zero =>
             rw [hkn] at hstep
-            obtain ⟨evs, hI', hact⟩ := client_command_step aR aM cB hH kK cC hI (cmd n) hstep.2
+            obtain ⟨evs, hI', hact⟩ := client_command_step_log aR aM cB hH kK cC hI (cmd n) hstep.2
             refine ⟨log ++ evs, hI', fun hno => absurd hkn (hno n (Nat.lt_succ_self n)), ?_, ?_⟩
             · intro i hi hk2
               rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | rfl
@@ -369,13 +435,7 @@ private theorem client_run_inv
             · intro i hi hk3
               rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | rfl
               · exact lift_cmd evs i hlt hk3
-              · rcases hact with href | hact
-                · exact Or.inl href
-                · refine Or.inr ?_
-                  cases hci : cmd n <;> rw [hci] at hact
-                  · obtain ⟨oc, meth, c, hoc, hpart, hm⟩ := hact
-                    exact ⟨oc, meth, c, hoc, hpart, List.mem_append_right log hm⟩
-                  all_goals exact trivial
+              · exact hact
           | succ k4 =>
             cases k4 with
             | zero =>

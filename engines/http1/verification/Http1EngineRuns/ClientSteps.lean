@@ -3214,6 +3214,3 @@ theorem client_command_step {ch : Choices} {config : Config}
 end Client
 
 end Http1EngineRuns
-
-
-
