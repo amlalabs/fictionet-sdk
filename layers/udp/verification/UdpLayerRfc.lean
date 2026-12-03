@@ -1989,9 +1989,9 @@ theorem pop_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     omega
   obtain ⟨i2, hi2, -⟩ := ok_of_spec (Usize.sub_spec (x := q.len) (y := 1#usize) (by scalar_tac))
   by_cases h0 : i2 = 0#usize
-  · exact ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
+  · exact ⟨{ q with start := 0#usize, len := i2, tail := 0#usize, fragment := none },
       by simp [hne, hi2, h0]⟩
-  · exact ⟨{ q with start := i1, len := i2 }, by simp [hne, hm, hi, hi1, hi2, h0]⟩
+  · exact ⟨{ q with start := i1, len := i2, fragment := none }, by simp [hne, hm, hi, hi1, hi2, h0]⟩
 
 /-- Every row is reached from `turn` within `count` steps. -/
 theorem reach (turn n i : Nat) (hi : i < n) : ∃ k, k < n ∧ (turn + k) % n = i := by
@@ -2136,14 +2136,14 @@ theorem pop_spec2 {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   rw [slice_len_val] at hi1v
   unfold Queue.pop
   by_cases h0 : i2 = 0#usize
-  · refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
+  · refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize, fragment := none },
       by simp [hne, hi2, h0], rfl, rfl, by simp only; omega, ?_, ?_⟩
     · intro met' pay' hm' hp'
       have : i2.val = 0 := by rw [h0]; rfl
       refine ⟨by simp only; omega, fun h => absurd this h, fun k hk' => by simp only at hk'; omega⟩
     · intro h; exfalso; apply h; show i2.val = 0; rw [h0]; rfl
   · have hi2n : i2.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
-    refine ⟨{ q with start := i1, len := i2 }, by simp [hne, hm, hi, hi1, hi2, h0], rfl, rfl,
+    refine ⟨{ q with start := i1, len := i2, fragment := none }, by simp [hne, hm, hi, hi1, hi2, h0], rfl, rfl,
       by simp only; omega, ?_, fun _ met' hm' => by
         rw [hm, Result.ok.injEq] at hm'; subst hm'; simp only; rw [hi1v, hiv]⟩
     intro met' pay' hm' hp'
@@ -2375,6 +2375,7 @@ theorem held4_loop_spec (xs : Slice U32) (a : U32) :
       ∃ b, held4_loop xs a at' = ok b ∧
         (b = true ↔ a ≠ 0#u32 ∧ ∃ j, at'.val ≤ j ∧ xs.val[j]? = some a) := by
   have hmax : xs.length ≤ Usize.max := xs.property
+  have hlv : xs.length = xs.val.length := rfl
   intro k
   induction k with
   | zero =>
@@ -2421,6 +2422,7 @@ theorem held6_loop_spec (xs : Slice U128) (a : U128) :
       ∃ b, held6_loop xs a at' = ok b ∧
         (b = true ↔ a ≠ 0#u128 ∧ ∃ j, at'.val ≤ j ∧ xs.val[j]? = some a) := by
   have hmax : xs.length ≤ Usize.max := xs.property
+  have hlv : xs.length = xs.val.length := rfl
   intro k
   induction k with
   | zero =>
