@@ -24,6 +24,7 @@ package layerLink where
     `LinkLayerState,
     `LinkLayerOptions,
     `LinkLayerReceive,
+    `LinkLayerReceiveNd,
     `LinkLayerArp,
     `LinkLayerNdWire,
     `LinkLayerNdCore,
