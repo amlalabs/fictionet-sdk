@@ -653,6 +653,11 @@ theorem slot_push {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
         congr 1
         rw [hfrv]; omega
 
+private theorem bind_pair_ok {α β γ : Type} {m : Result (α × β)} {a : α} {b : β}
+    {f : α → β → Result γ} (hm : m = ok (a, b)) :
+    (do let (x, y) ← m; f x y) = f a b := by
+  rw [hm, bind_ok]; rfl
+
 /-! ## `icmp::Limit` vs `Icmp6RateLimited 10 10` (RFC 4443 2.4 (f)) -/
 
 /-- Token-bucket invariant linking `lim : icmp.Limit` (100 ms ticks, `BURST = 10`,
@@ -680,59 +685,81 @@ theorem limitInv_new :
     icmp.Limit.new = ok { tokens := 10#u64, last := 0#u64 } ∧
       LimitInv { tokens := 10#u64, last := 0#u64 } [] := by
   have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
-  refine ⟨by unfold icmp.Limit.new; rw [hB],
+  refine ⟨by unfold icmp.Limit.new icmp.Limit.with_burst; rw [hB],
     by refine ⟨by decide, by simp, fun _ _ => by simp, fun _ => by simp, fun h => absurd h (by decide)⟩⟩
 
 theorem limitInv_rateLimited (lim : icmp.Limit) (past : List Nat)
     (h : LimitInv lim past) : Icmp6RateLimited 9 1 (past.map (· / 100)) := h.2.2.1
 
+/-- `icmp.Limit.allows` at `ErrorRate.DEFAULT` (`BURST = 10`, `PER_SECOND = 10`,
+so one tick is 100 ms) always succeeds for a token count `≤ 10`: it answers
+whether a token is left, keeps the count `≤ 10`, and when `now` is not in an
+earlier tick than `lim.last`, refills to `min 10 (tokens + elapsed ticks)` and
+moves `last` into `now`'s tick. -/
+theorem limit_allows_spec (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 10) :
+    icmp.Limit.allows lim now icmp.ErrorRate.DEFAULT ⦃ r =>
+      (r.1 = true ↔ r.2.tokens.val ≠ 0) ∧ r.2.tokens.val ≤ 10 ∧
+      (lim.last.val / 100 ≤ now.val / 100 →
+        r.2.last.val / 100 = now.val / 100 ∧
+        r.2.tokens.val = min 10 (lim.tokens.val + (now.val / 100 - lim.last.val / 100))) ⦄ := by
+  have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
+  have hP : icmp.PER_SECOND = 10#u64 := by unfold icmp.PER_SECOND; rfl
+  have hM : fictionet_core.MILLIS_PER_SECOND = 1000#u64 := by
+    unfold fictionet_core.MILLIS_PER_SECOND; rfl
+  have hbne : ∀ x : U64, ((x != 0#u64) = true ↔ x.val ≠ 0) := fun x => by
+    rw [bne_iff_ne]
+    exact ⟨fun h e => h (UScalar.eq_of_val_eq (by rw [e]; rfl)), fun h e => h (by rw [e]; rfl)⟩
+  have h10 : (10#u64 : U64).val = 10 := rfl
+  unfold icmp.Limit.allows
+  simp only [icmp.ErrorRate.DEFAULT, hB, hP, hM]
+  have hng : ¬ (lim.tokens > 10#u64) := by scalar_tac
+  simp only [hng, ↓reduceIte, bind_ok, lift]
+  step*
+  have hn : now_tick.val = now.val / 100 := by
+    rw [now_tick_post, i3_post]; simp only [UScalar.cast_val_eq]; scalar_tac
+  have hl : last_tick.val = lim.last.val / 100 := by
+    rw [last_tick_post, i7_post]; simp only [UScalar.cast_val_eq]; scalar_tac
+  by_cases hgt : now_tick > last_tick
+  · have hgtv : lim.last.val / 100 < now.val / 100 := by scalar_tac
+    simp only [hgt, ↓reduceIte]
+    step as ⟨el, hel⟩
+    step as ⟨rm, hrm⟩
+    have hrmc : (UScalar.cast UScalarTy.U128 rm : U128).val = rm.val := by
+      simp only [UScalar.cast_val_eq]; scalar_tac
+    by_cases hge : el ≥ UScalar.cast UScalarTy.U128 rm
+    · have hgev : rm.val ≤ el.val := by scalar_tac
+      simp only [hge, ↓reduceIte, bind_ok, WP.spec_ok]
+      refine ⟨hbne _, by omega, fun _ => ⟨trivial, by omega⟩⟩
+    · have hltv : el.val < rm.val := by scalar_tac
+      have hec : (UScalar.cast UScalarTy.U64 el : U64).val = el.val := by
+        simp only [UScalar.cast_val_eq]; scalar_tac
+      simp only [hge, ↓reduceIte]
+      step as ⟨sum, hsum⟩
+      refine ⟨hbne _, by omega, fun _ => by omega⟩
+  · have hlev : now.val / 100 ≤ lim.last.val / 100 := by scalar_tac
+    simp only [hgt, ↓reduceIte, bind_ok]
+    change (ok ((lim.tokens != 0#u64), ({ tokens := lim.tokens, last := lim.last } : icmp.Limit))) ⦃ _ ⦄
+    rw [WP.spec_ok]
+    exact ⟨hbne _, htok, fun _ => ⟨show lim.last.val / 100 = now.val / 100 by omega,
+      show lim.tokens.val = min 10 (lim.tokens.val + (now.val / 100 - lim.last.val / 100)) by omega⟩⟩
+
 /-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`) for any token count
 `≤ 10` (used for the separate IPv4 error rate limit `host.limit4`). -/
 theorem limit_take_ok (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 10) :
     ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧ lim'.tokens.val ≤ 10 := by
-  have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
+  obtain ⟨⟨b, l1⟩, hal, hb, hl1, _⟩ := ok_of_spec (limit_allows_spec lim now htok)
   have htake : icmp.Limit.take lim now ⦃ res => res.2.tokens.val ≤ 10 ⦄ := by
-    unfold icmp.Limit.take
-    step as ⟨nt, hnt⟩
-    step as ⟨lt, hlt⟩
-    by_cases hgt : nt > lt
-    · simp only [hgt, ↓reduceIte, hB]
-      have hgtv : lt.val < nt.val := by scalar_tac
-      step as ⟨el, hel⟩
-      step as ⟨rm, hrm⟩
-      by_cases hge : el >= rm
-      · simp only [hge, ↓reduceIte, bind_ok]
-        have hne0 : ¬ (10#u64 = 0#u64) := by decide
-        simp only [hne0, ↓reduceIte]
-        step as ⟨r, hr⟩
-        show r.val ≤ 10; omega
-      · simp only [hge, ↓reduceIte]
-        have hlt_el : el.val < rm.val := by scalar_tac
-        step as ⟨sum, hsum⟩
-        by_cases hz : sum = 0#u64
-        · simp only [hz, ↓reduceIte, WP.spec_ok]; decide
-        · simp only [hz, ↓reduceIte]
-          have hpos : 0 < sum.val := by
-            have : sum.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
-            omega
-          step as ⟨r, hr⟩
-          show r.val ≤ 10; omega
-    · simp only [hgt, ↓reduceIte]
-      rw [bind_ok]
-      change (if lim.tokens = 0#u64 then ok (false, ({ tokens := lim.tokens, last := lim.last } : icmp.Limit))
-        else do
-          let i2 ← lim.tokens - 1#u64
-          ok (true, ({ tokens := i2, last := lim.last } : icmp.Limit))) ⦃ res => res.2.tokens.val ≤ 10 ⦄
-      by_cases hz : lim.tokens = 0#u64
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hz), WP.spec_ok]; exact htok
-      · simp only [hz, ↓reduceIte]
-        have hpos : 0 < lim.tokens.val := by
-          have : lim.tokens.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
-          omega
-        step as ⟨r, hr⟩
-        show r.val ≤ 10; omega
-  obtain ⟨⟨b, l'⟩, hok, hle⟩ := ok_of_spec htake
-  exact ⟨b, l', hok, hle⟩
+    unfold icmp.Limit.take icmp.Limit.take_with_rate
+    rw [bind_pair_ok hal]
+    have hl1' : l1.tokens.val ≤ 10 := hl1
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]; exact hl1
+    · simp only [↓reduceIte]
+      have hpos : l1.tokens.val ≠ 0 := hb.mp rfl
+      step as ⟨r, hr⟩
+      show r.val ≤ 10; omega
+  obtain ⟨⟨b', l'⟩, hok, hle⟩ := ok_of_spec htake
+  exact ⟨b', l', hok, hle⟩
 
 /-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`), updates `lim'.last`
 monotonically in 100 ms ticks, and when `lim.last.val / 100 ≤ now.val / 100`:
@@ -751,49 +778,9 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
         LimitInv lim' past ∧
           ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) := by
   obtain ⟨htok, hle, hrl, hpot, htight⟩ := hinv
-  have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
-  have hnt_ok : now / 100#u64 = ok (UScalar.ofNat (now.val / 100) (by scalar_tac)) := by
-    have h : now / 100#u64 ⦃ r => r = UScalar.ofNat (now.val / 100) (by scalar_tac) ⦄ := by
-      step as ⟨r, hr⟩; exact UScalar.eq_of_val_eq (by rw [hr]; rfl)
-    obtain ⟨r, hr, rfl⟩ := ok_of_spec h; exact hr
-  have hlt_ok : lim.last / 100#u64 = ok (UScalar.ofNat (lim.last.val / 100) (by scalar_tac)) := by
-    have h : lim.last / 100#u64 ⦃ r => r = UScalar.ofNat (lim.last.val / 100) (by scalar_tac) ⦄ := by
-      step as ⟨r, hr⟩; exact UScalar.eq_of_val_eq (by rw [hr]; rfl)
-    obtain ⟨r, hr, rfl⟩ := ok_of_spec h; exact hr
-  -- Refill step
-  set nt : U64 := UScalar.ofNat (now.val / 100) (by scalar_tac)
-  set lt : U64 := UScalar.ofNat (lim.last.val / 100) (by scalar_tac)
-  have hntv : nt.val = now.val / 100 := rfl
-  have hltv : lt.val = lim.last.val / 100 := rfl
-  have hrefill :
-      (if nt > lt then do
-        let elapsed ← nt - lt
-        let room ← icmp.BURST - lim.tokens
-        let i2 ← if elapsed >= room then ok icmp.BURST else lim.tokens + elapsed
-        ok (i2, now)
-       else ok (lim.tokens, lim.last)) ⦃ pair =>
-        pair.2.val / 100 = now.val / 100 ∧
-        pair.1.val = min 10 (lim.tokens.val + (now.val / 100 - lim.last.val / 100)) ⦄ := by
-    by_cases hgt : nt > lt
-    · simp only [hgt, ↓reduceIte, hB]
-      have hgtv : lim.last.val / 100 < now.val / 100 := by scalar_tac
-      step as ⟨el, hel⟩
-      step as ⟨rm, hrm⟩
-      by_cases hge : el >= rm
-      · simp only [hge, ↓reduceIte, bind_ok, WP.spec_ok]
-        have hgev : rm.val ≤ el.val := by scalar_tac
-        have h10 : (10#u64 : U64).val = 10 := rfl
-        exact ⟨trivial, by omega⟩
-      · simp only [hge, ↓reduceIte]
-        have hlt_el : el.val < rm.val := by scalar_tac
-        have h10 : (10#u64 : U64).val = 10 := rfl
-        step as ⟨sum, hsum⟩
-        omega
-    · simp only [hgt, ↓reduceIte, WP.spec_ok]
-      have heq_tick : now.val / 100 = lim.last.val / 100 := by scalar_tac
-      exact ⟨heq_tick.symm, by omega⟩
-  obtain ⟨⟨mid, last'⟩, hm_ok, hlast', hmid_eq⟩ := ok_of_spec hrefill
-  dsimp only at hlast' hmid_eq
+  obtain ⟨⟨b, ⟨mid, last'⟩⟩, hal_ok, hb, _, hpost⟩ := ok_of_spec (limit_allows_spec lim now htok)
+  obtain ⟨hlast', hmid_eq⟩ := hpost hmono
+  dsimp only at hb hlast' hmid_eq
   have hmid10 : mid.val ≤ 10 := by omega
   have hle' : ∀ x ∈ past, x / 100 ≤ last'.val / 100 := fun x hx => by have := hle x hx; omega
   have hpot_mid : ∀ t, (past.filter (fun x => decide (t ≤ x / 100))).length + mid.val ≤
@@ -821,18 +808,14 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
       (res.1 = false →
         LimitInv res.2 past ∧
           ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) ⦄ := by
-    unfold icmp.Limit.take
-    rw [hnt_ok, bind_ok, hlt_ok, bind_ok]
-    change (Std.bind (if nt > lt then _ else _) _) ⦃ _ ⦄
-    rw [hm_ok, bind_ok]
-    change (if mid = 0#u64 then ok (false, ({ tokens := mid, last := last' } : icmp.Limit))
-      else do
-        let i2 ← mid - 1#u64
-        ok (true, ({ tokens := i2, last := last' } : icmp.Limit))) ⦃ _ ⦄
+    unfold icmp.Limit.take icmp.Limit.take_with_rate
+    rw [bind_pair_ok hal_ok]
     by_cases hz : mid = 0#u64
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hz), WP.spec_ok]
-      have hmid0 : mid.val = 0 := by rw [hz]; rfl
-      refine ⟨hlast', fun h => Bool.noConfusion h, fun _ => ⟨⟨hmid10, hle', hrl, hpot_mid, htight_mid⟩, ?_⟩⟩
+    · have hmid0 : mid.val = 0 := by rw [hz]; rfl
+      have hbf : b = false := by cases b <;> simp_all
+      subst hbf
+      simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+      refine ⟨hlast', fun h => h.elim, fun _ => ⟨⟨hmid10, hle', hrl, hpot_mid, htight_mid⟩, ?_⟩⟩
       intro hrl_bad
       obtain ⟨t0, ht0_le, ht0_eq⟩ := htight_mid (by omega)
       have hspec := hrl_bad t0 (now.val / 100 - t0 + 1)
@@ -855,10 +838,12 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
         simp [show t0 ≤ now.val / 100 by omega]
       rw [h1] at hspec
       omega
-    · simp only [hz, ↓reduceIte]
-      have hpos : 0 < mid.val := by
+    · have hpos : 0 < mid.val := by
         have : mid.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
         omega
+      have hbt : b = true := hb.mpr (by omega)
+      subst hbt
+      simp only [↓reduceIte]
       step as ⟨rem, hrem⟩
       have hremv : rem.val = mid.val - 1 := by omega
       refine ⟨hlast', ?_, fun h => Bool.noConfusion h⟩
@@ -928,12 +913,14 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
   obtain ⟨⟨allowed, lim'⟩, hok, hrest⟩ := ok_of_spec htake
   exact ⟨allowed, lim', hok, hrest⟩
 
-/-- `icmp.Icmp.new` establishes `Owes mem q []` from lawful message arenas and
-validated `memory.Layout` bounds. -/
+/-- `icmp.Icmp.new` establishes `Owes mem q []` from lawful message and peer
+arenas and validated `memory.Layout` bounds. -/
 theorem icmp_new_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (hlaws : MemLaws mem)
-    (queue : Ms) (bytes : Mb) (layout : memory.Layout)
+    (lawPe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PeersSlicePeerInst
+      mem.coreconvertAsMutSelf_PeersSlicePeerInst)
+    (queue : Ms) (bytes : Mb) (peers : Pe) (layout : memory.Layout)
     (hcnt_pos : 0 < layout.messages.val)
     (hsize_u32 : layout.message_bytes.val ≤ U32.max)
     (hmul : layout.messages.val * layout.message_bytes.val ≤ Usize.max)
@@ -941,24 +928,26 @@ theorem icmp_new_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       layout.messages.val ≤ ms.length)
     (hbs_fit : ∀ bs, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref bytes = ok bs →
       layout.messages.val * layout.message_bytes.val ≤ bs.length) :
-    ∃ q, icmp.Icmp.new mem queue bytes layout = ok q ∧
+    ∃ q, icmp.Icmp.new mem queue bytes peers layout = ok q ∧
       Owes mem q [] ∧ q.count = layout.messages ∧ q.size = layout.message_bytes := by
   obtain ⟨ms0, hms0⟩ := hlaws.refM queue
   obtain ⟨bs0, hbs0⟩ := hlaws.refB bytes
   obtain ⟨back, hmut, hback⟩ := hlaws.mutM queue ms0 hms0
+  obtain ⟨ps0, backP, _, hmutP, _⟩ := lawPe peers
   have hclone : icmp.Message.Insts.CoreCloneClone.clone icmp.NO_MESSAGE ⦃ v => v = icmp.NO_MESSAGE ⦄ := by
     unfold icmp.Message.Insts.CoreCloneClone.clone; simp only [WP.spec_ok]
   obtain ⟨ms1, hfill, hms1_len, _⟩ :=
     ok_of_spec (core.slice.Slice.fill.spec icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE hclone)
+  have hcloneP : icmp.Peer.Insts.CoreCloneClone.clone icmp.NO_PEER ⦃ v => v = icmp.NO_PEER ⦄ := by
+    unfold icmp.Peer.Insts.CoreCloneClone.clone; simp only [WP.spec_ok]
+  obtain ⟨ps1, hfillP, _, _⟩ :=
+    ok_of_spec (core.slice.Slice.fill.spec icmp.Peer.Insts.CoreCloneClone ps0 icmp.NO_PEER hcloneP)
   have href1 := hback ms1 hms1_len
-  refine ⟨{ queue := back ms1, bytes := bytes, count := layout.messages,
-            size := layout.message_bytes, start := 0#usize, len := 0#usize }, ?_, ?_, rfl, rfl⟩
-  · unfold icmp.Icmp.new
-    rw [hmut, bind_ok]
-    show (Std.bind (core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE) _) = _
-    rw [hfill, bind_ok]
-  · refine ⟨hcnt_pos, by simpa using hcnt_pos, by scalar_tac, hmul, hsize_u32, rfl,
-      ms1, bs0, href1, hbs0, by rw [hms1_len]; exact hms_fit ms0 hms0, hbs_fit bs0 hbs0,
-      fun i hi => by simp at hi⟩
+  unfold icmp.Icmp.new
+  rw [bind_pair_ok hmut, hfill, bind_ok, bind_pair_ok hmutP, hfillP, bind_ok]
+  refine ⟨_, rfl, ?_, rfl, rfl⟩
+  refine ⟨hcnt_pos, by simpa using hcnt_pos, by scalar_tac, hmul, hsize_u32, rfl,
+    ms1, bs0, href1, hbs0, by rw [hms1_len]; exact hms_fit ms0 hms0, hbs_fit bs0 hbs0,
+    fun i hi => by simp at hi⟩
 
 end IpLayerQueue
