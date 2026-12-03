@@ -1,4 +1,5 @@
 import DhcpEngineServerRequestA
+import DhcpEngineServerPlacesFrameRow
 
 /-! # The DHCPREQUEST path: the lease, the row, the commit
 
@@ -16,7 +17,7 @@ set_option linter.unusedSimpArgs false
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
-  DhcpServerConfigR DhcpServerRequestA
+  DhcpServerConfigR DhcpServerRequestA DhcpServerPlacesFrame DhcpServerPlacesFrameRow
 
 namespace DhcpServerRequestB
 
@@ -364,50 +365,63 @@ theorem commit_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (sl : Us
   obtain ⟨sb, back, href, hmut, hback⟩ := laws.bindings s.arenas.bindings
   have hv := view_of _ _ _ href
   unfold server.acknowledge.Server.commit at h
-  rw [hmut, bind_ok] at h
-  simp only at h
   obtain ⟨x, hx, h⟩ := bind_eq_ok.1 h
-  unfold Slice.index_mut_usize at hx
-  obtain ⟨y, hy, hx⟩ := bind_eq_ok.1 hx
-  simp only [ok.injEq] at hx
-  subst hx
-  have h' : (if sl = s.bindings_len then
-      (s.bindings_len + 1#usize) >>= (fun i => ok { s with
-        arenas := { s.arenas with bindings := back (Slice.set sb sl nb) }, bindings_len := i })
-      else ok { s with arenas := { s.arenas with bindings := back (Slice.set sb sl nb) } } :
-      Result (server.Server M B O D Pl J)) = ok s1 := h
-  clear h
-  have h := h'
-  clear h'
+  -- the row's old marks are taken off its place: only the places change
+  have hpre : ∃ p, x = (s.now_ms, s.bindings_len, s.offers_len, s.declined_len,
+      s.declined_outside_max, s.heads, s.config.pools, s.config.values,
+      s.config.explicit, s.config.clients, s.config.classes,
+      s.config.subnets, s.config.recognized, s.config.host,
+      s.config.default_lease, s.config.maximum_lease,
+      s.config.lease_requests, s.config.offer_hold_ms,
+      s.config.decline_probation_s, s.config.unicast,
+      s.config.boot_server, s.config.server_name, s.config.boot_file,
+      s.config.client_id_bytes_max, s.config.vendor_items,
+      s.config.hardware_clients_max, { s.arenas with places := p }) := by
+    split at hx
+    · obtain ⟨s2, h2, hx⟩ := bind_eq_ok.1 hx
+      obtain ⟨s3, h3, hx⟩ := bind_eq_ok.1 hx
+      obtain ⟨p, rfl⟩ := (unmark_live_frame inst s s2 sl h2).trans
+        (unmark_recorded_frame inst s2 s3 sl h3)
+      simp only [ok.injEq] at hx
+      exact ⟨p, hx.symm⟩
+    · simp only [ok.injEq] at hx
+      exact ⟨s.arenas.places, hx.symm⟩
+  obtain ⟨p, rfl⟩ := hpre
+  obtain ⟨⟨s8, back'⟩, hm, h⟩ := bind_eq_ok.1 h
+  have hm' : (ok (sb, back) : Result (Slice server.Binding × (Slice server.Binding → B))) =
+      ok (s8, back') := hmut.symm.trans hm
+  simp only [ok.injEq, Prod.mk.injEq] at hm'
+  obtain ⟨rfl, rfl⟩ := hm'
+  obtain ⟨y, hy, h⟩ := bind_eq_ok.1 h
   have hsl : sl.val < sb.val.length := by
-    unfold Slice.index_usize at hy
-    cases hg : sb[sl]? with
-    | none =>
-      rw [hg] at hy
-      simp at hy
-    | some _ =>
-      rw [Slice.getElem?_Usize_eq] at hg
-      exact (List.getElem?_eq_some_iff.1 hg).1
+    refine Classical.byContradiction fun hc => ?_
+    unfold Slice.update at hy
+    rw [List.getElem?_eq_none (by omega)] at hy
+    simp at hy
+  obtain ⟨y', hy', hyv⟩ := Library.ok_of_spec (Slice.update_spec sb sl nb hsl)
+  rw [hy', ok.injEq] at hy
+  subst hy hyv
+  obtain ⟨i10, hi10, h⟩ := bind_eq_ok.1 h
+  obtain ⟨p', rfl⟩ := mark_binding_frame inst _ s1 nb h
   have hview : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       (back (Slice.set sb sl nb)) = sb.val.set sl.val nb := by
     rw [view_of _ _ _ (hback _ (Slice.set_length sb sl nb)), Slice.set_val_eq]
   by_cases he : sl = s.bindings_len
-  · rw [ite_eq_left he] at h
+  · rw [ite_eq_left he] at hi10
     obtain ⟨i, hi, hiv⟩ := succ_of s.bindings_len (Slice.len sb)
       ((UScalar.lt_equiv _ _).1 (by
         rw [← he]
         exact (UScalar.lt_equiv _ _).2 (by rw [len_eq]; exact hsl)))
-    simp only [hi, bind_tc_ok, ok.injEq] at h
-    subst h
+    rw [hi, ok.injEq] at hi10
+    subst hi10
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp only [viewB, hv]; exact hsl, ?_, ?_⟩
     · show viewOf _ (back (Slice.set sb sl nb)) = _
       rw [hview]
       simp only [viewB, hv]
     · simp only [he, ↓reduceIte]
       exact hiv
-  · rw [ite_eq_right he] at h
-    simp only [ok.injEq] at h
-    subst h
+  · rw [ite_eq_right he, ok.injEq] at hi10
+    subst hi10
     have hne : sl.val ≠ s.bindings_len.val := fun h' => he ((UScalar.eq_equiv _ _).2 h')
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp only [viewB, hv]; exact hsl, ?_, ?_⟩
     · show viewOf _ (back (Slice.set sb sl nb)) = _
@@ -427,10 +441,14 @@ theorem forget_offer_spec (laws : Laws inst) (s : server.Server M B O D Pl J)
   obtain ⟨so, back, href, hmut, hback⟩ := laws.offers s.arenas.offers
   have hv := view_of _ _ _ href
   unfold server.acknowledge.Server.forget_offer at h
+  obtain ⟨s0, h0, h⟩ := bind_eq_ok.1 h
+  -- the held offers' places are unmarked: only the places change
+  obtain ⟨p, rfl⟩ := unmark_key_offers_frame inst s s0 key h0
+  dsimp only at h
   rw [hmut, bind_ok] at h
-  simp only at h
   obtain ⟨⟨kept, so'⟩, hd, h⟩ := bind_eq_ok.1 h
-  have h' : (ok { s with offers_len := kept, arenas := { s.arenas with offers := back so' } } :
+  have h' : (ok { s with
+        offers_len := kept, arenas := { s.arenas with places := p, offers := back so' } } :
       Result (server.Server M B O D Pl J)) = ok s1 := h
   simp only [ok.injEq] at h'
   subst h'
