@@ -166,7 +166,7 @@ theorem ndwire_fixed_len_spec (header : fictionet_proto_link.ndp.Header) :
 /-- The six octets `ndwire.nonce_octets` gives for a nonce (it always succeeds). -/
 def nonceArr (n : U64) : Std.Array U8 6#usize :=
   match ndwire.nonce_octets n with
-  | Aeneas.Std.Result.ok a => a
+  | ok a => a
   | _ => Std.Array.repeat 6#usize 0#u8
 
 theorem shr_ok (n : U64) (k : I32) (h0 : 0 ≤ k.val) (h : k.val < 64) : ∃ z, n >>> k = ok z :=
@@ -4533,6 +4533,37 @@ theorem multicastMac_from_be_bytes (a : Std.Array U8 16#usize) :
   interval_cases j <;>
     simp [macOf, _root_.Link.Nd.multicastMac, from_be_bytes_get, _root_.Link.ofWire]
 
+/-- An IPv6 next hop never names an IPv4 neighbour slot: `destination_slot`
+gives `destination`'s answer with slot `usize::MAX`. -/
+theorem destination_slot_v6 (s : ArrayLink) (a : Std.Array U8 16#usize) :
+    Link.destination_slot Mem s (.V6 a) =
+      (Link.destination Mem s (.V6 a) >>= fun o => ok (o, core.num.Usize.MAX)) := by
+  have ha : a.val.length = 16 := a.property
+  obtain ⟨b0, hb0, -⟩ := LinkStationSend.ok_of_spec
+    (Array.index_usize_spec a 0#usize (by simp [ha]))
+  unfold Link.destination Link.destination_slot
+  simp only [hb0, Std.bind_ok]
+  split
+  · obtain ⟨b12, hb12, -⟩ := LinkStationSend.ok_of_spec
+      (Array.index_usize_spec a 12#usize (by simp [ha]))
+    obtain ⟨b13, hb13, -⟩ := LinkStationSend.ok_of_spec
+      (Array.index_usize_spec a 13#usize (by simp [ha]))
+    obtain ⟨b14, hb14, -⟩ := LinkStationSend.ok_of_spec
+      (Array.index_usize_spec a 14#usize (by simp [ha]))
+    obtain ⟨b15, hb15, -⟩ := LinkStationSend.ok_of_spec
+      (Array.index_usize_spec a 15#usize (by simp [ha]))
+    simp only [hb12, hb13, hb14, hb15, Std.bind_ok]
+  · simp only [lift, Std.bind_ok]
+    cases nd.Nd.resolved Mem s.nd (core.num.U128.from_be_bytes a) <;> rfl
+
+/-- On an IPv6 next hop `destination_for_send` leaves the link unchanged. -/
+theorem destination_for_send_v6 (s : ArrayLink) (a : Std.Array U8 16#usize) :
+    Link.destination_for_send Mem s (.V6 a) =
+      (Link.destination Mem s (.V6 a) >>= fun o => ok (o, s)) := by
+  unfold Link.destination_for_send
+  rw [destination_slot_v6]
+  cases Link.destination Mem s (.V6 a) <;> simp [Std.bind_ok]
+
 theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
     let ha : a.val.length = 16 := a.property
     ∃ om, Link.destination Mem s (.V6 a) = ok om ∧
@@ -4555,8 +4586,9 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
       (Array.index_usize_spec a 15#usize (by simp [ha]))
     let macArr := Std.Array.make 6#usize [51#u8, 51#u8, b12, b13, b14, b15]
     refine ⟨some macArr, ?_, ?_, fun h => absurd hff h⟩
-    · unfold Link.destination
+    · unfold Link.destination Link.destination_slot
       simp only [hb0, Std.bind_ok, hb0_ff, ↓reduceIte, hb12, hb13, hb14, hb15, macArr]
+      try rfl
     · intro _
       refine ⟨macArr, rfl, ?_⟩
       simpa [macArr, hb12_eq, hb13_eq, hb14_eq, hb15_eq] using multicastMac_from_be_bytes a
@@ -4565,6 +4597,7 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
     have hrun : Link.destination Mem s (.V6 a) = ok om := by
       unfold Link.destination Link.destination_slot
       simp only [hb0, Std.bind_ok, hb0_ne, ↓reduceIte, lift, hom]
+      try rfl
     refine ⟨om, hrun, fun h => absurd h hff, fun _ => by rw [hrun, hom]⟩
 
 theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
@@ -4655,6 +4688,7 @@ theorem header_v6_read (s : ArrayLink) (rq : fictionet_interface_packets.Frame U
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Link.mtu_for
   rw [hhop]
   simp only [hbind3, hmed, bind_pair_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, Std.bind_ok]
+  try (dsimp only; simp only [hs_eth, Bool.false_eq_true, ↓reduceIte, Std.bind_ok])
 
 
 /-- A live cooldown causes the native header to refuse an unresolved IPv6
@@ -5074,7 +5108,7 @@ theorem wrap_v6_eth_spec
       simp only [lift, Std.bind_ok, hwrap6]
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved
     rw [hmed]
-    simp [hs_eth, hhop, hdst, lift, hwrap6, ether_type, hs1_addr, hwh]
+    simp [hs_eth, hhop, destination_for_send_v6, hdst, lift, hwrap6, ether_type, hs1_addr, hwh]
   have hdrop14 : out'.val.drop 14 = out.val.drop 14 := by
     have hto6 : toMac.val.length = 6 := toMac.property
     have hsa6 : s.address.val.length = 6 := s.address.property
