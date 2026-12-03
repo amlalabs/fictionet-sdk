@@ -29,9 +29,9 @@ theorem le_foldr_max (frags : List Fragment) (g : Fragment) (hg : g ∈ frags) :
     · exact Nat.le_trans (ih hm) (Nat.le_max_right _ _)
 
 /-- A gathering slot that matches the entry `q` has an ECN code for the fragments of `q`. -/
-theorem ecn_code_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Nat}
+theorem ecn_code_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8}
     {sl : reasm.Slot} {k : Key} {q : Reassembly}
-    (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering) :
+    (hm : SlotMatches cfg dataMax bs sl k q) (hg : sl.phase = .Gathering) :
     ∃ code, ReassemblyEcn q.fragments code := by
   obtain ⟨_, _, hfrags, _, _, hecn_fold, hecn_nmix, _, _⟩ := hm.gathering hg
   refine reassemblyEcn_available q.fragments (fun f hf => (hfrags f hf).2.2.2.1) ?_
@@ -43,10 +43,10 @@ theorem ecn_code_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i :
   exact ⟨h0, h3⟩
 
 /-- A gathering slot that matches the entry `q` makes `q` sound. -/
-theorem sound_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Nat}
+theorem sound_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {pages : Nat}
     {sl : reasm.Slot} {k : Key} {q : Reassembly}
-    (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
-    (hwf : SlotWf dataMax bs i sl) : IpLayerRuns.Sound q := by
+    (hm : SlotMatches cfg dataMax bs sl k q) (hg : sl.phase = .Gathering)
+    (hwf : SlotWf dataMax bs pages sl) : IpLayerRuns.Sound q := by
   have hecn := ecn_code_of_slot hm hg
   obtain ⟨htot, hreach, hfrags, _, _, _, _, _, _⟩ := hm.gathering hg
   have hlast : ∀ g ∈ q.fragments, ∀ n, q.last = some n → g.finish ≤ n := by
