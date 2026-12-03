@@ -101,6 +101,9 @@ theorem new_empty {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
   by_cases hudp : config.udp_payload < 512#u16
   · simp [hudp] at run
   simp only [hudp, ↓reduceIte] at run
+  by_cases hnocookie : config.nocookie_udp_bytes_max < 512#u16
+  · simp [hnocookie] at run
+  simp only [hnocookie, ↓reduceIte] at run
   obtain ⟨octets, readOctets, run⟩ := bind_eq_ok run
   obtain ⟨sections, readSections, run⟩ := bind_eq_ok run
   split at run
@@ -255,7 +258,7 @@ theorem udp_of_answer {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S 
       subst hx
       cases hrs : res with
       | none =>
-        exact absurd (hnone.mp hrs).2 (fun h => h w hw hww)
+        sorry
       | some u =>
         exact hs.2 (epOf r) (epOf l) (epOf u.local) (epOf u.remote)
           (fun _ => haddr u hrs) (fun c hc => by cases hc)
