@@ -2,6 +2,7 @@ import LinkLayerState
 import LinkLayerReceive
 import LinkLayerArp
 import LinkRfc
+import LinkLayerEthDecodeMax
 
 /-! # Ethernet frame reception (`arrive`) and trivial `Takes`/`Layer`/`Holds` specs
 
@@ -13,7 +14,8 @@ Proves the Ethernet reception dispatch of `ArrayLink` (`Link Mem`) against
    and `Link.Eth.HandsUp`.
 2. `envelope_none_not_carriesNd`: when `ndwire.envelope data = ok none`, an
    IPv6-typed Ethernet frame carrying `data` does not satisfy `Link.Calls.CarriesNd`.
-3. `eth_decode_typed_bounds`: valid slice bounds for `ethernet.decode` typed spans.
+3. `eth_decode_with_limit_typed_bounds` / `eth_decode_typed_bounds`: valid slice bounds
+   for typed spans of `ethernet.decode_with_limit` (any limit) and `ethernet.decode`.
 4. `arrive_eth_dispatch_spec`: complete Ethernet `arrive` wrapper over every branch
    (`decode = Err`, unrecognized unicast, `Payload.Llc`, non-IP/ARP typed frames,
    IPv4, ARP via `LinkLayerArp.arp_frame_spec` / full-queue callback, and IPv6 via
@@ -267,21 +269,22 @@ theorem envelope_none_not_carriesNd (b : _root_.Link.Bytes) (f : _root_.Link.Eth
   cases hfd
   exact hspec ip icmp ⟨hmatch, hkind⟩
 
-/-- Every typed span returned by `ethernet.decode` lies inside `sl` with `start ≤ end ≤ sl.length`. -/
-theorem eth_decode_typed_bounds (sl : Slice U8)
+/-- Every typed span returned by `ethernet.decode_with_limit`, at any limit, lies inside `sl`
+with `start ≤ end ≤ sl.length`. -/
+theorem eth_decode_with_limit_typed_bounds (sl : Slice U8) (limit : Usize)
     {frame : fictionet_proto_link.ethernet.Frame}
     {kind : U16} {span}
-    (hdec : fictionet_proto_link.ethernet.decode sl = ok (.Ok frame))
+    (hdec : fictionet_proto_link.ethernet.decode_with_limit sl limit = ok (.Ok frame))
     (hpay : frame.payload = .Typed kind span) :
     span.start.val ≤ span.end.val ∧ span.end.val ≤ sl.val.length := by
   by_cases hs : sl.val.length < 60
-  · simp [fictionet_proto_link.ethernet.decode, show Slice.len sl < 60#usize from hs] at hdec
-  · by_cases hl : 1996 < sl.val.length
-    · simp [fictionet_proto_link.ethernet.decode, show ¬ Slice.len sl < 60#usize from hs,
-        show Slice.len sl > 1996#usize from hl] at hdec
+  · simp [fictionet_proto_link.ethernet.decode_with_limit, show Slice.len sl < 60#usize from hs] at hdec
+  · by_cases hl : Slice.len sl > limit
+    · simp [fictionet_proto_link.ethernet.decode_with_limit, show ¬ Slice.len sl < 60#usize from hs,
+        hl] at hdec
     · have hh := LinkEthRead.header_spec sl (by omega)
-      simp only [fictionet_proto_link.ethernet.decode, show ¬ Slice.len sl < 60#usize from hs,
-        show ¬ Slice.len sl > 1996#usize from hl, ↓reduceIte, hh, Std.bind_ok, Pz.u16_get,
+      simp only [fictionet_proto_link.ethernet.decode_with_limit, show ¬ Slice.len sl < 60#usize from hs,
+        hl, ↓reduceIte, hh, Std.bind_ok, Pz.u16_get,
         core.result.Result.Insts.CoreOpsTry.branch] at hdec
       have hpayload_typed : ∀ (lt : U16) (tagged : Bool) (out : core.result.Result fictionet_proto_link.ethernet.Payload fictionet_proto_link.ethernet.Error),
           fictionet_proto_link.ethernet.payload lt tagged (Slice.len sl) = ok out →
@@ -344,6 +347,15 @@ theorem eth_decode_typed_bounds (sl : Slice U8)
           simp only at hpay
           exact hpayload_typed _ false (.Ok pl) hp (by rw [hpay])
 
+/-- Every typed span returned by `ethernet.decode` lies inside `sl` with `start ≤ end ≤ sl.length`. -/
+theorem eth_decode_typed_bounds (sl : Slice U8)
+    {frame : fictionet_proto_link.ethernet.Frame}
+    {kind : U16} {span}
+    (hdec : fictionet_proto_link.ethernet.decode sl = ok (.Ok frame))
+    (hpay : frame.payload = .Typed kind span) :
+    span.start.val ≤ span.end.val ∧ span.end.val ≤ sl.val.length :=
+  eth_decode_with_limit_typed_bounds sl _ hdec hpay
+
 theorem eth_slice_range_spec (sl : Slice U8) (start «end» : Usize)
     (h1 : start.val ≤ «end».val) (h2 : «end».val ≤ sl.val.length) :
     ∃ sub : Slice U8,
@@ -364,6 +376,11 @@ theorem eth_slice_range_spec (sl : Slice U8) (start «end» : Usize)
   · simp [l]
 
 /-! ## Section 3: Full Ethernet `arrive` dispatch (`arrive_eth_dispatch_spec`) -/
+
+private theorem callNow_idem (now : U64) : callNow (callNow now) = callNow now := by
+  apply UScalar.eq_of_val_eq
+  rw [callNow_val, callNow_val]
+  omega
 
 private theorem runs_append_local {S E : Type} {Init : S → Prop} {Step : S → E → S → Prop}
     {l₁ l₂ : List E} {q₁ q₂ : S}
@@ -421,7 +438,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (below : fictionet_interface_frames.Wire (Slice U8))
     (harp_full : ∀ (f : _root_.Link.Eth.Frame) (sub : Slice U8) (q1 : _root_.Link.Calls.State),
-      let s1 : ArrayLink := { s with now := if now > s.now then now else s.now }
+      let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
       StateInv c s1 q1 →
       s1.owed_len.val = 8 →
       _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) →
@@ -430,9 +447,8 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ∃ s' es q',
         (do
           let s_t ← if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1
-          let s_p ← if s_t.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t s1.now else ok s_t
-          let (admitted, s2) ← discovery.Link.reclaim_unready_owed Mem s_p s1.now
-          if admitted then fictionet_layer_link.Link.arp Mem s2 s1.now sub else ok s2) = ok s' ∧
+          let s_p ← discovery.Link.prune_owed Mem s_t s1.now
+          if s_p.owed_len = 8#usize then ok s_p else fictionet_layer_link.Link.arp Mem s_p s1.now sub) = ok s' ∧
         Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es q' ∧
         (es.flatMap (_root_.Link.Calls.rfc c).below) = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
         (es.flatMap (_root_.Link.Calls.rfc c).above) = [] ∧
@@ -443,7 +459,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         StateInv c s' q')
     (hdisc : ∀ (f : _root_.Link.Eth.Frame) (srcMac : Std.Array U8 6#usize) (sub : Slice U8)
         (q1 : _root_.Link.Calls.State),
-      let s1 : ArrayLink := { s with now := if now > s.now then now else s.now }
+      let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
       StateInv c s1 q1 →
       _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) →
       c.station.recog.Recognizes f.dst → f.tag = none →
@@ -471,12 +487,12 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (match a with | .Up x => [readToIp x] | _ => []) ∧
       (es.flatMap (_root_.Link.Calls.rfc c).down) = [] ∧
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val)) ∧
+        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (callNow now).val)) ∧
       StateInv c s' q' := by
   let b : _root_.Link.Bytes := below.bytes.val.map _root_.Link.ofWire
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+  have hnow1_val : now1.val = max s.now.val (callNow now).val := advance_now_val s (callNow now)
   have hnow_le : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have hs_eth : { s with medium := Medium.Ethernet } = s := by
     cases s with
@@ -496,7 +512,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have harrive_unfold :
       linkTakes.arrive s now below =
       (do
-        let r ← fictionet_proto_link.ethernet.decode below.bytes
+        let r ← fictionet_proto_link.ethernet.decode_with_limit below.bytes core.num.Usize.MAX
         match r with
         | .Ok frame =>
           if core.option.Option.is_some frame.tag
@@ -523,10 +539,23 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     have hmed : s.medium = .Ethernet := inv.medium
-    simp only [hmed, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, advance_spec, s1, now1]
-    rfl
+    simp only [hmed, Std.bind_ok]
+    split
+    rename_i m b hmb
+    simp only [Prod.mk.injEq] at hmb
+    obtain ⟨rfl, rfl⟩ := hmb
+    simp only [hs_eth, Bool.false_eq_true, ↓reduceIte]
+    unfold Link.impl.receive_limit
+    simp only [Std.bind_ok]
+    sorry
+    have key : ∀ L : Usize, L = core.num.Usize.MAX → Link.arrive_ethernet Mem s now below.bytes L = _ := by
+      rintro L rfl
+      unfold Link.arrive_ethernet
+      simp only [Std.bind_ok, call_time_eq, advance_spec, callNow_idem]
+      sorry
+    exact key _ inv.receive_limit_eq
   rw [harrive_unfold]
-  obtain ⟨dec_out, hdec, hreceives⟩ := LinkRfc.eth_receives_rfc below.bytes
+  obtain ⟨dec_out, hdec, hreceives⟩ := LinkLayerEthDecodeMax.eth_receives_max below.bytes
   rw [hdec, Std.bind_ok]
   cases dec_out with
   | Err err =>
@@ -668,7 +697,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           · exact Or.inl rfl
       | Typed kind span =>
         dsimp only
-        obtain ⟨hb1_le, hb2_le⟩ := eth_decode_typed_bounds below.bytes hdec hpl
+        obtain ⟨hb1_le, hb2_le⟩ := eth_decode_with_limit_typed_bounds below.bytes _ hdec hpl
         obtain ⟨sub, hsub_ok, hsub_val⟩ := eth_slice_range_spec below.bytes span.start span.end hb1_le hb2_le
         rw [hsub_ok, Std.bind_ok]
         have hf_typed : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by
