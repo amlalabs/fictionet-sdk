@@ -1677,17 +1677,17 @@ theorem ack_low_spec (x : conn.Conn B E) (hU2 : x.incarnation.send.una.val < 2 ^
     obtain ⟨i1, hi1, -⟩ := ok_of_spec (UScalar.add_spec (x := x.incarnation.send.iss) (y := 1#u64) (by scalar_tac))
     have hi1v := add_ok _ _ _ hi1
     have h1 : (1#u64).val = 1 := rfl
-    rw [if_pos hgt', if_pos hgt, hi, bind_ok, hi1, bind_ok]
+    rw [ite_eq_left hgt', ite_eq_left hgt, hi, bind_ok, hi1, bind_ok]
     unfold seq.max64
     by_cases hlt : i < i1
     · have : i.val < i1.val := by scalar_tac
-      refine ⟨i1, by rw [if_pos hlt], ?_⟩
+      refine ⟨i1, by rw [ite_eq_left hlt], ?_⟩
       rw [Nat.max_def]; split <;> omega
     · have : i1.val ≤ i.val := by scalar_tac
-      refine ⟨i, by rw [if_neg hlt], ?_⟩
+      refine ⟨i, by rw [ite_eq_right hlt], ?_⟩
       rw [Nat.max_def]; split <;> omega
   · have hgt' : ¬ x.incarnation.send.iss.val < x.incarnation.send.una.val := fun e => hgt (by scalar_tac)
-    rw [if_neg hgt', if_neg hgt]
+    rw [ite_eq_right hgt', ite_eq_right hgt]
     exact ⟨i, hi, hiv⟩
 
 theorem ack_low_val (x : conn.Conn B E) (lo : U64) (hU2 : x.incarnation.send.una.val < 2 ^ 62)
@@ -3831,11 +3831,11 @@ theorem paced_row_eq (c : conn.Conn B E) (L : Nat) :
   · subst hL
     by_cases hp : c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
         c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val
-    · rw [if_neg (Nat.lt_irrefl 0), if_pos hp, if_pos rfl, if_pos ⟨rfl, decide_eq_true hp⟩]
-    · rw [if_neg (Nat.lt_irrefl 0), if_neg hp, if_neg (by simp), if_neg (fun e => hp (of_decide_eq_true e.2)),
-        if_pos rfl]
+    · rw [ite_eq_right (Nat.lt_irrefl 0), ite_eq_left hp, ite_eq_left rfl, ite_eq_left ⟨rfl, decide_eq_true hp⟩]
+    · rw [ite_eq_right (Nat.lt_irrefl 0), ite_eq_right hp, ite_eq_right (by simp), ite_eq_right (fun e => hp (of_decide_eq_true e.2)),
+        ite_eq_left rfl]
   · have h0 : 0 < L := Nat.pos_of_ne_zero hL
-    rw [if_pos h0, if_neg (by simp), if_neg (fun e => hL e.1), if_neg hL]
+    rw [ite_eq_left h0, ite_eq_right (by simp), ite_eq_right (fun e => hL e.1), ite_eq_right hL]
 
 /-- The row a dropped ACK leaves (`arrive_ack_with`'s `Drop`, then the
 general path's `owes`). -/
@@ -3857,18 +3857,18 @@ theorem dropped_row_eq (c d : conn.Conn B E) (L : Nat)
     · have hc : (0 = 0 ∧ decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
           c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val) = true) :=
         ⟨rfl, decide_eq_true hp⟩
-      rw [if_neg (Nat.lt_irrefl 0), if_pos hp, if_pos hc]
+      rw [ite_eq_right (Nat.lt_irrefl 0), ite_eq_left hp, ite_eq_left hc]
       rfl
     · have hc : ¬ (0 = 0 ∧ decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
           c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val) = true) :=
         fun e => hp (of_decide_eq_true e.2)
-      rw [if_neg (Nat.lt_irrefl 0), if_neg hp, if_neg hc, if_pos (rfl : (0 : Nat) = 0)]
+      rw [ite_eq_right (Nat.lt_irrefl 0), ite_eq_right hp, ite_eq_right hc, ite_eq_left (rfl : (0 : Nat) = 0)]
       rfl
   · have h0 : 0 < L := Nat.pos_of_ne_zero hL
     have hc : ¬ (L = 0 ∧ decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
           c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val) = true) :=
       fun e => hL e.1
-    rw [if_pos h0, if_neg hc, if_neg hL]
+    rw [ite_eq_left h0, ite_eq_right hc, ite_eq_right hL]
     rfl
 
 /-- RFC 5961 section 5.2's low edge with MAX.SND.WND capped at the octets
@@ -4542,7 +4542,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       · apply syn_again_false iR iM eR eM c sg.flags pSeq
         rintro ⟨a1, a2, a3, a4, a5, a6⟩
         exact hns ⟨a1, a2, a3, by rw [hpSeq, a4], a5, a6⟩
-    rw [if_pos hG] at h1
+    rw [ite_eq_left hG] at h1
     obtain ⟨⟨s0, sy⟩, hsy, h1⟩ := bind_ok_inv h1
     have hsy' : s0 = c.incarnation.state ∧ sy = synchronized := by
       cases hc : c.incarnation.state <;> rw [hc] at hsy <;>
@@ -4556,11 +4556,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       · rename_i hc
         rw [← ok_inj hpl]
         show (0#u64).val = (if (f.syn && synchronized) = true then 0 else s.segLen)
-        rw [if_pos hc]; rfl
+        rw [ite_eq_left hc]; rfl
       · rename_i hc
         rw [← ok_inj hpl]
         show L.val = (if (f.syn && synchronized) = true then 0 else s.segLen)
-        rw [if_neg hc, hLs]
+        rw [ite_eq_right hc, hLs]
     obtain ⟨⟨b6, x2⟩, hx2, h1⟩ := bind_ok_inv h1
     have hx2' : arrive.Conn.invalid_ack_paced iR iM eR eM c pl = ok (b6, x2) := hx2
     rw [invalid_ack_paced_eq, hplv] at hx2'
@@ -4577,8 +4577,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           incarnation.ack_owed := true, owes := true })
       rw [← hrow]
       by_cases hb : (invalidAckPaced c pacedLen).1 = true
-      · rw [if_pos hb] at hx3 ⊢; exact (ok_inj hx3).symm
-      · rw [if_neg hb] at hx3 ⊢; exact (ok_inj hx3).symm
+      · rw [ite_eq_left hb] at hx3 ⊢; exact (ok_inj hx3).symm
+      · rw [ite_eq_right hb] at hx3 ⊢; exact (ok_inj hx3).symm
     subst hx3c
     split at h1
     · rename_i hPt
@@ -4832,7 +4832,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         cases hc : c.incarnation.state <;> first | rfl | exact absurd hc e
       rw [hsyn', ackAction_sync _ _ _ _ hU hN hN2 hM' hw] at hact
       split at hact
-      · rw [← hlow]; assumption
+      · rwa [← hlow]
       · simp at hact
     obtain ⟨hPf, hinT⟩ := accepted_parts hv
     have hWndPos : 0 < c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
