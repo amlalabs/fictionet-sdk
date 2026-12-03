@@ -69,7 +69,7 @@ theorem known_host (cfg : ClientConfig) (out : Usize) (h : sound cfg out = ok tr
   obtain ⟨b3, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
   rw [Result.ok.injEq] at h
   simp only [Bool.and_eq_true] at h
-  exact h.1.1.1.1.1.1.1.2
+  exact h.1.1.1.1.1.1.1.1.2
 
 /-- The limited broadcast address is no host address. -/
 theorem broadcast_not_host : Dhcp.hostAddress Dhcp.limitedBroadcast = false := by decide
