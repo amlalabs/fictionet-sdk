@@ -1,5 +1,6 @@
 import TcpLayerTopFrame
 import TcpLayerTopTimersSendRfc
+import TcpProtoSpec.SendStream
 
 /-! # A send keeps SND.UNA outstanding
 

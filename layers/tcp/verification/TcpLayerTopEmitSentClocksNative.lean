@@ -143,7 +143,6 @@ theorem tup_wire_cases (self5 : conn.Conn B E) (plan : output.Plan)
       simp only [uncurry_apply_pair] at hquad
       have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
       rw [← hrl]
-      show wire = self5.incarnation.retrans.una_since ∧ _
       refine ⟨fun hne => ?_, fun heq _ grows => ?_⟩
       · have hne' : ¬ prev_max = x22.una := fun e => hne (e.trans muna)
         rw [if_neg hne'] at wireRun
@@ -233,8 +232,7 @@ theorem sent_outstanding_cases (now : U64) (old sent : conn.Conn B E) (built : o
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe idleFields _lka
     _newState _reopen _established _finState _endVal _endNe _next _max _acked _unacked tupleRun
-    remainder _hs1cold
-  intro hon
+    remainder _hs1cold hon
   have os5 : self5.incarnation.outstanding_since = self2.incarnation.outstanding_since := by
     rw [shape5, shape4, shape3]
   have rto5 : 1000 ≤ self5.incarnation.rtt.rto.val := by
