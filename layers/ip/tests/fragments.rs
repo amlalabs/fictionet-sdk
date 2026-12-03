@@ -11,8 +11,8 @@ use fictionet_core::layer::{Arrival, Holds, Layer, PairRefusal, Takes};
 use fictionet_interface_datagrams::{Datagram, PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, Taken, ToIp};
 use fictionet_layer_ip::{
-    Above, Arenas, BURST, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4,
-    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Phase, Route4, Route6, Slot, layout,
+    Above, Arenas, BURST, Cidr4, Cidr6, Config, DATA_MAX, FREE, Ip, Limits, Memory, Message,
+    NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Phase, Route4, Route6, Slot, layout,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::{ipv4, ipv6};
@@ -250,6 +250,40 @@ fn ipv4_fragments_with_reserved_flag_reassemble_and_deliver() {
     assert_eq!(&d.packet[20..], &data[..]);
     l.release(5, None);
     assert!(l.held().is_none());
+}
+
+/// A page is named by a `u16` below `u16::MAX`, so the reassembly memory
+/// has no more pages than that, whatever the limits ask. With more, the
+/// page after 65,535 was named 0, and another datagram's data went into
+/// the page of the datagram holding page 0.
+#[test]
+fn reassembly_pages_are_no_more_than_a_u16_names() {
+    let limits = Limits {
+        slots: 600,
+        pages: 65_537,
+        ..Limits::new(1500, DATA_MAX)
+    };
+    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
+        address: ME,
+        prefix: 24,
+    }));
+    // The first half of datagram 1, in page 0.
+    let head = vec![0xaa; 256];
+    assert!(done(l.arrive(0, v4in(&frag4(17, 1, 0, true, 0, &head)))));
+    // Datagrams 2 to 513 take every other page, 128 each, as far as they
+    // can.
+    let fill = vec![0x55; DATA_MAX];
+    for id in 2..=513u16 {
+        assert!(done(l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &fill)))));
+    }
+    // The rest of datagram 1, in page 0 too: datagram 1 is what it sent.
+    held(l.arrive(0, v4in(&frag4(17, 1, 32, false, 0, &[0xbb; 8]))));
+    let d = l.reasm.held().to_vec();
+    assert_eq!(d.len(), 20 + 264);
+    assert!(d[20..276].iter().all(|&b| b == 0xaa));
+    assert!(d[276..].iter().all(|&b| b == 0xbb));
+    assert_eq!(layout(&limits).pages, 65_535);
 }
 
 #[test]
