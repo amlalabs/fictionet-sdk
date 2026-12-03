@@ -15,6 +15,7 @@ set_option autoImplicit false
 namespace TcpLayerRunsFits
 
 open TcpLayerAcceptable (ok_of_spec)
+open TcpLayerTopDataRing (usize_max_eq)
 
 theorem assemble_first_from_ok (rows : Slice assemble.Run) (len : Usize) (at_ : U64)
     (hlen : len.val ≤ rows.length) :
