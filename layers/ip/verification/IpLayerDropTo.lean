@@ -614,12 +614,13 @@ private abbrev revalidateLoop {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) (kept index : Usize) :=
   Host.revalidate_owed6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-    host.last4 host.last6 host.limit host.limit4 host.icmp
-    host.payload_max host.routes4_len host.routes6_len host.now host.last4_until
-    host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
-    host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
-    host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6
-    host.link_mtu6 host.acquiring4 host.pmtu4 now kept index
+    host.address_limits host.last4 host.last4_source host.identification host.last6
+    host.limit host.limit4 host.icmp host.payload_max host.routes4_len host.routes6_len
+    host.route_limits host.now host.last4_until host.last6_until host.routes4 host.routes6
+    host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set
+    host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.multicast_groups
+    host.groups6 host.pmtu6 host.path_mtu_entries host.learned_pmtu host.link_mtu6
+    host.acquiring4 host.pmtu4 host.random now kept index
 
 /-- The actual revalidation loop keeps the compacted prefix followed by the
 remaining packets whose current route and saved source can be used. -/
@@ -635,7 +636,8 @@ private theorem revalidate_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :
       host.v6_len.val ≤ addresses.length → host.routes6_len = 0#usize →
       ∃ (metadata : Ms) (bytes : Mb) (len : Usize),
         revalidateLoop mem host now kept index =
-          ok (metadata, bytes, host.icmp.count, host.icmp.size, host.icmp.start, len) ∧
+          ok (metadata, bytes, host.icmp.count, host.icmp.size, host.icmp.start, host.icmp.peers,
+            host.icmp.peer_places, len) ∧
         Owes mem { host.icmp with queue := metadata, bytes := bytes, len := len }
           (pre ++ unread.filterMap (revalidate_frame6 host.config.gateway6
             (addresses.val.take host.v6_len.val))) := by
@@ -802,7 +804,8 @@ theorem drop_to_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       (kept i : Usize), q.len.val - i.val ≤ n → kept.val = pre.length →
       Part mem q i.val pre post → q.count.val + q.count.val ≤ Usize.max →
       ∃ (qm : Ms) (qb : Mb) (k : Usize),
-        icmp.Icmp.drop_to_loop mem q hop kept i = ok (qm, qb, q.count, q.size, q.start, k) ∧
+        icmp.Icmp.drop_to_loop mem q hop kept i =
+          ok (qm, qb, q.count, q.size, q.start, q.peers, q.peer_places, k) ∧
         Owes mem { q with queue := qm, bytes := qb, len := k } (pre ++ post.filter (Keep hop)) := by
   intro n
   induction n with
@@ -998,19 +1001,10 @@ theorem unreachable_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
   refine ⟨{ s with host := { s.host with icmp := i } }, ?_, rfl, ?_⟩
   · unfold Ip.unreachable; rw [hi, bind_ok]
   · exact
-      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
-        groups4 := hinv.groups4, groups6 := hinv.groups6,
-        last4 := hinv.last4, last4Redir := hinv.last4Redir,
-        last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
+      { hinv with
         owed := hO, icmpCountHalf := by rw [hc]; exact hinv.icmpCountHalf,
         icmpSize := by rw [hsz]; exact hinv.icmpSize,
         owedOk := fun f hf => hinv.owedOk f (List.mem_filter.mp hf).1,
-        limit := hinv.limit, limit4 := hinv.limit4,
-        limitNow := hinv.limitNow, paths := hinv.paths,
-        sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone,
-        defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl hc rfl, sound := hinv.sound, v4Live := hinv.v4Live,
-        pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+        frozen := hinv.frozen_of rfl rfl rfl hc rfl }
 
 end IpLayerDropTo
