@@ -108,7 +108,7 @@ theorem victim_loop_spec (n : ArrayNd) (listed : U128 → Bool)
       (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
     have hat1e : at1.val = at'.val + 1 := by scalar_tac
     have hrk5 : rank.val ≤ 5 := hrankv ▸ placeRank_le nb
-    have hk1 : 8 - at1.val = k := by omega
+    have hk1 : 8 - at1.val = k := by rw [hat1e, Nat.sub_add_eq, hk, Nat.add_sub_cancel]
     have hle1 : at1.val ≤ 8 := by omega
     have hatle : at'.val ≤ 8 := by omega
     by_cases hcond : (((¬ listed nb.address) && (rank <= most)) &&
