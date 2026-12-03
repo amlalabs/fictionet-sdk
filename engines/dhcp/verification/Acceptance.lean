@@ -347,7 +347,7 @@ open DhcpEngineCheck
     refine ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
       sampleClient .Requesting, (), { payload := nakWire, reading := m }, nakWire, [],
       emptyQueue_holds _, by decide, rfl, hm, slice_lawful U8, nakWire_fits _, slice_lawful U8, Or.inl rfl, hkind, hxid,
-      by decide, by decide, 0#u64, rfl, sampleClientState .requesting,
+      by decide, by decide, by decide, 0#u64, rfl, sampleClientState .requesting,
       ⟨rfl, rfl, rfl, fun _ _ => rfl, rfl, rfl, fun h => by cases h⟩, ?_, trivial⟩
     intro rd hrd
     rw [nakWire_bytes] at hrd
@@ -362,7 +362,7 @@ open DhcpEngineCheck
     obtain ⟨rd, self', t, s', -, hin, -, hp', -⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
       zeroEntropy (sampleClient .Requesting) () { payload := nakWire, reading := m } nakWire []
       (emptyQueue_holds _) (by decide) rfl hm (slice_lawful U8) (nakWire_fits _) (slice_lawful U8) (Or.inl rfl) hkind hxid
-      (by decide) (by decide) 0#u64 rfl (sampleClientState .requesting)
+      (by decide) (by decide) (by decide) 0#u64 rfl (sampleClientState .requesting)
       ⟨rfl, rfl, rfl, fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩
       (fun rd hrd => by
         rw [nakWire_bytes] at hrd
