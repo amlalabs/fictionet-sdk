@@ -28,6 +28,8 @@ package layerIp where
     `IpLayerReassembleNew,
     `IpLayerReassembleSlots,
     `IpLayerReassembleSlotOps,
+    `IpLayerReassembleOpen,
+    `IpLayerReassembleDrain,
     `IpLayerReassemble,
     `IpLayerPads,
     `IpLayerWire,
