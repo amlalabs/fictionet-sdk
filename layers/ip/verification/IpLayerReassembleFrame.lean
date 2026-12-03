@@ -123,7 +123,7 @@ theorem ReasmWf.setSlot {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     (hwfidx : ∀ bs, mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
       SlotWf r.data_max.val bs r.pages.val sl')
     (hheld : sl'.phase = .Held ↔ idx = r.holding.val)
-    (hkey : sl'.phase.isActive = true → ∀ j (hj : j < r.count.val) (hjl : j < ss.val.length), j ≠ idx →
+    (hkey : sl'.phase.isActive = true → ∀ j (_hj : j < r.count.val) (hjl : j < ss.val.length), j ≠ idx →
       (ss.val[j]'hjl).phase.isActive = true → (ss.val[j]'hjl).key ≠ sl'.key)
     (hpages : ∀ (h : idx < ss.val.length), sl'.pages = (ss.val[idx]'h).pages) :
     ReasmWf mem r' := by
@@ -146,5 +146,56 @@ theorem ReasmWf.setSlot {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     (hpages _)
   show ReasmMemSkip _ r'.count.val r' ss' bs
   rw [hcount]; exact hm'
+
+/-- `ReasmWf` after a step that writes only the assembly area of the arena. -/
+theorem ReasmWf.ofArea {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} (hwf : ReasmWf mem r)
+    (t : Re) (bs bs' : Slice U8)
+    (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs)
+    (hbs' : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref t = ok bs')
+    (hlen : bs'.val.length = bs.val.length)
+    (hfr : ∀ k, 128 + r.data_max.val ≤ k → bs'.val[k]? = bs.val[k]?) :
+    ReasmWf mem { r with memory := t } := by
+  obtain ⟨ss, bs0, hss, hbs0, hm⟩ := hwf.memSlices
+  rw [hbs, Result.ok.injEq] at hbs0; subst hbs0
+  have hpa : ∀ p, PageAgree bs.val bs'.val r.data_max.val p := fun p =>
+    pageAgree_of fun k _ => hfr _ (by unfold pageBase; omega)
+  have hsa : ∀ (sl : reasm.Slot), SlotWfNT r.data_max.val bs r.pages.val sl →
+      SlotAgree bs.val bs'.val r.data_max.val sl := fun sl h =>
+    h.slotAgree fun p _ k _ => hfr _ (by unfold pageBase; omega)
+  refine
+    { laws := hwf.laws
+      dataMaxBound := hwf.dataMaxBound
+      pagesBound := hwf.pagesBound
+      holdingBound := hwf.holdingBound
+      assembledBound := hwf.assembledBound
+      heldAssembled := hwf.heldAssembled
+      memSlices := ⟨ss, bs', hss, hbs', ?_⟩ }
+  exact
+    { countLe := hm.countLe
+      arenaLe := by show arenaNat _ _ ≤ bs'.val.length; rw [hlen]; exact hm.arenaLe
+      slots := fun i hi => (hm.slots i hi).of_agree fun p _ k _ => hfr _ (by unfold pageBase; omega)
+      heldIff := hm.heldIff
+      keysDistinct := hm.keysDistinct
+      pagesDisjoint := fun i j hi hj hne p hp => by
+        show p ∉ pagesOf bs'.val r.data_max.val _
+        change p ∈ pagesOf bs'.val r.data_max.val _ at hp
+        rw [(hsa _ (hm.slots i hi).1).pages] at hp
+        rw [(hsa _ (hm.slots j hj).1).pages]
+        exact hm.pagesDisjoint i j hi hj hne p hp
+      freeClean := fun p hp hf j hj => by
+        show pgMark bs'.val r.data_max.val p j = 0
+        change pgIndex bs'.val r.data_max.val p = 65534 at hf
+        rw [(hpa p).mark j hj]; rw [(hpa p).index] at hf
+        exact hm.freeClean p hp hf j hj
+      freeCount := by
+        show r.free_pages.val = freeCount bs'.val r.data_max.val r.pages.val
+        rw [hm.freeCount]
+        unfold freeCount
+        congr 1
+        apply List.filter_congr
+        intro p _
+        rw [(hpa p).index] }
 
 end IpLayerReassemble
