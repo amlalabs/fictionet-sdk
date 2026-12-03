@@ -10,8 +10,8 @@ public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
-public import FictionetStack.Groups.tx_UdpIpPlan
-public import FictionetStack.Groups.tx_Stack_emit_udp_ip
+public import FictionetStack.Groups.tx_Part
+public import FictionetStack.Groups.tx_Stack_emit_udp_fragment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -206,7 +206,7 @@ pub fn arrive<'a, M: Memory>(
     let Some(h) = taken(p) else {
         return Arrival::Done;
     };
-    if source_routed(&h, p) {
+    if has_source_route(h.header_len, p) {
         return Arrival::Done;
     }
     let cast = ip.host.addressed4(h.source, h.destination, link);
@@ -380,18 +380,30 @@ fn reply_target_forbidden<M: Memory>(host: &Host<M>, target: u32) -> bool {
     bad
 }
 
-/// Whether the datagram `h` describes carries a Loose or Strict Source
-/// and Record Route option (RFC 791 section 3.1). Such a datagram is
-/// dropped, as a Linux host drops it (`accept_source_route` 0,
-/// `ip_rcv_options`): no reply or error goes to an address the route
-/// names. Out of line: options are rare.
-#[cold]
-#[inline(never)]
-fn source_routed(h: &V4, p: &[u8]) -> bool {
-    if h.header_len <= HEADER {
+/// Whether the datagram `p`, whose header is `header_len` octets, carries
+/// a Loose or Strict Source and Record Route option ([`source_routed`]).
+/// Options are rare: only a header longer than the fixed one is scanned,
+/// out of line.
+#[inline]
+fn has_source_route(header_len: usize, p: &[u8]) -> bool {
+    if header_len <= HEADER {
         return false;
     }
-    let options = &p[HEADER..h.header_len];
+    source_routed(header_len, p)
+}
+
+/// Whether the datagram `p`, whose header is `header_len` octets, carries
+/// a Loose or Strict Source and Record Route option (RFC 791 section
+/// 3.1). Such a datagram is dropped, as a Linux host drops it
+/// (`accept_source_route` 0, `ip_rcv_options`): no reply or error goes to
+/// an address the route names. Out of line: options are rare.
+#[cold]
+#[inline(never)]
+fn source_routed(header_len: usize, p: &[u8]) -> bool {
+    if header_len <= HEADER {
+        return false;
+    }
+    let options = &p[HEADER..header_len];
     let mut at = 0;
     while at < options.len() {
         let kind = options[at];

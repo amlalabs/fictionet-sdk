@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerUdp.Groups.SendProgress
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,6 +23,14 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_stack
+/-- [fictionet_stack::tx::Part]
+    Source: 'stack/src/tx.rs' -/
+@[discriminant isize]
+inductive tx.Part where
+| Whole : tx.Part
+| Fragment : tx.Part
+| LastFragment : tx.Part
+
 /-- [fictionet_stack::tx::UdpIpPlan]
     Source: 'stack/src/tx.rs'
     Visibility: public -/
@@ -31,8 +38,7 @@ structure tx.UdpIpPlan where
   hdr_len : Std.Usize
   total : Std.Usize
   request : fictionet_interface_datagrams.IpSend Std.U32 Unit
-  fragment : Option fictionet_layer_udp.SendProgress
-  more : Bool
+  part : tx.Part
 
 /-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::UdpIpPlan}::clone]:
     Source: 'stack/src/tx.rs'
@@ -53,6 +59,26 @@ def tx.UdpIpPlan.Insts.CoreCloneClone : core.clone.Clone tx.UdpIpPlan := {
 @[reducible]
 def tx.UdpIpPlan.Insts.CoreMarkerCopy : core.marker.Copy tx.UdpIpPlan := {
   cloneInst := tx.UdpIpPlan.Insts.CoreCloneClone
+}
+
+/-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::Part}::clone]:
+    Source: 'stack/src/tx.rs'
+    Visibility: public -/
+def tx.Part.Insts.CoreCloneClone.clone (self : tx.Part) : Result tx.Part := do
+  ok self
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::Part}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.Part.Insts.CoreCloneClone : core.clone.Clone tx.Part := {
+  clone := tx.Part.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::Part}]
+    Source: 'stack/src/tx.rs' -/
+@[reducible]
+def tx.Part.Insts.CoreMarkerCopy : core.marker.Copy tx.Part := {
+  cloneInst := tx.Part.Insts.CoreCloneClone
 }
 
 /-- [fictionet_stack::tx::UdpEthPlan]

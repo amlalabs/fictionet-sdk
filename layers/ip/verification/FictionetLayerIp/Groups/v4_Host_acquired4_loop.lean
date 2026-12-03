@@ -183,7 +183,7 @@ def v4.arrive
   match o with
   | none => ok (fictionet_core.layer.Arrival.Done, ip)
   | some h =>
-    let b ← v4.source_routed h p
+    let b ← v4.has_source_route h.header_len p
     if b
     then ok (fictionet_core.layer.Arrival.Done, ip)
     else
