@@ -6,6 +6,7 @@ import DhcpRfc
 import DhcpIndex
 import Queue
 import StorageLaws
+import DhcpEngineClientNakBackoff
 
 /-! # DHCPv4 client state-machine proofs against `rfc/dhcp`
 
@@ -270,7 +271,7 @@ theorem restart_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (delay : U64)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
-    (hd : delay.val ≤ 10000)
+    (hd : delay.val ≤ 2 ^ 62)
     (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x) :
     ∃ t ei' a, Client.restart asRef cl inst EInst self entropy delay =
       ok { self with
@@ -1698,6 +1699,7 @@ theorem input_nak_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
     (hkind : message.reading.kind = dhcp.MessageType.Nak)
     (hxid : message.reading.header.xid = self.xid)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
+    (hnb : self.nak_backoff_ms.val ≤ 2 ^ 62)
     (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x)
     (s : Dhcp.ClientState)
     (href : ClientRefines inst self s)
@@ -1776,8 +1778,9 @@ theorem input_nak_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
         reboot_rejected := self.reboot_rejected || isReb,
         previous_address := none, lease := none }
     obtain ⟨t, ei', a, hres, -, hlo, -⟩ := restart_spec asRef cl inst EInst
-      self1 entropy 0#u64 hn he (by decide) x hb
-    rw [hres]
+      self1 entropy self.nak_backoff_ms hn he hnb x hb
+    obtain ⟨i, hi⟩ := nak_backoff_next_ok self.nak_backoff_ms self.config.nak_backoff_milliseconds_max
+    rw [hres, bind_ok, hi, bind_ok]
     dsimp only [self1] at hlo
     refine ⟨rd, _, t, s', hrd, rfl,
       ⟨rfl, hsht, hshw, href.2.2.2.1, href.2.2.2.2.1, rfl, fun h => by cases h⟩,
@@ -1796,8 +1799,9 @@ theorem input_nak_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
     rw [hnot, bind_ok]
     let self2 : Client B M V D W S OFFERS OUT := { self1 with outputs := q' }
     obtain ⟨t, ei', a, hres, -, hlo, -⟩ := restart_spec asRef cl inst EInst
-      self2 entropy 0#u64 hn he (by decide) x hb
-    rw [hres]
+      self2 entropy self.nak_backoff_ms hn he hnb x hb
+    obtain ⟨i, hi⟩ := nak_backoff_next_ok self.nak_backoff_ms self.config.nak_backoff_milliseconds_max
+    rw [hres, bind_ok, hi, bind_ok]
     dsimp only [self2, self1] at hlo
     refine ⟨rd, _, t, s', hrd, rfl,
       ⟨rfl, hsht, hshw, href.2.2.2.1, href.2.2.2.2.1, rfl, fun h => by cases h⟩,

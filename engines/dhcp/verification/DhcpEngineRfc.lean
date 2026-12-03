@@ -655,6 +655,7 @@ theorem client_input_nak_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
     (hkind : message.reading.kind = dhcp.MessageType.Nak)
     (hxid : message.reading.header.xid = self.xid)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
+    (hnb : self.nak_backoff_ms.val ≤ 2 ^ 62)
     (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x)
     (s : Dhcp.ClientState)
     (href : clientRefines inst self s)
@@ -672,7 +673,7 @@ theorem client_input_nak_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
       Dhcp.ClientStep s (.recv rd.msg false self.now.val) s' [] := by
   obtain ⟨rd, self', t, s', hrd, hin, href', hp', hl', hc', hr', hn', hlo, -, -, hstep⟩ :=
     DhcpEngineClient.input_nak_spec asRef cl inst EInst self entropy message sl xs
-      hq hroom hasRef hdec hlaw hscr hvlaw hp hkind hxid hn he x hb s href hmatchIn
+      hq hroom hasRef hdec hlaw hscr hvlaw hp hkind hxid hn he hnb x hb s href hmatchIn
   exact ⟨rd, self', t, s', hrd, hin, href', hp', hl', hc', hr', hn', hlo, hstep⟩
 
 /-- `Client.probe` with `ProbeResult.Clear` binds the candidate lease to `Bound`,
