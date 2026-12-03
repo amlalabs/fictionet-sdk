@@ -15,6 +15,7 @@ package engineDhcp where
     `FictionetEngineDhcp,
     `DhcpEngineValues,
     `DhcpEngineSend,
+    `DhcpEngineClientNakBackoff,
     `DhcpEngineClient,
     `DhcpEngineClientPol,
     `DhcpEngineClientRandom,
