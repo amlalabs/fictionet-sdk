@@ -1701,6 +1701,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     -- `want(30, hop(YOU))` sends a broadcast request for YOU at 30 (one request, broadcast),
     -- while RFC 826's table holds YOU's pair (added at 10) until 60010 and no hold-back
     -- started at 10 or later is over before 60010.
+    -- RULING calls.md #6 (2026-12-03): Linux. Bounded ARP table, least recently updated place gives way; delete heldBack/HoldBackOver; .forget allowed any time, .request whenever the cache lacks the pair (1/s spacing); rfc/link/DEVIATIONS.md entry, kind Adds a limit.
     sorry
   obtain ⟨esU, q1, hrunsU, hsilU, hclkU, -, ndForget, inv1, hfresh1, hnone⟩ :=
     inv0.forget_unkept n0.address hover hnot_cached hfresh0
@@ -2200,6 +2201,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
   -- The other branches (learn through `LinkArpLearn`, a peer's place given way under the
   -- bounded-memory `holdBack`) are not yet re-proved against the native batch; the proof
   -- this statement had before the batch is at d12da9b2dc.
+  -- RULING calls.md #7 and #8 (2026-12-03): #7 Linux 1 s lock time, plus native change: gratuitous ARP overrides the lock (failing-first test, regen). #8 keep native sender filter (group/zero/own sender hardware address). Both as profile clauses with rfc/link/DEVIATIONS.md entries.
   sorry
 
 theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -2273,6 +2275,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
   -- The statement dropped the `unheld_since` clauses the native removed; the other branches
   -- are not yet re-proved against the new `resolve4` (the proof before the batch is at
   -- d12da9b2dc).
+  -- RULING calls.md #6 (2026-12-03): Linux. Bounded ARP table, least recently updated place gives way; delete heldBack/HoldBackOver; .forget allowed any time, .request whenever the cache lacks the pair (1/s spacing); rfc/link/DEVIATIONS.md entry, kind Adds a limit.
   sorry
 
 theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize)
@@ -2288,6 +2291,7 @@ theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize
   -- `place_of`, and the directed broadcasts). The premise is now `CacheWF` (with the
   -- broadcast count): `place_of` reads the neighbour hint and `neighbours_used`, so the
   -- earlier `nb_nodup` alone no longer pins the place it answers.
+  -- RULING calls.md #6 (2026-12-03): Linux. Bounded ARP table, least recently updated place gives way; delete heldBack/HoldBackOver; .forget allowed any time, .request whenever the cache lacks the pair (1/s spacing); rfc/link/DEVIATIONS.md entry, kind Adds a limit.
   sorry
 
 theorem destination_v4_none_spec (s : ArrayLink) (a : Std.Array U8 4#usize)
@@ -2355,6 +2359,7 @@ private theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : Arra
   -- (it does not say the flush keeps `heldBack`), and with no IPv4 address and a pair the
   -- cache gave up inside a running hold-back neither case holds (false as typed there: a
   -- peer's place given way, then every address withdrawn, then a send to that peer).
+  -- RULING calls.md #6 (2026-12-03): Linux. Bounded ARP table, least recently updated place gives way; delete heldBack/HoldBackOver; .forget allowed any time, .request whenever the cache lacks the pair (1/s spacing); rfc/link/DEVIATIONS.md entry, kind Adds a limit.
   sorry
 
 theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -2391,6 +2396,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   -- names `unheld_since`, which the native removed; the refusal branch rests on
   -- `header4_network_refusal`, not proved (see there). The proof before the batch is at
   -- d12da9b2dc.
+  -- RULING calls.md #6 (2026-12-03): Linux. Bounded ARP table, least recently updated place gives way; delete heldBack/HoldBackOver; .forget allowed any time, .request whenever the cache lacks the pair (1/s spacing); rfc/link/DEVIATIONS.md entry, kind Adds a limit.
   sorry
 
 end LinkLayerArp

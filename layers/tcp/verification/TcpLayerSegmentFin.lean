@@ -862,6 +862,7 @@ theorem plan_fin_span (c : conn.Conn B E) (pl : output.Plan)
               -- flight's retry end (`TcpLayerPathRetry.plan_path_retry_within`), and nothing
               -- here bounds that by the last queued octet. Needs an invariant that every flight
               -- packet ends at or before SND.UNA + the queued length.
+              -- NO RULING NEEDED (calls.md, 2026-12-03): proof work only; Fable found no native-vs-spec call here.
               sorry
         · have hf := plan_new_fin_span iR iM eR eM _ pl (by simpa using hN) hs
           simpa using hf

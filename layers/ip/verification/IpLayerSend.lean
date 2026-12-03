@@ -668,8 +668,10 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
         paths := hpaths', frozen := hinv.frozen_of rfl rfl rfl hcnt rfl,
         -- NOT PROVED: the clock moved to `eff`; an IPv6 PMTU entry that expired in between
         -- (native expiry, `holds6`) leaves `live6`, but `.out` keeps every PMTU record.
+        -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
         pmtu := sorry,
         -- NOT PROVED: likewise an expired IPv4 entry leaves `ipv4CacheOf`, but `.out` keeps `pmtu4`.
+        -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
         pmtu4 := sorry }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
@@ -703,7 +705,9 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
           · exact hdg_at,
         frozen := hinv.frozen_of rfl rfl rfl hcnt rfl,
         -- NOT PROVED: as in the IPv6 case, the clock moved and `.out` keeps every PMTU record.
+        -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
         pmtu := sorry,
+        -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
         pmtu4 := sorry }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
@@ -2306,6 +2310,7 @@ theorem header_ipv4_path_oversize {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Ty
       mem s rq = ok (.Never .TooLarge) := by
   -- NOT PROVED (yet): needs the normal form of the native `Host::header_for` without the
   -- ownership premise of `header_for_v4_run` (this statement has no invariant to supply it).
+  -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
   sorry
 
 /-- A payload over the link limit is over any learned IPv4 path limit. -/
@@ -2322,6 +2327,7 @@ theorem header_ipv4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       mem s rq = ok (.Never .TooLarge) := by
   -- NOT PROVED (yet): rests on `header_ipv4_path_oversize`, and `Host::payload_max4` now reads
   -- the IPv4 path MTU arena, whose success this statement does not assume.
+  -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
   sorry
 
 private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
@@ -2713,6 +2719,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
                     -- below `ipv4_path_mtu_floor`) makes `Host::dont_fragment4` false, and the native then
                     -- sends a non-atomic datagram with a wrapping 16-bit Identification, which neither
                     -- `sent4Atomic` nor the spec's `Ipv4IdentificationUnique` over `cfg.mdl` admits.
+                    -- RULING calls.md #5 (2026-12-03): Linux. Non-atomic sends not rate-limited; native change: keyed per-destination Identification counters (failing-first test, regen); profile clause replaces Ipv4IdentificationUnique for non-atomic sends; the notHeld premise on wrap_ipv4_atomic / ipv4_send_current_path_rfc comes out.
                     (fun _ _ => sorry)
                 -- Choose `paths_fin` matching `redirOf host_new` (keeping or evicting redirect)!
                 obtain ⟨paths_fin, hcache_fin, hpaths_fin, howedOk_fin⟩ :
@@ -2800,7 +2807,9 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
                     sound := hinv.sound, v4Live := hinv.v4Live,
                     -- NOT PROVED: the clock moved; expired PMTU entries leave the readings, but
                     -- `.send4` keeps every PMTU record and the IPv4 cache.
+                    -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
                     pmtu := sorry,
+                    -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
                     pmtu4 := sorry,
                     acquiring4 := by simpa only [s', q', hacquiring'] using hinv.acquiring4 }
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
@@ -3067,8 +3076,10 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : T
         paths := hpaths', frozen := hinv.frozen_of rfl rfl rfl rfl rfl,
         -- NOT PROVED: the clock moved to `eff`; IPv6 PMTU entries that expired in between
         -- (native expiry, `holds6`) leave `live6`, but `.send6` keeps every PMTU record.
+        -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
         pmtu := sorry,
         -- NOT PROVED: likewise an expired IPv4 entry leaves `ipv4CacheOf`, but `.send6` keeps `pmtu4`.
+        -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
         pmtu4 := sorry }
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
       hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, heff_ge, rfl, rfl, rfl, hinv'⟩
@@ -3715,6 +3726,7 @@ theorem wrap_ipv4_atomic {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
   -- NOT PROVED (yet): `wrap` now runs `Host::dont_fragment4` after `cache_hop4`; `notHeld` gives
   -- Don't Fragment at the call's clock, but the proof that `cache_hop4` keeps the path MTU arena,
   -- its count, the learned flag and the clock is not done.
+  -- RULING calls.md #5 (2026-12-03): Linux. Non-atomic sends not rate-limited; native change: keyed per-destination Identification counters (failing-first test, regen); profile clause replaces Ipv4IdentificationUnique for non-atomic sends; the notHeld premise on wrap_ipv4_atomic / ipv4_send_current_path_rfc comes out.
   sorry
 
 /-- A routed IPv4 send uses the ceiling exposed to the transport. Accepted
@@ -3749,6 +3761,7 @@ theorem ipv4_send_current_path_rfc {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : T
           ∀ frags, ¬ Ipv4Fragmentation (sizes.2.val + 20) d frags) := by
   -- NOT PROVED (yet): rests on `header_ipv4_path_oversize` and `wrap_ipv4_atomic`, and
   -- `Host::payload_max4` now reads the IPv4 path MTU arena, whose success this statement does not assume.
+  -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
   sorry
 
 /-- `Ip.want` always succeeds and preserves `IpInv` (only possibly setting `want_wake := 0`). -/

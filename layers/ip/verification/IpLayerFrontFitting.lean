@@ -66,8 +66,10 @@ theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     -- NOT PROVED: the clock moved to `now'`; an IPv6 PMTU entry that expired in between
     -- (native expiry, `holds6`) leaves `live6`, but the records keep every PMTU record
     -- (the same gap as `IpLayerSend`'s `.out`).
+    -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
     pmtu := sorry,
     -- NOT PROVED: likewise an expired IPv4 entry leaves `ipv4CacheOf`, but the records keep `pmtu4`.
+    -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
     pmtu4 := sorry }
 
 end IpLayerV4
@@ -375,6 +377,7 @@ theorem settle_owed_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       -- `holds6`) is gone from what it reads but still a PMTU record (the same gap as
       -- `IpLayerSend`'s `.out`), and `IpInv` does not say the entries are empty while none was
       -- learned (`learned_pmtu.1 = false`).
+      -- RULING calls.md #3 (2026-12-03): keep native PMTU expiry (Linux = RFC 1191 6.3 / RFC 8201 5.3). Expiry is the spec's increase step; IpInv must let path-MTU records expire across clock moves; config premise path_mtu_expiry_ms >= 300000; spec stamps tooBigAt only on a decrease (witness run first).
       sorry
   obtain ⟨o, i', q', drops, hloop, hft⟩ :=
     front_fitting_loop_spec mem c e4 e6 g4 g6 t e s.host.payload_max.2 clock s.host.config.path_mtu_expiry_ms.2

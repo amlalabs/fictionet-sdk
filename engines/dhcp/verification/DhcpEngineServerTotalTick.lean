@@ -86,6 +86,7 @@ arena is empty panics in `places::bump`. `tick_total_of_places` is the statement
 theorem tick_total {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (laws : Laws inst)
     (config : server.config.Config) (s : server.Server M B O D Pl J) (hinv : Inv inst config s)
     (ms : U64) : ∃ r, server.Server.tick inst s ms = ok r := by
+  -- NO RULING NEEDED (calls.md, 2026-12-03): config agreement / invariant work, not a native-vs-spec call.
   sorry
 
 /-- `tick` returns from every invariant state whose places arena is lawful and well formed. -/

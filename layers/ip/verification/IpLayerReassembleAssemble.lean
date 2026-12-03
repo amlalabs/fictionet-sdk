@@ -36,6 +36,7 @@ theorem reasm_assemble_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
           areaBytes bs'.val (ss.val[idx.val]'h).head.val (unitLen (ss.val[idx.val]'h)) =
             headBytes (ss.val[idx.val]'h) ++
               slotData bs.val r.data_max.val (ss.val[idx.val]'h) (unitLen (ss.val[idx.val]'h)) := by
+  -- NO RULING NEEDED (calls.md, 2026-12-03): proof work only; Fable found no native-vs-spec call here.
   sorry
 
 /-- `assemble` under `ReasmInv`, nothing held: the table is kept. -/

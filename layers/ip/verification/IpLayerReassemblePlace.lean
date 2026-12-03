@@ -79,6 +79,7 @@ theorem reasm_place_exc_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
               (∀ k < 128 + r.data_max.val, bs'.val[k]? = bs.val[k]?) ∧
               (∀ j (hj : j < ss.val.length), j < r.count.val → j ≠ idx.val →
                 PagesAgree bs.val bs'.val r.data_max.val (ss.val[j]'hj)))) := by
+  -- NO RULING NEEDED (calls.md, 2026-12-03): proof work only; Fable found no native-vs-spec call here.
   sorry
 
 theorem place_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8}

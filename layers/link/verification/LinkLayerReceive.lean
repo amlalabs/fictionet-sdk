@@ -3671,6 +3671,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     -- configured `c.arpCooldown`, the native link for its `unreachable_ms`; `StateInv`
     -- (LinkLayerState) does not yet pin `c.arpCooldown = s.unreachable_ms.val`, nor does
     -- `linkCfg` set `arpCooldown` from `config.unreachable_ms`.
+    -- NO RULING NEEDED (calls.md, 2026-12-03): config agreement / invariant work, not a native-vs-spec call.
     sorry
   have currentHistory (n : Neighbour) (different : bytes4 n.address ≠ target)
       (prior : ArpFailureAttemptHistory q n) : ArpFailureAttemptHistory q' n := by

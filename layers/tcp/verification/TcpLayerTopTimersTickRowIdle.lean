@@ -263,6 +263,7 @@ theorem arm_idle_spec {B E : Type}
       -- `last_heard + keep_alive_ms` and `keep_alive_from + max keep_alive_intvl_ms rto`), but
       -- `keepAliveDeadline` (TcpLayerTopInv) still has `keep_alive_from + keep_alive_ms` and
       -- `keep_alive_from + rto` there, so this is false until that definition follows `arm_idle`.
+      -- RULING calls.md #10 (2026-12-03): Linux keep-alive abort, plus native change: send a reset on the keep-alive abort (failing-first test, regen). keepAliveDeadline must follow native arm_idle. Check first with a run: with user_timeout_ms set, native never deletes for keep-alives.
       sorry
   set row1 : conn.Conn B E := { row with incarnation.state := row.incarnation.state, incarnation.keep_alive_at := ka }
   have hut_eq : userTimeoutDeadline row1 = userTimeoutDeadline row := by

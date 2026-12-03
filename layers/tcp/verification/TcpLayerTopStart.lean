@@ -706,6 +706,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow Ls : Type}
                     -- against `config.early_runs` (`buffers_fit`), so the clause is false as
                     -- typed when `config.early_runs < config.runs`; `facts.early_capacity`
                     -- gives `config.early_runs ≤ early table`.
+                    -- NO RULING NEEDED (calls.md, 2026-12-03): config agreement / invariant work, not a native-vs-spec call.
                     sorry
                   · rw [facts.ack_delay]; decide
                   · rw [facts.default_settings.1, facts.default_settings.2]

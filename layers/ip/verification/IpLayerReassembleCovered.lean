@@ -30,6 +30,7 @@ theorem reasm_covered_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
         reasm.Reassembly.covered mem r idx start end_ = ok b ∧
         (b = true ↔ (end_.val ≤ start.val ∨ ∀ blk, start.val / 8 ≤ blk → blk < ceilDiv8 end_.val →
           slotMark bs.val r.data_max.val (ss.val[idx.val]'h) blk = true)) := by
+  -- NO RULING NEEDED (calls.md, 2026-12-03): proof work only; Fable found no native-vs-spec call here.
   sorry
 
 theorem reasm_complete_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}

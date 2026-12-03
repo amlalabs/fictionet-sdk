@@ -1512,6 +1512,7 @@ theorem addressed4_iff_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       · -- NOT PROVED (false as typed): `addressed4` drops a datagram from one of the host's own
         -- addresses off a loopback (native fix fd1a6c8841, Linux `fib_validate_source`), but the
         -- spec's `Addressed4` (`validSource4`) admits such a source.
+        -- RULING calls.md #4 (2026-12-03): Linux. Own source address off loopback is dropped (fib_validate_source); spec validSource4/Addressed4 take it as a profile clause; rfc/ip/DEVIATIONS.md entry, kind Adds a limit.
         sorry
     · rintro ⟨hnsb, hdest, hbc⟩
       refine ⟨⟨fun h => hnsb (Or.inr (Or.inr (Or.inl h))), hdest⟩, ?_, hbc⟩
@@ -2689,6 +2690,7 @@ theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Typ
       · -- NOT PROVED (false as typed): an acquisition datagram that carries a source route is
         -- dropped (native fix 077eec5862, the Linux way), but the spec's `Recv4WithAcquiring`
         -- delivers every accepted acquisition datagram (`AcceptedAcquiring4` has no source-route rule).
+        -- NO CALL IN calls.md (2026-12-03): source-routed datagrams dropped (Linux accept_source_route 0, native 077eec5862); the spec's AcceptedAcquiring4 has no source-route rule. Under the owner's rule (prefer Linux) the spec would take the drop as a profile clause, but Fable did not rule on it: open.
         sorry
     | false =>
       obtain ⟨a, u, run, recv, result⟩ := acquired_spec mem s.host h c e4 e6 g4 g6

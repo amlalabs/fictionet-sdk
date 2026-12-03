@@ -258,6 +258,7 @@ theorem udp_of_answer {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S 
       subst hx
       cases hrs : res with
       | none =>
+        -- RULING calls.md #1 (2026-12-03): keep native (it is the RFC). ServedOk's three must-reply conjuncts take, for UDP, the premise: destination in p.addresses and source not a group address. Restatement: post old/new text and the run (journal wf_d2a10c86-044).
         sorry
       | some u =>
         exact hs.2 (epOf r) (epOf l) (epOf u.local) (epOf u.remote)
