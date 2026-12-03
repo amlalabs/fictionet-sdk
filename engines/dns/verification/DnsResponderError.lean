@@ -627,6 +627,9 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     · have hle : (12#usize : Std.Usize) ≤ room := by scalar_tac
       subst hr0
       unfold responder.write.Server.finish
+      cases self
+      dsimp only at htr
+      subst htr
       simp only [Bool.false_eq_true, ↓reduceIte, hroom, bind_ok, responder.write.Server.head_size,
         responder.write.Reply.records, responder.write.Reply.additional, h00,
         section_size_zero, h120, hle, he, lift, htr]
@@ -700,6 +703,9 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       have hnl : ¬ room.val < 23 := by omega
       subst hr0
       unfold responder.write.Server.finish
+      cases self
+      dsimp only at htr
+      subst htr
       simp only [↓reduceIte, h00, bind_ok, hso]
       simp [h00, hput, hroom, responder.write.Server.head_size, responder.write.Reply.records,
         responder.write.Reply.additional, h01, h10, hsec, h1211, hle, hnl, he, lift, htr]
