@@ -145,11 +145,11 @@ theorem tup_wire_cases (self5 : conn.Conn B E) (plan : output.Plan)
       rw [← hrl]
       refine ⟨fun hne => ?_, fun heq _ grows => ?_⟩
       · have hne' : ¬ prev_max = x22.una := fun e => hne (e.trans muna)
-        rw [if_neg hne'] at wireRun
+        rw [ite_eq_right hne'] at wireRun
         exact (ok_inj wireRun).symm.trans mwire
       · show wire = now
         have heq' : prev_max = x22.una := heq.trans muna.symm
-        rw [if_pos heq', if_pos (show end1 > prev_max from grows)] at wireRun
+        rw [ite_eq_left heq', ite_eq_left (show end1 > prev_max from grows)] at wireRun
         exact (ok_inj wireRun).symm
     · rename_i hnr
       obtain ⟨⟨i50, b16⟩, _, hquad⟩ := bind_ok_inv hquad
