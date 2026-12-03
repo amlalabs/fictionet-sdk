@@ -151,28 +151,29 @@ theorem with_lease_self' (c : Client B M V D W S OFFERS OUT) (o : Option (Lease 
 theorem timer_eq (c : Client B M V D W S OFFERS OUT)
     (hs : c.started_at.val + 60000 < 2 ^ 64) :
     Client.timer asRef cl inst c = ok (timerOf c) := by
-  have ha : ∀ (c' : Client B M V D W S OFFERS OUT) cand t2 t1,
-      c'.started_at.val + 60000 < 2 ^ 64 →
-      Client.timer_after_expiry asRef cl inst c' cand t2 t1 = ok (afterOf c' cand t2 t1) :=
-    fun c' cand t2 t1 h => timer_after_expiry_eq asRef cl inst c' cand t2 t1 h
-  rcases c with ⟨now, next_at, choose_at, phase, xid, last_xid, entropy_index, tries, started_at,
-    request_at, discover_secs, discover_destination, known_tried, discover_sent, reboot_rejected,
-    inform_address, previous_address, offer_count, lease, candidate, chosen, remembered, releasing,
-    release_ahead, offers, outputs, config, host_rows, fallback_broadcast, fallback_mask, index,
-    arenas⟩
+  have hb : ∀ o, c.candidate = o → ∀ cand t2 t1,
+      Client.timer_after_expiry asRef cl inst { c with candidate := o } cand t2 t1 =
+        ok (afterOf c cand t2 t1) := by
+    intro o h cand t2 t1
+    rw [with_candidate_self c o h]
+    exact timer_after_expiry_eq asRef cl inst c cand t2 t1 hs
   unfold Client.timer timerOf candOf
-  cases lease with
+  cases hl : c.lease with
   | none =>
-    cases candidate with
-    | none => simp [ha _ _ _ _ hs]
+    cases hc : c.candidate with
+    | none => simp; exact hb _ hc _ _ _
     | some l =>
-      cases hx : rch now l.expires <;> simp [reached_eq, hx, ha _ _ _ _ hs]
+      cases hx : rch c.now l.expires
+      · simp [reached_eq, hx]; exact hb _ hc _ _ _
+      · simp [reached_eq, hx]
   | some l =>
-    cases hx : rch now l.expires
-    · cases candidate with
-      | none => simp [reached_eq, hx, ha _ _ _ _ hs]
+    cases hx : rch c.now l.expires
+    · cases hc : c.candidate with
+      | none => simp [reached_eq, hx]; exact hb _ hc _ _ _
       | some l' =>
-        cases hy : rch now l'.expires <;> simp [reached_eq, hx, hy, ha _ _ _ _ hs]
+        cases hy : rch c.now l'.expires
+        · simp [reached_eq, hx, hy]; exact hb _ hc _ _ _
+        · simp [reached_eq, hx, hy]
     · simp [reached_eq, hx]
 
 /-- The address `Client.fire` hands to an expiry. -/
@@ -212,13 +213,14 @@ theorem fire_eq_some (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Time
   rw [ht] at htm
   unfold Client.fire
   rw [htm, bind_ok]
-  rcases c with ⟨now, next_at, choose_at, phase, xid, last_xid, entropy_index, tries, started_at,
-    request_at, discover_secs, discover_destination, known_tried, discover_sent, reboot_rejected,
-    inform_address, previous_address, offer_count, lease, candidate, chosen, remembered, releasing,
-    release_ahead, offers, outputs, config, host_rows, fallback_broadcast, fallback_mask, index,
-    arenas⟩
   unfold fireBody addrOf
-  cases lease <;> simp only [bind_ok] <;> cases t <;> rfl
+  cases hl : c.lease with
+  | none =>
+    conv_rhs => rw [(with_lease_self' c none hl).symm]
+    simp only [bind_ok]; cases t <;> rfl
+  | some l =>
+    conv_rhs => rw [(with_lease_self' c (some l) hl).symm]
+    simp only [bind_ok]; cases t <;> rfl
 
 /-- `Client.fire_ordinary` with no room for an output fires nothing. -/
 theorem fire_ordinary_full (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Timer)
