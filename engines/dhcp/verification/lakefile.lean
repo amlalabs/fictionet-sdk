@@ -50,6 +50,8 @@ package engineDhcp where
     `DhcpEngineServerPlacesFrame,
     `DhcpEngineServerPlacesFrameRow,
     `DhcpEngineServerPlacesFrameTick,
+    `DhcpEngineServerPlacesLinks,
+    `DhcpEngineServerPlacesUnmark,
     `DhcpEngineServerOfferD,
     `DhcpEngineServerDiscover,
     `DhcpEngineServerPools,
