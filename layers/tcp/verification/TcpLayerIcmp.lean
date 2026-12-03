@@ -88,36 +88,36 @@ theorem icmp_error_facts (c c' : conn.Conn B E) (m : fictionet_interface_datagra
       (v6 = true ∧ m.kind = 1#u8 ∧ (m.code = 1#u8 ∨ m.code = 4#u8))) ∧
     (v6 = false → m.kind = 4#u8 → eff = .Kept ∧ c' = c) := by
   unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote at h
+  have h0 := h
   obtain ⟨said, hs, h⟩ := bind_ok_inv h
   refine ⟨?_, ?_⟩
   · intro ha
     subst ha
-    obtain ⟨b, hb, h⟩ := bind_ok_inv h
+    clear h
+    have h := h0
     have key : said = .Hard := by
-      split at h
-      · simp at h
-      · rename_i notQuench
+      rw [hs] at h
+      cases said with
+      | Hard => rfl
+      | Quench => simp at h
+      | TooBig mtu =>
+        simp only [bind_ok] at h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
-        · simp at h
-        · split at h
+        · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          split at h
+          · obtain ⟨_, _, h⟩ := bind_ok_inv h
+            simp at h
           · simp at h
-          · cases said with
-            | Quench => exact False.elim (notQuench (ok_inj hb).symm)
-            | TooBig mtu =>
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              split at h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h
-                split at h
-                · iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-                  simp at h
-                · simp at h
-              · simp at h
-            | Hard => rfl
-            | Soft =>
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-              simp at h
+        · simp at h
+      | Soft =>
+        simp only [bind_ok] at h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          simp at h
+        · simp at h
     subst key
     exact reading_hard m v6 hs
   · intro hv hk
