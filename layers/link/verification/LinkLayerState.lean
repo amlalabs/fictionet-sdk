@@ -2158,6 +2158,8 @@ theorem NdCooldownInv.clearWithoutFailure {cache : List nd.Neighbour6} {clock : 
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
   medium : s.medium = .Ethernet
+  device_mtu_eq : s.device_mtu = MTU
+  receive_limit_eq : s.receive_limit = core.num.Usize.MAX
   station_hrd : c.station.st.hrd = 1
   station_hw : c.station.st.hw = s.address.val.map _root_.Link.ofWire
   station_mac : c.station.recog.station = macOf s.address
@@ -2594,6 +2596,245 @@ theorem nb_clone_eq (v : Neighbour) :
     Kept.Insts.CoreCloneClone.clone, Want.Insts.CoreCloneClone.clone,
     When.Insts.CoreCloneClone.clone]
 
+theorem dest6_clone_eq (v : nd.Dest6) :
+    nd.Dest6.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
+  simp [nd.Dest6.Insts.CoreCloneClone.clone]
+
+theorem owed_up_clone_eq (v : OwedUp) :
+    OwedUp.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
+  simp [OwedUp.Insts.CoreCloneClone.clone]
+
+/-- What `Nd::new` builds on the arrays: every place empty, the
+`ReachableTime` sample drawn from the Neighbor Discovery source's stream. -/
+structure NdNewShape (sources : Sources) (n : ArrayNd) : Prop where
+  random : ∃ random random', fictionet_core.entropy.NdSource.into_stream sources.nd = ok random ∧
+    nd.sample_from random nd.REACHABLE_TIME_MS = ok (n.reachable_ms, random')
+  own : n.own.val = List.replicate 4 nd.NO_OWN
+  own_len : n.own_len = 0#usize
+  cache : n.cache.val = List.replicate 8 nd.NO_NEIGHBOUR6
+  routers : n.routers.val = List.replicate 2 nd.NO_ROUTER6
+  dests : n.dests.val = List.replicate 8 nd.NO_DEST6
+  base_reachable_ms : n.base_reachable_ms = nd.REACHABLE_TIME_MS
+  retrans_ms : n.retrans_ms = nd.RETRANS_TIMER_MS
+  cur_hop_limit : n.cur_hop_limit = 0#u8
+  dad_transmits : n.dad_transmits = nd.DUP_ADDR_DETECT_TRANSMITS
+  solicitations : n.solicitations = 0#u8
+  solicit_at : n.solicit_at = core.num.U64.MAX
+  enabled : n.enabled = .No
+  enabled_at : n.enabled_at = 0#u64
+  rs_delay : n.rs_delay = 0#u64
+  last_rs : n.last_rs = .Never
+  ns_unheld : n.ns_unheld = .Never
+  dest_next : n.dest_next = 0#usize
+
+theorem nd_new_shape (sources : Sources) (own : Std.Array nd.Own 4#usize)
+    (cache : Std.Array nd.Neighbour6 8#usize) (routers : Std.Array nd.Router6 2#usize)
+    (dests : Std.Array nd.Dest6 8#usize) (n : ArrayNd)
+    (run : nd.Nd.new Mem sources.nd sources.dad own cache routers dests = ok n) :
+    NdNewShape sources n := by
+  unfold nd.Nd.new at run
+  obtain ⟨random, hrandom, run⟩ := LinkStationSend.bind_eq_ok run
+  obtain ⟨⟨rm, random'⟩, hsample, run⟩ := LinkStationSend.bind_eq_ok run
+  obtain ⟨nonces, -, run⟩ := LinkStationSend.bind_eq_ok run
+  rw [mem_own_mut, array_as_mut_eq, Std.bind_ok] at run
+  obtain ⟨o1, ho1, -, ho1v⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec nd.Own.Insts.CoreCloneClone own.to_slice nd.NO_OWN (own_clone_eq _))
+  obtain ⟨c1, hc1, -, hc1v⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec nd.Neighbour6.Insts.CoreCloneClone cache.to_slice
+      nd.NO_NEIGHBOUR6 (nb6_clone_eq _))
+  obtain ⟨r1, hr1, -, hr1v⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec nd.Router6.Insts.CoreCloneClone routers.to_slice
+      nd.NO_ROUTER6 (router6_clone_eq _))
+  obtain ⟨d1, hd1, -, hd1v⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec nd.Dest6.Insts.CoreCloneClone dests.to_slice
+      nd.NO_DEST6 (dest6_clone_eq _))
+  simp only [Slice.length, Array.val_to_slice, own.property] at ho1v
+  simp only [Slice.length, Array.val_to_slice, cache.property] at hc1v
+  simp only [Slice.length, Array.val_to_slice, routers.property] at hr1v
+  simp only [Slice.length, Array.val_to_slice, dests.property] at hd1v
+  simp [ho1, hc1, hr1, hd1, array_as_mut_eq] at run
+  subst run
+  exact
+    { random := ⟨random, random', hrandom, hsample⟩
+      own := by rw [arrayMutBack_val _ _ (by rw [ho1v]; simp)]; simpa using ho1v
+      own_len := rfl
+      cache := by rw [arrayMutBack_val _ _ (by rw [hc1v]; simp)]; simpa using hc1v
+      routers := by rw [arrayMutBack_val _ _ (by rw [hr1v]; simp)]; simpa using hr1v
+      dests := by rw [arrayMutBack_val _ _ (by rw [hd1v]; simp)]; simpa using hd1v
+      base_reachable_ms := rfl
+      retrans_ms := rfl
+      cur_hop_limit := rfl
+      dad_transmits := rfl
+      solicitations := rfl
+      solicit_at := rfl
+      enabled := rfl
+      enabled_at := rfl
+      rs_delay := rfl
+      last_rs := rfl
+      ns_unheld := rfl
+      dest_next := rfl }
+
+/-- `upward_places` within the arrays' 32 places leaves room for at most 16
+ordinary notices beside eight of each neighbour cache. -/
+theorem upward_places_le (ordinary : Usize) {total : Usize}
+    (run : memory.upward_places ordinary 8#usize 8#usize = ok total) (fits : total.val ≤ 32) :
+    ordinary.val ≤ 16 := by
+  unfold memory.upward_places at run
+  simp only [lift, Std.bind_ok, ok.injEq] at run
+  subst run
+  have h1 := core.num.Usize.saturating_add_val_eq ordinary 8#usize
+  have h2 := core.num.Usize.saturating_add_val_eq (core.num.Usize.saturating_add ordinary 8#usize) 8#usize
+  have big : 64 ≤ UScalar.max .Usize := by
+    simp only [UScalar.max, UScalar.size, UScalarTy.numBits]
+    rcases System.Platform.numBits_eq with bits | bits <;> simp [bits]
+  have e8 : (8#usize).val = 8 := rfl
+  rw [e8] at h1 h2
+  omega
+
+/-- What a successful `Link.new` builds on the arrays. -/
+structure NewShape (config : memory.Config) (medium : Medium) (address : Std.Array U8 6#usize)
+    (sources : Sources) (s : ArrayLink) : Prop where
+  medium_eq : s.medium = medium
+  mac_ok : medium = Medium.Ethernet → (address.val.getD 0 0#u8 &&& 1#u8) = 0#u8
+  device_mtu : s.device_mtu = MTU
+  receive_limit : s.receive_limit = core.num.Usize.MAX
+  address : s.address = address
+  addresses_len : s.addresses_len = 0#usize
+  broadcasts_capacity : s.broadcasts_capacity = config.addresses
+  capacity_le : config.addresses.val ≤ 4
+  broadcasts_len : s.broadcasts_len = 0#usize
+  neighbours : s.neighbours.val = List.replicate 8 NO_NEIGHBOUR
+  neighbours_used : s.neighbours_used = 0#usize
+  neighbour_hint : s.neighbour_hint = NeighbourHint.EMPTY
+  keep_ms : s.keep_ms = KEEP_MS
+  unreachable_ms : s.unreachable_ms = config.unreachable_ms
+  owed_start : s.owed_start = 0#usize
+  owed_len : s.owed_len = 0#usize
+  owed_up : s.owed_up.val = List.replicate 32 NOTHING_UP
+  owed_up_start : s.owed_up_start = 0#usize
+  owed_up_len : s.owed_up_len = 0#usize
+  upward_notices : s.upward_notices = config.upward_notices
+  upward_le : config.upward_notices.val ≤ 16
+  now : s.now = 0#u64
+  due : s.due = core.num.U64.MAX
+  arp_due : s.arp_due = core.num.U64.MAX
+  link_mtu : s.nd.link_mtu = MTU
+  nd : NdNewShape sources s.nd
+
+theorem new_shape (config : memory.Config) (arenas : ArrayArenas) (medium : Medium)
+    (address : Std.Array U8 6#usize) (sources : Sources) (s₀ : ArrayLink)
+    (hnew : fictionet_layer_link.Link.new Mem config arenas medium address sources = ok (some s₀)) :
+    NewShape config medium address sources s₀ := by
+  have hidx : ∀ (k : Nat) (hk : k < 6),
+      Array.index_usize address (UScalar.ofNatCore k (by scalar_tac)) = ok (address.val.getD k 0#u8) := by
+    intro k hk
+    have hlt : k < address.val.length := by rw [address.property]; exact hk
+    obtain ⟨b, hb, hbv⟩ := LinkStationSend.ok_of_spec
+      (Std.Array.index_usize_spec address (UScalar.ofNatCore k (by scalar_tac)) (by simp [address.property]; exact hk))
+    rw [hb, hbv]
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
+  unfold fictionet_layer_link.Link.new fictionet_layer_link.Link.new_with_mtu at hnew
+  obtain ⟨l, hl, hnew⟩ := LinkStationSend.bind_eq_ok hnew
+  obtain ⟨b, hb, hnew⟩ := LinkStationSend.bind_eq_ok hnew
+  have hlay : l.addresses = config.addresses ∧ l.upward_notices = config.upward_notices := by
+    unfold memory.layout at hl
+    repeat' obtain ⟨_, _, hl⟩ := LinkStationSend.bind_eq_ok hl
+    simp only [ok.injEq] at hl
+    subst hl
+    exact ⟨rfl, rfl⟩
+  cases b with
+  | false => simp at hnew
+  | true =>
+  have hfit : l.addresses.val ≤ 4 ∧ l.upward_notices.val ≤ 16 := by
+    have len4 (a : Std.Array U32 4#usize) : a.to_slice.len = 4#usize := by
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice, a.property]
+    have nb8 : arenas.neighbours.to_slice.len = 8#usize := by
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice, arenas.neighbours.property]
+    have c8 : arenas.neighbours6.to_slice.len = 8#usize := by
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice, arenas.neighbours6.property]
+    have u32 : arenas.owed_up.to_slice.len = 32#usize := by
+      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice, arenas.owed_up.property]
+    unfold memory.Arenas.fit at hb
+    simp only [mem_addrs_ref, mem_nb_ref, mem_own_ref, mem_cache_ref, mem_routers_ref, mem_dests_ref,
+      mem_owed_ref, mem_owed_up_ref, array_as_ref_eq, Std.bind_ok, len4, nb8, c8, u32] at hb
+    split at hb
+    · simp at hb
+    rename_i addrFit
+    have addrs : l.addresses.val ≤ 4 := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at addrFit
+      have := addrFit.1
+      scalar_tac
+    refine ⟨addrs, ?_⟩
+    repeat' (split at hb; · simp at hb)
+    obtain ⟨total, htotal, hb⟩ := LinkStationSend.bind_eq_ok hb
+    simp only [ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at hb
+    exact upward_places_le _ htotal (by have := hb.2; scalar_tac)
+  simp only [↓reduceIte] at hnew
+  have h0 := hidx 0 (by omega)
+  have h1 := hidx 1 (by omega)
+  have h2 := hidx 2 (by omega)
+  have h3 := hidx 3 (by omega)
+  have h4 := hidx 4 (by omega)
+  have h5 := hidx 5 (by omega)
+  change Array.index_usize address 0#usize = ok (address.val.getD 0 0#u8) at h0
+  change Array.index_usize address 1#usize = ok (address.val.getD 1 0#u8) at h1
+  change Array.index_usize address 2#usize = ok (address.val.getD 2 0#u8) at h2
+  change Array.index_usize address 3#usize = ok (address.val.getD 3 0#u8) at h3
+  change Array.index_usize address 4#usize = ok (address.val.getD 4 0#u8) at h4
+  change Array.index_usize address 5#usize = ok (address.val.getD 5 0#u8) at h5
+  obtain ⟨b1, hb1, hnew⟩ := LinkStationSend.bind_eq_ok hnew
+  simp only [h0, h1, h2, h3, h4, h5, lift, Std.bind_ok] at hnew
+  split at hnew
+  · simp at hnew
+  rename_i hmac
+  obtain ⟨n, hn, hnew⟩ := LinkStationSend.bind_eq_ok hnew
+  obtain ⟨nb1, hnb1, -, hnb1v⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec Neighbour.Insts.CoreCloneClone arenas.neighbours.to_slice
+      NO_NEIGHBOUR (nb_clone_eq _))
+  obtain ⟨ou1, hou1, -, hou1v⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec OwedUp.Insts.CoreCloneClone arenas.owed_up.to_slice
+      NOTHING_UP (owed_up_clone_eq _))
+  simp only [Slice.length, Array.val_to_slice, arenas.neighbours.property] at hnb1v
+  simp only [Slice.length, Array.val_to_slice, arenas.owed_up.property] at hou1v
+  simp [mem_nb_mut, mem_owed_up_mut, array_as_mut_eq, hnb1, hou1] at hnew
+  subst hnew
+  have hnd := nd_new_shape sources arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 n hn
+  exact
+    { medium_eq := rfl
+      mac_ok := by
+        intro eth
+        subst eth
+        simp only [ok.injEq] at hb1
+        subst hb1
+        by_contra hne
+        apply hmac
+        simp only [Bool.true_and, Bool.or_eq_true, bne_iff_ne]
+        exact Or.inl hne
+      device_mtu := rfl
+      receive_limit := rfl
+      address := rfl
+      addresses_len := rfl
+      broadcasts_capacity := rfl
+      capacity_le := hlay.1 ▸ hfit.1
+      broadcasts_len := rfl
+      neighbours := by rw [arrayMutBack_val _ _ (by rw [hnb1v]; simp)]; simpa using hnb1v
+      neighbours_used := rfl
+      neighbour_hint := rfl
+      keep_ms := rfl
+      unreachable_ms := rfl
+      owed_start := rfl
+      owed_len := rfl
+      owed_up := by rw [arrayMutBack_val _ _ (by rw [hou1v]; simp)]; simpa using hou1v
+      owed_up_start := rfl
+      owed_up_len := rfl
+      upward_notices := rfl
+      upward_le := hlay.2 ▸ hfit.2
+      now := rfl
+      due := rfl
+      arp_due := rfl
+      link_mtu := rfl
+      nd := { hnd with } }
+
 /-- Helper: when the Ethernet MAC check in `Link.new` passes (`(address[0] &&& 1#u8) = 0#u8`),
 `macOf address` is an individual MAC (`isGroup = false`). -/
 theorem individual_of_and_one_zero (address : Std.Array U8 6#usize)
@@ -2623,7 +2864,241 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
       (∃ random random', fictionet_core.entropy.NdSource.into_stream sources.nd = ok random ∧
         nd.sample_from random nd.REACHABLE_TIME_MS = ok (s₀.nd.reachable_ms, random')) ∧
       LinkRel (linkCfg address individual s₀.nd.reachable_ms.val config.upward_notices.val) s₀ [] [] := by
-  sorry
+  have sh := new_shape config arenas .Ethernet address sources s₀ hnew
+  have individual : _root_.Link.Eth.isGroup (macOf address) = false :=
+    individual_of_and_one_zero address (sh.mac_ok rfl)
+  obtain ⟨random, random', hinto, hsam⟩ := sh.nd.random
+  have hrt : nd.REACHABLE_TIME_MS.val = 30000 := by simp [nd.REACHABLE_TIME_MS]
+  have hrok : _root_.Link.Nd.Host.ReachableTimeOk 30000 s₀.nd.reachable_ms.val := by
+    have h := sample_from_spec random random' nd.REACHABLE_TIME_MS s₀.nd.reachable_ms
+      (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size,
+        UScalarTy.numBits]) hsam
+    rwa [hrt] at h
+  refine ⟨individual, hrok, sh.nd.solicit_at, ⟨random, random', hinto, hsam⟩,
+    _root_.Link.Calls.State.initial _, .nil rfl, ⟨⟨_, .nil rfl⟩, rfl, rfl, .nil, .nil⟩, ?_⟩
+  have hno_nb_kept : NO_NEIGHBOUR.kept = .Empty := by simp [NO_NEIGHBOUR]
+  have hno_nb6_addr : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
+  have hno_r6_addr : nd.NO_ROUTER6.address = 0#u128 := by simp [nd.NO_ROUTER6]
+  have hno_d6_dest : nd.NO_DEST6.destination = 0#u128 := by simp [nd.NO_DEST6]
+  have hnbv := sh.neighbours
+  have hcv := sh.nd.cache
+  have hrv := sh.nd.routers
+  have hdv := sh.nd.dests
+  exact
+    { medium := sh.medium_eq
+      device_mtu_eq := sh.device_mtu
+      receive_limit_eq := sh.receive_limit
+      station_hrd := rfl
+      station_hw := by rw [sh.address]; rfl
+      station_mac := by rw [sh.address]; rfl
+      station_active := rfl
+      station_promisc := rfl
+      station_timeout := by rw [sh.keep_ms]; rfl
+      station_broadcasts := by
+        intro target _
+        rw [sh.broadcasts_len]
+        change bytes4 target ∈ ([] : List _root_.Link.Bytes) ↔ _
+        simp
+      broadcasts_len_le := by rw [sh.broadcasts_len]; simp
+      broadcasts_capacity_le := by rw [sh.broadcasts_capacity]; exact sh.capacity_le
+      keep_ms_eq := sh.keep_ms
+      transmits_eq := by rw [sh.nd.dad_transmits]; simp [linkCfg, nd.DUP_ADDR_DETECT_TRANSMITS]
+      dad_one := by rw [sh.nd.dad_transmits]; simp [nd.DUP_ADDR_DETECT_TRANSMITS]
+      loopback_c := rfl
+      timerSlack_eq := rfl
+      bareIp_false := rfl
+      maxAddrs4_eq := rfl
+      maxAddrs6_eq := rfl
+      maxOwedUp_eq := by rw [sh.upward_notices]; rfl
+      upward_notices_le := by rw [sh.upward_notices]; exact sh.upward_le
+      maxResolutionOwedUp_eq := rfl
+      supportsLifetimes_eq := rfl
+      clock_eq := by rw [sh.now]; rfl
+      addrs4_len := by rw [sh.addresses_len]; simp
+      addrs4_nodup := by rw [sh.addresses_len]; simp
+      addrs4_eq := by rw [sh.addresses_len]; simp [_root_.Link.Calls.State.initial, linkCfg]
+      nb_nodup := by
+        intro i j hi _ _ n1 _ hn1 _ hne
+        rw [hnbv] at hn1
+        have := List.mem_replicate.mp (List.mem_of_getElem? hn1)
+        exact absurd (by rw [this.2, hno_nb_kept]) hne
+      nb_resolved_in_table := by
+        intro n hn hres
+        rw [hnbv] at hn
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+        simp [hno_nb_kept] at hres
+      table_in_nb := by intro ea hea; simp [_root_.Link.Calls.State.initial] at hea
+      table_pro := by intro ea hea; simp [_root_.Link.Calls.State.initial] at hea
+      table_nodup := by simp [_root_.Link.Calls.State.initial]
+      asked_bound := by intro p hp; simp [_root_.Link.Calls.State.initial] at hp
+      asked_spacing := by intro target; simp [_root_.Link.Calls.State.initial, _root_.Link.Arp.RequestSpacing]
+      nb_asked_le := by
+        intro n hn a ha
+        rw [hnbv] at hn
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+        simp [NO_NEIGHBOUR] at ha
+      heldBack_le := by intro u hu; simp [_root_.Link.Calls.State.initial] at hu
+      arp_due_bound := by intro h0; rw [sh.addresses_len] at h0; simp at h0
+      nb_want_unicast := by
+        intro n hn hu
+        rw [hnbv] at hn
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+        simp [hno_nb_kept] at hu
+      nb_arp_unresolved_wanted := by
+        intro row member unresolved
+        rw [hnbv] at member
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+        simp [hno_nb_kept] at unresolved
+      nb_arp_attempts := by
+        intro row member unresolved
+        rw [hnbv] at member
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+        simp [hno_nb_kept] at unresolved
+      nb_arp_waiting := by
+        intro row member unresolved
+        rw [hnbv] at member
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+        simp [hno_nb_kept] at unresolved
+      neighbours_used_le := by rw [sh.neighbours_used]; simp
+      beyond_used := by
+        intro i _ row hrow
+        rw [hnbv] at hrow
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp (List.mem_of_getElem? hrow)
+        exact ⟨hno_nb_kept, by unfold NO_NEIGHBOUR; rfl⟩
+      hint_agrees := by
+        intro live
+        exact absurd (by rw [sh.neighbour_hint]; simp [NeighbourHint.EMPTY]) live
+      nb_arp_cooldown := by
+        intro address expiry active
+        change (bytes4 address, expiry) ∈ ([] : List (_root_.Link.Bytes × Nat)) ↔
+          ∃ row ∈ s₀.neighbours.val, _
+        rw [hnbv]
+        simp only [List.not_mem_nil, false_iff]
+        rintro ⟨row, member, -, -, time⟩
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+        have zero : NO_NEIGHBOUR.until.val = 0 := by unfold NO_NEIGHBOUR; rfl
+        rw [sh.now] at active
+        omega
+      owed_start_lt := by rw [sh.owed_start]; simp
+      owed_len_le := by rw [sh.owed_len]; simp
+      owed_arp_rel := by
+        rw [sh.owed_len]; simp [ringElems, owedArps, _root_.Link.Calls.State.initial]
+      owed_nd_rel := ⟨[], [], .refl _, by simp, by rw [sh.owed_len]; simp [ringElems, owedNds]⟩
+      owed_up_start_lt := by rw [sh.owed_up_start]; simp
+      owed_up_len_le := by rw [sh.owed_up_len]; simp
+      owed_up_eq := by rw [sh.owed_up_len]; simp [ringElems, _root_.Link.Calls.State.initial]
+      ipv6_enabled := rfl
+      own_len_le := by rw [sh.nd.own_len]; simp
+      own_nonzero := by intro i hi; rw [sh.nd.own_len] at hi; simp at hi
+      own_nodup := by rw [sh.nd.own_len]; simp
+      own_eq := by rw [sh.nd.own_len]; simp [_root_.Link.Calls.State.initial]
+      dups_mem := by intro a; rw [sh.nd.own_len]; simp [_root_.Link.Calls.State.initial]
+      dups_false := by intro p hp; simp [_root_.Link.Calls.State.initial] at hp
+      own_dad_inv := by intro i hi; rw [sh.nd.own_len] at hi; simp at hi
+      own_refused_inv := by intro i hi; rw [sh.nd.own_len] at hi; simp at hi
+      active_count_lt := by rw [hcv]; simp [activeCount, hno_nb6_addr]
+      cache_nodup := by
+        intro i j hi _ _ n1 _ hn1 _ hne
+        rw [hcv] at hn1
+        have := List.mem_replicate.mp (List.mem_of_getElem? hn1)
+        exact absurd (by rw [this.2, hno_nb6_addr]) hne
+      cache_nonmcast := by
+        intro n hn hnz
+        rw [hcv] at hn
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+        exact absurd hno_nb6_addr hnz
+      cache_eq := by
+        intro a
+        change none = (s₀.nd.cache.val.find? _).bind _
+        rw [hcv]
+        simp [hno_nb6_addr]
+      cache_fields := by
+        intro n hn hnz
+        rw [hcv] at hn
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+        exact absurd hno_nb6_addr hnz
+      cache_failed := by
+        intro n hn hnz
+        rw [hcv] at hn
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+        exact absurd hno_nb6_addr hnz
+      nd_cooldown := by
+        intro address _ deadline _
+        change (none : Option Nat) = some deadline ↔
+          ∃ row ∈ s₀.nd.cache.val, row.address = address ∧ row.failed = true ∧ row.deadline.val = deadline
+        rw [hcv]
+        simp [nd.NO_NEIGHBOUR6]
+      owedNs_perm := by
+        change [].Perm (s₀.nd.cache.val.filterMap _)
+        rw [hcv]
+        simp [hno_nb6_addr]
+      nsTimes_bound := by intro a t ht; simp [_root_.Link.Calls.State.initial] at ht
+      ns_unheld_le := by intro u hu; rw [sh.nd.ns_unheld] at hu; cases hu
+      cache_spaced_le_since := by
+        intro n hn hnz
+        rw [hcv] at hn
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+        exact absurd hno_nb6_addr hnz
+      retransChangedAt_le := by simp [_root_.Link.Calls.State.initial]
+      routers_nodup := by
+        intro i j hi _ _ rt1 _ hr1 _ hne
+        rw [hrv] at hr1
+        have := List.mem_replicate.mp (List.mem_of_getElem? hr1)
+        exact absurd (by rw [this.2, hno_r6_addr]) hne
+      routers_eq := by
+        intro a
+        change none = (s₀.nd.routers.val.find? _).map _
+        rw [hrv]
+        simp [hno_r6_addr]
+      routers_fields := by
+        intro r hr hnz
+        rw [hrv] at hr
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr
+        exact absurd hno_r6_addr hnz
+      dests_nodup := by
+        intro i j hi _ _ d1 _ hd1 _ hne
+        rw [hdv] at hd1
+        have := List.mem_replicate.mp (List.mem_of_getElem? hd1)
+        exact absurd (by rw [this.2, hno_d6_dest]) hne
+      dests_nonmcast := by
+        intro d hd hnz
+        rw [hdv] at hd
+        obtain ⟨-, rfl⟩ := List.mem_replicate.mp hd
+        exact absurd hno_d6_dest hnz
+      dest_next_lt := by rw [sh.nd.dest_next]; simp
+      dests_eq := by
+        intro a
+        change none = (s₀.nd.dests.val.find? _).map _
+        rw [hdv]
+        simp [hno_d6_dest]
+      vars_eq := by
+        rw [sh.link_mtu, sh.nd.cur_hop_limit, sh.nd.base_reachable_ms, sh.nd.retrans_ms]
+        simp [_root_.Link.Calls.State.initial, linkCfg, MTU, nd.REACHABLE_TIME_MS, nd.RETRANS_TIMER_MS]
+      mtu_bounds := by rw [sh.link_mtu]; simp [MTU]
+      retrans_bounds := by
+        rw [sh.nd.retrans_ms]
+        simp [nd.RETRANS_TIMER_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits]
+      reachable_bounds := by
+        rw [sh.nd.base_reachable_ms]
+        refine ⟨?_, by simp [nd.REACHABLE_TIME_MS, U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size,
+          UScalarTy.numBits], by rw [hrt]; exact hrok⟩
+        unfold _root_.Link.Nd.Host.ReachableTimeOk at hrok
+        omega
+      enabled_eq := by rw [sh.nd.enabled]; simp [_root_.Link.Calls.State.initial]
+      enabled_inv := ⟨fun _ => sh.nd.solicitations, fun h => by rw [sh.nd.enabled] at h; cases h⟩
+      rs_len := by rw [sh.nd.solicitations]; simp [_root_.Link.Calls.State.initial]
+      rs_last := ⟨fun _ => sh.nd.last_rs, fun h => absurd sh.nd.solicitations h⟩
+      rs_solicit_at := fun h => absurd sh.nd.solicit_at h
+      due_bound := by
+        refine ⟨by rw [sh.due, sh.nd.solicit_at], fun i hi => by rw [sh.nd.own_len] at hi; simp at hi, ?_, ?_⟩
+        · intro n hn hnz
+          rw [hcv] at hn
+          obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+          exact absurd hno_nb6_addr hnz
+        · intro r hr hnz
+          rw [hrv] at hr
+          obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr
+          exact absurd hno_r6_addr hnz }
 
 /-- Extracting the initial state fields from a successful bare-IP `Link.new`. -/
 theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
@@ -2639,7 +3114,21 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
     (∀ n ∈ s₀.neighbours.val, n = NO_NEIGHBOUR) ∧
     (∀ n ∈ s₀.nd.cache.val, n.address = 0#u128) ∧
     (∀ r ∈ s₀.nd.routers.val, r.address = 0#u128) := by
-  sorry
+  have sh := new_shape config arenas .Ip address sources s₀ hnew
+  refine ⟨sh.medium_eq, sh.addresses_len, sh.owed_start, sh.owed_len, sh.owed_up_start, sh.owed_up_len,
+    sh.now, sh.due, sh.arp_due, sh.keep_ms, sh.nd.own_len, by rw [sh.link_mtu]; simp [MTU],
+    sh.nd.cur_hop_limit, sh.nd.retrans_ms, sh.nd.enabled, sh.nd.solicit_at, sh.nd.solicitations, ?_, ?_, ?_⟩
+  · intro n hn
+    rw [sh.neighbours] at hn
+    exact (List.mem_replicate.mp hn).2
+  · intro n hn
+    rw [sh.nd.cache] at hn
+    obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+    simp [nd.NO_NEIGHBOUR6]
+  · intro r hr
+    rw [sh.nd.routers] at hr
+    obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr
+    simp [nd.NO_ROUTER6]
 
 /-- A newly constructed Link has the entire upward ring available for notices. -/
 theorem new_resolution_capacity (config : memory.Config) (arenas : ArrayArenas)
