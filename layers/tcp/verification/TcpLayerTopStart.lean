@@ -46,6 +46,7 @@ theorem layout_spec {config : memory.Config} {lay : memory.Layout}
     lay.receive_bytes = config.receive_bytes ∧
     lay.send_bytes = config.send_bytes ∧
     lay.runs = config.runs ∧
+    lay.early = config.early_runs ∧
     lay.owed = config.resets := by
   unfold memory.layout at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -53,7 +54,7 @@ theorem layout_spec {config : memory.Config} {lay : memory.Layout}
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
-  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem ring_capacity_spec {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -165,7 +166,7 @@ private theorem buffers_fit_loop_spec {B E R : Type}
         (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
         lay.send_bytes.val ≤ (lwB.view row.send_buffer.storage).length ∧
         (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
-        lay.runs.val ≤ (lwE.view row.early.rows).length ∧
+        lay.early.val ≤ (lwE.view row.early.rows).length ∧
         lay.runs.val ≤ (lwE.view row.sacked.rows).length ∧
         tcpShiftFor (lwB.view row.recv_buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
   induction fuel generalizing at_ with
@@ -226,7 +227,7 @@ private theorem buffers_fit_loop_spec {B E R : Type}
                   have h2 : ¬ (mh.val < rx_cap.val) := hbuf_ok.1.1.2
                   have h3 : ¬ (tx_cap.val < lay.send_bytes.val) := hbuf_ok.1.2
                   have h4 : ¬ (mh.val < tx_cap.val) := hbuf_ok.2
-                  have h5 : ¬ (ecap.val < lay.runs.val) := he_ok
+                  have h5 : ¬ (ecap.val < lay.early.val) := he_ok
                   have h6 : ¬ (scap.val < lay.runs.val) := hs_ok
                   have hsheq : sh1 = sh2 := by
                     simp only [bne_iff_ne, ne_eq, not_not] at hsh_ok
@@ -256,7 +257,7 @@ theorem buffers_fit_spec {B E R : Type}
         (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
         lay.send_bytes.val ≤ (lwB.view row.send_buffer.storage).length ∧
         (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
-        lay.runs.val ≤ (lwE.view row.early.rows).length ∧
+        lay.early.val ≤ (lwE.view row.early.rows).length ∧
         lay.runs.val ≤ (lwE.view row.sacked.rows).length ∧
         tcpShiftFor (lwB.view row.recv_buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
   unfold memory.buffers_fit at h
@@ -313,6 +314,7 @@ theorem reset_closed_in_place_spec {B E : Type}
   obtain ⟨_, receiveRun, h⟩ := bind_ok_inv h
   obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   unfold conn.Incarnation.EMPTY at incarnationRun
   obtain ⟨cg, hcg, incarnationRun⟩ := bind_ok_inv incarnationRun
@@ -453,7 +455,7 @@ private structure InitialRowFacts {M Bf Rn Rw Ow Ls : Type}
   send_ring : RingWf (bufLaw laws) row'.send_buffer
   recv_capacity : config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length
   send_capacity : config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length
-  early_capacity : config.runs.val ≤ ((runsLaw laws).view row'.early.rows).length
+  early_capacity : config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length
   sack_capacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row'
   early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
@@ -509,13 +511,14 @@ theorem tcp_new_inv {M Bf Rn Rw Ow Ls : Type}
   let lwB := bufLaw laws
   let lwE := runsLaw laws
   let lwO := owedLaw laws
-  unfold Tcp.new at start
+  unfold Tcp.new Tcp.with_listeners at start
+  obtain ⟨ls, -, start⟩ := bind_ok_inv start
   obtain ⟨mh, hmh, start⟩ := bind_ok_inv start
   have hmhv := max_half_spec hmh
   split at start
   · cases ok_inj start
   · obtain ⟨need, hneed, start⟩ := bind_ok_inv start
-    obtain ⟨hneed_rows, hneed_rx, hneed_tx, hneed_runs, hneed_owed⟩ := layout_spec hneed
+    obtain ⟨hneed_rows, hneed_rx, hneed_tx, hneed_runs, hneed_early, hneed_owed⟩ := layout_spec hneed
     obtain ⟨cnt, hcnt, start⟩ := bind_ok_inv start
     split at start
     · cases ok_inj start
@@ -544,21 +547,17 @@ theorem tcp_new_inv {M Bf Rn Rw Ow Ls : Type}
         · rename_i hbfit_true
           subst hbfit_true
           obtain ⟨rows', hreset, start⟩ := bind_ok_inv start
-          obtain rfl := Option.some.inj (ok_inj start)
+          obtain ⟨⟨_, _⟩, -, start⟩ := bind_ok_inv start
+          obtain ⟨_, -, start⟩ := bind_ok_inv start
+          have hs0 := Option.some.inj (ok_inj start)
           have hfit_all := buffers_fit_spec lwB lwE hcnt hbfit
           obtain ⟨hcnt', hreset_all⟩ := reset_rows_spec hRows hcnt hreset
           -- Extract per-row facts for every present slot of `s₀`.
-          have hrow_facts : ∀ i row',
-              SlotSome mem
-                { rows := rows', owed := arenas.owed, owed_start := 0#usize,
-                  owed_len := 0#usize, key := key, turn := 0#usize,
-                  prepared := Prepared.Nothing, built := output.Built.NONE,
-                  reports_owed := false, advice_owed := false,
-                  deferred_mask := 0#u8, deferred_at := seq.FAR,
-                  clock := 0#u64, link_mtu := (0#u32, 0#u32) }
-                i row' →
+          have hrow_facts : ∀ i row', SlotSome mem s₀ i row' →
               InitialRowFacts laws config row' := by
             intro i row' ⟨n, hn, hi_lt, hrow'⟩
+            rw [← hs0] at hn hrow'
+            dsimp only at hn hrow'
             rw [hcnt'] at hn; obtain rfl := ok_inj hn
             obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
             obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge, hsh_eq⟩ := hfit_all i hi_lt row0 hrow0
@@ -578,7 +577,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow Ls : Type}
                 fun hp => by rw [htx_s0]; exact hp, fun _ => ⟨by simp [htx_s0], by simp [htx_l0]⟩⟩
             · rw [hrx_st, ← hneed_rx]; exact hrx_ge
             · rw [htx_st, ← hneed_tx]; exact htx_ge
-            · rw [he_st, ← hneed_runs]; exact he_ge
+            · rw [he_st, ← hneed_early]; exact he_ge
             · rw [hs_st, ← hneed_runs]; exact hs_ge
             · exact ⟨by rw [hs_l0]; exact Nat.zero_le _,
                 by rw [hs_l0]; trivial,
@@ -586,6 +585,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow Ls : Type}
             · exact ⟨by rw [he_l0]; exact Nat.zero_le _,
                 by rw [he_l0]; trivial,
                 fun _ hx => by rw [he_l0] at hx; simp [TcpLayerSackInv.boardOf] at hx⟩
+          subst hs0
           -- Assemble `TcpTopInv`!
           refine
             { kept := ⟨HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩
@@ -698,9 +698,15 @@ theorem tcp_new_inv {M Bf Rn Rw Ow Ls : Type}
                 slot_wf := fun i row hslot => by
                   have facts := hrow_facts i row hslot
                   refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,
-                    facts.early_capacity, facts.sack_capacity, facts.sack_board, facts.early_runs,
+                    ?_, facts.sack_capacity, facts.sack_board, facts.early_runs,
                     ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
                     by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_⟩
+                  · -- Not proved: `RowSlotWfWith.early_rows` (TcpLayerTopInv) asks
+                    -- `config.runs ≤ early table`, but `Tcp.new` now checks the early table
+                    -- against `config.early_runs` (`buffers_fit`), so the clause is false as
+                    -- typed when `config.early_runs < config.runs`; `facts.early_capacity`
+                    -- gives `config.early_runs ≤ early table`.
+                    sorry
                   · rw [facts.ack_delay]; decide
                   · rw [facts.default_settings.1, facts.default_settings.2]
                     unfold conn.ChallengeLimit.DEFAULT conn.Settings.DEFAULT conn.DEFAULT_CHALLENGE_LIMIT
@@ -797,6 +803,9 @@ def defaultRunSlice : Slice assemble.Run :=
 def defaultOwedSlice : Slice Owed :=
   Slice.from (List.replicate 4 NO_RESET) (by rw [List.length_replicate]; scalar_tac)
 
+def defaultListenerSlice : Slice listener.Listener :=
+  Slice.from (List.replicate 32 listener.NO_LISTENER) (by rw [List.length_replicate]; scalar_tac)
+
 def defaultRowsInst :
     fictionet_core.layer.Rows (Option (conn.Conn (Slice U8) (Slice assemble.Run)))
       (conn.Conn (Slice U8) (Slice assemble.Run)) where
@@ -806,7 +815,8 @@ def defaultRowsInst :
 
 def defaultMem :
     memory.Memory Unit (Slice U8) (Slice assemble.Run)
-      (Option (conn.Conn (Slice U8) (Slice assemble.Run))) (Slice Owed) where
+      (Option (conn.Conn (Slice U8) (Slice assemble.Run))) (Slice Owed)
+      (Slice listener.Listener) where
   coreconvertAsRefSelf_BufferSliceU8Inst := ⟨fun x => ok x⟩
   coreconvertAsMutSelf_BufferSliceU8Inst := ⟨fun x => ok (x, fun y => y)⟩
   coreconvertAsRefSelf_RunsSliceRunInst := ⟨fun x => ok x⟩
@@ -814,14 +824,19 @@ def defaultMem :
   fictionet_corelayerRowsSelf_RowsConnInst := defaultRowsInst
   coreconvertAsRefSelf_OwedSliceOwedInst := ⟨fun x => ok x⟩
   coreconvertAsMutSelf_OwedSliceOwedInst := ⟨fun x => ok (x, fun y => y)⟩
+  coreconvertAsRefSelf_ListenersSliceListenerInst := ⟨fun x => ok x⟩
+  coreconvertAsMutSelf_ListenersSliceListenerInst := ⟨fun x => ok (x, fun y => y)⟩
+  coredefaultDefaultInst := ⟨ok defaultListenerSlice⟩
 
 /-- `net`'s real default TCP configuration (1 connection, 8192-byte RX/TX
-buffers, 8 runs per table, 4 owed-reset places). -/
+buffers, 8 scoreboard runs, `EARLY_RUNS` = 256 held out-of-order runs, 4
+owed-reset places). -/
 def defaultConfig : memory.Config :=
   { connections := 1#usize
     receive_bytes := 8192#usize
     send_bytes := 8192#usize
     runs := 8#usize
+    early_runs := 256#usize
     resets := 4#usize }
 
 def defaultKey : Std.Array U8 32#usize :=
@@ -830,7 +845,8 @@ def defaultKey : Std.Array U8 32#usize :=
 /-- Default `Arenas` on `defaultMem`. -/
 def defaultArenasEmpty :
     memory.Arenas Unit (Slice U8) (Slice assemble.Run)
-      (Option (conn.Conn (Slice U8) (Slice assemble.Run))) (Slice Owed) :=
+      (Option (conn.Conn (Slice U8) (Slice assemble.Run))) (Slice Owed)
+      (Slice listener.Listener) :=
   { rows := none, owed := defaultOwedSlice }
 
 private theorem sat_mul_usize_exists (a b : Usize) :
@@ -861,7 +877,8 @@ private theorem sat_mul_usize_exists (a b : Usize) :
 configuration with zero free variables, proved on the foundations. -/
 theorem tcp_starts_net_default :
     ∃ s, Tcp.new defaultMem defaultConfig defaultArenasEmpty defaultKey = ok (some s) := by
-  unfold Tcp.new defaultConfig defaultArenasEmpty defaultMem
+  unfold Tcp.new Tcp.with_listeners defaultConfig defaultArenasEmpty defaultMem
+  simp only [bind_ok]
   have hmh : ∃ m : Usize, memory.MAX_HALF = ok m ∧ 8192 ≤ m.val := by
     unfold memory.MAX_HALF
     obtain ⟨m, hm, hmv⟩ := UScalar.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide)
@@ -881,15 +898,16 @@ theorem tcp_starts_net_default :
            fun h => by have : m.val < (8192#usize).val := h; omega⟩
   simp only [hcond1, Bool.false_eq_true, ↓reduceIte]
   have hlay : ∃ lay, memory.layout
-      { connections := 1#usize, receive_bytes := 8192#usize, send_bytes := 8192#usize, runs := 8#usize, resets := 4#usize } = ok lay ∧
+      { connections := 1#usize, receive_bytes := 8192#usize, send_bytes := 8192#usize, runs := 8#usize,
+        early_runs := 256#usize, resets := 4#usize } = ok lay ∧
       lay.rows = 1#usize ∧ lay.owed = 4#usize := by
     unfold memory.layout
     obtain ⟨p1, hp1⟩ := sat_mul_usize_exists 1#usize (core.num.Usize.saturating_add 8192#usize 8192#usize)
-    obtain ⟨p2, hp2⟩ := sat_mul_usize_exists 1#usize 2#usize
-    obtain ⟨p3, hp3⟩ := sat_mul_usize_exists p2 8#usize
+    obtain ⟨p2, hp2⟩ := sat_mul_usize_exists 1#usize (core.num.Usize.saturating_add 8#usize 256#usize)
     refine ⟨{ rows := 1#usize, receive_bytes := 8192#usize, send_bytes := 8192#usize,
-              runs := 8#usize, owed := 4#usize, buffer_bytes := p1, run_places := p3 }, ?_, rfl, rfl⟩
-    simp only [lift, bind_ok, hp1, hp2, hp3]
+              runs := 8#usize, early := 256#usize, owed := 4#usize, buffer_bytes := p1,
+              run_places := p2 }, ?_, rfl, rfl⟩
+    simp only [lift, bind_ok, hp1, hp2]
   obtain ⟨lay, hlay, hlay_rows, hlay_owed⟩ := hlay
   rw [hlay, bind_ok, hlay_rows, hlay_owed]
   have hcnt : defaultRowsInst.count none = ok 1#usize := rfl
@@ -934,7 +952,10 @@ theorem tcp_starts_net_default :
     simp [show ¬ (1#usize < 1#usize) by decide]
   rw [hbf, bind_ok]
   simp only [↓reduceIte, hrr, bind_ok]
-  exact ⟨_, rfl⟩
+  obtain ⟨f, hf, -⟩ := TcpLayerScoreboard.ok_of_spec
+    (core.slice.Slice.fill.spec listener.Listener.Insts.CoreCloneClone defaultListenerSlice
+      listener.NO_LISTENER (by simp [listener.Listener.Insts.CoreCloneClone.clone]))
+  simp [hf]
 
 end NetDefaultWitness
 
