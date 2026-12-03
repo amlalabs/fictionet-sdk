@@ -594,10 +594,12 @@ theorem taken_spec (p : Slice U8) :
 
 /-! ## `v4.Host.addressed4` against `Addressed4 (hostOf c e4 e6)` -/
 
-/-- The source is bad for IPv4 arrival against `e4`. -/
-def SrcBad4 (e4 : List Cidr4) (s d : U32) : Prop :=
+/-- The source is bad for IPv4 arrival against `e4`; off a loopback link (`lb = false`)
+one of this host's own addresses is a bad source too (`v4::Host::addressed4`). -/
+def SrcBad4 (lb : Bool) (e4 : List Cidr4) (s d : U32) : Prop :=
   14 ≤ s.val / 268435456 ∨ s.val / 16777216 = 127 ∨ d.val / 16777216 = 127 ∨
-    ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val
+    (∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val) ∨
+    (lb = false ∧ ∃ e ∈ e4, e.address.val = s.val)
 
 /-- The destination is one of `e4`'s addresses. -/
 def IsLocal4 (e4 : List Cidr4) (d : U32) : Prop :=
@@ -907,19 +909,21 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (g4 : List U32)
     (hany : host.config.any_ip = false)
-    (hg4le : host.groups4_len.val ≤ 8)
-    (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
+    {sg : Slice U32} (hsg : mem.coreconvertAsRefSelf_Groups4SliceU32Inst.as_ref host.groups4 = ok sg)
+    (hg4le : host.groups4_len.val ≤ sg.length)
+    (hg4eq : sg.val.take host.groups4_len.val = g4)
     (s d : U32) (link : fictionet_interface_packets.LinkCast)
     (a : Slice Cidr4) (hle : host.v4_len.val ≤ a.length) :
     ∀ (n : Nat) (at' : Usize) (cast : v4.Cast4), host.v4_len.val - at'.val ≤ n →
-      v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-        host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max
-        host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
+      v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len host.address_limits
+        host.last4 host.last4_source host.identification host.last6 host.limit host.limit4 host.icmp host.payload_max
+        host.routes4_len host.routes6_len host.route_limits host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
         host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-        host.groups4 host.groups6 host.pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 s d link cast a at' ⦃ r =>
+        host.groups4 host.multicast_groups host.groups6 host.pmtu6 host.path_mtu_entries host.learned_pmtu host.link_mtu6 host.acquiring4 host.pmtu4 host.random s d link cast a at' ⦃ r =>
         r =
-          if ∃ e ∈ (a.val.take host.v4_len.val).drop at'.val, e.«prefix».val < 31 ∧ directed e = s.bv then .Not
+          if ∃ e ∈ (a.val.take host.v4_len.val).drop at'.val,
+              (e.«prefix».val < 31 ∧ directed e = s.bv) ∨ (e.address = s ∧ host.config.loopback = false) then .Not
           else final4F g4 d (((a.val.take host.v4_len.val).drop at'.val).foldl (fun c e => classify4F c e d) cast) link ⦄ := by
   have hbase : ∀ (cast : v4.Cast4),
       (do
@@ -980,7 +984,7 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :
       by_cases h14 : i15 = 14#u32
       · have hd14 : d.val / 268435456 = 14 := by rw [← hi15v, h14]; rfl
         simp only [h14, ↓reduceIte]
-        step with host_has_group4_spec mem host d hg4le as ⟨b4, hb4⟩
+        step with host_has_group4_spec mem host d hsg hg4le as ⟨b4, hb4⟩
         rw [hg4eq] at hb4
         have hb4_iff : b4 = true ↔ d ∈ g4 := by
           rw [hb4, List.any_eq_true]; simp [eq_comm]
@@ -991,11 +995,11 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :
           simp [hb4f, hany, final4F, hd14, hmem, WP.spec_ok]
       · have hnd14 : d.val / 268435456 ≠ 14 := fun h => h14 (UScalar.eq_of_val_eq (by rw [hi15v, h]; rfl))
         simp [h14, hany, final4F, hnd14, WP.spec_ok]
-  have hhost_eta : Host.mk host.config host.v4 host.v4_len host.v6 host.v6_len host.last4 host.last6
+  have hhost_eta : Host.mk host.config host.v4 host.v4_len host.v6 host.v6_len host.address_limits host.last4 host.last4_source host.identification host.last6
       host.limit host.limit4 host.icmp host.payload_max host.routes4_len
-      host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6
+      host.routes6_len host.route_limits host.now host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set
-      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 = host := by
+      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.multicast_groups host.groups6 host.pmtu6 host.path_mtu_entries host.learned_pmtu host.link_mtu6 host.acquiring4 host.pmtu4 host.random = host := by
     cases host; rfl
   intro n
   induction n with
@@ -1024,26 +1028,30 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :
         simpa [getElem!_pos, Slice.length] using he
       obtain ⟨o, ho, hov⟩ := ok_of_spec (broadcast_of_spec e)
       rw [ho, bind_ok]
+      have hskip : ∀ (P : Cidr4 → Prop) (rest : List Cidr4), ¬ P e →
+          ((∃ x ∈ e :: rest, P x) ↔ ∃ x ∈ rest, P x) := by
+        intro P rest hPe
+        constructor
+        · rintro ⟨x, hx, hpx⟩
+          rcases List.mem_cons.mp hx with rfl | hx'
+          · exact absurd hpx hPe
+          · exact ⟨x, hx', hpx⟩
+        · rintro ⟨x, hx, hpx⟩
+          exact ⟨x, List.mem_cons_of_mem _ hx, hpx⟩
       cases o with
       | none =>
-        obtain ⟨c1, hc1, hc1v⟩ := ok_of_spec (classify4_spec cast e d)
-        rw [hc1, bind_ok]
-        step as ⟨at1, hat1⟩
-        apply WP.spec_mono (ih at1 c1 (by scalar_tac))
-        intro r hr
-        rw [hr, hat1, hc1v, hdrop, ← he_eq]
-        simp [hov]
-      | some b =>
-        obtain ⟨hp31, hbv⟩ := hov
-        by_cases hbs : b = s
-        · simp only [hbs, ↓reduceIte, WP.spec_ok]
+        dsimp only
+        split
+        · rename_i hc
+          have hown : e.address = s ∧ host.config.loopback = false := by simpa using hc
+          simp only [WP.spec_ok]
           rw [hdrop, ← he_eq]
-          have hdir : directed e = s.bv := by rw [← hbv, hbs]
           have hex : ∃ x ∈ e :: (a.val.take host.v4_len.val).drop (at'.val + 1),
-              x.«prefix».val < 31 ∧ directed x = s.bv := ⟨e, List.mem_cons_self, hp31, hdir⟩
+              (x.«prefix».val < 31 ∧ directed x = s.bv) ∨ (x.address = s ∧ host.config.loopback = false) :=
+            ⟨e, List.mem_cons_self, Or.inr hown⟩
           simp only [hex, ↓reduceIte]
-        · simp only [hbs, ↓reduceIte]
-          have hdir : directed e ≠ s.bv := fun h => hbs (UScalar.eq_of_val_eq (by show b.bv.toNat = s.bv.toNat; rw [hbv, h]))
+        · rename_i hc
+          have hown : ¬ (e.address = s ∧ host.config.loopback = false) := by simpa using hc
           obtain ⟨c1, hc1, hc1v⟩ := ok_of_spec (classify4_spec cast e d)
           rw [hc1, bind_ok]
           step as ⟨at1, hat1⟩
@@ -1051,11 +1059,46 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :
           intro r hr
           rw [hr, hat1, hc1v, hdrop, ← he_eq]
           have hmem_iff : (∃ x ∈ e :: (a.val.take host.v4_len.val).drop (at'.val + 1),
-              x.«prefix».val < 31 ∧ directed x = s.bv) ↔
+              (x.«prefix».val < 31 ∧ directed x = s.bv) ∨ (x.address = s ∧ host.config.loopback = false)) ↔
               (∃ x ∈ (a.val.take host.v4_len.val).drop (at'.val + 1),
-              x.«prefix».val < 31 ∧ directed x = s.bv) := by
-            simp [hdir]
+              (x.«prefix».val < 31 ∧ directed x = s.bv) ∨ (x.address = s ∧ host.config.loopback = false)) :=
+            hskip _ _ (by rintro (⟨h1, _⟩ | h2); exacts [hov h1, hown h2])
           simp only [hmem_iff, List.foldl_cons]
+      | some b =>
+        obtain ⟨hp31, hbv⟩ := hov
+        by_cases hbs : b = s
+        · simp only [hbs, ↓reduceIte, WP.spec_ok]
+          rw [hdrop, ← he_eq]
+          have hdir : directed e = s.bv := by rw [← hbv, hbs]
+          have hex : ∃ x ∈ e :: (a.val.take host.v4_len.val).drop (at'.val + 1),
+              (x.«prefix».val < 31 ∧ directed x = s.bv) ∨ (x.address = s ∧ host.config.loopback = false) :=
+            ⟨e, List.mem_cons_self, Or.inl ⟨hp31, hdir⟩⟩
+          simp only [hex, ↓reduceIte]
+        · simp only [hbs, ↓reduceIte]
+          have hdir : directed e ≠ s.bv := fun h => hbs (UScalar.eq_of_val_eq (by show b.bv.toNat = s.bv.toNat; rw [hbv, h]))
+          split
+          · rename_i hc
+            have hown : e.address = s ∧ host.config.loopback = false := by simpa using hc
+            simp only [WP.spec_ok]
+            rw [hdrop, ← he_eq]
+            have hex : ∃ x ∈ e :: (a.val.take host.v4_len.val).drop (at'.val + 1),
+                (x.«prefix».val < 31 ∧ directed x = s.bv) ∨ (x.address = s ∧ host.config.loopback = false) :=
+              ⟨e, List.mem_cons_self, Or.inr hown⟩
+            simp only [hex, ↓reduceIte]
+          · rename_i hc
+            have hown : ¬ (e.address = s ∧ host.config.loopback = false) := by simpa using hc
+            obtain ⟨c1, hc1, hc1v⟩ := ok_of_spec (classify4_spec cast e d)
+            rw [hc1, bind_ok]
+            step as ⟨at1, hat1⟩
+            apply WP.spec_mono (ih at1 c1 (by scalar_tac))
+            intro r hr
+            rw [hr, hat1, hc1v, hdrop, ← he_eq]
+            have hmem_iff : (∃ x ∈ e :: (a.val.take host.v4_len.val).drop (at'.val + 1),
+                (x.«prefix».val < 31 ∧ directed x = s.bv) ∨ (x.address = s ∧ host.config.loopback = false)) ↔
+                (∃ x ∈ (a.val.take host.v4_len.val).drop (at'.val + 1),
+                (x.«prefix».val < 31 ∧ directed x = s.bv) ∨ (x.address = s ∧ host.config.loopback = false)) :=
+              hskip _ _ (by rintro (⟨_, h1⟩ | h2); exacts [hdir h1, hown h2])
+            simp only [hmem_iff, List.foldl_cons]
     · simp only [hlt, ↓reduceIte]
       have hge : host.v4_len.val ≤ at'.val := by scalar_tac
       have hnil : (a.val.take host.v4_len.val).drop at'.val = [] := by
@@ -1118,12 +1161,13 @@ theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s4 : Slice Cidr4)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
-    (hg4le : host.groups4_len.val ≤ 8) (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
+    {sg : Slice U32} (hsg : mem.coreconvertAsRefSelf_Groups4SliceU32Inst.as_ref host.groups4 = ok sg)
+    (hg4le : host.groups4_len.val ≤ sg.length) (hg4eq : sg.val.take host.groups4_len.val = g4)
     (hany : host.config.any_ip = false)
     (s d : U32) (link : fictionet_interface_packets.LinkCast) :
     v4.Host.addressed4 mem host s d link ⦃ r =>
       r =
-        if SrcBad4 e4 s d then .Not
+        if SrcBad4 host.config.loopback e4 s d then .Not
         else if IsLocal4 e4 d then final4F g4 d .Ours link
         else if IsBcast4 e4 d then .Broadcast
         else if IsGroup4 g4 d then .Multicast
@@ -1137,7 +1181,7 @@ theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
   have ei2v : i2.val = d.val / 16777216 := by rw [hi2, Nat.shiftRight_eq_div_pow]
   by_cases hbad : ((i >= 14#u32) || (i1 = 127#u32)) || (i2 = 127#u32)
   · simp only [hbad, ↓reduceIte, WP.spec_ok]
-    have hsb : SrcBad4 e4 s d := by
+    have hsb : SrcBad4 host.config.loopback e4 s d := by
       simp only [Bool.or_eq_true, decide_eq_true_eq] at hbad
       rcases hbad with (h | h) | h
       · left; rw [← eiv]; scalar_tac
@@ -1161,29 +1205,37 @@ theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     have hrun : ∀ (c0 : v4.Cast4),
         (do
           let addresses ← mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4
-          v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-            host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max
-            host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
+          v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len host.address_limits
+            host.last4 host.last4_source host.identification host.last6 host.limit host.limit4 host.icmp host.payload_max
+            host.routes4_len host.routes6_len host.route_limits host.now host.last4_until host.last6_until
             host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
             host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-            host.groups4 host.groups6 host.pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 s d link c0 addresses 0#usize) ⦃ r =>
+            host.groups4 host.multicast_groups host.groups6 host.pmtu6 host.path_mtu_entries host.learned_pmtu host.link_mtu6 host.acquiring4 host.pmtu4 host.random s d link c0 addresses 0#usize) ⦃ r =>
           r =
-            if ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val then .Not
+            if (∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val) ∨
+              (host.config.loopback = false ∧ ∃ e ∈ e4, e.address.val = s.val) then .Not
             else final4F g4 d (e4.foldl (fun acc e => classify4F acc e d) c0) link ⦄ := by
       intro c0
       rw [hs4, bind_ok]
-      apply WP.spec_mono (addressed4_loop_spec mem host g4 hany hg4le hg4eq s d link s4 hs4le host.v4_len.val 0#usize c0 (by simp))
+      apply WP.spec_mono (addressed4_loop_spec mem host g4 hany hsg hg4le hg4eq s d link s4 hs4le host.v4_len.val 0#usize c0 (by simp))
       intro r hr
       rw [hr]
       have hdrop0 : (s4.val.take host.v4_len.val).drop (0#usize : Usize).val = e4 := by
         simp [hs4eq]
       rw [hdrop0]
-      have hiff : (∃ e ∈ e4, e.«prefix».val < 31 ∧ directed e = s.bv) ↔
-          (∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val) := by
-        constructor <;> rintro ⟨e, he, hp, hd⟩ <;> refine ⟨e, he, hp, ?_⟩
-        · rw [hd]; rfl
-        · exact BitVec.eq_of_toNat_eq (by rw [hd]; rfl)
-      by_cases hsb' : ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val
+      have hiff : (∃ e ∈ e4, (e.«prefix».val < 31 ∧ directed e = s.bv) ∨
+            (e.address = s ∧ host.config.loopback = false)) ↔
+          ((∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val) ∨
+            (host.config.loopback = false ∧ ∃ e ∈ e4, e.address.val = s.val)) := by
+        constructor
+        · rintro ⟨e, he, ⟨hp, hd⟩ | ⟨ha, hl⟩⟩
+          · exact Or.inl ⟨e, he, hp, by rw [hd]; rfl⟩
+          · exact Or.inr ⟨hl, e, he, by rw [ha]⟩
+        · rintro (⟨e, he, hp, hd⟩ | ⟨hl, e, he, ha⟩)
+          · exact ⟨e, he, Or.inl ⟨hp, BitVec.eq_of_toNat_eq (by rw [hd]; rfl)⟩⟩
+          · exact ⟨e, he, Or.inr ⟨UScalar.eq_of_val_eq ha, hl⟩⟩
+      by_cases hsb' : (∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val) ∨
+          (host.config.loopback = false ∧ ∃ e ∈ e4, e.address.val = s.val)
       · simp [hiff.mpr hsb', hsb']
       · simp [mt hiff.mp hsb', hsb']
     by_cases hbc0 : (d = core.num.U32.MAX) || (d = 0#u32)
@@ -1203,10 +1255,11 @@ theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       have hbcast : IsBcast4 e4 d := by
         rcases hd0m with e1 | e1 <;> [exact Or.inl e1; exact Or.inr (Or.inl e1)]
       rw [hr, foldl_classify4_keep e4 d .Broadcast (by simp)]
-      by_cases hsb' : ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val
-      · have hsb : SrcBad4 e4 s d := Or.inr (Or.inr (Or.inr hsb'))
+      by_cases hsb' : (∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val) ∨
+            (host.config.loopback = false ∧ ∃ e ∈ e4, e.address.val = s.val)
+      · have hsb : SrcBad4 host.config.loopback e4 s d := Or.inr (Or.inr (Or.inr hsb'))
         simp [hsb', hsb]
-      · have hnsb : ¬ SrcBad4 e4 s d := by
+      · have hnsb : ¬ SrcBad4 host.config.loopback e4 s d := by
           unfold SrcBad4; rintro (h | h | h | h) <;> [exact hnb (Or.inl h); exact hnb (Or.inr (Or.inl h)); exact hnb (Or.inr (Or.inr h)); exact hsb' h]
         simp [hsb', hnsb, hnot_loc, hbcast, final4F]
     · simp only [hbc0, Bool.false_eq_true, ↓reduceIte]
@@ -1228,10 +1281,11 @@ theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
           · exact directed_not_mcast e (hok.2.2.2.2.2.1 e he).2.2.2.1 hp (by omega)
         have hgrp : IsGroup4 g4 d := Or.inl hdv
         rw [hr, foldl_classify4_keep e4 d .Multicast (by simp)]
-        by_cases hsb' : ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val
-        · have hsb : SrcBad4 e4 s d := Or.inr (Or.inr (Or.inr hsb'))
+        by_cases hsb' : (∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val) ∨
+            (host.config.loopback = false ∧ ∃ e ∈ e4, e.address.val = s.val)
+        · have hsb : SrcBad4 host.config.loopback e4 s d := Or.inr (Or.inr (Or.inr hsb'))
           simp only [hsb', hsb, ↓reduceIte]
-        · have hnsb : ¬ SrcBad4 e4 s d := by
+        · have hnsb : ¬ SrcBad4 host.config.loopback e4 s d := by
             unfold SrcBad4; rintro (h | h | h | h) <;> [exact hnb (Or.inl h); exact hnb (Or.inr (Or.inl h)); exact hnb (Or.inr (Or.inr h)); exact hsb' h]
           simp only [hsb', hnsb, hnot_loc, hnot_bc, hgrp, ↓reduceIte, final4F]
       · simp only [hmc, ↓reduceIte, bind_ok]
@@ -1239,10 +1293,11 @@ theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
         intro r hr
         have hnmc : d.val ≠ 3758096385 := fun h => hmc (UScalar.eq_of_val_eq (by rw [h]; rfl))
         rw [hr, foldl_classify4_not e4 d hdir_ne]
-        by_cases hsb' : ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val
-        · have hsb : SrcBad4 e4 s d := Or.inr (Or.inr (Or.inr hsb'))
+        by_cases hsb' : (∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val) ∨
+            (host.config.loopback = false ∧ ∃ e ∈ e4, e.address.val = s.val)
+        · have hsb : SrcBad4 host.config.loopback e4 s d := Or.inr (Or.inr (Or.inr hsb'))
           simp only [hsb', hsb, ↓reduceIte]
-        · have hnsb : ¬ SrcBad4 e4 s d := by
+        · have hnsb : ¬ SrcBad4 host.config.loopback e4 s d := by
             unfold SrcBad4; rintro (h | h | h | h) <;> [exact hnb (Or.inl h); exact hnb (Or.inr (Or.inl h)); exact hnb (Or.inr (Or.inr h)); exact hsb' h]
           simp only [hsb', hnsb, ↓reduceIte]
           by_cases hloc : IsLocal4 e4 d
@@ -1403,7 +1458,7 @@ theorem addressed4_iff_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (s d : U32) (hs : s.val = v4Src w) (hd : d.val = v4Dst w)
     (link : fictionet_interface_packets.LinkCast) :
     let cast :=
-      if SrcBad4 e4 s d then v4.Cast4.Not
+      if SrcBad4 c.loopback e4 s d then v4.Cast4.Not
       else if IsLocal4 e4 d then final4F g4 d .Ours link
       else if IsBcast4 e4 d then .Broadcast
       else if IsGroup4 g4 d then .Multicast
@@ -1437,7 +1492,7 @@ theorem addressed4_iff_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     · omega
     · exact (hok.2.2.2.2.2.2.2.1 d hm).1
   have haddr : Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ↔
-      ¬ SrcBad4 e4 s d ∧ (IsLocal4 e4 d ∨ IsBcast4 e4 d ∨ IsGroup4 g4 d) ∧
+      ¬ SrcBad4 c.loopback e4 s d ∧ (IsLocal4 e4 d ∨ IsBcast4 e4 d ∨ IsGroup4 g4 d) ∧
       (link = .Broadcast → IsBcast4 e4 d ∨ d.val / 268435456 = 14) := by
     unfold Addressed4 SrcBad4
     rw [hsrc_eq, hdst_eq, destined4_hostOf_iff c e4 e6 g4 g6 hok, validSource4_hostOf_iff,
@@ -1459,7 +1514,7 @@ theorem addressed4_iff_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       · exact hnsb (Or.inr (Or.inl hs127))
       · exact hnsb (Or.inr (Or.inr (Or.inr hdir)))
   dsimp only
-  by_cases hsb : SrcBad4 e4 s d
+  by_cases hsb : SrcBad4 c.loopback e4 s d
   · simp [hsb, haddr]
   · by_cases hloc : IsLocal4 e4 d
     · obtain ⟨hnb, hlt14, _, _⟩ := local4_facts c e4 e6 g4 g6 hok d hloc

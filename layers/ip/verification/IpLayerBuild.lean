@@ -332,212 +332,224 @@ private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Typ
       have hdrop : addrs6.val.drop a6.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
       rw [hdrop, List.append_nil]; exact haddr6
 
+/-- `Ip::build`'s group loop over the arena `s`: each call is `Host.join_group4`, so only
+`groups4_len` and `groups4` change, the count stays within `multicast_groups.1`, and on
+success every configured group is reportable and the joined groups are `acc ++` the rest. -/
 private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (groups4 : Slice U32) :
-    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ok1 : Bool) (g4i : Usize) (acc4 : List U32),
-      groups4.length - g4i.val ≤ fuel →
-      g4i.val ≤ groups4.length →
-      ip.host.groups4_len.val ≤ 8 →
-      (∀ x, (ip.host.groups4.val.take ip.host.groups4_len.val).any (fun g => decide (g = x)) =
-        acc4.any (fun g => decide (g = x))) →
-      ∃ ip' ok', Ip.build_loop2 mem groups4 ip ok1 g4i = ok (ip', ok') ∧
-        ip'.reasm = ip.reasm ∧
-        (ip'.host.config = ip.host.config ∧ ip'.host.link_mtu6 = ip.host.link_mtu6) ∧
-        ip'.host.v4 = ip.host.v4 ∧ ip'.host.v4_len = ip.host.v4_len ∧
-        ip'.host.v6 = ip.host.v6 ∧ ip'.host.v6_len = ip.host.v6_len ∧
-        ip'.host.limit = ip.host.limit ∧ ip'.host.limit4 = ip.host.limit4 ∧
-        ip'.host.icmp = ip.host.icmp ∧
-        ip'.host.routes4_len = ip.host.routes4_len ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
-        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧ ip'.host.pmtu6 = ip.host.pmtu6 ∧
-        ip'.host.groups6_len = ip.host.groups6_len ∧ ip'.host.groups6 = ip.host.groups6 ∧
-        ip'.host.groups4_len.val ≤ 8 ∧
-        ip'.host.acquiring4 = ip.host.acquiring4 ∧
-        (ok' = true → ok1 = true ∧
-          (∀ g ∈ groups4.val.drop g4i.val, g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32) ∧
-          ∀ x, (ip'.host.groups4.val.take ip'.host.groups4_len.val).any (fun g => decide (g = x)) =
-            (acc4 ++ groups4.val.drop g4i.val).any (fun g => decide (g = x)))
-  | 0, ip, ok1, g4i, acc4, hfuel, hle, hg4le, hmem => by
-    have heq : g4i.val = groups4.length := by omega
-    have hnot : ¬ (g4i < Slice.len groups4) := by scalar_tac
-    have hdrop : groups4.val.drop g4i.val = [] := List.drop_eq_nil_iff.mpr (by rw [heq])
-    refine ⟨ip, ok1, by rw [Ip.build_loop2]; simp [hnot], rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg4le, rfl, fun h => ⟨h, ?_, ?_⟩⟩
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (groups4 : Slice U32)
+    (law : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Groups4SliceU32Inst
+      mem.coreconvertAsMutSelf_Groups4SliceU32Inst) :
+    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ok1 : Bool) (gi : Usize)
+      (acc : List U32) (s : Slice U32),
+      groups4.length - gi.val ≤ fuel →
+      gi.val ≤ groups4.length →
+      mem.coreconvertAsRefSelf_Groups4SliceU32Inst.as_ref ip.host.groups4 = ok s →
+      ip.host.multicast_groups.1.val ≤ s.length →
+      ip.host.groups4_len.val ≤ ip.host.multicast_groups.1.val →
+      (∀ x, (s.val.take ip.host.groups4_len.val).any (fun g => decide (g = x)) =
+        acc.any (fun g => decide (g = x))) →
+      ∃ ip' ok', Ip.build_loop2 mem groups4 ip ok1 gi = ok (ip', ok') ∧
+        ip' = { ip with host := { ip.host with groups4_len := ip'.host.groups4_len, groups4 := ip'.host.groups4 } } ∧
+        ip'.host.groups4_len.val ≤ ip.host.multicast_groups.1.val ∧
+        ∃ s', mem.coreconvertAsRefSelf_Groups4SliceU32Inst.as_ref ip'.host.groups4 = ok s' ∧
+          s'.length = s.length ∧
+          (ok' = true → ok1 = true ∧
+            (∀ g ∈ groups4.val.drop gi.val, g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32) ∧
+            ∀ x, (s'.val.take ip'.host.groups4_len.val).any (fun g => decide (g = x)) =
+              (acc ++ groups4.val.drop gi.val).any (fun g => decide (g = x)))
+  | 0, ip, ok1, gi, acc, s, hfuel, hle, hs, hcap, hgle, hmem => by
+    have heq : gi.val = groups4.length := by omega
+    have hnot : ¬ (gi < Slice.len groups4) := by scalar_tac
+    have hdrop : groups4.val.drop gi.val = [] := List.drop_eq_nil_iff.mpr (by rw [heq])
+    have hcf : ((gi < Slice.len groups4) && ok1) = false := by simp [hnot]
+    refine ⟨ip, ok1, by rw [Ip.build_loop2]; simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, hgle, s, hs, rfl,
+      fun h => ⟨h, ?_, ?_⟩⟩
     · rw [hdrop]; intro _ hm; cases hm
     · rw [hdrop, List.append_nil]; exact hmem
-  | fuel + 1, ip, ok1, g4i, acc4, hfuel, hle, hg4le, hmem => by
-    by_cases hcond : ((g4i < Slice.len groups4) && ok1) = true
+  | fuel + 1, ip, ok1, gi, acc, s, hfuel, hle, hs, hcap, hgle, hmem => by
+    by_cases hcond : ((gi < Slice.len groups4) && ok1) = true
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
       obtain ⟨hlt_s, hok1⟩ := hcond
-      have hlt : g4i.val < groups4.length := by scalar_tac
-      obtain ⟨grp, hidx, hgrp⟩ := ok_of_spec (Slice.index_usize_spec groups4 g4i hlt)
-      obtain ⟨b, h', hjoin, hc, hv4, hv4l, hv6, hv6l, _, _, hlim, hlim4, hicmp, _, hr4l, hr6l,
-        hnow, hww, hpm, _, _, hg6l, hg6, hg4le', hacquiring, hpost⟩ :=
-        host_join_group4_spec mem ip.host acc4 grp hg4le hmem
-      obtain ⟨g41, hg41, hg41v⟩ := ok_of_spec
-        (Usize.add_spec (x := g4i) (y := 1#usize) (by have := groups4.property; scalar_tac))
-      have hg41_v : g41.val = g4i.val + 1 := by
+      have hlt : gi.val < groups4.length := by scalar_tac
+      obtain ⟨grp, hidx, hgrp⟩ := ok_of_spec (Slice.index_usize_spec groups4 gi hlt)
+      obtain ⟨gi1, hgi1, hgi1v⟩ := ok_of_spec
+        (Usize.add_spec (x := gi) (y := 1#usize) (by have := groups4.property; scalar_tac))
+      obtain ⟨b, h', hjoin, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        hgle', _, hframe, s1, hs1, hs1l, hpost⟩ :=
+        host_join_group4_spec mem ip.host acc grp law hs hcap hgle hmem
+      have hmg : h'.multicast_groups = ip.host.multicast_groups := by rw [hframe]
+      have hgi1_v : gi1.val = gi.val + 1 := by
         have h1 : (1#usize : Usize).val = 1 := rfl
-        rw [hg41v, h1]
+        rw [hgi1v, h1]
       let ok2 : Bool := if b then ok1 else false
       have hok2_ok : (if b then ok ok1 else ok false) = ok ok2 := by dsimp only [ok2]; cases b <;> rfl
       cases hb : b with
       | false =>
         have hok2_f : ok2 = false := by simp [ok2, hb]
-        have hrun : Ip.build_loop2 mem groups4 ip ok1 g4i = ok ({ ip with host := h' }, false) := by
+        have hrun : Ip.build_loop2 mem groups4 ip ok1 gi = ok ({ ip with host := h' }, false) := by
           rw [Ip.build_loop2]
-          have hct : ((g4i < Slice.len groups4) && ok1) = true := by simp [hlt_s, hok1]
-          change (if ((g4i < Slice.len groups4) && ok1) = true then _ else _) = _
+          have hct : ((gi < Slice.len groups4) && ok1) = true := by simp [hlt_s, hok1]
+          change (if ((gi < Slice.len groups4) && ok1) = true then _ else _) = _
           simp only [hct, ↓reduceIte]
           rw [hidx, bind_ok, bind_pair_ok hjoin]
-          rw [hok2_ok, bind_ok, hok2_f, hg41, bind_ok]
+          rw [hok2_ok, bind_ok, hok2_f, hgi1, bind_ok]
           rw [Ip.build_loop2]
-          change (if ((g41 < Slice.len groups4) && false) = true then _ else _) = _
+          change (if ((gi1 < Slice.len groups4) && false) = true then _ else _) = _
           simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨{ ip with host := h' }, false, hrun, rfl, hc, hv4, hv4l, hv6, hv6l, hlim, hlim4,
-          hicmp, hr4l, hr6l, hnow, hww, hpm, hg6l, hg6, hg4le', hacquiring, fun hc => Bool.noConfusion hc⟩
+        refine ⟨{ ip with host := h' }, false, hrun, ?_, hgle', s1, hs1, hs1l, fun hc => Bool.noConfusion hc⟩
+        show { ip with host := h' } = { ip with host := { ip.host with groups4_len := h'.groups4_len, groups4 := h'.groups4 } }
+        conv_lhs => rw [hframe]
       | true =>
         obtain ⟨hgd, hgne, hmem'⟩ := hpost hb
-        obtain ⟨ip', ok', hloop, hr', hc', hv4', hv4l', hv6', hv6l', hlim', hlim4', hicmp',
-          hr4l', hr6l', hnow', hww', hpm', hg6l', hg6', hg4le'', hacquiring', hpost'⟩ :=
-          build_loop2_spec mem groups4 fuel { ip with host := h' } ok2 g41 (acc4 ++ [grp])
-            (by omega) (by omega) hg4le' hmem'
-        have hrun : Ip.build_loop2 mem groups4 ip ok1 g4i = ok (ip', ok') := by
+        obtain ⟨ip', ok', hloop, hip', hgle'', s2, hs2, hs2l, hpost'⟩ :=
+          build_loop2_spec mem groups4 law fuel { ip with host := h' } ok2 gi1 (acc ++ [grp]) s1
+            (by omega) (by omega) hs1 (by show h'.multicast_groups.1.val ≤ _; rw [hmg, hs1l]; exact hcap)
+            (by show h'.groups4_len.val ≤ h'.multicast_groups.1.val; rw [hmg]; exact hgle') hmem'
+        have hrun : Ip.build_loop2 mem groups4 ip ok1 gi = ok (ip', ok') := by
           rw [Ip.build_loop2]
-          have hct : ((g4i < Slice.len groups4) && ok1) = true := by simp [hlt_s, hok1]
-          change (if ((g4i < Slice.len groups4) && ok1) = true then _ else _) = _
+          have hct : ((gi < Slice.len groups4) && ok1) = true := by simp [hlt_s, hok1]
+          change (if ((gi < Slice.len groups4) && ok1) = true then _ else _) = _
           simp only [hct, ↓reduceIte]
           rw [hidx, bind_ok, bind_pair_ok hjoin]
-          rw [hok2_ok, bind_ok, hg41, bind_ok, hloop]
-        refine ⟨ip', ok', hrun, hr', ⟨hc'.1.trans hc.1, hc'.2.trans hc.2⟩, hv4'.trans hv4, hv4l'.trans hv4l,
-          hv6'.trans hv6, hv6l'.trans hv6l, hlim'.trans hlim, hlim4'.trans hlim4,
-          hicmp'.trans hicmp, hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww, hpm'.trans hpm,
-          hg6l'.trans hg6l, hg6'.trans hg6, hg4le'',
-          hacquiring'.trans hacquiring, fun hok' => ?_⟩
+          rw [hok2_ok, bind_ok, hgi1, bind_ok, hloop]
+        refine ⟨ip', ok', hrun, ?_, ?_, s2, hs2, hs2l.trans hs1l, fun hok' => ?_⟩
+        · refine hip'.trans ?_
+          show { ip with host := { h' with groups4_len := ip'.host.groups4_len, groups4 := ip'.host.groups4 } } = _
+          rw [hframe]
+        · have := hgle''
+          rw [show ({ ip with host := h' } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe).host.multicast_groups =
+            ip.host.multicast_groups from hmg] at this
+          exact this
         obtain ⟨_, hrest_ok, hfin⟩ := hpost' hok'
-        have hcons : grp :: groups4.val.drop g41.val = groups4.val.drop g4i.val := by
-          rw [hg41_v, hgrp]; exact List.cons_getElem_drop_succ (h := hlt)
+        have hcons : grp :: groups4.val.drop gi1.val = groups4.val.drop gi.val := by
+          rw [hgi1_v, hgrp]; exact List.cons_getElem_drop_succ (h := hlt)
         refine ⟨hok1, fun g hg => ?_, fun x => ?_⟩
         · rw [← hcons, List.mem_cons] at hg
           rcases hg with rfl | htl
           · exact ⟨hgd, hgne⟩
           · exact hrest_ok g htl
         · rw [hfin x, List.append_assoc, List.singleton_append, hcons]
-    · have hcf : ((g4i < Slice.len groups4) && ok1) = false := Bool.eq_false_iff.mpr hcond
+    · have hcf : ((gi < Slice.len groups4) && ok1) = false := Bool.eq_false_iff.mpr hcond
       refine ⟨ip, ok1, by
         rw [Ip.build_loop2]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg4le, rfl, fun hok1 => ⟨hok1, ?_, ?_⟩⟩
-      · have hnot : ¬ (g4i < Slice.len groups4) := fun hlt => hcond (by simp [hlt, hok1])
-        have hge : groups4.length ≤ g4i.val := by scalar_tac
-        have hdrop : groups4.val.drop g4i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
+        simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, hgle, s, hs, rfl, fun hok1 => ⟨hok1, ?_, ?_⟩⟩
+      · have hnot : ¬ (gi < Slice.len groups4) := fun hlt => hcond (by simp [hlt, hok1])
+        have hge : groups4.length ≤ gi.val := by scalar_tac
+        have hdrop : groups4.val.drop gi.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
         rw [hdrop]; intro _ hm; cases hm
-      · have hnot : ¬ (g4i < Slice.len groups4) := fun hlt => hcond (by simp [hlt, hok1])
-        have hge : groups4.length ≤ g4i.val := by scalar_tac
-        have hdrop : groups4.val.drop g4i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
+      · have hnot : ¬ (gi < Slice.len groups4) := fun hlt => hcond (by simp [hlt, hok1])
+        have hge : groups4.length ≤ gi.val := by scalar_tac
+        have hdrop : groups4.val.drop gi.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
         rw [hdrop, List.append_nil]; exact hmem
 
+/-- `Ip::build`'s group loop over the arena `s`: each call is `Host.join_group6`, so only
+`groups6_len` and `groups6` change, the count stays within `multicast_groups.2`, and on
+success every configured group is reportable and the joined groups are `acc ++` the rest. -/
 private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (groups6 : Slice U128) :
-    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ok1 : Bool) (g6i : Usize) (acc6 : List U128),
-      groups6.length - g6i.val ≤ fuel →
-      g6i.val ≤ groups6.length →
-      ip.host.groups6_len.val ≤ 8 →
-      (∀ x, (ip.host.groups6.val.take ip.host.groups6_len.val).any (fun g => decide (g = x)) =
-        acc6.any (fun g => decide (g = x))) →
-      ∃ ip' ok', Ip.build_loop3 mem groups6 ip ok1 g6i = ok (ip', ok') ∧
-        ip'.reasm = ip.reasm ∧
-        (ip'.host.config = ip.host.config ∧ ip'.host.link_mtu6 = ip.host.link_mtu6) ∧
-        ip'.host.v4 = ip.host.v4 ∧ ip'.host.v4_len = ip.host.v4_len ∧
-        ip'.host.v6 = ip.host.v6 ∧ ip'.host.v6_len = ip.host.v6_len ∧
-        ip'.host.limit = ip.host.limit ∧ ip'.host.limit4 = ip.host.limit4 ∧
-        ip'.host.icmp = ip.host.icmp ∧
-        ip'.host.routes4_len = ip.host.routes4_len ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
-        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧ ip'.host.pmtu6 = ip.host.pmtu6 ∧
-        ip'.host.groups4_len = ip.host.groups4_len ∧ ip'.host.groups4 = ip.host.groups4 ∧
-        ip'.host.groups6_len.val ≤ 8 ∧
-        ip'.host.acquiring4 = ip.host.acquiring4 ∧
-        (ok' = true → ok1 = true ∧
-          (∀ g ∈ groups6.val.drop g6i.val, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧ g ≠ mld.ALL_NODES) ∧
-          ∀ x, (ip'.host.groups6.val.take ip'.host.groups6_len.val).any (fun g => decide (g = x)) =
-            (acc6 ++ groups6.val.drop g6i.val).any (fun g => decide (g = x)))
-  | 0, ip, ok1, g6i, acc6, hfuel, hle, hg6le, hmem => by
-    have heq : g6i.val = groups6.length := by omega
-    have hnot : ¬ (g6i < Slice.len groups6) := by scalar_tac
-    have hdrop : groups6.val.drop g6i.val = [] := List.drop_eq_nil_iff.mpr (by rw [heq])
-    refine ⟨ip, ok1, by rw [Ip.build_loop3]; simp [hnot], rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg6le, rfl, fun h => ⟨h, ?_, ?_⟩⟩
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (groups6 : Slice U128)
+    (law : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Groups6SliceU128Inst
+      mem.coreconvertAsMutSelf_Groups6SliceU128Inst) :
+    ∀ (fuel : Nat) (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (ok1 : Bool) (gi : Usize)
+      (acc : List U128) (s : Slice U128),
+      groups6.length - gi.val ≤ fuel →
+      gi.val ≤ groups6.length →
+      mem.coreconvertAsRefSelf_Groups6SliceU128Inst.as_ref ip.host.groups6 = ok s →
+      ip.host.multicast_groups.2.val ≤ s.length →
+      ip.host.groups6_len.val ≤ ip.host.multicast_groups.2.val →
+      (∀ x, (s.val.take ip.host.groups6_len.val).any (fun g => decide (g = x)) =
+        acc.any (fun g => decide (g = x))) →
+      ∃ ip' ok', Ip.build_loop3 mem groups6 ip ok1 gi = ok (ip', ok') ∧
+        ip' = { ip with host := { ip.host with groups6_len := ip'.host.groups6_len, groups6 := ip'.host.groups6 } } ∧
+        ip'.host.groups6_len.val ≤ ip.host.multicast_groups.2.val ∧
+        ∃ s', mem.coreconvertAsRefSelf_Groups6SliceU128Inst.as_ref ip'.host.groups6 = ok s' ∧
+          s'.length = s.length ∧
+          (ok' = true → ok1 = true ∧
+            (∀ g ∈ groups6.val.drop gi.val, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧ g ≠ mld.ALL_NODES) ∧
+            ∀ x, (s'.val.take ip'.host.groups6_len.val).any (fun g => decide (g = x)) =
+              (acc ++ groups6.val.drop gi.val).any (fun g => decide (g = x)))
+  | 0, ip, ok1, gi, acc, s, hfuel, hle, hs, hcap, hgle, hmem => by
+    have heq : gi.val = groups6.length := by omega
+    have hnot : ¬ (gi < Slice.len groups6) := by scalar_tac
+    have hdrop : groups6.val.drop gi.val = [] := List.drop_eq_nil_iff.mpr (by rw [heq])
+    have hcf : ((gi < Slice.len groups6) && ok1) = false := by simp [hnot]
+    refine ⟨ip, ok1, by rw [Ip.build_loop3]; simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, hgle, s, hs, rfl,
+      fun h => ⟨h, ?_, ?_⟩⟩
     · rw [hdrop]; intro _ hm; cases hm
     · rw [hdrop, List.append_nil]; exact hmem
-  | fuel + 1, ip, ok1, g6i, acc6, hfuel, hle, hg6le, hmem => by
-    by_cases hcond : ((g6i < Slice.len groups6) && ok1) = true
+  | fuel + 1, ip, ok1, gi, acc, s, hfuel, hle, hs, hcap, hgle, hmem => by
+    by_cases hcond : ((gi < Slice.len groups6) && ok1) = true
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
       obtain ⟨hlt_s, hok1⟩ := hcond
-      have hlt : g6i.val < groups6.length := by scalar_tac
-      obtain ⟨grp, hidx, hgrp⟩ := ok_of_spec (Slice.index_usize_spec groups6 g6i hlt)
-      obtain ⟨b, h', hjoin, hc, hv4, hv4l, hv6, hv6l, _, _, hlim, hlim4, hicmp, _, hr4l, hr6l,
-        hnow, hww, hpm, _, _, hg4l, hg4, hg6le', hacquiring, hpost⟩ :=
-        host_join_group6_spec mem ip.host acc6 grp hg6le hmem
-      obtain ⟨g61, hg61, hg61v⟩ := ok_of_spec
-        (Usize.add_spec (x := g6i) (y := 1#usize) (by have := groups6.property; scalar_tac))
-      have hg61_v : g61.val = g6i.val + 1 := by
+      have hlt : gi.val < groups6.length := by scalar_tac
+      obtain ⟨grp, hidx, hgrp⟩ := ok_of_spec (Slice.index_usize_spec groups6 gi hlt)
+      obtain ⟨gi1, hgi1, hgi1v⟩ := ok_of_spec
+        (Usize.add_spec (x := gi) (y := 1#usize) (by have := groups6.property; scalar_tac))
+      obtain ⟨b, h', hjoin, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        hgle', _, hframe, s1, hs1, hs1l, hpost⟩ :=
+        host_join_group6_spec mem ip.host acc grp law hs hcap hgle hmem
+      have hmg : h'.multicast_groups = ip.host.multicast_groups := by rw [hframe]
+      have hgi1_v : gi1.val = gi.val + 1 := by
         have h1 : (1#usize : Usize).val = 1 := rfl
-        rw [hg61v, h1]
+        rw [hgi1v, h1]
       let ok2 : Bool := if b then ok1 else false
       have hok2_ok : (if b then ok ok1 else ok false) = ok ok2 := by dsimp only [ok2]; cases b <;> rfl
       cases hb : b with
       | false =>
         have hok2_f : ok2 = false := by simp [ok2, hb]
-        have hrun : Ip.build_loop3 mem groups6 ip ok1 g6i = ok ({ ip with host := h' }, false) := by
+        have hrun : Ip.build_loop3 mem groups6 ip ok1 gi = ok ({ ip with host := h' }, false) := by
           rw [Ip.build_loop3]
-          have hct : ((g6i < Slice.len groups6) && ok1) = true := by simp [hlt_s, hok1]
-          change (if ((g6i < Slice.len groups6) && ok1) = true then _ else _) = _
+          have hct : ((gi < Slice.len groups6) && ok1) = true := by simp [hlt_s, hok1]
+          change (if ((gi < Slice.len groups6) && ok1) = true then _ else _) = _
           simp only [hct, ↓reduceIte]
           rw [hidx, bind_ok, bind_pair_ok hjoin]
-          rw [hok2_ok, bind_ok, hok2_f, hg61, bind_ok]
+          rw [hok2_ok, bind_ok, hok2_f, hgi1, bind_ok]
           rw [Ip.build_loop3]
-          change (if ((g61 < Slice.len groups6) && false) = true then _ else _) = _
+          change (if ((gi1 < Slice.len groups6) && false) = true then _ else _) = _
           simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨{ ip with host := h' }, false, hrun, rfl, hc, hv4, hv4l, hv6, hv6l, hlim, hlim4,
-          hicmp, hr4l, hr6l, hnow, hww, hpm, hg4l, hg4, hg6le', hacquiring, fun hc => Bool.noConfusion hc⟩
+        refine ⟨{ ip with host := h' }, false, hrun, ?_, hgle', s1, hs1, hs1l, fun hc => Bool.noConfusion hc⟩
+        show { ip with host := h' } = { ip with host := { ip.host with groups6_len := h'.groups6_len, groups6 := h'.groups6 } }
+        conv_lhs => rw [hframe]
       | true =>
-        obtain ⟨hff, hsc2, hgne, hmem'⟩ := hpost hb
-        obtain ⟨ip', ok', hloop, hr', hc', hv4', hv4l', hv6', hv6l', hlim', hlim4', hicmp',
-          hr4l', hr6l', hnow', hww', hpm', hg4l', hg4', hg6le'', hacquiring', hpost'⟩ :=
-          build_loop3_spec mem groups6 fuel { ip with host := h' } ok2 g61 (acc6 ++ [grp])
-            (by omega) (by omega) hg6le' hmem'
-        have hrun : Ip.build_loop3 mem groups6 ip ok1 g6i = ok (ip', ok') := by
+        obtain ⟨hgd, hgne, hgall, hmem'⟩ := hpost hb
+        obtain ⟨ip', ok', hloop, hip', hgle'', s2, hs2, hs2l, hpost'⟩ :=
+          build_loop3_spec mem groups6 law fuel { ip with host := h' } ok2 gi1 (acc ++ [grp]) s1
+            (by omega) (by omega) hs1 (by show h'.multicast_groups.2.val ≤ _; rw [hmg, hs1l]; exact hcap)
+            (by show h'.groups6_len.val ≤ h'.multicast_groups.2.val; rw [hmg]; exact hgle') hmem'
+        have hrun : Ip.build_loop3 mem groups6 ip ok1 gi = ok (ip', ok') := by
           rw [Ip.build_loop3]
-          have hct : ((g6i < Slice.len groups6) && ok1) = true := by simp [hlt_s, hok1]
-          change (if ((g6i < Slice.len groups6) && ok1) = true then _ else _) = _
+          have hct : ((gi < Slice.len groups6) && ok1) = true := by simp [hlt_s, hok1]
+          change (if ((gi < Slice.len groups6) && ok1) = true then _ else _) = _
           simp only [hct, ↓reduceIte]
           rw [hidx, bind_ok, bind_pair_ok hjoin]
-          rw [hok2_ok, bind_ok, hg61, bind_ok, hloop]
-        refine ⟨ip', ok', hrun, hr', ⟨hc'.1.trans hc.1, hc'.2.trans hc.2⟩, hv4'.trans hv4, hv4l'.trans hv4l,
-          hv6'.trans hv6, hv6l'.trans hv6l, hlim'.trans hlim, hlim4'.trans hlim4,
-          hicmp'.trans hicmp, hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww, hpm'.trans hpm,
-          hg4l'.trans hg4l, hg4'.trans hg4, hg6le'',
-          hacquiring'.trans hacquiring, fun hok' => ?_⟩
+          rw [hok2_ok, bind_ok, hgi1, bind_ok, hloop]
+        refine ⟨ip', ok', hrun, ?_, ?_, s2, hs2, hs2l.trans hs1l, fun hok' => ?_⟩
+        · refine hip'.trans ?_
+          show { ip with host := { h' with groups6_len := ip'.host.groups6_len, groups6 := ip'.host.groups6 } } = _
+          rw [hframe]
+        · have := hgle''
+          rw [show ({ ip with host := h' } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe).host.multicast_groups =
+            ip.host.multicast_groups from hmg] at this
+          exact this
         obtain ⟨_, hrest_ok, hfin⟩ := hpost' hok'
-        have hcons : grp :: groups6.val.drop g61.val = groups6.val.drop g6i.val := by
-          rw [hg61_v, hgrp]; exact List.cons_getElem_drop_succ (h := hlt)
+        have hcons : grp :: groups6.val.drop gi1.val = groups6.val.drop gi.val := by
+          rw [hgi1_v, hgrp]; exact List.cons_getElem_drop_succ (h := hlt)
         refine ⟨hok1, fun g hg => ?_, fun x => ?_⟩
         · rw [← hcons, List.mem_cons] at hg
           rcases hg with rfl | htl
-          · exact ⟨hff, hsc2, hgne⟩
+          · exact ⟨hgd, hgne, hgall⟩
           · exact hrest_ok g htl
         · rw [hfin x, List.append_assoc, List.singleton_append, hcons]
-    · have hcf : ((g6i < Slice.len groups6) && ok1) = false := Bool.eq_false_iff.mpr hcond
+    · have hcf : ((gi < Slice.len groups6) && ok1) = false := Bool.eq_false_iff.mpr hcond
       refine ⟨ip, ok1, by
         rw [Ip.build_loop3]
-        simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg6le, rfl, fun hok1 => ⟨hok1, ?_, ?_⟩⟩
-      · have hnot : ¬ (g6i < Slice.len groups6) := fun hlt => hcond (by simp [hlt, hok1])
-        have hge : groups6.length ≤ g6i.val := by scalar_tac
-        have hdrop : groups6.val.drop g6i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
+        simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, hgle, s, hs, rfl, fun hok1 => ⟨hok1, ?_, ?_⟩⟩
+      · have hnot : ¬ (gi < Slice.len groups6) := fun hlt => hcond (by simp [hlt, hok1])
+        have hge : groups6.length ≤ gi.val := by scalar_tac
+        have hdrop : groups6.val.drop gi.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
         rw [hdrop]; intro _ hm; cases hm
-      · have hnot : ¬ (g6i < Slice.len groups6) := fun hlt => hcond (by simp [hlt, hok1])
-        have hge : groups6.length ≤ g6i.val := by scalar_tac
-        have hdrop : groups6.val.drop g6i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
+      · have hnot : ¬ (gi < Slice.len groups6) := fun hlt => hcond (by simp [hlt, hok1])
+        have hge : groups6.length ≤ gi.val := by scalar_tac
+        have hdrop : groups6.val.drop gi.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
         rw [hdrop, List.append_nil]; exact hmem
 
 /-- Full initialization specification of `Ip.build` over arbitrary valid configurations. -/
