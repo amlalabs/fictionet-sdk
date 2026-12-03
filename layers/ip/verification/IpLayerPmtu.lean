@@ -437,9 +437,9 @@ theorem payload_max4_native (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
       rw [pathSlot4_eq s n.val dst (by rw [← hiv]; exact hlt), hev]
       simp only [hiv]
     have hconv : core.convert.num.FromU32U16.from e.mtu = UScalar.cast .U32 e.mtu := rfl
-    simp only [hslot, hs, lift, hi, he, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+    simp only [hslot, hs, lift, hi, he, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
     by_cases hh : ((e.mtu != 0#u16 && decide (e.destination = dst)) && decide (h.now < e.expires)) = true
-    · simp only [hh, hconv, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+    · simp only [hh, hconv, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
       let payload := core.num.U32.saturating_sub (UScalar.cast .U32 e.mtu) (UScalar.cast .U32 v4.HEADER)
       have hval : payload.val = e.mtu.val - 20 := by
         unfold payload
@@ -454,7 +454,7 @@ theorem payload_max4_native (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
       by_cases hb : payload < link
       · exact ⟨payload, by simp [hb], by rw [← hval, min_eq_right (Nat.le_of_lt hb)]⟩
       · exact ⟨link, by simp [hb], by rw [← hval, min_eq_left (Nat.le_of_not_gt hb)]⟩
-    · simp only [hh, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+    · simp only [hh, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
       exact ⟨link, rfl, rfl⟩
 
 /-- The configured IPv4 path MTU floor, at least 68 (`Host::lower_pmtu4`). -/
@@ -500,7 +500,7 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
     (law : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
       mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
     (hcount : h.path_mtu_entries.1.val ≤ s.length)
-    (hwidth : h.payload_max.1.val + 20 ≤ U32.max) (dst : U32) (mtu : U16) :
+    (hwidth : h.payload_max.1.val + 20 < 2 ^ 32) (dst : U32) (mtu : U16) :
     ∃ h', Host.lower_pmtu4 mem h dst mtu = ok h' ∧
       (lowerKeeps4 h s dst mtu → h' = h) ∧
       (¬ lowerKeeps4 h s dst mtu →
@@ -531,7 +531,7 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
     simp only [rowOf4, hx]
   by_cases hn0 : n = 0#usize
   · have hn0v : n.val = 0 := by rw [hn0]; rfl
-    refine ⟨h, by simp only [hn0, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self], fun _ => rfl, fun hk => absurd (Or.inl (by simpa using hn0v)) hk⟩
+    refine ⟨h, by simp only [hn0, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false], fun _ => rfl, fun hk => absurd (Or.inl (by simpa using hn0v)) hk⟩
   have hpos : 0 < n.val := by
     rcases Nat.eq_zero_or_pos n.val with h0 | h0
     · exact absurd (UScalar.eq_of_val_eq (by simpa using h0)) hn0
@@ -540,7 +540,10 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
   obtain ⟨r, hr, hrv⟩ := payload_max4_native mem h hs (fun _ => by rw [hc]; exact ⟨hpos, hcount⟩) dst
   have hrle : r.val ≤ h.payload_max.1.val := hrv ▸ payload4_le h s dst
   obtain ⟨cur, hcur, hcurv⟩ := ok_of_spec
-    (UScalar.add_spec (x := r) (y := UScalar.cast .U32 v4.HEADER) (by rw [hhdr]; omega))
+    (UScalar.add_spec (x := r) (y := UScalar.cast .U32 v4.HEADER) (by
+      rw [hhdr]
+      have hmax : UScalar.max UScalarTy.U32 = 2 ^ 32 - 1 := by first | rfl | decide | simp [UScalar.max]
+      omega))
   have hcurN : cur.val = payload4 h s dst + 20 := by rw [hcurv, hhdr, hrv]
   obtain ⟨i, hi, hiv⟩ := slot4_spec dst n hpos
   have hlt : i.val < s.length := by rw [hiv]; exact lt_of_lt_of_le (Nat.mod_lt _ hpos) hcount
@@ -559,7 +562,7 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
   · have hgt : UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) > cur := by
       show cur.val < (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val
       rw [hcastm]; exact hA
-    refine ⟨h, by simp only [hn0, hr, hcur, hgt, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self], fun _ => rfl,
+    refine ⟨h, by simp only [hn0, hr, hcur, hgt, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false], fun _ => rfl,
       fun hk => absurd (Or.inr (Or.inl (by omega))) hk⟩
   · have hgt : ¬ UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) > cur := by
       show ¬ cur.val < (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val
@@ -571,7 +574,7 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
       have hheldN : mtu.val < (floorU4 h).val := hheld
       refine ⟨{ h with learned_pmtu := (true, b6), pmtu4 := back s2 }, ?_, fun hk => ?_,
         fun _ => ⟨by first | rfl | (rw [hc]) | (rw [hc]; rfl), hwrite⟩⟩
-      · simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+      · simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
         first | rfl | (rw [hc]) | (rw [hc]; rfl)
       · exfalso
         rcases hk with h0 | h1 | ⟨_, h2, _⟩ <;> omega
@@ -588,11 +591,11 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
         rcases hkeep with hsame | hnow
         · by_cases hz : e.mtu = 0#u16
           · have hbz : (e.mtu != 0#u16) = false := by simp [hz]
-            simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hbz, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+            simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hbz, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
           · have hd : ¬ e.destination = dst := fun hd => hsame ⟨hz, hd⟩
-            simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+            simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
         · have ht : h.now < core.num.U64.saturating_sub e.expires half := hsub.mpr hnow
-          simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, ht, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+          simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, ht, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
       · simp only [hheld, ↓reduceIte] at hupd
         have hz : e.mtu ≠ 0#u16 := fun hz => hkeep (Or.inl (fun hh => hh.1 hz))
         have hd : e.destination = dst := Classical.byContradiction fun hd =>
@@ -602,7 +605,7 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
         have hbz : (e.mtu != 0#u16) = true := by simp [hz]
         refine ⟨{ h with learned_pmtu := (true, b6), pmtu4 := back s2 }, ?_, fun hk => ?_,
           fun _ => ⟨by first | rfl | (rw [hc]) | (rw [hc]; rfl), hwrite⟩⟩
-        · simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hbz, hd, ht, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+        · simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hbz, hd, ht, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
           first | rfl | (rw [hc]) | (rw [hc]; rfl)
         · exfalso
           rcases hk with h0 | h1 | ⟨_, _, h3⟩
@@ -622,10 +625,10 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
       fun _ => ⟨by first | rfl | (rw [hc]) | (rw [hc]; rfl), hwrite⟩⟩
     · by_cases hheld : mtu < floorU4 h
       · simp only [hheld, ↓reduceIte] at hupd
-        simp only [hn0, hr, hcur, hgt, hne, hheld, hi, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+        simp only [hn0, hr, hcur, hgt, hne, hheld, hi, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
         first | rfl | (rw [hc]) | (rw [hc]; rfl)
       · simp only [hheld, ↓reduceIte] at hupd
-        simp only [hn0, hr, hcur, hgt, hne, hheld, hi, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+        simp only [hn0, hr, hcur, hgt, hne, hheld, hi, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self, gt_iff_lt, lt_self_iff_false]
         first | rfl | (rw [hc]) | (rw [hc]; rfl)
     · exfalso
       rcases hk with h0 | h1 | ⟨h2, _, _⟩ <;> omega
