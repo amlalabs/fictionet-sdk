@@ -250,17 +250,21 @@ theorem segSize_of_ctx
   have hmp := C.hpathRow.mss_path hft hntw
   have hdl := C.hdlen
   rw [hlen] at hL
+  have hL' : 4 * seg.header.dataOffset + seg.data.length ≤
+      20 + rowOptions row + row.agreed.send_mss.val := hL
+  have hdms' : dm.val ≤ row.agreed.send_mss.val := hdms
   rw [cfgPath_nil] at hsync
   unfold fixedHeaderLen at hsync
+  generalize hPL : cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
   by_cases hfar : row.send_cold.path_mss = seq.FAR
   · have hfv : row.send_cold.path_mss.val = 18446744073709551615 := by
-      rw [hfar, TcpLayerTopRowPath.far_val]
+      rw [hfar, TcpLayerTopRowPath.far_val]; norm_num
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL ⊢ <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' <;> omega
   · have hcm := hmp hfar
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL hcm ⊢ <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hcm <;> omega
 
 end TcpLayerTopEmitSendHSizesFill
