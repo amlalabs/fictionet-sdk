@@ -1,5 +1,6 @@
 import DhcpEngineServerDrop
 import DhcpEngineServerStep
+import DhcpEngineServerPlacesFrameTick
 
 /-! # `tick` is a `ServerTickStep`
 
@@ -57,15 +58,16 @@ theorem find?_address {α : Type} (addr : α → U32) {l : List α}
 
 /-! ## What `tick` does -/
 
-/-- `tick` either refuses, changing nothing, or moves the clock to `now`
-and compacts the offers and the declined rows. -/
+/-- `tick` either refuses, changing nothing, or moves the clock to `now`,
+compacts the offers and the declined rows, and remarks the places. -/
 theorem tick_inv {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (ms : U64) (b : Bool) (s' : server.Server M B O D Pl J)
     (h : server.Server.tick inst s ms = ok (b, s')) :
     (b = false ∧ s' = s) ∨
     (b = true ∧ ∃ (now : U64) (offs : Slice server.Offer) (back : Slice server.Offer → O)
       (offs' : Slice server.Offer) (k2 : Usize) (decl : Slice server.Declined)
-      (back1 : Slice server.Declined → D) (decl' : Slice server.Declined) (i3 : U64) (k4 : Usize),
+      (back1 : Slice server.Declined → D) (decl' : Slice server.Declined) (i3 : U64) (k4 : Usize)
+      (p : Pl),
       now.val = s.now_ms.val + ms.val ∧ now.val ≤ 2 ^ 62 ∧ i3.val = now.val / 1000 ∧
       core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_OffersSliceOfferInst
         s.arenas.offers = ok (offs, back) ∧
@@ -78,7 +80,7 @@ theorem tick_inv {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : 
         now_ms := now
         offers_len := k2
         declined_len := k4
-        arenas := { s.arenas with offers := back offs', declined := back1 decl' } }) := by
+        arenas := { s.arenas with offers := back offs', declined := back1 decl', places := p } }) := by
   unfold server.Server.tick at h
   rw [DhcpEngineClient.limit_eq, bind_ok] at h
   have hl : (4611686018427387904#u64).val = 2 ^ 62 := DhcpEngineClient.limit_val
@@ -93,23 +95,31 @@ theorem tick_inv {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : 
     exact ⟨h.1.symm, h.2.symm⟩
   · right
     have hms : ms.val ≤ i1.val := val_le_of_not_lt hgt
+    obtain ⟨before_s, -, h⟩ := bind_ok_inv h
     obtain ⟨now, hnow, h⟩ := bind_ok_inv h
     obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec
       (U64.add_spec (x := s.now_ms) (y := ms) (by scalar_tac))
     rw [hz, Result.ok.injEq] at hnow
     subst hnow
-    obtain ⟨⟨offs, back⟩, hof, h⟩ := bind_ok_inv h
-    dsimp only at h
-    obtain ⟨⟨k2, offs'⟩, hdo, h⟩ := bind_ok_inv h
-    obtain ⟨⟨decl, back1⟩, hde, h⟩ := bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
+    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     obtain ⟨y, hy, hyv⟩ := Library.ok_of_spec (U64.div_spec z (y := 1000#u64) (by simp))
-    rw [hy, Result.ok.injEq] at hi3
-    subst hi3
+    rw [hy, Result.ok.injEq] at hi2
+    subst hi2
+    obtain ⟨self1, h1, h⟩ := bind_ok_inv h
+    obtain ⟨p1, rfl⟩ := DhcpServerPlacesFrameTick.unmark_expired_frame inst _ _ _ _ h1
+    obtain ⟨self2, h2, h⟩ := bind_ok_inv h
+    obtain ⟨p2, rfl⟩ := DhcpServerPlacesFrameTick.unmark_ended_offers_frame inst _ _ _ h2
+    obtain ⟨⟨offs, back⟩, hof, h⟩ := bind_ok_inv h
+    dsimp only at h hof
+    obtain ⟨⟨k2, offs'⟩, hdo, h⟩ := bind_ok_inv h
+    obtain ⟨self3, h3, h⟩ := bind_ok_inv h
+    obtain ⟨p3, rfl⟩ := DhcpServerPlacesFrameTick.unmark_probation_over_frame inst _ _ _ _ h3
+    obtain ⟨⟨decl, back1⟩, hde, h⟩ := bind_ok_inv h
+    dsimp only at h hde hdo
     obtain ⟨⟨k4, decl'⟩, hdd, h⟩ := bind_ok_inv h
     have h := Result.ok_injective h
     simp only [Prod.mk.injEq] at h
-    refine ⟨h.1.symm, z, offs, back, offs', k2, decl, back1, decl', y, k4, hzv, by omega,
+    refine ⟨h.1.symm, z, offs, back, offs', k2, decl, back1, decl', y, k4, p3, hzv, by omega,
       by simpa using hyv, hof, hdo, hde, hdd, h.2.symm⟩
 
 /-- A refused tick changes nothing. -/
@@ -161,7 +171,7 @@ theorem tick_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) 
   have hcfg := hinv.cfg
   subst hcfg
   rcases tick_inv inst s ms true s' h with ⟨hb, -⟩ | ⟨-, now, offs, back, offs', k2, decl, back1,
-      decl', i3, k4, hnow, hlim, hi3, hof, hdo, hde, hdd, rfl⟩
+      decl', i3, k4, pl, hnow, hlim, hi3, hof, hdo, hde, hdd, rfl⟩
   · cases hb
   -- the offers, before and after
   obtain ⟨so, bo, hro, hmo, hbo⟩ := laws.offers s.arenas.offers
@@ -186,7 +196,7 @@ theorem tick_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) 
     now_ms := now
     offers_len := k'
     declined_len := k4
-    arenas := { s.arenas with offers := bo rows', declined := bd decl' } } with hs'
+    arenas := { s.arenas with offers := bo rows', declined := bd decl', places := pl } } with hs'
   have hoff : offersOf inst s' = (offersOf inst s).filter (offerHeld now) := by
     simp only [offersOf, hs', hvo', hvo]
     exact htake
