@@ -393,7 +393,6 @@ private theorem arrive_ethernet_at_max (s : ArrayLink) (now : U64)
   subst hmed hlim
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
   simp only [Std.bind_tc_ok, Std.bind_ok]
-  try (split; rename_i m b hmb; simp only [Prod.mk.injEq] at hmb; obtain ⟨rfl, rfl⟩ := hmb)
   simp only [Bool.false_eq_true, ↓reduceIte, Link.impl.receive_limit, Std.bind_tc_ok, Std.bind_ok]
   rfl
 
