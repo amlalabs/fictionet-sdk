@@ -22,6 +22,8 @@ package layerIp where
     `IpLayerWire,
     `IpLayerRuns,
     `IpLayerSound,
+    `IpLayerPmtuLemmas,
+    `IpLayerPmtu4,
     `IpLayerPmtu,
     `IpLayerHost,
     `IpLayerQueue,
