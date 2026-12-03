@@ -73,6 +73,10 @@ theorem clamped_now_bounds (s : StackT) (raw : U64) :
   ⟨maxU64 raw s.last_now, clamped_now_eq ipM linkM s raw,
     maxU64_ge_right raw s.last_now, maxU64_ge_left raw s.last_now⟩
 
+private theorem ok_of_spec' {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = ok v ∧ P v := by
+  cases m <;> simp_all
+
 /-- The IP host's path-MTU clock always succeeds. -/
 theorem path_mtu_clock_ok
     (h : fictionet_layer_ip.Host A A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) :
@@ -84,16 +88,16 @@ theorem path_mtu_clock_ok
     · have h1 : (1#u64).val ≤ core.num.U64.MAX.val := by
         have : core.num.U64.MAX.val = U64.max := by simp [U64.max, U64.numBits]; rfl
         rw [this]; simp [U64.max, U64.numBits]
-      have hs := UScalar.sub_spec (x := core.num.U64.MAX) (y := 1#u64) h1
-      cases hm : core.num.U64.MAX - 1#u64 with
-      | ok z => exact ⟨z, rfl⟩
-      | fail _ => rw [hm] at hs; simp at hs
-      | div => rw [hm] at hs; simp at hs
+      obtain ⟨z, hz, -⟩ := ok_of_spec' (UScalar.sub_spec (x := core.num.U64.MAX) (y := 1#u64) h1)
+      exact ⟨z, hz⟩
+  rcases hl : h.learned_pmtu with ⟨b, b1⟩
   unfold fictionet_layer_ip.Host.path_mtu_clock fictionet_layer_ip.Host.tick
-  split
-  · simp only [hc, bind_ok]
+  rw [hl]
+  by_cases hb : (b || b1) = true
+  · simp only [hb, ↓reduceIte, hc, bind_ok]
     split <;> exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+  · simp only [hb]
+    exact ⟨_, rfl⟩
 
 /-- `Stack.advance_clock` always succeeds, updates `last_now` to
     `max(raw_now_ms, s.last_now)`, never regresses the clock, and changes

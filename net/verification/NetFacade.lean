@@ -342,16 +342,16 @@ theorem path_mtu_clock_ok
     · have h1 : (1#u64).val ≤ core.num.U64.MAX.val := by
         have : core.num.U64.MAX.val = U64.max := by simp [U64.max, U64.numBits]; rfl
         rw [this]; simp [U64.max, U64.numBits]
-      have hs := UScalar.sub_spec (x := core.num.U64.MAX) (y := 1#u64) h1
-      cases hm : core.num.U64.MAX - 1#u64 with
-      | ok z => exact ⟨z, rfl⟩
-      | fail _ => rw [hm] at hs; simp at hs
-      | div => rw [hm] at hs; simp at hs
+      obtain ⟨z, hz, -⟩ := ok_of_spec (UScalar.sub_spec (x := core.num.U64.MAX) (y := 1#u64) h1)
+      exact ⟨z, hz⟩
+  rcases hl : h.learned_pmtu with ⟨b, b1⟩
   unfold fictionet_layer_ip.Host.path_mtu_clock fictionet_layer_ip.Host.tick
-  split
-  · simp only [hc, bind_ok]
+  rw [hl]
+  by_cases hb : (b || b1) = true
+  · simp only [hb, ↓reduceIte, hc, bind_ok]
     split <;> exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+  · simp only [hb]
+    exact ⟨_, rfl⟩
 
 /-- Composing `facade.clamp_micros` with `Stack.advance_clock`: forwarding any
     microsecond timestamp into `Stack` advances `last_now` monotonically to
