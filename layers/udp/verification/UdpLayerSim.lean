@@ -6983,7 +6983,7 @@ theorem first_copy_eq {X M P R AD : Type} (mem : memory.Memory X M P R AD) (self
     Udp.first_copy mem self at' = ok o := by
   unfold Udp.first_copy
   rw [h]
-  cases o <;> rfl
+  cases o <;> simp [bind_ok]
 
 /-- `awaits_source` answers `false` for a datagram that does not fit. -/
 theorem awaits_source_false {X M P R AD : Type} (mem : memory.Memory X M P R AD)
@@ -8173,7 +8173,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
                       ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD).size4_max
                       ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD).size6_max = ok fit := hfit
                   unfold Udp.unsendable
-                  rw [first_copy_eq _ _ _ _ hfirst]
+                  rw [first_copy_eq _ _ _ _ hfirst']
                   cases fit <;>
                     simp only [hfirst', bind_ok, hus, ↓reduceIte, hfit', Bool.false_eq_true, href] <;>
                     exact ⟨_, _, by simp [href, hrm2, hA0, hck]; exact ⟨rfl, rfl⟩⟩
