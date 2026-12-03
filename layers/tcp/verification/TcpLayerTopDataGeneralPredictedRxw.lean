@@ -139,30 +139,48 @@ theorem sample_from_ack_rxw (x d : conn.Conn B E) (stamps : Option (U32 × U32))
     arrive.Conn.sample_from_ack iR iM eR eM (rxw a b x) stamps ack = ok (rxw a b d) := by
   unfold arrive.Conn.sample_from_ack at h ⊢
   dsimp only [rxw]
-  obtain ⟨⟨s, on⟩, hs, h⟩ := bind_ok_inv h
-  refine bind_ok_step hs ?_
-  try simp only [uncurry_apply_pair] at h ⊢
-  try dsimp only at h ⊢
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
-    split at h
-    · rename_i hc
-      simp only [hc, ↓reduceIte]
-      exact sample_karn_rxw iR iM eR eM _ _ a b h
-    · rename_i hc
-      simp only [hc, Bool.false_eq_true, ↓reduceIte]
+  split at h
+  · rename_i hc
+    simp only [hc, ↓reduceIte]
+    exact sample_karn_rxw iR iM eR eM _ _ a b h
+  · rename_i hc
+    simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨⟨s, on⟩, hs, h⟩ := bind_ok_inv h
+    refine bind_ok_step hs ?_
+    try simp only [uncurry_apply_pair] at h ⊢
+    try dsimp only at h ⊢
+    cases on
+    · simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
       obtain rfl := ok_inj h
       rfl
-  · simp only [↓reduceIte] at h ⊢
-    cases hst : stamps with
-    | none =>
-      simp only [hst] at h ⊢
-      obtain rfl := ok_inj h
-      rfl
-    | some p =>
-      obtain ⟨v, e⟩ := p
-      simp only [hst] at h ⊢
-      exact sample_rxw iR iM eR eM _ _ _ a b h
+    · simp only [↓reduceIte] at h ⊢
+      cases hst : stamps with
+      | none =>
+        simp only [hst] at h ⊢
+        obtain rfl := ok_inj h
+        rfl
+      | some p =>
+        obtain ⟨v, echo⟩ := p
+        simp only [hst] at h ⊢
+        try simp only [uncurry_apply_pair] at h ⊢
+        try dsimp only at h ⊢
+        split at h
+        · rename_i he
+          simp only [he, ↓reduceIte]
+          obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
+          refine bind_ok_step (v := b1) (by rw [← hb1]; rfl) ?_
+          split at h
+          · rename_i hb
+            simp only [hb, ↓reduceIte]
+            exact sample_rxw iR iM eR eM _ _ _ a b h
+          · rename_i hb
+            simp only [hb, Bool.false_eq_true, ↓reduceIte]
+            obtain rfl := ok_inj h
+            rfl
+        · rename_i he
+          simp only [he, ↓reduceIte]
+          obtain rfl := ok_inj h
+          rfl
 
 theorem refresh_cold_mask_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
@@ -394,8 +412,6 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
   refine bind_ok_step hbu ?_
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   refine bind_ok_step hr ?_
-  obtain ⟨⟨tws, b1⟩, htws, h⟩ := bind_ok_inv h
-  refine bind_ok_step htws ?_
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   refine bind_ok_step (sample_from_ack_rxw iR iM eR eM _ _ _ _ a b hx1) ?_
   dsimp only [rxw]
@@ -510,20 +526,17 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
   simp only [lift, bind_ok] at h ⊢
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   refine bind_ok_step hr ?_
+  obtain ⟨⟨fb, f1⟩, hfl, h⟩ := bind_ok_inv h
+  refine bind_ok_step hfl ?_
+  try simp only [uncurry_apply_pair] at h ⊢
+  try dsimp only at h ⊢
+  obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
+  refine bind_ok_step hb1 ?_
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
   refine bind_ok_step hi2 ?_
   obtain ⟨x0, hx0, h⟩ := bind_ok_inv h
-  have hx0' : (if x.send.una <= i then
-      arrive.Conn.left_handshake_edge iR iM eR eM
-        (rxw a b { x with
-          incarnation := { x.incarnation with send := { x.incarnation.send with una := ack, next := i2, fin := f } },
-          send_buffer := r })
-        x.send.una ack
-    else ok (rxw a b { x with
-          incarnation := { x.incarnation with send := { x.incarnation.send with una := ack, next := i2, fin := f } },
-          send_buffer := r })) =
-      ok (rxw a b x0) := by
-    split at hx0
+  refine bind_ok_step (v := rxw a b x0) ?_ ?_
+  · split at hx0
     · rename_i hc
       simp only [hc, ↓reduceIte]
       exact left_handshake_edge_rxw iR iM eR eM _ _ _ _ a b hx0
@@ -531,7 +544,6 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
       simp only [hc, ↓reduceIte]
       obtain rfl := ok_inj hx0
       rfl
-  refine bind_ok_step hx0' ?_
   dsimp only [rxw]
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   refine bind_ok_step (v := rxw a b x1) ?_ ?_
