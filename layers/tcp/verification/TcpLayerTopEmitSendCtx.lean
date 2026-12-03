@@ -80,6 +80,9 @@ structure EmitSendCtx {M Bf Rn Rw Ow : Type}
   hrecRow : RowRecovery row inc
   hsackRow : RowSackCong (runsLaw laws) row inc
   htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c
+  /-- The row's path facts (`RowsInvPlus.path`): the learned path MSS against the log's path
+  limit, and SMSS against the learned path. -/
+  hpathRow : TcpLayerTopRowPath.RowPathCong row inc
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
