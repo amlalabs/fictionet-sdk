@@ -17,8 +17,7 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 /-- The slot `open` writes. -/
 def openSlot (key : reasm.Key) (now timeout_ms deadline : U64) : reasm.Slot :=
-  { reasm.FREE with phase := .Gathering, key := key, deadline := deadline, first := now,
-    timeout_ms := timeout_ms }
+  { reasm.FREE with phase := .Gathering, key := key, deadline := deadline, first := now, timeout_ms := timeout_ms }
 
 theorem free_head : reasm.FREE.head.val = 0 := by unfold reasm.FREE; rfl
 theorem free_zero : reasm.FREE.zero.val = 0 := by unfold reasm.FREE; rfl
@@ -27,11 +26,11 @@ theorem free_ecn : reasm.FREE.ecn.val = 0 := by unfold reasm.FREE; rfl
 
 theorem openSlot_wf {dm pages : Nat} {bs : Slice U8} {key : reasm.Key} {now t d : U64}
     (hcanon : KeyCanonical key) : SlotWf dm bs pages (openSlot key now t d) where
-  chain := chain_noPage free_pages_val
-  pagesLt := by rw [pagesOf_noPage free_pages_val]; intro p hp; cases hp
-  sorted := by rw [pagesOf_noPage free_pages_val]; exact List.Pairwise.nil
-  indexFits := by rw [pagesOf_noPage free_pages_val]; intro p hp; cases hp
-  marks01 := by rw [pagesOf_noPage free_pages_val]; intro p hp; cases hp
+  chain := chain_noPage (sl := openSlot key now t d) free_pages_val
+  pagesLt := by rw [pagesOf_noPage (sl := openSlot key now t d) free_pages_val]; intro p hp; cases hp
+  sorted := by rw [pagesOf_noPage (sl := openSlot key now t d) free_pages_val]; exact List.Pairwise.nil
+  indexFits := by rw [pagesOf_noPage (sl := openSlot key now t d) free_pages_val]; intro p hp; cases hp
+  marks01 := by rw [pagesOf_noPage (sl := openSlot key now t d) free_pages_val]; intro p hp; cases hp
   inactiveEmpty := fun h => (nomatch h)
   reachBound := by show reasm.FREE.reach.val ≤ dm; rw [free_reach]; exact Nat.zero_le _
   headBound := fun _ => by show reasm.FREE.head.val ≤ 128; rw [free_head]; omega
@@ -142,11 +141,14 @@ theorem reasm_open_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
         · intro _ j hj hjl hne hact
           exact hfresh ss hss j hj hjl hact
         · have hwf_i := hm.slots idx.val hidx_lt
-          exact (hwf_i.inactiveEmpty (by rw [hidx_free]; rfl)).symm ▸ free_pages_val ▸ rfl
+          apply UScalar.eq_of_val_eq
+          show reasm.FREE.pages.val = _
+          rw [free_pages_val, hwf_i.inactiveEmpty (by rw [hidx_free]; rfl)]
       refine ⟨idx, r', ?_, hidx_le, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hwf', fun h => absurd h hfull, ?_⟩
       · simp only [hfull, ↓reduceIte, hmut, bind_ok, uncurry_apply_pair, hix, hw]
-        dsimp only [r', earliest']
-        split_ifs <;> rfl
+        by_cases hlt : w < r.earliest
+        · simp only [hlt, ↓reduceIte, r', earliest']; rfl
+        · simp only [hlt, ↓reduceIte, r', earliest']; rfl
       · intro _
         refine ⟨hdm_pos, hfp_pos, hearl_val, ?_⟩
         intro ss1 ss1' h1 h1'
@@ -225,11 +227,11 @@ theorem reasm_open_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       reasm.Reassembly.open mem r key now timeout_ms = ok (idx, r') ∧
       idx.val ≤ r.count.val ∧
       r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧
-      (idx = r.count → r' = r ∧ (0 < r.data_max.val → ∀ ss,
+      (idx = r.count → r' = r ∧ (0 < r.data_max.val → 0 < r.free_pages.val → ∀ ss,
         mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
         ∀ j < r.count.val, ∀ (hj : j < ss.val.length), (ss.val[j]'hj).phase ≠ .Free)) ∧
       (idx.val < r.count.val →
-        0 < r.data_max.val ∧
+        0 < r.data_max.val ∧ 0 < r.free_pages.val ∧
         ReasmInv mem cfg r'
           (qr ++ [(keyOf key, { first := now.val, fragments := [], last := none, zero := none, abandoned := false })])) := by
   obtain ⟨deadline, hdlEq⟩ : ∃ d, core.num.U64.saturating_add now timeout_ms = d := ⟨_, rfl⟩
@@ -243,11 +245,11 @@ theorem reasm_open_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     obtain ⟨q, hmem, _⟩ := hact_qr j hj hjl hact
     rw [heq] at hmem
     exact hfresh q hmem
-  obtain ⟨idx, r', hopen, hle, hcnt', hdm', hhold', hmem', hwf', hfull, hroom⟩ :=
+  obtain ⟨idx, r', hopen, hle, hcnt', hdm', hhold', hmem', _, _, _, hwf', hfull, hroom⟩ :=
     reasm_open_wf_spec mem r key now timeout_ms deadline hdlEq hinv.wf hcanon hfresh_wf
   refine ⟨idx, r', hopen, hle, hcnt', hdm', hhold', hfull, ?_⟩
   intro hlt
-  obtain ⟨hdm_pos, hearl', hss_eq⟩ := hroom hlt
+  obtain ⟨hdm_pos, hfp_pos, hearl', hss_eq⟩ := hroom hlt
   obtain ⟨ss, bs, hss, hbs, hm0⟩ := hinv.wf.memSlices
   have hcnt : r.count.val ≤ ss.length := hm0.countLe
   obtain ⟨ss', bs', hss', hbs', _⟩ := hwf'.memSlices
@@ -257,12 +259,7 @@ theorem reasm_open_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
   obtain ⟨hearl, hact_qr, hqr_act⟩ := hinv.matchSlices ss bs hss hbs
   let newQ : FictionetSpec.Ip.Host.Reassembly :=
     { first := now.val, fragments := [], last := none, zero := none, abandoned := false }
-  let newSlot : reasm.Slot :=
-    { phase := .Gathering, key := key, deadline := deadline, first := now,
-      timeout_ms := timeout_ms, head := 0#usize, zero := 0#usize,
-      total := reasm.UNKNOWN, reach := 0#usize, ecn := 0#u8,
-      cast := fictionet_interface_packets.LinkCast.Unicast, next := 0#u8, field := 0#usize,
-      zero_quote := Array.repeat 8#usize 0#u8 }
+  let newSlot : reasm.Slot := openSlot key now timeout_ms deadline
   have hwas_inact : (ss.val[idx.val]'hidx_vl).phase.isActive = false := by
     rw [hidx_free]; rfl
   have htake_set : ss'.val.take r.count.val = (ss.val.take r.count.val).set idx.val newSlot := by
@@ -276,27 +273,28 @@ theorem reasm_open_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     symm
     exact minWake_set_from_inactive _ idx.val newSlot hlt_take hinact_take rfl
   have hnew_match : SlotMatches cfg r.data_max.val bs newSlot (keyOf key) newQ := by
-    have hclean_idx := (hswfs idx.val hlt).freeClean hidx_free
     refine
       { keyEq := rfl
         keyCanon := hcanon
         phaseMatch := Or.inl ⟨rfl, rfl⟩
         deadlineEq := by
-          dsimp only [newSlot]; rw [← hdlEq, core.num.U64.saturating_add_val_eq, hto]; simp; rfl
+          simp only [newSlot, openSlot]
+          rw [← hdlEq]
+          rw [core.num.U64.saturating_add_val_eq, hto]; simp; rfl
         firstEq := rfl
         timeoutEq := hto
-        lastWitness := fun _ _ h => nomatch h
+        lastWitness := fun _ _ h => (nomatch h)
         gathering := fun _ => ?_ }
-    refine ⟨Or.inl ⟨rfl, rfl⟩, (by change (0#usize).val = 0; scalar_tac), (fun _ h => nomatch h), ?_, ?_,
-      (by change (0#u8).val = 0; scalar_tac),
-      (by change ((0#u8).val &&& 9) ≠ 9; rw [show (0#u8).val = 0 by scalar_tac]; decide),
-      ⟨fun _ => rfl, fun _ => (by change (0#usize).val = 0; scalar_tac)⟩, fun _ h => nomatch h⟩
-    · intro b hb
-      rw [hclean_idx b hb]
-      simp only [newQ, Option.some.injEq, List.not_mem_nil, false_and, exists_false, iff_false]
-      exact u8_zero_ne_one
+    refine ⟨Or.inl ⟨free_total, rfl⟩, (by change reasm.FREE.reach.val = 0; exact free_reach),
+      (fun _ h => (nomatch h)), ?_, ?_,
+      (by change reasm.FREE.ecn.val = 0; exact free_ecn),
+      (by change (reasm.FREE.ecn.val &&& 9) ≠ 9; rw [free_ecn]; decide),
+      ⟨fun _ => rfl, fun _ => (by change reasm.FREE.head.val = 0; exact free_head)⟩, fun _ h => (nomatch h)⟩
+    · intro b
+      rw [openSlot_mark]
+      simp only [newQ, List.not_mem_nil, false_and, exists_false, Bool.false_eq_true]
     · intro _ ⟨_, hf, _⟩; cases hf
-  refine ⟨hdm_pos,
+  refine ⟨hdm_pos, hfp_pos,
     { wf := hwf'
       pairwise := pairwise_append_fresh hinv.pairwise (keyOf key) newQ hfresh
       matchSlices := fun ss1 bs1 hss1 hbs1 => ?_ }⟩
