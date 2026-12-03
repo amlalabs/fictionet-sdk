@@ -48,6 +48,8 @@ package layerIp where
     `IpLayerPmtu,
     `IpLayerHost,
     `IpLayerQueue,
+    `IpLayerReplySlot,
+    `IpLayerSourceRoute,
     `IpLayerReroute,
     `IpLayerDropTo,
     `IpLayerSend,

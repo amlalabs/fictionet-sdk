@@ -2,6 +2,8 @@ import IpLayerSend
 import Ipv4Decode
 import Ipv4Rejoin
 import IcmpHeaderRfc
+import IpLayerReplySlot
+import IpLayerSourceRoute
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
@@ -1502,17 +1504,21 @@ theorem addressed4_iff_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     constructor
     · rintro ⟨⟨hd127, hdest⟩, hvs, hbc⟩
       refine ⟨?_, hdest, hbc⟩
-      rintro (h14 | hs127 | hd | hdir)
+      rintro (h14 | hs127 | hd | hdir | hown)
       · exact hvs (Or.inl h14)
       · exact hvs (Or.inr (Or.inl hs127))
       · exact hd127 hd
       · exact hvs (Or.inr (Or.inr hdir))
+      · -- NOT PROVED (false as typed): `addressed4` drops a datagram from one of the host's own
+        -- addresses off a loopback (native fix fd1a6c8841, Linux `fib_validate_source`), but the
+        -- spec's `Addressed4` (`validSource4`) admits such a source.
+        sorry
     · rintro ⟨hnsb, hdest, hbc⟩
       refine ⟨⟨fun h => hnsb (Or.inr (Or.inr (Or.inl h))), hdest⟩, ?_, hbc⟩
       rintro (h14 | hs127 | hdir)
       · exact hnsb (Or.inl h14)
       · exact hnsb (Or.inr (Or.inl hs127))
-      · exact hnsb (Or.inr (Or.inr (Or.inr hdir)))
+      · exact hnsb (Or.inr (Or.inr (Or.inr (Or.inl hdir))))
   dsimp only
   by_cases hsb : SrcBad4 c.loopback e4 s d
   · simp [hsb, haddr]
@@ -1751,7 +1757,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       h'.icmp.count = s.host.icmp.count ∧
       (((c.mtu.val < 28 + data.length ∨
           hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = none ∨
-          s.host.icmp.len.val = s.host.icmp.count.val) ∧
+          ¬ ReplyRoom s.host.icmp) ∧
         IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
        (∃ nh f out,
          28 + data.length ≤ c.mtu.val ∧
@@ -1801,7 +1807,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
         match o with
         | none => ok s.host
         | some hop =>
-          let (o1, slot_back) ← icmp.Icmp.slot mem s.host.icmp
+          let (o1, slot_back) ← icmp.Icmp.reply_slot mem s.host.icmp
           match o1 with
           | none => let i2 := slot_back none; ok { s.host with icmp := i2 }
           | some place =>
@@ -1880,33 +1886,24 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       rw [hadd_len, bind_ok]; simp only [hgt_mtu, ↓reduceIte, hhop, bind_ok]
     | some nh =>
       rw [hcase] at hhop_eq; simp only [Option.map_some] at hhop_eq; subst hhop_eq
-      by_cases hfull : s.host.icmp.len.val = s.host.icmp.count.val
+      by_cases hfull : ¬ ReplyRoom s.host.icmp
       · obtain ⟨back, hslot, hback_eq⟩ :=
-          slot_full mem s.host.icmp q.owed hinv.owed hadd_c hfull
+          reply_slot_none mem s.host.icmp q.owed hinv.owed hadd_c hfull
         let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with icmp := back none }
-        have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } q :=
-          { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-            pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
-            groups4 := hinv.groups4, groups6 := hinv.groups6,
-            last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-            reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
-            owed := by simpa [h', hback_eq] using hinv.owed,
-            icmpCountHalf := by simpa [h', hback_eq] using hinv.icmpCountHalf,
-            icmpSize := by simpa [h', hback_eq] using hinv.icmpSize,
-            owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow,
-            paths := hinv.paths, sent4Atomic := hinv.sent4Atomic,
-            heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-            frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hback_eq]) rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu,
-            pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+        have hh' : h' = s.host := by simp [h', hback_eq]
+        have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } q := by
+          rw [hh']; exact hinv
         refine ⟨h', ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           by simp [h', hback_eq],
           Or.inl ⟨Or.inr (Or.inr hfull), hinv'⟩⟩
         rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
         rw [hadd_len, bind_ok]; simp only [hgt_mtu, ↓reduceIte, hhop, bind_ok, hslot]; rfl
-      · have hlt_c : s.host.icmp.len.val < s.host.icmp.count.val := by
-          have := hinv.owed.2.2.1; omega
-        obtain ⟨place, back, hslot, hplen, hback_all⟩ :=
+      · have hroom : ReplyRoom s.host.icmp := not_not.mp hfull
+        have hlt_c : s.host.icmp.len.val < s.host.icmp.count.val := hroom.lt
+        obtain ⟨place, back, hslot0, hplen, hback_all⟩ :=
           slot_push mem hinv.memLaws s.host.icmp q.owed hinv.owed hadd_c hlt_c
+        have hslot : icmp.Icmp.reply_slot mem s.host.icmp = ok (some place, back) := by
+          rw [reply_slot_room mem s.host.icmp q.owed hinv.owed hadd_c hroom]; exact hslot0
         have hngt : ¬ (lenU > Slice.len place) := by
           have : (Slice.len place).val = s.host.icmp.size.val := by simpa [Slice.len, Slice.length] using hplen
           scalar_tac
@@ -2200,11 +2197,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
           exact hfh
         let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { s.host with icmp := icmp' }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)) :=
-          { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-            pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
-            groups4 := hinv.groups4, groups6 := hinv.groups6,
-            last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-            reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
+          { hinv with
             owed := by simpa [State.owe, h'] using howes',
             icmpCountHalf := by simpa [h', hcnt_eq'] using hinv.icmpCountHalf,
             icmpSize := by simpa [h', hsz_eq'] using hinv.icmpSize,
@@ -2214,10 +2207,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
               rcases hfr with hm | rfl
               · exact hinv.owedOk fr hm
               · exact howed_f
-            limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-            frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hcnt_eq']) rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu,
-            pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+            frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hcnt_eq']) rfl }
         have hcar4 : Carries4 dg f := ⟨henc4, by dsimp only [f]; rw [htos4]; rfl⟩
         have hwhole_dg : Ipv4Whole dg := ⟨hfo4, hmf4⟩
         have hsend_eq : v4.send mem s.host (from_, to_) msg data = ok h' := by
@@ -2630,6 +2620,19 @@ theorem acquired_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       rw [List.getElem?_take_of_lt (by omega)]
       exact hw.2.1
 
+/-- The source-route scan answers for a datagram `v4.taken` accepted. -/
+theorem source_route_of_taken (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header)
+    (taken : v4.taken p = ok (some h)) : ∃ b, v4.has_source_route h.header_len p = ok b := by
+  obtain ⟨r, run, valid⟩ := ok_of_spec (taken_spec p)
+  rw [taken] at run
+  obtain rfl : some h = r := by simpa using run
+  obtain ⟨wf, _, _, _, hhl, _⟩ := valid
+  have hwl : (wire p.val).length = p.length := by simp [Slice.length]
+  apply IpLayerSourceRoute.has_source_route_ok
+  · rw [hhl]; unfold v4HeaderLen
+    have := wf.2.2.2.1; have := wf.2.2.2.2.1; omega
+  · rw [hhl]; unfold v4HeaderLen v4Ihl; omega
+
 /-- IPv4 arrival leaves the state in place on the acquisition fallback and
 logs its ordinary receive event. -/
 theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
@@ -2660,6 +2663,7 @@ theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Typ
       Whole.Step cfg ipChoices q (.recv4 w (castOf link) u) q :=
     ⟨recv, fun icmp => ordinary icmp.2.2.2.1,
       fun frag => absurd frag.2.2.1 ordinary, rfl⟩
+  obtain ⟨routed, hroute⟩ := source_route_of_taken p h taken
   cases flag : s.host.acquiring4 with
   | No =>
     have modeOff : q.acquiring4 = false := by simpa only [flag] using mode
@@ -2669,19 +2673,33 @@ theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Typ
     refine ⟨.Done, .none, ?_, receiveStep .none recv, Or.inl ⟨rfl, rfl⟩⟩
     have unchanged : { s.host with acquiring4 := .No } = s.host := by rw [← flag]
     unfold v4.arrive
-    simp only [taken, addressed, flag, bind_ok, Bool.true_eq, ↓reduceIte]
-    change ok (fictionet_core.layer.Arrival.Done, { s with host := { s.host with acquiring4 := .No } }) = _
-    rw [unchanged]
+    cases routed with
+    | true => simp only [taken, hroute, bind_ok, ↓reduceIte]
+    | false =>
+      simp only [taken, hroute, addressed, flag, bind_ok, Bool.true_eq, Bool.false_eq_true, ↓reduceIte]
+      change ok (fictionet_core.layer.Arrival.Done, { s with host := { s.host with acquiring4 := .No } }) = _
+      rw [unchanged]
   | OnLink =>
-    obtain ⟨a, u, run, recv, result⟩ := acquired_spec mem s.host h c e4 e6 g4 g6
-      addresses read fits list q.acquiring4 mode link p taken ordinary
-    refine ⟨a, u, ?_, receiveStep u recv, result⟩
-    have unchanged : { s.host with acquiring4 := .OnLink } = s.host := by rw [← flag]
-    unfold v4.arrive
-    simp only [taken, addressed, flag, bind_ok, Bool.true_eq, ↓reduceIte]
-    change (v4.acquired mem { s.host with acquiring4 := .OnLink } link p >>= fun a' =>
-      ok (a', { s with host := { s.host with acquiring4 := .OnLink } })) = _
-    rw [unchanged, run, bind_tc_ok]
+    cases routed with
+    | true =>
+      -- The datagram carries a source route: `v4::arrive` drops it (Linux, `accept_source_route` 0).
+      refine ⟨.Done, .none, ?_, receiveStep .none ?_, Or.inl ⟨rfl, rfl⟩⟩
+      · unfold v4.arrive
+        simp only [taken, hroute, bind_ok, ↓reduceIte]
+      · -- NOT PROVED (false as typed): an acquisition datagram that carries a source route is
+        -- dropped (native fix 077eec5862, the Linux way), but the spec's `Recv4WithAcquiring`
+        -- delivers every accepted acquisition datagram (`AcceptedAcquiring4` has no source-route rule).
+        sorry
+    | false =>
+      obtain ⟨a, u, run, recv, result⟩ := acquired_spec mem s.host h c e4 e6 g4 g6
+        addresses read fits list q.acquiring4 mode link p taken ordinary
+      refine ⟨a, u, ?_, receiveStep u recv, result⟩
+      have unchanged : { s.host with acquiring4 := .OnLink } = s.host := by rw [← flag]
+      unfold v4.arrive
+      simp only [taken, hroute, addressed, flag, bind_ok, Bool.true_eq, Bool.false_eq_true, ↓reduceIte]
+      change (v4.acquired mem { s.host with acquiring4 := .OnLink } link p >>= fun a' =>
+        ok (a', { s with host := { s.host with acquiring4 := .OnLink } })) = _
+      rw [unchanged, run, bind_tc_ok]
 
 theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)

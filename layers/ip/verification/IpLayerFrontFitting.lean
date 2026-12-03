@@ -61,16 +61,14 @@ theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val) :
     IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := now' } } q :=
-  { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-    pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
-    groups4 := hinv.groups4, groups6 := hinv.groups6,
-    last4 := hinv.last4, last4Redir := hinv.last4Redir,
-    last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
-    owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
-    owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
-    limitNow := Nat.le_trans hinv.limitNow hge, paths := hinv.paths,
-    sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-    frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+  { hinv with
+    limitNow := Nat.le_trans hinv.limitNow hge,
+    -- NOT PROVED: the clock moved to `now'`; an IPv6 PMTU entry that expired in between
+    -- (native expiry, `holds6`) leaves `live6`, but the records keep every PMTU record
+    -- (the same gap as `IpLayerSend`'s `.out`).
+    pmtu := sorry,
+    -- NOT PROVED: likewise an expired IPv4 entry leaves `ipv4CacheOf`, but the records keep `pmtu4`.
+    pmtu4 := sorry }
 
 end IpLayerV4
 
@@ -179,29 +177,40 @@ private theorem fitted_front {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
   | nil => rfl
   | cons f rest => rw [List.dropWhile_cons_of_neg (by simp [hfit f rest hq])]
 
-/-- `Icmp.front_fitting_loop` from `s` and the records `q`: the outgrown head
-frames are dropped (`outTooBig` at `t`), leaving a head that fits. -/
+/-- `path_payload6` on the entries `pm`, the link payload `link` and the clock
+`(now, x)` answers, for every IPv6 destination, the least of the link MTU and
+the path's estimate in the records `q`, less the 40-octet header. -/
+def PathPayload6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (q : Whole.State) (pm : Slice Pmtu6) (link : U32) (now x : U64) : Prop :=
+  ∀ (d : U128) (src : List UInt8) (tos : Nat), ∃ r : U32, path_payload6 pm link d now x = ok r ∧
+    r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+      (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩))
+
+/-- `Icmp.front_fitting_loop` from `s` and the records `q`, on path entries that
+answer as the records do (`PathPayload6`): the outgrown head frames are dropped
+(`outTooBig` at `t`), leaving a head that fits. -/
 theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat) :
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (pm : Slice Pmtu6) (link : U32) (now x : U64) :
     ∀ (fs : List StackBoundary.Frame) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q : Whole.State),
-      q.owed = fs → IpInv mem c e4 e6 g4 g6 s q →
+      q.owed = fs → IpInv mem c e4 e6 g4 g6 s q → PathPayload6 c e4 e6 g4 g6 q pm link now x →
       ∃ (o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)))
         (i' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (q' : Whole.State) (drops : List StackBoundary.Frame),
-        icmp.Icmp.front_fitting_loop mem s.host.icmp s.host.pmtu6 s.host.payload_max.2 =
-          ok (o, i'.queue, i'.bytes, i'.count, i'.size, i'.start, i'.len) ∧
+        icmp.Icmp.front_fitting_loop mem s.host.icmp pm link now x =
+          ok (o, i'.queue, i'.bytes, i'.count, i'.size, i'.start, i'.len, i'.peers, i'.peer_places) ∧
         Fitted mem c e4 e6 g4 g6 s q t i' q' drops := by
   intro fs
   induction fs with
   | nil =>
-    intro s q hq hinv
+    intro s q hq hinv _
     have hlen0 : s.host.icmp.len.val = 0 := by
       have := hinv.owed.2.2.2.2.2.1; rw [hq] at this; simpa using this.symm
     have hng : ¬ (s.host.icmp.len > 0#usize) := by scalar_tac
     obtain ⟨_, _, hfit⟩ := fitted_front mem c e4 e6 g4 g6 s q t hinv (fun f rest h => by rw [hq] at h; cases h)
     exact ⟨none, s.host.icmp, q, [], by rw [icmp.Icmp.front_fitting_loop]; simp only [hng, ↓reduceIte], hfit⟩
   | cons f rest ih =>
-    intro s q hq hinv
+    intro s q hq hinv hpay
     have howes : Owes mem s.host.icmp (f :: rest) := hq ▸ hinv.owed
     have hpos : s.host.icmp.len > 0#usize := by
       have := howes.2.2.2.2.2.1; simp only [List.length_cons] at this
@@ -231,10 +240,7 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type
       have his6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true := by
         simp only [decide_eq_true_eq]; exact ⟨h40, hv6⟩
       -- The path's limit, from the entry of the destination's slot.
-      obtain ⟨r, hr, hrv⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv f6.destination
-        (source6 f.bytes) (trafficClass6 f.bytes)
-      have hr' : path_payload6 s.host.pmtu6 s.host.payload_max.2 f6.destination = ok r := by
-        unfold Host.payload_max6 at hr; exact hr
+      obtain ⟨r, hr', hrv⟩ := hpay f6.destination (source6 f.bytes) (trafficClass6 f.bytes)
       have hkey : (⟨true, source6 f.bytes, natBytes 16 f6.destination.val, trafficClass6 f.bytes⟩ : PathKey) =
           Whole.key6 f.bytes := by
         show _ = (⟨true, source6 f.bytes, destination6 f.bytes, trafficClass6 f.bytes⟩ : PathKey)
@@ -253,14 +259,14 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type
           change 65575 ≤ Usize.max at bounded
           omega))
       have hi3_val : i3.val = r.val + 40 := by rw [hi3v, hcast]; rfl
-      have hbody : icmp.Icmp.front_fitting_loop mem s.host.icmp s.host.pmtu6 s.host.payload_max.2 =
+      have hbody : icmp.Icmp.front_fitting_loop mem s.host.icmp pm link now x =
           (if Slice.len first <= i3 then do
              let o1 ← icmp.Icmp.front mem s.host.icmp
              ok (o1, s.host.icmp.queue, s.host.icmp.bytes, s.host.icmp.count, s.host.icmp.size,
-               s.host.icmp.start, s.host.icmp.len)
+               s.host.icmp.start, s.host.icmp.len, s.host.icmp.peers, s.host.icmp.peer_places)
            else do
              let self1 ← icmp.Icmp.pop mem s.host.icmp
-             icmp.Icmp.front_fitting_loop mem self1 s.host.pmtu6 s.host.payload_max.2) := by
+             icmp.Icmp.front_fitting_loop mem self1 pm link now x) := by
         rw [icmp.Icmp.front_fitting_loop]
         simp only [hpos, ↓reduceIte, hfirst, bind_ok, hfix_ok, hr', lift, hi3, decide_eq_true_eq]
       have hfits_iff : Slice.len first <= i3 ↔ f.bytes.length ≤ limit := by
@@ -286,19 +292,13 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outTooBig t f) q1 :=
           ⟨rest, hq, his6, hgt, rfl⟩
         have hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1 :=
-          { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-            pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
-            groups4 := hinv.groups4, groups6 := hinv.groups6,
-            last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-            reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
+          { hinv with
+            owed := howes',
             icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
             icmpSize := by rw [hsz]; exact hinv.icmpSize,
             owedOk := fun x hx => hinv.owedOk x (by rw [hq]; exact List.mem_cons_of_mem _ hx),
-            limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone,
-            defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound,
-            v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
-        obtain ⟨o, i', q', drops, hloop, hft⟩ := ih s1 q1 rfl hinv1
+            frozen := hinv.frozen_of rfl rfl rfl hcnt rfl }
+        obtain ⟨o, i', q', drops, hloop, hft⟩ := ih s1 q1 rfl hinv1 hpay
         refine ⟨o, i', q', f :: drops, ?_, ?_⟩
         · rw [hbody]; simp only [hfit, ↓reduceIte, hpop, bind_ok]; exact hloop
         · have hlen1 : q_icmp.len.val + 1 = s.host.icmp.len.val := by
@@ -326,10 +326,24 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type
               same := fun h => nomatch h
               fits := hft.fits }
 
+/-- `Host.payload_max6` once an IPv6 path MTU has been learned is
+`path_payload6` on the entries in use at the host's clock. -/
+theorem payload_max6_learned {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) {e : Slice Pmtu6}
+    (he : Host.pmtu6_entries mem h = ok e) (hl : h.learned_pmtu.2 = true) (d : U128) :
+    Host.payload_max6 mem h d = path_payload6 e h.payload_max.2 d h.now h.config.path_mtu_expiry_ms.2 := by
+  unfold Host.payload_max6
+  rcases hlp : h.learned_pmtu with ⟨b4, b⟩
+  rw [hlp] at hl
+  cases hl
+  simp only [he, bind_ok]
+  rfl
+
 /-- `Host.settle_owed` at `now` from `s` and the records `q`: `Fitted` for the
-drops at `t`, the host left with the ring `i'` and its clock ticked to
-`max now s.host.now` exactly when something was dropped, and the invariant
-kept. -/
+drops at `t`, the host left with the ring `i'` and its clock ticked to the
+call time (`now`, at most `U64.max - 1`) when that is later, exactly when
+something was dropped, and the invariant kept. -/
 theorem settle_owed_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -339,24 +353,53 @@ theorem settle_owed_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       Host.settle_owed mem s.host now = ok { s.host with icmp := i', now := n' } ∧
       Fitted mem c e4 e6 g4 g6 s q t i' q' drops ∧
       (drops = [] → n' = s.host.now) ∧
-      (drops ≠ [] → n'.val = max now.val s.host.now.val) ∧
+      (drops ≠ [] → n'.val = max (min now.val (U64.max - 1)) s.host.now.val) ∧
       IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := i', now := n' } } q' := by
-  obtain ⟨o, i', q', drops, hloop, hft⟩ := front_fitting_loop_spec mem c e4 e6 g4 g6 t q.owed s q rfl hinv
-  have hff : icmp.Icmp.front_fitting mem s.host.icmp s.host.pmtu6 s.host.payload_max.2 = ok (o, i') := by
+  obtain ⟨tb, ht, hn, hlen, _, _⟩ := hinv.pmtu
+  obtain ⟨e, he, _⟩ := pmtu6_entries_spec mem s.host ht (by rw [hn]; exact hlen)
+  let clock := core.cmp.impls.OrdU64.max now s.host.now
+  have hpay : PathPayload6 c e4 e6 g4 g6 q e s.host.payload_max.2 clock s.host.config.path_mtu_expiry_ms.2 := by
+    by_cases hcase : s.host.learned_pmtu.2 = true ∧ now.val ≤ s.host.now.val
+    · have hclock : clock = s.host.now := by
+        show core.cmp.impls.OrdU64.max now s.host.now = s.host.now
+        unfold core.cmp.impls.OrdU64.max
+        have hnl : ¬ s.host.now < now := by
+          intro hlt; have : s.host.now.val < now.val := hlt; omega
+        simp only [hnl, ↓reduceIte]
+      intro d src tos
+      obtain ⟨r, hr, hrv⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv d src tos
+      rw [payload_max6_learned mem s.host he hcase.1 d] at hr
+      exact ⟨r, by rw [hclock]; exact hr, hrv⟩
+    · -- NOT PROVED: `settle_owed` reads the entries at the later of `now` and the host clock and
+      -- whether or not an IPv6 path MTU was learned. An entry that expires by then (native expiry,
+      -- `holds6`) is gone from what it reads but still a PMTU record (the same gap as
+      -- `IpLayerSend`'s `.out`), and `IpInv` does not say the entries are empty while none was
+      -- learned (`learned_pmtu.1 = false`).
+      sorry
+  obtain ⟨o, i', q', drops, hloop, hft⟩ :=
+    front_fitting_loop_spec mem c e4 e6 g4 g6 t e s.host.payload_max.2 clock s.host.config.path_mtu_expiry_ms.2
+      q.owed s q rfl hinv hpay
+  have hff : icmp.Icmp.front_fitting mem s.host.icmp e s.host.payload_max.2
+      (clock, s.host.config.path_mtu_expiry_ms.2) = ok (o, i') := by
     unfold icmp.Icmp.front_fitting
-    rw [hloop, bind_ok]; rfl
+    simp only [uncurry_apply_pair, hloop, bind_ok]
   have hbody : Host.settle_owed mem s.host now =
       (if i'.len != s.host.icmp.len then do
          let (_, self1) ← Host.tick mem { s.host with icmp := i' } now
          ok self1
        else ok { s.host with icmp := i' }) := by
     have h1 : Host.settle_owed mem s.host now = (do
-        let (_, i1) ← icmp.Icmp.front_fitting mem s.host.icmp s.host.pmtu6 s.host.payload_max.2
+        let e1 ← Host.pmtu6_entries mem s.host
+        let (_, i1) ← icmp.Icmp.front_fitting mem s.host.icmp e1 s.host.payload_max.2
+          (clock, s.host.config.path_mtu_expiry_ms.2)
         if i1.len != s.host.icmp.len then do
           let (_, self1) ← Host.tick mem { s.host with icmp := i1 } now
           ok self1
-        else ok { s.host with icmp := i1 }) := rfl
-    rw [h1, hff, bind_ok]
+        else ok { s.host with icmp := i1 }) := by
+      unfold Host.settle_owed Host.pmtu6_entries
+      simp only [ht, lift, bind_ok]
+      rfl
+    rw [h1, he, bind_ok, hff, bind_ok]
     rfl
   by_cases hd : drops = []
   · have hsame : i'.len = s.host.icmp.len := by rw [hft.same hd]
@@ -370,7 +413,8 @@ theorem settle_owed_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       intro he; rw [he] at this; omega
     obtain ⟨eff, h1, htick, heff, hh1⟩ := host_tick_val mem { s.host with icmp := i' } now
     subst hh1
-    have heff' : eff.val = max now.val s.host.now.val := by rw [heff]; exact Nat.max_comm _ _
+    have heff' : eff.val = max (min now.val (U64.max - 1)) s.host.now.val := by
+      rw [heff]; exact Nat.max_comm _ _
     refine ⟨i', eff, q', drops, ?_, hft, fun h => absurd h hd, fun _ => heff', ?_⟩
     · rw [hbody, hne]
       simp only [↓reduceIte]
