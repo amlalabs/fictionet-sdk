@@ -428,8 +428,9 @@ def udpHostAddresses (source4 : U32) (source6 : U128) (other4 : List U32) (other
 /-- `Udp.Host.Facts` determined purely from the UDP layer's constructor
 configuration (never from `s₀`). -/
 noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
-    (other4 : List U32) (other6 : List U128) (size4Max size6Max payloadBytes : Usize) (ephemeralSeed : U32)
-    (slotCount : Nat) (drawFn : U32 → U32 → Aeneas.Std.Result U32) : Udp.Host.Facts where
+    (other4 : List U32) (other6 : List U128) (size4Max size6Max payloadBytes : Usize)
+    (ephemeralKey : Std.Array U8 32#usize) (slotCount : Nat)
+    (drawFn : Std.Array U8 32#usize → U64 → Aeneas.Std.Result U32) : Udp.Host.Facts where
   settings := { receiveBuffer := some payloadBytes.val }
   hostAddresses := udpHostAddresses source4 source6 other4 other6
   sendTunnelPorts := Udp.noTunnelPorts
@@ -468,8 +469,8 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
   ephemeral := { range := Udp.Ephemeral.Range.whole, algorithm := .simple }
   ephemeralDraw := fun k _ _ => by
     classical
-    let step : U32 := UScalar.ofNatCore (k % 2 ^ 32) (Nat.mod_lt k (by decide))
-    exact if h : ∃ r, drawFn ephemeralSeed step = Aeneas.Std.Result.ok r then
+    let step : U64 := UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide))
+    exact if h : ∃ r, drawFn ephemeralKey step = Aeneas.Std.Result.ok r then
       { rand := (Classical.choose h).val }
     else { rand := 0 }
 

@@ -24,7 +24,8 @@ package layerUdp where
     `UdpLayerTop,
     `UdpRing,
     `UdpQueue,
-    `UdpLayerSim]
+    `UdpLayerSim,
+    `UdpEphemeral]
 
 -- The layer against rfc/udp: a datagram from IP (`take`, `arrive`) and a
 -- datagram sent (`prepare`, `emit`).

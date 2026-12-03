@@ -44,6 +44,16 @@ set_option linter.unusedVariables false
 
 namespace NetFacade
 
+/-! `Stack` is generic in its memory (`A: IpMemory`, `L: LinkMemory`); the
+statements about it hold for every memory, through these variables. -/
+
+variable {A L A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe LA LN LO LN6 LR6 LD6 LOw LOU : Type}
+  (ipM : fictionet_layer_ip.memory.Memory A A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+  (linkM : fictionet_layer_link.memory.Memory L LA LN LO LN6 LR6 LD6 LOw LOU)
+
+local notation "StackT" =>
+  Stack A L A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe LA LN LO LN6 LR6 LD6 LOw LOU
+
 private theorem signed_bounds (x : I64) :
     -9223372036854775808 ≤ x.val ∧ x.val ≤ 9223372036854775807 := by
   constructor <;> scalar_tac
@@ -321,27 +331,54 @@ theorem poll_delay_micros_spec (base_micros wake_micros : I64) :
             ((IScalar.hcast .U64 neg_i).val : Int) := by omega
         omega
 
+/-- The IP host's path-MTU clock, which `Stack.advance_clock` runs, always succeeds. -/
+theorem path_mtu_clock_ok
+    (h : fictionet_layer_ip.Host A A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) :
+    ∃ h', fictionet_layer_ip.Host.path_mtu_clock ipM h now = ok h' := by
+  obtain ⟨c, hc⟩ : ∃ c, fictionet_core.layer.call_time now = ok c := by
+    unfold fictionet_core.layer.call_time
+    split
+    · exact ⟨_, rfl⟩
+    · have h1 : (1#u64).val ≤ core.num.U64.MAX.val := by
+        have : core.num.U64.MAX.val = U64.max := by simp [U64.max, U64.numBits]; rfl
+        rw [this]; simp [U64.max, U64.numBits]
+      obtain ⟨z, hz, -⟩ := ok_of_spec (UScalar.sub_spec (x := core.num.U64.MAX) (y := 1#u64) h1)
+      exact ⟨z, hz⟩
+  rcases hl : h.learned_pmtu with ⟨b, b1⟩
+  unfold fictionet_layer_ip.Host.path_mtu_clock fictionet_layer_ip.Host.tick
+  rw [hl]
+  by_cases hb : (b || b1) = true
+  · have hb' : b = true ∨ b1 = true := by simpa using hb
+    by_cases hg : c > h.now
+    · have hg' : h.now.val < c.val := hg
+      simp [hb', hc, hg']
+    · have hg' : ¬ h.now.val < c.val := hg
+      simp [hb', hc, hg']
+  · have hb' : ¬ (b = true ∨ b1 = true) := by simpa using hb
+    simp [hb']
+
 /-- Composing `facade.clamp_micros` with `Stack.advance_clock`: forwarding any
     microsecond timestamp into `Stack` advances `last_now` monotonically to
     `max(micros_to_ms raw, s.last_now)` without panicking. -/
-theorem facade_clock_forwarding_sound (s : Stack) (prev_micros raw_micros : I64) :
+theorem facade_clock_forwarding_sound (s : StackT) (prev_micros raw_micros : I64) :
     ∃ raw_ms ct next_ms s',
       facade.micros_to_ms raw_micros = ok raw_ms ∧
       facade.clamp_micros prev_micros s.last_now raw_micros = ok ct ∧
-      Stack.advance_clock s ct.ms = ok (next_ms, s') ∧
+      Stack.advance_clock ipM linkM s ct.ms = ok (next_ms, s') ∧
       next_ms = ct.ms ∧
       s'.last_now = ct.ms ∧
       s.last_now.val ≤ s'.last_now.val ∧
       raw_ms.val ≤ s'.last_now.val := by
   obtain ⟨raw_ms, ct, hraw, hct, hge_last, hge_raw, _, _⟩ :=
     clamp_micros_spec prev_micros s.last_now raw_micros
-  have hadv : Stack.advance_clock s ct.ms = ok (ct.ms, { s with last_now := ct.ms }) := by
+  obtain ⟨h, hh⟩ := path_mtu_clock_ok ipM s.ip.host ct.ms
+  have hadv : Stack.advance_clock ipM linkM s ct.ms =
+      ok (ct.ms, { s with last_now := ct.ms, ip := { s.ip with host := h } }) := by
     unfold Stack.advance_clock Stack.clamped_now
     have hnot : ¬ (ct.ms < s.last_now) := by
       intro hlt; have : ct.ms.val < s.last_now.val := hlt; omega
-    simp [hnot]
-  exact ⟨raw_ms, ct, ct.ms, { s with last_now := ct.ms },
-    hraw, hct, hadv, rfl, rfl, hge_last, hge_raw⟩
+    simp [hnot, hh]
+  exact ⟨raw_ms, ct, ct.ms, _, hraw, hct, hadv, rfl, rfl, hge_last, hge_raw⟩
 
 /-! ## 2. Handle / slot dispatch soundness (O1 & O2) -/
 
@@ -1075,9 +1112,9 @@ theorem config_gen_hash_valid (v4 : U32) (v6 : U128) (s4 s6 : Usize) :
 /-- `emit_link` safely returns `ok (s, out)` without panicking or mutating
     `s` or `out` whenever the plan or output slice fails the exact `frame_len`
     bounds check (C8). -/
-theorem emit_link_short_buf_safe (s : Stack) (plan : tx.LinkPlan) (out : Slice U8)
+theorem emit_link_short_buf_safe (s : StackT) (plan : tx.LinkPlan) (out : Slice U8)
     (hbad : ¬ (plan.len ≤ plan.frame_len ∧ plan.frame_len ≤ Slice.len out)) :
-    tx.Stack.emit_link s plan out = ok (s, out) := by
+    tx.Stack.emit_link ipM linkM s plan out = ok (s, out) := by
   unfold tx.Stack.emit_link
   dsimp only
   split
@@ -1088,10 +1125,10 @@ theorem emit_link_short_buf_safe (s : Stack) (plan : tx.LinkPlan) (out : Slice U
 
 /-- `emit_ip` safely returns `ok (s, out)` when the plan or output slice fails
     the exact `frame_len` bounds check (C8). -/
-theorem emit_ip_short_buf_safe (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U8)
+theorem emit_ip_short_buf_safe (s : StackT) (plan : tx.IpOnlyPlan) (out : Slice U8)
     (hbad : ¬ (plan.link_len ≤ plan.total ∧ plan.total ≤ plan.frame_len ∧
       plan.frame_len ≤ Slice.len out)) :
-    tx.Stack.emit_ip s plan out = ok (s, out) := by
+    tx.Stack.emit_ip ipM linkM s plan out = ok (s, out) := by
   unfold tx.Stack.emit_ip
   dsimp only
   split
@@ -1104,11 +1141,11 @@ theorem emit_ip_short_buf_safe (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U
     or `plan.hdr_len > plan.total`. -/
 theorem emit_tcp_ip_short_buf_safe
     {M B Rn R O Ls : Type _} (mem : fictionet_layer_tcp.memory.Memory M B Rn R O Ls)
-    (s : Stack) (tcp : fictionet_layer_tcp.Tcp M B Rn R O Ls)
+    (s : StackT) (tcp : fictionet_layer_tcp.Tcp M B Rn R O Ls)
     (plan : tx.IpPlan) (out : Slice U8)
     (hno_adv : tcp.advice_owed = false)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
-    tx.Stack.emit_tcp_ip mem s tcp plan out = ok (s, tcp, out) := by
+    tx.Stack.emit_tcp_ip ipM linkM mem s tcp plan out = ok (s, tcp, out) := by
   unfold tx.Stack.emit_tcp_ip
   by_cases h1 : plan.hdr_len ≤ plan.total
   · have h2 : ¬ (plan.total ≤ Slice.len out) := fun h2 => hbad ⟨h1, h2⟩
@@ -1118,23 +1155,30 @@ theorem emit_tcp_ip_short_buf_safe
 /-- `emit_udp_ip` safely returns `ok (s, udp, out)` when `plan.total > Slice.len out`
     or `plan.hdr_len > plan.total`. -/
 theorem emit_udp_ip_short_buf_safe
-    {M Mt P R A : Type _} (mem : fictionet_layer_udp.memory.Memory M Mt P R A)
-    (s : Stack) (udp : fictionet_layer_udp.Udp M Mt P R A)
-    (plan : tx.IpPlan) (out : Slice U8)
+    {M Mt P R Ad : Type _} (mem : fictionet_layer_udp.memory.Memory M Mt P R Ad)
+    (s : StackT) (udp : fictionet_layer_udp.Udp M Mt P R Ad)
+    (plan : tx.UdpIpPlan) (out : Slice U8)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
-    tx.Stack.emit_udp_ip mem s udp plan out = ok (s, udp, out) := by
+    tx.Stack.emit_udp_ip ipM linkM mem s udp plan out = ok (s, udp, out) := by
   unfold tx.Stack.emit_udp_ip
   by_cases h1 : plan.hdr_len ≤ plan.total
   · have h2 : ¬ (plan.total ≤ Slice.len out) := fun h2 => hbad ⟨h1, h2⟩
-    simp [h1, h2]
-  · simp [h1]
+    have h1' : ¬ (plan.hdr_len > plan.total) := fun h => absurd h1 (by scalar_tac)
+    have h2' : plan.total > Slice.len out := by
+      have : ¬ ((plan.total).val ≤ (Slice.len out).val) := h2
+      scalar_tac
+    simp [h1', h2']
+  · have h1' : plan.hdr_len > plan.total := by
+      have : ¬ ((plan.hdr_len).val ≤ (plan.total).val) := h1
+      scalar_tac
+    simp [h1']
 
 /-- `deliver_frame_ip` safely returns `ok (s, upper)` without mutating state
     on an empty frame. -/
 theorem deliver_frame_ip_empty_safe
-    {U : Type _} (inst : Upper U) (s : Stack) (upper : U) (frame : Slice U8)
+    {U : Type _} (inst : Upper U) (s : StackT) (upper : U) (frame : Slice U8)
     (hempty : frame.val = []) :
-    Stack.deliver_frame_ip inst s upper frame = ok (s, upper) := by
+    Stack.deliver_frame_ip ipM linkM inst s upper frame = ok (s, upper) := by
   unfold Stack.deliver_frame_ip
   have his : core.slice.Slice.is_empty frame = ok true := by
     simp [core.slice.Slice.is_empty, Slice.len, hempty]
@@ -1152,20 +1196,20 @@ theorem net_facade_invariants_summary
     (rows : fictionet_core.layer.Rows R Row)
     (_hSlice : Machines.Storage.SliceLawful refX mutX)
     (_hRows : Machines.Storage.RowsLawful rows)
-    (s : Stack) (cap : Usize) (layout : facade.UdpLayout)
+    (s : StackT) (cap : Usize) (layout : facade.UdpLayout)
     (prev_micros raw_micros : I64) (v4 : U32) (v6 : U128) (s4 s6 : Usize) :
     (∃ b, facade.SlotBounds.new cap layout = ok b ∧ BoundsInv cap b) ∧
     (∃ raw_ms ct next_ms s',
       facade.micros_to_ms raw_micros = ok raw_ms ∧
       facade.clamp_micros prev_micros s.last_now raw_micros = ok ct ∧
-      Stack.advance_clock s ct.ms = ok (next_ms, s') ∧
+      Stack.advance_clock ipM linkM s ct.ms = ok (next_ms, s') ∧
       s.last_now.val ≤ s'.last_now.val ∧ raw_ms.val ≤ s'.last_now.val) ∧
     (∃ stamp, config_gen_hash v4 v6 s4 s6 = ok stamp ∧
       stamp ≠ 0#u64 ∧ stamp &&& 9223372036854775808#u64 = 0#u64) :=
   ⟨slot_bounds_new_inv cap layout,
     by
       obtain ⟨raw_ms, ct, next_ms, s', h1, h2, h3, _, _, h4, h5⟩ :=
-        facade_clock_forwarding_sound s prev_micros raw_micros
+        facade_clock_forwarding_sound ipM linkM s prev_micros raw_micros
       exact ⟨raw_ms, ct, next_ms, s', h1, h2, h3, h4, h5⟩,
     config_gen_hash_valid v4 v6 s4 s6⟩
 
@@ -1218,16 +1262,16 @@ theorem ready_token_commits {α : Type} (consume : ReadyConsume α)
 TxToken.consume with plan.frame_len. Its source output certificate and the
 external token contract jointly give the committed frame. No device or
 scheduler success is inferred from the stack equation alone. -/
-theorem emit_link_ready_token_commits (consume : ReadyConsume Stack)
-    (contract : ReadyTokenContract consume) (s : Stack) (plan : tx.LinkPlan)
-    (sent : Sent) (P : Stack → Slice U8 → Prop)
+theorem emit_link_ready_token_commits (consume : ReadyConsume StackT)
+    (contract : ReadyTokenContract consume) (s : StackT) (plan : tx.LinkPlan)
+    (sent : Sent) (P : StackT → Slice U8 → Prop)
     (certificate : ∀ out : Slice U8, out.length = plan.frame_len.val →
-      ∃ next filled, tx.Stack.emit_link s plan out = ok (next, filled) ∧ P next filled) :
+      ∃ next filled, tx.Stack.emit_link ipM linkM s plan out = ok (next, filled) ∧ P next filled) :
     ∃ next filled,
-      consume plan.frame_len (tx.Stack.emit_link s plan) sent =
+      consume plan.frame_len (tx.Stack.emit_link ipM linkM s plan) sent =
         ok (next, sent ++ [filled.val]) ∧ P next filled :=
   ready_token_commits consume contract plan.frame_len sent
-    (tx.Stack.emit_link s plan) P certificate
+    (tx.Stack.emit_link ipM linkM s plan) P certificate
 
 #print axioms ready_token_commits
 #print axioms emit_link_ready_token_commits
