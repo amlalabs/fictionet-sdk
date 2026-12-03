@@ -24,7 +24,7 @@ def OutOk {P X : Usize} (cfg : Config P X) (d : List (U16 × U16)) : Output → 
 
 /-- The entropy draw an input hands over, if any. -/
 def drawsOf {S : Usize} : Input S → List (U16 × U16)
-  | .Entropy id port => [(id, port)]
+  | .Entropy id port _ => [(id, port)]
   | _ => []
 
 /-! ## A new lookup -/
@@ -516,7 +516,7 @@ theorem drop_take_succ {α : Type _} (x : α) (rest : List α) (n : Nat) (hn : n
 /-- `release_unsent_loop`: the queue goes round `left` places, each output
 taken through `Unsend1`; nothing else changes. -/
 theorem release_unsent_loop_spec {L S A C Q P X : Usize} (key : U64) (remote : Endpoint) :
-    ∀ (n : Nat) (i : U64) (i1 i2 : Usize) (i3 : U64) (o : Option (U16 × U16)) (o1 : Option U64)
+    ∀ (n : Nat) (i : U64) (i1 i2 : Usize) (i3 : U64) (o : Option Draw) (o1 : Option U64)
       (q : fictionet_core.queue.Queue Queued Q) (c : Config P X)
       (sl : slots.Slots (Pending S A) L) (s1 : slots.Slots Rtt 1024#usize) (a : Array Connection C)
       (a1 : Array Open C) (left : Usize), left.val = n →
@@ -975,17 +975,17 @@ theorem take_reply_inv {B : Type} {L S A C Q P X R : Usize} {cfg : Config P X}
 /-! ## One call of `Dns::step` -/
 
 theorem entropy_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
-    (s : Dns L S A C Q P X) (id port : U16) (h : Inv cfg d s) :
-    Ok (Dns.entropy s id port) (Inv cfg (d ++ [(id, port)])) := by
-  have hm : ∀ x ∈ d, x ∈ d ++ [(id, port)] := fun x hx => List.mem_append_left _ hx
+    (s : Dns L S A C Q P X) (dr : Draw) (h : Inv cfg d s) :
+    Ok (Dns.entropy s dr) (Inv cfg (d ++ [(dr.id, dr.port)])) := by
+  have hm : ∀ x ∈ d, x ∈ d ++ [(dr.id, dr.port)] := fun x hx => List.mem_append_left _ hx
   intro s' h'
   unfold Dns.entropy at h'
   split at h'
   · rw [ok_eq_ok] at h'; subst h'
     have h2 := inv_mono hm h
-    refine ⟨h2.config, h2.cfgOk, h2.queue, h2.rows, fun i p hd => ?_, h2.dims⟩
+    refine ⟨h2.config, h2.cfgOk, h2.queue, h2.rows, fun dr' hd => ?_, h2.dims⟩
     simp only [Option.some.injEq] at hd
-    rw [hd]; exact List.mem_append_right _ (List.mem_singleton_self _)
+    rw [← hd]; exact List.mem_append_right _ (List.mem_singleton_self _)
   · rw [ok_eq_ok] at h'; subst h'; exact inv_mono hm h
 
 theorem outOk_of_queued {P X : Usize} {cfg : Config P X} {d : List (U16 × U16)} (x : Queued)
@@ -1025,9 +1025,9 @@ theorem step_contract {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 
   | ServerIdlePolicy ms =>
     rw [ok_eq_ok] at h'; subst h'
     exact ⟨hnil (h.same rfl rfl rfl rfl), fun x hx => by cases hx⟩
-  | Entropy id port =>
+  | Entropy id port case =>
     ok_simp h'; obtain ⟨s1, hs1, rfl⟩ := h'
-    exact ⟨entropy_inv s id port h s1 hs1, fun x hx => by cases hx⟩
+    exact ⟨entropy_inv s ⟨id, port, case⟩ h s1 hs1, fun x hx => by cases hx⟩
   | Drain =>
     ok_simp h'
     obtain ⟨o, q, hpop, h'⟩ := h'
