@@ -957,6 +957,7 @@ lean_lib LayerTcp where
     `TcpLayerTopEmitSendHUrgFill,
     `TcpLayerTopEmitSendHDataWindowFill,
     `TcpLayerTopEmitSendHOfferedEdgeFill,
+    `TcpLayerTopEmitPlanText,
     `TcpLayerTopEmitSendHSizesFill,
     `TcpLayerTopEmitSendOk,
     `TcpLayerTopEmitSentStallNative,
