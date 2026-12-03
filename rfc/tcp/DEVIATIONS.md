@@ -126,5 +126,46 @@ Kinds:
   reversed).
 - **Goes away:** no.
 
+## A segment that overlaps the receive window is acceptable
+
+- **Does:** a segment with text is acceptable when any octet of it falls in
+  the receive window, including one that starts before RCV.NXT and ends past
+  RCV.NXT + RCV.WND; the octets outside the window are trimmed and the new
+  text kept (`arrive::acceptable`, native `80d0dd7310`).
+- **RFC 9293 3.10.7.4, Table 6:** a segment is acceptable if
+  "RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND or RCV.NXT =< SEG.SEQ+SEG.LEN-1 <
+  RCV.NXT+RCV.WND". A segment spanning the whole window has neither end in
+  it. The same section processes "the idealized segment that begins at
+  RCV.NXT and does not exceed the window".
+- **Kind:** Departs.
+- **Why:** Linux `tcp_sequence` (net/ipv4/tcp_input.c) drops only a segment
+  that ends before RCV.WUP or starts past the window limit. A sender that
+  repacketizes a retransmission across the window (smoltcp does) otherwise
+  stalls until its next retransmission (DST seed 2176630540 class, 13 s).
+- **Goes away:** no.
+
+## An empty segment at the right window edge is acceptable
+
+- **Does:** a zero-length segment with RCV.NXT =< SEG.SEQ =< RCV.NXT +
+  RCV.WND is acceptable, the right edge included (native `d18028cb00`).
+- **RFC 9293 3.10.7.4, Table 6:** for SEG.LEN = 0 and RCV.WND > 0,
+  "RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND".
+- **Kind:** Departs.
+- **Why:** Linux `tcp_sequence` drops only a segment whose start is after
+  RCV.NXT plus the window, so a bare ACK at the right edge is processed.
+- **Goes away:** no.
+
+## A segment without a timestamp is processed
+
+- **Does:** on a connection that agreed Timestamps, a non-RST segment that
+  carries no TSopt is processed; PAWS applies only to segments that carry one
+  (native `08515fa62a`).
+- **RFC 7323 3.2:** "If a non-<RST> segment is received without a TSopt, a TCP
+  SHOULD silently drop the segment."
+- **Kind:** Departs (from a SHOULD).
+- **Why:** Linux `tcp_validate_incoming` runs the PAWS check only when
+  `tp->rx_opt.saw_tstamp` is set, and processes a segment without TSopt.
+- **Goes away:** no.
+
 Sources: `.fictionet-comp-work/plans/deferred-work-20261128.md` section 0 and
 the 2026-11-29 entries; board rulings of 2026-11-28 and 2026-11-29.
