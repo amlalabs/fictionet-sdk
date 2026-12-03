@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import Pool
 import RttProofs
+import TcpLayerPassiveReturn
 import TcpLayerUser
 import TcpProtoSpec
 import TcpSegmentRfc
@@ -161,6 +162,7 @@ theorem waitingFirstReducedUntil_le_ceiling (send : conn.Sending) (syn : Bool) :
   · exact Nat.le_max_left _ _
 
 open TcpLayerUser (connSynTimestampOffer syn_timestamp_offer_readback)
+open TcpLayerPassiveReturn
 
 /-! ## Basic Aeneas and arithmetic helpers -/
 
@@ -417,10 +419,11 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv_cold.ts_recent_at
       c.incarnation.recv_cold.sack_recent
       c.incarnation.recv_cold.sack_recent_len
-      c.incarnation.recv_cold.early_fin c.incarnation.cc
-      c.incarnation.isn_chosen_at c.recovery_exit c.settings c.owes c.changed
+      c.incarnation.recv_cold.early_fin c.incarnation.recv_cold.invalid_ack_at
+      c.incarnation.cc c.incarnation.isn_chosen_at c.recovery_exit c.settings
+      c.next_rtt_config c.orphaned c.owes c.changed c.flow_next c.flow_filed
       c.now c.bound c.reset c.generation c.reports c.reopen
-      c.sacked c.send_buffer c.recv_buffer c.early at_ i
+      c.sacked c.flight c.send_buffer c.recv_buffer c.early at_ i
 
 /-- The scan's outcomes, by shape: the row unchanged; the FIN kept at `at_`
 with the run table rewritten and cut after the run that reaches it; or the
@@ -839,51 +842,6 @@ expiry (`output.Conn.retransmit_timeout`):
 - Default SYN R2 is at least 3 minutes (180,000 ms, MUST-23), R1 is at least 3
   due retransmission timeouts (SHLD-10), and R2 additionally requires its
   elapsed limit. -/
-theorem reopen_has_saved_eq (reopen : conn.ReopenState) :
-    conn.ReopenState.has_saved reopen = ok reopen.saved.isSome := by
-  unfold conn.ReopenState.has_saved
-  cases reopen.saved <;> rfl
-
-theorem restore_time_wait_fields {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E)
-    (h : arrive.Conn.restore_time_wait iR iM eR eM c = ok c')
-    (present : c.reopen.saved.isSome = true) :
-    c'.incarnation.state = .TimeWait ∧
-    c'.incarnation.retrans.r1_advised = c.incarnation.retrans.r1_advised ∧
-    c'.incarnation.retrans.negative_advice_owed = c.incarnation.retrans.negative_advice_owed ∧
-    c'.reports.r1 = c.reports.r1 ∧ c'.reports.pending = c.reports.pending ∧
-    c.reopen.saved.map (fun saved => (saved.timers.time_wait, saved.tw_at_far)) =
-      some (c'.incarnation.timers.time_wait, c'.incarnation.tw_at_far) := by
-  cases selected : c.reopen.saved with
-  | none => simp [selected] at present
-  | some saved =>
-    simp only [arrive.Conn.restore_time_wait, selected, ring.Ring.clear, assemble.Runs.clear,
-      lift, bind_ok] at h
-    split at h <;>
-      (simp only [bind_ok, alive.Conn.settle_idle, lift] at h
-       split at h <;>
-         (simp only [bind_ok] at h
-          obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
-          rw [hmask, bind_ok] at h
-          rw [← ok_inj h]
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩))
-
-private theorem close_row_fields {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E)
-    (h : arrive.Conn.close_row iR iM eR eM c = ok c') :
-    c'.incarnation.state = .Closed ∧
-    c'.incarnation.retrans = { c.incarnation.retrans with first_handoff := .None } ∧
-    c'.reports = c.reports := by
-  unfold arrive.Conn.close_row at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
-  exact ⟨rfl, rfl, rfl⟩
-
 theorem seq_reached_eq (a now : U64) :
     seq.reached a now = ok (decide (a.val ≤ now.val ∧ a.val < seq.FAR.val)) := by
   unfold seq.reached
@@ -910,53 +868,45 @@ theorem time_wait_due_spec {B E : Type}
   | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
     exact ⟨false, by simp, by simp⟩
 
-/-- The saved TIME-WAIT state after applying its deadline at the current clock. -/
-def restoredTimeWaitState (saved : conn.Incarnation) (now : U64) : conn.State :=
-  if (saved.timers.time_wait.val ≤ now.val ∧ saved.timers.time_wait.val < seq.FAR.val) ∨
-    (now = seq.FAR ∧ saved.tw_at_far = true) then .Closed else .TimeWait
-
-theorem restore_time_wait_at_state {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (now : U64) (saved : conn.Incarnation)
-    (present : c.reopen.saved = some saved)
-    (run : arrive.Conn.restore_time_wait_at iR iM eR eM c now = ok c') :
-    c'.incarnation.state = restoredTimeWaitState saved now := by
-  unfold arrive.Conn.restore_time_wait_at at run
-  obtain ⟨restored, restore, run⟩ := bind_ok_inv run
-  obtain ⟨state, _, _, _, _, clock⟩ :=
-    restore_time_wait_fields iR iM eR eM c restored restore (by simp [present])
-  rw [present] at clock
-  obtain ⟨deadline, atFar⟩ := Prod.mk.inj (Option.some.inj clock)
-  obtain ⟨due, dueRun, dueIff⟩ := time_wait_due_spec iR iM eR eM restored now
-  rw [state, ← deadline, ← atFar] at dueIff
-  rw [dueRun, bind_ok] at run
-  by_cases elapsed : due = true
-  · rw [ite_eq_left elapsed] at run
-    rw [(close_row_fields iR iM eR eM _ _ run).1, restoredTimeWaitState,
-      ite_eq_left (dueIff.mp elapsed).2]
-  · rw [ite_eq_right elapsed] at run
-    rw [← ok_inj run, state, restoredTimeWaitState,
-      ite_eq_right (fun deadline => elapsed (dueIff.mpr ⟨rfl, deadline⟩))]
-
-/-- `keep_alive_due` updates only the keep-alive flag and its clock. -/
+/-- `keep_alive_due` either deletes the row for unanswered keep-alives
+(`delete_timed_out`, reporting `true`) or updates only the keep-alive flag,
+its clock, and an owed delayed ACK with its timer bundle. -/
 theorem keep_alive_due_update {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (now : U64)
-    (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok after) :
-    ∃ owed kaFrom,
+    (row after : conn.Conn B E) (now : U64) (gone : Bool)
+    (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok (gone, after)) :
+    (gone = false → ∃ owed kaFrom ackOwed timers,
       after = { row with incarnation := { row.incarnation with
-        keep_alive_owed := owed, keep_alive_from := kaFrom } } := by
+        ack_owed := ackOwed, keep_alive_owed := owed, timers := timers,
+        keep_alive_from := kaFrom } }) ∧
+    (gone = true → alive.Conn.delete_timed_out iR iM eR eM row = ok after) := by
   unfold alive.Conn.keep_alive_due at run
   obtain ⟨⟨state, _⟩, test, run⟩ := bind_ok_inv run
   have same : state = row.incarnation.state := by
     cases hs : row.incarnation.state <;> rw [hs] at test <;>
       exact (Prod.mk.inj (ok_inj test)).1.symm
+  subst same
   simp only [uncurry_apply_pair] at run
   split at run
-  · exact ⟨.Owed, row.incarnation.keep_alive_from, by rw [← ok_inj run, same]⟩
-  · exact ⟨row.incarnation.keep_alive_owed, now, by rw [← ok_inj run, same]⟩
+  · split at run
+    · obtain ⟨del, hdel, run⟩ := bind_ok_inv run
+      obtain ⟨hgone, hafter⟩ := Prod.mk.inj (ok_inj run)
+      subst hgone hafter
+      exact ⟨fun h => (by cases h), fun _ => hdel⟩
+    · split at run
+      · obtain ⟨t, -, run⟩ := bind_ok_inv run
+        obtain ⟨hgone, hafter⟩ := Prod.mk.inj (ok_inj run)
+        subst hgone hafter
+        exact ⟨fun _ => ⟨.Owed, row.incarnation.keep_alive_from, true, t, rfl⟩, fun h => by cases h⟩
+      · obtain ⟨hgone, hafter⟩ := Prod.mk.inj (ok_inj run)
+        subst hgone hafter
+        exact ⟨fun _ => ⟨.Owed, row.incarnation.keep_alive_from, row.incarnation.ack_owed,
+          row.incarnation.timers, rfl⟩, fun h => by cases h⟩
+  · obtain ⟨hgone, hafter⟩ := Prod.mk.inj (ok_inj run)
+    subst hgone hafter
+    exact ⟨fun _ => ⟨row.incarnation.keep_alive_owed, now, row.incarnation.ack_owed,
+      row.incarnation.timers, rfl⟩, fun h => by cases h⟩
 
 /-- Rearming idle updates only the timer bundle and the two idle deadlines. -/
 theorem arm_idle_update {B E : Type}
@@ -995,14 +945,9 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧ syn = false
     ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < counted.val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
-      (c.incarnation.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true →
-        c'.incarnation.state = .TimeWait ∨
-          (c'.incarnation.state = .Closed ∧ c'.reports.close = .Normal ∧ c'.reports.pending = true)) ∧
-      (c.incarnation.state = .SynReceived ∧ ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∧
-        c.incarnation.opened = .Passive →
-        c'.incarnation.state = .Listen) ∧
-      (¬ (c.incarnation.state = .SynReceived ∧
-          ((c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∨ c.incarnation.opened = .Passive)) →
+      (c.incarnation.state = .SynReceived ∧ c.incarnation.opened = .Passive →
+        c'.incarnation.state = if userClosed c.incarnation.send.fin then .Closed else .Listen) ∧
+      (¬ (c.incarnation.state = .SynReceived ∧ c.incarnation.opened = .Passive) →
         c'.incarnation.state = .Closed ∧
         c'.reports.close = .Aborted ∧
         c'.reports.pending = true ∧
@@ -1010,7 +955,8 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         c'.recv_buffer.len = 0#usize ∧
         c'.early.len = 0#usize ∧
         c'.sacked.len = 0#usize)) ∧
-    (zwpAnswered → c'.incarnation.state = c.incarnation.state) ∧
+    (zwpAnswered → c'.incarnation.state = c.incarnation.state ∨
+      (c'.incarnation.state = .Closed ∧ c'.reports.close = .Aborted ∧ c'.reports.pending = true)) ∧
     ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ counted.val ∧
         ¬ zwpAnswered) →
       c'.incarnation.retrans.r1_advised = true ∧
@@ -1024,17 +970,19 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r2_syn_ms.val)) := by
   dsimp only
   unfold output.Conn.retransmit_timeout at h
+  simp only [flight.Flight.cancel_retry, bind_ok] at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
-  have ⟨sameSend, sameRetrans, sameAnswer, sameState, sameReopen, sameOpened, sameReports, sameSettings⟩ :
+  have ⟨sameSend, sameRetrans, sameAnswer, sameState, sameOpened, sameReports, sameSettings,
+      sameSendBuffer⟩ :
       cleared.incarnation.send = c.incarnation.send ∧ cleared.incarnation.retrans = c.incarnation.retrans ∧
       cleared.incarnation.probe_answered = c.incarnation.probe_answered ∧ cleared.incarnation.state = c.incarnation.state ∧
-      cleared.reopen = c.reopen ∧ cleared.incarnation.opened = c.incarnation.opened ∧ cleared.reports = c.reports ∧
-      cleared.settings = c.settings := by
+      cleared.incarnation.opened = c.incarnation.opened ∧ cleared.reports = c.reports ∧
+      cleared.settings = c.settings ∧ cleared.send_buffer = c.send_buffer := by
     unfold conn.Conn.clear_limited_transmit at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  simp only [← sameSend, ← sameRetrans, ← sameAnswer, ← sameState, ← sameReopen,
+  simp only [← sameSend, ← sameRetrans, ← sameAnswer, ← sameState,
     ← sameOpened, ← sameSettings]
   obtain ⟨since, hsince_eq, h⟩ := bind_ok_inv h
   have hsince_def : since =
@@ -1159,95 +1107,72 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       cases hcst : cleared.incarnation.state <;> rw [hcst] at hst_eq <;>
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_eq) <;> simp
     obtain ⟨rfl, hb3_iff⟩ := hs_eq
-    rw [reopen_has_saved_eq, bind_ok] at h
+    obtain ⟨⟨o_op, b5⟩, hop_eq, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    have ho_eq : o_op = cleared.incarnation.opened ∧ (b5 = true ↔ cleared.incarnation.opened = .Passive) := by
+      cases hop : cleared.incarnation.opened <;> rw [hop] at hop_eq <;>
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hop_eq) <;> simp
+    obtain ⟨rfl, hb5_iff⟩ := ho_eq
     split at h
-    · rename_i hrtw
-      have hrtw_p : cleared.incarnation.state = .SynReceived ∧ cleared.reopen.from_tw = true ∧ cleared.reopen.saved.isSome = true := by
-        simp only [Bool.and_eq_true] at hrtw
-        exact ⟨hb3_iff.mp hrtw.1.1, hrtw.1.2, hrtw.2⟩
-      unfold arrive.Conn.restore_time_wait_at at h
-      obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h
-      obtain ⟨hs1_st, hs1_r1a, hs1_neg, hs1_r1, hs1_pend, _⟩ :=
-        restore_time_wait_fields iR iM eR eM _ self1 hrtw_eq hrtw_p.2.2
-      obtain ⟨b4, -, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨hc'_st, hc'_rxt, hc'_rep⟩ := close_row_fields iR iM eR eM _ c' h
-        refine ⟨fun _ => ⟨fun _ => Or.inr ⟨hc'_st, by rw [hc'_rep], by rw [hc'_rep]⟩,
-          fun h2 => absurd ⟨hrtw_p.2.1, hrtw_p.2.2⟩ h2.2.1,
-          fun h3 => absurd ⟨hrtw_p.1, Or.inl ⟨hrtw_p.2.1, hrtw_p.2.2⟩⟩ h3⟩,
-          fun hz => False.elim (hcond_p.2.2.2.2 hz),
-          fun hr1 => by
-            obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
-            refine ⟨by rw [hc'_rxt, hs1_r1a]; exact hb1,
-              by rw [hc'_rxt, hs1_neg]; exact hb2, fun h1 h2 =>
-              ⟨by rw [hc'_rep]; dsimp only; rw [hs1_r1]; exact (hrep h1 h2).1,
-               by rw [hc'_rep]⟩⟩,
-          ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
-      · have hc' := ok_inj h
+    · rename_i hlis
+      have hlis_p : cleared.incarnation.state = .SynReceived ∧ cleared.incarnation.opened = .Passive := by
+        simp only [Bool.and_eq_true] at hlis
+        exact ⟨hb3_iff.mp hlis.1, hb5_iff.mp hlis.2⟩
+      by_cases socketOpen : cleared.incarnation.send.fin = .None
+      · obtain ⟨listener, listenRun, rfl⟩ := passive_back_to_listen_frame iR iM eR eM _ _ h socketOpen
+        unfold arrive.Conn.listen_again at listenRun
+        iterate 4 (obtain ⟨_, -, listenRun⟩ := bind_ok_inv listenRun)
+        simp only [lift, bind_ok] at listenRun
+        have hc' := ok_inj listenRun
         rw [← hc']
-        refine ⟨fun _ => ⟨fun _ => Or.inl hs1_st, fun h2 => absurd ⟨hrtw_p.2.1, hrtw_p.2.2⟩ h2.2.1,
-          fun h3 => absurd ⟨hrtw_p.1, Or.inl ⟨hrtw_p.2.1, hrtw_p.2.2⟩⟩ h3⟩,
-          fun hz => False.elim (hcond_p.2.2.2.2 hz),
-          fun hr1 => by
-            obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
-            exact ⟨hs1_r1a.trans hb1, hs1_neg.trans hb2, fun h1 h2 =>
-              ⟨hs1_r1.trans (hrep h1 h2).1, hs1_pend.trans (hrep h1 h2).2⟩⟩,
+        refine ⟨fun _ => ⟨fun _ => by rw [userClosed_of_open socketOpen]; rfl,
+          fun other => absurd hlis_p other⟩,
+          fun hz => False.elim (hcond_p.2.2.2.2 hz), ?_, ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
+        intro reached
+        obtain ⟨advised, negative, r1Report⟩ := hr1_post (by rw [hsince_def]; exact reached)
+        refine ⟨advised, negative, ?_⟩
+        intro previous enabled
+        have notified := r1Report previous enabled
+        unfold abandoned_send_report
+        split
+        · exact ⟨notified.1, rfl⟩
+        · exact notified
+      · obtain ⟨state, limits, reports, -⟩ :=
+          close_flushed_fields iR iM eR eM _ c' (passive_after_user_close iR iM eR eM _ _ h socketOpen)
+        refine ⟨fun _ => ⟨fun _ => by rw [userClosed_of_closed socketOpen]; exact state,
+          fun other => absurd hlis_p other⟩,
+          fun answered => False.elim (hcond_p.2.2.2.2 answered), ?_,
           ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
-    · rename_i hno_rtw
-      have hno_rtw_p : ¬ (cleared.incarnation.state = .SynReceived ∧ cleared.reopen.from_tw = true ∧ cleared.reopen.saved.isSome = true) := by
-        rintro ⟨h1, h2, h3⟩; apply hno_rtw
-        simp [hb3_iff.mpr h1, h2, h3]
-      obtain ⟨b4, hb4_eq, h⟩ := bind_ok_inv h
-      have hb4_iff : b4 = true ↔ cleared.incarnation.state = .SynReceived := by
-        cases hcst : cleared.incarnation.state <;> rw [hcst] at hb4_eq <;> simp [← ok_inj hb4_eq]
-      obtain ⟨⟨o_op, b5⟩, hop_eq, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have ho_eq : o_op = cleared.incarnation.opened ∧ (b5 = true ↔ cleared.incarnation.opened = .Passive) := by
-        cases hop : cleared.incarnation.opened <;> rw [hop] at hop_eq <;>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hop_eq) <;> simp
-      obtain ⟨rfl, hb5_iff⟩ := ho_eq
-      split at h
-      · rename_i hlis
-        have hlis_p : cleared.incarnation.state = .SynReceived ∧ cleared.incarnation.opened = .Passive := by
-          simp only [Bool.and_eq_true] at hlis
-          exact ⟨hb4_iff.mp hlis.1, hb5_iff.mp hlis.2⟩
-        unfold arrive.Conn.listen_again at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        simp only [lift, bind_ok] at h
-        have hc' := ok_inj h
-        rw [← hc']
-        refine ⟨fun _ => ⟨fun h1 => absurd h1 hno_rtw_p, fun _ => rfl,
-          fun h3 => absurd ⟨hlis_p.1, Or.inr hlis_p.2⟩ h3⟩,
-          fun hz => False.elim (hcond_p.2.2.2.2 hz),
-          fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
-          ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
-      · rename_i hno_lis
-        have hno_lis_p : ¬ (cleared.incarnation.state = .SynReceived ∧ cleared.incarnation.opened = .Passive) := by
-          rintro ⟨h1, h2⟩; apply hno_lis; simp [hb4_iff.mpr h1, hb5_iff.mpr h2]
-        obtain ⟨r1, hr1_c, h⟩ := bind_ok_inv h
-        unfold ring.Ring.clear at hr1_c; have hr1' := ok_inj hr1_c
-        obtain ⟨r3, hr3_c, h⟩ := bind_ok_inv h
-        unfold ring.Ring.clear at hr3_c; have hr3' := ok_inj hr3_c
-        obtain ⟨r4, hr4_c, h⟩ := bind_ok_inv h
-        unfold assemble.Runs.clear at hr4_c; have hr4' := ok_inj hr4_c
-        obtain ⟨r5, hr5_c, h⟩ := bind_ok_inv h
-        unfold assemble.Runs.clear at hr5_c; have hr5' := ok_inj hr5_c
-        unfold arrive.Conn.close_row at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        simp only [lift, bind_ok] at h
-        obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-        have hc' := ok_inj h
-        rw [← hc', ← hr1', ← hr3', ← hr4', ← hr5']
-        refine ⟨fun _ => ⟨fun h1 => absurd h1 hno_rtw_p, fun h2 => absurd ⟨h2.1, h2.2.2⟩ hno_lis_p,
-          fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩,
-          fun hz => False.elim (hcond_p.2.2.2.2 hz),
-          fun hr1 => by
-            obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
-            exact ⟨hb1, hb2, fun hf hon => ⟨(hrep hf hon).1, rfl⟩⟩,
-          ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
+        intro reached
+        obtain ⟨advised, negative, r1Report⟩ := hr1_post (by rw [hsince_def]; exact reached)
+        refine ⟨by rw [limits]; exact advised, by rw [limits]; exact negative, ?_⟩
+        intro previous enabled
+        rw [reports]
+        exact ⟨(r1Report previous enabled).1, rfl⟩
+    · rename_i hno_lis
+      have hno_lis_p : ¬ (cleared.incarnation.state = .SynReceived ∧ cleared.incarnation.opened = .Passive) := by
+        rintro ⟨h1, h2⟩; apply hno_lis; simp [hb3_iff.mpr h1, hb5_iff.mpr h2]
+      obtain ⟨r1, hr1_c, h⟩ := bind_ok_inv h
+      unfold ring.Ring.clear at hr1_c; have hr1' := ok_inj hr1_c
+      obtain ⟨r3, hr3_c, h⟩ := bind_ok_inv h
+      unfold ring.Ring.clear at hr3_c; have hr3' := ok_inj hr3_c
+      obtain ⟨r4, hr4_c, h⟩ := bind_ok_inv h
+      unfold assemble.Runs.clear at hr4_c; have hr4' := ok_inj hr4_c
+      obtain ⟨r5, hr5_c, h⟩ := bind_ok_inv h
+      unfold assemble.Runs.clear at hr5_c; have hr5' := ok_inj hr5_c
+      unfold arrive.Conn.close_row at h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      have hc' := ok_inj h
+      rw [← hc', ← hr1', ← hr3', ← hr4', ← hr5']
+      refine ⟨fun _ => ⟨fun h2 => absurd h2 hno_lis_p,
+        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩,
+        fun hz => False.elim (hcond_p.2.2.2.2 hz),
+        fun hr1 => by
+          obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
+          exact ⟨hb1, hb2, fun hf hon => ⟨(hrep hf hon).1, rfl⟩⟩,
+        ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
   · rename_i hcond
     have hnot_p : ¬ (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val <
         (core.num.U8.saturating_add cleared.incarnation.retrans.retransmissions 1#u8).val ∧
@@ -1261,28 +1186,44 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
-      have frame : c'.incarnation.state = cleared.incarnation.state ∧
-          c'.incarnation.retrans.r1_advised = b1 ∧
-          c'.incarnation.retrans.negative_advice_owed = b2 ∧ c'.reports = rep := by
+      have frame : c'.incarnation.retrans.r1_advised = b1 ∧
+          c'.incarnation.retrans.negative_advice_owed = b2 ∧ c'.reports.r1 = rep.r1 ∧
+          (c'.reports.pending = rep.pending ∨ c'.reports.pending = true) ∧
+          (c'.incarnation.state = cleared.incarnation.state ∨
+            (c'.incarnation.state = .Closed ∧ c'.reports.close = .Aborted ∧
+              c'.reports.pending = true)) := by
         split at h
         · obtain ⟨_, h1, h⟩ := bind_ok_inv h
           obtain ⟨_, _, _, u1⟩ := arm_idle_update iR iM eR eM _ _ h1
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
-          · obtain ⟨_, h2, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, u2⟩ := keep_alive_due_update iR iM eR eM _ _ _ h2
-            obtain ⟨_, _, _, u3⟩ := arm_idle_update iR iM eR eM _ _ h
-            rw [u3, u2, u1]
-            exact ⟨rfl, rfl, rfl, rfl⟩
+          · obtain ⟨⟨gone, kept⟩, h2, h⟩ := bind_ok_inv h
+            obtain ⟨live, dead⟩ := keep_alive_due_update iR iM eR eM _ _ _ _ h2
+            cases gone
+            · obtain ⟨_, _, _, _, u2⟩ := live rfl
+              obtain ⟨_, _, _, u3⟩ := arm_idle_update iR iM eR eM _ _ h
+              rw [u3, u2, u1]
+              exact ⟨rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
+            · have gone := dead rfl
+              rw [ok_inj h] at gone
+              obtain ⟨closed, limits, reports⟩ := delete_timed_out_fields iR iM eR eM _ _ gone
+              rw [u1] at limits reports
+              rw [limits, reports]
+              exact ⟨rfl, rfl, rfl, Or.inr rfl, Or.inr ⟨closed, rfl, rfl⟩⟩
           · rw [← ok_inj h, u1]
-            exact ⟨rfl, rfl, rfl, rfl⟩
+            exact ⟨rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
         · rw [← ok_inj h]
-          exact ⟨rfl, rfl, rfl, rfl⟩
-      rw [frame.1, frame.2.1, frame.2.2.1, frame.2.2.2]
-      exact ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
-        fun _ => rfl,
-        fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
+          exact ⟨rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
+      obtain ⟨fAdvised, fNegative, fR1, fPending, fState⟩ := frame
+      refine ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
+        fun _ => fState,
+        fun hr1 => ?_,
         ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
+      obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
+      refine ⟨fAdvised.trans hb1, fNegative.trans hb2, fun h1 h2 => ⟨fR1.trans (hrep h1 h2).1, ?_⟩⟩
+      rcases fPending with same | set
+      · exact same.trans (hrep h1 h2).2
+      · exact set
     · rw [ite_eq_right empty] at h
       obtain ⟨r1, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
@@ -1303,7 +1244,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       have hc' := ok_inj h
       rw [← hc']
       refine ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
-        fun _ => rfl,
+        fun _ => Or.inl rfl,
         fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
         ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
 
@@ -1355,8 +1296,8 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
     unfold output.Conn.sent_karn at h_sent
     have hnot : ¬ (s < prev_max) := by
       intro hlt; have : s.val < prev_max.val := hlt; omega
-    rw [ite_eq_right hnot, hoff] at h_sent
-    simp only [bind_ok, uncurry_apply_pair, hinact] at h_sent
+    rw [ite_eq_right hnot] at h_sent
+    simp only [hinact, Bool.false_eq_true, ↓reduceIte] at h_sent
     have hc := ok_inj h_sent
     subst hc; rfl
   · unfold arrive.Conn.sample_karn at h_karn
@@ -1378,14 +1319,9 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
       exact ⟨rfl, fun hlt' => by omega, fun _ => ⟨ht, rfl⟩⟩
   · intro hoff hact hge
     unfold arrive.Conn.sample_from_ack at h_ack
-    rw [hoff] at h_ack
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hact,
-      Bool.true_and] at h_ack
     have hge' : ack ≥ c.incarnation.karn.seq := hge
-    simp only [hge', decide_true, ↓reduceIte] at h_ack
-    have hc_eq : { c with incarnation.agreed := { c.incarnation.agreed with stamps := conn.Stamps.Off } } = c := by
-      rw [← hoff]
-    rw [hc_eq, h_karn] at h_ack
+    simp only [hact, hge', decide_true, Bool.and_self, ↓reduceIte] at h_ack
+    rw [h_karn] at h_ack
     have heq := ok_inj h_ack
     subst heq
     unfold arrive.Conn.sample_karn at h_karn
@@ -1399,8 +1335,6 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
       have hc := ok_inj h_karn; subst hc; exact ⟨rfl, rfl⟩
   · intro hoff hor
     unfold arrive.Conn.sample_from_ack at h_ack
-    rw [hoff] at h_ack
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h_ack
     have hcond : ¬ ((c.incarnation.karn.active && decide (ack ≥ c.incarnation.karn.seq)) = true) := by
       rcases hor with hinact | hlt
       · simp [hinact]
@@ -1408,7 +1342,8 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
         intro _ hge
         have : c.incarnation.karn.seq.val ≤ ack.val := hge
         omega
-    rw [ite_eq_right hcond] at h_ack
+    rw [ite_eq_right hcond, hoff] at h_ack
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h_ack
     have hc_eq : { c with incarnation.agreed := { c.incarnation.agreed with stamps := conn.Stamps.Off } } = c := by
       rw [← hoff]
     rw [hc_eq] at h_ack
@@ -1592,6 +1527,7 @@ theorem close_report_rfc {B E : Type}
     obtain ⟨self1, hcr, h_ack⟩ := bind_ok_inv h_ack
     unfold arrive.Conn.close_row at hcr
     simp only [lift, bind_ok] at hcr
+    obtain ⟨_, -, hcr⟩ := bind_ok_inv hcr
     obtain ⟨⟨_, _⟩, -, hcr⟩ := bind_ok_inv hcr
     have hc1 := ok_inj hcr
     have e := Prod.mk.inj (ok_inj h_ack)
@@ -1606,6 +1542,7 @@ theorem close_report_rfc {B E : Type}
     obtain ⟨_, -, h_close⟩ := bind_ok_inv h_close
     unfold arrive.Conn.close_row at hcr
     simp only [lift, bind_ok] at hcr
+    obtain ⟨_, -, hcr⟩ := bind_ok_inv hcr
     obtain ⟨⟨_, _⟩, -, hcr⟩ := bind_ok_inv hcr
     have hc1 := ok_inj hcr
     split at h_close
@@ -1950,12 +1887,13 @@ theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
   unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote at h
   rw [hread, bind_ok] at h
   simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+  unfold icmp.Conn.sent_unacknowledged at h
   rw [hpos, bind_ok] at h
-  have hnotlt : ¬ (pos < c.incarnation.send.una) := by
-    intro hlt; have : pos.val < c.incarnation.send.una.val := hlt; omega
-  have hnotge : ¬ (pos ≥ c.incarnation.send.max) := by
-    intro hge; have : c.incarnation.send.max.val ≤ pos.val := hge; omega
-  rw [ite_eq_right hnotlt, ite_eq_right hnotge] at h
+  have hlive : ((pos >= c.incarnation.send.una) && (pos < c.incarnation.send.max)) = true := by
+    have hge : pos ≥ c.incarnation.send.una := hin.1
+    have hlt : pos < c.incarnation.send.max := hin.2
+    simp [hge, hlt]
+  simp only [bind_ok, hlive, ↓reduceIte] at h
   cases henab : c.settings.reports
   · rw [henab, bind_ok] at h
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at h
@@ -2080,12 +2018,16 @@ theorem upward_reports_and_urgent_rfc {M Bf Rn Rw Ow Ls Message : Type}
 
 /-- RFC 9293 §3.9.1.1 MUST-42: `row_listen_conflicts` returns `false` for every
 non-`Listen` row (including `Closed`, `SynSent`, `SynReceived`, `Established`),
-and returns `bounds_overlap row.bound bound` iff `row.incarnation.state = .Listen ∧
-row.incarnation.ends.local_port = port`. -/
+and for a `Listen` row on `port` returns whether its bound overlaps `bound`
+without being exactly `bound` (a passive OPEN on exactly a listener's bound
+joins it as another accept slot). -/
 theorem row_listen_conflicts_rfc {B E : Type} (row : conn.Conn B E) (port : U16) (bound : conn.Bound) :
     (row.incarnation.state ≠ .Listen → row_listen_conflicts row port bound = ok false) ∧
     (row.incarnation.state = .Listen → row.incarnation.ends.local_port = port →
-      row_listen_conflicts row port bound = bounds_overlap row.bound bound) ∧
+      row_listen_conflicts row port bound =
+        (do let b ← bounds_overlap row.bound bound
+            let b1 ← bounds_equal row.bound bound
+            ok (b && !b1))) ∧
     (row.incarnation.ends.local_port ≠ port → row_listen_conflicts row port bound = ok false) := by
   unfold row_listen_conflicts
   refine ⟨?_, ?_, ?_⟩
@@ -2150,7 +2092,12 @@ private theorem listen_conflicts_loop_true {M Bf Rn Rw Ow Ls : Type}
               rw [hr_f.2.2 hnp] at hb
               exact absurd (ok_inj hb) (by decide)
             rw [hr_f.2.1 hst hp] at hb
-            exact ⟨i, Nat.le_refl _, hlt_v, hne', r, ho, hst, hp, hb⟩
+            obtain ⟨o, hov, hb⟩ := bind_ok_inv hb
+            obtain ⟨e, -, hb⟩ := bind_ok_inv hb
+            have hoe : (o && !e) = true := ok_inj hb
+            have hot : o = true := by cases o <;> simp_all
+            rw [hot] at hov
+            exact ⟨i, Nat.le_refl _, hlt_v, hne', r, ho, hst, hp, hov⟩
           · rw [ite_eq_right hbt] at h
             obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
             have hi1_v : i1.val = i.val + 1 := by simpa using add_ok_val hi1
@@ -2352,10 +2299,11 @@ private theorem connect_conflicts_loop_iff {M Bf Rn Rw Ow Ls : Type}
 
 /-- RFC 9293 §3.9.1.1 (MUST-41, MUST-42, `HostOpenOk`) and RFC 793 §2.7:
 - `row_listen_conflicts` returns `false` on any non-`Listen` row (so `SYN-SENT`
-  and `SYN-RECEIVED` rows NEVER conflict with a passive OPEN) and returns
-  `bounds_overlap row.bound bound` iff `row.incarnation.state = .Listen ∧
-  row.incarnation.ends.local_port = port`.
+  and `SYN-RECEIVED` rows NEVER conflict with a passive OPEN) and, on a
+  `Listen` row on `port`, returns whether its bound overlaps `bound` without
+  being exactly `bound`.
 - `Tcp.listen` refuses with `CallError.PortInUse` when `listen_conflicts = true`,
+  after its scan of the listener records,
   and whenever `Tcp.listen` refuses with `PortInUse` there exists another row
   in `State.Listen` (never `SynSent`/`SynReceived`) on `port` with overlapping
   `bound`; conversely, if no other row is in `State.Listen`, `listen_conflicts`
@@ -2372,9 +2320,14 @@ theorem host_open_collision_rfc {M Bf Rn Rw Ow Ls : Type}
     (∀ (r : conn.Conn Bf Rn),
       (r.incarnation.state ≠ .Listen → row_listen_conflicts r port bound = ok false) ∧
       (r.incarnation.state = .Listen → r.incarnation.ends.local_port = port →
-        row_listen_conflicts r port bound = bounds_overlap r.bound bound)) ∧
+        row_listen_conflicts r port bound =
+          (do let b ← bounds_overlap r.bound bound
+              let b1 ← bounds_equal r.bound bound
+              ok (b && !b1)))) ∧
     (Tcp.listen_conflicts mem s atIdx port bound = ok true →
-      Tcp.listen mem s atIdx port bound = ok (.Err .PortInUse, s) ∧
+      Tcp.listen mem s atIdx port bound =
+        (do let _ ← listener.Tcp.listener_conflicts mem s port bound
+            ok (.Err .PortInUse, s)) ∧
       ∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
         ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
@@ -2397,7 +2350,9 @@ theorem host_open_collision_rfc {M Bf Rn Rw Ow Ls : Type}
   refine ⟨fun r => ⟨(row_listen_conflicts_rfc r port bound).1,
     (row_listen_conflicts_rfc r port bound).2.1⟩, ?_, ?_, ?_⟩
   · intro hconf
-    have hlis : Tcp.listen mem s atIdx port bound = ok (.Err .PortInUse, s) := by
+    have hlis : Tcp.listen mem s atIdx port bound =
+        (do let _ ← listener.Tcp.listener_conflicts mem s port bound
+            ok (.Err .PortInUse, s)) := by
       unfold Tcp.listen
       rw [hat, bind_ok]
       simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
@@ -2447,11 +2402,16 @@ theorem owe_challenge_ack_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : conn.Conn.owe_challenge_ack iR iM eR eM c = ok c') :
+    let limited : Prop :=
+      c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
+        c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val
     let rollover : Bool :=
       decide (c.incarnation.challenge.count = 0#u32) ||
         decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)
     let effCount : Nat := if rollover then 0 else c.incarnation.challenge.count.val
     let effWin : U64 := if rollover then c.now else c.incarnation.challenge.window_ms
+    (limited → c' = c) ∧
+    (¬ limited →
     c'.incarnation.challenge.window_ms = effWin ∧
     (effCount < c.settings.challenge_limit.val →
       c'.incarnation.ack_owed = true ∧ c'.incarnation.challenge.count.val = effCount + 1) ∧
@@ -2459,80 +2419,99 @@ theorem owe_challenge_ack_rfc {B E : Type}
       c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ c'.incarnation.challenge.count.val = effCount) ∧
     (∀ cfg : TcpProtoSpec.LocalConfig, cfg.ackThrottle = true →
       TcpProtoSpec.ChallengeOk cfg (decide (c.settings.challenge_limit.val ≤ effCount))
-        (if effCount < c.settings.challenge_limit.val then .replyAck else .dropSilent)) := by
+        (if effCount < c.settings.challenge_limit.val then .replyAck else .dropSilent))) := by
   dsimp only
   unfold conn.Conn.owe_challenge_ack at h
-  obtain ⟨el, hel_eq, hel_val⟩ := sub0_eq c.now c.incarnation.challenge.window_ms
-  rw [hel_eq, bind_ok] at h
-  have hroll_eq :
-      (decide (c.incarnation.challenge.count = 0#u32) || decide (el ≥ c.settings.challenge_interval_ms)) =
-      (decide (c.incarnation.challenge.count = 0#u32) ||
-        decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)) := by
-    congr 1
-    rw [decide_eq_decide]
-    have hge : (el ≥ c.settings.challenge_interval_ms) ↔ c.settings.challenge_interval_ms.val ≤ el.val := Iff.rfl
-    rw [hge, hel_val]
-  rw [hroll_eq] at h
-  set roll := (decide (c.incarnation.challenge.count = 0#u32) ||
-    decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)) with hroll_def
-  obtain ⟨⟨w1, cnt1⟩, hwc, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hwc_eq : w1 = (if roll then c.now else c.incarnation.challenge.window_ms) ∧
-      cnt1.val = (if roll then 0 else c.incarnation.challenge.count.val) := by
-    cases hrl : roll
-    · rw [hrl] at hwc
-      simp only [Bool.false_eq_true, ↓reduceIte] at hwc ⊢
-      have hp := Prod.mk.inj (ok_inj hwc)
-      exact ⟨hp.1.symm, by rw [← hp.2]⟩
-    · rw [hrl] at hwc
-      simp only [↓reduceIte] at hwc ⊢
-      have hp := Prod.mk.inj (ok_inj hwc)
-      exact ⟨hp.1.symm, by rw [← hp.2]; rfl⟩
-  have hchal : ∀ cfg : TcpProtoSpec.LocalConfig, cfg.ackThrottle = true →
-      TcpProtoSpec.ChallengeOk cfg
-        (decide (c.settings.challenge_limit.val ≤ (if roll then 0 else c.incarnation.challenge.count.val)))
-        (if (if roll then 0 else c.incarnation.challenge.count.val) < c.settings.challenge_limit.val
-          then .replyAck else .dropSilent) := by
-    intro cfg hth
-    unfold TcpProtoSpec.ChallengeOk
-    by_cases hlt' : (if roll then 0 else c.incarnation.challenge.count.val) < c.settings.challenge_limit.val
-    · rw [ite_eq_left hlt']; exact Or.inl rfl
-    · rw [ite_eq_right hlt']; exact Or.inr ⟨hth, decide_eq_true (Nat.le_of_not_gt hlt'), rfl⟩
-  by_cases hlt : cnt1 < c.settings.challenge_limit
-  · have hlt_v : cnt1.val < c.settings.challenge_limit.val := hlt
+  refine ⟨fun lim => ?_, fun lim => ?_⟩
+  · have hle : c.incarnation.recv_cold.invalid_ack_at ≤ c.now := lim.1
+    rw [ite_eq_left hle] at h
+    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    have hlt : i < conn.INVALID_RATELIMIT_MS := by
+      have hv := (sub_ok_val hi).2
+      change i.val < conn.INVALID_RATELIMIT_MS.val
+      omega
     rw [ite_eq_left hlt] at h
-    obtain ⟨cnt2, hcnt2, h⟩ := bind_ok_inv h
-    have hc' := ok_inj h
-    subst hc'
-    have hcnt2_v : cnt2.val = cnt1.val + 1 := by
-      simpa using add_ok_val hcnt2
-    exact ⟨hwc_eq.1, fun _ => ⟨rfl, by rw [← hwc_eq.2]; exact hcnt2_v⟩,
-      fun hge => by rw [← hwc_eq.2] at hge; omega, hchal⟩
-  · have hge_v : c.settings.challenge_limit.val ≤ cnt1.val := by
-      have : ¬ (cnt1.val < c.settings.challenge_limit.val) := hlt; omega
-    rw [ite_eq_right hlt] at h
-    have hc' := ok_inj h
-    subst hc'
-    exact ⟨hwc_eq.1, fun hlt' => by rw [← hwc_eq.2] at hlt'; omega,
-      fun _ => ⟨rfl, hwc_eq.2⟩, hchal⟩
-
-/-- The current offer the row reads at an arrival in TIME-WAIT (RFC 6191 §2: "the
-SYN/ACK segment that would be sent in response to it would also contain a
-Timestamps option"): the row's Timestamps offer, `offer_timestamps`, which a
-reopen from TIME-WAIT keeps for the SYN,ACK it sends (`reopen_from_time_wait`),
-whoever opened the row. -/
-def rowTsForNew {B E : Type} (c : conn.Conn B E) : Bool := c.settings.offer_timestamps
+    exact (ok_inj h).symm
+  by_cases hle : c.incarnation.recv_cold.invalid_ack_at ≤ c.now
+  all_goals try rw [ite_eq_right hle] at h
+  all_goals try
+    rw [ite_eq_left hle] at h
+    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    have hnlt : ¬ i < conn.INVALID_RATELIMIT_MS := by
+      have hv := (sub_ok_val hi).2
+      have hle' : c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val := hle
+      intro hlt
+      have hlt' : i.val < conn.INVALID_RATELIMIT_MS.val := hlt
+      exact lim ⟨hle', by omega⟩
+    rw [ite_eq_right hnlt] at h
+  all_goals
+    obtain ⟨el, hel_eq, hel_val⟩ := sub0_eq c.now c.incarnation.challenge.window_ms
+    rw [hel_eq, bind_ok] at h
+    have hroll_eq :
+        (decide (c.incarnation.challenge.count = 0#u32) || decide (el ≥ c.settings.challenge_interval_ms)) =
+        (decide (c.incarnation.challenge.count = 0#u32) ||
+          decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)) := by
+      congr 1
+      rw [decide_eq_decide]
+      have hge : (el ≥ c.settings.challenge_interval_ms) ↔ c.settings.challenge_interval_ms.val ≤ el.val := Iff.rfl
+      rw [hge, hel_val]
+    rw [hroll_eq] at h
+    set roll := (decide (c.incarnation.challenge.count = 0#u32) ||
+      decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)) with hroll_def
+    obtain ⟨⟨w1, cnt1⟩, hwc, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    have hwc_eq : w1 = (if roll then c.now else c.incarnation.challenge.window_ms) ∧
+        cnt1.val = (if roll then 0 else c.incarnation.challenge.count.val) := by
+      cases hrl : roll
+      · rw [hrl] at hwc
+        simp only [Bool.false_eq_true, ↓reduceIte] at hwc ⊢
+        have hp := Prod.mk.inj (ok_inj hwc)
+        exact ⟨hp.1.symm, by rw [← hp.2]⟩
+      · rw [hrl] at hwc
+        simp only [↓reduceIte] at hwc ⊢
+        have hp := Prod.mk.inj (ok_inj hwc)
+        exact ⟨hp.1.symm, by rw [← hp.2]; rfl⟩
+    have hchal : ∀ cfg : TcpProtoSpec.LocalConfig, cfg.ackThrottle = true →
+        TcpProtoSpec.ChallengeOk cfg
+          (decide (c.settings.challenge_limit.val ≤ (if roll then 0 else c.incarnation.challenge.count.val)))
+          (if (if roll then 0 else c.incarnation.challenge.count.val) < c.settings.challenge_limit.val
+            then .replyAck else .dropSilent) := by
+      intro cfg hth
+      unfold TcpProtoSpec.ChallengeOk
+      by_cases hlt' : (if roll then 0 else c.incarnation.challenge.count.val) < c.settings.challenge_limit.val
+      · rw [ite_eq_left hlt']; exact Or.inl rfl
+      · rw [ite_eq_right hlt']; exact Or.inr ⟨hth, decide_eq_true (Nat.le_of_not_gt hlt'), rfl⟩
+    by_cases hlt : cnt1 < c.settings.challenge_limit
+    · have hlt_v : cnt1.val < c.settings.challenge_limit.val := hlt
+      rw [ite_eq_left hlt] at h
+      obtain ⟨cnt2, hcnt2, h⟩ := bind_ok_inv h
+      have hc' := ok_inj h
+      subst hc'
+      have hcnt2_v : cnt2.val = cnt1.val + 1 := by
+        simpa using add_ok_val hcnt2
+      exact ⟨hwc_eq.1, fun _ => ⟨rfl, by rw [← hwc_eq.2]; exact hcnt2_v⟩,
+        fun hge => by rw [← hwc_eq.2] at hge; omega, hchal⟩
+    · have hge_v : c.settings.challenge_limit.val ≤ cnt1.val := by
+        have : ¬ (cnt1.val < c.settings.challenge_limit.val) := hlt; omega
+      rw [ite_eq_right hlt] at h
+      have hc' := ok_inj h
+      subst hc'
+      exact ⟨hwc_eq.1, fun hlt' => by rw [← hwc_eq.2] at hlt'; omega,
+        fun _ => ⟨rfl, hwc_eq.2⟩, hchal⟩
 
 /-- The freshness test for a bare SYN on a reusable TIME-WAIT row.
 When both incarnations use Timestamps, a newer TSval suffices and an equal
 TSval requires sequence progress. If only the new incarnation uses
 Timestamps, it may reopen regardless of sequence. Without Timestamps in
-the new incarnation, the sequence number decides. -/
-def timeWaitSynFresh {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
+the new incarnation, the sequence number decides. `offers` is the Timestamps
+offer of the record in LISTEN that would take the SYN (RFC 6191 §2: "the
+SYN/ACK segment that would be sent in response to it would also contain a
+Timestamps option"). -/
+def timeWaitSynFresh {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) : Bool :=
   let seqGt := TcpProtoSpec.lt32
     (UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) - 1)
     (UInt32.ofNat seg.seq.val)
-  if rowTsForNew c then
+  if offers then
     match seg.stamps with
     | none => seqGt
     | some (tsval, _) =>
@@ -2545,16 +2524,15 @@ open TcpProtoSpec in
 /-- A SYN admitted by the native freshness test meets the RFC reuse test.
 The receive and timestamp projections are supplied by the row and decode relations. -/
 theorem timeWaitSynFresh_honor {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg)
-    (a : Agreed) (p : List Event) (s : Segment) {offer : Bool}
-    (hOffer : offer = rowTsForNew c)
+    (a : Agreed) (p : List Event) (s : Segment) (offers : Bool)
     (hSequence : s.header.seq = UInt32.ofNat seg.seq.val)
     (hFin : peerFinSeq a p = some (UInt32.ofNat c.incarnation.recv.next.val - 1))
     (hIncoming : s.tsValues.head? = seg.stamps.map fun pair =>
       (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val))
     (hOld : tsOkNow a p = true →
       c.incarnation.agreed.stamps = .On ∧ lastTsVal a p = some (UInt32.ofNat c.incarnation.ts_recent.val))
-    (hFresh : timeWaitSynFresh c seg = true) :
-    rfc6191Honor offer a p s = true := by
+    (hFresh : timeWaitSynFresh c seg offers = true) :
+    rfc6191Honor offers a p s = true := by
   have hMod : UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) =
       UInt32.ofNat c.incarnation.recv.next.val := by
     apply UInt32.toNat_inj.mp
@@ -2567,14 +2545,14 @@ theorem timeWaitSynFresh_honor {B E : Type} (c : conn.Conn B E) (seg : arrive.Se
   unfold timeWaitSynFresh at hFresh
   rw [hMod] at hFresh
   unfold rfc6191Honor
-  rw [hOffer, hSequence, hFin, hIncoming, hEmpty]
+  rw [hSequence, hFin, hIncoming, hEmpty]
   by_cases hOldTs : tsOkNow a p = true
   · obtain ⟨hStamps, hPrevious⟩ := hOld hOldTs
     rw [hStamps] at hFresh
-    cases hNew : rowTsForNew c <;> cases hSeg : seg.stamps <;>
+    cases hNew : offers <;> cases hSeg : seg.stamps <;>
       simp [hOldTs, hPrevious, hNew, hSeg] at hFresh ⊢ <;> try exact hFresh
     exact hFresh.imp id (fun ⟨hEq, hSeq⟩ => ⟨by rw [hEq], hSeq⟩)
-  · cases hStamps : c.incarnation.agreed.stamps <;> cases hNew : rowTsForNew c <;>
+  · cases hStamps : c.incarnation.agreed.stamps <;> cases hNew : offers <;>
       cases hSeg : seg.stamps <;> simp [hOldTs, hStamps, hNew, hSeg] at hFresh ⊢ <;>
       assumption
 
@@ -2582,8 +2560,7 @@ open TcpProtoSpec in
 /-- The TIME-WAIT freshness test gives the same decision as RFC 6191 when
 the row has the established timestamp agreement. -/
 theorem timeWaitSynFresh_eq_honor {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg)
-    (a : Agreed) (p : List Event) (s : Segment) {offer : Bool}
-    (hOffer : offer = rowTsForNew c)
+    (a : Agreed) (p : List Event) (s : Segment) (offers : Bool)
     (hSequence : s.header.seq = UInt32.ofNat seg.seq.val)
     (hFin : peerFinSeq a p = some (UInt32.ofNat c.incarnation.recv.next.val - 1))
     (hIncoming : s.tsValues.head? = seg.stamps.map fun pair =>
@@ -2591,7 +2568,7 @@ theorem timeWaitSynFresh_eq_honor {B E : Type} (c : conn.Conn B E) (seg : arrive
     (hOld : tsOkNow a p = (match c.incarnation.agreed.stamps with | .On => true | .Off => false))
     (hRecent : tsOkNow a p = true →
       lastTsVal a p = some (UInt32.ofNat c.incarnation.ts_recent.val)) :
-    timeWaitSynFresh c seg = rfc6191Honor offer a p s := by
+    timeWaitSynFresh c seg offers = rfc6191Honor offers a p s := by
   have hMod : UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) =
       UInt32.ofNat c.incarnation.recv.next.val := by
     apply UInt32.toNat_inj.mp
@@ -2614,15 +2591,15 @@ theorem timeWaitSynFresh_eq_honor {B E : Type} (c : conn.Conn B E) (seg : arrive
         exact same (UScalar.eq_of_val_eq natEq.symm)
       simp [same, beq_eq_false_iff_ne.mpr different]
   unfold timeWaitSynFresh rfc6191Honor
-  rw [hMod, hOffer, hSequence, hFin, hIncoming, hEmpty]
+  rw [hMod, hSequence, hFin, hIncoming, hEmpty]
   cases old : c.incarnation.agreed.stamps with
   | Off =>
     have hOff : tsOkNow a p = false := by rw [hOld, old]
-    cases wanted : rowTsForNew c <;> cases stamps : seg.stamps <;>
+    cases wanted : offers <;> cases stamps : seg.stamps <;>
       simp [hOff]
   | On =>
     have hOn : tsOkNow a p = true := by rw [hOld, old]
-    cases wanted : rowTsForNew c <;> cases stamps : seg.stamps <;>
+    cases wanted : offers <;> cases stamps : seg.stamps <;>
       simp [hOn, hRecent hOn, hEqual]
 
 /-- The row and wire predicates that must hold before freshness is examined. -/
@@ -2643,10 +2620,10 @@ def timeWaitSynScope {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) : Bool 
 connection from an eligible bare SYN that is fresh or stale. -/
 theorem time_wait_syn_freshness_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (seg : arrive.Seg) :
-    arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg =
-      ok (if timeWaitSynScope c seg then some (timeWaitSynFresh c seg) else none) := by
-  unfold arrive.Conn.time_wait_syn_freshness timeWaitSynScope timeWaitSynFresh rowTsForNew
+    (c : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) :
+    arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg offers =
+      ok (if timeWaitSynScope c seg then some (timeWaitSynFresh c seg offers) else none) := by
+  unfold arrive.Conn.time_wait_syn_freshness timeWaitSynScope timeWaitSynFresh
   cases c.incarnation.state with
   | TimeWait =>
     by_cases hack_ow : (c.incarnation.ack_owed || (c.incarnation.timers.ack != seq.FAR)) = true
@@ -2723,7 +2700,7 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
             omega
           exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub)
         rw [hw, bind_ok, lift, bind_ok, lt32_eq, hw1, bind_ok]
-        cases c.settings.offer_timestamps
+        cases offers
         · simp
         · simp only [↓reduceIte]
           cases seg.stamps with
@@ -2734,13 +2711,14 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
               rw [lt32_eq, bind_ok] <;> simp
   | _ => simp
 
-/-- The native TIME-WAIT admission guard applies RFC 6191's timestamp and
-sequence ordering once the row is eligible to reopen and the segment is a
-bare SYN. -/
-theorem can_reopen_time_wait_rfc {B E : Type}
+/-- The native TIME-WAIT hand-off guard applies RFC 6191's timestamp and
+sequence ordering once the row is eligible to be handed off and the segment is
+a bare SYN; `offers` is the Timestamps offer of the record in LISTEN that
+would take it. -/
+theorem may_hand_off_time_wait_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (seg : arrive.Seg) :
-    arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
+    (c : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) :
+    arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
       ok ((match c.incarnation.state with | .TimeWait => true | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
           decide (c.recv_buffer.len = 0#usize) &&
@@ -2755,7 +2733,7 @@ theorem can_reopen_time_wait_rfc {B E : Type}
           (let seqGt := TcpProtoSpec.lt32
               (UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) - 1)
               (UInt32.ofNat seg.seq.val)
-            if c.settings.offer_timestamps then
+            if offers then
               match seg.stamps with
               | none => seqGt
               | some (tsval, _) =>
@@ -2763,72 +2741,24 @@ theorem can_reopen_time_wait_rfc {B E : Type}
                   TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat tsval.val) ||
                   (decide (tsval = c.incarnation.ts_recent) && seqGt)
             else seqGt)) := by
-  change arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
-    ok (timeWaitSynScope c seg && timeWaitSynFresh c seg)
-  unfold arrive.Conn.can_reopen_time_wait
+  change arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
+    ok (timeWaitSynScope c seg && timeWaitSynFresh c seg offers)
+  unfold arrive.Conn.may_hand_off_time_wait
   rw [time_wait_syn_freshness_rfc, bind_ok]
-  cases scope : timeWaitSynScope c seg <;> cases fresh : timeWaitSynFresh c seg <;> rfl
+  cases scope : timeWaitSynScope c seg <;> cases fresh : timeWaitSynFresh c seg offers <;> rfl
 
-/-- A stale bare SYN in the reuse scope produces no reply and leaves the row
+/-- A stale bare SYN in the hand-off scope produces no reply and leaves the row
 unchanged. An ineligible arrival follows the normal arrival checks instead. -/
 theorem time_wait_syn_stale_silent {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
-    (hScope : timeWaitSynScope c seg = true) (hStale : timeWaitSynFresh c seg = false) :
-    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
+    (bytes : Slice U8) (ce offers : Bool)
+    (hScope : timeWaitSynScope c seg = true) (hStale : timeWaitSynFresh c seg offers = false) :
+    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ce offers =
       ok (arrive.Reply.None, c) := by
   unfold arrive.Conn.arrive_open_with
   simp [time_wait_syn_freshness_rfc, hScope, hStale]
-
-/-- Resetting a tentative reopen restores the selected TIME-WAIT record and
-retains the currently configured application settings. -/
-theorem restore_time_wait_reset_rfc {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c_rst c_res : conn.Conn B E) (saved : conn.Incarnation)
-    (selected : c.reopen.saved = some saved)
-    (h_rst : arrive.Conn.restore_time_wait iR iM eR eM c = ok c_rst)
-    (h_res : arrive.Conn.reset iR iM eR eM c = ok c_res) :
-    (c_rst.incarnation.state = .TimeWait ∧
-      c_rst.incarnation.recv.next = saved.recv.next ∧ c_rst.incarnation.recv.edge = saved.recv.edge ∧ c_rst.incarnation.recv.fin = saved.recv.fin ∧
-      c_rst.incarnation.send.max = saved.send.max ∧ c_rst.incarnation.send.una = saved.send.una ∧
-      c_rst.incarnation.send.next = saved.send.next ∧ c_rst.incarnation.ts_recent = saved.ts_recent ∧
-      c_rst.incarnation.agreed = saved.agreed ∧ c_rst.incarnation.timers.time_wait = saved.timers.time_wait ∧
-      c_rst.reopen.from_tw = false ∧ c_rst.reopen.saved = none ∧ c_rst.settings = c.settings) ∧
-    (c.incarnation.state = .SynReceived → c.reopen.from_tw = true →
-      c_res.incarnation.state = restoredTimeWaitState saved c.now ∧
-      (restoredTimeWaitState saved c.now = .TimeWait → c_res = c_rst)) := by
-  constructor
-  · simp only [arrive.Conn.restore_time_wait, selected,
-      ring.Ring.clear, assemble.Runs.clear, lift, bind_ok] at h_rst
-    split at h_rst <;>
-      (simp only [bind_ok, alive.Conn.settle_idle, lift] at h_rst
-       split at h_rst <;>
-         (simp only [bind_ok] at h_rst
-          obtain ⟨cold, hcold⟩ := refresh_cold_mask_eq iR iM eR eM _
-          rw [hcold, bind_ok] at h_rst
-          have out := ok_inj h_rst
-          subst c_rst
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩))
-  · intro state reopened
-    unfold arrive.Conn.reset at h_res
-    rw [show c.incarnation.state = .SynReceived from state] at h_res
-    simp only [bind_ok, uncurry_apply_pair, reopen_has_saved_eq, selected,
-      Option.isSome_some, reopened, Bool.and_self, ↓reduceIte] at h_res
-    have hceq : { c with incarnation.state := conn.State.SynReceived } = c := by
-      rw [← state]
-    rw [hceq] at h_res
-    have restored := restore_time_wait_at_state iR iM eR eM c c_res c.now saved selected h_res
-    refine ⟨restored, fun live => ?_⟩
-    unfold arrive.Conn.restore_time_wait_at at h_res
-    rw [h_rst, bind_ok] at h_res
-    obtain ⟨due, _, h_res⟩ := bind_ok_inv h_res
-    cases due
-    · exact (ok_inj h_res).symm
-    · rw [(close_row_fields iR iM eR eM _ _ h_res).1, live] at restored
-      cases restored
 
 private theorem hold_preserves_iss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -3113,14 +3043,14 @@ def ownMss (n : fictionet_proto_tcp.segment.Network) : Nat :=
 
 /-- RFC 9293 section 3.7.1 (`Conn::send_mss_for`): Eff.snd.MSS =
 min(SendMSS + 20, MMS_S) - TCPhdrsize, with SendMSS the MSS option or the
-default for the network (MUST-15), MMS_S this end's MSS plus twenty capped by
-the path MSS, and the twelve octets of the Timestamps option counted when this
+default for the network (MUST-15), MMS_S this end's receive MSS for the
+handshake (set from the device MTU) plus twenty capped by the path MSS, and the twelve octets of the Timestamps option counted when this
 end offers Timestamps and the segment carries them. -/
 theorem send_mss_for_val {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v : U64)
     (h : arrive.Conn.send_mss_for iR iM eR eM c mss b = ok v) :
-    v.val = min (min (peerSendMss c.incarnation.ends.network mss) (ownMss c.incarnation.ends.network))
+    v.val = min (min (peerSendMss c.incarnation.ends.network mss) c.incarnation.agreed.receive_mss.val)
         c.incarnation.send_cold.path_mss.val - (if connSynTimestampOffer c && b then 12 else 0) := by
   unfold arrive.Conn.send_mss_for at h
   obtain ⟨⟨n, v6⟩, hnv, h⟩ := bind_ok_inv h
@@ -3153,11 +3083,10 @@ theorem send_mss_for_val {B E : Type}
       cases hne : c.incarnation.ends.network <;> rw [hne] at hv6 <;> subst hv6 <;>
         simp only [Bool.false_eq_true, ↓reduceIte] at hpeer <;> obtain rfl := ok_inj hpeer <;> rfl
     | some m => obtain rfl := ok_inj hpeer; exact hcast m
-  have hoursv : ours.val = ownMss c.incarnation.ends.network := by
+  have hoursv : ours.val = c.incarnation.agreed.receive_mss.val := by
     unfold arrive.Conn.receive_mss at hours
-    simp only [ownMss]
-    cases hne : c.incarnation.ends.network <;> simp only [hne, bind_ok, Bool.false_eq_true, ↓reduceIte] at hours <;>
-      obtain rfl := ok_inj hours <;> rfl
+    obtain rfl := ok_inj hours
+    rfl
   have hoptsv : opts.val = (if connSynTimestampOffer c && b then 12 else 0) := by
     split at hopts
     · rename_i hc; obtain rfl := ok_inj hopts; simp only [hc, ↓reduceIte]; simp [arrive.TIMESTAMPS_LEN]
@@ -3190,63 +3119,60 @@ theorem agree_parts {B E : Type}
     (connSynTimestampOffer c = true →
       (stamps = none → c'.incarnation.agreed.stamps = .Off) ∧
       (∀ tv te, stamps = some (tv, te) →
-        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧ c'.incarnation.karn.active = false)) := by
+        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv)) := by
   unfold arrive.Conn.agree at hagree
-  obtain ⟨ours, -, hagree⟩ := bind_ok_inv hagree
-  obtain ⟨⟨i, i1, s⟩, -, hagree⟩ := bind_ok_inv hagree
-  simp only [uncurry_apply_pair] at hagree
-  have hOffer : conn.Conn.syn_timestamp_offer iR iM eR eM
-      { c with
-        incarnation.agreed := { c.incarnation.agreed with
-          receive_mss := ours
-          send_shift := i
-          receive_shift := i1
-          scaling := s } } = ok (connSynTimestampOffer c) :=
-    syn_timestamp_offer_readback iR iM eR eM _
-  rw [hOffer, bind_ok] at hagree
-  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, hst_res, hagree⟩ := bind_ok_inv hagree
-  simp only [uncurry_apply_pair] at hagree
-  obtain ⟨b, -, hagree⟩ := bind_ok_inv hagree
-  obtain ⟨s2, -, hagree⟩ := bind_ok_inv hagree
-  obtain ⟨i3, hi3, hagree⟩ := bind_ok_inv hagree
-  obtain ⟨b2, -, hagree⟩ := bind_ok_inv hagree
-  obtain ⟨repair, -, hagree⟩ := bind_ok_inv hagree
-  obtain ⟨⟨s3, b3⟩, -, hagree⟩ := bind_ok_inv hagree
-  simp only [uncurry_apply_pair] at hagree
-  obtain ⟨b4, -, hagree⟩ := bind_ok_inv hagree
-  obtain ⟨cgn, -, hagree⟩ := bind_ok_inv hagree
-  obtain ⟨cg1, -, hagree⟩ := bind_ok_inv hagree
-  obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
-  rw [hmask] at hagree
-  obtain rfl := ok_inj hagree
-  have hst1 : core.option.Option.is_some stamps1 = stamps.isSome := by
-    split at hst_res
-    · split at hst_res
-      · obtain ⟨-, -, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+  rcases window_scale with _ | shift
+  on_goal 2 => by_cases big : shift > 14#u8
+  all_goals try simp only [big, ↓reduceIte] at hagree
+  all_goals simp only [bind_ok] at hagree
+  all_goals
+    obtain ⟨b7, hb7, hagree⟩ := bind_ok_inv hagree
+    have hb7c : b7 = connSynTimestampOffer c := by
+      rw [syn_timestamp_offer_readback] at hb7
+      exact (ok_inj hb7).symm
+    subst hb7c
+    obtain ⟨⟨i25, s6, rc1, stamps1⟩, hst_res, hagree⟩ := bind_ok_inv hagree
+    simp only [uncurry_apply_pair] at hagree
+    obtain ⟨_, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨_, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨i26, hi26, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨_, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨_, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨_, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨_, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨_, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨_, -, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
+    rw [hmask] at hagree
+    obtain rfl := ok_inj hagree
+    have hst1 : core.option.Option.is_some stamps1 = stamps.isSome := by
+      split at hst_res
+      · split at hst_res
+        · obtain ⟨-, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+          rfl
+        · obtain ⟨-, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+          rfl
+      · obtain ⟨-, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
         rfl
-      · obtain ⟨-, -, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+    rw [hst1] at hi26
+    refine ⟨?_, ?_, ?_⟩
+    · unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at hi26 ⊢
+      exact hi26
+    · intro hoff
+      rw [hoff] at hst_res
+      simp only [Bool.false_eq_true, ↓reduceIte] at hst_res
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+      exact ⟨rfl, rfl⟩
+    · intro hon
+      rw [hon] at hst_res
+      simp only [↓reduceIte] at hst_res
+      refine ⟨fun hst => ?_, fun tv te hst => ?_⟩
+      · rw [hst] at hst_res
+        obtain ⟨-, rfl, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
         rfl
-    · obtain ⟨-, -, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
-      rfl
-  rw [hst1] at hi3
-  refine ⟨?_, ?_, ?_⟩
-  · unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at hi3 ⊢
-    exact hi3
-  · intro hoff
-    rw [hoff] at hst_res
-    simp only [Bool.false_eq_true, ↓reduceIte] at hst_res
-    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
-    exact ⟨rfl, rfl⟩
-  · intro hon
-    rw [hon] at hst_res
-    simp only [↓reduceIte] at hst_res
-    refine ⟨fun hst => ?_, fun tv te hst => ?_⟩
-    · rw [hst] at hst_res
-      obtain ⟨-, rfl, -, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
-      rfl
-    · rw [hst] at hst_res
-      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
-      exact ⟨rfl, rfl, rfl⟩
+      · rw [hst] at hst_res
+        obtain ⟨rfl, rfl, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
+        exact ⟨rfl, rfl⟩
 
 private theorem agree_timestamps_negotiation {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -3262,17 +3188,17 @@ private theorem agree_timestamps_negotiation {B E : Type}
         (match mss with
           | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
           | some m => m.val)
-        (match c.incarnation.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
+        c.incarnation.agreed.receive_mss.val)
         c.incarnation.send_cold.path_mss.val) ∧
     (connSynTimestampOffer c = true →
       (stamps = none → c'.incarnation.agreed.stamps = .Off) ∧
       (∀ tv te, stamps = some (tv, te) →
-        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧ c'.incarnation.karn.active = false ∧
+        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧
         c'.incarnation.agreed.send_mss.val = min (min
           (match mss with
             | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
             | some m => m.val)
-          (match c.incarnation.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
+          c.incarnation.agreed.receive_mss.val)
           c.incarnation.send_cold.path_mss.val - 12)) := by
   obtain ⟨hmss, hoffp, honp⟩ := agree_parts iR iM eR eM c mss window_scale stamps sack_permitted
     offered_shift c' hagree
@@ -3286,35 +3212,40 @@ private theorem agree_timestamps_negotiation {B E : Type}
   · intro hon
     obtain ⟨h1, h2⟩ := honp hon
     refine ⟨h1, fun tv te hst => ?_⟩
-    obtain ⟨g1, g2, g3⟩ := h2 tv te hst
-    refine ⟨g1, g2, g3, ?_⟩
+    obtain ⟨g1, g2⟩ := h2 tv te hst
+    refine ⟨g1, g2, ?_⟩
     simp only [hon, hst, Option.isSome_some, Bool.and_self, ↓reduceIte] at hv
     rw [hv]; cases mss <;> rfl
 
 /-- Combined Tier-1 Gap 6 theorem (`challenge_ack_and_tw_reopen_rfc`):
-summarizes RFC 5961 §7 per-second challenge-ACK rate limiting, RFC 6191 §2
-TIME-WAIT SYN reuse acceptance, RFC 9293 §3.6.1 MAY-2 condition (2) `RST`
-rollback to TIME-WAIT, and MAY-2 condition (1) `plan_row` reopen ISN guard. -/
+summarizes RFC 5961 §7 per-second challenge-ACK rate limiting (outside the
+500 ms pacing it shares with the other ACKs owed for unacceptable segments), RFC 6191 §2
+TIME-WAIT SYN hand-off acceptance, and RFC 9293 §3.6.1 MAY-2 condition (1)
+`plan_row` ISN guard for the SYN-RECEIVED that took a SYN handed from
+TIME-WAIT. -/
 theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c_chal c_rst c_res row row' : conn.Conn B E)
-    (seg : arrive.Seg) (key : Array U8 32#usize)
+    (c c_chal row row' : conn.Conn B E)
+    (seg : arrive.Seg) (offers : Bool) (key : Array U8 32#usize)
     (built built' : output.Built) (now : U64) (okFlags : U8)
     (h_chal : conn.Conn.owe_challenge_ack iR iM eR eM c = ok c_chal)
-    (h_rst : arrive.Conn.restore_time_wait iR iM eR eM c = ok c_rst)
-    (h_res : arrive.Conn.reset iR iM eR eM c = ok c_res)
     (h_unsent : user.Conn.syn_unsent iR iM eR eM row = ok true)
     (h_ftw : row.reopen.from_tw = true)
     (h_plan : plan_row iR iM eR eM row key built now = ok (okFlags, row', built')) :
-    (let rollover : Bool :=
+    (let limited : Prop :=
+        c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
+          c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val
+      let rollover : Bool :=
         decide (c.incarnation.challenge.count = 0#u32) ||
           decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)
       let effCount : Nat := if rollover then 0 else c.incarnation.challenge.count.val
+      (limited → c_chal = c) ∧
+      (¬ limited →
       (effCount < c.settings.challenge_limit.val →
         c_chal.incarnation.ack_owed = true ∧ c_chal.incarnation.challenge.count.val = effCount + 1) ∧
       (c.settings.challenge_limit.val ≤ effCount →
-        c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount)) ∧
-    (arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
+        c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount))) ∧
+    (arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
       ok ((match c.incarnation.state with | .TimeWait => true | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
           decide (c.recv_buffer.len = 0#usize) &&
@@ -3329,7 +3260,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
           (let seqGt := TcpProtoSpec.lt32
               (UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) - 1)
               (UInt32.ofNat seg.seq.val)
-            if c.settings.offer_timestamps then
+            if offers then
               match seg.stamps with
               | none => seqGt
               | some (tsval, _) =>
@@ -3337,22 +3268,6 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
                   TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat tsval.val) ||
                   (decide (tsval = c.incarnation.ts_recent) && seqGt)
             else seqGt))) ∧
-    (∀ saved : conn.Incarnation, c.reopen.saved = some saved →
-      c.incarnation.state = .SynReceived → c.reopen.from_tw = true →
-      c_res.incarnation.state =
-        (if (saved.timers.time_wait.val ≤ c.now.val ∧ saved.timers.time_wait.val < seq.FAR.val) ∨
-            (c.now = seq.FAR ∧ saved.tw_at_far = true) then conn.State.Closed
-          else conn.State.TimeWait) ∧
-      ((if (saved.timers.time_wait.val ≤ c.now.val ∧ saved.timers.time_wait.val < seq.FAR.val) ∨
-            (c.now = seq.FAR ∧ saved.tw_at_far = true) then conn.State.Closed
-          else conn.State.TimeWait) = .TimeWait →
-      c_res = c_rst ∧
-      c_res.incarnation.state = .TimeWait ∧
-      c_res.incarnation.recv.next = saved.recv.next ∧
-      c_res.incarnation.send.max = saved.send.max ∧
-      c_res.incarnation.ts_recent = saved.ts_recent ∧
-      c_res.incarnation.agreed = saved.agreed ∧
-      c_res.incarnation.timers.time_wait = saved.timers.time_wait)) ∧
     (TcpProtoSpec.lt32
       (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
       (UInt32.ofNat row'.incarnation.send.iss.val) = true ∧
@@ -3362,14 +3277,9 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
         TcpProtoSpec.ReopenIsnOk a old (UInt32.ofNat row'.incarnation.send.iss.val)) := by
   have hc := owe_challenge_ack_rfc iR iM eR eM c c_chal h_chal
   have hp := plan_row_reopen_isn_rfc iR iM eR eM row row' key built built' now okFlags h_unsent h_ftw h_plan
-  refine ⟨⟨hc.2.1, hc.2.2.1⟩, can_reopen_time_wait_rfc iR iM eR eM c seg, ?_, hp⟩
-  intro saved selected hst hft
-  have hr := restore_time_wait_reset_rfc iR iM eR eM c c_rst c_res saved selected h_rst h_res
-  obtain ⟨state, keep⟩ := hr.2 hst hft
-  refine ⟨state, fun live => ?_⟩
-  rw [keep live]
-  exact ⟨rfl, hr.1.1, hr.1.2.1, hr.1.2.2.2.2.1, hr.1.2.2.2.2.2.2.2.1,
-    hr.1.2.2.2.2.2.2.2.2.1, hr.1.2.2.2.2.2.2.2.2.2.1⟩
+  refine ⟨?_, may_hand_off_time_wait_rfc iR iM eR eM c seg offers, hp⟩
+  dsimp only at hc ⊢
+  exact ⟨hc.1, fun nl => ⟨(hc.2 nl).2.1, (hc.2 nl).2.2.1⟩⟩
 
 /-! ## Decision 4: TCP Timestamps toggle & negotiation (RFC 7323 §3.2)
 
@@ -3411,17 +3321,17 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
         (match mss with
           | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
           | some m => m.val)
-        (match c.incarnation.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
+        c.incarnation.agreed.receive_mss.val)
         c.incarnation.send_cold.path_mss.val) ∧
     (connSynTimestampOffer c = true →
       (stamps = none → c'.incarnation.agreed.stamps = .Off) ∧
       (∀ tv te, stamps = some (tv, te) →
-        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧ c'.incarnation.karn.active = false ∧
+        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧
         c'.incarnation.agreed.send_mss.val = min (min
           (match mss with
             | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
             | some m => m.val)
-          (match c.incarnation.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
+          c.incarnation.agreed.receive_mss.val)
           c.incarnation.send_cold.path_mss.val - 12)) := by
   refine ⟨?_, ?_, ?_⟩
   · intro idle
@@ -3449,22 +3359,32 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
         | exact ⟨_, rfl, fun h => Bool.noConfusion h, fun _ => ⟨_, rfl, rfl⟩⟩
   · exact agree_timestamps_negotiation iR iM eR eM c mss window_scale stamps sack_permitted offered_shift c' hagree
 
-/-- The full-ring guard checks the negotiated MSS and the selected row's SYN
-admission, for a row outside SYN-SENT. -/
+/-- The listener's room for text: the smaller of the SYN's MSS option (the
+room itself without one) and `room`, the MSS of the link's device MTU. -/
+def listenPeerRoom (mss : Option U16) (room : U64) : Nat :=
+  min (mss.elim room.val (fun m => m.val)) room.val
+
+/-- The full-ring guard for a row outside SYN-SENT: only a row in LISTEN owes
+the reset, for a SYN without RST or FIN that leaves no room for text past the
+Timestamps option the SYN,ACK would carry (a TIME-WAIT row never answers a SYN
+with a reset). `room` is the MSS of the link's device MTU for the network. -/
 theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow Ls : Type}
     (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
+    (network : fictionet_proto_tcp.segment.Network) (mtu : U32) (room : U64)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
-    (notSynSent : row.incarnation.state ≠ .SynSent) :
-    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
+    (notSynSent : row.incarnation.state ≠ .SynSent)
+    (mtuRead : Tcp.link_mtu_for mem tcp network = ok mtu)
+    (roomRead : conn.device_mss network mtu = ok room) :
+    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss network =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        mss.any (fun m => decide (m.val + 20 ≤
-          TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) &&
+        !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin &&
         (match row.incarnation.state with
           | .Listen => true
-          | .TimeWait => timeWaitSynScope row seg && timeWaitSynFresh row seg
-          | _ => false)) := by
+          | _ => false) &&
+        decide (listenPeerRoom mss room ≤
+          (if connSynTimestampOffer row && seg.stamps.isSome then 12 else 0))) := by
   unfold Tcp.listen_syn_would_owe_reset
   simp only [has_syn, bind_ok]
   cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
@@ -3476,66 +3396,39 @@ theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow Ls : Type}
     | true => simp
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, selected, bind_ok]
+      have hoff : ∀ st : conn.State,
+          connSynTimestampOffer { row with incarnation := { row.incarnation with state := st } } =
+            connSynTimestampOffer row := fun _ => rfl
       cases state : row.incarnation.state
       case SynSent => exact absurd state notSynSent
-      case TimeWait =>
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        cases mss with
-        | none => simp [Option.any]
-        | some m =>
-          have widened : (core.convert.num.FromU64U16.from m).val = m.val := by
-            change (BitVec.setWidth 64 m.bv).toNat = m.val
-            rw [BitVec.toNat_setWidth]
-            exact Nat.mod_eq_of_lt (by scalar_tac)
-          have small : core.convert.num.FromU64U16.from m ≤ arrive.TIMESTAMPS_LEN ↔ m.val ≤ 12 := by
-            simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN]
-          have allowance : m.val + 20 ≤
-              TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) ↔
-              m = 0#u16 ∨ (m.val ≤ 12 ∧ row.settings.offer_timestamps = true ∧ seg.stamps.isSome = true) := by
-            have zero : m.val = 0 ↔ m = 0#u16 :=
-              ⟨fun eq => UScalar.eq_of_val_eq eq, fun eq => congrArg UScalar.val eq⟩
-            cases row.settings.offer_timestamps <;> cases seg.stamps <;>
-              simp [TcpProtoSpec.synHdrSize, ← zero]
-            all_goals omega
-          simp only [lift, bind_ok, small, Option.any, allowance]
-          by_cases zero : m = 0#u16
-          · simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair, true_or, decide_true, Bool.true_and]
-            rw [← state]; exact can_reopen_time_wait_rfc _ _ _ _ row seg
-          · simp only [zero, ↓reduceIte, false_or]
-            by_cases fits : m.val ≤ 12
-            · simp only [fits, ↓reduceIte, true_and]
-              cases row.settings.offer_timestamps <;> cases seg.stamps <;>
-                simp [bind_ok, uncurry_apply_pair]
-              all_goals rw [← state]; exact can_reopen_time_wait_rfc _ _ _ _ row seg
-            · simp [fits, bind_ok, uncurry_apply_pair]
       all_goals
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        cases mss with
-        | none => simp [Option.any]
-        | some m =>
-          have widened : (core.convert.num.FromU64U16.from m).val = m.val := by
-            change (BitVec.setWidth 64 m.bv).toNat = m.val
-            rw [BitVec.toNat_setWidth]
-            exact Nat.mod_eq_of_lt (by scalar_tac)
-          have small : core.convert.num.FromU64U16.from m ≤ arrive.TIMESTAMPS_LEN ↔ m.val ≤ 12 := by
-            simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN]
-          have allowance : m.val + 20 ≤
-              TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) ↔
-              m = 0#u16 ∨ (m.val ≤ 12 ∧ row.settings.offer_timestamps = true ∧ seg.stamps.isSome = true) := by
-            have zero : m.val = 0 ↔ m = 0#u16 :=
-              ⟨fun eq => UScalar.eq_of_val_eq eq, fun eq => congrArg UScalar.val eq⟩
-            cases row.settings.offer_timestamps <;> cases seg.stamps <;>
-              simp [TcpProtoSpec.synHdrSize, ← zero]
-            all_goals omega
-          simp only [lift, bind_ok, small, Option.any, allowance]
-          by_cases zero : m = 0#u16
-          · simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair, true_or, decide_true, Bool.true_and]
-          · simp only [zero, ↓reduceIte, false_or]
-            by_cases fits : m.val ≤ 12
-            · simp only [fits, ↓reduceIte, true_and]
-              cases row.settings.offer_timestamps <;> cases seg.stamps <;>
-                simp [bind_ok, uncurry_apply_pair]
-            · simp [fits, bind_ok, uncurry_apply_pair]
+        rw [has_fin, bind_ok]
+        cases fin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin
+        all_goals simp only [↓reduceIte, Bool.false_eq_true, Bool.not_true, Bool.not_false,
+          Bool.false_and, Bool.true_and, Bool.and_false]
+      -- Only LISTEN without FIN remains.
+      rw [syn_timestamp_offer_readback, bind_ok, hoff, mtuRead]
+      simp only [bind_ok, roomRead]
+      unfold listenPeerRoom
+      have widened : ∀ m : U16, (core.convert.num.FromU64U16.from m).val = m.val := by
+        intro m
+        change (BitVec.setWidth 64 m.bv).toNat = m.val
+        rw [BitVec.toNat_setWidth]
+        exact Nat.mod_eq_of_lt (by scalar_tac)
+      cases connSynTimestampOffer row <;> cases seg.stamps <;> cases mss
+      all_goals
+        simp only [Bool.false_eq_true, Bool.and_false,
+          Bool.and_true, ↓reduceIte, bind_ok, core.option.Option.is_some, Option.isSome_none,
+          Option.isSome_some, Option.elim, arrive.TIMESTAMPS_LEN]
+        split
+        all_goals
+          rename_i lt
+          simp only [bind_ok, ok.injEq, decide_eq_decide]
+          have z0 : (0#u64 : U64).val = 0 := rfl
+          have z12 : (12#u64 : U64).val = 12 := rfl
+          simp only [UScalar.lt_equiv, UScalar.le_equiv, widened, z0, z12] at lt ⊢
+          omega
 
 /-- In SYN-SENT the full-ring guard is the effective send MSS decision
 `arrive_syn_sent` makes: a SYN without RST owes a reset exactly when it
@@ -3543,12 +3436,13 @@ leaves an effective send MSS of 0. -/
 theorem syn_sent_syn_would_owe_reset_spec {M Bf Rn Rw Ow Ls : Type}
     (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
+    (network : fictionet_proto_tcp.segment.Network)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
     (synSent : row.incarnation.state = .SynSent) (effective : U64)
     (sendMss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row mss seg.stamps.isSome = ok effective) :
-    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
+    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss network =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst && decide (effective = 0#u64)) := by
   unfold Tcp.listen_syn_would_owe_reset
@@ -3566,37 +3460,45 @@ theorem syn_sent_syn_would_owe_reset_spec {M Bf Rn Rw Ow Ls : Type}
           conn.Conn Bf Rn) = row := by rw [← synSent]
       simp only [synSent, bind_ok, uncurry_apply_pair, ↓reduceIte, eta, core.option.Option.is_some, sendMss]
 
-/-- The listener's full-ring guard reads the explicit MSS and the
-timestamp overhead the incoming SYN would negotiate. -/
+/-- The listener's full-ring guard reads the SYN's MSS option, the room the
+link's device MTU leaves, and the timestamp overhead the SYN,ACK would carry. -/
 theorem listen_syn_would_owe_reset_spec {M Bf Rn Rw Ow Ls : Type}
     (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
+    (network : fictionet_proto_tcp.segment.Network) (mtu : U32) (room : U64)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
-    (listening : row.incarnation.state = .Listen) :
-    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
+    (listening : row.incarnation.state = .Listen)
+    (mtuRead : Tcp.link_mtu_for mem tcp network = ok mtu)
+    (roomRead : conn.device_mss network mtu = ok room) :
+    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss network =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        mss.any (fun m => decide (m.val + 20 ≤
-          TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome)))) := by
+        !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin &&
+        decide (listenPeerRoom mss room ≤
+          (if connSynTimestampOffer row && seg.stamps.isSome then 12 else 0))) := by
   simpa only [listening, Bool.and_true] using
-    opening_syn_would_owe_reset_spec mem tcp at_ row seg mss selected (by rw [listening]; intro h; cases h)
+    opening_syn_would_owe_reset_spec mem tcp at_ row seg mss network mtu room selected
+      (by rw [listening]; intro h; cases h) mtuRead roomRead
 
 /-- Compare the exact first MSS and timestamp options from the decoded SYN
-with the timestamp offer read for its listener. -/
+with the timestamp offer read for its listener and the room of the link. -/
 theorem listen_syn_would_owe_reset_decoded {M Bf Rn Rw Ow Ls : Type}
     (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp : Tcp M Bf Rn Rw Ow Ls)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (d : fictionet_proto_tcp.segment.Decoded) (wire : TcpProtoSpec.Segment)
     (sg : arrive.Seg) (offer : Bool)
+    (network : fictionet_proto_tcp.segment.Network) (mtu : U32) (room : U64)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
-    (listening : row.incarnation.state = .Listen) (offerRead : row.settings.offer_timestamps = offer)
+    (listening : row.incarnation.state = .Listen) (offerRead : connSynTimestampOffer row = offer)
+    (mtuRead : Tcp.link_mtu_for mem tcp network = ok mtu)
+    (roomRead : conn.device_mss network mtu = ok room)
     (stamps : sg.stamps = d.options.timestamps.map (fun t => (t.value, t.echo)))
     (hrep : TcpSegmentRfc.Rep d.options wire.options)
     (hflags : wire.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val) :
-    Tcp.listen_syn_would_owe_reset mem tcp at_ sg d.options.mss =
-      ok (wire.header.flags.syn && !wire.header.flags.rst &&
-        wire.mssValues.head?.any (fun m => decide
-          (m + 20 ≤ TcpProtoSpec.synHdrSize (TcpProtoSpec.tsUsedWith offer wire)))) := by
+    Tcp.listen_syn_would_owe_reset mem tcp at_ sg d.options.mss network =
+      ok (wire.header.flags.syn && !wire.header.flags.rst && !wire.header.flags.fin &&
+        decide (min (wire.mssValues.head?.getD room.val) room.val + 20 ≤
+          TcpProtoSpec.synHdrSize (TcpProtoSpec.tsUsedWith offer wire))) := by
   have stampPresent := congrArg Option.isSome hrep.ts
   simp only [Option.isSome_map] at stampPresent
   have carries : sg.stamps.isSome = !wire.tsValues.isEmpty := by
@@ -3605,15 +3507,58 @@ theorem listen_syn_would_owe_reset_decoded {M Bf Rn Rw Ow Ls : Type}
     rw [stampPresent]
     cases wire.tsValues <;> rfl
   have firstMss : d.options.mss.map (fun m => m.val) = wire.mssValues.head? := hrep.mss
-  rw [listen_syn_would_owe_reset_spec mem tcp at_ row sg d.options.mss selected listening,
-    ← hflags, offerRead, carries, ← firstMss]
-  unfold TcpProtoSpec.tsUsedWith
-  cases d.options.mss <;> rfl
+  rw [listen_syn_would_owe_reset_spec mem tcp at_ row sg d.options.mss network mtu room selected
+    listening mtuRead roomRead, ← hflags, offerRead, carries, ← firstMss]
+  unfold TcpProtoSpec.tsUsedWith TcpProtoSpec.synHdrSize listenPeerRoom
+  congr 2
+  cases d.options.mss <;> cases offer <;> cases wire.tsValues.isEmpty <;>
+    simp only [Option.elim, Option.map_none, Option.map_some, Option.getD_none,
+      Option.getD_some, Bool.false_and, Bool.true_and, Bool.not_true, Bool.not_false,
+      Bool.false_eq_true, ↓reduceIte, decide_eq_decide] <;> omega
+
+/-- The cookie step `take_general` makes before its full-ring guards: an ACK
+alone to a row in LISTEN may complete a SYN cookie's handshake there
+(`cookie_open`); any other segment leaves the host as it is. -/
+noncomputable def cookieStep {M Bf Rn Rw Ow Ls : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (s : Tcp M Bf Rn Rw Ow Ls) (at_ : Usize)
+    (network : fictionet_proto_tcp.segment.Network) (sg : arrive.Seg)
+    (sourcePort destinationPort : U16) (now : U64) : Result (Tcp M Bf Rn Rw Ow Ls) := do
+  let i1 ← lift (arrive.SYN ||| arrive.ACK)
+  let i2 ← lift (i1 ||| arrive.RST)
+  let i3 ← lift (sg.flags &&& i2)
+  if i3 = arrive.ACK
+  then
+    do
+    let o3 ← mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_
+    match o3 with
+    | none => ok s
+    | some row =>
+      let b2 ←
+        match row.incarnation.state with
+        | conn.State.Closed => ok false
+        | conn.State.Listen => ok true
+        | conn.State.SynSent => ok false
+        | conn.State.SynReceived => ok false
+        | conn.State.Established => ok false
+        | conn.State.FinWait1 => ok false
+        | conn.State.FinWait2 => ok false
+        | conn.State.CloseWait => ok false
+        | conn.State.Closing => ok false
+        | conn.State.LastAck => ok false
+        | conn.State.TimeWait => ok false
+      if b2
+      then
+        let (_, s6) ← cookie.Tcp.cookie_open mem s at_ network sg sourcePort destinationPort now
+        ok s6
+      else ok s
+  else ok s
 
 /-- With a full reply ring, a reset owed by either guard leaves this offer
-untaken after the selected row's timer step. -/
+untaken after the selected row's timer step. The guards read the row the
+offer goes to (the listener a TIME-WAIT row hands the SYN to, else the
+admitted row) after the cookie step. -/
 theorem take_general_reset_queue_full {M Bf Rn Rw Ow Ls : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp start stepped : Tcp M Bf Rn Rw Ow Ls)
+    (mem : memory.Memory M Bf Rn Rw Ow Ls) (tcp start found stepped cooked : Tcp M Bf Rn Rw Ow Ls)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (now effective : U64) (slot : Usize)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ring : Slice Owed)
@@ -3621,13 +3566,22 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow Ls : Type}
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
     (segment : arrive.seg_of d (Slice.len bytes) = ok sg)
     (admitted : syn_ignored sg.flags sy net = ok false)
-    (find : Tcp.find_for mem start net d.fields.source_port d.fields.destination_port = ok (some slot))
-    (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
-    (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
-    (full : stepped.owed_len = Slice.len ring)
-    (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped slot sg = ok legacy)
-    (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped slot sg d.options.mss = ok true) :
-    Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
+    (find : listener.Tcp.find_admitted mem start net d.fields.source_port d.fields.destination_port =
+      ok (some slot, found))
+    (tick : Tcp.tick_row_for_take mem found slot effective = ok (false, stepped))
+    {offers : Bool} {handed : Option Usize}
+    (handoff : Tcp.time_wait_handoff mem stepped slot net d.fields.source_port
+      d.fields.destination_port sg d.options.mss = ok (offers, handed))
+    (cookie : cookieStep mem stepped (handed.getD slot) net sg d.fields.source_port
+      d.fields.destination_port effective = ok cooked)
+    (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref cooked.owed = ok ring)
+    (full : cooked.owed_len = Slice.len ring)
+    (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem cooked (handed.getD slot) sg = ok legacy)
+    (cold : legacy = false →
+      Tcp.listen_syn_would_owe_reset mem cooked (handed.getD slot) sg d.options.mss net = ok true) :
+    Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, cooked) := by
+  unfold cookieStep at cookie
+  simp only [lift, bind_ok] at cookie
   unfold Tcp.take_general
   rw [clock, bind_ok]
   simp only [uncurry_apply_pair]
@@ -3638,14 +3592,17 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow Ls : Type}
   cases stamp : sg.stamps
   case' some p => cases p
   all_goals
-    simp only [bind_ok, uncurry_apply_pair, find, tick, Bool.false_eq_true, ↓reduceIte]
-    rw [readRing, bind_ok]
     have same (actual : Option (U32 × U32)) (read : sg.stamps = actual) :
         ({ sg with stamps := actual } : arrive.Seg) = sg := by rw [← read]
-    simp only [full, ↓reduceIte, same _ stamp, readLegacy, bind_ok]
-    cases legacy with
-    | false => simp [cold rfl]
-    | true => rfl
+    simp only [bind_ok, uncurry_apply_pair, find, tick, Bool.false_eq_true, ↓reduceIte,
+      same _ stamp, handoff, lift]
+    cases handed <;> simp only [Option.getD_none, Option.getD_some] at readLegacy cold cookie <;>
+      simp only [bind_ok] <;>
+      erw [cookie, bind_ok] <;>
+      rw [readRing, bind_ok] <;> simp only [full, ↓reduceIte, readLegacy, bind_ok] <;>
+      (cases legacy with
+        | false => simp [cold rfl]
+        | true => rfl)
 
 
 /-- A finite wake or an exact TIME-WAIT deadline can trigger a tick in offer. -/
