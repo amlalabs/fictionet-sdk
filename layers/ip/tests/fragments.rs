@@ -821,10 +821,12 @@ fn ipv6_options_past_the_linux_limits_are_dropped_silently() {
 }
 
 #[test]
-fn a_tiny_first_fragment_or_a_tcp_fragment_at_offset_one_is_dropped() {
-    // RFC 1858 sections 3.2 and 3.3, RFC 3128 section 4: every datagram
-    // handed up came from a first fragment that held its whole transport
-    // header, and a TCP fragment at offset one is dropped.
+fn tiny_first_fragments_and_tcp_fragments_at_offset_one_are_reassembled() {
+    // RFC 791 3.2 and RFC 1122 3.3.2: a host reassembles every fragment
+    // series, whatever the split. Linux's ip_defrag does, for a first
+    // fragment shorter than the TCP header and for a TCP fragment at offset
+    // one alike; the RFC 1858 checks are left to packet filters, and
+    // overlapping fragments are refused on their own.
     let mut l = ip();
     let mut data = counting(40);
     data[12] = 0x50;
@@ -832,33 +834,25 @@ fn a_tiny_first_fragment_or_a_tcp_fragment_at_offset_one_is_dropped() {
     assert!(done(
         l.arrive(0, v4in(&frag4(6, 51, 0, true, 0, &data[..8])))
     ));
-    assert!(done(
-        l.arrive(0, v4in(&frag4(6, 51, 1, false, 0, &data[8..])))
-    ));
-    assert!(l.held().is_none());
+    held(l.arrive(0, v4in(&frag4(6, 51, 1, false, 0, &data[8..]))));
+    let (protocol, d) = transport(l.held());
+    assert_eq!((protocol, d.end - d.start), (6, 40));
+    l.release(0, None);
     // Sixteen octets of a twenty-octet TCP header.
     assert!(done(
         l.arrive(0, v4in(&frag4(6, 52, 0, true, 0, &data[..16])))
     ));
-    assert!(done(
-        l.arrive(0, v4in(&frag4(6, 52, 2, false, 0, &data[16..])))
-    ));
-    assert!(l.held().is_none());
-    // A Data Offset of eight words: twenty-four octets do not hold it.
+    held(l.arrive(0, v4in(&frag4(6, 52, 2, false, 0, &data[16..]))));
+    let (protocol, d) = transport(l.held());
+    assert_eq!((protocol, d.end - d.start), (6, 40));
+    l.release(0, None);
+    // A Data Offset of eight words, split after twenty-four octets.
     let mut long = data.clone();
     long[12] = 0x80;
     assert!(done(
         l.arrive(0, v4in(&frag4(6, 53, 0, true, 0, &long[..24])))
     ));
-    assert!(done(
-        l.arrive(0, v4in(&frag4(6, 53, 3, false, 0, &long[24..])))
-    ));
-    assert!(l.held().is_none());
-    // A first fragment holding the whole TCP header is reassembled.
-    assert!(done(
-        l.arrive(0, v4in(&frag4(6, 55, 0, true, 0, &data[..24])))
-    ));
-    held(l.arrive(0, v4in(&frag4(6, 55, 3, false, 0, &data[24..]))));
+    held(l.arrive(0, v4in(&frag4(6, 53, 3, false, 0, &long[24..]))));
     let (protocol, d) = transport(l.held());
     assert_eq!((protocol, d.end - d.start), (6, 40));
     l.release(0, None);
