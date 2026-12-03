@@ -244,17 +244,18 @@ theorem pull_report_spec
   simp [hcount, hloop]
 
 /-- `Takes::pull` for TCP: with no report owed (`reports_owed` false) it
-answers `Nothing` and changes nothing; else the host clock steps to `now`
-(`TcpLayerStepClock.step_clock_ite`) and it is `Tcp::pull_report`. -/
+answers `Nothing` and changes nothing; else the host clock steps
+(`TcpLayerStepClock.stepped`: to `seq::clock_at now` when that is later) and it
+is `Tcp::pull_report`. -/
 theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
         mem s now =
       if s.reports_owed then
-        Tcp.pull_report mem (if s.clock.val < now.val then { s with clock := now } else s)
+        Tcp.pull_report mem (TcpLayerStepClock.stepped s now)
       else ok (.Nothing, s) := by
   unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
   unfold Tcp.pull_report_at
-  rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped]
+  rw [TcpLayerStepClock.step_clock_eq]
   cases s.reports_owed <;> simp
 
 end loop
