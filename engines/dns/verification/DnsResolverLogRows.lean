@@ -257,7 +257,7 @@ theorem route_delay_ge {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (loc rem 
   exact udp_delay_ge _ _ _ h
 
 theorem udp_source_loop_rem {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
-    (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
+    (o : Option Draw) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (c : Config P X) (a : Array (Pending S A) L) (a1 : Array U16 L) (i4 : Usize)
     (s : slots.Slots Rtt 1024#usize) (a2 : Array Connection C) (a3 : Array Open C)
     (id port : U16) (remote : Endpoint) (wanted : Address) :
@@ -312,7 +312,7 @@ theorem udp_source_rem {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot 
     exact ⟨loc, remote, hrem, hl⟩
 
 theorem udp_route_loop_rem {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
-    (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
+    (o : Option Draw) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
     (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
     (i14 : Usize) (a3 : Array (Pending S A) L) (a4 : Array U16 L) (i15 : Usize)
