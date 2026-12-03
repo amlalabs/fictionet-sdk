@@ -787,10 +787,9 @@ theorem lower_pmtu4_observed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
         · have hrow : (s.val.getD j.val NO_PMTU4).mtu = 0#u16 := by
             rcases getD_mem_or s.val j.val NO_PMTU4 with hm | hm
             · exact hclean hb _ hm
-            · rw [hm]; rfl
-          simp [hrow]
-        · simp only [hlearned]
-          rfl
+            · rw [hm]; unfold NO_PMTU4; rfl
+          simp only [hrow, ne_eq, not_true_eq_false, false_and, and_false, ↓reduceIte]
+        · simp only [hlearned, hnow]
     · exfalso
       exact hk (Or.inr (Or.inl (by omega)))
     · rw [hsv] at inside
@@ -844,9 +843,9 @@ private theorem lower_path_plateau_from (mem : memory.Memory M A4 A6 R4 R6 Sl Re
         rw [List.drop_eq_getElem_cons hidx, hval]
       have hstep : v4.lower_path_loop mem h dst corrected plateaus index =
           if p < corrected then Host.lower_pmtu4 mem h dst p
-          else do
+          else (do
             let index1 ← index + 1#usize
-            v4.lower_path_loop mem h dst corrected plateaus index1 := by
+            v4.lower_path_loop mem h dst corrected plateaus index1) := by
         rw [v4.lower_path_loop]
         simp only [lift, bind_ok]
         rw [if_pos ((hin index).mpr below), hp, bind_ok]
