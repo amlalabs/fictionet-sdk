@@ -92,7 +92,10 @@ theorem new_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       obtain ⟨t1, bs1, hclr, hbs1, hbs1v⟩ := clear_page_spec mem hl r page bs hbs hpl
       have hbs1l : bs1.length = bs.length := by
         simp only [Slice.length]; rw [hbs1v, clearPg_length]
+      have hnmax : n.val ≤ Usize.max := by scalar_tac
       obtain ⟨p1, hp1, hp1v⟩ := usize_add1_ok page (by omega)
+      have hsucc : pageBase r.data_max.val p1.val = pageBase r.data_max.val page.val + 580 := by
+        unfold pageBase; rw [hp1v, Nat.add_mul]; omega
       obtain ⟨t, bs', hloop, hbs', hbs'l, hcl, hfr⟩ :=
         ih { r with memory := t1 } p1 bs1 hbs1 (by omega) (by omega) (by dsimp only; omega)
       dsimp only at hcl hfr
@@ -104,14 +107,15 @@ theorem new_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
         by_cases hq : q = page.val
         · subst hq
           have hag : PageAgree bs1.val bs'.val r.data_max.val page.val :=
-            pageAgree_of fun x hx => hfr _ (by rw [hp1v]; unfold pageBase; rw [Nat.add_mul]; omega)
+            pageAgree_of fun x hx => hfr _ (by omega)
           rw [hag.next, hag.index, hbs1v, clearPg_next _ _ _ (by omega), clearPg_index _ _ _ (by omega)]
           refine ⟨rfl, rfl, fun j hj => ?_⟩
           rw [hag.mark j hj, hbs1v, clearPg_mark _ _ _ (by omega) j hj]
         · exact hcl q (by rw [hp1v]; omega) h2
       · intro x hx
-        rw [hfr x (by rw [hp1v]; unfold pageBase at hx ⊢; rw [Nat.add_mul]; omega), hbs1v,
-          clearPg_out _ _ _ _ (Or.inl hx)]
+        have h1 := hfr x (by omega)
+        rw [h1, hbs1v]
+        exact clearPg_out _ _ _ _ (Or.inl hx)
     · have hge : page.val = n.val := by omega
       refine ⟨r.memory, bs, ?_, hbs, rfl, fun q h1 h2 => by omega, fun _ _ => rfl⟩
       rw [reasm.Reassembly.new_loop]
