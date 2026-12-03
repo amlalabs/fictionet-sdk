@@ -29,6 +29,8 @@ package layerIp where
     `IpLayerReassembleSlots,
     `IpLayerReassembleSlotOps,
     `IpLayerReassembleOpen,
+    `IpLayerReassembleClear,
+    `IpLayerReassembleFree,
     `IpLayerReassembleDrain,
     `IpLayerReassemble,
     `IpLayerPads,
