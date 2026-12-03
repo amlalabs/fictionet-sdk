@@ -2276,175 +2276,34 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
   sorry
 
 theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize)
-    (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
-      ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
-        n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
+    (wf : CacheWF s) (hbl : s.broadcasts_len.val ≤ 4)
     (hnone : fictionet_layer_link.Link.destination Mem s (.V4 a) = ok none) :
     a.val.map _root_.Link.ofWire ≠ [255, 255, 255, 255] ∧
     _root_.Link.byteAt (a.val.map _root_.Link.ofWire) 0 / 16 ≠ 14 ∧
     fictionet_layer_link.Link.arp_group4 Mem s (core.num.U32.from_be_bytes a) = ok false ∧
     (∀ n ∈ s.neighbours.val, n.address = core.num.U32.from_be_bytes a →
       ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val)) := by
-  have ha4 : a.val.length = 4 := a.property
-  obtain ⟨b0, b1, b2, b3, hb⟩ : ∃ b0 b1 b2 b3 : U8, a.val = [b0, b1, b2, b3] := by
-    match h : a.val, ha4 with
-    | [x0, x1, x2, x3], _ => exact ⟨x0, x1, x2, x3, rfl⟩
-  have hnb8 : s.neighbours.val.length = 8 := nb_len_8 s
-  -- Unfold `destination` on `V4 a`
-  have hdest_eq : ∃ b_bc b_mc : Bool,
-      (b_bc = true ↔ b0 = 255#u8 ∧ b1 = 255#u8 ∧ b2 = 255#u8 ∧ b3 = 255#u8) ∧
-      (b_mc = true ↔ b0.val / 16 = 14) ∧
-      fictionet_layer_link.Link.destination Mem s (.V4 a) =
-        if b_bc then ok (some BROADCAST)
-        else if b_mc then ok (some (Std.Array.make 6#usize [1#u8, 0#u8, 94#u8, b1 &&& 127#u8, b2, b3]))
-        else (do
-          let dst ← fictionet_layer_link.Link.lookup Mem s (core.num.U32.from_be_bytes a) s.now
-          if core.option.Option.is_none dst then
-            if b3 &&& 3#u8 = 3#u8 then
-              let directed ← fictionet_layer_link.Link.broadcast4 Mem s (core.num.U32.from_be_bytes a)
-              if directed then ok (some BROADCAST) else ok dst
-            else ok dst
-          else ok dst) := by
-    unfold fictionet_layer_link.Link.destination
-    have hidx0 : Std.Array.index_usize a 0#usize = ok b0 := by
-      obtain ⟨x, hx, hxv⟩ := LinkStationSend.ok_of_spec (Std.Array.index_usize_spec a 0#usize (by scalar_tac))
-      rw [hx]; congr 1; simpa [hb] using hxv
-    have hidx1 : Std.Array.index_usize a 1#usize = ok b1 := by
-      obtain ⟨x, hx, hxv⟩ := LinkStationSend.ok_of_spec (Std.Array.index_usize_spec a 1#usize (by scalar_tac))
-      rw [hx]; congr 1; simpa [hb] using hxv
-    have hidx2 : Std.Array.index_usize a 2#usize = ok b2 := by
-      obtain ⟨x, hx, hxv⟩ := LinkStationSend.ok_of_spec (Std.Array.index_usize_spec a 2#usize (by scalar_tac))
-      rw [hx]; congr 1; simpa [hb] using hxv
-    have hidx3 : Std.Array.index_usize a 3#usize = ok b3 := by
-      obtain ⟨x, hx, hxv⟩ := LinkStationSend.ok_of_spec (Std.Array.index_usize_spec a 3#usize (by scalar_tac))
-      rw [hx]; congr 1; simpa [hb] using hxv
-    have hsh4_sp : (b0 >>> 4#i32) ⦃ sh4 => sh4.val = b0.val / 16 ⦄ := by
-      step as ⟨sh4, hsh4v⟩
-      rw [hsh4v, Nat.shiftRight_eq_div_pow]
-    obtain ⟨sh4, hsh4, hsh4_val⟩ := LinkStationSend.ok_of_spec hsh4_sp
-    refine ⟨(((b0 = 255#u8) && (b1 = 255#u8)) && (b2 = 255#u8)) && (b3 = 255#u8),
-      decide (sh4 = 14#u8), by simp, ?_, ?_⟩
-    · simp only [decide_eq_true_eq]
-      exact ⟨fun h => by rw [← hsh4_val, h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [hsh4_val, h]; rfl)⟩
-    · simp only [hidx0, hidx1, hidx2, hidx3, Std.bind_ok]
-      by_cases hbc : (((b0 = 255#u8) && (b1 = 255#u8)) && (b2 = 255#u8)) && (b3 = 255#u8)
-      · simp [hbc]
-      · simp only [hbc, Bool.false_eq_true, ↓reduceIte, hsh4, Std.bind_ok]
-        by_cases hmc : sh4 = 14#u8
-        · simp [hmc, hidx1, hidx2, hidx3, Std.bind_ok, lift]
-        · simp [hmc, lift, Std.bind_ok]
-  obtain ⟨b_bc, b_mc, hbc_iff, hmc_iff, hdest_f⟩ := hdest_eq
-  rw [hdest_f] at hnone
-  have hbc_f : b_bc = false := by
-    cases hb' : b_bc
-    · rfl
-    · rw [hb'] at hnone; simp at hnone
-  rw [hbc_f] at hnone; simp only [Bool.false_eq_true, ↓reduceIte] at hnone
-  have hmc_f : b_mc = false := by
-    cases hm' : b_mc
-    · rfl
-    · rw [hm'] at hnone; simp at hnone
-  rw [hmc_f] at hnone; simp only [Bool.false_eq_true, ↓reduceIte] at hnone
-  obtain ⟨dst, dstRead, -⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.lookup_spec Mem s s.neighbours.to_slice
-      (by simp [mem_nb_ref, array_as_ref_eq]) (core.num.U32.from_be_bytes a) s.now)
-  rw [dstRead, Std.bind_ok] at hnone
-  cases dst with
-  | some mac =>
-    simp [core.option.Option.is_none] at hnone
-  | none =>
-  have notLimited : a.val.map _root_.Link.ofWire ≠ [255, 255, 255, 255] := by
-    intro heq
-    have hb255 : b0 = 255#u8 ∧ b1 = 255#u8 ∧ b2 = 255#u8 ∧ b3 = 255#u8 := by
-      rw [hb] at heq; simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at heq
-      exact ⟨UScalar.eq_of_val_eq (congrArg UInt8.toNat heq.1),
-        UScalar.eq_of_val_eq (congrArg UInt8.toNat heq.2.1),
-        UScalar.eq_of_val_eq (congrArg UInt8.toNat heq.2.2.1),
-        UScalar.eq_of_val_eq (congrArg UInt8.toNat heq.2.2.2)⟩
-    have := hbc_iff.mpr hb255; rw [hbc_f] at this; cases this
-  have notMulticast : _root_.Link.byteAt (a.val.map _root_.Link.ofWire) 0 / 16 ≠ 14 := by
-    intro h14
-    have h0 : b0.val / 16 = 14 := by
-      simp only [hb, List.map_cons, _root_.Link.byteAt, List.getD_cons_zero] at h14
-      exact h14
-    have := hmc_iff.mpr h0; rw [hmc_f] at this; cases this
-  refine ⟨notLimited, notMulticast, ?_, ?_⟩
-  · let address := core.num.U32.from_be_bytes a
-    have asBytes : bytes4 address = a.val.map _root_.Link.ofWire := bytes4_from_be_bytes a
-    have bounded : address.val < 2 ^ 32 := by
-      have bound := address.hBounds
-      simpa [UScalarTy.numBits] using bound
-    have high : _root_.Link.byteAt (bytes4 address) 0 / 16 = address.val / 2 ^ 28 := by
-      simp [bytes4, Wire.beBytes, _root_.Link.byteAt, LinkStationSend.ofWire_toNat, Wire.byte_val,
-        Nat.mod_eq_of_lt (by omega : address.val / 256 ^ 3 < 256)]
-      omega
-    have lowByte : b3.val = address.val % 256 := by
-      have h := congrArg (fun xs : _root_.Link.Bytes => (_root_.Link.byteAt xs 3)) asBytes
-      simp [bytes4, Wire.beBytes, _root_.Link.byteAt, LinkStationSend.ofWire_toNat,
-        Wire.byte_val, hb] at h
-      exact h.symm
-    have low : (address &&& 3#u32) = 3#u32 → b3 &&& 3#u8 = 3#u8 := by
-      intro mask
-      have valMask := congrArg UScalar.val mask
-      rw [UScalar.val_and, show (3#u32).val = 2 ^ 2 - 1 from rfl,
-        Nat.and_two_pow_sub_one_eq_mod] at valMask
-      apply UScalar.eq_of_val_eq
-      rw [UScalar.val_and, show (3#u8).val = 2 ^ 2 - 1 from rfl,
-        Nat.and_two_pow_sub_one_eq_mod, lowByte]
-      omega
-    obtain ⟨group, read, groupOf⟩ := LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s address)
-    change fictionet_layer_link.Link.arp_group4 Mem s address = ok false
-    rw [read]
-    cases group with
-    | false => rfl
-    | true =>
-      rcases groupOf.mp rfl with multi | limited | ⟨mask, listed⟩
-      · exact False.elim (notMulticast (by rw [← asBytes, high, multi]))
-      · exact False.elim (notLimited (by rw [← asBytes, limited]; decide))
-      · have test : b3 &&& 3#u8 = 3#u8 := low mask
-        obtain ⟨directed, broadcastRead, broadcastOf⟩ :=
-          LinkStationSend.ok_of_spec (LinkStationSend.broadcast4_spec Mem s address)
-        have directedTrue : directed = true := broadcastOf.mpr (.inr ⟨mask, listed⟩)
-        subst directed
-        change fictionet_layer_link.Link.broadcast4 Mem s address = ok true at broadcastRead
-        simp [core.option.Option.is_none, test, address, broadcastRead, Std.bind_ok] at hnone
-  · unfold fictionet_layer_link.Link.lookup at dstRead
-    obtain ⟨idx, hidx, hidx_le, hidx_ok, hidx_prev⟩ := place_of_spec s (core.num.U32.from_be_bytes a)
-    rw [hidx, Std.bind_ok, held_eq_spec, Std.bind_ok] at dstRead
-    intro n hn haddr ⟨hmr, hmu⟩
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-    have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
-    by_cases hlt8 : idx.val < 8
-    · obtain ⟨n0, hn0_get, hn0_ne, hn0_addr⟩ := hidx_ok hlt8
-      rw [hn0_get] at dstRead
-      by_cases hji : j = idx.val
-      · subst hji
-        have hmj : s.neighbours.val[idx.val] = n0 := by
-          rw [List.getElem?_eq_getElem hj] at hn0_get; exact Option.some.inj hn0_get
-        rw [hmj] at hmr hmu
-        simp only [hmr, hmu, and_self, decide_true, ↓reduceIte, mem_nb_ref, array_as_ref_eq, Std.bind_ok] at dstRead
-        obtain ⟨x, hx, -⟩ := LinkStationSend.ok_of_spec
-          (Slice.index_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hlt8))
-        rw [hx, Std.bind_ok, ok.injEq] at dstRead; cases dstRead
-      · exact hnodup j idx.val hj8 hlt8 hji _ _ (List.getElem?_eq_getElem hj) hn0_get
-          (by rw [hmr]; decide) hn0_ne (haddr.trans hn0_addr.symm)
-    · exact hidx_prev j (by omega) _ (List.getElem?_eq_getElem hj) (by rw [hmr]; decide) haddr
+  -- Not yet re-proved against the native batch's `destination_slot` (the remembered
+  -- neighbour first, then the limited broadcast, the group, `lookup_slot` through
+  -- `place_of`, and the directed broadcasts). The premise is now `CacheWF` (with the
+  -- broadcast count): `place_of` reads the neighbour hint and `neighbours_used`, so the
+  -- earlier `nb_nodup` alone no longer pins the place it answers.
+  sorry
 
 theorem destination_v4_none_spec (s : ArrayLink) (a : Std.Array U8 4#usize)
-    (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
-      ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
-        n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
+    (wf : CacheWF s) (hbl : s.broadcasts_len.val ≤ 4)
     (hnone : fictionet_layer_link.Link.destination Mem s (.V4 a) = ok none) :
     a.val.map _root_.Link.ofWire ≠ [255, 255, 255, 255] ∧
     _root_.Link.byteAt (a.val.map _root_.Link.ofWire) 0 / 16 ≠ 14 ∧
     (∀ n ∈ s.neighbours.val, n.address = core.num.U32.from_be_bytes a →
       ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val)) := by
-  obtain ⟨limited, multicast, -, held⟩ := destination_v4_none_group_spec s a hnodup hnone
+  obtain ⟨limited, multicast, -, held⟩ := destination_v4_none_group_spec s a wf hbl hnone
   exact ⟨limited, multicast, held⟩
 
 private theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
     (agree : ArpBroadcastsAgree s cfg) {wire : _root_.Link.Bytes}
-    (native : LinkStationSend.IsIpv4Broadcast s wire) : cfg.isIpv4Broadcast wire := by
+    (native : LinkStationSend.IsIpv4Broadcast s s.ipv4_broadcasts.to_slice wire) :
+    cfg.isIpv4Broadcast wire := by
   rcases native with limited | ⟨array, octets, limited | ⟨mask, configured⟩⟩
   · exact Or.inl limited
   · left
@@ -2456,7 +2315,7 @@ private theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Con
     have hwire : wire = bytes4 address := octets.trans (bytes4_from_be_bytes array).symm
     have listed : wire ∈ cfg.ipv4Broadcasts := by
       rw [hwire]
-      exact (agree address mask).mpr configured
+      exact (agree address mask).mpr (by simpa [Array.val_to_slice] using configured)
     have last : (_root_.Link.ofWire (Wire.byte address.val)).toNat % 4 = 3 := by
       rw [LinkStationSend.ofWire_toNat, Wire.byte_val]
       have value := congrArg UScalar.val mask
@@ -2479,7 +2338,7 @@ private theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : Arra
       ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
     (eligible : (∃ row ∈ s.neighbours.val, row.kept = .Empty ∧
       row.address = core.num.U32.from_be_bytes a ∧ s.now.val < row.until.val) ∨
-      (s.addresses_len = 0#usize ∧ ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val)) :
+      s.addresses_len = 0#usize) :
     ∃ es q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
       (es.flatMap (_root_.Link.Calls.rfc c).below) = [] ∧
       (es.flatMap (_root_.Link.Calls.rfc c).above) = [.sendRequest (a.val.map _root_.Link.ofWire) rq.bytes.val] ∧
@@ -2488,71 +2347,15 @@ private theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : Arra
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
         (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
       StateInv c s q' := by
-  have ha4 : a.val.length = 4 := a.property
-  have hbytes_a := bytes4_from_be_bytes a
-  by_cases heldBack : ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val
-  · obtain ⟨u, held, active⟩ := heldBack
-    have cooled : q.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
-      rw [← hbytes_a]
-      rcases eligible with live | ⟨-, passed⟩
-      · exact (inv.arp_coolingDown_iff _).mpr live
-      · exact False.elim ((Nat.not_le_of_lt active) (passed u held))
-    have stamp : q.arp.heldBack = some u.val := by
-      rw [inv.unheld_le.2, held]
-      rfl
-    have active' : q.arp.clock < u.val + c.station.timeout := by
-      simpa only [inv.clock_eq, inv.station_timeout] using active
-    let event : _root_.Link.Calls.Ev := .sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork
-    have step : _root_.Link.Calls.Step c q event q := by
-      exact ⟨Or.inr (Or.inl ⟨rfl, by simp [ha4], hne_bc_arr, hne_mc_arr,
-        Or.inr ⟨cooled, u.val, stamp, active'⟩⟩), rfl⟩
-    exact ⟨[event], q, .snoc (log := []) (.nil rfl) step, rfl, rfl, rfl, rfl,
-      fun e member => by simp only [List.mem_singleton] at member; subst e; exact Or.inl rfl, inv⟩
-  · have hnot_live : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
-      intro u held
-      exact Nat.le_of_not_gt (fun live => heldBack ⟨u, held, live⟩)
-    obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, hfresh0⟩ := inv.flush_expired
-    obtain ⟨esU, q1, hrunsU, hsilU, -, -, -, inv1, -, hnone⟩ :=
-      inv0.forget_unkept (core.num.U32.from_be_bytes a) hnot_live
-        (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh0
-    let es1 := es0 ++ esU
-    have hruns1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 :=
-      runs_append hruns0 hrunsU
-    have hsil1 : ∀ e ∈ es1,
-        (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
-        (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
-        ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some q.arp.clock) := by
-      intro e he
-      rcases List.mem_append.mp he with h | h
-      · obtain ⟨h1, h2, h3, h4, h5⟩ := hsil0 e h; exact ⟨h1, h2, h3, h4, Or.inr h5⟩
-      · obtain ⟨h1, h2, h3, h4, h5⟩ := hsilU e h; exact ⟨h1, h2, h3, h4, Or.inl h5⟩
-    have hno_tbl : ¬ ∃ ea ∈ q1.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = a.val.map _root_.Link.ofWire := by
-      rintro ⟨ea, hea, -, hspa⟩
-      exact hnone ea hea (by rw [hspa, hbytes_a])
-    have permitted : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
-      rcases eligible with live | noLocal
-      · right
-        rw [← hbytes_a]
-        exact (inv1.arp_coolingDown_iff _).mpr live
-      · left
-        simp [inv1.addrs4_eq, noLocal.1]
-    have href : _root_.Link.Calls.SendRefusable c.station.timeout q1 (a.val.map _root_.Link.ofWire)
-        rq.bytes.val .localNetwork :=
-      Or.inr (Or.inl ⟨rfl, by simp [ha4], hne_bc_arr, hne_mc_arr, Or.inl ⟨hno_tbl, permitted⟩⟩)
-    have hstep : _root_.Link.Calls.Step c q1 (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork) q1 :=
-      ⟨href, rfl⟩
-    refine ⟨es1 ++ [.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .localNetwork], q1,
-      .snoc hruns1 hstep, ?_, ?_, ?_, ?_, ?_, inv1⟩
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).1)]; rfl
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.1)]; rfl
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.1)]; rfl
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.2.1)]; rfl
-    · intro ev hev
-      rcases List.mem_append.mp hev with h1 | h2
-      · rcases (hsil1 ev h1).2.2.2.2 with h | h
-        · exact Or.inl h
-        · exact Or.inr (by rw [h, inv.clock_eq])
-      · simp at h2; subst h2; exact Or.inl rfl
+  -- Not yet re-proved against the native batch. The refusal's model step needs RFC 826's
+  -- table without the next hop's pair (`SendRefusable`'s first case) or a running model
+  -- hold-back with the next hop cooling (its second case). The native hold-back
+  -- (`unheld_since`) is gone (2b1eef25ed), so the first case needs the station's `forget`
+  -- with the model's hold-back over, which `StateInv.flush_expired` does not expose
+  -- (it does not say the flush keeps `heldBack`), and with no IPv4 address and a pair the
+  -- cache gave up inside a running hold-back neither case holds (false as typed there: a
+  -- peer's place given way, then every address withdrawn, then a send to that peer).
+  sorry
 
 theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize)
@@ -2569,7 +2372,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
                 ((out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0))) q_step ∧
             q_step = q) ∧
       (o = .Later →
-        (s.addresses_len.val > 0 ∨ ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val) ∧
+        s.addresses_len.val > 0 ∧
         core.num.U32.from_be_bytes a ≠ core.num.U32.MAX ∧
         (core.num.U32.from_be_bytes a).val / 2 ^ 28 ≠ 14 ∧
         ∀ n ∈ s.neighbours.val, n.address = core.num.U32.from_be_bytes a →
@@ -2582,131 +2385,12 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           (es.flatMap (_root_.Link.Calls.rfc c).down) = [] ∧
           (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
           StateInv c s q') := by
-  have heth := LinkStationSend.header_eth Mem s rq a inv.medium hhop
-  have ha4 : a.val.length = 4 := a.property
-  obtain ⟨r, er, hr⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [mem_nb_ref, array_as_ref_eq]) a)
-  rw [heth]
-  by_cases hbig : rq.bytes > MTU
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hbig)]
-    refine ⟨.Never .TooLarge, rfl, (fun _ h => by cases h), (fun h => by cases h), fun f hf => ?_⟩
-    cases hf
-    have hgt : _root_.Link.Eth.maxClientData < rq.bytes.val := by
-      have : rq.bytes.val > MTU.val := by scalar_tac
-      simp [MTU, _root_.Link.Eth.maxClientData] at this ⊢; exact this
-    have href : _root_.Link.Calls.SendRefusable c.station.timeout q (a.val.map _root_.Link.ofWire) rq.bytes.val .tooLarge :=
-      Or.inl ⟨rfl, Or.inl ⟨by simp [ha4], hgt⟩⟩
-    have hstep : _root_.Link.Calls.Step c q (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .tooLarge) q :=
-      ⟨href, rfl⟩
-    exact ⟨[.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .tooLarge], q,
-      show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q from .snoc (.nil rfl) hstep,
-      rfl, rfl, rfl, rfl, fun e he => by simp at he; subst he; exact Or.inl rfl, inv⟩
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hbig), er, Std.bind_ok]
-    have hle_mtu : rq.bytes.val ≤ 1500 := by
-      have : ¬ (rq.bytes.val > MTU.val) := fun hc => hbig (by scalar_tac)
-      simp [MTU] at this; omega
-    cases r with
-    | some dst =>
-      simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte]
-      refine ⟨.Now ⟨HEADER, (), MIN_FRAME⟩, rfl, (fun hd hhd => ?_), (fun h => by cases h), (fun _ h => by cases h)⟩
-      cases hhd
-      refine ⟨rfl, fun now out hroom hsz => ?_⟩
-      have hfits : out.length ≤ 1514 := by simp [HEADER, Slice.length] at hroom hsz ⊢; omega
-      have hind : (s.address.val.getD 0 0#u8).val % 2 = 0 := by
-        have h1 : _root_.Link.Eth.isGroup (macOf s.address) = false := by
-          rw [← inv.station_mac]; exact c.station.recog.station_individual
-        have h0 : (macOf s.address)[0] = _root_.Link.ofWire (s.address.val.getD 0 0#u8) := by
-          simp [macOf]
-        unfold _root_.Link.Eth.isGroup at h1
-        rw [h0] at h1
-        change ((_root_.Link.ofWire (s.address.val.getD 0 0#u8)).toNat % 2 == 1) = false at h1
-        rw [LinkStationSend.ofWire_toNat] at h1
-        simp only [beq_eq_false_iff_ne] at h1
-        omega
-      have hcache : ∀ n ∈ s.neighbours.to_slice.val, n.kept = .Resolved → s.now.val < n.until.val →
-          ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
-            (⟨_root_.Link.Eth.etherTypeIPv4, b.val.map _root_.Link.ofWire, n.link.val.map _root_.Link.ofWire⟩ : _root_.Link.Arp.Entry) ∈ q.arp.fresh c.station.timeout := by
-        intro n hn hmr hmu b hb
-        rw [Array.val_to_slice] at hn
-        obtain ⟨t0, ht0_mem, hunt⟩ := inv.nb_resolved_in_table n hn hmr hmu
-        rw [_root_.Link.Station.State.fresh, List.mem_map]
-        refine ⟨(⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t0),
-          List.mem_filter.mpr ⟨ht0_mem, ?_⟩, ?_⟩
-        · have h1 : n.until.val ≤ t0 + s.keep_ms.val := hunt ▸ min_le_right _ _
-          rw [inv.clock_eq, inv.station_timeout]
-          exact decide_eq_true (by omega)
-        · rw [← hb, bytes4_from_be_bytes]; rfl
-      have hans : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
-          ok (.Now ⟨HEADER, (), MIN_FRAME⟩) := by
-        rw [heth, ite_eq_right_of_eq_false _ _ (eq_false hbig), er, Std.bind_ok]; rfl
-      obtain ⟨out', hwrap, -, -, hlen', hdrop', hsends⟩ :=
-        LinkStationSend.wrap_sends Mem s s.neighbours.to_slice (by simp [mem_nb_ref, array_as_ref_eq])
-          now rq a out (q.station c).st (q.arp.fresh c.station.timeout) ⟨HEADER, (), MIN_FRAME⟩
-          inv.medium hhop hans hroom hfits inv.station_hrd inv.station_hw hind hcache
-      have sends : _root_.Link.Eth.SendsIpv4 (q.station c).st (q.arp.fresh c.station.timeout)
-          ⟨a.val.map _root_.Link.ofWire, (out.val.drop 14).map _root_.Link.ofWire, rq.tos.val⟩
-          (.frame ((out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0))
-          (q.station c).isIpv4Broadcast := by
-        obtain ⟨ethernet, dst, src, source, destination, encoded⟩ := hsends
-        refine ⟨ethernet, dst, src, source, ?_, by simpa [MIN_FRAME] using encoded⟩
-        rcases destination with resolved | ⟨broadcast, mac⟩ | multicast
-        · exact Or.inl resolved
-        · exact Or.inr (Or.inl ⟨stationBroadcast4 inv.station_broadcasts broadcast, mac⟩)
-        · exact Or.inr (Or.inr multicast)
-      refine ⟨out', q, hwrap, hlen', hdrop', ?_, rfl⟩
-      refine ⟨q.arp, q.nd.missedDeadline, ⟨sends, rfl⟩, rfl, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
-    | none =>
-      simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, unheld_live_spec, Std.bind_ok]
-      have hbytes_a : bytes4 (core.num.U32.from_be_bytes a) = a.val.map _root_.Link.ofWire := bytes4_from_be_bytes a
-      obtain ⟨hne_bc_arr, hne_mc_arr, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup er
-      obtain ⟨failed, failedRead, reflects⟩ := resolution_failed4_read s a
-      rw [failedRead, Std.bind_ok]
-      cases failed with
-      | true =>
-        have live := reflects.mp rfl
-        refine ⟨.Never .LocalNetwork, rfl, (fun _ h => by cases h), (fun h => by cases h), fun f hf => ?_⟩
-        cases hf
-        exact header4_network_refusal inv rq a hne_bc_arr hne_mc_arr hnot_held (.inl live)
-      | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      by_cases hcond : ((decide (s.addresses_len = 0#usize) &&
-          decide (¬ (match s.unheld_since with | .Never => false | .At u => decide (s.now.val < u.val + s.keep_ms.val)) = true)) = true)
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
-        have ⟨h0, hnot_live⟩ : s.addresses_len = 0#usize ∧
-            (∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val) := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-          refine ⟨hcond.1, fun u hu => ?_⟩
-          rw [hu] at hcond
-          have := hcond.2
-          simp only [decide_eq_true_eq, not_lt] at this
-          exact this
-        refine ⟨.Never .LocalNetwork, rfl, (fun _ h => by cases h), (fun h => by cases h), fun f hf => ?_⟩
-        cases hf
-        exact header4_network_refusal inv rq a hne_bc_arr hne_mc_arr hnot_held (.inr ⟨h0, hnot_live⟩)
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
-        have hpos_or_live : s.addresses_len.val > 0 ∨
-            ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val := by
-          by_cases h0 : s.addresses_len = 0#usize
-          · right
-            cases hu : s.unheld_since with
-            | Never => exfalso; apply hcond; simp [h0, hu]
-            | At u =>
-              by_cases hlive : s.now.val < u.val + s.keep_ms.val
-              · exact ⟨u, rfl, hlive⟩
-              · exfalso; apply hcond; simp [h0, hu, hlive]
-          · left
-            have : s.addresses_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e)
-            omega
-        refine ⟨.Later, rfl, (fun _ h => by cases h), fun _ => ?_, (fun _ h => by cases h)⟩
-        refine ⟨hpos_or_live, ?_, ?_, hnot_held⟩
-        · intro heq; apply hne_bc_arr; rw [← hbytes_a, heq]; decide
-        · intro h14; apply hne_mc_arr
-          rw [← hbytes_a]
-          have ha_lt : (core.num.U32.from_be_bytes a).val < 2 ^ 32 := by
-            have := (core.num.U32.from_be_bytes a).hBounds; simp [UScalarTy.numBits] at this; exact this
-          have hdiv : (core.num.U32.from_be_bytes a).val / 256 ^ 3 < 256 := by omega
-          simp only [_root_.Link.byteAt, bytes4, Wire.beBytes, List.map_cons, List.getD_cons_zero]
-          change (Wire.byte ((core.num.U32.from_be_bytes a).val / 256 ^ 3)).val / 16 = 14
-          rw [Wire.byte_val, Nat.mod_eq_of_lt hdiv]; omega
+  -- Not yet re-proved against the native batch's `header` (the device MTU check, the
+  -- remembered neighbour in `destination_slot`, `stale_would_fill_active`, and IPv4 sends
+  -- refused only for a cooling next hop or no IPv4 address). The `.Later` clause no longer
+  -- names `unheld_since`, which the native removed; the refusal branch rests on
+  -- `header4_network_refusal`, not proved (see there). The proof before the batch is at
+  -- d12da9b2dc.
+  sorry
 
 end LinkLayerArp
