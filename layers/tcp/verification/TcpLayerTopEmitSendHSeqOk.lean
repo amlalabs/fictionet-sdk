@@ -8,7 +8,7 @@ RFC 9293 sections 3.1, 3.4 and 3.6: a retransmitted octet repeats the octet firs
 sequence number, a new octet extends SND.NXT, every data octet lies before our FIN, and a FIN
 sits at the end of the stream.
 
-* `inc_trace`: the endpoint trace of the row's incarnation (`HostReads`).
+* `inc_trace` (`TcpLayerTopEmitSendIncTrace`): the endpoint trace of the row's incarnation (`HostReads`).
 * `stream_values`: the log's retransmission queue holds octets of `sendStream`
   (`SendStream.seqState` with the value property of `SendDataOk`).
 * `row_data_stream`: the `i`-th data octet `write` copies is the stream's octet

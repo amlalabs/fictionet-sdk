@@ -6,7 +6,7 @@ import TcpLayerTopEmitPlanWindow
 RFC 9293 section 3.8.6.2.1 and RFC 7323 section 2.4: every data octet the row sends lies in the
 peer's window from SND.UNA, or is the one octet of a zero-window probe at SND.UNA.
 
-* `plan_window`: every segment `output.Conn.plan` plans (`layers/tcp/src/output.rs`) has no text,
+* `plan_window` (`TcpLayerTopEmitPlanWindow`): every segment `output.Conn.plan` plans (`layers/tcp/src/output.rs`) has no text,
   ends by SND.UNA + SND.WND, or is one octet at or below SND.UNA (the zero-window probe of
   `plan_first`, the persist probe of `plan_new` with SND.MAX = SND.UNA). New text is what
   `sendable_unsent` / `fits` / Limited Transmit allow (within SND.UNA + min(SND.WND, cwnd));
