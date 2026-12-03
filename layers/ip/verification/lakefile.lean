@@ -33,6 +33,7 @@ package layerIp where
     `IpLayerReassembleFree,
     `IpLayerReassembleUnit,
     `IpLayerReassembleHold,
+    `IpLayerReassembleFind,
     `IpLayerReassembleCovered,
     `IpLayerReassembleAssemble,
     `IpLayerReassemblePlace,
