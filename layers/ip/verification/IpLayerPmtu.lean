@@ -330,11 +330,343 @@ theorem u32_sat_sub_val (a b : U32) :
   scalar_tac
 
 
-section Probe
+theorem u64_sat_sub_val (a b : U64) :
+    (core.num.U64.saturating_sub a b).val = a.val - b.val := by
+  change (max 0 (a.val - b.val)) % 2 ^ UScalarTy.U64.numBits = _
+  rw [Nat.zero_max, Nat.mod_eq_of_lt]
+  have := a.hmax
+  have := Nat.two_pow_pos UScalarTy.U64.numBits
+  scalar_tac
+
+/-- A caller arena that is `SliceLawful`: `as_mut` shows what `as_ref` shows,
+and a slice of the same length written back is what `as_ref` then shows. -/
+theorem lawful_mut {X T : Type} {r : core.convert.AsRef X (Slice T)}
+    {m : core.convert.AsMut X (Slice T)} (law : Machines.Storage.SliceLawful r m) {x : X}
+    {s : Slice T} (href : r.as_ref x = ok s) :
+    ∃ back, m.as_mut x = ok (s, back) ∧
+      ∀ s', s'.length = s.length → r.as_ref (back s') = ok s' := by
+  obtain ⟨s0, back, hr0, hm0, hwb⟩ := law x
+  have : s0 = s := by
+    have := hr0.symm.trans href
+    simpa using this
+  subst this
+  exact ⟨back, hm0, hwb⟩
+
+theorem ordU16_max_val (x y : U16) : (core.cmp.impls.OrdU16.max x y).val = max x.val y.val := by
+  unfold core.cmp.impls.OrdU16.max
+  split
+  · rename_i hlt
+    have : y.val < x.val := hlt
+    omega
+  · rename_i hlt
+    have : ¬ y.val < x.val := hlt
+    omega
+
+theorem min_forward_val : fictionet_proto_ip.ipv4.MIN_FORWARD_MTU.val = 68 := by
+  unfold fictionet_proto_ip.ipv4.MIN_FORWARD_MTU; rfl
+
+theorem v4_header_val : v4.HEADER.val = 20 := by
+  unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+
+theorem v6_header_val : v6.HEADER.val = 40 := by
+  unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
+
+/-- The entry an IPv4 destination picks among `n` entries
+(`Host::payload_max4`: `destination as usize % path_mtu_entries.0`). -/
+theorem slot4_spec (dst : U32) (n : Usize) (hn : 0 < n.val) :
+    ∃ i : Usize, UScalar.cast .Usize dst % n = ok i ∧ i.val = dst.val % n.val := by
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.rem_spec (UScalar.cast .Usize dst) (y := n) (by omega))
+  exact ⟨i, hi, by rw [hiv, U32.cast_Usize_val_eq]⟩
+
+section Native4
+
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
-    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
-  unfold Host.payload_max4; rw [hl]; simp? 
+
+/-- The IPv4 cache entry the destination picks among the first `n` entries. -/
+def pathSlot4 (s : Slice PathMtu4) (n : Nat) (dst : U32) : PathMtu4 :=
+  s.val.getD (dst.val % n) NO_PMTU4
+
+theorem pathSlot4_eq (s : Slice PathMtu4) (n : Nat) (dst : U32) (h : dst.val % n < s.val.length) :
+    pathSlot4 s n dst = s.val[dst.val % n] := by
+  unfold pathSlot4
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
   rfl
-end Probe
+
+/-- Whether the IPv4 entry `e` holds a path MTU for `dst` at the host's clock:
+an IPv4 path MTU was learned, `e` holds one for `dst`, and it has not expired
+(`Host::payload_max4`). -/
+def holds4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (e : PathMtu4) (dst : U32) : Bool :=
+  h.learned_pmtu.1 && (((e.mtu != 0#u16) && decide (e.destination = dst)) && decide (h.now < e.expires))
+
+/-- The longest IPv4 payload to `dst` when the host's IPv4 path MTU entries
+are `s`: the link's, or less when an entry holding for `dst` says less. -/
+def payload4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s : Slice PathMtu4) (dst : U32) :
+    Nat :=
+  if holds4 h (pathSlot4 s h.path_mtu_entries.1.val dst) dst = true then
+    min h.payload_max.1.val ((pathSlot4 s h.path_mtu_entries.1.val dst).mtu.val - 20)
+  else h.payload_max.1.val
+
+theorem payload4_le (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s : Slice PathMtu4)
+    (dst : U32) : payload4 h s dst ≤ h.payload_max.1.val := by
+  unfold payload4
+  split
+  · exact Nat.min_le_left _ _
+  · exact Nat.le_refl _
+
+/-- `Host::payload_max4`. -/
+theorem payload_max4_native (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) {s : Slice PathMtu4}
+    (hs : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref h.pmtu4 = ok s)
+    (hcount : h.learned_pmtu.1 = true →
+      0 < h.path_mtu_entries.1.val ∧ h.path_mtu_entries.1.val ≤ s.length)
+    (dst : U32) :
+    ∃ r, Host.payload_max4 mem h dst = ok r ∧ r.val = payload4 h s dst := by
+  unfold Host.payload_max4 payload4 holds4
+  rcases hpl : h.payload_max with ⟨link, l6⟩
+  rcases hl : h.learned_pmtu with ⟨b, b6⟩
+  rcases hc : h.path_mtu_entries with ⟨n, n6⟩
+  rw [hl, hc] at hcount
+  dsimp only at hcount ⊢
+  cases b
+  · exact ⟨link, by simp, by simp⟩
+  · obtain ⟨hpos, hle⟩ := hcount rfl
+    obtain ⟨i, hi, hiv⟩ := slot4_spec dst n hpos
+    have hlt : i.val < s.length := by rw [hiv]; exact lt_of_lt_of_le (Nat.mod_lt _ hpos) hle
+    obtain ⟨e, he, hev⟩ := ok_of_spec (Slice.index_usize_spec s i hlt)
+    have hslot : pathSlot4 s n.val dst = e := by
+      rw [pathSlot4_eq s n.val dst (by rw [← hiv]; exact hlt), hev]
+      simp only [hiv]
+    have hconv : core.convert.num.FromU32U16.from e.mtu = UScalar.cast .U32 e.mtu := rfl
+    simp only [hslot, hs, lift, hi, he, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+    by_cases hh : ((e.mtu != 0#u16 && decide (e.destination = dst)) && decide (h.now < e.expires)) = true
+    · simp only [hh, hconv, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+      let payload := core.num.U32.saturating_sub (UScalar.cast .U32 e.mtu) (UScalar.cast .U32 v4.HEADER)
+      have hval : payload.val = e.mtu.val - 20 := by
+        unfold payload
+        rw [u32_sat_sub_val, UScalar.cast_val_eq, UScalar.cast_val_eq]
+        have h1 : e.mtu.val < 2 ^ UScalarTy.U32.numBits := by
+          have := e.mtu.hmax
+          scalar_tac
+        rw [Nat.mod_eq_of_lt h1, v4_header_val]
+        rfl
+      change ∃ r, (if payload < link then ok payload else ok link) = ok r ∧
+        r.val = min link.val (e.mtu.val - 20)
+      by_cases hb : payload < link
+      · exact ⟨payload, by simp [hb], by rw [← hval, min_eq_right (Nat.le_of_lt hb)]⟩
+      · exact ⟨link, by simp [hb], by rw [← hval, min_eq_left (Nat.le_of_not_gt hb)]⟩
+    · simp only [hh, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+      exact ⟨link, rfl, rfl⟩
+
+/-- The configured IPv4 path MTU floor, at least 68 (`Host::lower_pmtu4`). -/
+def floorU4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : U16 :=
+  core.cmp.impls.OrdU16.max h.config.ipv4_path_mtu_floor fictionet_proto_ip.ipv4.MIN_FORWARD_MTU
+
+theorem floorU4_val (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) :
+    (floorU4 h).val = max h.config.ipv4_path_mtu_floor.val 68 := by
+  rw [floorU4, ordU16_max_val, min_forward_val]
+
+/-- The entry `Host::lower_pmtu4` writes for `dst` and a reported `mtu`: the
+MTU raised to the floor, held for the expiry, marked held when the report was
+below the floor. -/
+def rowOf4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (mtu : U16) :
+    PathMtu4 :=
+  { destination := dst, mtu := core.cmp.impls.OrdU16.max mtu (floorU4 h),
+    expires := core.num.U64.saturating_add h.now h.config.path_mtu_expiry_ms.1,
+    floor := if mtu < floorU4 h then PathFloor.Held else PathFloor.Above }
+
+theorem rowOf4_mtu (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (mtu : U16) :
+    (rowOf4 h dst mtu).mtu.val = max mtu.val (floorU4 h).val := ordU16_max_val _ _
+
+/-- When `Host::lower_pmtu4` leaves the host as it is: no entries; a report
+above the path's current MTU; or the current MTU again, at or above the floor,
+for a path whose entry is not this destination's or is less than half way to
+its expiry (Linux `__ip_rt_update_pmtu`). -/
+def lowerKeeps4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s : Slice PathMtu4)
+    (dst : U32) (mtu : U16) : Prop :=
+  h.path_mtu_entries.1.val = 0 ∨
+    payload4 h s dst + 20 < max mtu.val (floorU4 h).val ∨
+    (max mtu.val (floorU4 h).val = payload4 h s dst + 20 ∧ (floorU4 h).val ≤ mtu.val ∧
+      (¬ ((pathSlot4 s h.path_mtu_entries.1.val dst).mtu ≠ 0#u16 ∧
+          (pathSlot4 s h.path_mtu_entries.1.val dst).destination = dst) ∨
+        h.now.val < (pathSlot4 s h.path_mtu_entries.1.val dst).expires.val -
+          h.config.path_mtu_expiry_ms.1.val / 2))
+
+/-- `Host::lower_pmtu4`: the host is kept as it is (`lowerKeeps4`), or the
+destination's entry becomes `rowOf4` and an IPv4 path MTU is learned; nothing
+else changes. -/
+theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) {s : Slice PathMtu4}
+    (hs : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref h.pmtu4 = ok s)
+    (law : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
+      mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
+    (hcount : h.path_mtu_entries.1.val ≤ s.length)
+    (hwidth : h.payload_max.1.val + 20 ≤ U32.max) (dst : U32) (mtu : U16) :
+    ∃ h', Host.lower_pmtu4 mem h dst mtu = ok h' ∧
+      (lowerKeeps4 h s dst mtu → h' = h) ∧
+      (¬ lowerKeeps4 h s dst mtu →
+        h' = { h with learned_pmtu := (true, h.learned_pmtu.2), pmtu4 := h'.pmtu4 } ∧
+        ∃ s', mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref h'.pmtu4 = ok s' ∧
+          s'.val = s.val.set (dst.val % h.path_mtu_entries.1.val) (rowOf4 h dst mtu)) := by
+  obtain ⟨back, hmut, hwb⟩ := lawful_mut law hs
+  have hm1v : (core.cmp.impls.OrdU16.max mtu (floorU4 h)).val = max mtu.val (floorU4 h).val :=
+    ordU16_max_val _ _
+  have hcastm : (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val =
+      max mtu.val (floorU4 h).val := by
+    rw [U16.cast_U32_val_eq, hm1v]
+  have hconv : ∀ x : U16, core.convert.num.FromU32U16.from x = UScalar.cast .U32 x := fun _ => rfl
+  have hhdr : (UScalar.cast .U32 v4.HEADER).val = 20 := by
+    rw [UScalar.cast_val_eq, v4_header_val]; rfl
+  have hFdef : core.cmp.impls.OrdU16.max h.config.ipv4_path_mtu_floor
+      fictionet_proto_ip.ipv4.MIN_FORWARD_MTU = floorU4 h := rfl
+  unfold Host.lower_pmtu4 lowerKeeps4
+  simp only [lift, bind_ok, hconv, hFdef]
+  rcases hc : h.path_mtu_entries with ⟨n, n6⟩
+  rcases hl : h.learned_pmtu with ⟨b, b6⟩
+  rcases hx : h.config.path_mtu_expiry_ms with ⟨ex, ex6⟩
+  rw [hc] at hcount
+  have hrow : rowOf4 h dst mtu = { destination := dst, mtu := core.cmp.impls.OrdU16.max mtu (floorU4 h),
+      expires := core.num.U64.saturating_add h.now ex,
+      floor := if mtu < floorU4 h then PathFloor.Held else PathFloor.Above } := by
+    simp only [rowOf4, hx]
+  by_cases hn0 : n = 0#usize
+  · have hn0v : n.val = 0 := by rw [hn0]; rfl
+    refine ⟨h, by simp only [hn0, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self], fun _ => rfl, fun hk => absurd (Or.inl (by simpa using hn0v)) hk⟩
+  have hpos : 0 < n.val := by
+    rcases Nat.eq_zero_or_pos n.val with h0 | h0
+    · exact absurd (UScalar.eq_of_val_eq (by simpa using h0)) hn0
+    · exact h0
+  simp only at hcount
+  obtain ⟨r, hr, hrv⟩ := payload_max4_native mem h hs (fun _ => by rw [hc]; exact ⟨hpos, hcount⟩) dst
+  have hrle : r.val ≤ h.payload_max.1.val := hrv ▸ payload4_le h s dst
+  obtain ⟨cur, hcur, hcurv⟩ := ok_of_spec
+    (UScalar.add_spec (x := r) (y := UScalar.cast .U32 v4.HEADER) (by rw [hhdr]; omega))
+  have hcurN : cur.val = payload4 h s dst + 20 := by rw [hcurv, hhdr, hrv]
+  obtain ⟨i, hi, hiv⟩ := slot4_spec dst n hpos
+  have hlt : i.val < s.length := by rw [hiv]; exact lt_of_lt_of_le (Nat.mod_lt _ hpos) hcount
+  obtain ⟨e, he, hev⟩ := ok_of_spec (Slice.index_usize_spec s i hlt)
+  have hslot : pathSlot4 s n.val dst = e := by
+    rw [pathSlot4_eq s n.val dst (by rw [← hiv]; exact hlt), hev]
+    simp only [hiv]
+  obtain ⟨s2, hupd, hs2⟩ := ok_of_spec (Slice.update_spec s i (rowOf4 h dst mtu) hlt)
+  have hlen2 : s2.length = s.length := by rw [hs2]; simp
+  have hwrite : ∃ s', mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref (back s2) = ok s' ∧
+      s'.val = s.val.set (dst.val % n.val) (rowOf4 h dst mtu) :=
+    ⟨s2, hwb s2 hlen2, by rw [hs2, Slice.set_val_eq, hiv]⟩
+  rw [hrow] at hupd
+  simp only [hslot]
+  rcases Nat.lt_trichotomy cur.val (max mtu.val (floorU4 h).val) with hA | hC | hB
+  · have hgt : UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) > cur := by
+      show cur.val < (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val
+      rw [hcastm]; exact hA
+    refine ⟨h, by simp only [hn0, hr, hcur, hgt, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self], fun _ => rfl,
+      fun hk => absurd (Or.inr (Or.inl (by omega))) hk⟩
+  · have hgt : ¬ UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) > cur := by
+      show ¬ cur.val < (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val
+      rw [hcastm]; omega
+    have heqc : UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) = cur :=
+      UScalar.eq_of_val_eq (by rw [hcastm]; exact hC.symm)
+    by_cases hheld : mtu < floorU4 h
+    · simp only [hheld, ↓reduceIte] at hupd
+      have hheldN : mtu.val < (floorU4 h).val := hheld
+      refine ⟨{ h with learned_pmtu := (true, b6), pmtu4 := back s2 }, ?_, fun hk => ?_,
+        fun _ => ⟨by first | rfl | (rw [hc]) | (rw [hc]; rfl), hwrite⟩⟩
+      · simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+        first | rfl | (rw [hc]) | (rw [hc]; rfl)
+      · exfalso
+        rcases hk with h0 | h1 | ⟨_, h2, _⟩ <;> omega
+    · have hheldN : ¬ mtu.val < (floorU4 h).val := hheld
+      obtain ⟨half, hhalf, hhalfv⟩ := UScalar.div_spec ex (y := 2#u64) (by decide)
+      have hhalfN : half.val = ex.val / 2 := hhalfv
+      have hsub : (h.now < core.num.U64.saturating_sub e.expires half) ↔
+          h.now.val < e.expires.val - ex.val / 2 := by
+        show h.now.val < (core.num.U64.saturating_sub e.expires half).val ↔ _
+        rw [u64_sat_sub_val, hhalfN]
+      by_cases hkeep : ¬ (e.mtu ≠ 0#u16 ∧ e.destination = dst) ∨
+          h.now.val < e.expires.val - ex.val / 2
+      · refine ⟨h, ?_, fun _ => rfl, fun hk => absurd (Or.inr (Or.inr ⟨by omega, by omega, hkeep⟩)) hk⟩
+        rcases hkeep with hsame | hnow
+        · by_cases hz : e.mtu = 0#u16
+          · have hbz : (e.mtu != 0#u16) = false := by simp [hz]
+            simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hbz, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+          · have hd : ¬ e.destination = dst := fun hd => hsame ⟨hz, hd⟩
+            simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+        · have ht : h.now < core.num.U64.saturating_sub e.expires half := hsub.mpr hnow
+          simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, ht, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+      · simp only [hheld, ↓reduceIte] at hupd
+        have hz : e.mtu ≠ 0#u16 := fun hz => hkeep (Or.inl (fun hh => hh.1 hz))
+        have hd : e.destination = dst := Classical.byContradiction fun hd =>
+          hkeep (Or.inl (fun hh => hd hh.2))
+        have ht : ¬ h.now < core.num.U64.saturating_sub e.expires half := fun ht =>
+          hkeep (Or.inr (hsub.mp ht))
+        have hbz : (e.mtu != 0#u16) = true := by simp [hz]
+        refine ⟨{ h with learned_pmtu := (true, b6), pmtu4 := back s2 }, ?_, fun hk => ?_,
+          fun _ => ⟨by first | rfl | (rw [hc]) | (rw [hc]; rfl), hwrite⟩⟩
+        · simp only [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hbz, hd, ht, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+          first | rfl | (rw [hc]) | (rw [hc]; rfl)
+        · exfalso
+          rcases hk with h0 | h1 | ⟨_, _, h3⟩
+          · omega
+          · omega
+          · exact hkeep (Or.inr (by
+              rcases h3 with h3 | h3
+              · exact absurd ⟨hz, hd⟩ h3
+              · exact h3))
+  · have hgt : ¬ UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) > cur := by
+      show ¬ cur.val < (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val
+      rw [hcastm]; omega
+    have hne : ¬ UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) = cur := fun h' => by
+      have := congrArg UScalar.val h'
+      rw [hcastm] at this; omega
+    refine ⟨{ h with learned_pmtu := (true, b6), pmtu4 := back s2 }, ?_, fun hk => ?_,
+      fun _ => ⟨by first | rfl | (rw [hc]) | (rw [hc]; rfl), hwrite⟩⟩
+    · by_cases hheld : mtu < floorU4 h
+      · simp only [hheld, ↓reduceIte] at hupd
+        simp only [hn0, hr, hcur, hgt, hne, hheld, hi, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+        first | rfl | (rw [hc]) | (rw [hc]; rfl)
+      · simp only [hheld, ↓reduceIte] at hupd
+        simp only [hn0, hr, hcur, hgt, hne, hheld, hi, hmut, hupd, uncurry_apply_pair, bind_ok, ↓reduceIte, decide_true, decide_false, decide_not, not_true_eq_false, not_false_eq_true, Bool.true_and, Bool.and_true, Bool.false_and, Bool.and_false, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_self]
+        first | rfl | (rw [hc]) | (rw [hc]; rfl)
+    · exfalso
+      rcases hk with h0 | h1 | ⟨h2, _, _⟩ <;> omega
+
+end Native4
+
+/-! ## The IPv4 path MTU entries read as `Whole.Pmtu4Cache` -/
+
+section Cache4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+
+/-- The IPv4 entries `s` of host `h` read as a cache of occupied,
+destination-tagged slots: an entry is there while it holds at the host's
+clock (`Host::payload_max4`). -/
+def ipv4CacheOf (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s : Slice PathMtu4) :
+    Whole.Pmtu4Cache :=
+  fun i =>
+    let row := s.val.getD i.val NO_PMTU4
+    if h.learned_pmtu.1 = true ∧ row.mtu ≠ 0#u16 ∧ h.now < row.expires then
+      some (row.destination.bv, row.mtu.val)
+    else none
+
+theorem ipv4CacheOf_limit (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Slice PathMtu4) (hn : h.path_mtu_entries.1.val = 61) (link : Nat) (dst : U32) :
+    (ipv4CacheOf h s).limit link dst.bv =
+      if holds4 h (pathSlot4 s h.path_mtu_entries.1.val dst) dst = true then
+        min link (pathSlot4 s h.path_mtu_entries.1.val dst).mtu.val else link := by
+  rw [hn]
+  unfold Whole.Pmtu4Cache.limit ipv4CacheOf Whole.Pmtu4Cache.slot holds4
+  change (match (if h.learned_pmtu.1 = true ∧ (pathSlot4 s 61 dst).mtu ≠ 0#u16 ∧
+        h.now < (pathSlot4 s 61 dst).expires then
+      some ((pathSlot4 s 61 dst).destination.bv, (pathSlot4 s 61 dst).mtu.val) else none) with
+    | some (tag, mtu) => if tag = dst.bv then min link mtu else link
+    | none => link) = _
+  have htag : (pathSlot4 s 61 dst).destination.bv = dst.bv ↔
+      (pathSlot4 s 61 dst).destination = dst :=
+    ⟨fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h), fun h => congrArg UScalar.bv h⟩
+  by_cases hb : h.learned_pmtu.1 = true <;>
+  by_cases hz : (pathSlot4 s 61 dst).mtu = 0#u16 <;>
+  by_cases ht : h.now < (pathSlot4 s 61 dst).expires <;>
+  by_cases hd : (pathSlot4 s 61 dst).destination = dst <;>
+  simp [hb, hz, ht, hd, htag]
+
+end Cache4
