@@ -960,6 +960,8 @@ lean_lib LayerTcp where
     `TcpLayerTopEmitSendHSizesFill,
     `TcpLayerTopEmitSendOk,
     `TcpLayerTopEmitSentStallNative,
+    `TcpLayerTopEmitSentClocksNative,
+    `TcpLayerTopEmitRetransOutstanding,
     `TcpLayerTopEmitRetransSync,
     `TcpLayerTopEmitSendSynAck,
     `TcpLayerTopEmitSendWindowField,

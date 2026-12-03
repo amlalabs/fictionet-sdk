@@ -1,6 +1,8 @@
 import TcpLayerTopEmitSendCtx
 import TcpLayerTopEmitSentStallNative
 import TcpLayerTopTimersRowEmitActive
+import TcpLayerTopEmitSentClocksNative
+import TcpLayerTopEmitRetransOutstanding
 
 /-! # Row emit: `RowMatchesInc.retrans_sync` for the row after the segment goes out
 
@@ -74,7 +76,13 @@ theorem una_since_kept
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hlt0 : row.send.una.val < row.send.max.val) :
     row'.retrans.una_since = row.retrans.una_since := by
-  sorry
+  have hne : row.incarnation.send.max ≠ row.incarnation.send.una := by
+    intro e
+    have h : row.incarnation.send.una.val < row.incarnation.send.max.val := hlt0
+    rw [e] at h
+    exact Nat.lt_irrefl _ h
+  exact (TcpLayerTopEmitSentClocksNative.sent_wire_cases _ _ _ _ s'.clock row row' s'.built
+    C.ready.plan_facts.seq_le_max C.hsent).1 hne
 
 /-- `Conn::sent` keeps `outstanding_since` when data was outstanding before the send:
 `idle_sent` writes it only under `SND.MAX == SND.UNA` (`alive.rs`). Donor: `SentPost.idle_on`
@@ -84,7 +92,14 @@ theorem outstanding_since_kept
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hlt0 : row.send.una.val < row.send.max.val) :
     row.idle = conn.Idle.On → row'.outstanding_since = row.outstanding_since := by
-  sorry
+  intro hon
+  have hne : row.incarnation.send.max ≠ row.incarnation.send.una := by
+    intro e
+    have h : row.incarnation.send.una.val < row.incarnation.send.max.val := hlt0
+    rw [e] at h
+    exact Nat.lt_irrefl _ h
+  exact (TcpLayerTopEmitSentClocksNative.sent_outstanding_cases _ _ _ _ s'.clock row row' s'.built
+    C.ready.rto_ge C.hsent hon).2 (fun h => hne h.2)
 
 /-- `Conn::sent` on the zero-window probe clock against the specification's probe count, with a
 zero send window: a non-SYN stream segment covering SND.UNA in the zero-window regime starts the
@@ -113,7 +128,10 @@ theorem outstanding_after
     (hlt0 : row.send.una.val < row.send.max.val) :
     outstanding (sndState inc.agreed (inc.proto ++ [.sent (emitTx s' row inc hd out' seg)]))
       (UInt32.ofNat row.send.una.val) = true := by
-  sorry
+  obtain ⟨_, _, hroom⟩ := TcpLayerTopFrame.rowBounds_of_rowsInv C.hRows C.hslot C.hft
+  obtain ⟨hiss, huna, hnxt, _⟩ := C.hrm0.snd_sync C.hft (iss_lt_max C hlt0)
+  exact TcpLayerTopEmitRetransOutstanding.outstanding_snoc_sent_una inc.agreed inc.proto _
+    row.send.una.val row.send.max.val (by rw [hiss]; rfl) huna hnxt hlt0 hroom
 
 /-- **`retrans_sync` after the emit, data outstanding before it.** `Conn::sent` keeps the R1
 mark here (`sent_advised_cases`). -/
@@ -154,7 +172,15 @@ theorem sent_una_since_fresh
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     row'.retrans.una_since = row.now := by
-  sorry
+  have heq : row.incarnation.send.max = row.incarnation.send.una := UScalar.eq_of_val_eq hmu
+  have grows : row.incarnation.send.una.val < row'.incarnation.send.max.val := by
+    have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcore.send_una_eq
+    have h : row'.incarnation.send.una.val < row'.incarnation.send.max.val := hlt'
+    rw [hu] at h
+    exact h
+  rw [C.hnow]
+  exact (TcpLayerTopEmitSentClocksNative.sent_wire_cases _ _ _ _ s'.clock row row' s'.built
+    C.ready.plan_facts.seq_le_max C.hsent).2 heq grows
 
 /-- The same send starts `outstanding_since` at `now` when the idle state is on: `idle_sent`
 writes it for an occupying segment under `SND.MAX == SND.UNA`. Donor: the `hos` pair in
@@ -163,7 +189,24 @@ theorem sent_outstanding_since_fresh
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     row.idle = conn.Idle.On → row'.outstanding_since = row.now := by
-  sorry
+  intro hon
+  have heq : row.incarnation.send.max = row.incarnation.send.una := UScalar.eq_of_val_eq hmu
+  have grows : row.incarnation.send.una.val < row'.incarnation.send.max.val := by
+    have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcore.send_una_eq
+    have h : row'.incarnation.send.una.val < row'.incarnation.send.max.val := hlt'
+    rw [hu] at h
+    exact h
+  have hmax := C.hcur.max_val
+  have hseq := C.ready.plan_facts.seq_le_max
+  have hne : end1 ≠ s'.built.plan.seq := by
+    intro e
+    have hv : end1.val = s'.built.plan.seq.val := by rw [e]
+    have hm : row.incarnation.send.max.val = row.incarnation.send.una.val := hmu
+    rw [Nat.max_def] at hmax
+    split at hmax <;> omega
+  rw [C.hnow]
+  exact (TcpLayerTopEmitSentClocksNative.sent_outstanding_cases _ _ _ _ s'.clock row row' s'.built
+    C.ready.rto_ge C.hsent hon).1 ⟨C.hcur.end_ne.mp hne, heq⟩
 
 /-- The segment that puts data outstanding from nothing outstanding is a stream send that
 occupies SND.UNA. Donor: the third bullet of the `retrans_timer_ge_lastSend` case of

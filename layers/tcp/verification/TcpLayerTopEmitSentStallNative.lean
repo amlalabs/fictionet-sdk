@@ -34,7 +34,7 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- The tail of `sent` after the tuple step keeps the stall clock and its count. -/
-private theorem after_tuple_stall (before sent : conn.Conn B E) (plan : output.Plan)
+theorem after_tuple_stall (before sent : conn.Conn B E) (plan : output.Plan)
     (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
     (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
       timerChanged = ok sent) :
