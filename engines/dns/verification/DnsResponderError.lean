@@ -633,7 +633,8 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       simp only [Bool.false_eq_true, ↓reduceIte, hroom, bind_ok, responder.write.Server.head_size,
         responder.write.Reply.records, responder.write.Reply.additional, h00,
         section_size_zero, h120, lift]
-      simp [hle, he]
+      have hnl : ¬ room.val < 12 := by omega
+      simp [hle, hnl, he]
     · rw [htake]
       exact Dns.Wire.decode_message false hfits
   | true =>
