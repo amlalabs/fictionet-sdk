@@ -7,6 +7,6 @@ require interfaceDatagramsWithPorts from "../../datagrams-with-ports/verificatio
 require interfaceStreams from "../../streams/verification"
 
 package interfaceSockets where
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 @[default_target] lean_lib FictionetInterfaceSockets

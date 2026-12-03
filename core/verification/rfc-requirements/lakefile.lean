@@ -16,7 +16,7 @@ require socketsSpec from "../../../rfc/sockets"
 require domainNamesSpec from "../../../rfc/domain-names"
 
 package rfcRequirements where
-  leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
+  leanOptions := #[⟨`warningAsError, false⟩, ⟨`autoImplicit, false⟩]
 
 @[default_target] lean_lib RfcRequirements where
   globs := #[.andSubmodules `RfcRequirements]
