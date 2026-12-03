@@ -1,4 +1,6 @@
 import TcpLayerArrive
+import TcpLayerOutputLemmas
+import TcpLayerPathRetry
 import TcpLayerSackEcn
 import TcpLayerSackRecovery
 import CodecMeaning.Copy
@@ -12,7 +14,9 @@ send buffer's text from that position, of one of the plan's kinds
 (`PlanOk`): text from the point the row sends from within the send window,
 cwnd and Eff.snd.MSS or the persist probe, an ACK alone at SND.NXT, a
 retransmission of text sent before (a fast retransmit from SND.UNA, or a
-lost segment of the SACK scoreboard, RFC 6675), or a keep-alive.
+lost segment of the SACK scoreboard, RFC 6675, or, after a smaller path
+MTU, a portion of a packet sent before up to the flight's retry end, at most
+SND.MAX: `TcpLayerPathRetry`), or a keep-alive.
 `segment_written_rfc` is the written octets for any plan. The text is
 copied and summed in one pass by `Internet::copy` (`CodecMeaning.copy_spec`),
 and the header is the proved `segment::begin` and `seal` (`begin_seal_rfc`). -/
@@ -84,26 +88,6 @@ theorem episodeRepairing_eq_true (c : conn.Conn B E) :
     cases hp : c.incarnation.send_cold.ep_partial <;>
     cases hs : c.incarnation.resend <;>
     simp [episodeRepairing, hr, hp, hs]
-
-private theorem data_mss_cold_le (c : conn.Conn B E) (dm : U64)
-    (h : output.Conn.data_mss_cold iR iM eR eM c = ok dm) : dm.val ≤ c.incarnation.agreed.send_mss.val := by
-  unfold output.Conn.data_mss_cold at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  split at h
-  · obtain rfl := ok_inj h; exact Nat.le_refl _
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨extra, _, h⟩ := bind_ok_inv h
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec (sub0_spec c.incarnation.agreed.send_mss extra)
-    rw [h] at hz; obtain rfl := ok_inj hz; omega
-
-theorem data_mss_le (c : conn.Conn B E) (dm : U64)
-    (h : output.Conn.data_mss iR iM eR eM c = ok dm) : dm.val ≤ c.incarnation.agreed.send_mss.val := by
-  unfold output.Conn.data_mss at h
-  simp only [lift, bind_ok] at h
-  split at h
-  · obtain rfl := ok_inj h; exact Nat.le_refl _
-  · exact data_mss_cold_le iR iM eR eM c dm h
 
 /-- RFC 9293 section 3.8.6.2.1, RFC 5681 section 3.1: what `fits` allows
 lies in the send window and cwnd from SND.UNA and within one segment. -/
@@ -456,16 +440,6 @@ theorem plan_ack_ok (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanOk c pl :=
   Or.inr (Or.inl (plan_ack_fields iR iM eR eM c pl h))
 
-theorem max64_val (a b v : U64) (h : seq.max64 a b = ok v) : v.val = max a.val b.val := by
-  unfold seq.max64 at h
-  split at h
-  · rename_i hlt
-    have : a.val < b.val := hlt
-    rw [← ok_inj h]; omega
-  · rename_i hge
-    have : ¬ a.val < b.val := hge
-    rw [← ok_inj h]; omega
-
 theorem first_hole_loop_bounds (rows : Slice assemble.Run) (len : Usize) (max : U64) :
     ∀ (n : Nat) (cur : U64) (i : Usize) (hs he : U64),
       len.val - i.val ≤ n → cur.val ≤ max.val →
@@ -697,7 +671,8 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
     (hlost : c.incarnation.resend = conn.Resend.Lost →
       ∃ lw : PoolProofs.Lawful eR eM,
         TcpProtoSpec.SackRecovery.Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧ ∧
-        ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.incarnation.send.max.val) :
+        ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.incarnation.send.max.val)
+    (hretry : c.flight.retry_end.val ≤ c.incarnation.send.max.val) :
     PlanOk c pl := by
   have son : ∀ o, output.segment_or_nothing o = ok (.Segment pl) → o = some pl := by
     intro o ho
@@ -1031,7 +1006,28 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       have hce : ({ c with incarnation := { c.incarnation with resend := c.incarnation.resend } } : conn.Conn B E) = c := rfl
       simp only [uncurry_apply_pair, hce] at hs
       apply ite_ok hs
-      · intro hs; exact nw hs
+      · intro hs
+        obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+        apply ite_ok hs
+        · intro hs
+          obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+          cases o with
+          | none => exact nw hs
+          | some p =>
+            obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+            apply ite_ok hs
+            · intro hs
+              obtain ⟨o1, ho1, hs⟩ := bind_ok_inv hs
+              cases o1 with
+              | none => cases ok_inj hs
+              | some a =>
+                have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+                exact plan_ack_ok iR iM eR eM _ _ ho1
+            · intro hs
+              have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+              obtain ⟨a1, a2, a3⟩ := TcpLayerPathRetry.plan_path_retry_within iR iM eR eM c _ ho
+              exact Or.inr (Or.inr (Or.inl ⟨a1, by omega, a3, Or.inr (by omega)⟩))
+        · intro hs; exact nw hs
       · intro hs
         unfold output.Conn.plan_owed at hs
         obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
@@ -2757,6 +2753,7 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       ∃ lw : PoolProofs.Lawful eR eM,
         TcpProtoSpec.SackRecovery.Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧ ∧
         ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.incarnation.send.max.val)
+    (hretry : c.flight.retry_end.val ≤ c.incarnation.send.max.val)
     (hplan : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
     (hbuild : output.Conn.build iR iM eR eM c pl = ok (some b))
     (hw : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
@@ -2791,7 +2788,7 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
         (pl.seq = c.incarnation.send.una ∨ pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val)) ∨
       (pl.seq.val + 1 = c.incarnation.send.next.val ∧ pl.text.val = 0 ∧ c.incarnation.send.max = c.incarnation.send.una)) := by
-  have hpo := plan_ok iR iM eR eM c pl hplan hlost
+  have hpo := plan_ok iR iM eR eM c pl hplan hlost hretry
   obtain ⟨hsq, htlt, _⟩ := PlanOk.native_bounds c pl hpo hN hX hN2 hW
   obtain ⟨s, k1, k2, k3, k4, k5⟩ := segment_written_rfc iR iM eR eM c pl b out out' hsq htlt hN2
     hsum hml hbuf hbuild hw
