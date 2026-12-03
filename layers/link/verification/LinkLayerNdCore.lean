@@ -2236,9 +2236,15 @@ theorem drop_oldest_unresolved_loop_spec (s : ArrayLink) (dst : U128)
         pendingFor dst x = false) →
       ∃ s',
         discovery.Link.drop_oldest_unresolved_loop Mem
-          s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours s.keep_ms s.nd
-          s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start s.owed_up_len
-          s.now s.due s.unheld_since s.arp_due dst 8#usize k = ok s' ∧
+          s.medium s.device_mtu s.receive_limit s.address s.addresses s.addresses_len
+          s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours
+          s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own
+          s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms s.nd.reachable_ms
+          s.nd.retrans_ms s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits
+          s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation
+          s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay s.nd.last_rs
+          s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up
+          s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due dst 8#usize k = ok s' ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
         (((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).all (fun x => !pendingFor dst x) ∧ s' = s) ∨
@@ -3385,15 +3391,15 @@ theorem ns_ready_at_spec (s : ArrayLink) (ns_spaced_from : When) :
 theorem next_due_loop1_spec (s : ArrayLink) :
     ∀ (k : Nat) (due : U64) (place : Usize), 8 - place.val = k → place.val ≤ 8 →
       ∃ d, discovery.Link.next_due_loop1 Mem
-        s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours s.keep_ms
-        s.nd.own s.nd.own_len s.nd.cache s.nd.routers
-        s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms
-        s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits
-        s.nd.loopback s.nd.solicitations s.nd.solicit_at s.nd.seed
-        s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at
-        s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld s.nd.dest_next
-        s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-        s.owed_up_len s.now s.due s.unheld_since s.arp_due due s.nd.cache.to_slice place = ok d ∧
+        s.medium s.device_mtu s.receive_limit s.address s.addresses s.addresses_len
+        s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours
+        s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own
+        s.nd.own_len s.nd.cache s.nd.routers s.nd.base_reachable_ms s.nd.reachable_ms
+        s.nd.retrans_ms s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits
+        s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces s.nd.generation
+        s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay s.nd.last_rs
+        s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len s.owed_up
+        s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due due s.nd.cache.to_slice place = ok d ∧
       d.val ≤ due.val ∧
       (∀ j, place.val ≤ j → j < 8 → ∀ n, s.nd.cache.val[j]? = some n → n.address ≠ 0#u128 →
         d.val ≤ n.deadline.val ∧
