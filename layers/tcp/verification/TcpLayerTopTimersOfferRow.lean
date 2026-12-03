@@ -2083,6 +2083,10 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hPassive hEq
   have rd : RowReadyOrDeferred seated := Or.inl (by rw [hEq]; exact hOwes)
   have hSack : TcpLayerSackInv.SackBoardInv (runsLaw laws) seated := by
+    have := h.slot_wf.ack_delay_le
+    have := h.slot_wf.challenge_le
+    have := h.slot_wf.keep_alive_ms_ok
+    have := h.slot_wf.user_timeout_ms_ok
     have hS := h.slot_wf.sack_board
     have bounds := h.slot_wf.connected
     obtain ⟨hLenLe, hApart, hWithin⟩ := hS

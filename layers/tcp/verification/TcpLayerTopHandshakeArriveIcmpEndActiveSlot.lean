@@ -73,6 +73,10 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
     (advice : ao' = false → after.retrans.negative_advice_owed = false)
     (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
     TcpLayerTopTimersTickSlot.SlotInv laws config key cs' l' clk ro' ao' slot after := by
+  have := old.slot_wf.early_rows
+  have := old.slot_wf.recv_storage
+  have := old.slot_wf.sacked_rows
+  have := old.slot_wf.send_storage
   have recv := old.slot_wf.recv_ring
   have send := old.slot_wf.send_ring
   have sack := old.slot_wf.sack_board

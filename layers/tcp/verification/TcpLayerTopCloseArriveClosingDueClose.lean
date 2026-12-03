@@ -236,6 +236,25 @@ theorem lastAck_una_lt_max {M Bf Rn Rw Ow : Type}
     row.send.una.val < row.send.max.val := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
+  have := ((rows.slot_wf i row slot).connected four).edge_lt_limit
+  have := ((rows.slot_wf i row slot).connected four).irs_le_next
+  have := ((rows.slot_wf i row slot).connected four).irs_min
+  have := ((rows.slot_wf i row slot).connected four).keep_alive_from
+  have := ((rows.slot_wf i row slot).connected four).last_heard
+  have := ((rows.slot_wf i row slot).connected four).max_lt_limit
+  have := ((rows.slot_wf i row slot).connected four).max_window_limit
+  have := ((rows.slot_wf i row slot).connected four).next_le_edge
+  have := ((rows.slot_wf i row slot).connected four).outstanding_since
+  have := ((rows.slot_wf i row slot).connected four).receive_shift_le
+  have := ((rows.slot_wf i row slot).connected four).rto_max
+  have := ((rows.slot_wf i row slot).connected four).rto_min
+  have := ((rows.slot_wf i row slot).connected four).send_room
+  have := ((rows.slot_wf i row slot).connected four).send_shift_le
+  have := ((rows.slot_wf i row slot).connected four).send_window_limit
+  have := ((rows.slot_wf i row slot).connected four).una_since
+  have := ((rows.slot_wf i row slot).connected four).window_fits_shift
+  have := ((rows.slot_wf i row slot).connected four).window_limit
+  have := ((rows.slot_wf i row slot).connected four).window_storage
   have hiss_le_una := ((rows.slot_wf i row slot).connected four).iss_le_una
   have huna_le_nxt := ((rows.slot_wf i row slot).connected four).una_le_next
   have hnxt_le_max := ((rows.slot_wf i row slot).connected four).next_le_max
@@ -405,6 +424,7 @@ theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
   refine closing_due_controlOnly_of_log rel state (fun _ _ rows0 inc0 _ matched0 => ?_)
     addr network data decode segment find selected noReset
   have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
+  have := ((rows0.slot_wf i row selected).connected four).max_lt_limit
   have hiss_le_una := ((rows0.slot_wf i row selected).connected four).iss_le_una
   have huna_le_nxt := ((rows0.slot_wf i row selected).connected four).una_le_next
   have hnxt_le_max := ((rows0.slot_wf i row selected).connected four).next_le_max

@@ -881,6 +881,12 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
     hwakeA due htickA hstate0
   -- the tick keeps the ends
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot1
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).keep_alive_from
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).last_heard
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).outstanding_since
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).rto_max
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).rto_min
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).una_since
   have a17 := (hwfA.connected h4t).config_valid
   have a18 := (hwfA.connected h4t).estimate_bounded
   have a26 := (hwfA.connected h4t).congestion_wf
@@ -1513,6 +1519,12 @@ theorem closingDue_kept
   · obtain ⟨_, -, hRows, -, -⟩ := rel.witness
     have hwf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot
     have h4t : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwf) h4t).keep_alive_from
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwf) h4t).last_heard
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwf) h4t).outstanding_since
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwf) h4t).rto_max
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwf) h4t).rto_min
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwf) h4t).una_since
     have a17 := (hwf.connected h4t).config_valid
     have a18 := (hwf.connected h4t).estimate_bounded
     have a26 := (hwf.connected h4t).congestion_wf

@@ -440,6 +440,25 @@ theorem lost_plan_lost {nm : Nat} {src : conn.Conn Bf Rn} {pl : output.Plan}
   have runKin := hin _ (List.getElem_mem hk)
   -- the send sequence of the row
   have hwf := (rows.slot_wf at_ row slot).connected four
+  have := hwf.edge_lt_limit
+  have := hwf.irs_le_next
+  have := hwf.irs_min
+  have := hwf.keep_alive_from
+  have := hwf.last_heard
+  have := hwf.max_lt_limit
+  have := hwf.max_window_limit
+  have := hwf.next_le_edge
+  have := hwf.next_le_max
+  have := hwf.outstanding_since
+  have := hwf.receive_shift_le
+  have := hwf.rto_max
+  have := hwf.rto_min
+  have := hwf.send_shift_le
+  have := hwf.send_window_limit
+  have := hwf.una_le_next
+  have := hwf.una_since
+  have := hwf.window_fits_shift
+  have := hwf.window_limit
   have issUna := hwf.iss_le_una
   have maxSpan := hwf.send_room
   have finSlot := hwf.fin_sent

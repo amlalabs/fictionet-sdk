@@ -4738,6 +4738,10 @@ private theorem synSent_deferred_retry_waiting_fields {M Bf Rn Rw Ow : Type}
       inv noTw wake idle retransmit unheld run
   obtain ⟨f1, _, f3, _, _, _, _, _, _, f10, _, _, _, f14, _, _, _, _, f19, f20, f21⟩ :=
     TcpLayerTopTimersTickCalmIdle.idleKept_fields kept
+  have := ((TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) four).keep_alive_from
+  have := ((TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) four).last_heard
+  have := ((TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) four).outstanding_since
+  have := ((TcpLayerTopInv.RowSlotWf.connected inv.slot_wf) four).una_since
   have cfg := (inv.slot_wf.connected four).config_valid
   have bounded := (inv.slot_wf.connected four).estimate_bounded
   have floor := (inv.slot_wf.connected four).rto_min

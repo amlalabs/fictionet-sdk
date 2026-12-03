@@ -672,6 +672,14 @@ private theorem receiver_inputs {c : conn.Conn B E}
       (min c.recv.edge.val
         (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))) ∧
     c.recv.next.val ≤ c.recv.edge.val ∧ c.recv.edge.val < seq.LIMIT.val := by
+  have := (rows.slot_wf at_ c slot).ack_delay_le
+  have := (rows.slot_wf at_ c slot).challenge_le
+  have := (rows.slot_wf at_ c slot).early_rows
+  have := (rows.slot_wf at_ c slot).keep_alive_ms_ok
+  have := (rows.slot_wf at_ c slot).recv_storage
+  have := (rows.slot_wf at_ c slot).sacked_rows
+  have := (rows.slot_wf at_ c slot).send_storage
+  have := (rows.slot_wf at_ c slot).user_timeout_ms_ok
   have ring := (rows.slot_wf at_ c slot).recv_ring
   have early := (rows.slot_wf at_ c slot).early_runs
   have live := (rows.slot_wf at_ c slot).connected

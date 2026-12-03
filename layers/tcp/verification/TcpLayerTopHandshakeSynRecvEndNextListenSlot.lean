@@ -787,6 +787,7 @@ theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (listenRow row rs) d) :
     SlotWf laws config (some d) l' nm (listenRow row rs) := by
   unfold SlotWf at hwf ⊢
+  have := hwf.challenge_le
   have a1 := hwf.recv_ring
   have a2 := hwf.send_ring
   have hF := hwf.connected

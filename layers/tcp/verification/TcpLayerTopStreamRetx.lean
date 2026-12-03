@@ -94,6 +94,23 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
   unfold TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
   intro q _ y hret
   have hproto : proj (entries inc.log) = inc.proto := rfl
+  have := ((rows.slot_wf at_ row slot).connected four).edge_lt_limit
+  have := ((rows.slot_wf at_ row slot).connected four).irs_le_next
+  have := ((rows.slot_wf at_ row slot).connected four).irs_min
+  have := ((rows.slot_wf at_ row slot).connected four).keep_alive_from
+  have := ((rows.slot_wf at_ row slot).connected four).last_heard
+  have := ((rows.slot_wf at_ row slot).connected four).max_lt_limit
+  have := ((rows.slot_wf at_ row slot).connected four).max_window_limit
+  have := ((rows.slot_wf at_ row slot).connected four).next_le_edge
+  have := ((rows.slot_wf at_ row slot).connected four).outstanding_since
+  have := ((rows.slot_wf at_ row slot).connected four).receive_shift_le
+  have := ((rows.slot_wf at_ row slot).connected four).rto_max
+  have := ((rows.slot_wf at_ row slot).connected four).rto_min
+  have := ((rows.slot_wf at_ row slot).connected four).send_shift_le
+  have := ((rows.slot_wf at_ row slot).connected four).send_window_limit
+  have := ((rows.slot_wf at_ row slot).connected four).una_since
+  have := ((rows.slot_wf at_ row slot).connected four).window_fits_shift
+  have := ((rows.slot_wf at_ row slot).connected four).window_limit
   have issUna := ((rows.slot_wf at_ row slot).connected four).iss_le_una
   have unaNext := ((rows.slot_wf at_ row slot).connected four).una_le_next
   have nextMax := ((rows.slot_wf at_ row slot).connected four).next_le_max

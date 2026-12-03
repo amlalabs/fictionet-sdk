@@ -1328,6 +1328,12 @@ theorem data_kept_arm
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := relS.witness
   have h4t : HasFourTuple row.state := open_four openRow
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).keep_alive_from
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).last_heard
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).outstanding_since
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).rto_max
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).rto_min
+  have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4t).una_since
   have a17 := (hwfA.connected h4t).config_valid
   have a18 := (hwfA.connected h4t).estimate_bounded
   have a26 := (hwfA.connected h4t).congestion_wf

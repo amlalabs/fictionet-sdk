@@ -972,6 +972,16 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   have hobs' : ∀ o ∈ emitAllKeptObs, o.Kept nm l inc (l ++ evs) sfx := by
     intro o ho; simpa only [evs, hxt] using hobs o ho
   have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
+  have := hwf0.irs_le_next
+  have := hwf0.irs_min
+  have := hwf0.max_lt_limit
+  have := hwf0.max_window_limit
+  have := hwf0.next_le_edge
+  have := hwf0.receive_shift_le
+  have := hwf0.send_shift_le
+  have := hwf0.send_window_limit
+  have := hwf0.window_fits_shift
+  have := hwf0.window_limit
   have f_iss_una := hwf0.iss_le_una
   have f_una_nxt := hwf0.una_le_next
   have f_nxt_max := hwf0.next_le_max

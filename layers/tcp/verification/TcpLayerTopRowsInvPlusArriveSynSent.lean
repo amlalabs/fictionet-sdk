@@ -214,6 +214,9 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
+  have := bound.iss_le_una
+  have := bound.next_le_max
+  have := bound.una_le_next
   have cycle := bound.iss_min
   have maxLimit := bound.max_lt_limit
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
@@ -528,6 +531,9 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
+  have := bound.iss_le_una
+  have := bound.next_le_max
+  have := bound.una_le_next
   have cycle := bound.iss_min
   have maxLimit := bound.max_lt_limit
   have cycleValue : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
@@ -997,6 +1003,11 @@ theorem arrive_synSent_crossing_taken_plus
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
+  have := bound.iss_le_una
+  have := bound.max_window_limit
+  have := bound.send_room
+  have := bound.send_shift_le
+  have := bound.send_window_limit
   have cycle := bound.iss_min
   have unaNext := bound.una_le_next
   have nextMax := bound.next_le_max
@@ -1361,6 +1372,17 @@ theorem arrive_synSent_synAck_bare_taken_plus
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival; cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
+  have := bound.edge_lt_limit
+  have := bound.irs_le_next
+  have := bound.irs_min
+  have := bound.iss_le_una
+  have := bound.max_window_limit
+  have := bound.next_le_edge
+  have := bound.send_room
+  have := bound.send_shift_le
+  have := bound.send_window_limit
+  have := bound.window_fits_shift
+  have := bound.window_limit
   have cycle := bound.iss_min
   have unaNext := bound.una_le_next
   have nextMax := bound.next_le_max

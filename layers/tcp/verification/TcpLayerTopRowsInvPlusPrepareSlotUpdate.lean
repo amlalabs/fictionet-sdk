@@ -179,6 +179,14 @@ theorem build_inputs_of_slotInv_local
     (row.state ≠ .SynSent → row.agreed.send_mss.val ≤ 1460) ∧
     TcpLayerTopTimersBurstHost.ColdTxSound row ∧
     TxChecksumAndMtuOk row := by
+  have := inv.slot_wf.ack_delay_le
+  have := inv.slot_wf.challenge_le
+  have := inv.slot_wf.early_rows
+  have := inv.slot_wf.keep_alive_ms_ok
+  have := inv.slot_wf.recv_storage
+  have := inv.slot_wf.sacked_rows
+  have := inv.slot_wf.send_storage
+  have := inv.slot_wf.user_timeout_ms_ok
   have hRing := inv.slot_wf.recv_ring
   have hRuns := inv.slot_wf.early_runs
   have bounds := inv.slot_wf.connected

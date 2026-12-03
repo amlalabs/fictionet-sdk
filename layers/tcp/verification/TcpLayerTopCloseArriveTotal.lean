@@ -41,6 +41,14 @@ theorem sync_ack_text_input
       (∀ reply, step ≠ .Reset reply) ∧
       (step = .Go → next.recv = c.recv ∧ next.state ≠ .SynReceived) := by
   unfold SlotWf at wf
+  have := wf.ack_delay_le
+  have := wf.challenge_le
+  have := wf.early_rows
+  have := wf.keep_alive_ms_ok
+  have := wf.recv_storage
+  have := wf.sacked_rows
+  have := wf.send_storage
+  have := wf.user_timeout_ms_ok
   have ring := wf.send_ring
   have board := wf.sack_board
   have bounds := wf.connected
@@ -119,6 +127,14 @@ theorem arrive_open_general_with_sync_total_spec
       mem.coreconvertAsMutSelf_RunsSliceRunInst c seg bytes sack sackLen ce = ok (.None, next) := by
   have slots := wf
   unfold SlotWf at slots
+  have := slots.ack_delay_le
+  have := slots.challenge_le
+  have := slots.early_rows
+  have := slots.keep_alive_ms_ok
+  have := slots.recv_storage
+  have := slots.sacked_rows
+  have := slots.send_storage
+  have := slots.user_timeout_ms_ok
   have ring := slots.recv_ring
   have held := slots.early_runs
   have connected := slots.connected

@@ -1039,6 +1039,21 @@ theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rw [h1, h2] at hag <;> dsimp only at hag <;> omega
   · intro hft
     have facts := hwf.connected hft
+    have := facts.edge_lt_limit
+    have := facts.irs_le_next
+    have := facts.irs_min
+    have := facts.keep_alive_from
+    have := facts.last_heard
+    have := facts.max_window_limit
+    have := facts.next_le_edge
+    have := facts.outstanding_since
+    have := facts.receive_shift_le
+    have := facts.rto_min
+    have := facts.send_shift_le
+    have := facts.send_window_limit
+    have := facts.una_since
+    have := facts.window_fits_shift
+    have := facts.window_limit
     have span := facts.send_room
     have cap := facts.rto_max
     have congestion := facts.congestion_wf

@@ -2378,6 +2378,11 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
       (kept .userTimeoutMs (by decide) : row.user_timeout_ms = r.user_timeout_ms)]
     exact idle
   · intro _
+    have := (bounds four).keep_alive_from
+    have := (bounds four).next_le_max
+    have := (bounds four).rto_max
+    have := (bounds four).rto_min
+    have := (bounds four).una_le_next
     have w := bounds four
     have ends : row.ends = r.ends := kept .ends (by decide)
     have checksumAfter : TxChecksumAndMtuOk row := by

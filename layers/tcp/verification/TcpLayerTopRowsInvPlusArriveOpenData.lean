@@ -3867,6 +3867,12 @@ theorem openData_due_arrive_plus
     obtain ⟨-, -, -, hrC⟩ := slotC
     rw [hrC] at hreadC; obtain rfl := ok_inj hreadC
     have hwfA := slotWf_of_rowsInv startRowsPlus.1 startSlot
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA).keep_alive_from
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA).last_heard
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA).outstanding_since
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA).rto_max
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA).rto_min
+    have := ((TcpLayerTopInv.RowSlotWf.connected hwfA) h4tA).una_since
     have a17 := (hwfA.connected h4tA).config_valid
     have a18 := (hwfA.connected h4tA).estimate_bounded
     have a26 := (hwfA.connected h4tA).congestion_wf

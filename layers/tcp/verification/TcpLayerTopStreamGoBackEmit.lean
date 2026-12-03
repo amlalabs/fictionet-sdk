@@ -251,6 +251,7 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
     | nil => exact absurd hd' hdata
     | cons _ _ => rw [hd'] at hl; simp at hl; omega
   obtain ⟨hsu, -, hnoSyn⟩ := hspan htext
+  have := ((rows.slot_wf at_ row slot).connected four).max_lt_limit
   have hun := ((rows.slot_wf at_ row slot).connected four).una_le_next
   have hnm := ((rows.slot_wf at_ row slot).connected four).next_le_max
   have hspan5 := ((rows.slot_wf at_ row slot).connected four).send_room

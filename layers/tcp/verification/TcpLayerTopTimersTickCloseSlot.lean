@@ -103,6 +103,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
   have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
   have hnotL : row1.state ≠ .Listen := by rw [hst]; exact fun h => by cases h
   have hnotA : ∀ {inc : Inc Msg}, ¬ ActiveAt laws cs' l' i row1 inc := fun ha => ha.1 hst
+  have := h0.slot_wf.challenge_le
   have hrl := h0.slot_wf.recv_storage
   have hsl := h0.slot_wf.send_storage
   have hel := h0.slot_wf.early_rows

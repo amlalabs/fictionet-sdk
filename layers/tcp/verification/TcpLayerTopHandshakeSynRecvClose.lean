@@ -413,6 +413,10 @@ theorem passive_reset_close_slot {M B E W O : Type} {mem : memory.Memory M B E W
   intro listener cold
   have advanced := TcpLayerTopTimersTickFrame.slotInv_host_mono old clockLe id id
   have four : HasFourTuple row.state := by rw [state]; trivial
+  have := old.slot_wf.early_rows
+  have := old.slot_wf.recv_storage
+  have := old.slot_wf.sacked_rows
+  have := old.slot_wf.send_storage
   have recv := old.slot_wf.recv_ring
   have send := old.slot_wf.send_ring
   have sack := old.slot_wf.sack_board
