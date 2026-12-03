@@ -105,7 +105,7 @@ theorem sndState_snoc_sent_same {p : List Event} {t : Tx}
   unfold sndStep
   dsimp only
   rcases h with skip | ⟨hiss, hsyn⟩
-  · rw [if_pos skip]
+  · rw [ite_eq_left skip]
   · split
     · rfl
     · rw [hiss]
@@ -119,7 +119,8 @@ theorem syn_snoc_sent {p : List Event} {t : Tx}
     (hlen : t.seg.segLen ≤ 65537) :
     (sndState a (p ++ [.sent t])).una = t.seg.header.seq ∧
       outstanding (sndState a (p ++ [.sent t])) t.seg.header.seq = true := by
-  have hpos : 1 ≤ t.seg.segLen := by unfold Segment.segLen; simp [hsyn]
+  have hpos : 1 ≤ t.seg.segLen := by
+    unfold Segment.segLen; simp only [hsyn, ↓reduceIte]; split <;> omega
   rw [sndState_snoc]
   unfold sndStep
   dsimp only
@@ -127,7 +128,7 @@ theorem syn_snoc_sent {p : List Event} {t : Tx}
   simp only [Bool.or_false, Bool.false_eq_true, ↓reduceIte, hiss, Segment.isSyn, hsyn]
   refine ⟨rfl, ?_⟩
   rw [outstanding_iff]
-  refine ⟨rfl, ?_⟩
+  refine ⟨by simp, ?_⟩
   dsimp only
   have hs := t.seg.header.seq.toNat_lt
   rw [u32_sub_val, u32_sub_val, u32_add_val, u32_ofNat_val _ (by omega)]
@@ -147,7 +148,7 @@ theorem occupy_una_snoc_sent {p : List Event} {t : Tx} {y : UInt32}
   rw [hrst, hka]
   simp only [Bool.or_false, Bool.false_eq_true, ↓reduceIte, hi]
   rw [outstanding_iff]
-  refine ⟨by rw [hi]; rfl, ?_⟩
+  refine ⟨by simp, ?_⟩
   dsimp only
   rw [huna]
   have hs := t.seg.header.seq.toNat_lt
@@ -244,7 +245,8 @@ theorem stall_outstanding {M : Type} (a : Agreed) (net : Network) (cfg : LocalCo
                 rw [hu']
                 intro hy
                 apply hso
-                have hpos : 1 ≤ x.seg.segLen := by unfold Segment.segLen; simp [hs]
+                have hpos : 1 ≤ x.seg.segLen := by
+                  unfold Segment.segLen; simp only [hs, ↓reduceIte]; split <;> omega
                 have hocc : occupies x.seg y = true := by
                   rw [occupies_iff, ← hy, UInt32.sub_self]
                   simp only [UInt32.toNat_zero]
