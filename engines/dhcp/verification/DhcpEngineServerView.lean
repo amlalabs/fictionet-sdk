@@ -195,6 +195,10 @@ def dbOf {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : server.S
     (((viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
         s.declined_len.val).find? (fun d => ip d.address == a)).map (fun d => d.at_s.val)
 
+/-- `dbOf.eq_1` is made here, once. CommitR and Vendor both unfold `dbOf` without importing each
+other, and each made its own copy, so a module importing both failed. -/
+theorem dbOf_eq_1_here : True := (fun _ => trivial) @dbOf.eq_1
+
 /-- The clock in whole seconds. -/
 def nowOf {M B O D Pl J : Type} (s : server.Server M B O D Pl J) : Nat := s.now_ms.val / 1000
 
