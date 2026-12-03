@@ -108,6 +108,9 @@ theorem victim_loop_spec (n : ArrayNd) (listed : U128 → Bool)
       (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
     have hat1e : at1.val = at'.val + 1 := by scalar_tac
     have hrk5 : rank.val ≤ 5 := hrankv ▸ placeRank_le nb
+    have hk1 : 8 - at1.val = k := by omega
+    have hle1 : at1.val ≤ 8 := by omega
+    have hatle : at'.val ≤ 8 := by omega
     by_cases hcond : (((¬ listed nb.address) && (rank <= most)) &&
         ((rank < best_rank) || ((rank = best_rank) && (nb.since < best_since)))) = true
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
@@ -120,8 +123,8 @@ theorem victim_loop_spec (n : ArrayNd) (listed : U128 → Bool)
         · have : rank.val < best_rank.val := by scalar_tac
           omega
         · rw [h]
-      have htake : Takeable most.val listed nb := ⟨hrankv ▸ hrm', hnl⟩
-      obtain ⟨idx, hidx, h1, h2, h3⟩ := ih at' rank nb.since at1 (by omega) (by omega) (by omega)
+      have htake : Takeable most.val listed nb := ⟨hrankv ▸ hrm', by simpa using hnl⟩
+      obtain ⟨idx, hidx, h1, h2, h3⟩ := ih at' rank nb.since at1 hk1 hle1 hatle
         (fun h => by omega) (fun _ => ⟨nb, hget, htake, hrankv⟩)
         (fun j hj nb' hnb' ht' => by
           refine ⟨by omega, ?_⟩
@@ -132,7 +135,7 @@ theorem victim_loop_spec (n : ArrayNd) (listed : U128 → Bool)
       exact ⟨idx, hidx, h1, h2, h3⟩
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
       simp only [hat1, Std.bind_ok]
-      obtain ⟨idx, hidx, h1, h2, h3⟩ := ih best best_rank best_since at1 (by omega) (by omega) hble
+      obtain ⟨idx, hidx, h1, h2, h3⟩ := ih best best_rank best_since at1 hk1 hle1 hble
         hb8 hbest
         (fun j hj nb' hnb' ht' => by
           by_cases hje : j = at'.val
