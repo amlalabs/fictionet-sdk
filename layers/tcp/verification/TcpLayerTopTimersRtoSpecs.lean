@@ -6,7 +6,7 @@ import TcpProtoSpec.SendStream
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
 Exact specifications for `conn.Conn.unsent`, `arrive.Conn.listen_again`,
-`arrive.Conn.restore_time_wait`, the congestion timeout helpers
+the congestion timeout helpers
 (`flight`, `loss_threshold`, `cubic_ssthresh`, `timeout`, `cubic_timeout`),
 and `fictionet_core.rtt.Tcp.expire` with its `rtoAfter` step.
 -/
@@ -32,7 +32,7 @@ theorem r1_cold_mask_deferred (adv : Bool) (m : U8) :
   · simp only [Bool.false_eq_true, ↓reduceIte]; exact or_cold_rx_deferred m
   · simp only [↓reduceIte]
 
-/-! ## 1. `conn.Conn.unsent`, `listen_again`, and `restore_time_wait` -/
+/-! ## 1. `conn.Conn.unsent` and `listen_again` -/
 
 theorem conn_unsent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -73,10 +73,11 @@ theorem listen_again_spec {B E : Type}
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
         recovery_exit := none,
+        flight := TcpLayerTopCloseSpec.clearedFlight row.flight,
         reopen := rs } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row'.incarnation.timers.wake = seq.FAR ∧
-      rs.from_tw = false ∧ rs.saved = none := by
+      rs.from_tw = false ∧ rs.prev_max = seq.CYCLE := by
   obtain ⟨rs, hrs_eq, htw, hftw⟩ := reopenState_none_total
   have hcm_zero : ((row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
     have hval : (row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED).val =
@@ -103,149 +104,12 @@ theorem listen_again_spec {B E : Type}
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
         recovery_exit := none,
+        flight := TcpLayerTopCloseSpec.clearedFlight row.flight,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE], hftw, htw⟩
   unfold arrive.Conn.listen_again
-  simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
+  simp only [TcpLayerTopCloseSpec.flight_clear_spec, ring.Ring.clear, assemble.Runs.clear, bind_ok]
   simp only [hrs_eq, lift, bind_ok]
 
-/-- The saved incarnation supplies the restored protocol state. Application
-settings, pending notifications, and buffer allocations come from the live row. -/
-def timeWaitRestoreRow {B E : Type} (row : conn.Conn B E) (saved : conn.Incarnation) :
-    conn.Conn B E :=
-  { row with
-    incarnation := { saved with
-      state := .TimeWait,
-      idle := if (row.settings.keep_alive_ms &&& row.settings.user_timeout_ms) = seq.FAR then .Off else .On,
-      cold_mask := (saved.cold_mask &&& (~~~ conn.COLD_DEFERRED)) |||
-        (row.incarnation.cold_mask &&& conn.COLD_DEFERRED),
-      timers := { conn.Timers.NONE with time_wait := saved.timers.time_wait, wake := saved.timers.time_wait },
-      last_heard := row.now,
-      keep_alive_from := row.now,
-      keep_alive_at := seq.FAR,
-      user_timeout_at := seq.FAR,
-      retrans := { saved.retrans with
-        r1_advised := row.incarnation.retrans.r1_advised,
-        negative_advice_owed := row.incarnation.retrans.negative_advice_owed },
-      challenge := { saved.challenge with
-        count := if saved.challenge.count > row.settings.challenge_limit
-          then row.settings.challenge_limit else saved.challenge.count } },
-    reopen := { row.reopen with saved := none, from_tw := false },
-    send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
-    recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-    early := { row.early with len := 0#usize, dropped := 0#u64 },
-    sacked := { row.sacked with len := 0#usize, dropped := 0#u64 } }
-
-theorem restore_time_wait_refresh_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (saved : conn.Incarnation) (present : row.reopen.saved = some saved) :
-    ∃ mask : U8,
-      arrive.Conn.restore_time_wait bR bM eR eM row =
-        ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true } ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      conn.Conn.refresh_cold_mask bR bM eR eM (timeWaitRestoreRow row saved) =
-        ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask } := by
-  obtain ⟨mask, run, frame⟩ := refresh_cold_mask_spec bR bM eR eM (timeWaitRestoreRow row saved)
-  refine ⟨mask, ?_, frame.trans ?_, run⟩
-  · unfold arrive.Conn.restore_time_wait
-    simp only [present, lift, bind_ok, ring.Ring.clear, assemble.Runs.clear]
-    split <;>
-      simp only [bind_ok, alive.Conn.settle_idle, lift] <;>
-      split <;>
-      (rename_i limit idle
-       simp only [bind_ok]
-       have settled : ∀ next : conn.Conn B E,
-           next = timeWaitRestoreRow row saved →
-           conn.Conn.refresh_cold_mask bR bM eR eM next =
-             ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask } := by
-         intro next eq
-         subst next
-         exact run
-       rw [settled _ (by simp only [timeWaitRestoreRow, limit, idle, ↓reduceIte]), bind_ok])
-  · change (((saved.cold_mask &&& (~~~ conn.COLD_DEFERRED)) |||
-      (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)).val &&& conn.COLD_DEFERRED.val) =
-      row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val
-    have disjoint : (~~~ conn.COLD_DEFERRED : U8).val &&& conn.COLD_DEFERRED.val = 0 := by
-      unfold conn.COLD_DEFERRED
-      decide
-    rw [UScalar.val_or, Nat.and_or_distrib_right, UScalar.val_and, UScalar.val_and,
-      Nat.and_assoc, disjoint, Nat.and_zero, Nat.zero_or, Nat.and_assoc, Nat.and_self]
-
-/-- The restored TIME-WAIT row takes its `COLD_LIMITED` bit from the saved incarnation, and the
-refresh keeps it. -/
-theorem timeWaitRestoreRow_lim {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (saved : conn.Incarnation) (mask : U8)
-    (refreshed : conn.Conn.refresh_cold_mask bR bM eR eM (timeWaitRestoreRow row saved) =
-      ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask }) :
-    (mask.val &&& conn.COLD_LIMITED.val) = (saved.cold_mask.val &&& conn.COLD_LIMITED.val) := by
-  rw [TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bR bM eR eM _ mask refreshed]
-  change (((saved.cold_mask &&& (~~~ conn.COLD_DEFERRED)) |||
-      (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)).val &&& conn.COLD_LIMITED.val) =
-    saved.cold_mask.val &&& conn.COLD_LIMITED.val
-  have h1 : (~~~ conn.COLD_DEFERRED : U8).val &&& conn.COLD_LIMITED.val = conn.COLD_LIMITED.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
-  have h2 : conn.COLD_DEFERRED.val &&& conn.COLD_LIMITED.val = 0 := by
-    unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
-  rw [UScalar.val_or, Nat.and_or_distrib_right, UScalar.val_and, UScalar.val_and,
-    Nat.and_assoc, h1, Nat.and_assoc, h2, Nat.and_zero, Nat.or_zero]
-
-/-- `restore_time_wait` takes the `COLD_LIMITED` bit from the saved incarnation. -/
-theorem restore_time_wait_lim {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (saved : conn.Incarnation) (present : row.reopen.saved = some saved)
-    (mask : U8)
-    (h : arrive.Conn.restore_time_wait bR bM eR eM row =
-      ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true }) :
-    (mask.val &&& conn.COLD_LIMITED.val) = (saved.cold_mask.val &&& conn.COLD_LIMITED.val) := by
-  obtain ⟨mask', run, -, refreshed⟩ := restore_time_wait_refresh_spec bR bM eR eM row saved present
-  have same : mask = mask' :=
-    congrArg (fun c : conn.Conn B E => c.incarnation.cold_mask) (ok_inj (h.symm.trans run))
-  subst same
-  exact timeWaitRestoreRow_lim bR bM eR eM row saved mask refreshed
-
-theorem restore_time_wait_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (saved : conn.Incarnation) (present : row.reopen.saved = some saved) :
-    ∃ mask : U8,
-      arrive.Conn.restore_time_wait bR bM eR eM row =
-        ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true } ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  obtain ⟨mask, restored, deferred, _⟩ :=
-    restore_time_wait_refresh_spec bR bM eR eM row saved present
-  exact ⟨mask, restored, deferred⟩
-
-/-- Checking the saved deadline is total and returns the restored row while it is live. -/
-theorem restore_time_wait_at_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row restored : conn.Conn B E) (now : U64) (saved : conn.Incarnation)
-    (present : row.reopen.saved = some saved)
-    (restore : arrive.Conn.restore_time_wait bR bM eR eM row = ok restored) :
-    ∃ after, arrive.Conn.restore_time_wait_at bR bM eR eM row now = ok after ∧
-      (TcpLayerTier1.restoredTimeWaitState saved now = .TimeWait → after = restored) := by
-  obtain ⟨_, _, _, _, _, clock⟩ := TcpLayerTier1.restore_time_wait_fields
-    bR bM eR eM row restored restore (by simp [present])
-  rw [present] at clock
-  obtain ⟨deadline, atFar⟩ := Prod.mk.inj (Option.some.inj clock)
-  obtain ⟨due, run, read⟩ := time_wait_due_spec bR bM eR eM restored now
-  unfold arrive.Conn.restore_time_wait_at
-  rw [restore, bind_ok, run, bind_ok]
-  cases due
-  · exact ⟨restored, rfl, fun _ => rfl⟩
-  · obtain ⟨_, after, _, closed, _⟩ := close_row_spec bR bM eR eM
-      { restored with reports := { restored.reports with close := .Normal, pending := true } }
-    refine ⟨after, closed, ?_⟩
-    intro live
-    have elapsed := (read.mp rfl).2
-    rw [← deadline, ← atFar] at elapsed
-    rw [TcpLayerTier1.restoredTimeWaitState, ite_eq_left elapsed] at live
-    cases live
-
-#print axioms restore_time_wait_spec
 
 /-! ## 2. `congestion.flight`, `loss_threshold`, `cubic_ssthresh`, `timeout`, `cubic_timeout` -/
 
@@ -624,7 +488,6 @@ theorem rtt_expire_preserves_rto_sync {M : Type} (a : Agreed) (tr : List (Entry 
 
 #print axioms conn_unsent_spec
 #print axioms listen_again_spec
-#print axioms restore_time_wait_spec
 #print axioms congestion_timeout_spec
 #print axioms congestion_cubic_timeout_spec
 #print axioms rtoAfter_snoc_timerExpired
