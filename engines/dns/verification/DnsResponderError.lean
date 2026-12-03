@@ -632,7 +632,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       subst htr
       simp only [Bool.false_eq_true, ↓reduceIte, hroom, bind_ok, responder.write.Server.head_size,
         responder.write.Reply.records, responder.write.Reply.additional, h00,
-        section_size_zero, h120, hle, he, lift, htr]
+        section_size_zero, h120, hle, he, lift]
     · rw [htake]
       exact Dns.Wire.decode_message false hfits
   | true =>
@@ -708,7 +708,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       subst htr
       simp only [↓reduceIte, h00, bind_ok, hso]
       simp [h00, hput, hroom, responder.write.Server.head_size, responder.write.Reply.records,
-        responder.write.Reply.additional, h01, h10, hsec, h1211, hle, hnl, he, lift, htr]
+        responder.write.Reply.additional, h01, h10, hsec, h1211, hle, hnl, he, lift]
     · rw [htake]
       exact Dns.Wire.decode_message false hfits
 
