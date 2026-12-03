@@ -2172,10 +2172,116 @@ theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
              else ok (.Never .Arguments)) :
           Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
             fictionet_interface_datagrams.SendRefusal)) := by
-  -- NOT PROVED (yet): the native `Host::header_for` now checks the destination before the source
-  -- and, for a hop cached for `last4_source`, skips the ownership check (`hcached` says that check
-  -- would pass). The normal form above is the same decision; its proof is not done.
-  sorry
+  intro src32 dst32 ttl boot4
+  obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show core.num.U32.from_be_bytes sa >>> 24#i32 ⦃ r => r.val = src32.val / 2 ^ 24 ⦄ by
+    step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+  obtain ⟨d24, hd24, hd24v⟩ := ok_of_spec (show core.num.U32.from_be_bytes da >>> 24#i32 ⦃ r => r.val = dst32.val / 2 ^ 24 ⦄ by
+    step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+  have hnh : Host.next_hop4_for mem s.host src32 dst32 rq.tos =
+      (Host.next_hop4_for_at mem s.host src32 dst32 rq.tos s.host.now >>= fun hop =>
+        match hop with
+        | none => ok none
+        | some nh => do
+          let a ← fictionet_core.addresses.Address.v4 nh
+          ok (some a)) := rfl
+  rw [hnh]
+  unfold Host.header_for
+  rw [hdst_eq, hsrc_eq]
+  cases hhl : rq.hop_limit with
+  | none =>
+    simp only [bind_ok]
+    show (if s.host.config.hop_limit = 0#u8 then _ else _) = _
+    simp only [lift, bind_ok, hd24, hs24, hb, cap, ttl, hhl, Option.getD, hcfg, src32, dst32, boot4,
+      initialization4]
+    by_cases ht : c.hop_limit = 0#u8
+    · simp only [ht, ↓reduceIte]
+    simp only [ht, ↓reduceIte]
+    have hcached'' := hcached
+    split
+    · rename_i hbad
+      by_cases hs0 : s24 = 0#u32
+      · by_cases hboot : (rq.initializing && decide (rq.protocol = UDP) &&
+            decide (core.num.U32.from_be_bytes sa = 0#u32) &&
+            decide (core.num.U32.from_be_bytes da = core.num.U32.MAX)) = true
+        · simp [hs0, hboot, hbad]
+        · simp [hs0, hboot]
+      · cases b <;> simp [hs0, hbad]
+    · rename_i hbad
+      rcases hl : s.host.last4 with ⟨i1, cached⟩
+      rw [hl] at hcached''
+      show (Bind.bind (m := Result) (_ : Result (Option U32)) _) = _
+      have hto (m : U32) (hop : Option fictionet_core.addresses.Address) :
+          header_to { rq with source := .V4 sa, destination := .V4 da, hop_limit := none, options := () }
+            v4.HEADER m hop =
+          (match hop with
+            | none => ok (.Never .NoRoute)
+            | some next_hop =>
+              if rq.payload > m then ok (.Never .TooLarge)
+              else do
+                let i2 ← fictionet_interface_datagrams.length v4.HEADER
+                let i3 ← i2 + rq.payload
+                ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)) := by
+        cases hop <;> rfl
+      by_cases hi : i1 = core.num.U32.from_be_bytes da
+      all_goals
+        simp only [hi, ↓reduceIte, bind_tc_ok, bind_ok]
+        by_cases hs0 : s24 = 0#u32
+        all_goals simp only [hs0, ↓reduceIte, Bool.false_eq_true]
+      all_goals (simp only [hto])
+      all_goals (try generalize (0#usize : Usize) = z0)
+      all_goals
+        split_ifs <;> (try rfl) <;> (try (congr 1; funext hop; cases hop <;> rfl))
+      all_goals (try simp only [bind_tc_eq, Std.bind_assoc])
+      all_goals (try (congr 1; funext hop; cases hop <;> rfl))
+      all_goals (try (cases cached <;> rfl))
+      all_goals (try (cases cached <;> simp_all <;> rfl))
+  | some h =>
+    simp only [bind_ok]
+    show (if h = 0#u8 then _ else _) = _
+    simp only [lift, bind_ok, hd24, hs24, hb, cap, ttl, hhl, Option.getD, hcfg, src32, dst32, boot4,
+      initialization4]
+    by_cases ht : h = 0#u8
+    · simp only [ht, ↓reduceIte]
+    simp only [ht, ↓reduceIte]
+    have hcached'' := hcached
+    split
+    · rename_i hbad
+      by_cases hs0 : s24 = 0#u32
+      · by_cases hboot : (rq.initializing && decide (rq.protocol = UDP) &&
+            decide (core.num.U32.from_be_bytes sa = 0#u32) &&
+            decide (core.num.U32.from_be_bytes da = core.num.U32.MAX)) = true
+        · simp [hs0, hboot, hbad]
+        · simp [hs0, hboot]
+      · cases b <;> simp [hs0, hbad]
+    · rename_i hbad
+      rcases hl : s.host.last4 with ⟨i1, cached⟩
+      rw [hl] at hcached''
+      show (Bind.bind (m := Result) (_ : Result (Option U32)) _) = _
+      have hto (m : U32) (hop : Option fictionet_core.addresses.Address) :
+          header_to { rq with source := .V4 sa, destination := .V4 da, hop_limit := some h, options := () }
+            v4.HEADER m hop =
+          (match hop with
+            | none => ok (.Never .NoRoute)
+            | some next_hop =>
+              if rq.payload > m then ok (.Never .TooLarge)
+              else do
+                let i2 ← fictionet_interface_datagrams.length v4.HEADER
+                let i3 ← i2 + rq.payload
+                ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)) := by
+        cases hop <;> rfl
+      by_cases hi : i1 = core.num.U32.from_be_bytes da
+      all_goals
+        simp only [hi, ↓reduceIte, bind_tc_ok, bind_ok]
+        by_cases hs0 : s24 = 0#u32
+        all_goals simp only [hs0, ↓reduceIte, Bool.false_eq_true]
+      all_goals (simp only [hto])
+      all_goals (try generalize (0#usize : Usize) = z0)
+      all_goals
+        split_ifs <;> (try rfl) <;> (try (congr 1; funext hop; cases hop <;> rfl))
+      all_goals (try simp only [bind_tc_eq, Std.bind_assoc])
+      all_goals (try (congr 1; funext hop; cases hop <;> rfl))
+      all_goals (try (cases cached <;> rfl))
+      all_goals (try (cases cached <;> simp_all <;> rfl))
 
 theorem bind_eq_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {b : β}
     (h : (m >>= f) = ok b) : ∃ a, m = ok a ∧ f a = ok b := by
