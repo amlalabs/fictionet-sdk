@@ -542,7 +542,8 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
   obtain ⟨cur, hcur, hcurv⟩ := ok_of_spec
     (UScalar.add_spec (x := r) (y := UScalar.cast .U32 v4.HEADER) (by
       rw [hhdr]
-      have hmax : UScalar.max UScalarTy.U32 = 2 ^ 32 - 1 := by first | rfl | decide | simp [UScalar.max]
+      have hmax : UScalar.max UScalarTy.U32 = 4294967295 := by
+        rw [UScalar.max_UScalarTy_U32_eq, U32.max_eq]
       omega))
   have hcurN : cur.val = payload4 h s dst + 20 := by rw [hcurv, hhdr, hrv]
   obtain ⟨i, hi, hiv⟩ := slot4_spec dst n hpos
