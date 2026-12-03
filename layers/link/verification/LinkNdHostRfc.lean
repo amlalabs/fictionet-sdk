@@ -26,8 +26,12 @@ The theorems:
 * `nud_step_rfc`: sections 7.2.2, 7.3.1 and 7.3.3 (Appendix C),
   `Host.nudStep`, with the actions.
 * `na_reply_rfc`: section 7.2.4, `Host.naReply`.
-* `needs_dad_rfc`, `dad_on_ns_rfc`, `dad_done_rfc`: RFC 4862 sections 5.4,
-  5.4.3 and 5.4.5, `Host.NeedsDad`, `Host.dadOnNs`, `Host.dadDone`.
+* `needs_dad_rfc`, `dad_done_rfc`: RFC 4862 sections 5.4 and 5.4.5,
+  `Host.NeedsDad`, `Host.dadDone`.
+
+A solicitation for a tentative address (`nd.dad_on_ns`) is judged by its
+RFC 7527 nonce. `rfc/link` states RFC 4862's loopback count there
+(`Host.dadOnNs`) and not RFC 7527, so that step has no theorem here.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -481,34 +485,11 @@ theorem needs_dad_rfc (transmits : U8) (anycast : Bool) :
     have r : (transmits.val != 0) = true := bne_iff_ne.mpr h
     cases anycast <;> simp only [l, r] <;> decide
 
-/-- A valid solicitation for the tentative address from `source`: the
-test's counts and verdict are what RFC 4862 section 5.4.3 says
-(`Link.Nd.Host.dadOnNs`), while fewer than `2^32 - 1` solicitations from
-the unspecified address were counted (a test ends at the first one that
-makes the address a duplicate). -/
-theorem dad_on_ns_rfc (loopback : nd.Loopback) (source : U128) (d : nd.Dad)
-    (hd : d.received.val < 4294967295) :
-    nd.dad_on_ns loopback source d ⦃ r =>
-      (({ sent := r.1.sent.val, received := r.1.received.val } : Link.Nd.Host.Dad),
-        verdict⟦r.2⟧) =
-      Link.Nd.Host.dadOnNs (match loopback with
-          | nd.Loopback.No => false
-          | nd.Loopback.Yes => true)
-        addr⟦source⟧ { sent := d.sent.val, received := d.received.val } ⦄ := by
-  unfold nd.dad_on_ns Link.Nd.Host.dadOnNs
-  by_cases hs : source = 0#u128
-  · have hu : addr⟦source⟧ = Link.Nd.unspecified := (addr_eq_unspecified source).mpr hs
-    subst hs
-    step*
-    all_goals (cases loopback <;> simp_all <;> split <;> simp_all <;> scalar_tac)
-  · have hu : ¬ addr⟦source⟧ = Link.Nd.unspecified := by rwa [addr_eq_unspecified]
-    simp_all
-
 /-- The test's end: RFC 4862 section 5.4 (`Link.Nd.Host.dadDone`). -/
 theorem dad_done_rfc (transmits : U32) (retrans last now : U64) (d : nd.Dad) :
-    nd.dad_done transmits retrans last now d ⦃ v =>
+    nd.dad_done transmits retrans last now d ⦃ v => ∀ received,
       verdict⟦v⟧ = Link.Nd.Host.dadDone transmits.val retrans.val last.val now.val
-        { sent := d.sent.val, received := d.received.val } ⦄ := by
+        { sent := d.sent.val, received } ⦄ := by
   unfold nd.dad_done Link.Nd.Host.dadDone
   step*
   all_goals (simp_all <;> scalar_tac)
