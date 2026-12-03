@@ -785,7 +785,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
               { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
-                coreconvertAsRefSelf_AddressesAddressesInst := addrL } s1 = ok w := hwake
+                AddressListInst := addrL } s1 = ok w := hwake
         rw [hw0, Result.ok.injEq] at hw'
         subst hw'
         have hw_eq : w = core.num.U64.MAX :=
@@ -867,7 +867,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
               { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
-                coreconvertAsRefSelf_AddressesAddressesInst := addrL } s now = ok (none, s') := hprep
+                AddressListInst := addrL } s now = ok (none, s') := hprep
         rw [hprep0] at hprep'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep'
         obtain ⟨rfl, rfl⟩ := hprep'
@@ -878,7 +878,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
               { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
-                coreconvertAsRefSelf_AddressesAddressesInst := addrL } s' = ok w := hwake
+                AddressListInst := addrL } s' = ok w := hwake
         rw [hwake0] at hwake'
         simp only [Result.ok.injEq] at hwake'
         subst hwake'
@@ -961,7 +961,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
               { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
-                coreconvertAsRefSelf_AddressesAddressesInst := addrL } s now = ok (some hd, s') := hprep
+                AddressListInst := addrL } s now = ok (some hd, s') := hprep
         rw [hprep0] at hprep'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep'
         obtain ⟨rfl, rfl⟩ := hprep'
@@ -973,7 +973,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
               { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
-                coreconvertAsRefSelf_AddressesAddressesInst := addrL } s' now out = ok (s'', out') := hemit
+                AddressListInst := addrL } s' now out = ok (s'', out') := hemit
         rw [hemit0] at hemit'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hemit'
         obtain ⟨rfl, -⟩ := hemit'
@@ -988,7 +988,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
               { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
-                coreconvertAsRefSelf_AddressesAddressesInst := addrL } s now = ok (some hd, s') := hprep
+                AddressListInst := addrL } s now = ok (some hd, s') := hprep
         rw [hprep0] at hprep'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep'
         obtain ⟨rfl, rfl⟩ := hprep'
@@ -1000,7 +1000,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
               { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
-                coreconvertAsRefSelf_AddressesAddressesInst := addrL } s' now f = ok s'' := hunsent
+                AddressListInst := addrL } s' now f = ok s'' := hunsent
         rw [hunsent0] at hunsent'
         simp only [Result.ok.injEq] at hunsent'
         subst hunsent'
