@@ -22,6 +22,10 @@ namespace LinkLayerArp
 local instance : DecidableEq Kept := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (by intro h; cases h)
 
+theorem slice_set_val {α : Type} (s : Slice α) (i : Usize) (v : α) :
+    (s.set i v).val = s.val.set i.val v := by
+  simp [Slice.set, Slice.setAtNat]
+
 theorem nb_len_8 (s : ArrayLink) : s.neighbours.val.length = 8 := s.neighbours.property
 
 theorem neighbours_len_eq (s : ArrayLink) :
@@ -942,5 +946,44 @@ theorem place_for_spec (s : ArrayLink) (now : U64) (origin : Origin) :
           · exact ⟨row, hrow, Or.inr (Or.inr (Or.inr ⟨trivial, hfit⟩))⟩
         · exact ⟨(noneFree row hrow).1, (noneFree row hrow).2, hpnone hp8 row hrow,
             fun _ => honone h8 row hrow⟩
+
+/-- `remember_neighbour`: the hint names the place `at'` and copies its row. -/
+theorem remember_neighbour_spec (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (n : Neighbour)
+    (hn : s.neighbours.val[at'.val]? = some n) :
+    fictionet_layer_link.Link.remember_neighbour Mem s at' =
+      ok { s with neighbour_hint := ⟨at', n.address, n.link, n.until⟩ } := by
+  unfold fictionet_layer_link.Link.remember_neighbour
+  simp only [mem_nb_ref, array_as_ref_eq, Std.bind_ok]
+  obtain ⟨n0, hn0, hn0v⟩ := LinkStationSend.ok_of_spec
+    (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice, nb_len_8]; exact hlt))
+  have : n0 = n := by
+    simp only [Array.val_to_slice] at hn0v
+    rw [List.getElem?_eq_getElem (by rw [nb_len_8]; exact hlt)] at hn
+    exact hn0v.trans (Option.some.inj hn)
+  subst this
+  rw [hn0, Std.bind_ok]
+
+/-- The cache facts `place_of` reads (all in `StateInv`): `neighbours_used`
+bounds the used places, places past it are empty, the remembered neighbour
+agrees with its place, and no two non-empty places hold one address. -/
+def CacheWF (s : ArrayLink) : Prop :=
+  s.neighbours_used.val ≤ 8 ∧
+  (∀ i, s.neighbours_used.val ≤ i → ∀ row, s.neighbours.val[i]? = some row → row.kept = .Empty) ∧
+  LinkStationSend.HintAgrees s s.neighbours.to_slice ∧
+  (∀ i j, i < 8 → j < 8 → i ≠ j →
+    ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
+      n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
+
+theorem StateInv.cacheWF {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) : CacheWF s :=
+  ⟨inv.neighbours_used_le, fun i hi row hrow => (inv.beyond_used i hi row hrow).1,
+    inv.hint_agrees, inv.nb_nodup⟩
+
+theorem place_of_wf (s : ArrayLink) (addr : U32) (wf : CacheWF s) :
+    ∃ idx, fictionet_layer_link.Link.place_of Mem s addr = ok idx ∧
+      idx.val ≤ 8 ∧
+      (idx.val < 8 → ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept ≠ .Empty ∧ n.address = addr) ∧
+      (∀ j < idx.val, ∀ n, s.neighbours.val[j]? = some n → n.kept ≠ .Empty → n.address ≠ addr) :=
+  place_of_spec s addr wf.1 wf.2.1 wf.2.2.1 wf.2.2.2
 
 end LinkLayerArp

@@ -26,6 +26,7 @@ package layerLink where
     `LinkLayerReceive,
     `LinkLayerReceiveNd,
     `LinkArpCache,
+    `LinkArpLearn,
     `LinkLayerArp,
     `LinkLayerNdWire,
     `LinkLayerNdCore,
