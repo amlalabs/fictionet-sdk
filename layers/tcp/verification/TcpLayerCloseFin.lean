@@ -174,9 +174,11 @@ CLOSING or LAST-ACK) whose FIN is queued and whose queued octets are all
 sent (SND.NXT is past them) sends the FIN on its next pull: the plan is a
 segment at SND.NXT with no text and the FIN bit. The pull is not one held
 for another segment: the SYN,ACK not yet sent (SND.NXT = ISS), a fast
-retransmit owed, or the ECN timer hold; nor, in fast recovery, one whose
-round is spent or keeps its budget for a partial-ACK repair (RFC 5681
-section 4.3, RFC 6582 section 3.2 step 3). -/
+retransmit owed, a segment sent again at once after a smaller path MTU
+(`Conn::plan_path_retry`, the immediate retransmission of RFC 1191 section
+6.4 that Linux makes in `tcp_simple_retransmit`), or the ECN timer hold;
+nor, in fast recovery, one whose round is spent or keeps its budget for a
+partial-ACK repair (RFC 5681 section 4.3, RFC 6582 section 3.2 step 3). -/
 theorem fin_queued_goes (c : conn.Conn B E)
     (hst : c.incarnation.state ≠ conn.State.Closed ∧ c.incarnation.state ≠ conn.State.Listen ∧
       c.incarnation.state ≠ conn.State.SynSent ∧ c.incarnation.state ≠ conn.State.SynReceived ∧
@@ -185,6 +187,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
     (hsent : c.incarnation.send.una.val + c.send_buffer.len.val ≤ c.incarnation.send.next.val)
     (hiss : c.incarnation.send.next ≠ c.incarnation.send.iss)
     (hres : c.incarnation.resend = conn.Resend.No)
+    (hretry : c.flight.retry_end = 0#u64 ∨ output.Conn.plan_path_retry iR iM eR eM c = ok none)
     (hmss : c.incarnation.congestion.mss.val ≤ 65535)
     (he : c.ecn.timer_hold = false)
     (hbud : c.incarnation.congestion.recovery ≠ congestion.Recovery.Fast ∨
@@ -342,11 +345,11 @@ theorem fin_queued_goes (c : conn.Conn B E)
     · apply notPartial
       exact ⟨by cases hr : c.incarnation.congestion.repair <;> simp_all,
         by cases hp : c.incarnation.send_cold.ep_partial <;> simp_all⟩
-  have hopen : output.Conn.plan_open iR iM eR eM c =
+  have hnew : output.Conn.plan_new iR iM eR eM c =
       ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
-    unfold output.Conn.plan_open output.Conn.plan_new
-    simp only [hiss, ↓reduceIte, hres, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
-    rw [hu_any { c with incarnation.resend := conn.Resend.No } rfl rfl]
+    unfold output.Conn.plan_new
+    rw [hu_any c rfl rfl]
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true]
     choose dmf hdmf using hdm_cold
     choose tsf htsf using hts_room
     cases hk : c.incarnation.keep_alive_owed
@@ -367,7 +370,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
           · rename_i htx
             unfold output.Conn.plan_new_tx
             cases hrec : c.incarnation.congestion.recovery
-            · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
+            · simp [he, hres, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
             · have hlt : ¬ (c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget) := by
                 rcases hbud with hne | ⟨hlt, -⟩
                 · exact absurd hrec hne
@@ -375,16 +378,16 @@ theorem fin_queued_goes (c : conn.Conn B E)
               have hcredit : c.incarnation.send_cold.ep_seg_sent < c.incarnation.send_cold.ep_seg_budget := by
                 show c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val
                 exact Nat.lt_of_not_ge hlt
-              simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, output.Conn.fin_goes, lift]
+              simp [he, hres, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, output.Conn.fin_goes, lift]
               intro repair seen
               exact (repairsClear hrec repair seen).elim
-            · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
+            · simp [he, hres, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
           · unfold output.Conn.plan_new_text
             simp [output.Conn.fin_goes, lift]
         · rename_i hiw
           unfold output.Conn.plan_new_tx
           cases hrec : c.incarnation.congestion.recovery
-          · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
+          · simp [he, hres, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
           · have hlt : ¬ (c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget) := by
               rcases hbud with hne | ⟨hlt, -⟩
               · exact absurd hrec hne
@@ -392,12 +395,22 @@ theorem fin_queued_goes (c : conn.Conn B E)
             have hcredit : c.incarnation.send_cold.ep_seg_sent < c.incarnation.send_cold.ep_seg_budget := by
               show c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val
               exact Nat.lt_of_not_ge hlt
-            simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, output.Conn.fin_goes, lift]
+            simp [he, hres, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, output.Conn.fin_goes, lift]
             intro repair seen
             exact (repairsClear hrec repair seen).elim
-          · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
+          · simp [he, hres, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
       · unfold output.Conn.plan_new_text
         simp [output.Conn.fin_goes, lift]
+  have hopen : output.Conn.plan_open iR iM eR eM c =
+      ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
+    have hc : ({ c with incarnation := { c.incarnation with resend := conn.Resend.No } } : conn.Conn B E) = c := by
+      rw [← hres]
+    unfold output.Conn.plan_open
+    dsimp only at hc
+    simp only [hiss, ↓reduceIte, hres, bind_ok, uncurry_apply_pair, Bool.false_eq_true, hc]
+    rcases hretry with h0 | hnone
+    · simp [flight.Flight.has_retry, h0, hnew]
+    · simp [flight.Flight.has_retry, hnone, hnew]
   refine ⟨{ seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
   · unfold output.Conn.plan
     cases hs : c.incarnation.state <;> simp_all
