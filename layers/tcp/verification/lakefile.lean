@@ -32,6 +32,7 @@ lean_lib LayerTcp where
     `TcpLayerCongestion,
     `TcpLayerCubic,
     `TcpLayerDispatch,
+    `TcpLayerDispatchZeroMss,
     `TcpLayerHost,
     `TcpLayerIcmp,
     `TcpLayerIsn,
