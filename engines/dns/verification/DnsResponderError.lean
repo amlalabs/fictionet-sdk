@@ -154,9 +154,9 @@ theorem copy_root (st : Slice Std.U8) (h : 1 ≤ st.length) :
   simp [Array.to_slice]
 
 /-- `limit` is at least 512 on every channel. -/
-theorem limit_ge (on : responder.Transport) (Q : responder.read.Query) (own : Std.U16) :
-    ∃ l, responder.write.limit on Q own = ok l ∧ 512 ≤ l.val := by
-  obtain ⟨l, hl, hv⟩ := DnsResponderNames.limit_rfc on Q own
+theorem limit_ge (on : responder.Transport) (Q : responder.read.Query) (own nocookie : Std.U16) :
+    ∃ l, responder.write.limit on Q own nocookie = ok l ∧ 512 ≤ l.val := by
+  obtain ⟨l, hl, hv⟩ := DnsResponderNames.limit_rfc on Q own nocookie
   refine ⟨l, hl, ?_⟩
   rw [hv]
   have hudp : Dns.udpMaxPayload = 65527 := by unfold Dns.udpMaxPayload; norm_num
@@ -595,6 +595,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
   simp only [responder.write.Reply.empty, ok.injEq] at hr0
   subst hr0
   obtain ⟨room, hroom, hroom512⟩ := limit_ge on Q self.config.udp_payload
+    self.config.nocookie_udp_bytes_max
   have hyx : Dns.Rcode.yxDomain = 6 := rfl
   have hbv : Dns.Rcode.badVers = 16 := rfl
   have hrc16 : rcode.val ≤ 16 := by omega
