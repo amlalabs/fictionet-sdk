@@ -5,6 +5,7 @@ import TcpProtoSpec.Cubic
 import TcpLayerCubic
 import Pool
 import TcpLayerTier1
+import TcpLayerPassiveReturn
 
 /-! # SACK (RFC 2018 / RFC 6675) and ECN (RFC 3168 / RFC 9438) against `rfc/tcp`
 
@@ -1232,6 +1233,20 @@ theorem plan_resend_rfc
 
 /-! ## 5. `retransmit_timeout_clears_sack_rfc` (RFC 2018 §5.1 / RFC 6298 §3 / RFC 3168 §6.1.2) -/
 
+/-- Deleting a row for a timeout empties its SACK scoreboard. -/
+private theorem delete_timed_out_sacked {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (run : alive.Conn.delete_timed_out iR iM eR eM row = ok after) :
+    after.sacked.len = 0#usize := by
+  unfold alive.Conn.delete_timed_out at run
+  simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok] at run
+  unfold arrive.Conn.close_row at run
+  obtain ⟨_, -, run⟩ := bind_ok_inv run
+  simp only [lift, bind_ok] at run
+  obtain ⟨⟨_, _⟩, -, run⟩ := bind_ok_inv run
+  rw [← ok_inj run]
+
 /-- RFC 2018 §5.1 (`TimeoutResendOk`), RFC 6298 §3 (Karn), and RFC 3168 §6.1.2:
 An RTO with outstanding bytes clears the SACK scoreboard, Karn tracking,
 and ECN timer hold. It resets the resend cursor and queues CWR when ECN is
@@ -1263,8 +1278,9 @@ theorem retransmit_timeout_clears_sack_rfc
       c'.incarnation.send = c.incarnation.send ∧
       c'.incarnation.congestion = { c.incarnation.congestion with recover := c.incarnation.send.una }) := by
   unfold output.Conn.retransmit_timeout at h
+  obtain ⟨f, -, h⟩ := bind_ok_inv h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
-  have fields : cleared = { c with incarnation := { c.incarnation with
+  have fields : cleared = { c with flight := f, incarnation := { c.incarnation with
       cold_mask := cleared.cold_mask, send_cold := cleared.send_cold } } := by
     unfold conn.Conn.clear_limited_transmit at clearRun
     simp only [lift, bind_ok] at clearRun
@@ -1284,70 +1300,60 @@ theorem retransmit_timeout_clears_sack_rfc
       cases hcst : c.incarnation.state <;> rw [hcst] at hst_eq <;>
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_eq) <;> simp
     obtain ⟨rfl, hb3_iff⟩ := hs_eq
-    obtain ⟨hasSaved, readSaved, h⟩ := bind_ok_inv h
+    obtain ⟨⟨o_op, b4⟩, -, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
     split at h
-    · rename_i hrtw
-      simp only [Bool.and_eq_true] at hrtw
-      have hsynr : c.incarnation.state = .SynReceived := hb3_iff.mp hrtw.1.1
-      rw [hrtw.2] at readSaved
-      have hsome : c.reopen.saved.isSome = true := by
-        cases hs : c.reopen.saved <;> simp [conn.ReopenState.has_saved, hs] at readSaved ⊢
-      obtain ⟨saved, hs⟩ := Option.isSome_iff_exists.mp hsome
-      unfold arrive.Conn.restore_time_wait_at at h
-      obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h
-      unfold arrive.Conn.restore_time_wait at hrtw_eq
-      simp only [hs, lift, bind_ok, ring.Ring.clear, assemble.Runs.clear] at hrtw_eq
-      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
-      obtain ⟨settled, settledRun, hrtw_eq⟩ := bind_ok_inv hrtw_eq
-      have hsettled : settled.incarnation.state = .TimeWait := by
-        unfold alive.Conn.settle_idle at settledRun
-        simp only [lift, bind_ok] at settledRun
-        split at settledRun <;> rw [← ok_inj settledRun]
-      obtain ⟨self1', hself1', hrtw_eq⟩ := bind_ok_inv hrtw_eq
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM settled self1' hself1'
-      have hs1_eq := ok_inj hrtw_eq
-      obtain ⟨b4, -, h⟩ := bind_ok_inv h
+    · rename_i hlis
+      have hsynr : c.incarnation.state = .SynReceived :=
+        hb3_iff.mp (by simp only [Bool.and_eq_true] at hlis; exact hlis.1)
+      unfold arrive.Conn.passive_back_to_listen at h
+      obtain ⟨byUser, -, h⟩ := bind_ok_inv h
       split at h
-      · unfold arrive.Conn.close_row at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        simp only [lift, bind_ok] at h
-        obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-        have hc' := ok_inj h
-        rw [← hc']
-        exact Or.inl ⟨hsynr, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
-      · have hc' := ok_inj h
-        rw [← hc', ← hs1_eq, hm]
-        exact Or.inl ⟨hsynr, Or.inl hsettled⟩
-    · obtain ⟨b4, hb4_eq, h⟩ := bind_ok_inv h
-      have hb4_iff : b4 = true ↔ c.incarnation.state = .SynReceived := by
-        cases hcst : c.incarnation.state <;> rw [hcst] at hb4_eq <;> simp [← ok_inj hb4_eq]
-      obtain ⟨⟨o_op, b5⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      split at h
-      · rename_i hlis
-        have hsynr : c.incarnation.state = .SynReceived := hb4_iff.mp (by simp only [Bool.and_eq_true] at hlis; exact hlis.1)
-        unfold arrive.Conn.listen_again at h
+      · unfold arrive.Conn.close_flushed at h
+        obtain ⟨self2, hrow, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        simp only [lift, bind_ok] at h
-        have hc' := ok_inj h
-        rw [← hc']
-        exact Or.inl ⟨hsynr, Or.inr (Or.inl rfl)⟩
-      · obtain ⟨r1, -, h⟩ := bind_ok_inv h
-        obtain ⟨r3, -, h⟩ := bind_ok_inv h
-        obtain ⟨r4, -, h⟩ := bind_ok_inv h
         obtain ⟨r5, hr5, h⟩ := bind_ok_inv h
         unfold assemble.Runs.clear at hr5
         have hr5' := ok_inj hr5
-        unfold arrive.Conn.close_row at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        simp only [lift, bind_ok] at h
-        obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
         have hc' := ok_inj h
-        rw [← hc', ← hr5']
+        unfold arrive.Conn.close_row at hrow
+        obtain ⟨_, -, hrow⟩ := bind_ok_inv hrow
+        simp only [lift, bind_ok] at hrow
+        obtain ⟨⟨_, _⟩, -, hrow⟩ := bind_ok_inv hrow
+        rw [← hc', ← hr5', ← ok_inj hrow]
         exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
+      · obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨self2, hself2, h⟩ := bind_ok_inv h
+        have hst : self2.incarnation.state = .Listen := by
+          unfold arrive.Conn.listen_again at hself2
+          obtain ⟨_, -, hself2⟩ := bind_ok_inv hself2
+          obtain ⟨_, -, hself2⟩ := bind_ok_inv hself2
+          obtain ⟨_, -, hself2⟩ := bind_ok_inv hself2
+          obtain ⟨_, -, hself2⟩ := bind_ok_inv hself2
+          simp only [lift, bind_ok] at hself2
+          rw [← ok_inj hself2]
+        refine Or.inl ⟨hsynr, Or.inr (Or.inl ?_)⟩
+        split at h
+        · simp only [lift, bind_ok] at h
+          rw [← ok_inj h]
+          exact hst
+        · rw [← ok_inj h]
+          exact hst
+    · obtain ⟨r1, -, h⟩ := bind_ok_inv h
+      obtain ⟨r3, -, h⟩ := bind_ok_inv h
+      obtain ⟨r4, -, h⟩ := bind_ok_inv h
+      obtain ⟨r5, hr5, h⟩ := bind_ok_inv h
+      unfold assemble.Runs.clear at hr5
+      have hr5' := ok_inj hr5
+      unfold arrive.Conn.close_row at h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      have hc' := ok_inj h
+      rw [← hc', ← hr5']
+      exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
   · by_cases waiting : c.incarnation.send.max = c.incarnation.send.una
     · simp only [waiting, ↓reduceIte, output.Conn.backoff_waiting_first, uncurry_apply_pair] at h
       have marker := TcpLayerTier1.waiting_first_ecn_read c.send (decide (c.send.una = c.send.iss))
@@ -1362,11 +1368,19 @@ theorem retransmit_timeout_clears_sack_rfc
         obtain ⟨_, _, _, u1⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h1
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
-        · obtain ⟨_, h2, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, u2⟩ := TcpLayerTier1.keep_alive_due_update iR iM eR eM _ _ _ h2
-          obtain ⟨_, _, _, u3⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h
-          rw [u3, u2, u1]
-          exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+        · obtain ⟨⟨gone, kept⟩, h2, h⟩ := bind_ok_inv h
+          obtain ⟨live, dead⟩ := TcpLayerTier1.keep_alive_due_update iR iM eR eM _ _ _ _ h2
+          cases gone
+          · obtain ⟨_, _, _, _, u2⟩ := live rfl
+            obtain ⟨_, _, _, u3⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h
+            rw [u3, u2, u1]
+            exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+          · have gone := dead rfl
+            rw [ok_inj h] at gone
+            obtain ⟨closed, -, reports⟩ :=
+              TcpLayerPassiveReturn.delete_timed_out_fields iR iM eR eM _ _ gone
+            refine Or.inr (Or.inl ⟨delete_timed_out_sacked iR iM eR eM _ _ gone,
+              Or.inl ⟨closed, by rw [reports]⟩⟩)
         · rw [← ok_inj h, u1]
           exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
       · rw [← ok_inj h]
@@ -2349,17 +2363,6 @@ private theorem record_sack_recent_ecn_eq
   simp only [uncurry_apply_pair] at h
   rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
-private theorem evict_highest_run_ecn_eq
-    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (h : arrive.Conn.evict_highest_run iR iM eR eM c = ok c') :
-    c'.incarnation.ecn = c.incarnation.ecn ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.evict_highest_run at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h <;> rw [← ok_inj h] <;> exact ⟨rfl, rfl⟩
-
 private theorem hold_early_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2396,38 +2399,23 @@ private theorem hold_early_ecn_eq
         rw [hm]; exact h1
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-      have h1 := write_uncovered_ecn_eq iR iM eR eM _ c1 _ _ hc1
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨inserted, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases inserted with
-      | none =>
-        dsimp only at h
-        obtain ⟨snapshot, snapshotRun, h⟩ := bind_ok_inv h
-        obtain ⟨c2, evict, snapshotRun⟩ := bind_ok_inv snapshotRun
-        have h2 := evict_highest_run_ecn_eq iR iM eR eM _ c2 evict
-        obtain ⟨⟨added, _⟩, -, snapshotRun⟩ := bind_ok_inv snapshotRun
-        simp only [uncurry_apply_pair] at snapshotRun
-        rw [← ok_inj snapshotRun] at h
-        cases added with
-        | none => rw [← ok_inj h]; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
+      split at h
+      · obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+        have h1 := write_uncovered_ecn_eq iR iM eR eM _ c1 _ _ hc1
+        obtain ⟨⟨inserted, _⟩, -, h⟩ := bind_ok_inv h
+        simp only [uncurry_apply_pair] at h
+        cases inserted with
+        | none => rw [← ok_inj h]; exact h1
         | some idx =>
           obtain ⟨_, -, h⟩ := bind_ok_inv h
           obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-          have h3 := record_sack_recent_ecn_eq iR iM eR eM _ c3 _ _ hc3
+          obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
+          have h2 := record_sack_recent_ecn_eq iR iM eR eM _ c2 _ _ hc2
           obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
-          rw [hm]
-          exact ⟨h3.1.trans (h2.1.trans h1.1), h3.2.trans (h2.2.trans h1.2)⟩
-      | some idx =>
-        simp only [bind_ok, uncurry_apply_pair] at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        have h2 := record_sack_recent_ecn_eq iR iM eR eM _ c2 _ _ hc2
-        obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
-        rw [hm]; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
+          rw [hm]; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
+      · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
 private theorem arrive_fin_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -2622,38 +2610,48 @@ theorem arrive_text_ecn_eq
   split at h
   · unfold arrive.Conn.reset at h
     obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair, hftw, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
+    have row_ecn : ∀ x y : conn.Conn B E, arrive.Conn.close_row iR iM eR eM x = ok y →
+        y.incarnation.ecn = x.incarnation.ecn := by
+      intro x y hrow
+      unfold arrive.Conn.close_row at hrow
+      obtain ⟨_, -, hrow⟩ := bind_ok_inv hrow
+      simp only [lift, bind_ok] at hrow
+      obtain ⟨⟨_, _⟩, -, hrow⟩ := bind_ok_inv hrow
+      rw [← ok_inj hrow]
     have h4 : c4.incarnation.ecn = c3.incarnation.ecn := by
       split at hc4
-      · simp only [lift, bind_ok] at hc4
-        obtain ⟨c_la, hla, hc4⟩ := bind_ok_inv hc4
-        have hla_ecn : c_la.incarnation.ecn = c3.incarnation.ecn := by
-          unfold arrive.Conn.listen_again at hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          simp only [lift, bind_ok] at hla
-          rw [← ok_inj hla]
-        split at hc4 <;> (rw [← ok_inj hc4]; exact hla_ecn)
+      · unfold arrive.Conn.passive_back_to_listen at hc4
+        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+        split at hc4
+        · unfold arrive.Conn.close_flushed at hc4
+          obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
+          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+          rw [← ok_inj hc4]; have hrow := row_ecn _ _ hc_cl; exact hrow
+        · simp only [lift, bind_ok] at hc4
+          obtain ⟨c_la, hla, hc4⟩ := bind_ok_inv hc4
+          have hla_ecn : c_la.incarnation.ecn = c3.incarnation.ecn := by
+            unfold arrive.Conn.listen_again at hla
+            obtain ⟨_, -, hla⟩ := bind_ok_inv hla
+            obtain ⟨_, -, hla⟩ := bind_ok_inv hla
+            obtain ⟨_, -, hla⟩ := bind_ok_inv hla
+            obtain ⟨_, -, hla⟩ := bind_ok_inv hla
+            simp only [lift, bind_ok] at hla
+            rw [← ok_inj hla]
+          split at hc4 <;> (rw [← ok_inj hc4]; exact hla_ecn)
       · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
         obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
         obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
-        have hcl_ecn : c_cl.ecn = c3.incarnation.ecn := by
-          unfold arrive.Conn.close_row at hc_cl
-          simp only [lift, bind_ok] at hc_cl
-          obtain ⟨⟨_, _⟩, -, hc_cl⟩ := bind_ok_inv hc_cl
-          rw [← ok_inj hc_cl]
         obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
         obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
         obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
         obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-        rw [← ok_inj hc4]; exact hcl_ecn
+        rw [← ok_inj hc4]; have hrow := row_ecn _ _ hc_cl; exact hrow
     obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
     obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM c4 c5 hc5
     rw [← ok_inj h, hm, h4, h3.1, h2.1, h1.1]
@@ -2672,7 +2670,10 @@ private theorem arrive_ack_with_flat_not_go
   obtain ⟨ack, -, h⟩ := bind_ok_inv h
   obtain ⟨low, -, h⟩ := bind_ok_inv h
   split at h
-  · cases (Prod.mk.inj (ok_inj h)).1
+  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    split at h <;> cases (Prod.mk.inj (ok_inj h)).1
   · rename_i inside
     simp only [state, bind_ok, uncurry_apply_pair, Bool.true_and] at h
     have below : ack ≤ c.incarnation.send.una := by
@@ -2775,12 +2776,12 @@ drop leaves the row unchanged. -/
 theorem arrive_open_with_ce_ece_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (now : U64)
+    (seg : arrive.Seg) (bytes : Slice U8) (tw_offers : Bool)
     (reply : arrive.Reply)
-    (_hno_reopen : arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok false)
+    (_hno_reopen : arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg tw_offers = ok false)
     (hno_rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = false)
     (hno_syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
-    (hno_missing_ts : ¬ (c.incarnation.agreed.stamps = .On ∧ seg.stamps = none))
+    (_hno_missing_ts : ¬ (c.incarnation.agreed.stamps = .On ∧ seg.stamps = none))
     (hpaws_ok : arrive.Conn.paws_rejects iR iM eR eM c seg = ok false)
     (hacc : ∃ len win, arrive.segment_length seg = ok len ∧
       conn.Conn.receive_window iR iM eR eM c = ok win ∧
@@ -2788,7 +2789,7 @@ theorem arrive_open_with_ce_ece_rfc
     (hack_go : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true →
       ∃ c2, arrive.Conn.arrive_ack_with iR iM eR eM c seg decoded.options.sack decoded.options.sack_len = ok (.Go, c2) ∧
         c2.incarnation.agreed.ecn = .On ∧ c2.reopen.from_tw = false)
-    (h : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends true now = ok (reply, c')) :
+    (h : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes true tw_offers = ok (reply, c')) :
     c.incarnation.agreed.ecn = conn.Ecn.On →
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true → c'.incarnation.ecn.ece_owed = true) ∧
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = false → c' = c) := by
@@ -2846,22 +2847,6 @@ theorem arrive_open_with_ce_ece_rfc
   subst hrst_f
   simp only [Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨u, hu, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s_st, b1⟩, hst_eq, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hst_id : s_st = c.incarnation.agreed.stamps ∧ (b1 = true ↔ c.incarnation.agreed.stamps = .On) := by
-    cases hst : c.incarnation.agreed.stamps <;> rw [hst] at hst_eq <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_eq) <;> simp
-  obtain ⟨rfl, hb1_iff⟩ := hst_id
-  have hmiss_f : (b1 && core.option.Option.is_none seg.stamps) = false := by
-    cases hb1 : b1
-    · rfl
-    · cases hseg : seg.stamps
-      · exact False.elim (hno_missing_ts ⟨hb1_iff.mp hb1, hseg⟩)
-      · rfl
-  simp only [hmiss_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-  have hceq2 : ({ c with incarnation := { c.incarnation with
-    agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps } } } : conn.Conn B E) = c := rfl
-  rw [hceq2] at h
   obtain ⟨len, win, hlen, hwin, hacc_ok⟩ := hacc
   rw [hlen, bind_ok, hpaws_ok, bind_ok, hwin, bind_ok, hacc_ok, bind_ok] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -2875,7 +2860,9 @@ theorem arrive_open_with_ce_ece_rfc
   subst hsyn_f
   obtain ⟨has_ack2, hack2, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok, uncurry_apply_pair, not_true_eq_false, decide_false, Bool.not_true, Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at h
+  simp only [lift, bind_ok, uncurry_apply_pair, not_true_eq_false, decide_false, decide_true,
+    Bool.not_true, Bool.not_false, Bool.false_and, Bool.and_false, Bool.false_or, Bool.or_false,
+    Bool.false_eq_true, ↓reduceIte] at h
   have hack_eq2 : has_ack2 = (TcpProtoSpec.Flags.ofNat seg.flags.val).ack := by
     unfold arrive.has at hack2; simp only [lift, bind_ok] at hack2
     have hb : (seg.flags &&& arrive.ACK != 0#u8) = seg.flags.val.testBit 4 :=
@@ -2921,7 +2908,7 @@ theorem arrive_open_with_ce_ece_rfc
     simp only [bind_ok, uncurry_apply_pair] at h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨es, -, h⟩ := bind_ok_inv h
-    simp only [Bool.and_true, ↓reduceIte] at h
+    simp only [bind_ok, Bool.and_true, ↓reduceIte] at h
     obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
     obtain ⟨_, hm5⟩ := refresh_cold_mask_eq iR iM eR eM _ c5 hc5
     obtain ⟨c6, hc6, h⟩ := bind_ok_inv h
