@@ -28,7 +28,8 @@ theorem ephemeral_draw_total (key : Std.Array U8 32#usize) (step : U64) :
   obtain ⟨b2, h2, -⟩ := ok_of_spec (Std.Array.index_usize_spec out 2#usize (by simp [hl]))
   obtain ⟨b3, h3, -⟩ := ok_of_spec (Std.Array.index_usize_spec out 3#usize (by simp [hl]))
   unfold ephemeral_draw
-  exact ⟨_, by simp only [hout, bind_ok, h0, h1, h2, h3]⟩
+  simp only [hout, bind_ok, h0, h1, h2, h3]
+  exact ⟨_, rfl⟩
 
 #print axioms ephemeral_draw_total
 
