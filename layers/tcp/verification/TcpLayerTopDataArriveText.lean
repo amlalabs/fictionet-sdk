@@ -2,7 +2,6 @@ import TcpLayerTopDataArriveCore
 import TcpLayerRunsFits
 import TcpLayerTopDataRuns
 import TcpLayerTopCloseArriveSyncSpec
-import TcpLayerTopTimersTickRow
 
 
 /-! # Per-function `*_spec` lemmas for synchronized RX text assembly & reset (`arrive.rs`)
@@ -69,6 +68,24 @@ theorem arrive_has_spec (flags bit : U8) :
 
 /-! ## Closing and resetting a connection -/
 
+/-- The cold mask `close_row` leaves has no deferred bit. -/
+theorem close_row_mask_deferred (mask : U8) :
+    ((mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) = 0 := by
+  have hval : (mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
+      (mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)).toNat := rfl
+  have hbv : (mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&&
+      conn.COLD_DEFERRED.bv = 0#8 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro k hk
+    simp
+    intro _ _ h _
+    exact h
+  rw [hval]
+  have hnat := congrArg BitVec.toNat hbv
+  simpa [BitVec.toNat_and] using hnat
+
+/-- `close_row` closes the row: the flight is cleared, the reopen state is
+`ReopenState.NONE`, and the listed incarnation fields are set. -/
 theorem arrive_close_row_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -87,12 +104,14 @@ theorem arrive_close_row_spec {B E : Type}
         incarnation.tw_at_far := false
         incarnation.send := { c.send with fin := .None }
         incarnation.retrans.first_handoff := .None
-        reopen := c'.reopen } ∧
+        reopen := c'.reopen
+        flight := c'.flight } ∧
       c'.owes = (match c.reset with | .None => false | .Owed .. => true) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-  obtain ⟨_, c', _, run, row, deferred, _, _, _⟩ :=
-    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM c
-  exact ⟨c', run, by cases row; rfl, congrArg conn.Conn.owes row, deferred⟩
+  unfold arrive.Conn.close_row flight.Flight.clear flight.Flight.clear_groups flight.Flight.cancel_retry
+  have hmask := close_row_mask_deferred c.incarnation.cold_mask
+  cases hr : c.reset <;> simp only [lift, bind_ok, uncurry_apply_pair] <;>
+    exact ⟨_, rfl, rfl, by first | rfl | simp, hmask⟩
 
 theorem arrive_reset_sync_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -207,8 +226,8 @@ theorem arrive_reset_sync_spec {B E : Type}
   cases hst : c.incarnation.state with
   | SynReceived => exact absurd hst hne
   | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    cases hop : c.incarnation.opened <;> cases hsav : c.reopen.saved <;>
-      simpa only [conn.ReopenState.has_saved, hsav, lift, bind_ok, uncurry_apply_pair,
+    cases hop : c.incarnation.opened <;>
+      simpa only [lift, bind_ok, uncurry_apply_pair,
         Bool.false_and, Bool.false_eq_true, ↓reduceIte] using hbody _ _ hst.symm hop.symm
 
 theorem arrive_reset_sync_rtt_spec {B E : Type}
@@ -233,8 +252,7 @@ theorem arrive_reset_sync_rtt_spec {B E : Type}
   have hrtt : c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt := by
     unfold arrive.Conn.reset at hc'
     cases hs : c.incarnation.state <;> cases ho : c.incarnation.opened <;>
-      cases hsav : c.reopen.saved <;>
-      simp [conn.Conn.state, conn.ReopenState.has_saved, hs, ho, hsav, lift, bind_ok] at hne hc'
+      simp [conn.Conn.state, hs, ho, lift, bind_ok] at hne hc'
     all_goals
       obtain ⟨c2, hc2, hc'⟩ := bind_ok_inv hc'
       obtain ⟨_, _, hc'⟩ := bind_ok_inv hc'
