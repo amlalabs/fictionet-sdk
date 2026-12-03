@@ -524,9 +524,10 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
   rcases hl : h.learned_pmtu with ⟨b, b6⟩
   rcases hx : h.config.path_mtu_expiry_ms with ⟨ex, ex6⟩
   rw [hc] at hcount
-  have hrow : rowOf4 h dst mtu = { destination := dst, mtu := core.cmp.impls.OrdU16.max mtu (floorU4 h),
-      expires := core.num.U64.saturating_add h.now ex,
-      floor := if mtu < floorU4 h then PathFloor.Held else PathFloor.Above } := by
+  have hrow : rowOf4 h dst mtu =
+      { destination := dst, mtu := core.cmp.impls.OrdU16.max mtu (floorU4 h),
+        expires := core.num.U64.saturating_add h.now ex,
+        floor := if mtu < floorU4 h then PathFloor.Held else PathFloor.Above } := by
     simp only [rowOf4, hx]
   by_cases hn0 : n = 0#usize
   · have hn0v : n.val = 0 := by rw [hn0]; rfl
