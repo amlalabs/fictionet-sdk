@@ -4,6 +4,7 @@ import TcpLayerTopTimersRowEmitActive
 import TcpLayerTopEmitSentClocksNative
 import TcpLayerTopEmitRetransOutstanding
 import TcpLayerTopEmitRetransFresh
+import TcpLayerTopEmitRetransStallIdle
 
 /-! # Row emit: `RowMatchesInc.retrans_sync` for the row after the segment goes out
 
@@ -228,7 +229,23 @@ theorem stalled_none_of_idle
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) :
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = none := by
-  sorry
+  obtain ⟨net0, -, -, het0⟩ :=
+    (C.hR.1 (slotRecordId at_ row) C.hrm0.in_names).2.2.2.2.2.2.2.2 inc (by rw [C.hcs_nm]; simp)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hevok⟩ := het0.2.2.2.2.1
+  have hiu := C.ready.iss_una
+  by_cases hlt : row.send.iss.val < row.send.una.val
+  · obtain ⟨_, huna, hnxt, _⟩ := C.hrm0.snd_sync C.hft (by omega)
+    by_contra hne
+    rcases TcpLayerTopEmitRetransStallIdle.stall_outstanding inc.agreed net0 _ _ (entries inc.log)
+      hevok hne with ho | hu
+    · change outstanding (sndState inc.agreed inc.proto) _ = true at ho
+      rw [TcpLayerTopRowRecoveryKarnOnce.outstanding_iff, huna, hnxt, hmu] at ho
+      simp at ho
+    · exact hu huna
+  · have heq : row.send.max.val = row.send.iss.val := by omega
+    have hsyns := (C.hrm0.unsent_syn_no_syns C.hft heq).1
+    exact TcpLayerTopEmitRetransStallIdle.stall_none_of_iss_none inc.agreed net0 _ _
+      (entries inc.log) hevok (TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil _ hsyns)
 
 /-- **Clause 1, fresh stall**: the stall clock starts at this send. -/
 theorem fresh_stalled
