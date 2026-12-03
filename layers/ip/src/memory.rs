@@ -169,13 +169,12 @@ pub const fn layout(limits: &Limits) -> Layout {
         limits.pages
     };
     // Not `saturating_mul`: Aeneas has no model of it.
-    let messages_bytes = if (limits.message_bytes != 0)
-        && (limits.messages > usize::MAX / limits.message_bytes)
-    {
-        usize::MAX
-    } else {
-        limits.messages * limits.message_bytes
-    };
+    let messages_bytes =
+        if (limits.message_bytes != 0) && (limits.messages > usize::MAX / limits.message_bytes) {
+            usize::MAX
+        } else {
+            limits.messages * limits.message_bytes
+        };
     Layout {
         addresses4: limits.addresses4,
         addresses6: limits.addresses6,
