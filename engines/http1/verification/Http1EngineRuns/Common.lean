@@ -324,7 +324,8 @@ def BodyAdvOk (d d1 : http1.decoder.Decoder HEAD LINES) (g : Bool)
   (o1.event = some .EndBody → o1.stop ≠ none) ∧
   (∀ e, o1.event = some (.BrokenBody e) → o1.stop ≠ none) ∧
   ((∀ a, d.state ≠ .Stopped a) → o1.stop = none → ∀ a, d1.state ≠ .Stopped a) ∧
-  (d.server = true → (∀ a, d.state ≠ .Stopped a) → o1.stop ≠ none → o1.event ≠ none)
+  (d.server = true → (∀ a, d.state ≠ .Stopped a) → o1.stop ≠ none → o1.event ≠ none) ∧
+  (∀ sp, o1.event = some (.Content sp) → o1.stop = none)
 
 theorem chunk_size_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     (out : http1.decoder.Step) {g : Bool} {d1 : http1.decoder.Decoder HEAD LINES}
@@ -337,7 +338,7 @@ theorem chunk_size_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
   all_goals
     simp only [ok_eq_ok, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    refine ⟨⟨rfl, rfl, rfl, rfl⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨⟨rfl, rfl, rfl, rfl⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     all_goals simp [Http1DecoderBody.BodyEvent, *]
 
 theorem chunk_end_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
@@ -351,7 +352,7 @@ theorem chunk_end_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
   all_goals
     simp only [ok_eq_ok, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    refine ⟨⟨rfl, rfl, rfl, rfl⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨⟨rfl, rfl, rfl, rfl⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     all_goals simp [Http1DecoderBody.BodyEvent, *]
 
 theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
@@ -366,7 +367,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
   split at h
   · ok_simp h; obtain ⟨rfl, rfl, rfl⟩ := h
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, hns, by simp, Or.inl hev, by simp [hev], by simp [hev],
-      fun hnst _ => hnst, fun _ _ hs => absurd hstop hs⟩
+      fun hnst _ => hnst, fun _ _ hs => absurd hstop hs, by simp [hev]⟩
   · ok_simp h
     obtain ⟨found, taken, d2, hscan, d3, hd3, i, -, bytes, -, b1, -, b2, -, i1, -, b3, -,
       tc, flaw, -, flaw1, -, h⟩ := h
@@ -379,7 +380,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     · simp only [http1.decoder.Decoder.stop, Std.bind_ok, Http1DecoderBody.uncurry_eq,
         ok_eq_ok, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
-      refine ⟨⟨m3.1.server, m3.1.config, m3.1.head_bounds, m3.1.trailer_bounds⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨⟨m3.1.server, m3.1.config, m3.1.head_bounds, m3.1.trailer_bounds⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       all_goals simp [Http1DecoderBody.BodyEvent]
     · cases found with
       | More =>
@@ -387,7 +388,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
         obtain ⟨rfl, rfl, rfl⟩ := h
         exact ⟨⟨m3.1.server, m3.1.config, m3.1.head_bounds, m3.1.trailer_bounds⟩,
           by simpa [m3.2] using hns, by simp, Or.inl hev, by simp [hev], by simp [hev],
-          fun hnst _ => by simpa [m3.2] using hnst, fun _ _ hs => absurd hstop hs⟩
+          fun hnst _ => by simpa [m3.2] using hnst, fun _ _ hs => absurd hstop hs, by simp [hev]⟩
       | End _ =>
         ok_simp h
         obtain ⟨b4, i2, a, a1, cnt, -, a2, sec, -, h⟩ := h
@@ -395,7 +396,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
           (simp only [http1.decoder.Decoder.stop,
              Std.bind_ok, Http1DecoderBody.uncurry_eq, ok_eq_ok, Prod.mk.injEq] at h
            obtain ⟨rfl, rfl, rfl⟩ := h
-           refine ⟨⟨m3.1.server, m3.1.config, m3.1.head_bounds, m3.1.trailer_bounds⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+           refine ⟨⟨m3.1.server, m3.1.config, m3.1.head_bounds, m3.1.trailer_bounds⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
            all_goals simp [Http1DecoderBody.BodyEvent])
       | _ =>
         dsimp only at h
@@ -403,13 +404,13 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
         · simp only [http1.decoder.Decoder.stop, Std.bind_ok, Http1DecoderBody.uncurry_eq,
             ok_eq_ok, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
-          refine ⟨⟨m3.1.server, m3.1.config, m3.1.head_bounds, m3.1.trailer_bounds⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          refine ⟨⟨m3.1.server, m3.1.config, m3.1.head_bounds, m3.1.trailer_bounds⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
           all_goals simp [Http1DecoderBody.BodyEvent]
         · rename_i hnsrv
           simp only [http1.decoder.Decoder.give_up, Std.bind_ok, Http1DecoderBody.uncurry_eq,
             ok_eq_ok, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
-          refine ⟨⟨m3.1.server, m3.1.config, m3.1.head_bounds, m3.1.trailer_bounds⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          refine ⟨⟨m3.1.server, m3.1.config, m3.1.head_bounds, m3.1.trailer_bounds⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
           all_goals first
             | (intro hds; exact absurd (m3.1.server.trans hds) hnsrv)
             | simp [Http1DecoderBody.BodyEvent, hev]
@@ -435,7 +436,7 @@ theorem advance_meta_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8
       (ok_simp h; obtain ⟨rfl, rfl, rfl⟩ := h
        exact ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨⟨rfl, rfl, rfl, rfl⟩, by simp, hm.1, hm.2,
          fun he => absurd he hno.1, fun e he => absurd he (hno.2.1 e),
-         fun _ _ _ => by simp, fun _ _ hs => absurd hno.2.2 hs⟩⟩)
+         fun _ _ _ => by simp, fun _ _ hs => absurd hno.2.2 hs, fun _ _ => hno.2.2⟩⟩)
   · have hb := chunk_size_body d seg out hev hstop (by simp [‹d.state = _›]) h
     exact ⟨hb.1, fun _ => hb⟩
   · ok_simp h
@@ -451,7 +452,7 @@ theorem advance_meta_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8
       (ok_simp h; obtain ⟨rfl, rfl, rfl⟩ := h
        exact ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨⟨rfl, rfl, rfl, rfl⟩, by simp, hm.1, hm.2,
          fun he => absurd he hno.1, fun e he => absurd he (hno.2.1 e),
-         fun _ _ _ => by simp, fun _ _ hs => absurd hno.2.2 hs⟩⟩)
+         fun _ _ _ => by simp, fun _ _ hs => absurd hno.2.2 hs, fun _ _ => hno.2.2⟩⟩)
   · have hb := chunk_end_body d seg out _ hev hstop (by simp [‹d.state = _›]) h
     exact ⟨hb.1, fun _ => hb⟩
   · have hb := trailers_body d seg out hev hstop (by simp [‹d.state = _›]) h
@@ -468,18 +469,18 @@ theorem advance_meta_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8
     subst e2
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, fun hns => ⟨⟨rfl, rfl, rfl, rfl⟩, hns, hm.1, hm.2,
       fun he => absurd he hno.1, fun e he => absurd he (hno.2.1 e),
-      fun hnst _ => hnst, fun _ _ hs => absurd hno.2.2 hs⟩⟩
+      fun hnst _ => hnst, fun _ _ hs => absurd hno.2.2 hs, fun _ _ => hno.2.2⟩⟩
   · simp only [http1.decoder.Decoder.finish, http1.decoder.Decoder.stop, Std.bind_ok,
       uncurry_apply_pair, ok_eq_ok, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨⟨rfl, rfl, rfl, rfl⟩, by simp, by simp,
-      by simp [Http1DecoderBody.BodyEvent], by simp, by simp, by simp, by simp⟩⟩
+      by simp [Http1DecoderBody.BodyEvent], by simp, by simp, by simp, by simp, by simp⟩⟩
   · rename_i after hst
     simp only [ok_eq_ok, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, fun hns => ⟨⟨rfl, rfl, rfl, rfl⟩, hns, by simp, Or.inl hev,
       by simp [hev], by simp [hev], fun hnst _ => absurd hst (hnst after),
-      fun _ hnst _ => absurd hst (hnst after)⟩⟩
+      fun _ hnst _ => absurd hst (hnst after), by simp [hev]⟩⟩
 
 def StepLoopMetaOnly (loop : http1.decoder.Decoder HEAD LINES → http1.decoder.Step → Bool →
     Result (http1.decoder.Step × http1.decoder.Decoder HEAD LINES)) : Prop :=
@@ -539,13 +540,15 @@ def StepLoopBody (loop : http1.decoder.Decoder HEAD LINES → http1.decoder.Step
       (out.event = some .EndBody → out.stop ≠ none) ∧
       (∀ e, out.event = some (.BrokenBody e) → out.stop ≠ none) ∧
       (out.stop = none → ∀ a, d.state ≠ .Stopped a) ∧
-      (d.server = true → out.stop ≠ none → out.event ≠ none)) →
+      (d.server = true → out.stop ≠ none → out.event ≠ none) ∧
+      (∀ sp, out.event = some (.Content sp) → out.stop = none)) →
     (going = true → ∀ a, d.state ≠ .Stopped a) →
     d'.state ≠ .Head ∧ Http1DecoderBody.BodyEvent st.event ∧
       (st.event = some .EndBody → st.stop ≠ none) ∧
       (∀ e, st.event = some (.BrokenBody e) → st.stop ≠ none) ∧
       (st.stop = none → ∀ a, d'.state ≠ .Stopped a) ∧
-      (d.server = true → st.stop ≠ none → st.event ≠ none)
+      (d.server = true → st.stop ≠ none → st.event ≠ none) ∧
+      (∀ sp, st.event = some (.Content sp) → st.stop = none)
 
 theorem step_loop_body (seg : Slice U8) :
     StepLoopBody (HEAD := HEAD) (LINES := LINES)
@@ -563,13 +566,15 @@ theorem step_loop_body (seg : Slice U8) :
           (out.event = some .EndBody → out.stop ≠ none) ∧
           (∀ e, out.event = some (.BrokenBody e) → out.stop ≠ none) ∧
           (out.stop = none → ∀ a, d.state ≠ .Stopped a) ∧
-          (d.server = true → out.stop ≠ none → out.event ≠ none)) →
+          (d.server = true → out.stop ≠ none → out.event ≠ none) ∧
+          (∀ sp, out.event = some (.Content sp) → out.stop = none)) →
         (going = true → ∀ a, d.state ≠ .Stopped a) →
         d'.state ≠ .Head ∧ Http1DecoderBody.BodyEvent st.event ∧
           (st.event = some .EndBody → st.stop ≠ none) ∧
           (∀ e, st.event = some (.BrokenBody e) → st.stop ≠ none) ∧
           (st.stop = none → ∀ a, d'.state ≠ .Stopped a) ∧
-          (d.server = true → st.stop ≠ none → st.event ≠ none))
+          (d.server = true → st.stop ≠ none → st.event ≠ none) ∧
+          (∀ sp, st.event = some (.Content sp) → st.stop = none))
     apply Lean.Order.admissible_apply (x := out)
       (P := fun _ (loop : Bool →
         Result (http1.decoder.Step × http1.decoder.Decoder HEAD LINES)) =>
@@ -579,13 +584,15 @@ theorem step_loop_body (seg : Slice U8) :
           (out.event = some .EndBody → out.stop ≠ none) ∧
           (∀ e, out.event = some (.BrokenBody e) → out.stop ≠ none) ∧
           (out.stop = none → ∀ a, d.state ≠ .Stopped a) ∧
-          (d.server = true → out.stop ≠ none → out.event ≠ none)) →
+          (d.server = true → out.stop ≠ none → out.event ≠ none) ∧
+          (∀ sp, out.event = some (.Content sp) → out.stop = none)) →
         (going = true → ∀ a, d.state ≠ .Stopped a) →
         d'.state ≠ .Head ∧ Http1DecoderBody.BodyEvent st.event ∧
           (st.event = some .EndBody → st.stop ≠ none) ∧
           (∀ e, st.event = some (.BrokenBody e) → st.stop ≠ none) ∧
           (st.stop = none → ∀ a, d'.state ≠ .Stopped a) ∧
-          (d.server = true → st.stop ≠ none → st.event ≠ none))
+          (d.server = true → st.stop ≠ none → st.event ≠ none) ∧
+          (∀ sp, st.event = some (.Content sp) → st.stop = none))
     apply Lean.Order.admissible_apply (x := going)
       (P := fun _ (call : Result (http1.decoder.Step × http1.decoder.Decoder HEAD LINES)) =>
         call = ok (st, d') → d.state ≠ .Head →
@@ -594,13 +601,15 @@ theorem step_loop_body (seg : Slice U8) :
           (out.event = some .EndBody → out.stop ≠ none) ∧
           (∀ e, out.event = some (.BrokenBody e) → out.stop ≠ none) ∧
           (out.stop = none → ∀ a, d.state ≠ .Stopped a) ∧
-          (d.server = true → out.stop ≠ none → out.event ≠ none)) →
+          (d.server = true → out.stop ≠ none → out.event ≠ none) ∧
+          (∀ sp, out.event = some (.Content sp) → out.stop = none)) →
         (going = true → ∀ a, d.state ≠ .Stopped a) →
         d'.state ≠ .Head ∧ Http1DecoderBody.BodyEvent st.event ∧
           (st.event = some .EndBody → st.stop ≠ none) ∧
           (∀ e, st.event = some (.BrokenBody e) → st.stop ≠ none) ∧
           (st.stop = none → ∀ a, d'.state ≠ .Stopped a) ∧
-          (d.server = true → st.stop ≠ none → st.event ≠ none))
+          (d.server = true → st.stop ≠ none → st.event ≠ none) ∧
+          (∀ sp, st.event = some (.Content sp) → st.stop = none))
     apply Http1DecoderBody.ok_admissible
   · intro loop ih d out going st d' h hns htrue hfalse hnst
     beta_reduce at h
@@ -610,7 +619,7 @@ theorem step_loop_body (seg : Slice U8) :
       have hnst0 := hnst hg
       ok_simp h
       obtain ⟨g, d1, o1, ha, h1⟩ := h
-      obtain ⟨hm1, hns1, hg1, hbe1, hend1, hbrk1, hnst1, hsrv1⟩ :=
+      obtain ⟨hm1, hns1, hg1, hbe1, hend1, hbrk1, hnst1, hsrv1, hcnt1⟩ :=
         (advance_meta_body d seg out hev hstop ha).2 hns
       cases g with
       | true =>
@@ -618,14 +627,14 @@ theorem step_loop_body (seg : Slice U8) :
         have hih := ih d1 o1 true st d' h1 hns1 (fun _ => ho1) (by simp)
           (fun _ => hnst1 hnst0 ho1.2)
         exact ⟨hih.1, hih.2.1, hih.2.2.1, hih.2.2.2.1, hih.2.2.2.2.1,
-          fun hds hsn => hih.2.2.2.2.2 (hm1.server.trans hds) hsn⟩
+          fun hds hsn => hih.2.2.2.2.2.1 (hm1.server.trans hds) hsn, hih.2.2.2.2.2.2⟩
       | false =>
         have hih := ih d1 o1 false st d' h1 hns1 (by simp)
           (fun _ => ⟨hbe1, hend1, hbrk1, hnst1 hnst0,
-            fun hds1 hsn => hsrv1 (hm1.server.symm.trans hds1) hnst0 hsn⟩)
+            fun hds1 hsn => hsrv1 (hm1.server.symm.trans hds1) hnst0 hsn, hcnt1⟩)
           (by simp)
         exact ⟨hih.1, hih.2.1, hih.2.2.1, hih.2.2.2.1, hih.2.2.2.2.1,
-          fun hds hsn => hih.2.2.2.2.2 (hm1.server.trans hds) hsn⟩
+          fun hds hsn => hih.2.2.2.2.2.1 (hm1.server.trans hds) hsn, hih.2.2.2.2.2.2⟩
     · rename_i hg
       ok_simp h
       obtain ⟨rfl, rfl⟩ := h
@@ -639,7 +648,8 @@ theorem decoder_step_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8
       (st.event = some .EndBody → st.stop ≠ none) ∧
       (∀ e, st.event = some (.BrokenBody e) → st.stop ≠ none) ∧
       (st.stop = none → ∀ a, d'.state ≠ .Stopped a) ∧
-      (d.server = true → st.stop ≠ none → st.event ≠ none) :=
+      (d.server = true → st.stop ≠ none → st.event ≠ none) ∧
+      (∀ sp, st.event = some (.Content sp) → st.stop = none) :=
   step_loop_body seg d _ true st d' h hns (fun _ => ⟨rfl, rfl⟩) (by simp) (fun _ => hnst)
 
 theorem decoder_enter_spec (d : http1.decoder.Decoder HEAD LINES)
@@ -706,7 +716,9 @@ theorem decoder_step_head_enter (d : http1.decoder.Decoder HEAD LINES) (seg : Sl
         ∃ n, d'.response.kind = .Length n ∧ n ≠ 0#u64) →
         st.stop = none ∧ d'.state ≠ .Head ∧ ∀ a, d'.state ≠ .Stopped a)) ∧
     (∀ e, st.event = some (.RejectedHead e) → st.stop ≠ none) ∧
-    (∀ e, st.event = some (.RejectedResponse e) → st.stop ≠ none) := by
+    (∀ e, st.event = some (.RejectedResponse e) → st.stop ≠ none) ∧
+    (d.server = true → st.event = none ∨ st.event = some .RequestHead ∨ ∃ e, st.event = some (.RejectedHead e)) ∧
+    (d.server = false → st.event = none ∨ st.event = some .ResponseHead ∨ ∃ e, st.event = some (.RejectedResponse e)) := by
   have hh := Http1Rfc.step_in_head d seg hs h
   unfold http1.decoder.Decoder.head at hh
   ok_simp hh
@@ -714,12 +726,17 @@ theorem decoder_step_head_enter (d : http1.decoder.Decoder HEAD LINES) (seg : Sl
   split at hh
   · ok_simp hh; obtain ⟨-, rfl, rfl⟩ := hh; simp
   · ok_simp hh
-    obtain ⟨found, taken, d1, -, d2, -, i, -, b1, -, hh⟩ := hh
+    obtain ⟨found, taken, d1, hscan, d2, hd2, i, -, b1, -, hh⟩ := hh
+    have m1 := scan_meta d _ _ hscan
+    have hd2s : d2.server = d.server := by
+      split at hd2 <;> (ok_simp hd2; subst hd2; exact m1.server)
     split at hh
     · ok_simp hh; obtain ⟨-, rfl, rfl⟩ := hh; simp
     · split at hh
-      · ok_simp hh
+      · rename_i hds
+        ok_simp hh
         obtain ⟨d3, st1, hrd, -, rfl, rfl⟩ := hh
+        have hdt : d.server = true := hd2s ▸ hds
         unfold http1.decoder.Decoder.request_done at hrd
         simp only [lift, Std.bind_ok] at hrd
         rw [Http1DecoderBody.bind_eq_ok] at hrd
@@ -732,17 +749,23 @@ theorem decoder_step_head_enter (d : http1.decoder.Decoder HEAD LINES) (seg : Sl
           have he := decoder_enter_spec _ rh.kind _ rfl hrd
           rw [he.1]
           exact ⟨fun _ => he.2.2.2, fun h' => (by rw [he.2.2.1] at h'; cases h'),
-            fun _ h' => (by rw [he.2.2.1] at h'; cases h'), fun _ h' => (by rw [he.2.2.1] at h'; cases h')⟩
+            fun _ h' => (by rw [he.2.2.1] at h'; cases h'), fun _ h' => (by rw [he.2.2.1] at h'; cases h'),
+            fun _ => Or.inr (Or.inl he.2.2.1), fun hf => (by rw [hdt] at hf; cases hf)⟩
         | Rejected err =>
           simp only [http1.decoder.Decoder.stop, ok_eq_ok, Prod.mk.injEq] at hrd
           obtain ⟨rfl, rfl⟩ := hrd
-          simp
+          simp [hdt]
         | Unfinished =>
           simp only [ok_eq_ok, Prod.mk.injEq] at hrd
           obtain ⟨rfl, rfl⟩ := hrd
-          simp
-      · ok_simp hh
+          simp [hdt]
+      · rename_i hds
+        ok_simp hh
         obtain ⟨d3, st1, hrd, -, rfl, rfl⟩ := hh
+        have hdf : d.server = false := by
+          cases e : d.server
+          · rfl
+          · exact absurd (hd2s.trans e) hds
         unfold http1.decoder.Decoder.response_done at hrd
         cases found with
         | End _ =>
@@ -754,15 +777,16 @@ theorem decoder_step_head_enter (d : http1.decoder.Decoder HEAD LINES) (seg : Sl
             have he := decoder_enter_spec _ rh.kind _ rfl hrd
             rw [he.2.1]
             exact ⟨fun h' => (by rw [he.2.2.1] at h'; cases h'), fun _ => he.2.2.2,
-              fun _ h' => (by rw [he.2.2.1] at h'; cases h'), fun _ h' => (by rw [he.2.2.1] at h'; cases h')⟩
+              fun _ h' => (by rw [he.2.2.1] at h'; cases h'), fun _ h' => (by rw [he.2.2.1] at h'; cases h'),
+              fun ht => (by rw [hdf] at ht; cases ht), fun _ => Or.inr (Or.inl he.2.2.1)⟩
           | Err err =>
             simp only [http1.decoder.Decoder.stop, ok_eq_ok, Prod.mk.injEq] at hrd
             obtain ⟨rfl, rfl⟩ := hrd
-            simp
+            simp [hdf]
         | _ =>
           simp only [http1.decoder.Decoder.stop, ok_eq_ok, Prod.mk.injEq] at hrd
           obtain ⟨rfl, rfl⟩ := hrd
-          simp
+          simp [hdf]
 
 theorem decoder_step_empty_head (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     {st : http1.decoder.Step} {d' : http1.decoder.Decoder HEAD LINES}
@@ -1808,7 +1832,9 @@ theorem send_data_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
          ∃ s1, rules.Http1.finish_sending aR aM cB hH kK cC s1
            { w with left := some 0#u64, waiting := none, sent := true } = ok p.2 ∧
            s1.server = s.server ∧ s1.config = s.config ∧ s1.rules = s.rules ∧
-           s1.read = s.read ∧ s1.connection = s.connection ∧ s1.decoder = s.decoder ∧
+           s1.read = s.read ∧
+           s1.write = .Body { w with left := some 0#u64, waiting := none, sent := true } ∧
+           s1.connection = s.connection ∧ s1.decoder = s.decoder ∧
            s1.reading = s.reading ∧ s1.segment = s.segment ∧
            s1.exchanges = s.exchanges ∧ s1.oldest = s.oldest ∧ s1.user = s.user ∧
            s1.pending_handoff = s.pending_handoff)) := by
@@ -1930,7 +1956,7 @@ theorem send_data_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
                     (hfc.1.trans sc14.1.server).symm, (hfc.2.1.trans sc14.1.config).symm,
                     (hfc.2.2.1.trans sc14.1.decoder).symm, (hfc.2.2.2.1.trans sc14.1.reading).symm,
                     (hfc.2.2.2.2.1.trans sc14.1.segment).symm,
-                    Or.inr ⟨_, h5, sc14.1.server, sc14.1.config, sc14.1.rules, sc14.1.read,
+                    Or.inr ⟨_, h5, sc14.1.server, sc14.1.config, sc14.1.rules, sc14.1.read, rfl,
                       sc14.1.connection, sc14.1.decoder, sc14.1.reading, sc14.1.segment,
                       sc14.1.exchanges, sc14.1.oldest, sc14.2, sc14.1.handoff⟩⟩
                 · ok_simp h; subst h
