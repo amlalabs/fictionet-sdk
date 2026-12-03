@@ -1,5 +1,6 @@
 import DnsResponderLift
 import DnsResponderError
+import DnsResponderErrorTruncated
 
 /-! # `Server::answer` against `AnswerServes`, branch by branch
 
@@ -207,10 +208,32 @@ theorem answer_unsupported_rfc {M Z R B O S X : Type}
     · obtain ⟨_, opt, _, has, _, _⟩ := version.mp bad
       exact Or.inr (Or.inr ⟨by rw [bad, responder.write.BADVERS]; rfl,
         optSeen (by simp [has])⟩)
-  obtain ⟨length, self', out', run, r, decoded, value, qr, id, opcode,
-      _, _, _, _, question, answer, authority, opt, sender, -, -, -⟩ :=
-    DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
-      empty lawful stage sections hrc room limit
+  -- The same header-only reply whether the server truncates as needed or,
+  -- inside `Server::answer_truncated`, always (then with TC set).
+  obtain ⟨length, self', out', run, r, decoded, value, qr, id, opcode, question, answer,
+      authority, opt, sender⟩ : ∃ length self' out',
+      responder.write.Server.finish MI self Q { r0 with rcode := rcode } on out =
+        ok (.Reply length, self', out') ∧
+      ∃ r, Dns.decode ((wireOf out'.val).take length.val) = .ok r ∧
+        r.rcode = rcode.val ∧ r.header.qr = true ∧ r.header.id.val = Q.id.val ∧
+        r.header.opcode.val = Q.flags.val / 2048 % 16 ∧
+        r.question = [] ∧ r.answer = [] ∧ r.authority = [] ∧ r.opt?.isSome = Q.opt_present ∧
+        Dns.SenderRules r := by
+    cases htr : self.truncate with
+    | AsNeeded =>
+      obtain ⟨length, self', out', run, r, decoded, value, qr, id, opcode,
+          _, _, _, _, question, answer, authority, opt, sender, -, -, -⟩ :=
+        DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
+          empty lawful stage sections hrc room limit htr
+      exact ⟨length, self', out', run, r, decoded, value, qr, id, opcode, question, answer,
+        authority, opt, sender⟩
+    | Always =>
+      obtain ⟨length, self', out', run, r, decoded, value, qr, id, opcode,
+          _, _, _, _, question, answer, authority, opt, sender, -⟩ :=
+        DnsResponderErrorTruncated.finish_header_only_truncated_rfc MI self Q Q.opt_present r0
+          rcode on out empty lawful stage sections hrc room limit htr
+      exact ⟨length, self', out', run, r, decoded, value, qr, id, opcode, question, answer,
+        authority, opt, sender⟩
   have notImpVal : responder.write.NOTIMP.val = Dns.Rcode.notImp := by
     unfold responder.write.NOTIMP Dns.Rcode.notImp; rfl
   have badVersVal : responder.write.BADVERS.val = Dns.Rcode.badVers := by

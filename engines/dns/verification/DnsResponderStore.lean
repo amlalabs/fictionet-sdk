@@ -1893,7 +1893,7 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     exact List.mem_iff_getElem.mpr ⟨j, by simp only [List.length_take]; simp only [Slice.length] at hjr; omega, by simp⟩
   obtain ⟨o, ho, hiff, -⟩ := scan_hit s.blocked_len.val
     (responder.store.Server.is_blocked_loop MI s.zones_len s.records_len s.blocked_len s.octets_len
-      s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
+      s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
       s.arenas.sections s.scratch x 0#usize rows) false
     (fun j => ∃ hj : j < rows.length, ∃ m,
       NameAt (octetsOf MI s) s.octets_len.val (rows.val[j]'hj).name.val (rows.val[j]'hj).len.val m ∧
@@ -1901,12 +1901,12 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     (by
       intro i hi
       have hf := responder.store.Server.is_blocked_loop.eq_1 MI s.zones_len s.records_len
-        s.blocked_len s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked
+        s.blocked_len s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked
         s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x 0#usize rows i
       have hlt : i < s.blocked_len := by simpa using hi
       simp only [hlt, ↓reduceIte] at hf
       obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.is_blocked_loop MI s.zones_len
-        s.records_len s.blocked_len s.octets_len s.config s.arenas.zones s.arenas.records
+        s.records_len s.blocked_len s.octets_len s.config s.truncate s.arenas.zones s.arenas.records
         s.arenas.blocked s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x 0#usize rows) i
         (records_room hi)
       split at hf
@@ -1935,7 +1935,7 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     (by
       intro i hi
       have hf := responder.store.Server.is_blocked_loop.eq_1 MI s.zones_len s.records_len
-        s.blocked_len s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked
+        s.blocked_len s.octets_len s.config s.truncate s.arenas.zones s.arenas.records s.arenas.blocked
         s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x 0#usize rows i
       have : ¬ i < s.blocked_len := by simp only [UScalar.lt_equiv]; omega
       simp only [this, ↓reduceIte] at hf
@@ -6362,8 +6362,8 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
       MirrorKept MI s { s with records_len := bef, arenas := a } s.records_len.val →
       MirrorRows MI s z zr.class on { s with records_len := bef, arenas := a } bef.val i3.val →
       i3.val ≤ s.records_len.val →
-      responder.store.Server.mirror_cut_loop MI s.zones_len bef s.blocked_len s.octets_len s.config a
-        s.scratch z s.records_len zr.origin zr.class i3 = ok r →
+      responder.store.Server.mirror_cut_loop MI s.zones_len bef s.blocked_len s.octets_len s.config
+        s.truncate a s.scratch z s.records_len zr.origin zr.class i3 = ok r →
       StoreGoodW MI (some z.val) config { s with records_len := r.1, arenas := r.2 } ∧
         MirrorKept MI s { s with records_len := r.1, arenas := r.2 } s.records_len.val ∧
         MirrorRows MI s z zr.class on { s with records_len := r.1, arenas := r.2 } r.1.val
@@ -7259,6 +7259,9 @@ theorem new_good {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
   by_cases hudp : config.udp_payload < 512#u16
   · simp [hudp] at h
   simp only [hudp, ↓reduceIte] at h
+  by_cases hnc : config.nocookie_udp_bytes_max < 512#u16
+  · simp [hnc] at h
+  simp only [hnc, ↓reduceIte] at h
   obtain ⟨octets, hoct, h⟩ := bind_eq_ok h
   obtain ⟨sections, hsec, h⟩ := bind_eq_ok h
   split at h
