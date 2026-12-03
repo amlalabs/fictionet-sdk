@@ -126,18 +126,10 @@ theorem new_inv {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at h4
     obtain ⟨ha, hb⟩ := h4
     constructor <;> scalar_tac
-  by_cases hmin : (decide (cfg.udp_minimum < 2000#u32) ||
-      decide (cfg.udp_minimum > 5000#u32)) = true
-  · simp only [hmin, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hmin, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases hnh : (decide (cfg.no_history < 5000#u32) ||
-      decide (cfg.no_history > 10000#u32)) = true
-  · simp only [hnh, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hnh, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases hret : ((decide (cfg.retry_limit = 0#u32) || decide (cfg.tcp_wait = 0#u64)) ||
-      decide (cfg.tcp_wait >= CLOCK_LIMIT)) = true
-  · simp only [hret, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hret, Bool.false_eq_true, ↓reduceIte] at hnew
+  obtain ⟨tb, -, hnew⟩ := DnsResolverInv.bind_eq_ok.mp hnew
+  cases tb
+  · simp only [Bool.false_eq_true, ↓reduceIte] at hnew; exact absurd hnew hnone
+  simp only [↓reduceIte] at hnew
   by_cases hsc : (decide (cfg.source_count > P) || decide (cfg.excluded_count > X)) = true
   · simp only [hsc, ↓reduceIte] at hnew; exact absurd hnew hnone
   simp only [hsc, Bool.false_eq_true, ↓reduceIte] at hnew
@@ -173,7 +165,7 @@ theorem new_inv {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P
     ok_simp hsl
     obtain ⟨a1, -, rfl⟩ := hsl
     refine ⟨rfl, ⟨h512, hxc, hsc_le, huc, tables_valid_own cfg htv hsc_le huc⟩, ⟨[], hh, by simp⟩,
-      fun i hi => ?_, fun _ _ h => (by cases h), hdims⟩
+      fun i hi => ?_, fun _ h => (by cases h), hdims⟩
     simp only [Array.repeat_val, List.getElem_replicate]
     exact empty_row cfg p hp
 
@@ -232,7 +224,7 @@ def eventOf : Output → DnsResolverRun.Event
 /-- What one call shows: the draw an entropy input hands over, or the output
 a call returned. -/
 def eventsOf {S : Usize} {B : Type} {R : Usize} : Call S B R → Returned → List DnsResolverRun.Event
-  | .step (.Entropy id port), _ => [.draw id port]
+  | .step (.Entropy id port _), _ => [.draw id port]
   | .step _, .stepped (some o) => [eventOf o]
   | _, _ => []
 
@@ -368,7 +360,7 @@ theorem prefix_ok {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
         refine ⟨hinv', runOk_append hrun ?_⟩
         intro k e he
         cases input with
-        | Entropy id port =>
+        | Entropy id port _ =>
           simp only [eventsOf] at he
           have he' : e = .draw id port := by
             match k, he with
