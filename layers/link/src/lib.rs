@@ -905,7 +905,11 @@ impl<M: Memory> Link<M> {
     #[inline]
     fn lookup_slot(&self, address: u32, now: u64) -> Option<(usize, [u8; 6])> {
         let at = self.place_of(address);
-        let neighbour = self.neighbours.as_ref().get(at)?;
+        // A `let ... else`, not `?`: Aeneas has no definition of `?` on an
+        // `Option`, and would make it an axiom.
+        let Some(neighbour) = self.neighbours.as_ref().get(at) else {
+            return None;
+        };
         if matches!(neighbour.kept, Kept::Resolved) & (now < neighbour.until) {
             Some((at, neighbour.link))
         } else {

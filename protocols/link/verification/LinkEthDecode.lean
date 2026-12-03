@@ -158,17 +158,18 @@ theorem decode_refines (sl : Slice U8) :
     ∃ out, ethernet.decode sl = ok out ∧ resultOf sl.val out = Link.Eth.decode (sl.val.map Link.ofWire) := by
   by_cases hs : sl.val.length < 60
   · refine ⟨.Err .TooShort, ?_, ?_⟩
-    · simp [ethernet.decode, show Slice.len sl < 60#usize from hs]
+    · simp [ethernet.decode, ethernet.decode_with_limit, show Slice.len sl < 60#usize from hs]
     · simp [resultOf, err, Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.decodeLeast, Link.Eth.minFrameNoFcs, hs]
   · by_cases hl : 1996 < sl.val.length
     · refine ⟨.Err .TooLong, ?_, ?_⟩
-      · simp [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
-          show Slice.len sl > 1996#usize from hl]
+      · simp [ethernet.decode, ethernet.decode_with_limit, ethernet.ENVELOPE_CAPACITY,
+          show ¬Slice.len sl < 60#usize from hs, show Slice.len sl > 1996#usize from hl]
       · simp [resultOf, err, Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.decodeLeast, Link.Eth.minFrameNoFcs,
           Link.Eth.FrameLimit.withoutFcs, hs, hl]
     · have hh := LinkEthRead.header_spec sl (by omega)
       obtain ⟨hd, hsrc, hlt⟩ := header_meaning sl.val
-      simp only [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
+      simp only [ethernet.decode, ethernet.decode_with_limit, ethernet.ENVELOPE_CAPACITY,
+        show ¬Slice.len sl < 60#usize from hs,
         show ¬Slice.len sl > 1996#usize from hl, ↓reduceIte, hh, bind_ok, Pz.u16_get,
         core.result.Result.Insts.CoreOpsTry.branch]
       by_cases ht : num16 (LinkEthRead.headerValue sl.val).length_type = 33024#u16
