@@ -68,10 +68,10 @@ nothing. -/
 theorem OnTimeAt.start (h : r.Recoverable [] 0) : OnTimeAt r [] 0 :=
   ⟨by simp [Rfc.latest], h⟩
 
-/-- A call at `now`, on a log with no deadline missed by `now`, stamps its
-events with `now`. -/
-theorem OnTimeAt.clock {l : List E} {now : U64} (h : OnTimeAt r l now.val) :
-    r.clock l now = now.val :=
+/-- A call at `now`, on a log with no deadline missed by the time it runs
+at (`callTime now`), stamps its events with that time. -/
+theorem OnTimeAt.clock {l : List E} {now : U64} (h : OnTimeAt r l (callTime now)) :
+    r.clock l now = callTime now :=
   Nat.max_eq_left h.1
 
 /-- A call at `T` whose events are timed at `T` and keep the log finishable
@@ -131,9 +131,9 @@ theorem MeetsRfc.wait (hm : MeetsRfc m api r rd bound back backUp Rel sized size
 `now`, returns and misses none, whether the record was taken or left. -/
 theorem MeetsRfc.arrive_onTime (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
     {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (now : U64) (b : Bl)
-    (rel : Rel s l h) (good : OnTimeAt r l now.val) :
+    (rel : Rel s l h) (good : OnTimeAt r l (callTime now)) :
     ∃ a s' es h', m.arrive s now b = ok (a, s') ∧ (a ≠ .Held → Rel s' (l ++ es) h') ∧
-      OnTimeAt r (l ++ es) now.val := by
+      OnTimeAt r (l ++ es) (callTime now) := by
   obtain ⟨a, s', e, -, k⟩ := hm.arrive now b rel
   rw [good.clock] at k
   rcases k with ⟨es, rel', at', on, -⟩ | ⟨-, -, -, es, rel', at', on⟩
@@ -145,9 +145,9 @@ theorem MeetsRfc.arrive_onTime (hm : MeetsRfc m api r rd bound back backUp Rel s
 was done: the log can be finished from the next moment. -/
 theorem MeetsRfc.prepare_onTime (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
     {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (now : U64) (rel : Rel s l h)
-    (good : OnTimeAt r l now.val) :
+    (good : OnTimeAt r l (callTime now)) :
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧ Rel s' (l ++ es) h ∧
-      OnTimeAt r (l ++ es) now.val ∧ (o = none → r.Recoverable (l ++ es) (now.val + 1)) := by
+      OnTimeAt r (l ++ es) (callTime now) ∧ (o = none → r.Recoverable (l ++ es) (callTime now + 1)) := by
   obtain ⟨o, s', es, e, rel', at', some', none'⟩ := hm.prepare now rel
   rw [good.clock] at at' some' none'
   cases o with
@@ -431,9 +431,9 @@ inductive DrivenReach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A
     (backUp : Ur → Ab → Prop) (sized : Rq → Nat → Prop) (s₀ : S) : Nat → S → Prop
   | start : DrivenReach m api backUp sized s₀ 0 s₀
   | step {T : Nat} {s s' : S} {now : U64} :
-      DrivenReach m api backUp sized s₀ T s → T ≤ now.val →
-      (∀ w : U64, m.LayerInst.wake s = ok w → now.val ≤ max w.val T) →
-      OneCall m api backUp sized now s s' → DrivenReach m api backUp sized s₀ now.val s'
+      DrivenReach m api backUp sized s₀ T s → T ≤ callTime now →
+      (∀ w : U64, m.LayerInst.wake s = ok w → callTime now ≤ max w.val T) →
+      OneCall m api backUp sized now s s' → DrivenReach m api backUp sized s₀ (callTime now) s'
 
 /-- A driven run is a run. -/
 theorem DrivenReach.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
