@@ -71,7 +71,7 @@ abbrev LayerEv :=
   Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf HostQ HostA Nr
 
 /-- The translated `Takes` instance for `Tcp`. -/
-abbrev tcpTakes {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls) :=
+noncomputable abbrev tcpTakes {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls) :=
   Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
     mem
 
@@ -396,7 +396,7 @@ reset record (`ack = 0`, `flags = RST`). -/
 def abortResetOwed (ends : conn.Ends) (seqNo : U32) (tos : U8) (hop : Option U8)
     (ts_present : Bool) (ts_val ts_ecr : U32) : Owed :=
   { ends := ends, seq := seqNo, ack := 0#u32, flags := arrive.RST, tos := tos, hop_limit := hop,
-    ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
+    ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr, syn := SynOptions.NONE }
 
 /-! ## Host-level invariants (`ClockInv` and `HostQueueInv`) -/
 
@@ -4444,16 +4444,13 @@ structure RowsInv {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow L
     r1.state = .Listen → r2.state = .Listen →
     r1.ends.local_port = r2.ends.local_port →
     bounds_overlap r1.bound r2.bound = ok false
-  /-- The saved incarnation retains the state needed to return to TIME-WAIT.
-  Configuration is read from the current row and its latest call history. -/
+  /-- A row that took a SYN handed from TIME-WAIT (`reopen.from_tw`, set when a
+  listener's SYN-RECEIVED takes it; native `Tcp::arrive`) is in SYN-RECEIVED, and
+  its ISS is due or above the old SND.MAX `reopen.prev_max` (RFC 9293 3.6.1 MAY-2
+  condition (1)). -/
   reopen_saved_sync : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.reopen.from_tw = true →
     row.state = .SynReceived ∧
-    inc.start = .reopened ∧
-    ∃ sv pre prev, row.reopen.saved = some sv ∧
-      cs (slotRecordId i row) = pre ++ [prev, inc] ∧
-      TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
-        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
       ReopenSeatIss row
 
 /-- The connected-row facts of slot `i`. -/
