@@ -269,29 +269,19 @@ private theorem assemble_merge_from_total (rows : Slice assemble.Run) (len i : U
         simp only [hlt, ↓reduceIte]
         obtain ⟨run, hrun, -⟩ := ok_of_spec (Slice.index_usize_spec rows j (by omega))
         rw [hrun, bind_ok]
-        have hstep : ∃ hi1 gone1,
-            (if run.start <= hi_cur then do
-              let hi2 ← if run.«end» > hi_cur then ok run.«end» else ok hi_cur
-              let gone2 ← gone + 1#usize
-              ok (hi2, gone2)
-            else ok (hi_cur, gone)) = ok (hi1, gone1) ∧
-            i.val + 1 + gone1.val ≤ j.val + 1 := by
-          by_cases hle : run.start <= hi_cur
-          · simp only [hle, ↓reduceIte]
-            let hi2 : U64 := if run.«end» > hi_cur then run.«end» else hi_cur
-            have hhi2 : (if run.«end» > hi_cur then ok run.«end» else ok hi_cur) = ok hi2 := by
-              by_cases h : run.«end» > hi_cur <;> simp [hi2, h]
-            obtain ⟨gone2, hgone2, hgone2v⟩ := ok_of_spec
-              (UScalar.add_spec (x := gone) (y := 1#usize) (by rw [usize_max_eq]; omega))
-            simp only [hhi2, hgone2, bind_ok]
-            exact ⟨hi2, gone2, rfl, by omega⟩
-          · simp only [hle, ↓reduceIte]
-            exact ⟨hi_cur, gone, rfl, by omega⟩
-        obtain ⟨hi1, gone1, hst, hgone1⟩ := hstep
-        obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec
-          (UScalar.add_spec (x := j) (y := 1#usize) (by rw [usize_max_eq]; omega))
-        simp only [hst, hj1, bind_ok, uncurry_apply_pair]
-        exact ih hi1 gone1 j1 (by omega) (by omega) (by omega)
+        by_cases hgt : run.start > hi_cur
+        · simp only [hgt, ↓reduceIte]
+          exact ⟨hi_cur, gone, rfl, by omega⟩
+        · simp only [hgt, ↓reduceIte]
+          let hi2 : U64 := if run.«end» > hi_cur then run.«end» else hi_cur
+          have hhi2 : (if run.«end» > hi_cur then ok run.«end» else ok hi_cur) = ok hi2 := by
+            by_cases h : run.«end» > hi_cur <;> simp [hi2, h]
+          obtain ⟨gone2, hgone2, hgone2v⟩ := ok_of_spec
+            (UScalar.add_spec (x := gone) (y := 1#usize) (by rw [usize_max_eq]; omega))
+          obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec
+            (UScalar.add_spec (x := j) (y := 1#usize) (by rw [usize_max_eq]; omega))
+          simp only [hhi2, hgone2, hj1, bind_ok]
+          exact ih hi2 gone2 j1 (by omega) (by omega) (by omega)
       · simp only [hlt, ↓reduceIte]
         exact ⟨hi_cur, gone, rfl, by omega⟩
   have h0v : (0#usize).val = 0 := rfl
