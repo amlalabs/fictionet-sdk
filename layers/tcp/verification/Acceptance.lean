@@ -2211,7 +2211,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 2739017867898481681)
+  (pin := 17287816126667594660)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2635,7 +2635,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 15180046721038481347)
+  (pin := 7995273992574773721)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2648,7 +2648,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 6888821698481868248)
+  (pin := 12191563824030645230)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
   (witness := by
@@ -2699,12 +2699,14 @@ theorem sat_add_u8_eq (a b r : U8) (h : min 255 (a.val + b.val) = r.val) :
 theorem retransmit_timeout_abort_wit :
     ∃ c', output.Conn.retransmit_timeout asRef asMut asRefRuns asMutRuns r1r2AbortRow 6000#u64 = ok c' := by
   unfold output.Conn.retransmit_timeout seq.sub0
-    conn.ReopenState.has_saved ring.Ring.clear assemble.Runs.clear
-    arrive.Conn.close_row
-  have hcl : conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns r1r2AbortRow =
-      ok r1r2AbortRow := by
+    ring.Ring.clear assemble.Runs.clear
+    arrive.Conn.close_row flight.Flight.clear flight.Flight.clear_groups flight.Flight.cancel_retry
+  have hcl : ∀ f, conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns
+      { r1r2AbortRow with flight := f } = ok { r1r2AbortRow with flight := f } := by
+    intro f
     unfold conn.Conn.clear_limited_transmit conn.COLD_LIMITED
     simp [r1r2AbortRow, row, lift]
+  simp only [bind_ok]
   rw [hcl, bind_ok]
   simp only [r1r2AbortRow, r1r2AbortRetrans, row, defSendCold, defSettings, defReports, defReopen,
     lift, bind_ok, uncurry_apply_pair,
@@ -2956,13 +2958,10 @@ theorem soft_icmp_reading : icmp.reading softIcmpMsg false = ok .Soft := by
 
 theorem soft_icmp_error_wit :
     ∃ c', icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns icmpWindowRow softIcmpMsg false 0#u32 = ok (.Kept, c') := by
-  unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote
-  rw [soft_icmp_reading, bind_ok]
-  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-  rw [soft_icmp_lift_wit, bind_ok]
-  rw [ite_eq_right (show ¬ (4294967296#u64 < icmpWindowRow.incarnation.send.una) from by decide)]
-  rw [ite_eq_right (show ¬ (4294967296#u64 ≥ icmpWindowRow.incarnation.send.max) from by decide)]
-  simp only [icmpWindowRow, row, defSettings, defReports, bind_ok, ↓reduceIte]
+  unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote icmp.Conn.sent_unacknowledged
+  simp only [soft_icmp_lift_wit, soft_icmp_reading, bind_ok]
+  simp only [icmpWindowRow, row, defSettings, defReports, bind_ok, ↓reduceIte,
+    Bool.false_eq_true]
   exact ⟨_, rfl⟩
 
 #rfc_acceptance TcpLayerTier1.icmp_soft_report_rfc
@@ -3038,18 +3037,22 @@ def chalThrottledRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
         challenge_interval_ms := 1000#u64 } }
 
 theorem owe_challenge_throttled_wit :
-    conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns chalThrottledRow = ok chalThrottledRow := by
+    ∃ c', conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns chalThrottledRow = ok c' := by
   unfold conn.Conn.owe_challenge_ack seq.sub0
+  rw [if_neg (show ¬ (chalThrottledRow.incarnation.recv_cold.invalid_ack_at ≤ chalThrottledRow.now) from
+    by first | decide | simp [chalThrottledRow, row, defRecvCold, conn.RecvCold.EMPTY, seq.FAR, U64.rMax])]
   simp only [bind_ok]
   rw [sat_sub_u64_eq chalThrottledRow.now chalThrottledRow.incarnation.challenge.window_ms 400#u64 (by decide)]
   rw [ite_eq_right (show ¬ ((decide (chalThrottledRow.incarnation.challenge.count = 0#u32) ||
     decide (400#u64 ≥ chalThrottledRow.settings.challenge_interval_ms)) = true) from by decide)]
   simp only [bind_ok, uncurry_apply_pair]
   rw [ite_eq_right (show ¬ (chalThrottledRow.incarnation.challenge.count < chalThrottledRow.settings.challenge_limit) from by decide)]
+  exact ⟨_, rfl⟩
 
 #rfc_acceptance TcpLayerTier1.owe_challenge_ack_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, chalThrottledRow, chalThrottledRow,
-    owe_challenge_throttled_wit, trivial⟩)
+  (witness := by
+    obtain ⟨c', hc'⟩ := owe_challenge_throttled_wit
+    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, chalThrottledRow, c', hc', trivial⟩)
   (mutant conn.Conn.owe_challenge_ack := fun _ _ _ _ c =>
     ok { c with
          incarnation :=
@@ -3065,19 +3068,25 @@ theorem owe_challenge_throttled_wit :
             ack_owed := true,
             challenge := { chalThrottledRow.incarnation.challenge with
               count := core.num.U32.saturating_add chalThrottledRow.incarnation.challenge.count 1#u32 } } }
-    have h := (claim asRef asMut asRefRuns asMutRuns chalThrottledRow cBad rfl).2.2.1 (by simp [chalThrottledRow])
+    have hnl : ¬ (chalThrottledRow.incarnation.recv_cold.invalid_ack_at.val ≤ chalThrottledRow.now.val ∧
+        chalThrottledRow.now.val - chalThrottledRow.incarnation.recv_cold.invalid_ack_at.val <
+          conn.INVALID_RATELIMIT_MS.val) := fun hl => by
+      have := hl.1
+      simp [chalThrottledRow, row, defRecvCold, conn.RecvCold.EMPTY, seq.FAR, U64.rMax] at this
+    have h := ((claim asRef asMut asRefRuns asMutRuns chalThrottledRow cBad rfl).2 hnl).2.2.1
+      (by simp [chalThrottledRow])
     have ha := h.1
     simp [cBad, chalThrottledRow] at ha)
-  (pin := 11456201903403625778)
+  (pin := 13643585232707850479)
 
-#rfc_acceptance TcpLayerTier1.can_reopen_time_wait_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, trivial⟩)
-  (mutant arrive.Conn.can_reopen_time_wait := fun _ _ _ _ c _ =>
+#rfc_acceptance TcpLayerTier1.may_hand_off_time_wait_rfc
+  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, false, trivial⟩)
+  (mutant arrive.Conn.may_hand_off_time_wait := fun _ _ _ _ c _ _ =>
     ok (match c.incarnation.state with | .TimeWait => true | _ => false))
   (refutes := fun claim => by
-    have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR
+    have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR false
     simp [rowT, rowA, ackSegR, seq.LIMIT, seq.FAR] at h)
-  (pin := 11018552741761492705)
+  (pin := 16138343217163728916)
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
 
@@ -3668,112 +3677,35 @@ theorem plan_row_reopen_wit :
     decide)
   (pin := 14847079106353002763)
 
-def twSavedInc : conn.Incarnation :=
-  { row.incarnation with
-    state := .TimeWait,
-    ts_recent := 7#u32,
-    last_ack_sent := 100#u64,
-    timers := { row.incarnation.timers with time_wait := 5000#u64, wake := 5000#u64 },
-    send := { row.incarnation.send with iss := 0#u64, una := 200#u64, «next» := 200#u64, «max» := 200#u64 },
-    recv := { row.incarnation.recv with irs := 0#u64, «next» := 100#u64, edge := 100#u64, urgent := 100#u64 } }
-
-def twSavedRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
-  { row with
-    incarnation := { row.incarnation with state := .SynReceived },
-    reopen := { saved := some twSavedInc, from_tw := true, prev_max := 200#u64 } }
-
-/-- The saved TIME-WAIT deadline (5000 ms) has not passed at the row clock (0). -/
-theorem twSaved_not_expired :
-    ¬ ((twSavedInc.timers.time_wait.val ≤ twSavedRow.now.val ∧
-        twSavedInc.timers.time_wait.val < seq.FAR.val) ∨
-      (twSavedRow.now = seq.FAR ∧ twSavedInc.tw_at_far = true)) := by
-  have hnow : twSavedRow.now.val = 0 := rfl
-  have htw : twSavedInc.timers.time_wait.val = 5000 := rfl
-  have hfar : twSavedInc.tw_at_far = false := rfl
-  rintro (⟨h, _⟩ | ⟨_, h⟩)
-  · rw [hnow, htw] at h
-    exact absurd h (by decide)
-  · rw [hfar] at h
-    cases h
-
-theorem min64_ok (a b : U64) : ∃ m, seq.min64 a b = ok m := by
-  unfold seq.min64; by_cases h : a < b <;> simp [h]
-
-theorem restore_tw_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
-    ∃ c', arrive.Conn.restore_time_wait iR iM eR eM c = ok c' := by
-  unfold arrive.Conn.restore_time_wait ring.Ring.clear assemble.Runs.clear
-    alive.Conn.settle_idle
-  cases c.reopen.saved with
-  | none => exact ⟨c, rfl⟩
-  | some saved =>
-    simp only [lift, bind_ok]
-    split <;>
-      (simp only [bind_ok]
-       split <;>
-         (simp only [bind_ok]
-          obtain ⟨m, hm⟩ := refresh_cold_mask_ok iR iM eR eM _
-          rw [hm, bind_ok]
-          exact ⟨_, rfl⟩))
-
-theorem reset_tw_ok :
-    ∃ c_rst c_res,
-      arrive.Conn.restore_time_wait asRef asMut asRefRuns asMutRuns twSavedRow = ok c_rst ∧
-      arrive.Conn.reset asRef asMut asRefRuns asMutRuns twSavedRow = ok c_res := by
-  obtain ⟨c_rst, hrst⟩ := restore_tw_ok asRef asMut asRefRuns asMutRuns twSavedRow
-  refine ⟨c_rst, c_rst, hrst, ?_⟩
-  unfold arrive.Conn.reset conn.ReopenState.has_saved
-  have ⟨_, _, _, _, _, clock⟩ := TcpLayerTier1.restore_time_wait_fields
-    asRef asMut asRefRuns asMutRuns twSavedRow c_rst hrst rfl
-  obtain ⟨deadline, atFar⟩ := Prod.mk.inj (Option.some.inj clock)
-  obtain ⟨due, run, dueIff⟩ := TcpLayerTier1.time_wait_due_spec
-    asRef asMut asRefRuns asMutRuns c_rst twSavedRow.now
-  have clear : due = false := by
-    cases due with
-    | false => rfl
-    | true =>
-      have expired := (dueIff.mp rfl).2
-      rw [← deadline, ← atFar] at expired
-      exact False.elim (twSaved_not_expired expired)
-  have step : arrive.Conn.restore_time_wait_at asRef asMut asRefRuns asMutRuns
-      twSavedRow twSavedRow.now = ok c_rst := by
-    rw [arrive.Conn.restore_time_wait_at, hrst, bind_ok, run, bind_ok, clear]
-    rfl
-  simpa only [twSavedRow, bind_ok, uncurry_apply_pair, Bool.and_self, ↓reduceIte] using step
-
-theorem owe_chal_tw_ok :
-    ∃ c_chal, conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns twSavedRow = ok c_chal := by
+theorem owe_chal_rowT_ok :
+    ∃ c_chal, conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns rowT = ok c_chal := by
   unfold conn.Conn.owe_challenge_ack seq.sub0
+  rw [if_neg (show ¬ (rowT.incarnation.recv_cold.invalid_ack_at ≤ rowT.now) from
+    by first | decide | simp [rowT, rowA, defRecvCold, conn.RecvCold.EMPTY, seq.FAR, U64.rMax])]
   simp only [bind_ok]
-  rw [sat_sub_u64_eq twSavedRow.now twSavedRow.incarnation.challenge.window_ms 0#u64 (by decide)]
-  rw [ite_eq_left (show (decide (twSavedRow.incarnation.challenge.count = 0#u32) ||
-    decide (0#u64 ≥ twSavedRow.settings.challenge_interval_ms)) = true from by decide)]
+  rw [sat_sub_u64_eq rowT.now rowT.incarnation.challenge.window_ms 0#u64 (by decide)]
+  rw [ite_eq_left (show (decide (rowT.incarnation.challenge.count = 0#u32) ||
+    decide (0#u64 ≥ rowT.settings.challenge_interval_ms)) = true from by decide)]
   simp only [bind_ok, uncurry_apply_pair]
-  rw [ite_eq_right (show ¬ (0#u32 < twSavedRow.settings.challenge_limit) from by decide)]
+  rw [ite_eq_right (show ¬ (0#u32 < rowT.settings.challenge_limit) from by decide)]
   exact ⟨_, rfl⟩
 
 #rfc_acceptance TcpLayerTier1.challenge_ack_and_tw_reopen_rfc
   (witness := by
-    obtain ⟨c_chal, hchal⟩ := owe_chal_tw_ok
-    obtain ⟨c_rst, c_res, hrst, hres⟩ := reset_tw_ok
+    obtain ⟨c_chal, hchal⟩ := owe_chal_rowT_ok
     obtain ⟨okFlag, row', built', hplan⟩ := plan_row_reopen_wit
-    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, twSavedRow, c_chal, c_rst, c_res, reopenRow, row',
-      ackSegR, Array.repeat 32#usize 0#u8, emptyBuilt, built', 0#u64, okFlag,
-      hchal, hrst, hres, syn_unsent_reopen_wit, rfl, hplan, trivial⟩)
-  (mutant arrive.Conn.reset := fun _ _ _ _ c =>
-    ok { c with incarnation := { c.incarnation with state := .Closed } })
+    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, c_chal, reopenRow, row',
+      ackSegR, false, Array.repeat 32#usize 0#u8, emptyBuilt, built', 0#u64, okFlag,
+      hchal, syn_unsent_reopen_wit, rfl, hplan, trivial⟩)
+  (mutant arrive.Conn.may_hand_off_time_wait := fun _ _ _ _ c _ _ =>
+    ok (match c.incarnation.state with | .TimeWait => true | _ => false))
   (refutes := fun claim => by
-    obtain ⟨c_chal, hchal⟩ := owe_chal_tw_ok
-    obtain ⟨c_rst, -, hrst, -⟩ := reset_tw_ok
+    obtain ⟨c_chal, hchal⟩ := owe_chal_rowT_ok
     obtain ⟨okFlag, row', built', hplan⟩ := plan_row_reopen_wit
-    have h := (claim asRef asMut asRefRuns asMutRuns twSavedRow c_chal c_rst
-      { twSavedRow with incarnation := { twSavedRow.incarnation with state := .Closed } }
-      reopenRow row' ackSegR (Array.repeat 32#usize 0#u8) emptyBuilt built' 0#u64 okFlag
-      hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 twSavedInc rfl rfl rfl
-    have hst := h.1
-    rw [ite_eq_right twSaved_not_expired] at hst
-    cases hst)
-  (pin := 13261906093530462880)
+    have h := (claim asRef asMut asRefRuns asMutRuns rowT c_chal reopenRow row' ackSegR false
+      (Array.repeat 32#usize 0#u8) emptyBuilt built' 0#u64 okFlag hchal syn_unsent_reopen_wit rfl hplan).2.1
+    simp [rowT, rowA, ackSegR, seq.LIMIT, seq.FAR] at h)
+  (pin := 2944086844063187806)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 
