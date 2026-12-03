@@ -1560,7 +1560,7 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2 :=
     ⟨hslot_emit, hne_cl, hgl, hrm_emit⟩
-  have := ((TcpLayerTopInv.RowSlotWf.connected hCR.slot_wf) hft).max_lt_limit
+  have := ((hCR.slot_wf.connected hft)).max_lt_limit
   have issUna := (hCR.slot_wf.connected hft).iss_le_una
   have unaNext := (hCR.slot_wf.connected hft).una_le_next
   have nextMax := (hCR.slot_wf.connected hft).next_le_max

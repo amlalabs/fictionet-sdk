@@ -2061,7 +2061,6 @@ theorem synRecv_nonProcess_step_plus
         closed_inc_ended := fun hno =>
           (hno ⟨at_, row', TcpLayerTopFrameHost.slot_at H, hne_cl, rfl, hmatch'⟩).elim
         reopen_saved_sync := ?_ }
-    have := hwf0.challenge_le
     · have f21 := hfw0.keep_alive_from
       have f22 := hfw0.una_since
       have f23 := hfw0.outstanding_since

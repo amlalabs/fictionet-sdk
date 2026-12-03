@@ -354,7 +354,6 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         receive_shift_sync := h.receive_shift_sync
         pre_sync_clean := h.pre_sync_clean
         send_max_le_buf := h.send_max_le_buf
-        have := (hfr hf).keep_alive_from
         slot_wf := { h.slot_wf with
             closed := fun hc => absurd hc (ne_closed_of_ft hft)
             listener := fun hl => absurd hl (ne_listen_of_ft hft)
