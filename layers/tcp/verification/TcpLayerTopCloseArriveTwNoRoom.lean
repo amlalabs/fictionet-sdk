@@ -2187,11 +2187,6 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow Ls : Type}
   have hQ := hrel.host_queue
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
-  have := (hwf0.connected h4t).iss_le_una
-  have := (hwf0.connected h4t).next_le_max
-  have := (hwf0.connected h4t).una_le_next
-  have := (hwf0.connected h4t).una_since
-  have := (hwf0.connected h4t).window_fits_shift
   have hiss_lo := (hwf0.connected h4t).iss_min
   have hmax_lim := (hwf0.connected h4t).max_lt_limit
   have maxWin := (hwf0.connected h4t).max_window_limit

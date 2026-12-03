@@ -32,14 +32,6 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow Ls : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ends ce now = ok (reply, next) := by
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
   unfold SlotWf at wf
-  have := wf.ack_delay_le
-  have := wf.challenge_le
-  have := wf.early_rows
-  have := wf.keep_alive_ms_ok
-  have := wf.recv_storage
-  have := wf.sacked_rows
-  have := wf.send_storage
-  have := wf.user_timeout_ms_ok
   have ring := wf.recv_ring
   have sendRing := wf.send_ring
   have board := wf.sack_board

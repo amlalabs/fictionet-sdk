@@ -74,7 +74,6 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
   have hnft : ¬ HasFourTuple listener.state := id
   have hstL : listener.state = .Listen := rfl
   obtain ⟨htr, htp, httw, _, hti, htw⟩ := listenRow_timers X rs
-  have := h0.slot_wf.challenge_le
   have w := h0.slot_wf
   have hwfF := w.connected hft
   have hedge : row.recv.edge.val - row.recv.next.val ≤ 1073741824 := hwfF.window_limit

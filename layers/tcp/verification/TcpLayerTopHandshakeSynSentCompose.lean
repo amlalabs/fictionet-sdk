@@ -1939,16 +1939,6 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow Ls : Type}
     (facts rel reads rows records selected' state sent list matched).1.early_far
   have hwfRing := (rows.slot_wf slot row selected').recv_ring
   have hwf := (rows.slot_wf slot row selected').connected tuple
-  have := hwf.edge_lt_limit
-  have := hwf.irs_le_next
-  have := hwf.irs_min
-  have := hwf.max_window_limit
-  have := hwf.next_le_edge
-  have := hwf.send_room
-  have := hwf.send_shift_le
-  have := hwf.send_window_limit
-  have := hwf.window_fits_shift
-  have := hwf.window_limit
   have unaNext := hwf.una_le_next
   have nextMax := hwf.next_le_max
   have maxLimit := hwf.max_lt_limit

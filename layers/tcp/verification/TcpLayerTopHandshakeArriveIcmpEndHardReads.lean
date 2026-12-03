@@ -1110,10 +1110,6 @@ theorem passive_hard_icmp_closed_slot_inv {M B E W O Ls : Type}
     · intro ready
       exact sound.2 (TcpLayerTopTimersTickCloseRow.coldRx_close_row
         (row := listener) ready rfl rfl (le_refl _) notRestored rfl rfl rfl rfl rfl)
-  have := old.slot_wf.early_rows
-  have := old.slot_wf.recv_storage
-  have := old.slot_wf.sacked_rows
-  have := old.slot_wf.send_storage
   have recvWf := old.slot_wf.recv_ring
   have sendWf := old.slot_wf.send_ring
   have sack := old.slot_wf.sack_board

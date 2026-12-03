@@ -785,22 +785,6 @@ theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow Ls : Type}
     Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
   have four : HasFourTuple row.state := ready.live
-  have := ((rows.slot_wf at_ row slot).connected four).edge_lt_limit
-  have := ((rows.slot_wf at_ row slot).connected four).irs_le_next
-  have := ((rows.slot_wf at_ row slot).connected four).irs_min
-  have := ((rows.slot_wf at_ row slot).connected four).keep_alive_from
-  have := ((rows.slot_wf at_ row slot).connected four).last_heard
-  have := ((rows.slot_wf at_ row slot).connected four).max_window_limit
-  have := ((rows.slot_wf at_ row slot).connected four).next_le_edge
-  have := ((rows.slot_wf at_ row slot).connected four).outstanding_since
-  have := ((rows.slot_wf at_ row slot).connected four).receive_shift_le
-  have := ((rows.slot_wf at_ row slot).connected four).rto_max
-  have := ((rows.slot_wf at_ row slot).connected four).rto_min
-  have := ((rows.slot_wf at_ row slot).connected four).send_shift_le
-  have := ((rows.slot_wf at_ row slot).connected four).send_window_limit
-  have := ((rows.slot_wf at_ row slot).connected four).una_since
-  have := ((rows.slot_wf at_ row slot).connected four).window_fits_shift
-  have := ((rows.slot_wf at_ row slot).connected four).window_limit
   have flight := ((rows.slot_wf at_ row slot).connected four).send_room
   have finPosition := ((rows.slot_wf at_ row slot).connected four).fin_sent
   have events := trace.events_ok

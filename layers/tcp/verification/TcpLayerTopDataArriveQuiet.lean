@@ -180,14 +180,6 @@ theorem arrive_open_total_of_sync {M B E Rw Ow Ls : Type}
     exact arrive_open_general_with_sync_total_spec c seg bytes _ _ _ state wf sound fit text
   have slots := wf
   unfold SlotWf at slots
-  have := slots.ack_delay_le
-  have := slots.challenge_le
-  have := slots.early_rows
-  have := slots.keep_alive_ms_ok
-  have := slots.recv_storage
-  have := slots.sacked_rows
-  have := slots.send_storage
-  have := slots.user_timeout_ms_ok
   have recvRing := slots.recv_ring
   have sendRing := slots.send_ring
   have sackBoard := slots.sack_board

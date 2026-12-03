@@ -1905,7 +1905,6 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow Ls : Type}
   have hslot := hact.1
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
-  have := hwf0.challenge_le
   have hrbuf0 := hwf0.recv_ring
   have hsbuf0 := hwf0.send_ring
   have hrcap0 := hwf0.recv_storage

@@ -155,12 +155,6 @@ theorem closing_due_kept_plus
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := relS.witness
   have h4tA : HasFourTuple row.state := (IsCloseOrOpenState.of_closing state).four
   have hwfA := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRowsA hslot
-  have := ((hwfA.connected h4tA)).keep_alive_from
-  have := ((hwfA.connected h4tA)).last_heard
-  have := ((hwfA.connected h4tA)).outstanding_since
-  have := ((hwfA.connected h4tA)).rto_max
-  have := ((hwfA.connected h4tA)).rto_min
-  have := ((hwfA.connected h4tA)).una_since
   have a17 := (hwfA.connected h4tA).config_valid
   have a18 := (hwfA.connected h4tA).estimate_bounded
   have a26 := (hwfA.connected h4tA).congestion_wf

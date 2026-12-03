@@ -125,9 +125,6 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
   obtain ⟨at', hfin, _, hat_lt⟩ := s15
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   unfold SlotWf at hwf ⊢
-  have := hwf.challenge_le
-  have := hwf.keep_alive_ms_ok
-  have := hwf.user_timeout_ms_ok
   have a1 := hwf.recv_ring
   have a2 := hwf.send_ring
   have hF := hwf.connected

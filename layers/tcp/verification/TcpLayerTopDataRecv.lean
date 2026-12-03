@@ -96,10 +96,6 @@ theorem call_receive_records {M Bf Rn Rw Ow Ls : Type}
     · intro synchronized
       have hft : HasFourTuple row.state := by
         rcases synchronized with state | state | state <;> simp [HasFourTuple, state]
-      have := ((hrows.slot_wf nm.row row hslot).connected hft).irs_le_next
-      have := ((hrows.slot_wf nm.row row hslot).connected hft).irs_min
-      have := ((hrows.slot_wf nm.row row hslot).connected hft).window_fits_shift
-      have := ((hrows.slot_wf nm.row row hslot).connected hft).window_limit
       have shift := ((hrows.slot_wf nm.row row hslot).connected hft).receive_shift_le
       have next := ((hrows.slot_wf nm.row row hslot).connected hft).next_le_edge
       have edge := ((hrows.slot_wf nm.row row hslot).connected hft).edge_lt_limit

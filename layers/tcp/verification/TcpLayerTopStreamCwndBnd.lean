@@ -348,8 +348,6 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
   have nextMax := ready.next_max
   have unaMax := ready.una_max
   have hwf := (rows.slot_wf at_ row slot).connected four
-  have := hwf.max_lt_limit
-  have := hwf.next_le_max
   have unaNext := hwf.una_le_next
   have maxSpan := hwf.send_room
   -- SYN sent: an established log has our SYN acknowledged

@@ -660,10 +660,6 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow Ls : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  have := bound.max_window_limit
-  have := bound.send_room
-  have := bound.send_shift_le
-  have := bound.send_window_limit
   have cycle := bound.iss_min
   have := bound.iss_le_una
   have unaNext := bound.una_le_next

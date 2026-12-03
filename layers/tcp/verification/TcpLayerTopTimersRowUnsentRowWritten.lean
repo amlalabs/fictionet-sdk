@@ -151,10 +151,6 @@ theorem unsent_row_written {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf R
   subst preparedRow
   have sentClock : row.now = effNow s' now := rowClock.trans effective.symm
   have hwf := hRows'.slot_wf at_ row hslot_keep
-  have := hwf.ack_delay_le
-  have := hwf.challenge_le
-  have := hwf.keep_alive_ms_ok
-  have := hwf.user_timeout_ms_ok
   have hsack := hwf.sack_board
   have hfour_wf := hwf.connected
   obtain ⟨_, _, _, _, _, hspan, _, _, _, hrsh, _, _, hle_edge, _, _, hedge_lt,

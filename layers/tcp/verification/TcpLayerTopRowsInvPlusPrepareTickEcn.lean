@@ -289,10 +289,6 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow Ls} {l : List (C
       have hinc'_proto : inc'.proto = inc.proto := by
         change proj (entries inc'.log) = proj (entries inc.log)
         rw [hinc'_ent]; unfold proj; rw [List.filterMap_append]; simp [Entry.event?]
-      have := (hRows.1.slot_wf at_ row slot).ack_delay_le
-      have := (hRows.1.slot_wf at_ row slot).challenge_le
-      have := (hRows.1.slot_wf at_ row slot).keep_alive_ms_ok
-      have := (hRows.1.slot_wf at_ row slot).user_timeout_ms_ok
       have hsack_wf := (hRows.1.slot_wf at_ row slot).sack_board
       have hft_wf := (hRows.1.slot_wf at_ row slot).connected
       obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,

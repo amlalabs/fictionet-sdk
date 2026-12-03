@@ -120,23 +120,6 @@ theorem call_close_sync
   have hwfI := hrows.slot_wf nm.row r hslI
   have hft_r0 : HasFourTuple r.state := by
     rcases hsync_st with hst | hst | hst <;> simp [HasFourTuple, hst]
-  have := (hwfI.connected hft_r0).edge_lt_limit
-  have := (hwfI.connected hft_r0).irs_le_next
-  have := (hwfI.connected hft_r0).irs_min
-  have := (hwfI.connected hft_r0).keep_alive_from
-  have := (hwfI.connected hft_r0).last_heard
-  have := (hwfI.connected hft_r0).max_window_limit
-  have := (hwfI.connected hft_r0).next_le_edge
-  have := (hwfI.connected hft_r0).outstanding_since
-  have := (hwfI.connected hft_r0).receive_shift_le
-  have := (hwfI.connected hft_r0).rto_max
-  have := (hwfI.connected hft_r0).rto_min
-  have := (hwfI.connected hft_r0).send_shift_le
-  have := (hwfI.connected hft_r0).send_window_limit
-  have := (hwfI.connected hft_r0).una_since
-  have := (hwfI.connected hft_r0).window_fits_shift
-  have := (hwfI.connected hft_r0).window_limit
-  have := (hwfI.connected hft_r0).window_storage
   have b2_iss_le := (hwfI.connected hft_r0).iss_le_una
   have nextLeMax := (hwfI.connected hft_r0).next_le_max
   have := (hwfI.connected hft_r0).una_le_next

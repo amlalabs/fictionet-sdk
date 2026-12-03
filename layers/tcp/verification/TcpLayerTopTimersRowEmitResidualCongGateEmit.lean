@@ -48,10 +48,6 @@ theorem hgate_at_emit {M Bf Rn Rw Ow Ls : Type}
         partialAckResend inc.agreed (entries inc.log ++ [.sent tx more]) (entries inc.log).length = false →
         row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val := by
   have hft : HasFourTuple row.state := ready.live
-  have := (hRows.slot_wf at_ row hslot).ack_delay_le
-  have := (hRows.slot_wf at_ row hslot).challenge_le
-  have := (hRows.slot_wf at_ row hslot).keep_alive_ms_ok
-  have := (hRows.slot_wf at_ row hslot).user_timeout_ms_ok
   have w_sack := (hRows.slot_wf at_ row hslot).sack_board
   have w_ft0 := (hRows.slot_wf at_ row hslot).connected
   obtain ⟨_, f_iss_una, f_una_nxt, f_nxt_max, _, f_max_span, _⟩ := w_ft0 hft

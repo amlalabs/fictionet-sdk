@@ -514,24 +514,6 @@ theorem close_fin_flight
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
   intro at' hsent
   have four : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
-  have := ((hRows.slot_wf at_ c hslot).connected four).edge_lt_limit
-  have := ((hRows.slot_wf at_ c hslot).connected four).irs_le_next
-  have := ((hRows.slot_wf at_ c hslot).connected four).irs_min
-  have := ((hRows.slot_wf at_ c hslot).connected four).keep_alive_from
-  have := ((hRows.slot_wf at_ c hslot).connected four).last_heard
-  have := ((hRows.slot_wf at_ c hslot).connected four).max_lt_limit
-  have := ((hRows.slot_wf at_ c hslot).connected four).max_window_limit
-  have := ((hRows.slot_wf at_ c hslot).connected four).next_le_edge
-  have := ((hRows.slot_wf at_ c hslot).connected four).outstanding_since
-  have := ((hRows.slot_wf at_ c hslot).connected four).receive_shift_le
-  have := ((hRows.slot_wf at_ c hslot).connected four).rto_max
-  have := ((hRows.slot_wf at_ c hslot).connected four).rto_min
-  have := ((hRows.slot_wf at_ c hslot).connected four).send_room
-  have := ((hRows.slot_wf at_ c hslot).connected four).send_shift_le
-  have := ((hRows.slot_wf at_ c hslot).connected four).send_window_limit
-  have := ((hRows.slot_wf at_ c hslot).connected four).una_since
-  have := ((hRows.slot_wf at_ c hslot).connected four).window_fits_shift
-  have := ((hRows.slot_wf at_ c hslot).connected four).window_limit
   have hiss_le_una := ((hRows.slot_wf at_ c hslot).connected four).iss_le_una
   have huna_le_nxt := ((hRows.slot_wf at_ c hslot).connected four).una_le_next
   have hnxt_le_max := ((hRows.slot_wf at_ c hslot).connected four).next_le_max

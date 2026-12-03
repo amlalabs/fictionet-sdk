@@ -211,23 +211,6 @@ theorem synRecv_controlOnly_of_sent_or_ack {M Bf Rn Rw Ow Ls : Type}
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
   have wf := (rows.slot_wf slot row selected).connected four
-  have := wf.edge_lt_limit
-  have := wf.irs_le_next
-  have := wf.irs_min
-  have := wf.keep_alive_from
-  have := wf.last_heard
-  have := wf.max_window_limit
-  have := wf.next_le_edge
-  have := wf.outstanding_since
-  have := wf.receive_shift_le
-  have := wf.rto_max
-  have := wf.rto_min
-  have := wf.send_shift_le
-  have := wf.send_window_limit
-  have := wf.una_since
-  have := wf.window_fits_shift
-  have := wf.window_limit
-  have := wf.window_storage
   have hdiff := wf.send_room
   obtain ⟨inc, last, matched, _⟩ := wf.matched
   apply synRecv_controlOnly_of_rto_or_ack reads selected state last matched addr network data decode

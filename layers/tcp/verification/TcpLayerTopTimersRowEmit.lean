@@ -782,25 +782,6 @@ theorem prepare_row_origin_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M
           apply UScalar.eq_of_val_eq
           rw [effNow_val]; omega
         have hwf_slot := (hRows'.slot_wf at_ row hslot).connected ready.live
-        have := hwf_slot.edge_lt_limit
-        have := hwf_slot.irs_le_next
-        have := hwf_slot.irs_min
-        have := hwf_slot.keep_alive_from
-        have := hwf_slot.last_heard
-        have := hwf_slot.max_lt_limit
-        have := hwf_slot.max_window_limit
-        have := hwf_slot.next_le_edge
-        have := hwf_slot.next_le_max
-        have := hwf_slot.outstanding_since
-        have := hwf_slot.receive_shift_le
-        have := hwf_slot.rto_max
-        have := hwf_slot.rto_min
-        have := hwf_slot.send_room
-        have := hwf_slot.send_shift_le
-        have := hwf_slot.send_window_limit
-        have := hwf_slot.una_since
-        have := hwf_slot.window_fits_shift
-        have := hwf_slot.window_limit
         have huna_nxt := hwf_slot.una_le_next
         have hfin_slot := hwf_slot.fin_sent
         have hfinAt : ∀ at' : U64, row.incarnation.send.fin = conn.Fin.Sent at' →
@@ -2580,14 +2561,6 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf R
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨cs', _, hRows', _, _⟩ := rel'.witness
   have hwf0 := hRows'.slot_wf at_ row hslot
-  have := hwf0.ack_delay_le
-  have := hwf0.challenge_le
-  have := hwf0.early_rows
-  have := hwf0.keep_alive_ms_ok
-  have := hwf0.recv_storage
-  have := hwf0.sacked_rows
-  have := hwf0.send_storage
-  have := hwf0.user_timeout_ms_ok
   have hwf_sb := hwf0.send_ring
   have hsack := hwf0.sack_board
   have hft_wf := hwf0.connected
@@ -2719,14 +2692,6 @@ theorem emit_row_wire_spec {M Bf Rn Rw Ow Ls : Type} {mem : memory.Memory M Bf R
   subst row0
   obtain ⟨_, _, hRows', _, _⟩ := rel'.witness
   have hwf0 := hRows'.slot_wf at_ row hslot
-  have := hwf0.ack_delay_le
-  have := hwf0.challenge_le
-  have := hwf0.early_rows
-  have := hwf0.keep_alive_ms_ok
-  have := hwf0.recv_storage
-  have := hwf0.sacked_rows
-  have := hwf0.send_storage
-  have := hwf0.user_timeout_ms_ok
   have hwf_sb := hwf0.send_ring
   have hft_wf := hwf0.connected
   obtain ⟨_, _, _, _, _, hspan_max, _⟩ := hft_wf ready.live

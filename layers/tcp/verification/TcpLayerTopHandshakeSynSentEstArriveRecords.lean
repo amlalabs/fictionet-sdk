@@ -515,17 +515,6 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow Ls : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have bound := (rows.slot_wf at_ row slot).connected fourTuple
-  have := bound.edge_lt_limit
-  have := bound.irs_le_next
-  have := bound.irs_min
-  have := bound.iss_le_una
-  have := bound.max_window_limit
-  have := bound.next_le_edge
-  have := bound.send_room
-  have := bound.send_shift_le
-  have := bound.send_window_limit
-  have := bound.window_fits_shift
-  have := bound.window_limit
   have cycle := bound.iss_min
   have unaNext := bound.una_le_next
   have nextMax := bound.next_le_max

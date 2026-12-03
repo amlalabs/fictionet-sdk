@@ -166,14 +166,6 @@ theorem emitRecCtx_of
   have hRows := hRowsP.1
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot
-  have := hwf0.ack_delay_le
-  have := hwf0.challenge_le
-  have := hwf0.early_rows
-  have := hwf0.keep_alive_ms_ok
-  have := hwf0.recv_storage
-  have := hwf0.sacked_rows
-  have := hwf0.send_storage
-  have := hwf0.user_timeout_ms_ok
   have w_rb := hwf0.recv_ring
   have w_ft0 := hwf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, f_rsh, _, _, f_nxt_ed, f_ed_1g, f_ed_sh, f_ed_lim,

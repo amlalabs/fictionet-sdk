@@ -1536,10 +1536,6 @@ theorem plan_held_buffer_positive {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Held) :
       0 < row.send_buffer.len.val := by
-    have := wf.ack_delay_le
-    have := wf.challenge_le
-    have := wf.keep_alive_ms_ok
-    have := wf.user_timeout_ms_ok
     have sack := wf.sack_board
     have bounds := wf.connected
     obtain ⟨_, _, lower, upper, maximum, span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, congestion, _⟩ := bounds four

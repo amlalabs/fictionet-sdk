@@ -169,10 +169,6 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow Ls} {l : Lis
       hst hop hnotw hmax retry hr2 hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
-  have := hold.slot_wf.early_rows
-  have := hold.slot_wf.recv_storage
-  have := hold.slot_wf.sacked_rows
-  have := hold.slot_wf.send_storage
   have a1 := hold.slot_wf.recv_ring
   have a2 := hold.slot_wf.send_ring
   have a7 := hold.slot_wf.sack_board
