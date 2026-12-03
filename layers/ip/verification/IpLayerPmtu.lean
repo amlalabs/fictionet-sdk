@@ -329,437 +329,238 @@ theorem u32_sat_sub_val (a b : U32) :
   have := Nat.two_pow_pos UScalarTy.U32.numBits
   scalar_tac
 
-/-- The cache entry selected by the IPv4 destination. -/
-def pathSlot4 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) : PathMtu4 :=
-  h.pmtu4.val[dst.val % 61]'(by simpa using Nat.mod_lt dst.val (by decide : 0 < 61))
 
-/-- Read the native array as a cache of occupied, destination-tagged slots. -/
-def ipv4CacheOf (slots : Std.Array PathMtu4 61#usize) : Whole.Pmtu4Cache :=
+theorem u64_sat_sub_val (a b : U64) :
+    (core.num.U64.saturating_sub a b).val = a.val - b.val := by
+  change (max 0 (a.val - b.val)) % 2 ^ UScalarTy.U64.numBits = _
+  rw [Nat.zero_max, Nat.mod_eq_of_lt]
+  have := a.hmax
+  have := Nat.two_pow_pos UScalarTy.U64.numBits
+  scalar_tac
+
+/-- A caller arena that is `SliceLawful`: `as_mut` shows what `as_ref` shows,
+and a slice of the same length written back is what `as_ref` then shows. -/
+theorem lawful_mut {X T : Type} {r : core.convert.AsRef X (Slice T)}
+    {m : core.convert.AsMut X (Slice T)} (law : Machines.Storage.SliceLawful r m) {x : X}
+    {s : Slice T} (href : r.as_ref x = ok s) :
+    ∃ back, m.as_mut x = ok (s, back) ∧
+      ∀ s', s'.length = s.length → r.as_ref (back s') = ok s' := by
+  obtain ⟨s0, back, hr0, hm0, hwb⟩ := law x
+  have : s0 = s := by
+    have := hr0.symm.trans href
+    simpa using this
+  subst this
+  exact ⟨back, hm0, hwb⟩
+
+theorem ordU16_max_val (x y : U16) : (core.cmp.impls.OrdU16.max x y).val = max x.val y.val := by
+  unfold core.cmp.impls.OrdU16.max
+  split
+  · rename_i hlt
+    have : y.val < x.val := hlt
+    omega
+  · rename_i hlt
+    have : ¬ y.val < x.val := hlt
+    omega
+
+theorem min_forward_val : fictionet_proto_ip.ipv4.MIN_FORWARD_MTU.val = 68 := by
+  unfold fictionet_proto_ip.ipv4.MIN_FORWARD_MTU; rfl
+
+theorem v4_header_val : v4.HEADER.val = 20 := by
+  unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+
+theorem v6_header_val : v6.HEADER.val = 40 := by
+  unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
+
+/-- The entry an IPv4 destination picks among `n` entries
+(`Host::payload_max4`: `destination as usize % path_mtu_entries.0`). -/
+theorem slot4_spec (dst : U32) (n : Usize) (hn : 0 < n.val) :
+    ∃ i : Usize, UScalar.cast .Usize dst % n = ok i ∧ i.val = dst.val % n.val := by
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.rem_spec (UScalar.cast .Usize dst) (y := n) (by omega))
+  exact ⟨i, hi, by rw [hiv, U32.cast_Usize_val_eq]⟩
+
+section Native4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+
+/-- The IPv4 cache entry the destination picks among the first `n` entries. -/
+def pathSlot4 (s : Slice PathMtu4) (n : Nat) (dst : U32) : PathMtu4 :=
+  s.val.getD (dst.val % n) NO_PMTU4
+
+theorem pathSlot4_eq (s : Slice PathMtu4) (n : Nat) (dst : U32) (h : dst.val % n < s.val.length) :
+    pathSlot4 s n dst = s.val[dst.val % n] := by
+  unfold pathSlot4
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
+  rfl
+
+/-- Whether the IPv4 entry `e` holds a path MTU for `dst` at the host's clock:
+an IPv4 path MTU was learned, `e` holds one for `dst`, and it has not expired
+(`Host::payload_max4`). -/
+def holds4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (e : PathMtu4) (dst : U32) : Bool :=
+  h.learned_pmtu.1 && (((e.mtu != 0#u16) && decide (e.destination = dst)) && decide (h.now < e.expires))
+
+/-- The longest IPv4 payload to `dst` when the host's IPv4 path MTU entries
+are `s`: the link's, or less when an entry holding for `dst` says less. -/
+def payload4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s : Slice PathMtu4) (dst : U32) :
+    Nat :=
+  if holds4 h (pathSlot4 s h.path_mtu_entries.1.val dst) dst = true then
+    min h.payload_max.1.val ((pathSlot4 s h.path_mtu_entries.1.val dst).mtu.val - 20)
+  else h.payload_max.1.val
+
+theorem payload4_le (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s : Slice PathMtu4)
+    (dst : U32) : payload4 h s dst ≤ h.payload_max.1.val := by
+  unfold payload4
+  split
+  · exact Nat.min_le_left _ _
+  · exact Nat.le_refl _
+
+/-- `Host::payload_max4`. -/
+theorem payload_max4_native (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) {s : Slice PathMtu4}
+    (hs : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref h.pmtu4 = ok s)
+    (hcount : h.learned_pmtu.1 = true →
+      0 < h.path_mtu_entries.1.val ∧ h.path_mtu_entries.1.val ≤ s.length)
+    (dst : U32) :
+    ∃ r, Host.payload_max4 mem h dst = ok r ∧ r.val = payload4 h s dst := by
+  unfold Host.payload_max4 payload4 holds4
+  rcases hpl : h.payload_max with ⟨link, l6⟩
+  rcases hl : h.learned_pmtu with ⟨b, b6⟩
+  rcases hc : h.path_mtu_entries with ⟨n, n6⟩
+  rw [hl, hc] at hcount
+  cases b
+  · exact ⟨link, by simp, by simp⟩
+  · obtain ⟨hpos, hle⟩ := hcount rfl
+    obtain ⟨i, hi, hiv⟩ := slot4_spec dst n hpos
+    have hlt : i.val < s.length := by rw [hiv]; exact lt_of_lt_of_le (Nat.mod_lt _ hpos) hle
+    obtain ⟨e, he, hev⟩ := ok_of_spec (Slice.index_usize_spec s i hlt)
+    have hslot : pathSlot4 s n.val dst = e := by
+      rw [pathSlot4_eq s n.val dst (by rw [← hiv]; exact hlt), hev]
+      simp only [hiv]
+    simp only [hslot, hs, lift, bind_ok, hi, he, ↓reduceIte, Bool.true_and]
+    by_cases hh : ((e.mtu != 0#u16 && decide (e.destination = dst)) && decide (h.now < e.expires)) = true
+    · rw [if_pos hh, if_pos hh]
+      let payload := core.num.U32.saturating_sub (UScalar.cast .U32 e.mtu) (UScalar.cast .U32 v4.HEADER)
+      have hval : payload.val = e.mtu.val - 20 := by
+        unfold payload
+        rw [u32_sat_sub_val, UScalar.cast_val_eq, UScalar.cast_val_eq]
+        have h1 : e.mtu.val < 2 ^ UScalarTy.U32.numBits := by
+          have := e.mtu.hmax
+          scalar_tac
+        rw [Nat.mod_eq_of_lt h1, v4_header_val]
+        rfl
+      change ∃ r, (if payload < link then ok payload else ok link) = ok r ∧
+        r.val = min link.val (e.mtu.val - 20)
+      by_cases hb : payload < link
+      · exact ⟨payload, by simp [hb], by rw [← hval, min_eq_right (Nat.le_of_lt hb)]⟩
+      · exact ⟨link, by simp [hb], by rw [← hval, min_eq_left (Nat.le_of_not_gt hb)]⟩
+    · rw [if_neg hh, if_neg hh]
+      exact ⟨link, rfl, rfl⟩
+
+/-- The configured IPv4 path MTU floor, at least 68 (`Host::lower_pmtu4`). -/
+def floorU4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : U16 :=
+  core.cmp.impls.OrdU16.max h.config.ipv4_path_mtu_floor fictionet_proto_ip.ipv4.MIN_FORWARD_MTU
+
+theorem floorU4_val (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) :
+    (floorU4 h).val = max h.config.ipv4_path_mtu_floor.val 68 := by
+  rw [floorU4, ordU16_max_val, min_forward_val]
+
+/-- The entry `Host::lower_pmtu4` writes for `dst` and a reported `mtu`: the
+MTU raised to the floor, held for the expiry, marked held when the report was
+below the floor. -/
+def rowOf4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (mtu : U16) :
+    PathMtu4 :=
+  { destination := dst, mtu := core.cmp.impls.OrdU16.max mtu (floorU4 h),
+    expires := core.num.U64.saturating_add h.now h.config.path_mtu_expiry_ms.1,
+    floor := if mtu < floorU4 h then PathFloor.Held else PathFloor.Above }
+
+theorem rowOf4_mtu (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (mtu : U16) :
+    (rowOf4 h dst mtu).mtu.val = max mtu.val (floorU4 h).val := ordU16_max_val _ _
+
+/-- When `Host::lower_pmtu4` leaves the host as it is: no entries; a report
+above the path's current MTU; or the current MTU again, at or above the floor,
+for a path whose entry is not this destination's or is less than half way to
+its expiry (Linux `__ip_rt_update_pmtu`). -/
+def lowerKeeps4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s : Slice PathMtu4)
+    (dst : U32) (mtu : U16) : Prop :=
+  h.path_mtu_entries.1.val = 0 ∨
+    payload4 h s dst + 20 < max mtu.val (floorU4 h).val ∨
+    (max mtu.val (floorU4 h).val = payload4 h s dst + 20 ∧ (floorU4 h).val ≤ mtu.val ∧
+      (¬ ((pathSlot4 s h.path_mtu_entries.1.val dst).mtu ≠ 0#u16 ∧
+          (pathSlot4 s h.path_mtu_entries.1.val dst).destination = dst) ∨
+        h.now.val < (pathSlot4 s h.path_mtu_entries.1.val dst).expires.val -
+          h.config.path_mtu_expiry_ms.1.val / 2))
+
+/-- `Host::lower_pmtu4`: the host is kept as it is (`lowerKeeps4`), or the
+destination's entry becomes `rowOf4` and an IPv4 path MTU is learned; nothing
+else changes. -/
+theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) {s : Slice PathMtu4}
+    (hs : mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref h.pmtu4 = ok s)
+    (law : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
+      mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
+    (hcount : h.path_mtu_entries.1.val ≤ s.length)
+    (hwidth : h.payload_max.1.val + 20 ≤ U32.max) (dst : U32) (mtu : U16) :
+    ∃ h', Host.lower_pmtu4 mem h dst mtu = ok h' ∧
+      (lowerKeeps4 h s dst mtu → h' = h) ∧
+      (¬ lowerKeeps4 h s dst mtu →
+        h' = { h with learned_pmtu := (true, h.learned_pmtu.2), pmtu4 := h'.pmtu4 } ∧
+        ∃ s', mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref h'.pmtu4 = ok s' ∧
+          s'.val = s.val.set (dst.val % h.path_mtu_entries.1.val) (rowOf4 h dst mtu)) := by
+  obtain ⟨back, hmut, hwb⟩ := lawful_mut law hs
+  have hm1v : (core.cmp.impls.OrdU16.max mtu (floorU4 h)).val = max mtu.val (floorU4 h).val :=
+    ordU16_max_val _ _
+  have hcastm : (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val =
+      max mtu.val (floorU4 h).val := by
+    rw [U16.cast_U32_val_eq, hm1v]
+  have hconv : ∀ x : U16, core.convert.num.FromU32U16.from x = UScalar.cast .U32 x := fun _ => rfl
+  have hhdr : (UScalar.cast .U32 v4.HEADER).val = 20 := by
+    rw [UScalar.cast_val_eq, v4_header_val]; rfl
+  unfold Host.lower_pmtu4
+  simp only [lift, bind_ok, hconv]
+  rcases hc : h.path_mtu_entries with ⟨n, n6⟩
+  rcases hl : h.learned_pmtu with ⟨b, b6⟩
+  rcases hx : h.config.path_mtu_expiry_ms with ⟨ex, ex6⟩
+  unfold lowerKeeps4
+  simp only [hc, hl, hx]
+  done
+
+end Native4
+
+/-! ## The IPv4 path MTU entries read as `Whole.Pmtu4Cache` -/
+
+section Cache4
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+
+/-- The IPv4 entries `s` of host `h` read as a cache of occupied,
+destination-tagged slots: an entry is there while it holds at the host's
+clock (`Host::payload_max4`). -/
+def ipv4CacheOf (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (s : Slice PathMtu4) :
+    Whole.Pmtu4Cache :=
   fun i =>
-    let row := slots.val[i.val]'(by simp)
-    if row.mtu = 0#u16 then none else some (row.destination.bv, row.mtu.val)
+    let row := s.val.getD i.val NO_PMTU4
+    if h.learned_pmtu.1 = true ∧ row.mtu ≠ 0#u16 ∧ h.now < row.expires then
+      some (row.destination.bv, row.mtu.val)
+    else none
 
-theorem ipv4CacheOf_limit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (link : Nat) (dst : U32) :
-    (ipv4CacheOf h.pmtu4).limit link dst.bv =
-      if (pathSlot4 h dst).mtu ≠ 0#u16 ∧ (pathSlot4 h dst).destination = dst then
-        min link (pathSlot4 h dst).mtu.val else link := by
-  unfold Whole.Pmtu4Cache.limit ipv4CacheOf Whole.Pmtu4Cache.slot
-  change (match (if (pathSlot4 h dst).mtu = 0#u16 then none
-      else some ((pathSlot4 h dst).destination.bv, (pathSlot4 h dst).mtu.val)) with
+theorem ipv4CacheOf_limit (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (s : Slice PathMtu4) (hn : h.path_mtu_entries.1.val = 61) (link : Nat) (dst : U32) :
+    (ipv4CacheOf h s).limit link dst.bv =
+      if holds4 h (pathSlot4 s h.path_mtu_entries.1.val dst) dst = true then
+        min link (pathSlot4 s h.path_mtu_entries.1.val dst).mtu.val else link := by
+  rw [hn]
+  unfold Whole.Pmtu4Cache.limit ipv4CacheOf Whole.Pmtu4Cache.slot holds4
+  change (match (if h.learned_pmtu.1 = true ∧ (pathSlot4 s 61 dst).mtu ≠ 0#u16 ∧
+        h.now < (pathSlot4 s 61 dst).expires then
+      some ((pathSlot4 s 61 dst).destination.bv, (pathSlot4 s 61 dst).mtu.val) else none) with
     | some (tag, mtu) => if tag = dst.bv then min link mtu else link
     | none => link) = _
-  have htag : (pathSlot4 h dst).destination.bv = dst.bv ↔
-      (pathSlot4 h dst).destination = dst :=
+  have htag : (pathSlot4 s 61 dst).destination.bv = dst.bv ↔
+      (pathSlot4 s 61 dst).destination = dst :=
     ⟨fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h), fun h => congrArg UScalar.bv h⟩
-  by_cases hz : (pathSlot4 h dst).mtu = 0#u16 <;> simp [hz, htag]
+  by_cases hb : h.learned_pmtu.1 = true <;>
+  by_cases hz : (pathSlot4 s 61 dst).mtu = 0#u16 <;>
+  by_cases ht : h.now < (pathSlot4 s 61 dst).expires <;>
+  by_cases hd : (pathSlot4 s 61 dst).destination = dst <;>
+  simp [hb, hz, ht, hd, htag]
 
-private theorem pmtu4_slot_spec (dst : U32) :
-    ∃ i : Usize, UScalar.cast .Usize dst % PMTU4_SLOTS = ok i ∧ i.val = dst.val % 61 := by
-  have hw : 32 ≤ UScalarTy.Usize.numBits := by
-    cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *]
-  have hd : (UScalar.cast .Usize dst).val = dst.val := by
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt]
-    exact (by simpa [UScalarTy.numBits] using dst.hmax : dst.val < 2 ^ 32).trans_le
-      (Nat.pow_le_pow_right (by decide) hw)
-  have h61 : PMTU4_SLOTS = 61#usize := by simp [PMTU4_SLOTS]
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.rem_spec (UScalar.cast .Usize dst) (y := PMTU4_SLOTS)
-    (by rw [h61]; decide))
-  exact ⟨i, hi, by simpa [hd, h61] using hiv⟩
-
-/-- The send payload limit at a destination, using the matching learned MTU when present. -/
-theorem payload_max4_native {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) :
-    ∃ r, Host.payload_max4 mem h dst = ok r ∧
-      r.val = if (pathSlot4 h dst).mtu ≠ 0#u16 ∧ (pathSlot4 h dst).destination = dst
-        then min h.payload_max.1.val ((pathSlot4 h dst).mtu.val - 20) else h.payload_max.1.val := by
-  obtain ⟨i, hi, hi'⟩ := pmtu4_slot_spec dst
-  obtain ⟨e, he, hev⟩ := ok_of_spec (Array.index_usize_spec h.pmtu4 i
-    (by rw [hi']; simpa [Array.length] using Nat.mod_lt dst.val (by decide : 0 < 61)))
-  have hslot : e = pathSlot4 h dst := by
-    rw [hev]
-    unfold pathSlot4
-    congr
-  unfold Host.payload_max4
-  rw [lift, bind_ok, hi, bind_ok, he, bind_ok, ← hslot]
-  rcases hpl : h.payload_max with ⟨link, other⟩
-  by_cases hh : e.mtu ≠ 0#u16 ∧ e.destination = dst
-  · simp [hh, lift]
-    let payload := core.num.U32.saturating_sub (UScalar.cast .U32 e.mtu) (UScalar.cast .U32 v4.HEADER)
-    have hval : payload.val = e.mtu.val - 20 := by
-      unfold payload
-      rw [u32_sat_sub_val, UScalar.cast_val_eq, UScalar.cast_val_eq]
-      have h1 : e.mtu.val < 2 ^ UScalarTy.U32.numBits := by
-        have := e.mtu.hmax
-        scalar_tac
-      have h2 : v4.HEADER.val = 20 := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-      rw [Nat.mod_eq_of_lt h1, h2]
-      rfl
-    change ∃ r, (if payload < link then ok payload else ok link) = ok r ∧
-      r.val = min link.val (e.mtu.val - 20)
-    by_cases hb : payload < link
-    · exact ⟨payload, by simp [hb], by rw [← hval, min_eq_right (Nat.le_of_lt hb)]⟩
-    · exact ⟨link, by simp [hb], by rw [← hval, min_eq_left (Nat.le_of_not_gt hb)]⟩
-  · push Not at hh
-    by_cases hm : e.mtu = 0#u16
-    · simp [hm]
-    · simp [hm, hh hm]
-
-/-- Reducing an IPv4 path MTU changes exactly the tagged slot selected by the
-destination. The 68-byte floor is checked by the report reader. -/
-theorem lower_pmtu4_observed {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (mtu : U16) (link : Nat)
-    (hlink : 68 ≤ link) (hwidth : link ≤ 65535)
-    (hpayload : h.payload_max.1.val = link - 20) (hmtu : 68 ≤ mtu.val)
-    (hfloor : (pathSlot4 h dst).mtu ≠ 0#u16 → 68 ≤ (pathSlot4 h dst).mtu.val) :
-    ∃ p : Std.Array PathMtu4 61#usize,
-      Host.lower_pmtu4 mem h dst mtu = ok { h with pmtu4 := p } ∧
-      ipv4CacheOf p = (ipv4CacheOf h.pmtu4).lower link dst.bv mtu.val ∧
-      ((∀ row ∈ h.pmtu4.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) →
-        ∀ row ∈ p.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) := by
-  obtain ⟨r, hr, hrv⟩ := payload_max4_native mem h dst
-  have hlimit : r.val + 20 = (ipv4CacheOf h.pmtu4).limit link dst.bv := by
-    rw [ipv4CacheOf_limit, hrv, hpayload]
-    split
-    · rename_i hh
-      have := hfloor hh.1
-      omega
-    · omega
-  have hrbound : r.val ≤ link - 20 := by
-    rw [hrv, hpayload]
-    split
-    · exact min_le_left _ _
-    · exact Nat.le_refl _
-  have h20 : v4.HEADER.val = 20 := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  have hwidth32 : 65535 < 2 ^ UScalarTy.U32.numBits := by decide
-  have hcast : (UScalar.cast .U32 v4.HEADER).val = 20 := by
-    rw [UScalar.cast_val_eq, h20, Nat.mod_eq_of_lt (by omega)]
-  have hmtuCast : (UScalar.cast .U32 mtu).val = mtu.val := by
-    have := mtu.hmax
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by scalar_tac)]
-  obtain ⟨threshold, hthreshold, htval⟩ :=
-    ok_of_spec (UScalar.add_spec (x := r) (y := UScalar.cast .U32 v4.HEADER) (by scalar_tac))
-  have htotal : threshold.val = (ipv4CacheOf h.pmtu4).limit link dst.bv := by
-    rw [htval, hcast, hlimit]
-  have hcmp : (UScalar.cast .U32 mtu < threshold) ↔
-      mtu.val < (ipv4CacheOf h.pmtu4).limit link dst.bv := by
-    change (UScalar.cast .U32 mtu).val < threshold.val ↔ _
-    rw [hmtuCast, htotal]
-  unfold Host.lower_pmtu4 Whole.Pmtu4Cache.lower
-  simp only [lift, bind_ok]
-  have hconvert : core.convert.num.FromU32U16.from mtu = UScalar.cast .U32 mtu := rfl
-  rw [hconvert, hr, bind_ok, hthreshold, bind_ok]
-  by_cases hh : mtu.val < (ipv4CacheOf h.pmtu4).limit link dst.bv
-  · obtain ⟨i, hi, hiv⟩ := pmtu4_slot_spec dst
-    obtain ⟨p, hp, hpv⟩ := ok_of_spec (Array.update_spec h.pmtu4 i ⟨dst, mtu⟩
-      (by rw [hiv]; simpa [Array.length] using Nat.mod_lt dst.val (by decide : 0 < 61)))
-    refine ⟨p, by simp [hcmp.mpr hh, hi, hp], ?_, ?_⟩
-    · simp only [hh, ↓reduceIte]
-      funext j
-      have hi' : i.val = (Whole.Pmtu4Cache.slot dst.bv).val := hiv
-      by_cases he : j = Whole.Pmtu4Cache.slot dst.bv
-      · have hj : j.val = i.val := by rw [he, hi']
-        have hm : mtu ≠ 0#u16 := fun e => by rw [e] at hmtu; contradiction
-        simp only [ipv4CacheOf, hpv, Array.set_val_eq, hj, List.getElem_set_self]
-        rw [ite_eq_right hm, ite_eq_left he]
-      · have hj : i.val ≠ j.val := fun e => he (Fin.ext (e.symm.trans hi'))
-        simp [ipv4CacheOf, hpv, Array.set_val_eq, he, List.getElem_set_ne hj]
-    · intro old row inside occupied
-      rw [hpv, Array.set_val_eq] at inside
-      rcases List.mem_or_eq_of_mem_set inside with previous | rfl
-      · exact old row previous occupied
-      · exact hmtu
-  · have hn : ¬ UScalar.cast .U32 mtu < threshold := fun e => hh (hcmp.mp e)
-    exact ⟨h.pmtu4, by rw [ite_eq_right hn], by rw [ite_eq_right hh], id⟩
-
-private theorem fragmentation_needed_plateau_from {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (corrected : U16)
-    (plateaus : Std.Array U16 9#usize) (floor : ∀ x ∈ plateaus.val, 68 ≤ (x : U16).val) :
-    ∀ (fuel : Nat) (index : Usize), 9 - index.val ≤ fuel →
-      ∃ mtu : U16,
-        v4.fragmentation_needed_loop mem h dst corrected plateaus index =
-          Host.lower_pmtu4 mem h dst mtu ∧
-        mtu.val = ((plateaus.val.drop index.val |>.map UScalar.val).find?
-          (fun p => p < corrected.val)).getD 68 ∧ 68 ≤ mtu.val := by
-  have hlen : plateaus.val.length = 9 := by simp
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro index remain
-    have past : ¬ index < 9#usize := by
-      change ¬ index.val < 9
-      omega
-    refine ⟨68#u16, ?_, ?_, by decide⟩
-    · unfold v4.fragmentation_needed_loop
-      simp [lift, show ¬ index.val < 9 from past]
-    · rw [List.drop_eq_nil_of_le (by omega)]
-      rfl
-  | succ fuel ih =>
-    intro index remain
-    by_cases live : index < 9#usize
-    · have below : index.val < 9 := live
-      obtain ⟨p, hp, hval⟩ := ok_of_spec (Array.index_usize_spec plateaus index
-        (by simpa [Array.length] using below))
-      have hidx : index.val < plateaus.val.length := by omega
-      have drop : plateaus.val.drop index.val = p :: plateaus.val.drop (index.val + 1) := by
-        rw [List.drop_eq_getElem_cons hidx, hval]
-      by_cases take : p < corrected
-      · refine ⟨p, ?_, ?_, ?_⟩
-        · unfold v4.fragmentation_needed_loop
-          simp [lift, below, hp, show p.val < corrected.val from take]
-        · have lt : p.val < corrected.val := take
-          simp [drop, lt]
-        · rw [hval]
-          exact floor _ (List.getElem_mem hidx)
-      · obtain ⟨next, hn, hnv⟩ := ok_of_spec
-          (UScalar.add_spec (x := index) (y := 1#usize) (by scalar_tac))
-        have hnext : next.val = index.val + 1 := hnv
-        obtain ⟨mtu, run, value, bound⟩ := ih next (by omega)
-        refine ⟨mtu, ?_, ?_, bound⟩
-        · unfold v4.fragmentation_needed_loop
-          simp [lift, below, hp, show ¬ p.val < corrected.val from take, hn, run]
-        · have nlt : ¬ p.val < corrected.val := take
-          simpa [drop, List.find?_cons, nlt, hnext] using value
-    · refine ⟨68#u16, ?_, ?_, by decide⟩
-      · unfold v4.fragmentation_needed_loop
-        simp [lift, show ¬ index.val < 9 from live]
-      · have nlt : ¬ index.val < 9 := live
-        rw [List.drop_eq_nil_of_le (by omega)]
-        rfl
-
-/-- Search the configured legacy MTU plateaus down to the IPv4 minimum. -/
-theorem fragmentation_needed_plateau {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (corrected : U16) :
-    ∃ mtu : U16,
-      v4.fragmentation_needed_loop mem h dst corrected
-        (Array.make 9#usize [32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16,
-          1492#u16, 1006#u16, 508#u16, 296#u16]) 0#usize =
-        Host.lower_pmtu4 mem h dst mtu ∧
-      mtu.val = ([32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296].find?
-        (fun p => p < corrected.val)).getD 68 ∧ 68 ≤ mtu.val := by
-  let plateaus : Std.Array U16 9#usize :=
-    Array.make 9#usize [32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16,
-      1492#u16, 1006#u16, 508#u16, 296#u16]
-  have floor : ∀ x ∈ plateaus.val, 68 ≤ (x : U16).val := by
-    intro x hx
-    simp [plateaus, Array.make_val] at hx
-    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-  have hvalues : plateaus.val.map UScalar.val =
-      [32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296] := by
-    simp only [plateaus, Array.make_val, List.map_cons, List.map_nil]
-    rfl
-  obtain ⟨mtu, run, value, bound⟩ :=
-    fragmentation_needed_plateau_from mem h dst corrected plateaus floor 9 0#usize (by decide)
-  exact ⟨mtu, run, by simpa only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hvalues] using value, bound⟩
-
-/-- The IPv4 receive limit is based on the link, and the send limit uses the
-cache entry for the remote address when the entry matches. -/
-theorem max_sizes4_native {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) (query : U32 × U32 × U8)
-    (hlo : 576 ≤ s.host.config.mtu.val) (hhi : s.host.config.mtu.val ≤ 65535)
-    (hpayload : s.host.payload_max.1.val = s.host.config.mtu.val - 20) :
-    ∃ ans : U32 × U32,
-      Ip.max_sizes4 mem s now query = ok ans ∧ ans.1.val = s.host.config.mtu.val - 20 ∧
-      ans.2.val =
-        if (pathSlot4 s.host query.2.1).mtu ≠ 0#u16 ∧
-            (pathSlot4 s.host query.2.1).destination = query.2.1 then
-          min (s.host.config.mtu.val - 20) ((pathSlot4 s.host query.2.1).mtu.val - 20)
-        else s.host.config.mtu.val - 20 := by
-  apply ok_of_spec
-  have hlenMax : LENGTH_MAX = 65535#usize := by unfold LENGTH_MAX; rfl
-  have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  unfold Ip.max_sizes4
-  rw [hlenMax, hhdr4]
-  have hgt : s.host.config.mtu > 576#usize ∨ s.host.config.mtu.val = 576 := by
-    by_cases h : s.host.config.mtu > 576#usize
-    · exact Or.inl h
-    · exact Or.inr (by scalar_tac)
-  have hem : (if s.host.config.mtu > 576#usize then ok s.host.config.mtu else ok 576#usize) ⦃ em => em.val = s.host.config.mtu.val ⦄ := by
-    rcases hgt with h | h
-    · simp [h, WP.spec_ok]
-    · have hng : ¬ (s.host.config.mtu > 576#usize) := by scalar_tac
-      simp [hng, WP.spec_ok, h]
-  obtain ⟨em, hem', hemv⟩ := ok_of_spec hem
-  rw [hem', bind_ok]
-  have hnotgt : ¬ (em > 65535#usize) := by scalar_tac
-  simp only [hnotgt, ↓reduceIte]
-  obtain ⟨diff, hdiff', hdiff⟩ := ok_of_spec (UScalar.sub_spec (x := em) (y := 20#usize) (by scalar_tac))
-  rw [hdiff', bind_ok, bind_ok]
-  obtain ⟨r, hr, hrv⟩ := payload_max4_native mem s.host query.2.1
-  rcases query with ⟨src, dst, tos⟩
-  dsimp only at hr hrv
-  change (do
-    let payload ← Host.payload_max4 mem s.host dst
-    ok (UScalar.cast .U32 diff, payload)) ⦃ _ ⦄
-  rw [hr, bind_ok, WP.spec_ok]
-  refine ⟨?_, by rw [hrv, hpayload]⟩
-  have diffVal : diff.val = em.val - 20 := hdiff.1
-  have hlt : s.host.config.mtu.val - 20 < 2 ^ UScalarTy.U32.numBits := by
-    have : 65535 < 2 ^ UScalarTy.U32.numBits := by decide
-    omega
-  rw [UScalar.cast_val_eq, diffVal, hemv, Nat.mod_eq_of_lt hlt]
-
-/-- The native query answers the IPv4 maximum-size rule under the cache
-reading. The caller establishes the floor of each occupied slot. -/
-theorem max_sizes4_observed {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) (query : U32 × U32 × U8)
-    (cfg : HostConfig) (paths : HostPaths)
-    (hlo : 576 ≤ s.host.config.mtu.val) (hhi : s.host.config.mtu.val ≤ 65535)
-    (hpayload : s.host.payload_max.1.val = s.host.config.mtu.val - 20)
-    (hrcv : cfg.emtu4 = s.host.config.mtu.val)
-    (hsnd : paths.sendLimit cfg
-        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ =
-      s.host.config.mtu.val)
-    (hfloor : (pathSlot4 s.host query.2.1).mtu ≠ 0#u16 →
-      68 ≤ (pathSlot4 s.host query.2.1).mtu.val) :
-    ∃ ans : U32 × U32,
-      Ip.max_sizes4 mem s now query = ok ans ∧
-      Whole.MaxSizesWithPmtu4 cfg paths (ipv4CacheOf s.host.pmtu4)
-        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ ans.1.val ans.2.val := by
-  obtain ⟨ans, hquery, hr, hs⟩ := max_sizes4_native mem s now query hlo hhi hpayload
-  refine ⟨ans, hquery, rfl, ?_, ?_⟩
-  · change ans.1.val + 20 = cfg.emtu4
-    omega
-  · change ans.2.val + 20 =
-      (ipv4CacheOf s.host.pmtu4).limit (paths.sendLimit cfg
-        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩)
-        (addr4 (natBytes 4 query.2.1.val))
-    rw [hsnd, addr4_natBytes, ipv4CacheOf_limit, hs]
-    split
-    · rename_i h
-      have := hfloor h.1
-      omega
-    · omega
-
-theorem pmtu6_slot_spec (d : U128) :
-    ∃ s : Usize, pmtu6_slot d = ok s ∧ s.val = d.val % 61 := by
-  unfold pmtu6_slot
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.rem_spec d (y := 61#u128) (by decide))
-  refine ⟨UScalar.cast .Usize i, by rw [hi, bind_ok], ?_⟩
-  have h61 : (61#u128 : U128).val = 61 := rfl
-  rw [UScalar.cast_val_eq, hiv, h61]
-  apply Nat.mod_eq_of_lt
-  have : d.val % 61 < 61 := Nat.mod_lt _ (by decide)
-  have : (61 : Nat) < 2 ^ UScalarTy.Usize.numBits := by
-    have := Nat.pow_le_pow_right (show 0 < 2 by decide) (show 32 ≤ UScalarTy.Usize.numBits by
-      cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *])
-    omega
-  omega
-
-theorem index_slot (t : Std.Array Pmtu6 61#usize) (s : Usize) (hs : s.val < 61) :
-    Array.index_usize t s = ok (slot t.val s.val) := by
-  have hlen : s.val < t.length := by have := t.property; simp [Array.length] at *; omega
-  obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec t s hlen)
-  rw [hx, hxv]
-  have : s.val < t.val.length := by have := t.property; simp at this; omega
-  unfold slot; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem this]; rfl
-
-/-- `path_payload6`: the link's longest payload, or the entry's PMTU less the
-40-octet header when that is less. -/
-theorem path_payload6_spec (t : Std.Array Pmtu6 61#usize) (link : U32) (d : U128) :
-    ∃ r : U32, path_payload6 t link d = ok r ∧
-      r.val = (if (slot t.val (d.val % 61)).mtu.val = 0 then link.val
-        else min ((slot t.val (d.val % 61)).mtu.val - 40) link.val) := by
-  obtain ⟨s, hs, hsv⟩ := pmtu6_slot_spec d
-  have hslt : s.val < 61 := by rw [hsv]; exact Nat.mod_lt _ (by decide)
-  unfold path_payload6
-  rw [hs, bind_ok, index_slot t s hslt, bind_ok, ← hsv]
-  set e := slot t.val s.val
-  by_cases h0 : e.mtu = 0#u32
-  · have : e.mtu.val = 0 := by rw [h0]; rfl
-    simp [h0]
-  · have hne : e.mtu.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq (by simpa using h))
-    simp only [h0, ↓reduceIte, lift, bind_ok, hne]
-    have hsub : (core.num.U32.saturating_sub e.mtu 40#u32).val = e.mtu.val - 40 :=
-      u32_sat_sub_val e.mtu 40#u32
-    by_cases hlt : core.num.U32.saturating_sub e.mtu 40#u32 < link
-    · refine ⟨core.num.U32.saturating_sub e.mtu 40#u32, by simp [hlt], ?_⟩
-      have : (core.num.U32.saturating_sub e.mtu 40#u32).val < link.val := hlt
-      rw [hsub] at this ⊢; simp; omega
-    · refine ⟨link, by simp [hlt], ?_⟩
-      have : ¬ (core.num.U32.saturating_sub e.mtu 40#u32).val < link.val := hlt
-      rw [hsub] at this; simp; omega
-
-/-- The IPv6 MTU uses the last accepted link value, or the configured initial value. -/
-def hostMtu6 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : Nat :=
-  if h.link_mtu6 = 0#u32 then h.config.mtu.val else h.link_mtu6.val
-
-theorem host_mtu6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) :
-    ∃ m, Host.mtu6 mem h = ok m ∧ m.val = hostMtu6 h := by
-  by_cases hv : h.link_mtu6 = 0#u32
-  · exact ⟨h.config.mtu, by simp [Host.mtu6, hv], by simp [hostMtu6, hv]⟩
-  · exact ⟨UScalar.cast .Usize h.link_mtu6, by simp [Host.mtu6, hv],
-      by simpa only [hostMtu6, hv, ↓reduceIte] using U32.cast_Usize_val_eq h.link_mtu6⟩
-
-/-- `Host.too_big6`: the entry of the destination's slot becomes the least of
-the reported MTU and its estimate (the entry, or the link MTU while nothing is
-learned), at time `now`; nothing else changes. -/
-theorem too_big6_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) (d : U128) (mtu : U32)
-    (hmtu : h.config.mtu.val < 2 ^ 32) :
-    ∃ (p : Std.Array Pmtu6 61#usize) (a : U32),
-      Host.too_big6 mem h now d mtu = ok { h with pmtu6 := p } ∧
-      p.val = h.pmtu6.val.set (d.val % 61) ⟨a, now⟩ ∧
-      a.val = min mtu.val (if (slot h.pmtu6.val (d.val % 61)).mtu.val = 0 then
-        (if h.link_mtu6 = 0#u32 then h.config.mtu.val else h.link_mtu6.val)
-        else (slot h.pmtu6.val (d.val % 61)).mtu.val) := by
-  let linkMtu : Usize := if h.link_mtu6 = 0#u32 then h.config.mtu else UScalar.cast .Usize h.link_mtu6
-  have hlink : Host.mtu6 mem h = ok linkMtu := by
-    unfold Host.mtu6 linkMtu
-    split <;> rfl
-  have hlinkVal : linkMtu.val = if h.link_mtu6 = 0#u32 then h.config.mtu.val else h.link_mtu6.val := by
-    by_cases noLink : h.link_mtu6 = 0#u32
-    · simp [linkMtu, noLink]
-    · simp only [linkMtu, noLink, ↓reduceIte, UScalar.cast_val_eq]
-      apply Nat.mod_eq_of_lt
-      have bound : h.link_mtu6.val < 2 ^ 32 := h.link_mtu6.hBounds
-      change h.link_mtu6.val < 2 ^ System.Platform.numBits
-      rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-  have hlinkBound : linkMtu.val < 2 ^ 32 := by
-    rw [hlinkVal]
-    split
-    · exact hmtu
-    · exact h.link_mtu6.hBounds
-  obtain ⟨s, hs, hsv⟩ := pmtu6_slot_spec d
-  have hslt : s.val < 61 := by rw [hsv]; exact Nat.mod_lt _ (by decide)
-  set e := slot h.pmtu6.val s.val with he
-  let est : U32 := if e.mtu = 0#u32 then UScalar.cast .U32 linkMtu else e.mtu
-  have hest : est.val = (if e.mtu.val = 0 then linkMtu.val else e.mtu.val) := by
-    by_cases h0 : e.mtu = 0#u32
-    · have : e.mtu.val = 0 := by rw [h0]; rfl
-      simp only [est, h0, ↓reduceIte, UScalar.cast_val_eq]
-      exact Nat.mod_eq_of_lt (by simpa using hlinkBound)
-    · have hne : e.mtu.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq (by simpa using h))
-      simp [est, h0, hne]
-  let a : U32 := if mtu < est then mtu else est
-  have ha : a.val = min mtu.val est.val := by
-    by_cases hlt : mtu < est
-    · have : mtu.val < est.val := hlt
-      simp only [a, hlt, ↓reduceIte]; omega
-    · have : ¬ mtu.val < est.val := hlt
-      simp only [a, hlt, ↓reduceIte]; omega
-  have hlen : s.val < h.pmtu6.length := by
-    have := h.pmtu6.property; simp [Array.length] at *; omega
-  obtain ⟨p, hp, hpv⟩ := ok_of_spec (Array.update_spec h.pmtu6 s ⟨a, now⟩ hlen)
-  refine ⟨p, a, ?_, by rw [hpv, Array.set_val_eq, ← hsv], by rw [ha, hest, hlinkVal, ← hsv]⟩
-  have hest_ok : (if e.mtu = 0#u32 then ok (UScalar.cast .U32 linkMtu) else ok e.mtu)
-      = (ok est : Result U32) := by by_cases h0 : e.mtu = 0#u32 <;> simp [est, h0]
-  have ha_ok : (if mtu < est then ok mtu else ok est) = (ok a : Result U32) := by
-    by_cases hlt : mtu < est <;> simp [a, hlt]
-  unfold Host.too_big6
-  simp only [lift, bind_ok]
-  rw [hlink, bind_ok, hs, bind_ok, index_slot h.pmtu6 s hslt, bind_ok, ← he, hest_ok, bind_ok, ha_ok, bind_ok,
-    hp, bind_ok]
-
-end IpLayerPmtu
+end Cache4
