@@ -129,7 +129,7 @@ structure EndNextStep {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw 
     (d.start = .listen ↔ ¬ ∃ aw, awaitsAt (slotRecordId at_ row) (toHostLog l) = some aw ∧
       otherListenerAt cs (toHostLog l) (slotRecordId at_ row) aw)
   -- The host state after.
-  clk : s'.clock.val = max now.val s.clock.val
+  clk : s'.clock.val = max (callTime now) s.clock.val
   owed : s'.owed = s.owed
   owed_start : s'.owed_start = s.owed_start
   owed_len : s'.owed_len = s.owed_len
