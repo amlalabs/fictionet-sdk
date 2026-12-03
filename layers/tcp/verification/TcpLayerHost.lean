@@ -7,6 +7,7 @@ import LayerRfc
 import AddressOctets
 import RfcFormTcpHost
 import TcpLayerQueue
+import TcpSegmentRfc
 
 /-! # The host's arrival rules, against rfc/tcp and the call form
 
@@ -378,8 +379,9 @@ theorem transport_network_readback {α : Type}
     by_cases multicast : high = 255#u128 <;>
       simp [multicast] at group ⊢ <;> simp_all
 
-/-- A datagram addressed to a group advances the host clock and returns
-before reading the TCP segment or selecting a row. -/
+/-- A datagram addressed to a group advances the host clock (`step_clock`,
+`TcpLayerStepClock.stepped`) and returns before reading the TCP segment or
+selecting a row. -/
 theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (protocol : U8)
     (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (source destination : fictionet_core.addresses.Address)
@@ -390,20 +392,18 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow Ls) (now : U64) (protocol : 
     (group : (d.directed_broadcast ||
       (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n) = true) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
-      ok (.Done, if now > s.clock then { s with clock := now } else s) := by
+      ok (.Done, TcpLayerStepClock.stepped s now) := by
   show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
     mem s now (.Upward (.Transport protocol d)) = _
   simp only [Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]
   rw [transport_network_readback d source destination n addresses network]
   by_cases addressGroup : transportLocalGroup n = true
-  · simp only [addressGroup, ↓reduceIte]
-    by_cases advance : s.clock.val < now.val <;> simp [TcpLayerStepClock.step_clock_ite, UScalar.lt_equiv, advance]
+  · simp [addressGroup, TcpLayerStepClock.step_clock_eq]
   · have unicast : transportLocalGroup n = false := Bool.eq_false_of_not_eq_true addressGroup
     rw [unicast] at group
     simp only [unicast, Bool.false_eq_true, ↓reduceIte]
     cases link : d.link <;> cases directed : d.directed_broadcast <;>
-      simp [link, directed, TcpLayerStepClock.step_clock_ite] at group ⊢ <;>
-      (by_cases advance : s.clock.val < now.val <;> simp [UScalar.lt_equiv, advance])
+      simp [link, directed, TcpLayerStepClock.step_clock_eq] at group ⊢
 
 /-- The clock-only native arrival is the host form's silent discard for
 a decoded segment carrying the actual group destination facts. -/
@@ -424,7 +424,7 @@ theorem arrive_discard_group_rfc {Message : Type}
     (group : a.s.facts.broadcastDestination = true)
     (localAddress : a.s.ip.localAddress = a.destination) (accepted : a.Accepted) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
-      ok (.Done, if now > s.clock then { s with clock := now } else s) ∧
+      ok (.Done, TcpLayerStepClock.stepped s now) ∧
     TcpProtoSpec.HostForm.EvOk cs pre (.ignored t a) :=
   ⟨arrive_discard_group mem s now protocol d source destination n addresses network
       (broadcast.symm.trans group),
@@ -487,6 +487,69 @@ theorem send_of_owed_ok (o : Owed) (len : Usize) :
   | V6 s d =>
     exact ⟨_, by unfold send_of_owed send_of_with; simp only [h, addresses_of_v6, hp, bind_ok]; rfl⟩
 
+/-- `owed_segment_len` answers a length for every owed reset. -/
+theorem owed_segment_len_ok (o : Owed) : ∃ r, owed_segment_len o = ok r := by
+  have hout : ∃ out, owed_outgoing o = ok out := by
+    unfold owed_outgoing
+    unfold fictionet_proto_tcp.segment.Summary.absent
+    split <;> simp only [bind_ok] <;> split <;> exact ⟨_, rfl⟩
+  obtain ⟨out, hout⟩ := hout
+  obtain ⟨r, hr, -⟩ := ok_of_spec (TcpSegmentRfc.header_len_spec o.ends.network out 0#usize 0#usize)
+  unfold owed_segment_len
+  rw [hout, bind_ok, hr, bind_ok]
+  split <;> exact ⟨_, rfl⟩
+
+/-- `cookie_of` does not read the host clock. -/
+theorem cookie_of_clock (s : Tcp M Bf Rn Rw Ow Ls) (c : U64) (n : fictionet_proto_tcp.segment.Network)
+    (sg : arrive.Seg) (sp dp : U16) (t : U64) :
+    cookie.Tcp.cookie_of mem { s with clock := c } n sg sp dp t = cookie.Tcp.cookie_of mem s n sg sp dp t := by
+  rfl
+
+/-- A lookup that finds no row leaves the host as it was, and finds none on the
+same host at any clock. -/
+theorem find_for_none (s s' : Tcp M Bf Rn Rw Ow Ls) (c : U64) (n : fictionet_proto_tcp.segment.Network)
+    (sp dp : U16) (h : Tcp.find_for mem s n sp dp = ok (none, s')) :
+    s' = s ∧ Tcp.find_for mem { s with clock := c } n sp dp = ok (none, { s with clock := c }) := by
+  unfold Tcp.find_for at h ⊢
+  obtain ⟨i, hi, h⟩ := bind_ok_inv h
+  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+  obtain ⟨first, hfirst, h⟩ := bind_ok_inv h
+  obtain ⟨o, ho, h⟩ := bind_ok_inv h
+  simp only [hi, hi1, hfirst, ho, bind_ok]
+  have after : ∀ first : Usize, Tcp.find_after mem s first n sp dp = ok (none, s') →
+      s' = s ∧ Tcp.find_after mem { s with clock := c } first n sp dp = ok (none, { s with clock := c }) := by
+    intro first h
+    unfold Tcp.find_after at h ⊢
+    obtain ⟨count, hcount, h⟩ := bind_ok_inv h
+    obtain ⟨found, hfound, h⟩ := bind_ok_inv h
+    simp only [hcount, hfound, bind_ok]
+    split at h
+    · simp at h
+    · rename_i hlt
+      simp only [hlt, ↓reduceIte]
+      obtain ⟨⟨found1, listener⟩, hl, h⟩ := bind_ok_inv h
+      simp only [hl, bind_ok, uncurry_apply_pair] at h ⊢
+      split at h
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h; simp at h
+      · rename_i h1
+        simp only [h1, ↓reduceIte]
+        split at h
+        · simp at h
+        · rename_i h2
+          simp only [h2, ↓reduceIte]
+          exact ⟨(Prod.mk.inj (TcpLayerScoreboard.ok_inj h)).2.symm, trivial⟩
+  cases o with
+  | none => exact after first h
+  | some row =>
+    obtain ⟨m, hm, h⟩ := bind_ok_inv h
+    obtain ⟨b, hb, h⟩ := bind_ok_inv h
+    simp only [hm, hb, bind_ok]
+    split at h
+    · simp at h
+    · rename_i hb'
+      simp only [hb', ↓reduceIte]
+      exact after first h
+
 /-- Whenever the host owes at least one closed-port reset (`s.owed_len > 0`)
 and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately
 answers that reset (`OwesPrepare`). -/
@@ -498,53 +561,30 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow Ls) (now : U64)
     show (0#usize).val < s.owed_len.val
     simp; omega
   obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
-  let s1 : Tcp M Bf Rn Rw Ow Ls := if now > s.clock then { s with clock := now } else s
-  have hsc : Tcp.step_clock mem s now = ok (if now > s.clock then now else s.clock, s1) := by
-    rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : now > s.clock <;> simp [s1, hgt]
-  have hs1_owed : s1.owed = s.owed := by dsimp [s1]; split <;> rfl
-  have hs1_start : s1.owed_start = s.owed_start := by dsimp [s1]; split <;> rfl
-  have hs1_len : s1.owed_len = s.owed_len := by dsimp [s1]; split <;> rfl
-  have hs1_def : s1.deferred_mask = s.deferred_mask := by dsimp [s1]; split <;> rfl
+  let s1 := TcpLayerStepClock.stepped s (TcpLayerStepClock.clockAt now)
+  have hs1 : s1 = { s with clock := TcpLayerStepClock.effNow s (TcpLayerStepClock.clockAt now) } :=
+    TcpLayerStepClock.stepped_eq s _
   have hmask0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
-  cases hts : o.ts_present with
-  | false =>
-    obtain ⟨r, hr⟩ := send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
-    have hc : Tcp.choose_len mem s now =
-        ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-          { s1 with prepared := Prepared.Reset }) := by
-      unfold Tcp.choose_len
-      simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
-        lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,
-        bne_self_eq_false, Bool.false_eq_true]
-    refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
-      { s1 with prepared := Prepared.Reset }, ?_⟩
-    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    rw [hc, bind_ok]
-    simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
-  | true =>
-    obtain ⟨len32, hadd, -⟩ := ok_of_spec (Usize.add_spec
-      (x := fictionet_proto_tcp.segment.FIXED_LEN) (y := 12#usize)
-      (by unfold fictionet_proto_tcp.segment.FIXED_LEN; scalar_tac))
-    obtain ⟨r, hr⟩ := send_of_owed_ok o len32
-    have hc : Tcp.choose_len mem s now =
-        ok (some len32, { s1 with prepared := Prepared.Reset }) := by
-      unfold Tcp.choose_len
-      simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
-        hadd, lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,
-        bne_self_eq_false, Bool.false_eq_true]
-    refine ⟨{ len := len32, requested := r, least := 0#usize },
-      { s1 with prepared := Prepared.Reset }, ?_⟩
-    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    rw [hc, bind_ok]
-    simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
+  obtain ⟨len, hlen⟩ := owed_segment_len_ok o
+  obtain ⟨r, hr⟩ := send_of_owed_ok o len
+  have hc : Tcp.choose_len mem s now = ok (some len, { s1 with prepared := Prepared.Reset }) := by
+    unfold Tcp.choose_len
+    simp only [TcpLayerStepClock.clock_at_eq, TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, hs1, hpos, hdef,
+      hmask0, lw.as_ref, ho, hlen, lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or,
+      ↓reduceIte, bne_self_eq_false, Bool.false_eq_true]
+  refine ⟨{ len := len, requested := r, least := 0#usize },
+    { s1 with prepared := Prepared.Reset }, ?_⟩
+  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  rw [hc, bind_ok]
+  simp [hs1, lw.as_ref, ho, hr]
 
 /-- The call form's Form 2 Option C room rule (`MeetsRfc.arrive`'s second case)
 for TCP: while the host holds as many closed-port resets as its owed arena has
-places, an unmatched (no-row) decoded non-ignored segment is left untaken
-(`Arrived.Untaken`, only `clock` stepped to `max clock now`) while `prepare`
-owes an output (`OwesPrepare`), whereas open rows continue taking segments. -/
+places, an unmatched decoded non-ignored segment (no row, and no valid SYN
+cookie) is left untaken (`Arrived.Untaken`, only `clock` stepped, as
+`step_clock` steps it) while `prepare` owes an output (`OwesPrepare`), whereas
+open rows and cookie ACKs continue taking segments. -/
 theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow Ls) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
@@ -554,29 +594,48 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow Ls) (n : fictionet_proto_tcp.s
     (hdec : fictionet_proto_tcp.segment.decode_received n bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags syns n = ok false)
-    (hfind : Tcp.find_for mem s n decoded.fields.source_port decoded.fields.destination_port = ok none) :
+    (hfind : ∃ s', Tcp.find_for mem s n decoded.fields.source_port decoded.fields.destination_port =
+      ok (none, s'))
+    (hcookie : cookie.Tcp.cookie_of mem s n sg decoded.fields.source_port
+      decoded.fields.destination_port (TcpLayerStepClock.effNow s now) = ok none) :
     Tcp.take_general mem s n bytes syns ce now =
-      ok (.Untaken, if now > s.clock then { s with clock := now } else s) ∧
+      ok (.Untaken, TcpLayerStepClock.stepped s now) ∧
       Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
   have heq : s.owed_len = Slice.len (lw.view s.owed) :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
-  refine ⟨by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases hgt : now > s.clock
-    · cases hst : sg.stamps with
-      | none =>
-        simp [hgt, hdec, hsg, hign, hst]
-        unfold Tcp.find_for at hfind ⊢; simp [hfind, lw.as_ref, heq]
-      | some p =>
-        rcases p with ⟨v, e⟩
-        simp [hgt, hdec, hsg, hign, hst]
-        unfold Tcp.find_for at hfind ⊢; simp [hfind, lw.as_ref, heq]
-    · cases hst : sg.stamps with
-      | none => simp [hgt, hdec, hsg, hign, hst, hfind, lw.as_ref, heq]
-      | some p =>
-        rcases p with ⟨v, e⟩
-        simp [hgt, hdec, hsg, hign, hst, hfind, lw.as_ref, heq],
-    owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega) hdef⟩
+  obtain ⟨s', hfind⟩ := hfind
+  obtain ⟨s1, hs1⟩ : ∃ s1 : Tcp M Bf Rn Rw Ow Ls,
+      s1 = { s with clock := TcpLayerStepClock.effNow s now } := ⟨_, rfl⟩
+  have hadm : listener.Tcp.find_admitted mem s1 n
+      decoded.fields.source_port decoded.fields.destination_port = ok (none, s1) := by
+    subst hs1
+    unfold listener.Tcp.find_admitted
+    rw [listener.Tcp.find_admitted_loop.eq_def,
+      (find_for_none mem s s' (TcpLayerStepClock.effNow s now) n _ _ hfind).2, bind_ok]
+    rfl
+  have hroom : ∀ sg' : arrive.Seg, sg' = sg →
+      cookie.Tcp.cookie_room mem s1 n sg'
+        decoded.fields.source_port decoded.fields.destination_port (TcpLayerStepClock.effNow s now) =
+      ok (none, s1) := by
+    rintro sg' rfl
+    subst hs1
+    unfold cookie.Tcp.cookie_room
+    rw [cookie_of_clock, hcookie, bind_ok]
+    rfl
+  refine ⟨?_, owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega) hdef⟩
+  rw [TcpLayerStepClock.stepped_eq]
+  unfold Tcp.take_general
+  rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, bind_ok, ← hs1]
+  simp only [hdec, hsg, hign, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  cases hst : sg.stamps with
+  | none =>
+    simp only [hadm, hroom { sg with stamps := none } (by rw [← hst]), bind_ok, uncurry_apply_pair]
+    simp [hs1, lw.as_ref, heq]
+  | some p =>
+    rcases p with ⟨v, e⟩
+    simp only [hadm, hroom { sg with stamps := some (v, e) } (by rw [← hst]), bind_ok,
+      uncurry_apply_pair]
+    simp [hs1, lw.as_ref, heq]
 
 /-- TCP pads nothing: its `header` answers no header, so no least length
 (`PadsNothing`, which the whole-stack joins take of each layer above the
