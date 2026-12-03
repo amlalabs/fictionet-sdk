@@ -25,9 +25,9 @@ section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The plan's text fits `data_mss` of the row. -/
+/-- The plan's text, when it has any, fits `data_mss` of the row. -/
 def TextFits (c : conn.Conn B E) (pl : output.Plan) : Prop :=
-  ∀ dm, output.Conn.data_mss iR iM eR eM c = ok dm → pl.text.val ≤ dm.val
+  0 < pl.text.val → ∃ dm, output.Conn.data_mss iR iM eR eM c = ok dm ∧ pl.text.val ≤ dm.val
 
 theorem data_mss_cold_le (c : conn.Conn B E) (dm : U64)
     (h : output.Conn.data_mss_cold iR iM eR eM c = ok dm) : dm.val ≤ c.incarnation.agreed.send_mss.val := by
@@ -63,15 +63,12 @@ theorem data_mss_cold_eq (c : conn.Conn B E)
 
 theorem fits_of_le_dm (c : conn.Conn B E) (pl : output.Plan) (d : U64)
     (hd : output.Conn.data_mss iR iM eR eM c = ok d) (h : pl.text.val ≤ d.val) :
-    TextFits iR iM eR eM c pl := by
-  intro dm hdm
-  rw [hd] at hdm
-  obtain rfl := ok_inj hdm
-  exact h
+    TextFits iR iM eR eM c pl :=
+  fun _ => ⟨d, hd, h⟩
 
 theorem fits_of_zero (c : conn.Conn B E) (pl : output.Plan) (h : pl.text.val = 0) :
     TextFits iR iM eR eM c pl := by
-  intro dm _
+  intro hp
   omega
 
 /-- Text within `data_mss_cold` fits `data_mss`: with `COLD_TX` set the two are one, and
@@ -79,14 +76,10 @@ with it clear `data_mss` is SendMSS, which bounds `data_mss_cold`. -/
 theorem fits_of_le_cold (c : conn.Conn B E) (pl : output.Plan) (m : U64)
     (hm : output.Conn.data_mss_cold iR iM eR eM c = ok m) (h : pl.text.val ≤ m.val) :
     TextFits iR iM eR eM c pl := by
-  intro dm hdm
+  intro _
   by_cases h0 : (c.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
-  · rw [data_mss_hot iR iM eR eM c h0] at hdm
-    obtain rfl := ok_inj hdm
-    exact Nat.le_trans h (data_mss_cold_le iR iM eR eM c m hm)
-  · rw [data_mss_cold_eq iR iM eR eM c h0, hm] at hdm
-    obtain rfl := ok_inj hdm
-    exact h
+  · exact ⟨_, data_mss_hot iR iM eR eM c h0, Nat.le_trans h (data_mss_cold_le iR iM eR eM c m hm)⟩
+  · exact ⟨m, by rw [data_mss_cold_eq iR iM eR eM c h0]; exact hm, h⟩
 
 /-- Text within SendMSS fits `data_mss` while `COLD_TX` is clear. -/
 theorem fits_of_hot (c : conn.Conn B E) (pl : output.Plan)
