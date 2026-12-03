@@ -3502,6 +3502,7 @@ def resetStateAfter (c : conn.Conn B E) : conn.State :=
   match c.incarnation.state, c.incarnation.opened with
   | .SynReceived, .Passive =>
     if TcpLayerPassiveReturn.userClosed c.incarnation.send.fin then .Closed else .Listen
+  | .SynReceived, .Active => .Closed
   | _, _ => .Closed
 
 theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y = ok d) :
