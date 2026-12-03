@@ -2353,7 +2353,7 @@ def noAckSegR : arrive.Seg := { ackSegR with flags := 0#u8 }
 
 theorem witness_arrive_open_with :
     ∃ (reply : arrive.Reply) (c' : conn.Conn (Slice U8) (Slice assemble.Run)),
-      arrive.Conn.can_reopen_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false ∧
+      arrive.Conn.may_hand_off_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR false = ok false ∧
       (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).rst = false ∧
       (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).syn = false ∧
       ¬ (ecnAgreedRow.incarnation.agreed.stamps = .On ∧ noAckSegR.stamps = none) ∧
@@ -2366,12 +2366,14 @@ theorem witness_arrive_open_with :
           dummyDecoded.options.sack dummyDecoded.options.sack_len = ok (.Go, c2) ∧
           c2.incarnation.agreed.ecn = .On ∧ c2.reopen.from_tw = false) ∧
       arrive.Conn.arrive_open_with asRef asMut asRefRuns asMutRuns ecnAgreedRow dummyDecoded noAckSegR (sl [])
-        ecnAgreedRow.incarnation.ends true 0#u64 = ok (reply, c') ∧
+        true false = ok (reply, c') ∧
       c'.incarnation.agreed.ecn = .On := by
-  have htwf : arrive.Conn.time_wait_syn_freshness asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok none := by
+  have htwf : arrive.Conn.time_wait_syn_freshness asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR false =
+      ok none := by
     unfold arrive.Conn.time_wait_syn_freshness; simp [ecnAgreedRow, row]
-  have hre : arrive.Conn.can_reopen_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false := by
-    unfold arrive.Conn.can_reopen_time_wait; rw [htwf, bind_ok]
+  have hre : arrive.Conn.may_hand_off_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR false =
+      ok false := by
+    unfold arrive.Conn.may_hand_off_time_wait; rw [htwf, bind_ok]
   have hpaws : arrive.Conn.paws_rejects asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false := by
     unfold arrive.Conn.paws_rejects; rw [TcpLayerArrive.paws_rejects_fields_eq]; simp [ecnAgreedRow, row]
   obtain ⟨L, hL, hLv⟩ := TcpLayerAcceptable.ok_of_spec
@@ -2392,7 +2394,7 @@ theorem witness_arrive_open_with :
   have hack : (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).ack = false := by decide
   have hhow : ∃ c'',
       arrive.Conn.arrive_open_with asRef asMut asRefRuns asMutRuns ecnAgreedRow dummyDecoded noAckSegR (sl [])
-        ecnAgreedRow.incarnation.ends true 0#u64 = ok (.None, c'') ∧ c''.incarnation.agreed.ecn = .On := by
+        true false = ok (.None, c'') ∧ c''.incarnation.agreed.ecn = .On := by
     unfold arrive.Conn.arrive_open_with
     rw [htwf, bind_ok]
     dsimp only
@@ -2416,9 +2418,7 @@ theorem witness_arrive_open_with :
       obtain ⟨li, hli, -⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec ecnAgreedRow.incarnation.recv.next noAckSegR.seq (by decide))
       have hurg : (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).urg = false := by decide
-      have hrow2_rw : ({ ecnAgreedRow with incarnation := { ecnAgreedRow.incarnation with agreed := { ecnAgreedRow.incarnation.agreed with stamps := .Off } } } :
-          conn.Conn (Slice U8) (Slice assemble.Run)) = ecnAgreedRow := rfl
-      rw [hrow2_rw, hL, bind_ok, hpaws, bind_ok, hW, bind_ok, hacc, bind_ok, hli, bind_ok,
+      rw [hL, bind_ok, hpaws, bind_ok, hW, bind_ok, hacc, bind_ok, hli, bind_ok,
         TcpLayerArrive.has_syn, bind_ok, hsyn, TcpLayerArrive.has_ack, bind_ok, hack,
         TcpLayerArrive.has_urg, bind_ok, hurg]
       simp only [lift, bind_ok, Bool.false_or,
@@ -2438,18 +2438,18 @@ theorem witness_arrive_open_with :
   (witness := by
     obtain ⟨rep, c', hre, hrst, hsyn, hmts, hpaws, hacc, hack, hhow, -⟩ := witness_arrive_open_with
     exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, ecnAgreedRow, c', dummyDecoded, noAckSegR, sl [],
-      ecnAgreedRow.incarnation.ends, 0#u64, rep, hre, hrst, hsyn, hmts, hpaws, hacc, hack, hhow, rfl, trivial⟩)
-  (mutant arrive.Conn.arrive_open_with := fun _ _ _ _ c _ _ _ _ _ _ =>
+      false, rep, hre, hrst, hsyn, hmts, hpaws, hacc, hack, hhow, rfl, trivial⟩)
+  (mutant arrive.Conn.arrive_open_with := fun _ _ _ _ c _ _ _ _ _ =>
     ok (.None, { c with incarnation := { c.incarnation with ecn := { c.incarnation.ecn with ece_owed := !c.incarnation.ecn.ece_owed } } }))
   (refutes := fun claim => by
     obtain ⟨_, _, hre, hrst, hsyn, hmts, hpaws, hacc, hack, -, -⟩ := witness_arrive_open_with
     have h := (claim asRef asMut asRefRuns asMutRuns ecnAgreedRow
       { ecnAgreedRow with incarnation := { ecnAgreedRow.incarnation with ecn := { ecnAgreedRow.incarnation.ecn with ece_owed := !ecnAgreedRow.incarnation.ecn.ece_owed } } }
-      dummyDecoded noAckSegR (sl []) ecnAgreedRow.incarnation.ends 0#u64 .None hre hrst hsyn hmts hpaws hacc hack rfl rfl).2
+      dummyDecoded noAckSegR (sl []) false .None hre hrst hsyn hmts hpaws hacc hack rfl rfl).2
       (by decide)
     have hece := congrArg (fun c => c.incarnation.ecn.ece_owed) h
     simp [ecnAgreedRow, row, defEcn] at hece)
-  (pin := 13143295707248947088)
+  (pin := 3281339252379913148)
 
 #rfc_acceptance TcpLayerSackEcn.handle_ece_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, eceGuardedRow, eceGuardedRow, handle_ece_guarded_wit, trivial⟩)
