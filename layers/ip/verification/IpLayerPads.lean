@@ -196,28 +196,12 @@ theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
         change (if (_ : U8) = 0#u8 then _ else _) = _ at h
         split at h
         · simp at h
-        · simp only [lift, bind_ok] at h
-          refine least_after _ _ hd h ?_
-          intro first source
-          split at source
-          all_goals
-            refine least_after _ _ hd source ?_
-            intro available selected
-            cases available with
-            | false => simp at selected
-            | true =>
-              simp only [↓reduceIte] at selected
-              refine least_after _ _ hd selected ?_
-              intro firstDestination destination
-              split at destination
-              · simp at destination
-              · refine least_after _ _ hd destination ?_
-                rintro ⟨cache, hop⟩ routed
-                refine least_after _ _ hd routed ?_
-                intro address addressed
-                refine least_after _ _ hd addressed ?_
-                intro most header
-                exact header_to_least _ _ most address hd header
+        · simp only [lift] at h
+          repeat' (first
+            | (simp at h; done)
+            | exact header_to_least _ _ _ _ hd h
+            | (refine least_after _ _ hd h ?_; intro _ h)
+            | split at h)
   | V6 d =>
     rw [hdst] at h
     simp only [lift, bind_ok] at h
