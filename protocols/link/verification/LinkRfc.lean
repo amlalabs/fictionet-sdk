@@ -678,6 +678,7 @@ theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
     (hfirst : ∀ d, ∃ hop, I.first_hop rcv d = ok hop ∧
       hop.map (fun x => addr⟦x⟧) = rx.firstHop addr⟦d⟧)
     (hmtu : ∃ m, I.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
+    -- RULING calls.md #13 (2026-12-03): Linux. This `≤ 1500` premise narrows the statement and must come out: the spec's `mustIgnore` (rfc/link/Link/Spec/Wire.lean) reads the limit as the configured MTU when one is set, else 1500; rfc/link/DEVIATIONS.md entry, kind Departs.
     (hstd : ∀ c, rx.configuredMtu = some c → c ≤ 1500)
     (env : ndp.Envelope) (ip : Link.Nd.IpFields)
     (hsrc : ip.src = addr⟦env.source⟧) (hdst : ip.dst = addr⟦env.destination⟧)
@@ -722,6 +723,7 @@ theorem nd_rejects_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
     (hfirst : ∀ d, ∃ hop, I.first_hop rcv d = ok hop ∧
       hop.map (fun x => addr⟦x⟧) = rx.firstHop addr⟦d⟧)
     (hmtu : ∃ m, I.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
+    -- RULING calls.md #13 (2026-12-03): Linux. This `≤ 1500` premise narrows the statement and must come out: the spec's `mustIgnore` (rfc/link/Link/Spec/Wire.lean) reads the limit as the configured MTU when one is set, else 1500; rfc/link/DEVIATIONS.md entry, kind Departs.
     (hstd : ∀ c, rx.configuredMtu = some c → c ≤ 1500)
     (env : ndp.Envelope) (ip : Link.Nd.IpFields)
     (hsrc : ip.src = addr⟦env.source⟧) (hdst : ip.dst = addr⟦env.destination⟧)

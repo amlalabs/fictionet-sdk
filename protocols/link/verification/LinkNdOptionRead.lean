@@ -328,6 +328,7 @@ MTU of at most 1500. With a larger one the codec delivers an MTU option up
 to it, where RFC 2464 section 2 ignores one larger than 1500. -/
 theorem deliver_spec (rx : Link.Nd.Receiver) (h : ndp.Header) (o : ndp.NdOption)
     (mtu : Option U32) (hmtu : mtu.map (fun x => x.val) = rx.configuredMtu)
+    -- RULING calls.md #13 (2026-12-03): Linux. This `≤ 1500` premise narrows the statement and must come out: the spec's `mustIgnore` (rfc/link/Link/Spec/Wire.lean) reads the limit as the configured MTU when one is set, else 1500; rfc/link/DEVIATIONS.md entry, kind Departs.
     (hstd : ∀ c, mtu = some c → c.val ≤ 1500) (D : List U8) :
     ndp.deliver_option h o (LinkNdHeader.roleView rx.role) mtu =
       ok ((LinkNdOptions.headerKind h).uses.contains (LinkNdOptions.optionNumber o) &&
