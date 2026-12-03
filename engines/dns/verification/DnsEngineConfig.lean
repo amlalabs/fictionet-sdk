@@ -416,33 +416,37 @@ theorem new_config_rfc {L S A C Q P X : Std.Usize}
       decide (UScalar.cast .U64 cfg.work_limit > UScalar.cast .U64 A)) = true
   · simp only [h4, ↓reduceIte] at hnew; exact absurd hnew hnone
   simp only [h4, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases hmin : (decide (cfg.udp_minimum < 2000#u32) ||
-      decide (cfg.udp_minimum > 5000#u32)) = true
-  · simp only [hmin, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hmin, Bool.false_eq_true, ↓reduceIte] at hnew
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hmin
-  have hmin_ok : Dns.Resolver.MinIntervalOk .millisecond cfg.udp_minimum.val := by
-    have hlo : 2000 ≤ cfg.udp_minimum.val := by scalar_tac
-    have hhi : cfg.udp_minimum.val ≤ 5000 := by scalar_tac
-    exact ⟨by simp [TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond]; omega,
-           by simp [TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond]; omega⟩
-  by_cases hnh : (decide (cfg.no_history < 5000#u32) ||
-      decide (cfg.no_history > 10000#u32)) = true
-  · simp only [hnh, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hnh, Bool.false_eq_true, ↓reduceIte] at hnew
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hnh
-  have hnh_ok : Dns.Resolver.NoHistoryRttOk .millisecond cfg.no_history.val := by
-    have hlo : 5000 ≤ cfg.no_history.val := by scalar_tac
-    have hhi : cfg.no_history.val ≤ 10000 := by scalar_tac
-    exact ⟨by omega,
-           by simp [TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond]; omega⟩
-  by_cases hret : ((decide (cfg.retry_limit = 0#u32) || decide (cfg.tcp_wait = 0#u64)) ||
-      decide (cfg.tcp_wait >= CLOCK_LIMIT)) = true
-  · simp only [hret, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hret, Bool.false_eq_true, ↓reduceIte] at hnew
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hret
+  obtain ⟨bt, hbt, hnew⟩ := bind_eq_ok hnew
+  cases bt with
+  | false => simp only [Bool.false_eq_true, ↓reduceIte] at hnew; exact absurd hnew hnone
+  | true => ?_
+  simp only [↓reduceIte] at hnew
+  unfold timers_valid at hbt
+  simp only [ok.injEq, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hbt
+  obtain ⟨⟨⟨⟨⟨⟨hlo1, hhi1⟩, hlo2⟩, hhi2⟩, hr⟩, -⟩, -⟩ := hbt
+  have hlo1v : 2000 ≤ cfg.udp_minimum.val := by
+    have hc : UDP_MINIMUM_LOWER_MS.val = 2000 := by unfold UDP_MINIMUM_LOWER_MS; rfl
+    have : UDP_MINIMUM_LOWER_MS.val ≤ cfg.udp_minimum.val := hlo1
+    omega
+  have hhi1v : cfg.udp_minimum.val ≤ 5000 := by
+    have hc : UDP_MINIMUM_UPPER_MS.val = 5000 := by unfold UDP_MINIMUM_UPPER_MS; rfl
+    have : cfg.udp_minimum.val ≤ UDP_MINIMUM_UPPER_MS.val := hhi1
+    omega
+  have hlo2v : 5000 ≤ cfg.no_history.val := by
+    have hc : NO_HISTORY_LOWER_MS.val = 5000 := by unfold NO_HISTORY_LOWER_MS; rfl
+    have : NO_HISTORY_LOWER_MS.val ≤ cfg.no_history.val := hlo2
+    omega
+  have hhi2v : cfg.no_history.val ≤ 10000 := by
+    have hc : NO_HISTORY_UPPER_MS.val = 10000 := by unfold NO_HISTORY_UPPER_MS; rfl
+    have : cfg.no_history.val ≤ NO_HISTORY_UPPER_MS.val := hhi2
+    omega
+  have hmin_ok : Dns.Resolver.MinIntervalOk .millisecond cfg.udp_minimum.val :=
+    ⟨by simp [TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond]; omega,
+     by simp [TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond]; omega⟩
+  have hnh_ok : Dns.Resolver.NoHistoryRttOk .millisecond cfg.no_history.val :=
+    ⟨by omega, by simp [TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond]; omega⟩
   have hret_pos : 0 < cfg.retry_limit.val := by
-    have : cfg.retry_limit.val ≠ 0 := fun h => hret.1.1 (UScalar.eq_of_val_eq h)
+    have : cfg.retry_limit.val ≠ 0 := fun h => hr (UScalar.eq_of_val_eq h)
     omega
   by_cases hsc : (decide (cfg.source_count > P) || decide (cfg.excluded_count > X)) = true
   · simp only [hsc, ↓reduceIte] at hnew; exact absurd hnew hnone

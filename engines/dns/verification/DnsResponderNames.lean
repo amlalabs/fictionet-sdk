@@ -109,17 +109,29 @@ theorem asked_rfc (q : responder.read.Query) :
         · show (UScalar.cast .Usize o.payload).val = min (max 512 o.payload.val) Dns.udpMaxPayload
           omega
 
-/-- The channel a reply goes on bounds its size (`responderLimit`, RFC 1035 4.1.1, 4.2.1 and 4.2.2, RFC 6891 6.2.3 to 6.2.5): over TCP a frame's 65,535 octets; over UDP the size the requestor can take (`asked_rfc`), and no more than the server's own largest payload `own`, at least 512. -/
-theorem limit_rfc (on : responder.Transport) (q : responder.read.Query) (own : Std.U16) :
-    ∃ l, responder.write.limit on q own = ok l ∧
+/-- The channel a reply goes on bounds its size (`responderLimit`, RFC 1035 4.1.1, 4.2.1 and 4.2.2, RFC 6891 6.2.3 to 6.2.5): over TCP a frame's 65,535 octets; over UDP the size the requestor can take (`asked_rfc`), and no more than the server's own largest payload `own` nor its cap `nocookie` on replies to clients without a cookie (RFC 7873), each at least 512. -/
+theorem limit_rfc (on : responder.Transport) (q : responder.read.Query) (own nocookie : Std.U16) :
+    ∃ l, responder.write.limit on q own nocookie = ok l ∧
       l.val = match on, q.opt with
         | .Tcp, _ => Dns.tcpMessageLimit
-        | .Udp, none => min 512 (max 512 own.val)
-        | .Udp, some o => min (min (max 512 o.payload.val) Dns.udpMaxPayload) (max 512 own.val) := by
+        | .Udp, none => min (min 512 (max 512 own.val)) (max 512 nocookie.val)
+        | .Udp, some o => min (min (min (max 512 o.payload.val) Dns.udpMaxPayload) (max 512 own.val))
+            (max 512 nocookie.val) := by
   have htcpMax : responder.write.TCP_LIMIT.val = 65535 := by
     unfold responder.write.TCP_LIMIT; rfl
   have htcp : Dns.tcpMessageLimit = 65535 := by
     unfold Dns.tcpMessageLimit; norm_num
+  have at512 : ∀ x : Std.U16, ∃ v : Std.Usize,
+      (if x < 512#u16 then ok 512#usize else ok (UScalar.cast .Usize x)) = ok v ∧
+        v.val = max 512 x.val := by
+    intro x
+    by_cases h : x < 512#u16
+    · have : x.val < 512 := by scalar_tac
+      exact ⟨512#usize, by simp only [h, ↓reduceIte], by simp; omega⟩
+    · have : 512 ≤ x.val := by scalar_tac
+      refine ⟨UScalar.cast .Usize x, by simp only [h, ↓reduceIte], ?_⟩
+      have : (UScalar.cast .Usize x).val = x.val := by scalar_tac
+      omega
   cases on with
   | Tcp =>
     refine ⟨responder.write.TCP_LIMIT, rfl, ?_⟩
@@ -127,26 +139,25 @@ theorem limit_rfc (on : responder.Transport) (q : responder.read.Query) (own : S
     omega
   | Udp =>
     obtain ⟨a, ha, hav⟩ := asked_rfc q
-    have hserver : ∃ sv : Std.Usize,
-        (if own < 512#u16 then ok 512#usize else ok (UScalar.cast .Usize own)) = ok sv ∧
-          sv.val = max 512 own.val := by
-      by_cases h : own < 512#u16
-      · have : own.val < 512 := by scalar_tac
-        exact ⟨512#usize, by simp only [h, ↓reduceIte], by simp; omega⟩
-      · have : 512 ≤ own.val := by scalar_tac
-        refine ⟨UScalar.cast .Usize own, by simp only [h, ↓reduceIte], ?_⟩
-        have : (UScalar.cast .Usize own).val = own.val := by scalar_tac
-        omega
-    obtain ⟨sv, hsv, hsvv⟩ := hserver
-    have hlim : responder.write.limit .Udp q own =
-        (if sv < a then ok sv else ok a) := by
-      simp only [responder.write.limit, ha, hsv, bind_ok]
-    by_cases hlt : sv < a
-    · have : sv.val < a.val := by scalar_tac
-      refine ⟨sv, by rw [hlim]; simp only [hlt, ↓reduceIte], ?_⟩
+    obtain ⟨sv, hsv, hsvv⟩ := at512 own
+    obtain ⟨cv, hcv, hcvv⟩ := at512 nocookie
+    have hoff : ∃ ov : Std.Usize, (if sv < a then ok sv else ok a) = ok ov ∧
+        ov.val = min sv.val a.val := by
+      by_cases hlt : sv < a
+      · have : sv.val < a.val := by scalar_tac
+        exact ⟨sv, by simp only [hlt, ↓reduceIte], by omega⟩
+      · have : a.val ≤ sv.val := by scalar_tac
+        exact ⟨a, by simp only [hlt, ↓reduceIte], by omega⟩
+    obtain ⟨ov, hov, hovv⟩ := hoff
+    have hlim : responder.write.limit .Udp q own nocookie =
+        (if cv < ov then ok cv else ok ov) := by
+      simp only [responder.write.limit, ha, hsv, hcv, hov, bind_ok]
+    by_cases hlt : cv < ov
+    · have : cv.val < ov.val := by scalar_tac
+      refine ⟨cv, by rw [hlim]; simp only [hlt, ↓reduceIte], ?_⟩
       cases hopt : q.opt <;> simp only [hopt] at hav ⊢ <;> omega
-    · have : a.val ≤ sv.val := by scalar_tac
-      refine ⟨a, by rw [hlim]; simp only [hlt, ↓reduceIte], ?_⟩
+    · have : ov.val ≤ cv.val := by scalar_tac
+      refine ⟨ov, by rw [hlim]; simp only [hlt, ↓reduceIte], ?_⟩
       cases hopt : q.opt <;> simp only [hopt] at hav ⊢ <;> omega
 
 end DnsResponderNames
