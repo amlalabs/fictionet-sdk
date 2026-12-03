@@ -1343,7 +1343,7 @@ theorem bind_loop_generic {M P R : Type} (refM : core.convert.AsRef M (Slice Met
     (hRows : RowsOk rowsI)
     (t : R) (req : fictionet_interface_datagrams_with_ports.BindRequest) (count : Usize)
     (hcnt : rowsI.count t = ok count)
-    {AA : Type} (A : Result AA) (chk : Socket M P → AA → Result (Socket M P))
+    (chk : Socket M P → Result (Socket M P))
     (loop : Usize → Usize →
       Result (fictionet_interface_datagrams_with_ports.BindOutcome × Option Usize × R))
     (hunfold : ∀ free at', loop free at' = do
@@ -1372,12 +1372,11 @@ theorem bind_loop_generic {M P R : Type} (refM : core.convert.AsRef M (Slice Met
         | none => ok (.Refused .TableFull, none, back none)
         | some s =>
           let (outcome, s1) ← Socket.bind refM mutM refP mutP s req
-          let a ← A
-          let s2 ← chk s1 a
+          let s2 ← chk s1
           ok (outcome, some free, back (some s2)))
     (hchk : ∀ F s0, F.val < count.val → rowsI.row t F = ok (some s0) → s0.port = 0#u16 →
       ∀ o s1, Socket.bind refM mutM refP mutP s0 req = ok (o, s1) →
-        ∃ a s2, A = ok a ∧ chk s1 a = ok s2) :
+        ∃ s2, chk s1 = ok s2) :
     ∀ (k : Nat) (at' free : Usize), count.val - at'.val = k → at'.val ≤ count.val →
       ((free = core.num.Usize.MAX ∧ ∀ j : Usize, j.val < at'.val → ¬ Free rowsI t j) ∨
         (free.val < at'.val ∧ Free rowsI t free ∧
@@ -1390,8 +1389,8 @@ theorem bind_loop_generic {M P R : Type} (refM : core.convert.AsRef M (Slice Met
               r = (.Refused .TableFull, none, t)) ∨
            (∃ F : Usize, F.val < count.val ∧ Free rowsI t F ∧
               (∀ j : Usize, j.val < F.val → ¬ Free rowsI t j) ∧
-              ∃ s back, rowsI.row_mut t F = ok (some s, back) ∧ ∃ o s1 a s2,
-                Socket.bind refM mutM refP mutP s req = ok (o, s1) ∧ A = ok a ∧ chk s1 a = ok s2 ∧
+              ∃ s back, rowsI.row_mut t F = ok (some s, back) ∧ ∃ o s1 s2,
+                Socket.bind refM mutM refP mutP s req = ok (o, s1) ∧ chk s1 = ok s2 ∧
                 r = (o, some F, back (some s2)))))) := by
   intro k
   induction k with
@@ -1413,12 +1412,12 @@ theorem bind_loop_generic {M P R : Type} (refM : core.convert.AsRef M (Slice Met
     · rcases hfr with ⟨s, hs, hp0⟩
       rw [hs, Result.ok.injEq] at hro; subst hro
       obtain ⟨ob, s1, hb⟩ := socket_bind_ok refM mutM refP mutP s req
-      obtain ⟨a, s2, ha, hck⟩ := hchk free s (by omega) hs hp0 ob s1 hb
+      obtain ⟨s2, hck⟩ := hchk free s (by omega) hs hp0 ob s1 hb
       refine ⟨(ob, some free, back (some s2)), ?_,
         Or.inr ⟨fun j h1 h2 => by omega, Or.inr ⟨free, by omega, ⟨s, hs, hp0⟩, hfirst', s, back, hrm, ob,
-          s1, a, s2, hb, ha, hck, rfl⟩⟩⟩
+          s1, s2, hb, hck, rfl⟩⟩⟩
       rw [hunfold]
-      simp [hat, hrm, hb, ha, hck]
+      simp [hat, hrm, hb, hck]
   | succ k ih =>
     intro at' free hk hle hfree
     have hlt : at' < count := by scalar_tac
@@ -1437,8 +1436,8 @@ theorem bind_loop_generic {M P R : Type} (refM : core.convert.AsRef M (Slice Met
                 r = (.Refused .TableFull, none, t)) ∨
              (∃ F : Usize, F.val < count.val ∧ Free rowsI t F ∧
                 (∀ j : Usize, j.val < F.val → ¬ Free rowsI t j) ∧
-                ∃ s back, rowsI.row_mut t F = ok (some s, back) ∧ ∃ o s1 a s2,
-                  Socket.bind refM mutM refP mutP s req = ok (o, s1) ∧ A = ok a ∧ chk s1 a = ok s2 ∧
+                ∃ s back, rowsI.row_mut t F = ok (some s, back) ∧ ∃ o s1 s2,
+                  Socket.bind refM mutM refP mutP s req = ok (o, s1) ∧ chk s1 = ok s2 ∧
                   r = (o, some F, back (some s2)))))) := by
       intro free1 nf inv
       obtain ⟨r, hr, hm⟩ := ih at1 free1 (by omega) (by omega) inv
@@ -2011,9 +2010,9 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             (bo, oh, rt) = (.Refused .TableFull, none, s.rows)) ∨
          (∃ F : Usize, F.val < n.val ∧ Free rowsI s.rows F ∧
             (∀ j : Usize, j.val < F.val → ¬ Free rowsI s.rows j) ∧
-            ∃ s0 back, rowsI.row_mut s.rows F = ok (some s0, back) ∧ ∃ o s1 a s2,
-              Socket.bind refM mutM refP mutP s0 req = ok (o, s1) ∧ (ok s.addresses : Result AD) = ok a ∧
-              Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a = ok s2 ∧
+            ∃ s0 back, rowsI.row_mut s.rows F = ok (some s0, back) ∧ ∃ o s1 s2,
+              Socket.bind refM mutM refP mutP s0 req = ok (o, s1) ∧
+              Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 s.addresses = ok s2 ∧
               (bo, oh, rt) = (o, some F, back (some s2)))))) →
       ∃ x s', Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD) s now (.Bind req)
           out = ok (x, s', out) ∧
@@ -2028,7 +2027,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             (ups ++ [.answer (x, out)]) n := by
     intro h0 bo oh rt hbind hloc hrem hm
     have hreq_ne0 : (bindOf req).port ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq h)
-    rcases hm with ⟨j, -, hj, ⟨sj, hsj, hpj, hoj⟩, hEq⟩ | ⟨hnc, ⟨hnofree, hEq⟩ | ⟨F, hFn, hFree, -, s0, back, hrm, o, s1, a, s2, hb, ha, hck, hEq⟩⟩
+    rcases hm with ⟨j, -, hj, ⟨sj, hsj, hpj, hoj⟩, hEq⟩ | ⟨hnc, ⟨hnofree, hEq⟩ | ⟨F, hFn, hFree, -, s0, back, hrm, o, s1, s2, hb, hck, hEq⟩⟩
     · cases hEq
       refine ⟨some (.Bound (.Refused .InUse) none), _, hcall _ _ hbind, .refused .inUse, q.host,
         ⟨⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, hj, hsj, hpj, rfl⟩, hoj⟩, hh.symm⟩, rfl, ?_⟩
@@ -2046,8 +2045,6 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       rw [hrm, Result.ok.injEq, Prod.mk.injEq] at hrm'
       obtain ⟨rfl, -⟩ := hrm'
       rw [hs0, Result.ok.injEq, Option.some.injEq] at hro; subst s0'
-      rw [Result.ok.injEq] at ha
-      subst ha
       have hrow0 := (hs.rows.choose_spec.1 F s0 hFn hs0).tx
       obtain ⟨s3, hck3, h3p, h3a, h3r, h3rx, -, h3b, -⟩ := check_source_row refM mutM refP mutP hM
         { s0 with
@@ -2081,8 +2078,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
   have hchkAll : ∀ (rq : fictionet_interface_datagrams_with_ports.BindRequest), rq.port ≠ 0#u16 →
       ∀ F s0, F.val < n.val → rowsI.row s.rows F = ok (some s0) → s0.port = 0#u16 →
       ∀ o s1, Socket.bind refM mutM refP mutP s0 rq = ok (o, s1) →
-        ∃ a s2, (ok s.addresses : Result AD) = ok a ∧
-          Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a = ok s2 := by
+        ∃ s2, Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 s.addresses = ok s2 := by
     intro rq hrq F s0 hF hs0 _ o s1 hb
     rw [socket_bind_bound refM mutM refP mutP s0 rq hrq, Result.ok.injEq, Prod.mk.injEq] at hb
     obtain ⟨-, rfl⟩ := hb
@@ -2094,7 +2090,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         checked6 := SourceCheck.Unchecked
         remote := rq.remote
         bootstrap := Bootstrap.Off } (hs.rows.choose_spec.1 F s0 hF hs0).tx s.source4 s.source6 hs.config.1 hs.config.2.1 addrL _ hs.config.2.2.2.2.1
-    exact ⟨s.addresses, s2, rfl, hck⟩
+    exact ⟨s2, hck⟩
   rcases req with ⟨addr, port, rem⟩
   cases rem with
   | none =>
@@ -2108,8 +2104,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         exact ⟨some x, s', hcall _ _ (by unfold Udp.bind; simp [hbe]), r, host', hst, hans, hsim'⟩
       · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
           ⟨none, port, none⟩ n hs.count
-          (ok s.addresses : Result AD)
-          (fun s1 a => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a)
+          (fun s1 => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 s.addresses)
           (fun free at' => Udp.bind_loop0 (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
             s.rows s.source4 s.source6 s.addresses port n free at')
           (fun free at' => by rw [Udp.bind_loop0]; rfl)
@@ -2138,8 +2133,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           exact ⟨some x, s', hcall _ _ (by unfold Udp.bind; simp [hown, hbe]), r, host', hst, hans, hsim'⟩
         · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
             ⟨some a, port, none⟩ n hs.count
-            (ok s.addresses : Result AD)
-            (fun s1 a => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a)
+            (fun s1 => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 s.addresses)
             (fun free at' => Udp.bind_loop1 (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
               s.rows s.source4 s.source6 s.addresses a port n free at')
             (fun free at' => by rw [Udp.bind_loop1]; rfl)
@@ -2176,8 +2170,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             r, host', hst, hans, hsim'⟩
         · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
             ⟨none, port, some (ra, rp)⟩ n hs.count
-            (ok s.addresses : Result AD)
-            (fun s1 a => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a)
+            (fun s1 => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 s.addresses)
             (fun free at' => Udp.bind_loop2 (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
               s.rows s.source4 s.source6 s.addresses port ra rp n free at')
             (fun free at' => by rw [Udp.bind_loop2]; rfl)
@@ -2229,8 +2222,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
                 r, host', hst, hans, hsim'⟩
             · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
                 ⟨some a, port, some (ra, rp)⟩ n hs.count
-                (ok s.addresses : Result AD)
-                (fun s1 a => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a)
+                (fun s1 => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 s.addresses)
                 (fun free at' => Udp.bind_loop3 (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
                   s.rows s.source4 s.source6 s.addresses a port ra rp n free at')
                 (fun free at' => by rw [Udp.bind_loop3]; rfl)
@@ -4090,7 +4082,7 @@ theorem send_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       set tos : U8 := match req.tos with | some t => t | none => 0#u8 with htosdef
       have htos0 : req.tos = none → 0#u8 = tos := fun h => by simp [htosdef, h]
       have htos1 : ∀ t, req.tos = some t → t = tos := fun t h => by simp [htosdef, h]
-      obtain ⟨sc, hsc⟩ := UdpQueue.check_total c.s4 c.s6 c.addrs loc
+      obtain ⟨sc, hsc⟩ := UdpQueue.check_total addrL c.s4 c.s6 s.addresses ⟨⟨_, hsA.1⟩, ⟨_, hsA.2⟩⟩ loc
       obtain ⟨t', bq, hloop, hcnt', hbm⟩ :=
         queue_anywhere_loop_spec (X := X) refM mutM refP mutP rowsI addrL BOOT hM hP hRows req.destination loc
           req.dst_port (.Outbound req.src_port sc tos req.ttl req.dont_fragment) req.data n n.val 0#usize s.rows
@@ -4196,9 +4188,9 @@ theorem send_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             .Outbound req.src_port sc tos req.ttl req.dont_fragment⟩
             (sendOf req, some (toAddress loc)) := by
           refine ⟨⟨req.src_port, sc, tos, req.ttl, req.dont_fragment, rfl, rfl, ?_, ?_, rfl,
-            Or.inl ⟨fun hU => by subst hU; exact check_not_unspecified c.s4 c.s6 c.addrs loc hsc, hres,
+            Or.inl ⟨fun hU => by subst hU; exact check_not_unspecified addrL c.s4 c.s6 s.addresses ⟨⟨_, hsA.1⟩, ⟨_, hsA.2⟩⟩ loc hsc, hres,
               hsok.imp id (fun ho => ⟨ho, by
-                rw [(check_held_of_other c.s4 c.s6 c.addrs loc req.destination ho).1,
+                rw [(check_held_of_other addrL c.s4 c.s6 s.addresses c.addrs hsA loc req.destination ho).1,
                   Result.ok.injEq] at hsc
                 exact hsc.symm⟩)⟩⟩,
             rfl, rfl, ?_, ⟨hopt_nil, rfl⟩, rfl, hssrc, hsmall_req⟩
@@ -7762,6 +7754,7 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
                   ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
                 unfold Udp.unsendable
                 simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
+                trace_state
                 simp [href, hrm2, hck']
               have hsim_next : Sim refM refP rowsI addrL BOOT c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
@@ -9126,7 +9119,7 @@ theorem any_group_loop0_spec (v4 : Slice U32) :
       by_cases e : j = at'.val
       · subst e
         rw [List.getElem?_eq_getElem (by simpa using hlt'), Option.some.injEq] at hy
-        have : y = x := by rw [← hy, hxv]; rfl
+        have : y = x := by rw [← hy, hxv]
         rw [this, hg, hg0]
       · exact hrest j (by simp at hat1v; omega) y hy
     · exact ⟨true, by rw [any_group_loop0]; simp only [hlt, ↓reduceIte], fun h => by cases h⟩
@@ -9164,7 +9157,7 @@ theorem any_group_loop1_spec (v6 : Slice U128) :
       by_cases e : j = at'.val
       · subst e
         rw [List.getElem?_eq_getElem (by simpa using hlt'), Option.some.injEq] at hy
-        have : y = x := by rw [← hy, hxv]; rfl
+        have : y = x := by rw [← hy, hxv]
         rw [this, hg, hg0]
       · exact hrest j (by simp at hat1v; omega) y hy
     · exact ⟨true, by rw [any_group_loop1]; simp only [hlt, ↓reduceIte], fun h => by cases h⟩
@@ -9238,7 +9231,7 @@ theorem source4_of_loop_spec (v4 : Slice U32) :
       · by_cases e : j = at'.val
         · subst e
           rw [List.getElem?_eq_getElem (by simpa using hlt'), Option.some.injEq] at hy
-          have hyx : y = x := by rw [← hy, hxv]; rfl
+          have hyx : y = x := by rw [← hy, hxv]
           rw [hyx]
           by_cases hx0 : x = 0#u32
           · exact Or.inl hx0
@@ -9271,7 +9264,6 @@ theorem new_configures_bootstrap {X M P R AD : Type} (mem : memory.Memory X M P 
   obtain ⟨_, _, start⟩ := bind_eq_ok start
   split at start; · simp at start
   obtain ⟨_, _, start⟩ := bind_eq_ok start
-  obtain ⟨_, _, start⟩ := bind_eq_ok start
   split at start; · simp at start
   obtain ⟨_, _, start⟩ := bind_eq_ok start
   obtain ⟨_, _, start⟩ := bind_eq_ok start
@@ -9279,7 +9271,6 @@ theorem new_configures_bootstrap {X M P R AD : Type} (mem : memory.Memory X M P 
   obtain ⟨_, _, start⟩ := bind_eq_ok start
   split at start
   · obtain ⟨_, _, start⟩ := bind_eq_ok start
-    obtain ⟨_, _, start⟩ := bind_eq_ok start
     obtain ⟨_, _, start⟩ := bind_eq_ok start
     obtain ⟨mode, configured, start⟩ := bind_eq_ok start
     unfold BootstrapMode.configured at configured
