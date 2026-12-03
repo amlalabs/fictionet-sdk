@@ -3597,7 +3597,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     (history : ArpFailureAttemptHistory q row)
     (table : ¬ ∃ ea ∈ q.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = bytes4 row.address) :
     let target := bytes4 row.address
-    let cooldown := min (2 ^ 64 - 1) (q.arp.clock + 3000)
+    let cooldown := min (2 ^ 64 - 1) (q.arp.clock + c.arpCooldown)
     let q' : _root_.Link.Calls.State := { q with
       failed4 := (target, cooldown) :: q.failed4.filter (fun entry => entry.1 != target)
       nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable target] } }
@@ -3667,8 +3667,10 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     conv_lhs => rw [run.fields]
   have cooldownValue : cooled.until.val = cooldown := by
     change (core.num.U64.saturating_add now before.unreachable_ms).val = cooldown
-    -- Not proved: `arpResolutionFailed` (RfcFormLinkCalls) cools the next hop for 3000 ms,
-    -- the native link for its configured `unreachable_ms`, which `StateInv` does not pin.
+    -- Not proved: `arpResolutionFailed` (RfcFormLinkCalls) now cools the next hop for the
+    -- configured `c.arpCooldown`, the native link for its `unreachable_ms`; `StateInv`
+    -- (LinkLayerState) does not yet pin `c.arpCooldown = s.unreachable_ms.val`, nor does
+    -- `linkCfg` set `arpCooldown` from `config.unreachable_ms`.
     sorry
   have currentHistory (n : Neighbour) (different : bytes4 n.address ≠ target)
       (prior : ArpFailureAttemptHistory q n) : ArpFailureAttemptHistory q' n := by

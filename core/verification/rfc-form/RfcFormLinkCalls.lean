@@ -110,6 +110,10 @@ structure Config where
   maxResolutionOwedUp : Option Nat := none
   /-- Whether finite address lifetimes on `AddressRequest.install` are supported. -/
   supportsLifetimes : Bool := true
+  /-- How long, in milliseconds, a next hop whose IPv4 address resolution
+  failed stays cooling down (`arpResolutionFailed`): the host's configured
+  value, 3000 unless configured otherwise. -/
+  arpCooldown : Nat := 3000
 
 /-- The capacity available to a terminal address-resolution notice. -/
 def Config.resolutionOwedUp (c : Config) : Option Nat :=
@@ -929,7 +933,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (¬ ∃ ea ∈ q.arp.table, ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = nextHop) ∧
       ¬ c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length) ∧
       q' = { q with
-        failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + 3000)) ::
+        failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + c.arpCooldown)) ::
           q.failed4.filter (fun row => row.1 != nextHop)
         nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable nextHop] } }
   /-
