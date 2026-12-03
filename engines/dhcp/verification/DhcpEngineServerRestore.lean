@@ -3,6 +3,7 @@ import DhcpEngineServerRun
 import DhcpEngineServerGrantDest
 import DhcpEngineServerVendor
 import DhcpEngineServerCount
+import DhcpEngineServerPlacesFrameBuild
 
 /-! # `Server::new` establishes the invariant
 
@@ -181,9 +182,11 @@ theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (n
   dsimp only at h
   rw [key_bytes_max] at h
   have hplen : (Slice.len config.pools).val = config.pools.val.length := by simp [Slice.len]
-  split_ifs at h with h1 h2
+  split_ifs at h with h1 h2 hhw
   · simp at h
   · simp at h
+  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+    simp at h
   have hpool : b.pool.val < config.pools.val.length := by
     have := val_lt_of_not_le h1; omega
   have hkey : b.key.length.val ≤ 255 := by
@@ -242,7 +245,8 @@ theorem bindings_sound_loop_ok (config : server.config.Config) (rows : Slice ser
         config.clients config.classes config.subnets config.recognized config.host
         config.default_lease config.maximum_lease config.lease_requests config.offer_hold_ms
         config.decline_probation_s config.unicast config.boot_server config.server_name
-        config.boot_file config.client_id_bytes_max config.vendor_items rows len now i = ok true →
+        config.boot_file config.client_id_bytes_max config.vendor_items
+        config.hardware_clients_max rows len now i = ok true →
       ∀ k : Usize, (hk : k.val < len.val) → i.val ≤ k.val →
         server.table.binding_sound config (rows.val[k.val]'(by omega)) now = ok true ∧
           server.table.first_of_client rows k = ok true := by
@@ -513,6 +517,12 @@ theorem new_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
     have := sd.property
     simp [UScalarTy.numBits] at *
     scalar_tac
+  -- the places arena: a head per pool address and two lists per pool
+  obtain ⟨lists, -, h⟩ := bind_ok_inv h
+  obtain ⟨sp, -, h⟩ := bind_ok_inv h
+  obtain ⟨i8, -, h⟩ := bind_ok_inv h
+  split_ifs at h with hpl
+  · simp at h
   obtain ⟨ns, hns, h⟩ := bind_ok_inv h
   obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (U64.div_spec now (y := 1000#u64) (by simp))
   rw [hz, Result.ok.injEq] at hns
@@ -534,8 +544,10 @@ theorem new_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
   rw [hout, bind_ok] at h
   split_ifs at h with hgt2
   · simp at h
+  obtain ⟨built, hbuilt, h⟩ := bind_ok_inv h
   simp only [Result.ok.injEq, Option.some.injEq] at h
   subst h
+  apply DhcpServerPlacesFrame.inv_places (DhcpServerPlacesFrameBuild.build_places_frame inst _ _ hbuilt)
   have houtle : outside.val ≤ (UScalar.cast .Usize i3 : Usize).val := val_le_of_not_lt hgt2
   have hvb := viewOf_of _ _ _ hsb
   have hvd := viewOf_of _ _ _ hsd
@@ -561,21 +573,21 @@ theorem new_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
       joined := by rw [viewOf_of _ _ _ hsj]; exact hjlen
       outsideMax := by rw [hvd, hmaxv]; omega
       outsideRows := by
-        simp only [declinedOf, hvd]
+        simp only [declinedOf_def, hvd]
         rw [← houtv]
         exact houtle }
   · simp only [hvb]; exact hblen
   · simp
   · simp only [hvd]; exact hdlen
   · intro b hbm
-    simp only [rowsOf, hvb] at hbm
+    simp only [rowsOf_def, hvb] at hbm
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 hbm
     simp only [List.length_take] at hk
     simp only [List.getElem_take, nowOf, ← hz']
     exact (hrows k (by omega)).1
   · intro o ho
-    simp [offersOf] at ho
-  · simp only [rowsOf, hvb]
+    simp [offersOf_def] at ho
+  · simp only [rowsOf_def, hvb]
     rw [List.pairwise_iff_getElem]
     intro i j hi hj hij heq
     simp only [List.length_take] at hi hj
@@ -598,15 +610,15 @@ theorem new_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) :
     rw [hni, hnj] at hnet
     simp only [Option.getD_some] at hnet
     exact sound_networkOf_inj config hb _ _ hri.pool hrj.pool (by rw [hni, hnj, hnet])
-  · simp [offersOf]
-  · simp only [declinedOf, hvd]
+  · simp [offersOf_def]
+  · simp only [declinedOf_def, hvd]
     rw [List.pairwise_iff_getElem]
     intro i j hi hj hij
     simp only [List.length_take] at hi hj
     simp only [List.getElem_take]
     exact hdecl i j hij (by omega)
   · intro d hd
-    simp only [declinedOf, hvd] at hd
+    simp only [declinedOf_def, hvd] at hd
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 hd
     simp only [List.length_take] at hk
     simp only [List.getElem_take, nowOf, ← hz']
@@ -637,6 +649,14 @@ theorem new_offers {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (co
   · simp at h
   obtain ⟨i3, -, h⟩ := bind_ok_inv h
   obtain ⟨omax, -, h⟩ := bind_ok_inv h
+  obtain ⟨heads, -, h⟩ := bind_ok_inv h
+  obtain ⟨i5, -, h⟩ := bind_ok_inv h
+  obtain ⟨lists, -, h⟩ := bind_ok_inv h
+  obtain ⟨sp, -, h⟩ := bind_ok_inv h
+  obtain ⟨i7, -, h⟩ := bind_ok_inv h
+  obtain ⟨i8, -, h⟩ := bind_ok_inv h
+  split_ifs at h with hpl
+  · simp at h
   obtain ⟨ns, -, h⟩ := bind_ok_inv h
   obtain ⟨sb, -, h⟩ := bind_ok_inv h
   obtain ⟨b1, -, h⟩ := bind_ok_inv h
@@ -652,8 +672,11 @@ theorem new_offers {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (co
   obtain ⟨outside, -, h⟩ := bind_ok_inv h
   split_ifs at h with hgt2
   · simp at h
+  obtain ⟨built, hbuilt, h⟩ := bind_ok_inv h
   simp only [Result.ok.injEq, Option.some.injEq] at h
   subst h
-  simp [offersOf]
+  rw [DhcpServerPlacesFrame.offersOf_places
+    (DhcpServerPlacesFrameBuild.build_places_frame inst _ _ hbuilt)]
+  simp [offersOf_def]
 
 end DhcpServerRestore

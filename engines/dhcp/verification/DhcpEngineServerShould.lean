@@ -176,7 +176,7 @@ theorem tick_offers {M B O D Pl J : Type} {inst : server.Memory M B O D Pl J}
     (h : server.Server.tick inst s ms = ok (true, s')) :
     offersOf inst s' = (offersOf inst s).filter (DhcpServerDrop.offerHeld s'.now_ms) := by
   rcases DhcpServerTick.tick_inv inst s ms true s' h with ⟨hb, -⟩ | ⟨-, now, offs, back, offs',
-      k2, decl, back1, decl', i3, k4, -, -, -, hof, hdo, -, -, rfl⟩
+      k2, decl, back1, decl', i3, k4, pl, -, -, -, hof, hdo, -, -, rfl⟩
   · cases hb
   obtain ⟨so, bo, hro, hmo, hbo⟩ := laws.offers s.arenas.offers
   rw [hmo, Result.ok.injEq, Prod.mk.injEq] at hof
