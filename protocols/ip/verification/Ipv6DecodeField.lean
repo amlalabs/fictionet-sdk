@@ -30,6 +30,8 @@ variable {R : Type} {inst : ipv6.Recognizes R} {cfg : Ipv6Config} (hrep : Repres
 -- `ipv6::decode` hands every upper-layer protocol to its caller, so the node it
 -- is read against recognizes them all (`R::upper` is the sender's, `ipv6::encode`'s).
 variable (hup : ∀ n, cfg.recognizesUpper n = true)
+-- The node's limit on options other than padding in a header (`R::options_max`).
+variable {most : Bool → Usize} (hmost : ∀ b, inst.options_max b = ok (most b))
 
 /-- The walk's recorded headers `exts` name the fragment at `a` as the last
 header, with the field `fld` naming the header before it. -/
@@ -57,7 +59,7 @@ theorem fieldOK_end (pre cwx : List Ipv6ExtEntry) (a0 pos fld : Nat)
     rw [List.filter_append, h1, h2, List.append_nil]
     exact hfld
 
-include hrep in
+include hrep hmost in
 /-- The loop: from a Rust step, the walk's recorded headers after the
 headers `pre` are what the spec walk from the step records; the field the loop
 returns is the one the last step read. -/
@@ -98,7 +100,7 @@ theorem loop_x (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
       obtain ⟨hlt, hle', hf', hcons⟩ := hx
       obtain ⟨e0, hcw0, he0⟩ := (consAt_iff _ _ _).mp hcons
       rw [ipv6.walk_loop]
-      apply WP.spec_bind (step_x hrep p bd n' a' f' false hE (by omega) hle' hend)
+      apply WP.spec_bind (step_x hrep hmost p bd n' a' f' false hE (by omega) hle' hend)
       intro g hg
       have hpre' : ∀ e ∈ pre ++ [e0], e.pos < a'.val := by
         intro e he
@@ -135,7 +137,7 @@ theorem loop_x (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
       rw [ipv6.walk_loop]
       simp only [WP.spec_ok]
 
-include hrep in
+include hrep hmost in
 /-- The walk over the headers after the fixed header: the field it returns
 names the fragment's last header of the walk `WC` records. -/
 theorem walk_x (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
@@ -147,9 +149,9 @@ theorem walk_x (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
   unfold ipv6.walk
   step with idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega) as ⟨nx, hnx⟩
   rw [k_header]
-  apply WP.spec_bind (step_x hrep p bd nx 40#usize 6#usize true hE (by simp) (by simpa using h40) hend)
+  apply WP.spec_bind (step_x hrep hmost p bd nx 40#usize 6#usize true hE (by simp) (by simpa using h40) hend)
   intro g hg
-  have hl := loop_x hrep p bd hE hend (bd.end.val - (40#usize : Usize).val) g nx 40#usize 6#usize true []
+  have hl := loop_x hrep hmost p bd hE hend (bd.end.val - (40#usize : Usize).val) g nx 40#usize 6#usize true []
     (by simp) (by simp) (by simpa using h40) hg (by simp)
     (by simp [show (6#usize : Usize).val = 6 from rfl])
   apply WP.spec_bind hl
@@ -172,14 +174,13 @@ theorem walk_x (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
       cases ha
   | Refused e => exact (WP.spec_ok _).mpr trivial
 
-include hrep hup in
-/-- The tail of `ipv6.decode` after early Hop-by-Hop option checking passed,
-with the field the walk returns for a fragment's data. -/
-theorem decode_tail_x (p : Slice U8) (base : Usize) (nh : U8)
-    (h40' : 40 ≤ p.length) (v6 : v6Version (wire p.val) = 6)
+include hrep hmost in
+/-- The tail of `ipv6.decode` after early Hop-by-Hop option checking, with
+the field the walk returns for a fragment's data. -/
+theorem decode_tail_field (p : Slice U8) (base : Usize) (nh : U8)
+    (h40' : 40 ≤ p.length)
     (bv : base.val = v6PayloadLength (wire p.val))
-    (nv : nh.val = v6NextHeader (wire p.val))
-    (hearly : v6EarlyHbhError cfg (wire p.val) = none) :
+    (nv : nh.val = v6NextHeader (wire p.val)) :
     ((do
       let payload ← ipv6.payload_length p base
       let i13 := Slice.len p
@@ -203,23 +204,14 @@ theorem decode_tail_x (p : Slice U8) (base : Usize) (nh : U8)
           | core.result.Result.Err error => ok (core.result.Result.Err error)) :
       Result (core.result.Result ipv6.Packet ipv6.Error))
     ⦃ r => match r with
-      | .Ok k => (ipv6Walk cfg (wire p.val)).result = .ok (tailSpec k.tail) ∧
-          40 ≤ (wire p.val).length ∧ 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length ∧
-          v6Version (wire p.val) = 6 ∧ k.end.val = 40 + v6PacketPayloadLength (wire p.val) ∧
-          k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val) ∧
-          v6EarlyHbhError cfg (wire p.val) = none ∧
-          (∀ a0, k.tail = .Fragment a0 → FieldOK (ipv6Walk cfg (wire p.val)).exts a0.val k.field.val)
-      | .Err e => Ipv6HasError cfg (wire p.val) (spec6 e) ⦄ := by
+      | .Ok k => ∀ a0, k.tail = .Fragment a0 → FieldOK (ipv6Walk cfg (wire p.val)).exts a0.val k.field.val
+      | .Err _ => True ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   rw [k_header, k_hbh, k_pmax]
   step with payload_length_spec p base h40' bv as ⟨payload, hpay⟩
   step as ⟨i14, hi14⟩
   split
-  · rename_i ht
-    have : (wire p.val).length < 40 + v6PacketPayloadLength (wire p.val) := by
-      rw [hb, ← hpay]; scalar_tac
-    simp only [WP.spec_ok, spec6, Ipv6HasError]
-    exact Or.inr ⟨v6, hearly, this⟩
+  · simp only [WP.spec_ok]
   rename_i ht
   have hfit : 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length := by
     rw [hb, ← hpay]; scalar_tac
@@ -231,10 +223,9 @@ theorem decode_tail_x (p : Slice U8) (base : Usize) (nh : U8)
     have nh0 : v6NextHeader (wire p.val) = 0 := by rw [← nv, h6]; rfl
     have hvj : v6ValidJumboField (wire p.val) = none := by
       rw [valid_none_iff _ pl0, ← hpay]; scalar_tac
-    apply WP.spec_bind (missing_jumbo_spec hrep p h40' pl0 nh0 hvj)
+    apply WP.spec_bind (missing_jumbo_spec hrep hmost p h40' pl0 nh0 hvj)
     intro e he
     simp only [WP.spec_ok]
-    exact hasError_of_refuses _ _ (by rw [hb]; exact h40') hfit v6 he
   rename_i hj
   have hnot : ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
       v6ValidJumboField (wire p.val) = none) := by
@@ -251,58 +242,40 @@ theorem decode_tail_x (p : Slice U8) (base : Usize) (nh : U8)
     unfold WC v6Payload
     simp only [hpay, hi7, bv, slice_seg]
     congr
-  apply WP.spec_bind (spec_and (walk_spec hrep hup p { «end» := i7, payload := payload, base := base }
+  apply WP.spec_bind (walk_x hrep hmost p { «end» := i7, payload := payload, base := base }
     (by rw [hi7]; scalar_tac) (by rw [hi7]; omega) (by rw [hi7]))
-    (walk_x hrep p { «end» := i7, payload := payload, base := base }
-    (by rw [hi7]; scalar_tac) (by rw [hi7]; omega) (by rw [hi7])))
   intro r hr
-  obtain ⟨hr1, hr2⟩ := hr
-  rw [weq] at hr1 hr2
+  rw [weq] at hr
   cases r with
   | Ok tf =>
     obtain ⟨t, fld⟩ := tf
-    simp only at hr1 hr2
+    simp only at hr
     step with be128_spec p 8#usize (by simp only [show (8#usize : Usize).val = 8 from rfl]; omega) as ⟨s8, hs8⟩
     step with be128_spec p 24#usize (by simp only [show (24#usize : Usize).val = 24 from rfl]; omega) as ⟨d24, hd24⟩
-    exact ⟨hr1, by omega, hfit, v6, by rw [hi7, hpay], hs8, hd24, hearly, fun a0 ha => hr2 a0 ha⟩
+    exact fun a0 ha => hr a0 ha
   | Err e =>
-    simp only at hr1
     simp only [WP.spec_ok]
-    exact hasError_of_refuses _ _ (by rw [hb]; exact h40') hfit v6 hr1
 
-include hrep hup in
-/-- **The field `ipv6::decode` returns.** -/
-theorem decode_x (p : Slice U8) :
+include hrep hmost in
+/-- The field `ipv6::decode` returns for a walk that ends at a fragment's
+data. -/
+theorem decode_field (p : Slice U8) :
     ipv6.decode inst p ⦃ r => match r with
-      | .Ok k => (ipv6Walk cfg (wire p.val)).result = .ok (tailSpec k.tail) ∧
-          40 ≤ (wire p.val).length ∧ 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length ∧
-          v6Version (wire p.val) = 6 ∧ k.end.val = 40 + v6PacketPayloadLength (wire p.val) ∧
-          k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val) ∧
-          v6EarlyHbhError cfg (wire p.val) = none ∧
-          (∀ a0, k.tail = .Fragment a0 → FieldOK (ipv6Walk cfg (wire p.val)).exts a0.val k.field.val)
-      | .Err e => Ipv6HasError cfg (wire p.val) (spec6 e) ⦄ := by
+      | .Ok k => ∀ a0, k.tail = .Fragment a0 → FieldOK (ipv6Walk cfg (wire p.val)).exts a0.val k.field.val
+      | .Err _ => True ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   unfold ipv6.decode
   simp only []
   split
-  · rename_i h
-    rw [k_header] at h
-    have : (wire p.val).length < 40 := by rw [hb]; scalar_tac
-    simp only [WP.spec_ok, spec6, Ipv6HasError]; exact Or.inl this
+  · simp only [WP.spec_ok]
   rename_i h40
   rw [k_header] at h40
   have h40' : 40 ≤ p.length := by scalar_tac
   step with idx_spec p 0#usize (by simp only [show (0#usize : Usize).val = 0 from rfl]; omega) as ⟨i1, hi1⟩
   step as ⟨i2, hi2, _⟩
-  have vv : i2.val = v6Version (wire p.val) := by
-    rw [hi2, Nat.shiftRight_eq_div_pow, hi1]; rfl
   split
-  · rename_i hv
-    have : v6Version (wire p.val) ≠ 6 := by rw [← vv]; simpa using hv
-    simp only [WP.spec_ok, spec6, Ipv6HasError]
-    exact ⟨by rw [hb]; omega, this⟩
+  · simp only [WP.spec_ok]
   rename_i hv
-  have v6 : v6Version (wire p.val) = 6 := by rw [← vv]; simpa using hv
   step with be16_spec p 4#usize (by scalar_tac) as ⟨i3, hi3⟩
   step as ⟨base, hbase⟩
   have bv : base.val = v6PayloadLength (wire p.val) := by
@@ -318,8 +291,6 @@ theorem decode_x (p : Slice U8) :
   · rename_i hcand
     simp only [Bool.and_eq_true, decide_eq_true_eq, k_hbh] at hcand
     obtain ⟨⟨hb0, hnh0⟩, hge48⟩ := hcand
-    have pl0 : v6PayloadLength (wire p.val) = 0 := by rw [← bv, hb0]; rfl
-    have nh0 : v6NextHeader (wire p.val) = nhHopByHop := by rw [← nv, hnh0]; rfl
     have h41 : ipv6.HEADER + 1#usize = ok 41#usize := by
       obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := ipv6.HEADER) (y := 1#usize) (by rw [k_header]; scalar_tac))
       have : v = 41#usize := UScalar.eq_of_val_eq (by rw [hvv, k_header]; rfl)
@@ -333,64 +304,44 @@ theorem decode_x (p : Slice U8) :
       rw [hhbh, hi10, hi9, U8.cast_Usize_val_eq, hi8]
     split
     · rename_i hge
-      have hfitH : (wire p.val).length ≥ 48 + 8 * byteAt (wire p.val) 41 := by
-        rw [hb, ← hev]; scalar_tac
       have h42 : ipv6.HEADER + 2#usize = ok 42#usize := by
         obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := ipv6.HEADER) (y := 2#usize) (by rw [k_header]; scalar_tac))
         have : v = 42#usize := UScalar.eq_of_val_eq (by rw [hvv, k_header]; rfl)
         rw [hv, this]
       rw [h42]; simp only [bind_ok]
       unfold ipv6.options
-      simp only [bind_ok]
-      have hopt := options_loop_spec hrep p hbh_end 0#usize true 40 (by scalar_tac)
-        (hbh_end.val - 42) 42#usize (by simp) (by show 42 ≤ hbh_end.val; omega)
+      simp only [bind_ok, hmost]
+      have hopt := options_loop_spec hrep p hbh_end 0#usize true (most true) (by scalar_tac)
+        (hbh_end.val - 42) 42#usize 0#usize 0#usize (by simp) (by show 42 ≤ hbh_end.val; omega) (by simp)
+        (by simp [paddingMax])
       apply WP.spec_bind hopt
       intro r hr
-      have hseg : seg (wire p.val) 42 hbh_end.val = slice (wire p.val) 42 (6 + 8 * byteAt (wire p.val) 41) := by
-        rw [slice_seg, show 42 + (6 + 8 * byteAt (wire p.val) 41) = hbh_end.val by omega]
-      have hearly_eq : v6EarlyHbhError cfg (wire p.val) =
-          (walkOptions cfg true 40 0 42 (seg (wire p.val) 42 hbh_end.val)).stop := by
-        unfold v6EarlyHbhError
-        simp only [pl0, nh0, hfitH, and_self, ↓reduceIte, hseg]
       cases r with
-      | Ok _ =>
-        simp only [OptRel] at hr
-        rw [show (0#usize : Usize).val = 0 from rfl, show (42#usize : Usize).val = 42 from rfl] at hr
-        rw [hr] at hearly_eq
-        exact decode_tail_x hrep hup p base i4 h40' v6 bv nv hearly_eq
-      | Err e =>
-        simp only [OptRel] at hr
-        rw [show (0#usize : Usize).val = 0 from rfl, show (42#usize : Usize).val = 42 from rfl] at hr
-        rw [hr] at hearly_eq
-        have hn := wo_ne (cfg := cfg) true 40 0 (hbh_end.val - 42) 42 (seg (wire p.val) 42 hbh_end.val)
-          (by rw [seg_length _ _ _ (by omega)])
-        rw [hr] at hn
-        simp only [WP.spec_ok]
-        exact hasError_of_early _ _ (by rw [hb]; exact h40') v6 hearly_eq
-          (fun h => hn.1 (by rw [h])) (fun h => hn.2 (by rw [h]))
-    · rename_i hlt
-      have hshort : ¬ (wire p.val).length ≥ 48 + 8 * byteAt (wire p.val) 41 := by
-        rw [hb, ← hev]; scalar_tac
-      have hearly : v6EarlyHbhError cfg (wire p.val) = none := by
-        unfold v6EarlyHbhError
-        exact ite_eq_right_of_eq_false _ _ (eq_false fun hc => hshort hc.2.2)
-      exact decode_tail_x hrep hup p base i4 h40' v6 bv nv hearly
-  · rename_i hnocand
-    have hearly : v6EarlyHbhError cfg (wire p.val) = none := by
-      unfold v6EarlyHbhError
-      split
-      · rename_i hc
-        exfalso
-        apply hnocand
-        simp only [Bool.and_eq_true, decide_eq_true_eq, k_hbh]
-        refine ⟨⟨UScalar.eq_of_val_eq (by rw [bv, hc.1]; rfl),
-          UScalar.eq_of_val_eq (by rw [nv, hc.2.1]; rfl)⟩, ?_⟩
-        have : 48 ≤ p.length := by rw [← hb]; omega
-        scalar_tac
-      · rfl
-    exact decode_tail_x hrep hup p base i4 h40' v6 bv nv hearly
+      | Ok _ => exact decode_tail_field hrep hmost p base i4 h40' bv nv
+      | Err e => simp only [WP.spec_ok]
+    · exact decode_tail_field hrep hmost p base i4 h40' bv nv
+  · exact decode_tail_field hrep hmost p base i4 h40' bv nv
 
-include hrep hup in
+include hrep hup hmost in
+/-- **The field `ipv6::decode` returns**, with what `decode_spec` says of
+the packet. -/
+theorem decode_x (p : Slice U8) :
+    ipv6.decode inst p ⦃ r => match r with
+      | .Ok k => (ipv6Walk cfg (wire p.val)).result = .ok (tailSpec k.tail) ∧
+          40 ≤ (wire p.val).length ∧ 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length ∧
+          v6Version (wire p.val) = 6 ∧ k.end.val = 40 + v6PacketPayloadLength (wire p.val) ∧
+          k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val) ∧
+          v6EarlyHbhError cfg (wire p.val) = none ∧
+          (∀ a0, k.tail = .Fragment a0 → FieldOK (ipv6Walk cfg (wire p.val)).exts a0.val k.field.val)
+      | .Err e => Refusal6 cfg (fun b => (most b).val) (wire p.val) e ⦄ := by
+  apply WP.spec_mono (spec_and (decode_spec hrep hup hmost p) (decode_field hrep hmost p))
+  intro r ⟨h1, h2⟩
+  cases r with
+  | Ok k => exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2.1, h1.2.2.2.2.2.1,
+      h1.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2, h2⟩
+  | Err e => exact h1
+
+include hrep hmost in
 /-- **The field `ipv6::decode` returns for a walk that ends at a fragment's
 data.** The Next Header field that names the walk's last header, the
 fragment's Fragment header is the last one: the field is the position of the
@@ -403,11 +354,10 @@ theorem decode_field_spec (p : Slice U8) :
       k.field.val = (match ((ipv6Walk cfg (wire p.val)).exts.filter (fun h => h.pos < a.val)).getLast? with
         | some h => h.pos
         | none => 6) ⦄ := by
-  apply WP.spec_mono (decode_x hrep hup p)
+  apply WP.spec_mono (decode_field hrep hmost p)
   intro r hr k a hk ht
   subst hk
-  obtain ⟨-, -, -, -, -, -, -, -, hf⟩ := hr
-  exact hf a ht
+  exact hr a ht
 
 #print axioms decode_field_spec
 
