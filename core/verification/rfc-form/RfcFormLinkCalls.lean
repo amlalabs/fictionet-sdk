@@ -402,6 +402,33 @@ def NdState.act (n : NdState) (a : Ip6) (acts : List Action) (cap : Option Nat :
     owedUp := pushOwedUp cap n.owedUp
       (if unreach then [Up.unreachable a.toList] else []) }
 
+/-- Garbage collection of `a`'s Neighbor Cache entry at `t` (RFC 4861 section
+5.3): the entry goes, and with it the cooldown a failed resolution of `a` left.
+An INCOMPLETE entry's address resolution ends with it, so IP is told `a` is
+unreachable for the packets it queued (section 7.2.2) when the notice has room
+under `cap`. -/
+def NdState.collect (n : NdState) (cap : Option Nat) (t : Nat) (a : Ip6) : NdState :=
+  let resolving := (n.cache a).any (·.reach == .incomplete)
+  { n.setEntry t a none false with
+    failedUntil := fun x => if x = a then none else n.failedUntil x
+    owedUp := pushOwedUp cap n.owedUp (if resolving then [Up.unreachable a.toList] else []) }
+
+/-- Collecting an entry that is not INCOMPLETE, with no cooldown on its
+address, only clears it. -/
+theorem NdState.collect_idle (n : NdState) (cap : Option Nat) (t : Nat) (a : Ip6)
+    (en : Entry) (hen : n.cache a = some en) (hreach : en.reach ≠ .incomplete)
+    (hcool : n.failedUntil a = none) :
+    n.collect cap t a = n.setEntry t a none false := by
+  have hres : ((n.cache a).any (·.reach == .incomplete)) = false := by
+    rw [hen]; simpa using hreach
+  unfold NdState.collect
+  simp only [hres, Bool.false_eq_true, ↓reduceIte, pushOwedUp_nil]
+  have hf : (fun x => if x = a then none else n.failedUntil x) = n.failedUntil := by
+    funext x; by_cases hx : x = a
+    · subst hx; simp [hcool]
+    · simp [hx]
+  rw [hf]; rfl
+
 /-- Apply the result of a neighbor timer. A terminal completion takes place
 when its unreachable notice can be queued with the other reports. -/
 def NdState.applyNud (n : NdState) (cap : Option Nat) (t : Nat) (a : Ip6) (ev : Event) :
@@ -617,8 +644,8 @@ inductive Ev where
   | resolve (t : Nat) (a : Ip6)
   /-- IP's send of an IPv6 datagram to the next hop `hop`, as the frame `w`, at `t`. -/
   | send6 (t : Nat) (f : StackBoundary.Frame) (hop : Ip6) (r : Request) (w : Bytes)
-  /-- Garbage collection of the Neighbor Cache entry of `a` at `t` (RFC 4861
-  section 5.3). -/
+  /-- Garbage collection of the Neighbor Cache entry of `a`, or of the cooldown
+  its failed resolution left, at `t` (RFC 4861 section 5.3, `NdState.collect`). -/
   | collect (t : Nat) (a : Ip6)
   /-- Garbage collection of the Destination Cache entry of `d` (RFC 4861
   section 5.3). -/
@@ -1114,9 +1141,9 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         let s := nudStep (some en) (.send en.isRouter)
         q' = { q₁ with nd := (q₁.nd.setEntry t hop s.1 false).act hop s.2 }
   | .collect t a, q' => q.arp.clock ≤ t ∧
-      ∃ en m, q.nd.cache a = some en ∧ (en.reach = .stale ∨ en.reach = .reachable) ∧
-      missedAt c q.nd t m ∧
-      q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }
+      ((q.nd.cache a).isSome ∨ (q.nd.failedUntil a).isSome) ∧
+      ∃ m, missedAt c q.nd t m ∧
+      q' = { q.at t with nd := { q.nd.collect c.resolutionOwedUp t a with missedDeadline := m } }
   | .collectDest d, q' => q' = { q with nd := { q.nd with dest := q.nd.dest.collect d } }
   | .collectRouter t a, q' => q.arp.clock ≤ t ∧
       (∃ r₁ r₂, r₁ ≠ r₂ ∧ r₁ ≠ a ∧ r₂ ≠ a ∧

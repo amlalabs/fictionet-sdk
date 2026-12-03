@@ -787,7 +787,8 @@ theorem cacheFailed_set (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbour6)
 broadcast list of the link and the ARP side of the model. -/
 theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hb : s'.ipv4_broadcasts = s.ipv4_broadcasts) (hn : s'.neighbours = s.neighbours)
+    (hb : s'.ipv4_broadcasts = s.ipv4_broadcasts) (hbl : s'.broadcasts_len = s.broadcasts_len)
+    (hn : s'.neighbours = s.neighbours)
     (hnow : s'.now = s.now) (hk : s'.keep_ms = s.keep_ms)
     (hf : q'.failed4 = q.failed4) (harp : q'.arp = q.arp) :
     ArpBroadcastsAgree s' c.station ∧
@@ -804,7 +805,7 @@ theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have hhist : ∀ row, ArpFailureAttemptHistory q' row ↔ ArpFailureAttemptHistory q row := by
     intro row; unfold ArpFailureAttemptHistory; rw [hf, harp]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro a ha; rw [hb]; exact inv.station_broadcasts a ha
+  · intro a ha; rw [hb, hbl]; exact inv.station_broadcasts a ha
   · rw [hn]; exact inv.nb_arp_unresolved_wanted
   · rw [hn]; intro row hr hk'
     obtain ⟨h1, h2⟩ := inv.nb_arp_attempts row hr hk'
@@ -7621,6 +7622,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         ((runs_preserve_failed4 hruns_col (fun e he _ _ hs => by
           obtain ⟨a, rfl⟩ := hsil_col e he; exact step_collect_failed4 hs)).trans rfl)
       have harpf := arp_fields_congr (q' := q_ns) inv
+        (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
         hs'_keep.2.2.2.2.1 hs'_keep.2.2.2.2.2.2.2.2.2.1 hs'_keep.2.2.2.2.2.1 hq_f4 hqns_f.arp
       exact
