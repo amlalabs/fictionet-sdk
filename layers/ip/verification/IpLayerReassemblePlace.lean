@@ -2,6 +2,7 @@ import IpLayerReassembleFrame
 import IpLayerReassembleClear
 import IpLayerReassembleMarks
 import IpLayerReassembleSlotOps
+import IpLayerReassembleSlots
 
 /-! # Reassembly: `place`
 
@@ -115,5 +116,73 @@ theorem place_no_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8}
   have hb_f1 : f.start / 8 ≤ b := by dsimp only [b, pos]; omega
   have hb_f2 : b < ceilDiv8 f.finish := by unfold ceilDiv8; dsimp only [b, pos]; omega
   exact hnone b hb_g1 hb_g2 ((hblks b).mpr ⟨f, hf, hfpos, hb_f1, hb_f2⟩)
+
+theorem slotTotalOk_reach {dm : Nat} {sl : reasm.Slot} {nr : Usize} {e : Nat}
+    (hok : SlotTotalOk dm sl) (hnr : nr.val = max sl.reach.val e)
+    (hfit : sl.total = reasm.UNKNOWN ∨ e ≤ sl.total.val) :
+    SlotTotalOk dm { sl with reach := nr } := by
+  intro hne
+  rcases hok hne with hu | ⟨_, htle⟩
+  · exact Or.inl hu
+  · rcases hfit with hu | hend
+    · exact Or.inl hu
+    · exact Or.inr ⟨by show nr.val ≤ sl.total.val; rw [hnr]; omega, htle⟩
+
+/-- `place` when the fragment ends within the slot's end, if known: `ReasmWf` is kept. -/
+theorem reasm_place_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (idx start : Usize) (data : Slice U8)
+    (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
+    (hfit : start.val + data.length ≤ r.data_max.val)
+    (hgath : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase = .Gathering)
+    (htot_fit : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      ∀ (h : idx.val < ss.val.length),
+        (ss.val[idx.val]'h).total = reasm.UNKNOWN ∨
+          start.val + data.length ≤ (ss.val[idx.val]'h).total.val) :
+    ∃ (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe),
+      reasm.Reassembly.place mem r idx start data = ok (placed, r') ∧ ReasmWf mem r' := by
+  obtain ⟨placed, r', hok, hexc, hcnt', hdm', _, _, _, _, hzero, hpos⟩ :=
+    reasm_place_exc_spec mem r idx start data hwf hidx hfit hgath
+  refine ⟨placed, r', hok, hexc.toWf fun ss' hss' hl => ?_⟩
+  rw [hdm']
+  obtain ⟨ss, bs, hss, hbs, hm⟩ := hwf.memSlices
+  have hil : idx.val < ss.val.length := Nat.lt_of_lt_of_le hidx hm.countLe
+  have hswf := hm.slots idx.val hidx
+  have hg := hgath ss hss hil
+  have hnf : (ss.val[idx.val]'hil).phase ≠ .Free := by rw [hg]; intro h; cases h
+  have hft := htot_fit ss hss hil
+  have hreach := hswf.reachBound
+  have htb := hswf.totalBound
+  by_cases hd : data.length = 0
+  · obtain ⟨_, _, hrel⟩ := hzero hd
+    obtain ⟨_, hset⟩ := hrel ss ss' hss hss'
+    obtain ⟨nr, hnr, hv⟩ := hset hil
+    have : ss'.val[idx.val]'hl = { ss.val[idx.val]'hil with reach := nr } := by
+      simp only [hv, List.getElem_set_self]
+    rw [this]
+    exact slotTotalOk_reach htb hnr (by rcases hft with h | h; exact Or.inl h; exact Or.inr (by omega))
+  · obtain ⟨bs', hbs'⟩ : ∃ bs', mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' := by
+      obtain ⟨_, bs', _, hbs', _⟩ := hexc.memSlices; exact ⟨bs', hbs'⟩
+    have hrel := hpos (by omega) ss bs ss' bs' hss hbs hss' hbs' hil
+    obtain ⟨_, _, hne, hin⟩ := hrel
+    by_cases hp : placed = .In
+    · obtain ⟨_, _, nr, pg, hnr, hv, _⟩ := hin hp
+      have : ss'.val[idx.val]'hl = { ss.val[idx.val]'hil with reach := nr, pages := pg } := by
+        simp only [hv, List.getElem_set_self]
+      rw [this]
+      intro hnf'
+      rcases htb hnf with h | h
+      · exact Or.inl h
+      · rcases hft with h' | h'
+        · exact Or.inl h'
+        · have hnr' : nr.val ≤ (ss.val[idx.val]'hil).total.val := by
+            rw [hnr]; have := h.1; omega
+          exact Or.inr ⟨hnr', h.2⟩
+    · have := hne hp
+      subst this
+      rw [hss, Result.ok.injEq] at hss'; subst hss'
+      exact htb
 
 end IpLayerReassemble
