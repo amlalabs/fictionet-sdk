@@ -173,6 +173,45 @@ theorem any_loop_true {T K : Type} {N : Std.Usize} (inst : table.Test K T)
         exact ⟨i, hi, by simp at hat1v; omega, h2, h3⟩
     · simp [hlt] at h
 
+/-- `reply::cased_attempt` returns true only on an attempt among the first
+`attempt_count` that the test takes (whatever the 0x20 case check decides
+after that). -/
+theorem cased_attempt_loop_true {B : Type} {R S A : Std.Usize} (octInst : message.Octets B)
+    (p : Pending S A) (msg : message.Message B R) (test : reply.Answers) (echoed : Bool) :
+    ∀ (n : Nat) (at_ : Std.Usize), p.attempt_count.val - at_.val ≤ n →
+      reply.cased_attempt_loop octInst p msg test echoed at_ = ok true →
+      ∃ (i : Nat) (hi : i < A.val), at_.val ≤ i ∧ i < p.attempt_count.val ∧
+        reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test test
+          (p.attempts.val[i]'(by rw [p.attempts.property]; exact hi)) = ok true := by
+  intro n
+  induction n with
+  | zero =>
+    intro at_ hn h
+    have hge : ¬ (at_ < p.attempt_count) := by scalar_tac
+    unfold reply.cased_attempt_loop at h
+    simp [hge] at h
+  | succ n ih =>
+    intro at_ hn h
+    unfold reply.cased_attempt_loop at h
+    by_cases hlt : at_ < p.attempt_count
+    · obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
+      by_cases hltN : at_ < A
+      · have hltNv : at_.val < p.attempts.val.length := by rw [p.attempts.property]; scalar_tac
+        have hrow : Array.index_usize p.attempts at_ = ok (p.attempts.val[at_.val]'hltNv) := by
+          simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hltNv]
+        simp only [hlt, hltN, ↓reduceIte, hrow, bind_ok, bind_tc_ok] at h
+        obtain ⟨b, hb, h⟩ := bind_eq_ok h
+        cases b with
+        | true => exact ⟨at_.val, by scalar_tac, le_refl _, by scalar_tac, hb⟩
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, hat1, bind_ok, bind_tc_ok] at h
+          obtain ⟨i, hi, h1, h2, h3⟩ := ih at1 (by simp at hat1v; omega) h
+          exact ⟨i, hi, by simp at hat1v; omega, h2, h3⟩
+      · simp only [hlt, hltN, ↓reduceIte, hat1, bind_ok, bind_tc_ok] at h
+        obtain ⟨i, hi, h1, h2, h3⟩ := ih at1 (by simp at hat1v; omega) h
+        exact ⟨i, hi, by simp at hat1v; omega, h2, h3⟩
+    · simp [hlt] at h
+
 /-- `reply::answered` holds only for a lookup within its deadline, with a
 transmission the test takes, whose question the reply fits. -/
 theorem answered_true {B : Type} {R S A : Std.Usize} (octInst : message.Octets B)
@@ -193,8 +232,9 @@ theorem answered_true {B : Type} {R S A : Std.Usize} (octInst : message.Octets B
     | false => simp at h
     | true =>
       simp only [↓reduceIte] at h
-      unfold table.any at hb
-      obtain ⟨i, hi, -, h2, h3⟩ := any_loop_true _ p.attempts p.attempt_count test
+      unfold reply.cased_attempt at hb
+      obtain ⟨qc, -, hb⟩ := bind_eq_ok hb
+      obtain ⟨i, hi, -, h2, h3⟩ := cased_attempt_loop_true octInst p msg test _
         p.attempt_count.val 0#usize (by simp) hb
       exact ⟨by scalar_tac, ⟨i, hi, h2, h3⟩, h⟩
 
@@ -391,17 +431,17 @@ theorem reply_lookup_udp_rfc {B : Type} {L S A C Q P X R : Std.Usize}
   intro at_ h hat
   obtain ⟨hqr, -, slot, p, hslot, hrow, -, hfits, i, a, hic, ha, hid, htest⟩ := hmatch at_ h hat
   refine ⟨slot, p, hslot, hrow, ?_⟩
-  obtain ⟨route, aid, opt, sent⟩ := a
+  obtain ⟨route, aid, opt, sent, case⟩ := a
   cases route with
   | Tcp key =>
     exfalso
     unfold reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test at htest
     simp [Route.same, Route.is_tcp] at htest
   | Udp qLocal qRemote =>
-    refine ⟨i, ⟨.Udp qLocal qRemote, aid, opt, sent⟩, qLocal, qRemote, hic, ha, rfl, ?_⟩
+    refine ⟨i, ⟨.Udp qLocal qRemote, aid, opt, sent, case⟩, qLocal, qRemote, hic, ha, rfl, ?_⟩
     intro q qq hqqr hqid hqQ hValidQ hNmLen hQName hQType hQClass
     obtain ⟨b1, hb1, hb1_iff⟩ := DnsEngineReply.answers_udp_rfc qLocal qRemote rLocal rRemote
-      aid aid opt sent (Slice.len bytes)
+      aid aid opt sent (Slice.len bytes) case
     rw [htest, ok.injEq] at hb1
     subst hb1
     obtain ⟨-, hl, hr, -⟩ := hb1_iff.mp rfl
