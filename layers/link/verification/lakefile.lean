@@ -31,6 +31,7 @@ package layerLink where
     `LinkLayerNdWire,
     `LinkLayerNdCore,
     `LinkLayerProgress,
+    `LinkLayerEthDecodeMax,
     `LinkLayerEthArrive,
     `LinkLayerNdRecv,
     `LinkLayerBareIp,
