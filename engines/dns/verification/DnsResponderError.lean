@@ -553,7 +553,9 @@ any `out` of at least 512 octets, and what it writes decodes to a response with
 that RCODE, the query's ID, OPCODE and RD, AA, TC and RA clear, no question,
 answer or authority record, OPT exactly when `b`, meeting `Dns.SenderRules`.
 The arenas are lawful, the stage holds at least the root octet and the
-sections arena at least the OPT record (as `Server::new` makes them). -/
+sections arena at least the OPT record (as `Server::new` makes them), and the
+server truncates only as needed (`Truncate::AsNeeded`, as everywhere but inside
+`Server::answer_truncated`, which sets TC on every reply). -/
 theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (Q : responder.read.Query) (b : Bool)
     (r0 : responder.write.Reply) (rcode : Std.U16) (on : responder.Transport) (out : Slice Std.U8)
@@ -565,7 +567,8 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       1 ≤ s.length)
     (hrc : rcode.val ≤ Dns.Rcode.yxDomain ∨ rcode.val = 9 ∨
       (rcode.val = Dns.Rcode.badVers ∧ b = true))
-    (hout : 512 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
+    (hout : 512 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max)
+    (htr : self.truncate = responder.Truncate.AsNeeded) :
     ∃ length self' out', responder.write.Server.finish MI self Q { r0 with rcode := rcode } on out =
         ok (.Reply length, self', out') ∧
       ∃ r, Dns.decode ((out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take length.val) = .ok r ∧
@@ -626,7 +629,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       unfold responder.write.Server.finish
       simp only [Bool.false_eq_true, ↓reduceIte, hroom, bind_ok, responder.write.Server.head_size,
         responder.write.Reply.records, responder.write.Reply.additional, h00,
-        section_size_zero, h120, hle, he, lift]
+        section_size_zero, h120, hle, he, lift, htr]
     · rw [htake]
       exact Dns.Wire.decode_message false hfits
   | true =>
@@ -699,7 +702,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       unfold responder.write.Server.finish
       simp only [↓reduceIte, h00, bind_ok, hso]
       simp [h00, hput, hroom, responder.write.Server.head_size, responder.write.Reply.records,
-        responder.write.Reply.additional, h01, h10, hsec, h1211, hle, hnl, he, lift]
+        responder.write.Reply.additional, h01, h10, hsec, h1211, hle, hnl, he, lift, htr]
     · rw [htake]
       exact Dns.Wire.decode_message false hfits
 
