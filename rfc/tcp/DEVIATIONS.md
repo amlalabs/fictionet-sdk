@@ -141,7 +141,7 @@ Kinds:
 - **Why:** Linux `tcp_sequence` (net/ipv4/tcp_input.c) drops only a segment
   that ends before RCV.WUP or starts past the window limit. A sender that
   repacketizes a retransmission across the window (smoltcp does) otherwise
-  stalls until its next retransmission (DST seed 2176630540 class, 13 s).
+  stalls until its next retransmission (DST campaign 2026-11-28, finding N1: 13 s).
 - **Goes away:** no.
 
 ## An empty segment at the right window edge is acceptable
