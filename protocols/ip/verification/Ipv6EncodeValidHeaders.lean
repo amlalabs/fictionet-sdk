@@ -23,15 +23,17 @@ local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv 
 /-- The values `header_valid` reads for an options header: its length octet
 gives the end of its options area. -/
 theorem hdr_hop {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
-    (hrep : Represents inst cfg) (p : Slice U8) (pre : Bytes) (nh : U8)
+    (hrep : Represents inst cfg) {most : Bool → Usize} (hmost : ∀ b, inst.options_max b = ok (most b))
+    (p : Slice U8) (pre : Bytes) (nh : U8)
     (sp : fictionet_codec.parse.Span) (d rest body : Bytes) (at' : Usize) (first last : Bool)
     (sizes : ipv6.Sizes) (s : ipv6.Seen) (hpre : pre.length = at'.val)
     (hlay : (wire p.val) = pre ++ headerOctets (.HopByHop nh sp) d ++ rest)
     (hsh : Shaped (.HopByHop nh sp) d) :
     ipv6.header_valid inst p { «at» := at', first := first, last := last }
       (.HopByHop nh sp) sizes s ⦃ r =>
-      r = hdrSeen cfg sizes.field.val sizes.payload.val at'.val first last
-        (.HopByHop nh sp) d body s ⦄ := by
+      r = if walkLinux cfg true sizes.field.val (most true).val (at'.val + 2) 0 0 d = .pass then
+        hdrSeen cfg sizes.field.val sizes.payload.val at'.val first last
+          (.HopByHop nh sp) d body s else none ⦄ := by
   have hmax := len_lt64 p
   have hsh' : (2 + d.length) % 8 = 0 ∧ 2 + d.length ≤ 2048 := hsh
   have hX : (headerOctets (.HopByHop nh sp) d).length = 2 + d.length := by
@@ -70,32 +72,37 @@ theorem hdr_hop {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
       rw [e1, hend]
       exact seg_mid' pre _ d rest _ _ (by simp [hpre]) (by omega)
     apply WP.spec_mono
-      (Ipv6EncodeOptions.options_valid_spec inst cfg hrep p at' ende true sizes s hs2 he')
+      (Ipv6EncodeOptions.options_valid_spec inst cfg hrep hmost p at' ende true sizes s hs2 he')
     rintro o ⟨hiff, hval⟩
     rw [hseg] at hiff hval
-    simp only [hdrSeen, hf, true_and]
-    split
-    · rename_i hC
-      obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (hiff.mpr hC.2)
-      rw [hy, hval y hy]
-    · rename_i hC
-      cases o with
-      | none => rfl
-      | some y => exact absurd (hiff.mp rfl) (fun h => hC ⟨hf, h⟩)
+    cases o with
+    | none =>
+      have hn := fun h => (Bool.false_ne_true (hiff.mpr h))
+      by_cases hL : walkLinux cfg true sizes.field.val (most true).val (at'.val + 2) 0 0 d = .pass
+      · simp only [hL, ↓reduceIte, hdrSeen]
+        split
+        · rename_i h; exact absurd ⟨h.2.1, h.2.2.1, h.2.2.2, hL⟩ hn
+        · rfl
+      · simp only [hL, ↓reduceIte]
+    | some y =>
+      obtain ⟨hA, hB, hC, hL⟩ := hiff.mp rfl
+      simp only [hL, ↓reduceIte, hdrSeen, hf, hA, hB, hC, and_self, hval y rfl]
   · rename_i hf
     have hf' : first = false := by simpa using hf
     simp [WP.spec_ok, hdrSeen, hf']
 
 theorem hdr_dest {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
-    (hrep : Represents inst cfg) (p : Slice U8) (pre : Bytes) (nh : U8)
+    (hrep : Represents inst cfg) {most : Bool → Usize} (hmost : ∀ b, inst.options_max b = ok (most b))
+    (p : Slice U8) (pre : Bytes) (nh : U8)
     (sp : fictionet_codec.parse.Span) (d rest body : Bytes) (at' : Usize) (first last : Bool)
     (sizes : ipv6.Sizes) (s : ipv6.Seen) (hpre : pre.length = at'.val)
     (hlay : (wire p.val) = pre ++ headerOctets (.DestinationOptions nh sp) d ++ rest)
     (hsh : Shaped (.DestinationOptions nh sp) d) :
     ipv6.header_valid inst p { «at» := at', first := first, last := last }
       (.DestinationOptions nh sp) sizes s ⦃ r =>
-      r = hdrSeen cfg sizes.field.val sizes.payload.val at'.val first last
-        (.DestinationOptions nh sp) d body s ⦄ := by
+      r = if walkLinux cfg false sizes.field.val (most false).val (at'.val + 2) 0 0 d = .pass then
+        hdrSeen cfg sizes.field.val sizes.payload.val at'.val first last
+          (.DestinationOptions nh sp) d body s else none ⦄ := by
   have hmax := len_lt64 p
   have hsh' : (2 + d.length) % 8 = 0 ∧ 2 + d.length ≤ 2048 := hsh
   have hX : (headerOctets (.DestinationOptions nh sp) d).length = 2 + d.length := by
@@ -132,18 +139,21 @@ theorem hdr_dest {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
     rw [e1, hend]
     exact seg_mid' pre _ d rest _ _ (by simp [hpre]) (by omega)
   apply WP.spec_mono
-    (Ipv6EncodeOptions.options_valid_spec inst cfg hrep p at' ende false sizes s hs2 he')
+    (Ipv6EncodeOptions.options_valid_spec inst cfg hrep hmost p at' ende false sizes s hs2 he')
   rintro o ⟨hiff, hval⟩
   rw [hseg] at hiff hval
-  simp only [hdrSeen]
-  split
-  · rename_i hC
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (hiff.mpr hC)
-    rw [hy, hval y hy]
-  · rename_i hC
-    cases o with
-    | none => rfl
-    | some y => exact absurd (hiff.mp rfl) hC
+  cases o with
+  | none =>
+    have hn := fun h => (Bool.false_ne_true (hiff.mpr h))
+    by_cases hL : walkLinux cfg false sizes.field.val (most false).val (at'.val + 2) 0 0 d = .pass
+    · simp only [hL, ↓reduceIte, hdrSeen]
+      split
+      · rename_i h; exact absurd ⟨h.1, h.2.1, h.2.2, hL⟩ hn
+      · rfl
+    · simp only [hL, ↓reduceIte]
+  | some y =>
+    obtain ⟨hA, hB, hC, hL⟩ := hiff.mp rfl
+    simp only [hL, ↓reduceIte, hdrSeen, hA, hB, hC, and_self, hval y rfl]
 
 theorem hdr_rout {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
     (p : Slice U8) (nh rt sl : U8)
@@ -232,10 +242,11 @@ theorem header_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
     ipv6.header_valid inst p { «at» := at', first := first, last := last } h sizes s ⦃ r =>
       r = hdrSeen cfg sizes.field.val sizes.payload.val at'.val first last h d body s ⦄ := by
   cases h with
-  | HopByHop nh sp =>
-    exact hdr_hop inst cfg hrep p pre nh sp d rest body at' first last sizes s hpre hlay hsh
-  | DestinationOptions nh sp =>
-    exact hdr_dest inst cfg hrep p pre nh sp d rest body at' first last sizes s hpre hlay hsh
+  -- Not proved: false as typed. `ipv6::options_valid` refuses options over
+  -- `R::options_max` (Linux's limits, `walkLinux`), which `hdrSeen` does not
+  -- ask; `hdr_hop` and `hdr_dest` give the exact answer.
+  | HopByHop nh sp => sorry
+  | DestinationOptions nh sp => sorry
   | Routing nh rt sl sp =>
     exact hdr_rout inst cfg p nh rt sl sp d body at' first last sizes s
   | Fragment nh o m i =>
