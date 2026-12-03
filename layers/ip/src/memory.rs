@@ -11,7 +11,7 @@
 //! once, into its place, because IP keeps it until it is sent.
 
 use crate::icmp::{Message, Peer};
-use crate::reasm::{DATA_MAX, Slot, arena_bytes, pages_for};
+use crate::reasm::{DATA_MAX, PAGES_MAX, Slot, arena_bytes, pages_for};
 use crate::routes::{ROUTES, Route4, Route6};
 use crate::{Cidr4, Cidr6, PathMtu4, Pmtu6};
 
@@ -161,6 +161,21 @@ pub const fn layout(limits: &Limits) -> Layout {
     // Every fragment but the last carries a multiple of eight octets (RFC
     // 791 section 3.2); the datagram need not.
     let data_max = capped;
+    // A page is named by a `u16` below `NO_PAGE`: more than `PAGES_MAX`
+    // could not be told apart.
+    let pages = if limits.pages > PAGES_MAX {
+        PAGES_MAX
+    } else {
+        limits.pages
+    };
+    // Not `saturating_mul`: Aeneas has no model of it.
+    let messages_bytes = if (limits.message_bytes != 0)
+        && (limits.messages > usize::MAX / limits.message_bytes)
+    {
+        usize::MAX
+    } else {
+        limits.messages * limits.message_bytes
+    };
     Layout {
         addresses4: limits.addresses4,
         addresses6: limits.addresses6,
@@ -169,12 +184,12 @@ pub const fn layout(limits: &Limits) -> Layout {
         path_mtu_entries: limits.path_mtu_entries,
         multicast_groups: limits.multicast_groups,
         slots: limits.slots,
-        pages: limits.pages,
+        pages,
         data_max,
-        reassembly_bytes: arena_bytes(data_max, limits.pages),
+        reassembly_bytes: arena_bytes(data_max, pages),
         messages: limits.messages,
         message_bytes: limits.message_bytes,
-        messages_bytes: limits.messages.saturating_mul(limits.message_bytes),
+        messages_bytes,
         peers: limits.peers,
     }
 }
