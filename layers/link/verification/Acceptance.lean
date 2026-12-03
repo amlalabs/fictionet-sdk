@@ -385,10 +385,10 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
   (pin := 14546733807683963073)
 
 #rfc_acceptance LinkNdHostRfc.dad_on_ns_rfc
-  (witness := ⟨.No, 0#u128, ⟨0#u32, 0#u32⟩, by decide, trivial⟩)
-  (mutant nd.dad_on_ns := fun _ _ d => ok (d, nd.Verdict.Pending))
+  (witness := ⟨0#u128, 0#u64, 0#u64, ⟨0#u32⟩, trivial⟩)
+  (mutant nd.dad_on_ns := fun _ _ _ _ => ok nd.Verdict.Pending)
   (refutes := fun claim => by
-    have h := claim .No 0#u128 ⟨0#u32, 0#u32⟩ (by decide)
+    have h := claim 0#u128 0#u64 0#u64 ⟨0#u32⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
@@ -411,7 +411,8 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
   Link.Nd.Host.nudStep => LinkNdHostRfc.nud_step_rfc
   Link.Nd.Host.naReply => LinkNdHostRfc.na_reply_rfc
   Link.Nd.Host.NeedsDad => LinkNdHostRfc.needs_dad_rfc
-  Link.Nd.Host.dadOnNs => LinkNdHostRfc.dad_on_ns_rfc
+  Link.Nd.Host.dadOnNs => not covered
+  Link.Nd.Host.dadOnNsNonce => LinkNdHostRfc.dad_on_ns_rfc
   Link.Nd.Host.dadDone => LinkNdHostRfc.dad_done_rfc
   Link.Nd.Host.Answers => not covered
   Link.Nd.Host.NsSpacing => not covered

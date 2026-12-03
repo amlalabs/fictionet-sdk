@@ -666,7 +666,9 @@ what `Link.Nd.interpret` reads, a Prefix Information prefix masked by
 `Link.Nd.maskPrefix`); or it is a refusal, and the receiver discards the
 message. The receiver's answers and the envelope are the spec's receiver
 and IPv6 fields; the message is at most 2^32 - 1 octets, the most the
-32-bit upper-layer length of the checksum pseudo-header carries. -/
+32-bit upper-layer length of the checksum pseudo-header carries. A
+configured MTU is at most 1500: the codec delivers an MTU option up to a
+larger configured MTU, where RFC 2464 section 2 ignores one above 1500. -/
 theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.Nd.Receiver)
     (hwf : rx.WellFormed)
     (hrole : I.role rcv = ok (match rx.role with | .host => .Host | .router => .Router))
@@ -676,6 +678,7 @@ theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
     (hfirst : ∀ d, ∃ hop, I.first_hop rcv d = ok hop ∧
       hop.map (fun x => addr⟦x⟧) = rx.firstHop addr⟦d⟧)
     (hmtu : ∃ m, I.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
+    (hstd : ∀ c, rx.configuredMtu = some c → c ≤ 1500)
     (env : ndp.Envelope) (ip : Link.Nd.IpFields)
     (hsrc : ip.src = addr⟦env.source⟧) (hdst : ip.dst = addr⟦env.destination⟧)
     (hhop : ip.hopLimit = env.hop_limit.val)
@@ -691,7 +694,7 @@ theorem nd_receive_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
       | .error _ => Link.Nd.Receives rx ip (icmp.map Link.ofWire) .discard := by
   obtain ⟨hs, hd, hsb, hdb⟩ := envelope_fields env ip hsrc hdst hext hcd
   obtain ⟨r, hr, hm⟩ := LinkNdReceive.received_receives I rx hwf rcv
-    (receiver_calls I rcv rx hrole hvalid hproxied htentative hfirst) hmtu env ip hs hd hhop hsb
+    (receiver_calls I rcv rx hrole hvalid hproxied htentative hfirst) hmtu hstd env ip hs hd hhop hsb
     hdb icmp hlen
   refine ⟨r, by rw [← received_eq]; exact hr, ?_⟩
   cases r with
@@ -719,6 +722,7 @@ theorem nd_rejects_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
     (hfirst : ∀ d, ∃ hop, I.first_hop rcv d = ok hop ∧
       hop.map (fun x => addr⟦x⟧) = rx.firstHop addr⟦d⟧)
     (hmtu : ∃ m, I.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
+    (hstd : ∀ c, rx.configuredMtu = some c → c ≤ 1500)
     (env : ndp.Envelope) (ip : Link.Nd.IpFields)
     (hsrc : ip.src = addr⟦env.source⟧) (hdst : ip.dst = addr⟦env.destination⟧)
     (hhop : ip.hopLimit = env.hop_limit.val)
@@ -735,7 +739,7 @@ theorem nd_rejects_rfc {R : Type} (I : ndp.ReceiverView R) (rcv : R) (rx : Link.
               (Link.Nd.usedOptions m).any Link.Nd.unusableOnEthernet = true := by
   obtain ⟨hs, hd, hsb, hdb⟩ := envelope_fields env ip hsrc hdst hext hcd
   obtain ⟨r, hr, hm⟩ := LinkNdReceive.received_rejects I rx hwf rcv
-    (receiver_calls I rcv rx hrole hvalid hproxied htentative hfirst) hmtu env ip hs hd hhop hsb
+    (receiver_calls I rcv rx hrole hvalid hproxied htentative hfirst) hmtu hstd env ip hs hd hhop hsb
     hdb icmp hlen
   exact ⟨r, by rw [← received_eq]; exact hr, hm⟩
 

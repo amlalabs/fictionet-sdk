@@ -66,6 +66,7 @@ outside this wire specification, as described under Scope below.
 | RFC 4861 4.5 | Redirect source is assigned link-local; target is the destination or a better router's link-local address | `Nd.Encodes`, `Nd.commonBroken` |
 | RFC 4861 4.6 | Discard the whole ND message for a zero-length option | `Nd.scanOptions`, `Nd.commonBroken`, `Nd.Rejects` |
 | RFC 4861 4.6.1 | Ignore source and target link address options in message kinds that do not use them | `Nd.Kind.uses`, `Nd.usedOptions` |
+| RFC 7527 4.2, 4.3; RFC 3971 5.3.2 | A Neighbor Solicitation's Nonce option is used | `Nd.optNonce`, `Nd.Kind.uses`, `Nd.usedOptions` |
 | RFC 4861 4.6.2 | Send both reserved fields zero and ignore them on receipt | `Nd.optionSenderOk`, `Nd.interpret` |
 | RFC 4861 4.6.2 | Preferred lifetime never exceeds valid lifetime on send | `Nd.optionSenderOk` |
 | RFC 4861 4.6.2 | Send zero prefix bits after the prefix length; receive without interpreting those bits | `Nd.optionSenderOk`, `Nd.maskPrefix`, `Nd.interpret` |
@@ -2444,6 +2445,10 @@ def optTargetLinkAddr : Nat := 2
 def optPrefixInfo : Nat := 3
 def optRedirectedHeader : Nat := 4
 def optMtu : Nat := 5
+/-- The Nonce option (RFC 3971 section 5.3.2), which a node using the
+Enhanced DAD algorithm "MUST include ... in the NS(DAD)" (RFC 7527 section
+4.1) and compares on receipt (RFC 7527 section 4.2). -/
+def optNonce : Nat := 14
 
 /-- A lifetime of the Prefix Information option: "A value of all one bits
 (0xffffffff) represents infinity" (4.6.2). -/
@@ -2531,11 +2536,15 @@ def ethLinkAddr (addr : Bytes) : Option Eth.Mac :=
 /-- The option types each message uses (sections 6.1.1, 6.1.2, 7.1.1,
 7.1.2, 8.1: "The only defined option(s) that may appear ..."). The contents
 of other defined options "MUST be ignored and the packet processed as
-normal", and 4.6.1 to 4.6.4 say the same from the option's side. -/
+normal", and 4.6.1 to 4.6.4 say the same from the option's side. A
+Neighbor Solicitation also uses the Nonce option: RFC 7527 section 4.3
+appends to section 4.3 that "an NS with an unspecified source address adds
+the Nonce option to the message", and its receiver compares the nonce
+(RFC 7527 section 4.2). -/
 def Kind.uses : Kind → List Nat
   | .routerSolicitation => [optSourceLinkAddr]
   | .routerAdvertisement => [optSourceLinkAddr, optPrefixInfo, optMtu]
-  | .neighborSolicitation => [optSourceLinkAddr]
+  | .neighborSolicitation => [optSourceLinkAddr, optNonce]
   | .neighborAdvertisement => [optTargetLinkAddr]
   | .redirect => [optTargetLinkAddr, optRedirectedHeader]
 

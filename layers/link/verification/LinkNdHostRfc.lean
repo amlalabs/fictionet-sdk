@@ -26,12 +26,9 @@ The theorems:
 * `nud_step_rfc`: sections 7.2.2, 7.3.1 and 7.3.3 (Appendix C),
   `Host.nudStep`, with the actions.
 * `na_reply_rfc`: section 7.2.4, `Host.naReply`.
-* `needs_dad_rfc`, `dad_done_rfc`: RFC 4862 sections 5.4 and 5.4.5,
-  `Host.NeedsDad`, `Host.dadDone`.
-
-A solicitation for a tentative address (`nd.dad_on_ns`) is judged by its
-RFC 7527 nonce. `rfc/link` states RFC 4862's loopback count there
-(`Host.dadOnNs`) and not RFC 7527, so that step has no theorem here.
+* `needs_dad_rfc`, `dad_on_ns_rfc`, `dad_done_rfc`: RFC 4862 sections 5.4,
+  5.4.3 and 5.4.5 with RFC 7527 section 4.2, `Host.NeedsDad`,
+  `Host.dadOnNsNonce`, `Host.dadDone`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -484,6 +481,25 @@ theorem needs_dad_rfc (transmits : U8) (anycast : Bool) :
     have l : (transmits != 0#u8) = true := bne_iff_ne.mpr e
     have r : (transmits.val != 0) = true := bne_iff_ne.mpr h
     cases anycast <;> simp only [l, r] <;> decide
+
+/-- A valid solicitation for the tentative address from `source`, with the
+nonce `nonce` (zero for none), while the test sent `d.sent` solicitations,
+each with the nonce `ours`: the verdict is what RFC 7527 section 4.2 and
+RFC 4862 section 5.4.3 say (`Link.Nd.Host.dadOnNsNonce`), the nonces
+stored being `ours` once a solicitation was sent. -/
+theorem dad_on_ns_rfc (source : U128) (nonce ours : U64) (d : nd.Dad) :
+    nd.dad_on_ns source nonce ours d ⦃ v =>
+      verdict⟦v⟧ = Link.Nd.Host.dadOnNsNonce addr⟦source⟧
+        (if nonce.val = 0 then none else some nonce.val)
+        (if d.sent.val = 0 then [] else [ours.val]) ⦄ := by
+  unfold nd.dad_on_ns Link.Nd.Host.dadOnNsNonce
+  by_cases hs : source = 0#u128
+  · have hu : addr⟦source⟧ = Link.Nd.unspecified := (addr_eq_unspecified source).mpr hs
+    subst hs
+    by_cases h1 : d.sent = 0#u32 <;> by_cases h2 : nonce = 0#u64 <;> by_cases h3 : nonce = ours <;>
+      simp_all [UScalar.eq_equiv]
+  · have hu : ¬ addr⟦source⟧ = Link.Nd.unspecified := by rwa [addr_eq_unspecified]
+    simp_all
 
 /-- The test's end: RFC 4862 section 5.4 (`Link.Nd.Host.dadDone`). -/
 theorem dad_done_rfc (transmits : U32) (retrans last now : U64) (d : nd.Dad) :

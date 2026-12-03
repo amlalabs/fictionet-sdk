@@ -51,6 +51,7 @@ in `Link.Arp`.
 | RFC 4862 5.4 | DAD on every unicast address before assignment, never on anycast, none when DupAddrDetectTransmits is zero | `NeedsDad` |
 | RFC 4862 5.4.2 | DupAddrDetectTransmits NS separated by RetransTimer, after joining the groups | `DadTimes` |
 | RFC 4862 5.4.3, 5.4.4 | The tests that find a tentative address duplicate; never respond to an NS for a tentative address | `dadOnNs`, `dadOnNa` |
+| RFC 7527 4.2; RFC 4862 5.4.3 | With Enhanced DAD, an NS(DAD) whose nonce matches a stored one is the node's own, dropped; any other makes the tentative address a duplicate | `dadOnNsNonce` |
 | RFC 4862 5.4, 5.4.5 | Unique once RetransTimer passes after the last NS with no duplicate; a duplicate is never assigned | `dadDone`, `DadVerdict` |
 | RFC 4862 5.4, 5.4.5 | The link reports a unique address to IP as assigned and a duplicate as a duplicate (`StackBoundary.AddressReport`) | `DadVerdict.report` |
 | RFC 4862 2, 5.4, 5.4.5 | An address IP installs is tested before it is assigned, except an anycast address or when DupAddrDetectTransmits is zero; a withdrawn address leaves the interface; a unique one is assigned, a duplicate leaves it unassigned | `AddressRequestAllowed`, `TestEnds` |
@@ -1810,6 +1811,42 @@ def dadOnNs (loopback : Bool) (source : Ip6) (d : Dad) : Dad × DadVerdict :=
   let expected := if loopback then d.sent else 0
   if d.sent = 0 ∨ received > expected then ({ d with received }, .duplicate)
   else ({ d with received }, .pending)
+
+/-
+RFC 7527, verbatim:
+
+4.2.  Processing Rules for Receivers
+
+   If the node has been configured to use the Enhanced DAD algorithm and
+   an interface on the node receives any NS(DAD) message where the
+   Target Address matches the interface address (in tentative or
+   optimistic state), the receiver compares the nonce included in the
+   message, with any stored nonce on the receiving interface.  If a
+   match is found, the node SHOULD log a system management message,
+   SHOULD update any statistics counter, and MUST drop the received
+   message.  If the received NS(DAD) message includes a nonce and no
+   match is found with any stored nonce, the node SHOULD log a system
+   management message for a DAD-failed state and SHOULD update any
+   statistics counter.
+-/
+
+/-- A valid Neighbor Solicitation for the tentative address from `source`,
+at a node using the Enhanced DAD algorithm (RFC 7527 section 4.2). It
+carries the Nonce option `nonce` (`none` without one), and `stored` are the
+nonces the node stored for the address's solicitations (RFC 7527 section
+4.1). A unicast source is performing address resolution: ignored (RFC 4862
+section 5.4.3). From the unspecified source, a nonce that matches a stored
+one is the node's own solicitation looped back, dropped (RFC 7527 section
+4.2). Any other is another node's test, and the address a duplicate: with
+a nonce that matches none stored (RFC 7527 section 4.2), or without one,
+since every solicitation the node sends for the test carries a nonce
+(RFC 7527 sections 4.1 and 4.3) and "If the solicitation is from another
+node, the tentative address is a duplicate" (RFC 4862 section 5.4.3). -/
+def dadOnNsNonce (source : Ip6) (nonce : Option Nat) (stored : List Nat) : DadVerdict :=
+  if source ≠ unspecified then .pending else
+  match nonce with
+  | some n => if stored.contains n then .pending else .duplicate
+  | none => .duplicate
 
 /-
 RFC 4862, verbatim:
