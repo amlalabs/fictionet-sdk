@@ -155,14 +155,17 @@ theorem expire_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {addre
   exact ⟨q, hq', he⟩
 
 /-- `Client.nak`: in REBOOTING the remembered address is refused for good,
-the address in use is stopped (a notice), then a restart. -/
+the address in use is stopped (a notice), then a restart after the NAK
+back-off, and the back-off grows (`nak_backoff_next`). -/
 theorem nak_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
     (hn : Client.nak asRef cl inst EInst c entropy = ok c') {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q ns, QueueProofs.Holds q (xs ++ ns) ∧ ns.length ≤ 1 ∧ (∀ o ∈ ns, NotSend o) ∧
+    ∃ q ns c₂ i, QueueProofs.Holds q (xs ++ ns) ∧ ns.length ≤ 1 ∧ (∀ o ∈ ns, NotSend o) ∧
       Client.restart asRef cl inst EInst
         { c with reboot_rejected := (c.reboot_rejected || isRebooting c.phase), previous_address := c.lease.map (·.configuration.address), outputs := q }
-        entropy 0#u64 = ok c' := by
+        entropy c.nak_backoff_ms = ok c₂ ∧
+      nak_backoff_next c.nak_backoff_ms c₂.config.nak_backoff_milliseconds_max = ok i ∧
+      c' = { c₂ with nak_backoff_ms := i } := by
   unfold Client.nak at hn
   obtain ⟨b, hb, hn⟩ := bind_eq_ok _ _ _ hn
   have hb' : b = isRebooting c.phase := by
@@ -178,24 +181,29 @@ theorem nak_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
     obtain ⟨c1, hc1, hn⟩ := bind_eq_ok _ _ _ hn
     rw [Result.ok.injEq] at hc1
     subst hc1
-    refine ⟨c.outputs, [], by simpa using hq, by simp, by simp, ?_⟩
-    exact hn
+    obtain ⟨c₂, hr, hn⟩ := bind_eq_ok _ _ _ hn
+    obtain ⟨i, hi, hn⟩ := bind_eq_ok _ _ _ hn
+    rw [Result.ok.injEq] at hn
+    exact ⟨c.outputs, [], c₂, i, by simpa using hq, by simp, by simp, hr, hi, hn.symm⟩
   | some l =>
     rw [hlease, Result.ok.injEq, Prod.mk.injEq] at hl
     obtain ⟨rfl, rfl⟩ := hl
     obtain ⟨c1, hc1, hn⟩ := bind_eq_ok _ _ _ hn
     dsimp only at hc1
     obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hc1 hq hroom
-    refine ⟨q, [.Notice (.StopAddress l.configuration.address)], hq', by simp, by simp [NotSend], ?_⟩
-    exact hn
+    obtain ⟨c₂, hr, hn⟩ := bind_eq_ok _ _ _ hn
+    obtain ⟨i, hi, hn⟩ := bind_eq_ok _ _ _ hn
+    rw [Result.ok.injEq] at hn
+    exact ⟨q, [.Notice (.StopAddress l.configuration.address)], c₂, i, hq', by simp,
+      by simp [NotSend], hr, hi, hn.symm⟩
 
-/-- `Client.inform_ack`: INFORMED, with at most one vendor notice and the
-configuration notice queued. -/
+/-- `Client.inform_ack`: INFORMED with no NAK back-off, with at most one
+vendor notice and the configuration notice queued. -/
 theorem inform_ack_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS OUT}
     {m : Received B} (hi : Client.inform_ack asRef cl inst c m = ok c') {sl : Slice U8}
     (h : Indexed asRef inst c m sl) {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length + 2 ≤ OUT.val) :
-    ∃ scr q ns, c' = { withScratch c scr with next_at := none, phase := .Informed, outputs := q } ∧
+    ∃ scr q ns, c' = { withScratch c scr with next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := q } ∧
       QueueProofs.Holds q (xs ++ ns) ∧ ns.length ≤ 2 ∧ (∀ o ∈ ns, NotSend o) ∧
       Indexed asRef inst (withScratch c scr) m sl := by
   unfold Client.inform_ack at hi
