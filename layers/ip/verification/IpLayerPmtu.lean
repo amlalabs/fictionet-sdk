@@ -1068,7 +1068,8 @@ theorem path_payload6_spec (t : Slice Pmtu6) (link : U32) (d : U128) (now expiry
         rfl
       by_cases hlt' : core.num.U32.saturating_sub (slot t.val (d.val % t.length)).mtu
           (UScalar.cast .U32 v6.HEADER) < link
-      · refine ⟨_, by simp only [hlt', ↓reduceIte], ?_⟩
+      · refine ⟨core.num.U32.saturating_sub (slot t.val (d.val % t.length)).mtu
+          (UScalar.cast .U32 v6.HEADER), by simp only [hlt', ↓reduceIte], ?_⟩
         have : (core.num.U32.saturating_sub (slot t.val (d.val % t.length)).mtu
           (UScalar.cast .U32 v6.HEADER)).val < link.val := hlt'
         rw [hsub] at this ⊢
@@ -1167,7 +1168,7 @@ theorem too_big6_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6
   · simp only [hb, ↓reduceIte]
     by_cases hge : mtu >= (slot s.val (d.val % n.val)).mtu
     · have hgeN : (slot s.val (d.val % n.val)).mtu.val ≤ mtu.val := hge
-      refine ⟨h, by simp only [hge, ↓reduceIte], fun _ => rfl, fun _ hlt2 => absurd hlt2 (by omega)⟩
+      refine ⟨h, by (first | simp only [hge, ↓reduceIte] | rw [if_pos hge] | skip), fun _ => rfl, fun _ hlt2 => absurd hlt2 (by omega)⟩
     · have hgeN : ¬ (slot s.val (d.val % n.val)).mtu.val ≤ mtu.val := hge
       refine ⟨{ h with pmtu6 := back s2, learned_pmtu := (b4, true) }, ?_, fun hk => ?_,
         fun _ _ => ⟨by first | rfl | (rw [hc]) | (rw [hc]; rfl), hwrite⟩⟩
@@ -1175,12 +1176,12 @@ theorem too_big6_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6
         first | rfl | (rw [hc]) | (rw [hc]; rfl)
       · exfalso
         rcases hk with h0 | h1
-        · simp at h0; omega
+        · first | omega | (simp at h0; omega)
         · omega
   · simp only [hb, Bool.false_eq_true, ↓reduceIte]
     by_cases hge : mtu >= UScalar.cast .U32 m
     · have hgeN : (UScalar.cast .U32 m).val ≤ mtu.val := hge
-      refine ⟨h, by simp only [hge, ↓reduceIte], fun _ => rfl, fun _ hlt2 => absurd hlt2 (by omega)⟩
+      refine ⟨h, by (first | simp only [hge, ↓reduceIte] | rw [if_pos hge] | skip), fun _ => rfl, fun _ hlt2 => absurd hlt2 (by omega)⟩
     · have hgeN : ¬ (UScalar.cast .U32 m).val ≤ mtu.val := hge
       refine ⟨{ h with pmtu6 := back s2, learned_pmtu := (b4, true) }, ?_, fun hk => ?_,
         fun _ _ => ⟨by first | rfl | (rw [hc]) | (rw [hc]; rfl), hwrite⟩⟩
@@ -1188,7 +1189,7 @@ theorem too_big6_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6
         first | rfl | (rw [hc]) | (rw [hc]; rfl)
       · exfalso
         rcases hk with h0 | h1
-        · simp at h0; omega
+        · first | omega | (simp at h0; omega)
         · omega
 
 end Native6
