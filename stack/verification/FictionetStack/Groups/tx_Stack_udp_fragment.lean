@@ -24,7 +24,7 @@ public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetProtoIp.Groups.ipv4_FRAGMENT_OFFSET_UNIT
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_path_mtu
-public import FictionetStack.Groups.tx_UdpIpPlan
+public import FictionetStack.Groups.tx_Part
 public import FictionetStack.Groups.tx_drain_udp_pulls_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -125,26 +125,35 @@ def tx.Stack.udp_fragment
               match s with
               | fictionet_core.layer.Sending.Now hdr =>
                 let i4 ← hdr_len + count
-                ok (fictionet_core.layer.Sending.Now
-                  {
-                    len := hdr_len,
-                    requested :=
-                      ({
-                         hdr_len,
-                         total := i4,
-                         request := { unit.requested with options := () },
-                         fragment :=
-                           (some
-                             {
-                               identification := self.ip.host.identification,
-                               offset := 0#usize,
-                               source := unit.requested.source
-                             }),
-                         more := (remaining > room)
-                       },
-                        hdr.requested),
-                    least := 0#usize
-                  })
+                if remaining > room
+                then
+                  ok (fictionet_core.layer.Sending.Now
+                    {
+                      len := hdr_len,
+                      requested :=
+                        ({
+                           hdr_len,
+                           total := i4,
+                           request := { unit.requested with options := () },
+                           part := tx.Part.Fragment
+                         },
+                          hdr.requested),
+                      least := 0#usize
+                    })
+                else
+                  ok (fictionet_core.layer.Sending.Now
+                    {
+                      len := hdr_len,
+                      requested :=
+                        ({
+                           hdr_len,
+                           total := i4,
+                           request := { unit.requested with options := () },
+                           part := tx.Part.LastFragment
+                         },
+                          hdr.requested),
+                      least := 0#usize
+                    })
               | fictionet_core.layer.Sending.Later =>
                 ok fictionet_core.layer.Sending.Later
               | fictionet_core.layer.Sending.Never why =>
@@ -159,26 +168,35 @@ def tx.Stack.udp_fragment
             match s with
             | fictionet_core.layer.Sending.Now hdr =>
               let i4 ← hdr_len + count
-              ok (fictionet_core.layer.Sending.Now
-                {
-                  len := hdr_len,
-                  requested :=
-                    ({
-                       hdr_len,
-                       total := i4,
-                       request := { unit.requested with options := () },
-                       fragment :=
-                         (some
-                           {
-                             identification := self.ip.host.identification,
-                             offset := 0#usize,
-                             source := unit.requested.source
-                           }),
-                       more := (remaining > room)
-                     },
-                      hdr.requested),
-                  least := 0#usize
-                })
+              if remaining > room
+              then
+                ok (fictionet_core.layer.Sending.Now
+                  {
+                    len := hdr_len,
+                    requested :=
+                      ({
+                         hdr_len,
+                         total := i4,
+                         request := { unit.requested with options := () },
+                         part := tx.Part.Fragment
+                       },
+                        hdr.requested),
+                    least := 0#usize
+                  })
+              else
+                ok (fictionet_core.layer.Sending.Now
+                  {
+                    len := hdr_len,
+                    requested :=
+                      ({
+                         hdr_len,
+                         total := i4,
+                         request := { unit.requested with options := () },
+                         part := tx.Part.LastFragment
+                       },
+                        hdr.requested),
+                    least := 0#usize
+                  })
             | fictionet_core.layer.Sending.Later =>
               ok fictionet_core.layer.Sending.Later
             | fictionet_core.layer.Sending.Never why =>
@@ -227,20 +245,35 @@ def tx.Stack.udp_fragment
                 match s with
                 | fictionet_core.layer.Sending.Now hdr =>
                   let i4 ← hdr_len + count
-                  ok (fictionet_core.layer.Sending.Now
-                    {
-                      len := hdr_len,
-                      requested :=
-                        ({
-                           hdr_len,
-                           total := i4,
-                           request := { unit.requested with options := () },
-                           fragment := progress,
-                           more := (remaining > room)
-                         },
-                          hdr.requested),
-                      least := 0#usize
-                    })
+                  if remaining > room
+                  then
+                    ok (fictionet_core.layer.Sending.Now
+                      {
+                        len := hdr_len,
+                        requested :=
+                          ({
+                             hdr_len,
+                             total := i4,
+                             request := { unit.requested with options := () },
+                             part := tx.Part.Fragment
+                           },
+                            hdr.requested),
+                        least := 0#usize
+                      })
+                  else
+                    ok (fictionet_core.layer.Sending.Now
+                      {
+                        len := hdr_len,
+                        requested :=
+                          ({
+                             hdr_len,
+                             total := i4,
+                             request := { unit.requested with options := () },
+                             part := tx.Part.LastFragment
+                           },
+                            hdr.requested),
+                        least := 0#usize
+                      })
                 | fictionet_core.layer.Sending.Later =>
                   ok fictionet_core.layer.Sending.Later
                 | fictionet_core.layer.Sending.Never why =>
@@ -255,20 +288,35 @@ def tx.Stack.udp_fragment
               match s with
               | fictionet_core.layer.Sending.Now hdr =>
                 let i4 ← hdr_len + count
-                ok (fictionet_core.layer.Sending.Now
-                  {
-                    len := hdr_len,
-                    requested :=
-                      ({
-                         hdr_len,
-                         total := i4,
-                         request := { unit.requested with options := () },
-                         fragment := progress,
-                         more := (remaining > room)
-                       },
-                        hdr.requested),
-                    least := 0#usize
-                  })
+                if remaining > room
+                then
+                  ok (fictionet_core.layer.Sending.Now
+                    {
+                      len := hdr_len,
+                      requested :=
+                        ({
+                           hdr_len,
+                           total := i4,
+                           request := { unit.requested with options := () },
+                           part := tx.Part.Fragment
+                         },
+                          hdr.requested),
+                      least := 0#usize
+                    })
+                else
+                  ok (fictionet_core.layer.Sending.Now
+                    {
+                      len := hdr_len,
+                      requested :=
+                        ({
+                           hdr_len,
+                           total := i4,
+                           request := { unit.requested with options := () },
+                           part := tx.Part.LastFragment
+                         },
+                          hdr.requested),
+                      least := 0#usize
+                    })
               | fictionet_core.layer.Sending.Later =>
                 ok fictionet_core.layer.Sending.Later
               | fictionet_core.layer.Sending.Never why =>
@@ -317,26 +365,35 @@ def tx.Stack.udp_fragment
             match s with
             | fictionet_core.layer.Sending.Now hdr =>
               let i4 ← hdr_len + count
-              ok (fictionet_core.layer.Sending.Now
-                {
-                  len := hdr_len,
-                  requested :=
-                    ({
-                       hdr_len,
-                       total := i4,
-                       request := { unit.requested with options := () },
-                       fragment :=
-                         (some
-                           {
-                             identification := self.ip.host.identification,
-                             offset := 0#usize,
-                             source := unit.requested.source
-                           }),
-                       more := (remaining > room)
-                     },
-                      hdr.requested),
-                  least := 0#usize
-                })
+              if remaining > room
+              then
+                ok (fictionet_core.layer.Sending.Now
+                  {
+                    len := hdr_len,
+                    requested :=
+                      ({
+                         hdr_len,
+                         total := i4,
+                         request := { unit.requested with options := () },
+                         part := tx.Part.Fragment
+                       },
+                        hdr.requested),
+                    least := 0#usize
+                  })
+              else
+                ok (fictionet_core.layer.Sending.Now
+                  {
+                    len := hdr_len,
+                    requested :=
+                      ({
+                         hdr_len,
+                         total := i4,
+                         request := { unit.requested with options := () },
+                         part := tx.Part.LastFragment
+                       },
+                        hdr.requested),
+                    least := 0#usize
+                  })
             | fictionet_core.layer.Sending.Later =>
               ok fictionet_core.layer.Sending.Later
             | fictionet_core.layer.Sending.Never why =>
@@ -351,26 +408,35 @@ def tx.Stack.udp_fragment
           match s with
           | fictionet_core.layer.Sending.Now hdr =>
             let i4 ← hdr_len + count
-            ok (fictionet_core.layer.Sending.Now
-              {
-                len := hdr_len,
-                requested :=
-                  ({
-                     hdr_len,
-                     total := i4,
-                     request := { unit.requested with options := () },
-                     fragment :=
-                       (some
-                         {
-                           identification := self.ip.host.identification,
-                           offset := 0#usize,
-                           source := unit.requested.source
-                         }),
-                     more := (remaining > room)
-                   },
-                    hdr.requested),
-                least := 0#usize
-              })
+            if remaining > room
+            then
+              ok (fictionet_core.layer.Sending.Now
+                {
+                  len := hdr_len,
+                  requested :=
+                    ({
+                       hdr_len,
+                       total := i4,
+                       request := { unit.requested with options := () },
+                       part := tx.Part.Fragment
+                     },
+                      hdr.requested),
+                  least := 0#usize
+                })
+            else
+              ok (fictionet_core.layer.Sending.Now
+                {
+                  len := hdr_len,
+                  requested :=
+                    ({
+                       hdr_len,
+                       total := i4,
+                       request := { unit.requested with options := () },
+                       part := tx.Part.LastFragment
+                     },
+                      hdr.requested),
+                  least := 0#usize
+                })
           | fictionet_core.layer.Sending.Later =>
             ok fictionet_core.layer.Sending.Later
           | fictionet_core.layer.Sending.Never why =>
@@ -420,20 +486,35 @@ def tx.Stack.udp_fragment
               match s with
               | fictionet_core.layer.Sending.Now hdr =>
                 let i4 ← hdr_len + count
-                ok (fictionet_core.layer.Sending.Now
-                  {
-                    len := hdr_len,
-                    requested :=
-                      ({
-                         hdr_len,
-                         total := i4,
-                         request := { unit.requested with options := () },
-                         fragment := progress,
-                         more := (remaining > room)
-                       },
-                        hdr.requested),
-                    least := 0#usize
-                  })
+                if remaining > room
+                then
+                  ok (fictionet_core.layer.Sending.Now
+                    {
+                      len := hdr_len,
+                      requested :=
+                        ({
+                           hdr_len,
+                           total := i4,
+                           request := { unit.requested with options := () },
+                           part := tx.Part.Fragment
+                         },
+                          hdr.requested),
+                      least := 0#usize
+                    })
+                else
+                  ok (fictionet_core.layer.Sending.Now
+                    {
+                      len := hdr_len,
+                      requested :=
+                        ({
+                           hdr_len,
+                           total := i4,
+                           request := { unit.requested with options := () },
+                           part := tx.Part.LastFragment
+                         },
+                          hdr.requested),
+                      least := 0#usize
+                    })
               | fictionet_core.layer.Sending.Later =>
                 ok fictionet_core.layer.Sending.Later
               | fictionet_core.layer.Sending.Never why =>
@@ -448,20 +529,35 @@ def tx.Stack.udp_fragment
             match s with
             | fictionet_core.layer.Sending.Now hdr =>
               let i4 ← hdr_len + count
-              ok (fictionet_core.layer.Sending.Now
-                {
-                  len := hdr_len,
-                  requested :=
-                    ({
-                       hdr_len,
-                       total := i4,
-                       request := { unit.requested with options := () },
-                       fragment := progress,
-                       more := (remaining > room)
-                     },
-                      hdr.requested),
-                  least := 0#usize
-                })
+              if remaining > room
+              then
+                ok (fictionet_core.layer.Sending.Now
+                  {
+                    len := hdr_len,
+                    requested :=
+                      ({
+                         hdr_len,
+                         total := i4,
+                         request := { unit.requested with options := () },
+                         part := tx.Part.Fragment
+                       },
+                        hdr.requested),
+                    least := 0#usize
+                  })
+              else
+                ok (fictionet_core.layer.Sending.Now
+                  {
+                    len := hdr_len,
+                    requested :=
+                      ({
+                         hdr_len,
+                         total := i4,
+                         request := { unit.requested with options := () },
+                         part := tx.Part.LastFragment
+                       },
+                        hdr.requested),
+                    least := 0#usize
+                  })
             | fictionet_core.layer.Sending.Later =>
               ok fictionet_core.layer.Sending.Later
             | fictionet_core.layer.Sending.Never why =>
@@ -470,9 +566,9 @@ def tx.Stack.udp_fragment
         ok (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.Arguments)
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::udp_packet]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_udp_ip_fragment]:
     Source: 'stack/src/tx.rs' -/
-def tx.Stack.udp_packet
+def tx.Stack.prepare_udp_ip_fragment
   {A : Type _} {L : Type _} {M : Type _} {Clause0_Addresses4 : Type _}
   {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
   Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
@@ -500,63 +596,43 @@ def tx.Stack.udp_packet
   Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
   Clause1_Owed Clause1_OwedUp)
   (udp : fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
-  Clause2_Addresses)
+  Clause2_Addresses) (now : Std.U64)
   (unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend
-  Std.U32 Unit)) (link_mtu : Std.U32) :
-  Result (fictionet_core.layer.Sending (tx.UdpIpPlan ×
-    (fictionet_interface_packets.Frame Std.U32))
-    fictionet_interface_datagrams.SendRefusal)
+  Std.U32 Unit)) :
+  Result (tx.UdpIpStep × (Stack A L Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers Clause1_Addresses
+    Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp) ×
+    (fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+    Clause2_Addresses))
   := do
-  let progress ←
+  let o ←
     fictionet_layer_udp.Udp.send_progress fictionet_layer_udpmemoryMemoryInst
       udp
-  let b := core.option.Option.is_none progress
-  if b
-  then
-    let s ←
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-        fictionet_layer_ipmemoryMemoryInst self.ip unit.requested
-    match s with
-    | fictionet_core.layer.Sending.Now hdr =>
-      if hdr.requested.bytes <= link_mtu
-      then
-        let i ← hdr.len + unit.len
-        ok (fictionet_core.layer.Sending.Now
-          {
-            len := hdr.len,
-            requested :=
-              ({
-                 hdr_len := hdr.len,
-                 total := i,
-                 request := unit.requested,
-                 fragment := none,
-                 more := false
-               },
-                hdr.requested),
-            least := 0#usize
-          })
-      else
-        tx.Stack.udp_fragment fictionet_layer_ipmemoryMemoryInst
-          fictionet_layer_linkmemoryMemoryInst self unit progress link_mtu
-    | fictionet_core.layer.Sending.Later =>
-      ok fictionet_core.layer.Sending.Later
-    | fictionet_core.layer.Sending.Never sr =>
-      match sr with
-      | fictionet_interface_datagrams.SendRefusal.Arguments =>
-        ok (fictionet_core.layer.Sending.Never
-          fictionet_interface_datagrams.SendRefusal.Arguments)
-      | fictionet_interface_datagrams.SendRefusal.NoRoute =>
-        ok (fictionet_core.layer.Sending.Never
-          fictionet_interface_datagrams.SendRefusal.NoRoute)
-      | fictionet_interface_datagrams.SendRefusal.TooLarge =>
-        tx.Stack.udp_fragment fictionet_layer_ipmemoryMemoryInst
-          fictionet_layer_linkmemoryMemoryInst self unit progress link_mtu
-      | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
-        ok (fictionet_core.layer.Sending.Never
-          fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-  else
+  let s ←
     tx.Stack.udp_fragment fictionet_layer_ipmemoryMemoryInst
-      fictionet_layer_linkmemoryMemoryInst self unit progress link_mtu
+      fictionet_layer_linkmemoryMemoryInst self unit o core.num.U32.MAX
+  match s with
+  | fictionet_core.layer.Sending.Now hdr =>
+    let (uip, _) := hdr.requested
+    ok (tx.UdpIpStep.Emit uip, self, udp)
+  | fictionet_core.layer.Sending.Later =>
+    let i ←
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+        fictionet_layer_ipmemoryMemoryInst self.ip now unit.requested
+    let udp1 ←
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+        fictionet_layer_udpmemoryMemoryInst udp now
+    ok (tx.UdpIpStep.None, { self with ip := i }, udp1)
+  | fictionet_core.layer.Sending.Never why =>
+    let udp1 ←
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+        fictionet_layer_udpmemoryMemoryInst udp now why
+    let udp2 ←
+      tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp1 now
+    ok (tx.UdpIpStep.Retry, self, udp2)
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_udp_ip]:
     Source: 'stack/src/tx.rs'
@@ -605,30 +681,70 @@ def tx.Stack.prepare_udp_ip
   match o with
   | none => ok (tx.UdpIpStep.None, self, udp1)
   | some unit =>
-    let s ←
-      tx.Stack.udp_packet fictionet_layer_ipmemoryMemoryInst
+    let o1 ←
+      fictionet_layer_udp.Udp.send_progress fictionet_layer_udpmemoryMemoryInst
+        udp1
+    let b := core.option.Option.is_some o1
+    if b
+    then
+      tx.Stack.prepare_udp_ip_fragment fictionet_layer_ipmemoryMemoryInst
         fictionet_layer_linkmemoryMemoryInst
-        fictionet_layer_udpmemoryMemoryInst self udp1 unit core.num.U32.MAX
-    match s with
-    | fictionet_core.layer.Sending.Now hdr =>
-      let (uip, _) := hdr.requested
-      ok (tx.UdpIpStep.Emit uip, self, udp1)
-    | fictionet_core.layer.Sending.Later =>
-      let i ←
-        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-          fictionet_layer_ipmemoryMemoryInst self.ip self.last_now
-          unit.requested
-      let udp2 ←
-        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
-          fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
-      ok (tx.UdpIpStep.None, { self with ip := i }, udp2)
-    | fictionet_core.layer.Sending.Never why =>
-      let udp2 ←
-        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-          fictionet_layer_udpmemoryMemoryInst udp1 self.last_now why
-      let udp3 ←
-        tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp2
-          self.last_now
-      ok (tx.UdpIpStep.Retry, self, udp3)
+        fictionet_layer_udpmemoryMemoryInst self udp1 self.last_now unit
+    else
+      let s ←
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+          fictionet_layer_ipmemoryMemoryInst self.ip unit.requested
+      match s with
+      | fictionet_core.layer.Sending.Now hdr =>
+        let i ← hdr.len + unit.len
+        ok (tx.UdpIpStep.Emit
+          {
+            hdr_len := hdr.len,
+            total := i,
+            request := unit.requested,
+            part := tx.Part.Whole
+          }, self, udp1)
+      | fictionet_core.layer.Sending.Later =>
+        let i ←
+          fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+            fictionet_layer_ipmemoryMemoryInst self.ip self.last_now
+            unit.requested
+        let udp2 ←
+          fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+            fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
+        ok (tx.UdpIpStep.None, { self with ip := i }, udp2)
+      | fictionet_core.layer.Sending.Never sr =>
+        match sr with
+        | fictionet_interface_datagrams.SendRefusal.Arguments =>
+          let udp2 ←
+            fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+              fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
+              fictionet_interface_datagrams.SendRefusal.Arguments
+          let udp3 ←
+            tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp2
+              self.last_now
+          ok (tx.UdpIpStep.Retry, self, udp3)
+        | fictionet_interface_datagrams.SendRefusal.NoRoute =>
+          let udp2 ←
+            fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+              fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
+              fictionet_interface_datagrams.SendRefusal.NoRoute
+          let udp3 ←
+            tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp2
+              self.last_now
+          ok (tx.UdpIpStep.Retry, self, udp3)
+        | fictionet_interface_datagrams.SendRefusal.TooLarge =>
+          tx.Stack.prepare_udp_ip_fragment fictionet_layer_ipmemoryMemoryInst
+            fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_udpmemoryMemoryInst self udp1 self.last_now unit
+        | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
+          let udp2 ←
+            fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+              fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
+              fictionet_interface_datagrams.SendRefusal.LocalNetwork
+          let udp3 ←
+            tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp2
+              self.last_now
+          ok (tx.UdpIpStep.Retry, self, udp3)
 
 end fictionet_stack

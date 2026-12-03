@@ -88,7 +88,7 @@ public import FictionetStack.Groups.tx_IpPlan
 public import FictionetStack.Groups.tx_EthPlan
 public import FictionetStack.Groups.tx_TcpIpStep
 public import FictionetStack.Groups.tx_TcpEthStep
-public import FictionetStack.Groups.tx_UdpIpPlan
+public import FictionetStack.Groups.tx_Part
 public import FictionetStack.Groups.tx_drain_udp_pulls_loop
 public import FictionetStack.Groups.tx_Stack_has_link_owed
 public import FictionetStack.Groups.tx_Stack_needs_link_drain
@@ -105,6 +105,6 @@ public import FictionetStack.Groups.tx_Stack_emit_tcp_ip
 public import FictionetStack.Groups.tx_Stack_defer_tcp_eth
 public import FictionetStack.Groups.tx_Stack_emit_tcp_eth
 public import FictionetStack.Groups.tx_Stack_udp_fragment
-public import FictionetStack.Groups.tx_Stack_emit_udp_ip
+public import FictionetStack.Groups.tx_Stack_emit_udp_fragment
 public import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 public import FictionetStack.Groups.tx_Stack_emit_udp_eth
