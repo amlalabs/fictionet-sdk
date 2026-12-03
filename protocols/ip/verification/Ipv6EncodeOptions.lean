@@ -1,11 +1,12 @@
 import Ipv6EncodeOptionsWalk
+import Ipv6EncodeOptionsLinux
 
 /-! # The option checks of `ipv6::encode` against `rfc/ip`'s `walkOptions`
 
 `ipv6::zeros`, `ipv6::jumbo_valid`, `ipv6::option_valid` and the loop of
 `ipv6::options_valid` each have a `_spec` lemma. The spec side is
-`walkOptions` over the octets of the options area, and `OptsSendable` for
-what the encoder may send. -/
+`walkOptions` over the octets of the options area, `OptsSendable` for
+what the encoder may send, and `walkLinux` for what the receiver takes. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
@@ -408,9 +409,10 @@ theorem option_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
 
 theorem options_valid_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
     (hrep : Represents inst cfg) (p : Slice U8) (start e : Usize) (hbh : Bool)
-    (sizes : ipv6.Sizes) (he : e.val ≤ p.length) :
-    ∀ (n : Nat) (at' : Usize) (sn : ipv6.Seen), e.val - at'.val ≤ n → start.val ≤ at'.val →
-      ipv6.options_valid_loop inst p start e hbh sizes sn at' ⦃ o =>
+    (sizes : ipv6.Sizes) (most : Usize) (he : e.val ≤ p.length) :
+    ∀ (n : Nat) (at' : Usize) (sn : ipv6.Seen) (count padding : Usize), e.val - at'.val ≤ n →
+      start.val ≤ at'.val → count.val ≤ at'.val → padding.val ≤ paddingMax →
+      ipv6.options_valid_loop inst p start e hbh sizes most sn at' count padding ⦃ o =>
         (o.isSome = true ↔
           ((walkOptions cfg hbh start.val sizes.field.val at'.val
               (seg (wire p.val) at'.val e.val)).stop = none ∧
@@ -418,23 +420,26 @@ theorem options_valid_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv
               (seg (wire p.val) at'.val e.val)).soft = [] ∧
             OptsSendable sizes.payload.val sn
               (walkOptions cfg hbh start.val sizes.field.val at'.val
-                (seg (wire p.val) at'.val e.val)).options)) ∧
+                (seg (wire p.val) at'.val e.val)).options ∧
+            walkLinux cfg hbh sizes.field.val most.val at'.val count.val padding.val
+              (seg (wire p.val) at'.val e.val) = .pass)) ∧
         ∀ s, o = some s → s = seenAfter sn
           (walkOptions cfg hbh start.val sizes.field.val at'.val
             (seg (wire p.val) at'.val e.val)).options ⦄ := by
   have hmax := usize_max p
+  have pm : paddingMax = 7 := rfl
   intro n
   induction n with
   | zero =>
-    intro at' sn hn hsa
+    intro at' sn count padding hn hsa hc hp
     rw [ipv6.options_valid_loop]
     have hle : e.val ≤ at'.val := by omega
     have hge : ¬ at' < e := by scalar_tac
     simp only [hge, ↓reduceIte, WP.spec_ok]
     rw [seg_nil (wire p.val) at'.val e.val hle]
-    simp [wo_nil, OptsSendable, seenAfter]
+    simp [wo_nil, walkLinux_nil, OptsSendable, seenAfter]
   | succ n ih =>
-    intro at' sn hn hsa
+    intro at' sn count padding hn hsa hc hp
     rw [ipv6.options_valid_loop]
     split
     · rename_i hlt
@@ -443,21 +448,34 @@ theorem options_valid_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv
       have hE : e.val ≤ (wire p.val).length := by rw [wire_length]; omega
       step with idx_spec p at' (by omega) as ⟨i, hi⟩
       split
-      · -- Pad1: the loop goes on past the octet
+      · -- Pad1: the run of padding grows by one octet, and the loop goes on past it
         rename_i hi0
         have ht0 : byteAt (wire p.val) at'.val = 0 := by rw [← hi, hi0]; rfl
         have hw0 : ((wire p.val)[at'.val]'hlw).toNat = 0 := by
           rw [byteAt_get (wire p.val) at'.val hlw]; exact ht0
-        step as ⟨at1, hat1⟩
-        have key := ih at1 sn (by omega) (by omega)
-        rw [hat1] at key
-        apply WP.spec_mono key
-        intro o ho
-        rw [seg_cons (wire p.val) at'.val e.val hE hlt',
-          wo_pad1 cfg hbh start.val sizes.field.val at'.val _ _ hw0]
-        dsimp only
-        rw [send_pad1, seen_pad1]
-        exact ho
+        step as ⟨padding1, hpad1⟩
+        rw [k_padmax]
+        split
+        · rename_i hbig
+          have hbig' : padding.val + 1 > paddingMax := by rw [pm]; scalar_tac
+          rw [seg_cons (wire p.val) at'.val e.val hE hlt',
+            wo_pad1 cfg hbh start.val sizes.field.val at'.val _ _ hw0,
+            wl_pad1 cfg hbh sizes.field.val most.val at'.val count.val padding.val _ _ hw0]
+          simp only [WP.spec_ok, hbig', ↓reduceIte]
+          simp
+        · rename_i hsmall
+          have hsmall' : ¬ padding.val + 1 > paddingMax := by rw [pm]; scalar_tac
+          rw [seg_cons (wire p.val) at'.val e.val hE hlt',
+            wo_pad1 cfg hbh start.val sizes.field.val at'.val _ _ hw0,
+            wl_pad1 cfg hbh sizes.field.val most.val at'.val count.val padding.val _ _ hw0]
+          simp only [hsmall', ↓reduceIte]
+          step as ⟨at1, hat1⟩
+          have key := ih at1 sn count padding1 (by omega) (by omega) (by omega) (by rw [pm]; scalar_tac)
+          rw [hat1, hpad1] at key
+          apply WP.spec_mono key
+          intro o ho
+          rw [send_pad1, seen_pad1]
+          exact ho
       · -- an option other than Pad1
         rename_i hi0
         have hk0 : byteAt (wire p.val) at'.val ≠ 0 := by
@@ -505,46 +523,127 @@ theorem options_valid_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv
             have hfitE : at'.val + 2 + data.val ≤ p.length := by omega
             have hl : len.toNat = (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)).length := by
               rw [seg_length _ _ _ (by omega), hlv]; omega
-            step as ⟨i5, hi5⟩
             rw [seg_split (wire p.val) (at'.val + 2) (at'.val + 2 + data.val) e.val (by omega)
               (by omega)]
-            apply WP.spec_bind (option_valid_spec inst cfg hrep p i5 at' data start.val hbh sizes sn
-              (by omega) hfitE hk0 hdb)
-            intro o ho
-            rw [seg_two (wire p.val) at'.val (at'.val + 2 + data.val) (by omega) (by omega), ht,
-              hl2] at ho
             have hsp := wo_split cfg hbh start.val sizes.field.val at'.val t len
               (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val))
               (seg (wire p.val) (at'.val + 2 + data.val) e.val) ht0 hl
             rw [hlv] at hsp
             obtain ⟨hsp1, hsp2⟩ := hsp
-            cases o with
-            | none =>
-              simp only [WP.spec_ok]
-              refine ⟨⟨fun h => by simp at h, fun h => absurd h
-                (comb_none _ _ _ _ _ hsp1 hsp2 (fun hw => by have := ho.1.mpr hw; simp at this))⟩,
-                fun s hs' => by simp at hs'⟩
-            | some s1 =>
-              dsimp only
-              obtain ⟨hiff, hseen⟩ := ho
-              have hW1 := hiff.mp (by simp)
-              have hs1 := hseen s1 rfl
-              step as ⟨i6, hi6⟩
-              step as ⟨at1, hat1⟩
-              have hat1' : at1.val = at'.val + 2 + data.val := by omega
-              have key := ih at1 s1 (by omega) (by omega)
-              rw [hat1'] at key
-              apply WP.spec_mono key
-              intro o' ho'
-              exact comb_some _ _ _ _ _ _ hsp2 hW1 hs1 o' ho'.1 ho'.2
+            rw [k_padn]
+            split
+            · -- PadN: the run of padding grows by the option
+              rename_i hpn
+              have ht1 : t.toNat = 1 := by rw [t0, ← hi, hpn]; rfl
+              step as ⟨i5, hi5⟩
+              step as ⟨padding1, hpad1⟩
+              rw [k_padmax]
+              split
+              · rename_i hbig
+                have hbig' : padding.val + (2 + data.val) > paddingMax := by rw [pm]; scalar_tac
+                rw [wl_padN cfg hbh sizes.field.val most.val at'.val count.val padding.val t len _ _ ht1 hl, hlv]
+                simp only [WP.spec_ok, hbig', true_or, ↓reduceIte]
+                simp
+              · rename_i hsmall
+                have hsmall' : ¬ padding.val + (2 + data.val) > paddingMax := by rw [pm]; scalar_tac
+                rw [wl_padN cfg hbh sizes.field.val most.val at'.val count.val padding.val t len _ _ ht1 hl, hlv]
+                simp only [hsmall', false_or]
+                step as ⟨i6, hi6⟩
+                apply WP.spec_bind (option_valid_spec inst cfg hrep p i6 at' data start.val hbh sizes sn
+                  (by omega) hfitE hk0 hdb)
+                intro o ho
+                rw [seg_two (wire p.val) at'.val (at'.val + 2 + data.val) (by omega) (by omega), ht,
+                  hl2] at ho
+                cases o with
+                | none =>
+                  simp only [WP.spec_ok]
+                  refine ⟨⟨fun h => by simp at h, fun h => absurd h
+                    (comb_none_l _ _ _ _ _ _ hsp1 hsp2 (fun hw => by have := ho.1.mpr hw; simp at this))⟩,
+                    fun s hs' => by simp at hs'⟩
+                | some s1 =>
+                  dsimp only
+                  obtain ⟨hiff, hseen⟩ := ho
+                  have hW1 := hiff.mp (by simp)
+                  have hs1 := hseen s1 rfl
+                  have hz : ∀ k, k < data.val →
+                      byteAt (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) k = 0 := by
+                    have := (cls_pad cfg hbh start.val sizes.field.val at'.val t len _ ht1 hl).2.2.mp hW1.2.1
+                    intro k hk; exact this k (by rw [← hl, hlv]; exact hk)
+                  rw [ite_eq_right_of_eq_false _ _ (eq_false (not_not.mpr hz))]
+                  step as ⟨at1, hat1⟩
+                  have hat1' : at1.val = at'.val + 2 + data.val := by omega
+                  have key := ih at1 s1 count padding1 (by omega) (by omega) (by omega)
+                    (by rw [pm]; scalar_tac)
+                  rw [hat1', hpad1, hi5] at key
+                  apply WP.spec_mono key
+                  intro o' ho'
+                  exact comb_some_l _ _ _ _ _ _ _ _ rfl hsp2 hW1 hs1 o' ho'.1 ho'.2
+            · -- another option: one more option other than padding, the run of padding ends
+              rename_i hpn
+              have ht1 : t.toNat ≠ 1 := by
+                rw [t0, ← hi]; intro h; apply hpn; apply UScalar.eq_of_val_eq; rw [h]; rfl
+              step as ⟨count1, hcount1⟩
+              split
+              · rename_i hbig
+                have hbig' : count.val + 1 > most.val := by scalar_tac
+                rw [wl_other cfg hbh sizes.field.val most.val at'.val count.val padding.val t len _ _ ht0 ht1 hl,
+                  hlv]
+                simp only [WP.spec_ok, hbig', ↓reduceIte]
+                simp
+              · rename_i hsmall
+                have hsmall' : ¬ count.val + 1 > most.val := by scalar_tac
+                rw [wl_other cfg hbh sizes.field.val most.val at'.val count.val padding.val t len _ _ ht0 ht1 hl,
+                  hlv]
+                simp only [hsmall', ↓reduceIte]
+                step as ⟨i5, hi5⟩
+                apply WP.spec_bind (option_valid_spec inst cfg hrep p i5 at' data start.val hbh sizes sn
+                  (by omega) hfitE hk0 hdb)
+                intro o ho
+                rw [seg_two (wire p.val) at'.val (at'.val + 2 + data.val) (by omega) (by omega), ht,
+                  hl2] at ho
+                cases o with
+                | none =>
+                  simp only [WP.spec_ok]
+                  refine ⟨⟨fun h => by simp at h, fun h => absurd h
+                    (comb_none_l _ _ _ _ _ _ hsp1 hsp2 (fun hw => by have := ho.1.mpr hw; simp at this))⟩,
+                    fun s hs' => by simp at hs'⟩
+                | some s1 =>
+                  dsimp only
+                  obtain ⟨hiff, hseen⟩ := ho
+                  have hW1 := hiff.mp (by simp)
+                  have hs1 := hseen s1 rfl
+                  have hstop : tlvStop cfg hbh sizes.field.val at'.val t len
+                      (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) = none := by
+                    have h1 := hW1.1
+                    rw [wo_one cfg hbh start.val sizes.field.val at'.val t len _ ht0 hl] at h1
+                    cases hts : tlvStop cfg hbh sizes.field.val at'.val t len
+                        (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) with
+                    | none => rfl
+                    | some x => simp [hts] at h1
+                  simp only [hstop]
+                  step as ⟨i6, hi6⟩
+                  step as ⟨at1, hat1⟩
+                  have hat1' : at1.val = at'.val + 2 + data.val := by omega
+                  have key := ih at1 s1 count1 0#usize (by omega) (by omega) (by omega)
+                    (by simp [paddingMax])
+                  rw [hat1', hcount1] at key
+                  simp only [show (0#usize : Usize).val = 0 from rfl] at key
+                  apply WP.spec_mono key
+                  intro o' ho'
+                  exact comb_some_l _ _ _ _ _ _ _ _ rfl hsp2 hW1 hs1 o' ho'.1 ho'.2
     · rename_i hge
       have hle : e.val ≤ at'.val := by scalar_tac
       simp only [WP.spec_ok]
       rw [seg_nil (wire p.val) at'.val e.val hle]
-      simp [wo_nil, OptsSendable, seenAfter]
+      simp [wo_nil, walkLinux_nil, OptsSendable, seenAfter]
 
+/-- The options of an options header from `start` to `e`: `ipv6::options_valid`
+sends them exactly when the RFC walk goes through them with no soft error, the
+encoder may send what they hold, and the receiver takes them under its limits
+(`R::options_max` options other than padding, `walkLinux`). -/
 theorem options_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
-    (hrep : Represents inst cfg) (p : Slice U8) (start e : Usize) (hbh : Bool)
+    (hrep : Represents inst cfg) {most : Bool → Usize} (hmost : ∀ b, inst.options_max b = ok (most b))
+    (p : Slice U8) (start e : Usize) (hbh : Bool)
     (sizes : ipv6.Sizes) (seen : ipv6.Seen)
     (hs : start.val + 2 ≤ e.val) (he : e.val ≤ p.length) :
     ipv6.options_valid inst p start e hbh sizes seen ⦃ o =>
@@ -555,16 +654,20 @@ theorem options_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Conf
             (Ipv6Walk.seg (wire p.val) (start.val + 2) e.val)).soft = [] ∧
          OptsSendable sizes.payload.val seen
            (walkOptions cfg hbh start.val sizes.field.val (start.val + 2)
-            (Ipv6Walk.seg (wire p.val) (start.val + 2) e.val)).options)) ∧
+            (Ipv6Walk.seg (wire p.val) (start.val + 2) e.val)).options ∧
+         walkLinux cfg hbh sizes.field.val (most hbh).val (start.val + 2) 0 0
+           (Ipv6Walk.seg (wire p.val) (start.val + 2) e.val) = .pass)) ∧
       ∀ s, o = some s → s = seenAfter seen
         (walkOptions cfg hbh start.val sizes.field.val (start.val + 2)
           (Ipv6Walk.seg (wire p.val) (start.val + 2) e.val)).options ⦄ := by
   have hmax := usize_max p
   unfold ipv6.options_valid
+  rw [hmost, bind_ok]
   step as ⟨at', hat⟩
-  have key := options_valid_loop_spec inst cfg hrep p start e hbh sizes he (e.val - at'.val) at'
-    seen (by omega) (by omega)
+  have key := options_valid_loop_spec inst cfg hrep p start e hbh sizes (most hbh) he (e.val - at'.val) at'
+    seen 0#usize 0#usize (by omega) (by omega) (by simp) (by simp [paddingMax])
   rw [hat] at key
+  simp only [show (0#usize : Usize).val = 0 from rfl] at key
   exact key
 
 #print axioms options_valid_spec
