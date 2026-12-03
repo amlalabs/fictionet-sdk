@@ -1126,7 +1126,7 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersTickReturnTwSlot,
     `TcpLayerTopTimersTickReturnTwStep,
     `TcpLayerTopTimersTickRfc,
-    `TcpLayerTopTimersTickRow,
+    `TcpLayerTopTimersTickRow, `TcpLayerTopTimersTickRowBase, `TcpLayerTopTimersTickRowIdle,
     `TcpLayerTopTimersBackoffIdle,
     `TcpLayerTopTimersTickRto,
     `TcpLayerTopTimersTickRtoCond,
