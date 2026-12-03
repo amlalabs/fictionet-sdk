@@ -89,7 +89,165 @@ theorem reasm_free_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
         (∀ k < 128 + r.data_max.val, bs'.val[k]? = bs.val[k]?) ∧
         (∀ j (hj : j < ss.val.length), j < r.count.val → j ≠ idx.val →
           PagesAgree bs.val bs'.val r.data_max.val (ss.val[j]'hj)) := by
-  sorry
+  obtain ⟨ss, bs, hss, hbs, hm⟩ := hpre.memSlices
+  have hidx := hpre.idxLt
+  have hidx_vl : idx.val < ss.val.length := Nat.lt_of_lt_of_le hidx hm.countLe
+  obtain ⟨sl, hsl⟩ : ∃ sl, ss.val[idx.val]'hidx_vl = sl := ⟨_, rfl⟩
+  have hwfi : SlotWfNT r.data_max.val bs r.pages.val sl := hsl ▸ (hm.slots idx.val hidx).1
+  have hdmb := hpre.dataMaxBound
+  have hpgb := hpre.pagesBound
+  have hum := usize_max_ge
+  -- the list of pages
+  have hc := hwfi.chain
+  have hnd := hwfi.nodup
+  have hlt := hwfi.pagesLt
+  have hpsl : (pagesOf bs.val r.data_max.val sl).length ≤ r.pages.val := by
+    have hsub : (pagesOf bs.val r.data_max.val sl).toFinset ⊆ Finset.range r.pages.val := by
+      intro p hp; rw [List.mem_toFinset] at hp; simpa using hlt p hp
+    have := Finset.card_le_card hsub
+    rwa [List.toFinset_card_of_nodup hnd, Finset.card_range] at this
+  have hfcl : freeCount bs.val r.data_max.val r.pages.val ≤ r.pages.val := by
+    unfold freeCount
+    exact (List.length_filter_le _ _).trans (by simp)
+  have hfp := hm.freeCount
+  obtain ⟨t', bs', fp', hloop, hbs', hfp', hcl⟩ := free_loop_spec mem hpre.laws
+    (pagesOf bs.val r.data_max.val sl) r.memory r.slots r.count r.data_max r.pages r.free_pages
+    r.holding r.assembled r.earliest sl.pages bs hbs hc hnd hlt hm.arenaLe (by omega)
+  -- the slot
+  obtain ⟨back, hmut, hback⟩ := sliceLawful_as_mut hpre.laws.1 r.slots ss hss
+  obtain ⟨x, ib, hib, hxv, hibv⟩ := slice_index_mut_ok ss idx hidx_vl
+  subst hibv
+  rw [hxv, hsl] at hib
+  obtain ⟨x0, hx0, hx0v⟩ := slice_index_ok ss idx hidx_vl
+  rw [hx0v, hsl] at hx0
+  let ss' := ss.set idx (freedSlot sl)
+  have hss'v : ss'.val = ss.val.set idx.val (freedSlot sl) := Slice.set_val_eq ss idx (freedSlot sl)
+  have hss'l : ss'.length = ss.length := by simp only [Slice.length, hss'v, List.length_set]
+  have hss' : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (back ss') = ok ss' := hback ss' hss'l
+  let i7 : Usize := if r.assembled = idx then r.count else r.assembled
+  let r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe :=
+    { memory := t', slots := back ss', count := r.count, data_max := r.data_max, pages := r.pages,
+      free_pages := fp', holding := r.holding, assembled := i7, earliest := r.earliest }
+  have hcnt1 : r1.count.val ≤ ss'.length := by
+    show r.count.val ≤ ss'.length; rw [hss'l]; exact hm.countLe
+  obtain ⟨e, hrec, hev⟩ := reasm_recount_spec mem r1 ss' hss' hcnt1
+  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe := { r1 with earliest := e }
+  have hget : ∀ i (hi : i < ss'.val.length) (hi0 : i < ss.val.length), i ≠ idx.val →
+      ss'.val[i]'hi = ss.val[i]'hi0 := by
+    intro i hi hi0 hne; simp only [hss'v, List.getElem_set_ne (Ne.symm hne)]
+  have hgetx : ∀ (hi : idx.val < ss'.val.length), ss'.val[idx.val]'hi = freedSlot sl := by
+    intro hi; simp only [hss'v, List.getElem_set_self]
+  have hfreed_pages : (freedSlot sl).pages.val = 65535 := no_page_val
+  have hfreed_ph : (freedSlot sl).phase = .Free := rfl
+  -- other slots keep their pages
+  have hag : ∀ j (hj : j < ss.val.length), j < r.count.val → j ≠ idx.val →
+      PagesAgree bs.val bs'.val r.data_max.val (ss.val[j]'hj) := by
+    intro j hj hjc hne p hp k hk
+    apply hcl.frame
+    intro q hq
+    have hpq : q ≠ p := by
+      intro e; subst e
+      have := hm.pagesDisjoint j idx.val hjc hidx hne q hp
+      rw [hsl] at this; exact this hq
+    exact pageBase_apart hpq k hk
+  have hwfo : ∀ j (hj : j < ss.val.length) (hjc : j < r.count.val), j ≠ idx.val →
+      SlotWf r.data_max.val bs' r.pages.val (ss.val[j]'hj) := fun j hj hjc hne =>
+    ((hm.slots j hjc).toWf hne).of_agree (hag j hj hjc hne)
+  have hpo : ∀ j (hj : j < ss.val.length) (hjc : j < r.count.val), j ≠ idx.val →
+      pagesOf bs'.val r.data_max.val (ss.val[j]'hj) = pagesOf bs.val r.data_max.val (ss.val[j]'hj) :=
+    fun j hj hjc hne => ((hm.slots j hjc).1.slotAgree (hag j hj hjc hne)).pages
+  have hmem' : ReasmMemOf (fun _ sl => SlotWf r'.data_max.val bs' r'.pages.val sl) r' ss' bs' := by
+    refine
+      { countLe := hcnt1
+        arenaLe := by show arenaNat _ _ ≤ bs'.val.length; rw [hcl.len]; exact hm.arenaLe
+        slots := fun i hi => ?_
+        heldIff := fun i hi _ => ?_
+        keysDistinct := fun i j hi hj hne hacti hactj => ?_
+        pagesDisjoint := fun i j hi hj hne p hp => ?_
+        freeClean := fun p hp hfree j hj => ?_
+        freeCount := ?_ }
+    · change i < r.count.val at hi
+      by_cases h : i = idx.val
+      · subst h; rw [hgetx]
+        exact slotWf_free hfreed_ph hfreed_pages hwfi.reachBound
+      · rw [hget i _ (Nat.lt_of_lt_of_le hi hm.countLe) h]
+        exact hwfo i _ hi h
+    · change i < r.count.val at hi
+      by_cases h : i = idx.val
+      · subst h; rw [hgetx, hfreed_ph]
+        exact ⟨fun h => (nomatch h), fun h => absurd h hpre.holdNe.symm⟩
+      · rw [hget i _ (Nat.lt_of_lt_of_le hi hm.countLe) h]
+        exact hm.heldIff i hi h
+    · change i < r.count.val at hi
+      change j < r.count.val at hj
+      by_cases h1 : i = idx.val
+      · subst h1; rw [hgetx, hfreed_ph] at hacti; cases hacti
+      · by_cases h2 : j = idx.val
+        · subst h2; rw [hgetx, hfreed_ph] at hactj; cases hactj
+        · rw [hget i _ (Nat.lt_of_lt_of_le hi hm.countLe) h1] at hacti ⊢
+          rw [hget j _ (Nat.lt_of_lt_of_le hj hm.countLe) h2] at hactj ⊢
+          exact hm.keysDistinct i j hi hj hne hacti hactj
+    · change i < r.count.val at hi
+      change j < r.count.val at hj
+      by_cases h1 : i = idx.val
+      · subst h1; rw [hgetx, pagesOf_noPage hfreed_pages] at hp; cases hp
+      · by_cases h2 : j = idx.val
+        · subst h2; rw [hgetx, pagesOf_noPage hfreed_pages]; exact List.not_mem_nil
+        · rw [hget i _ (Nat.lt_of_lt_of_le hi hm.countLe) h1] at hp
+          rw [hget j _ (Nat.lt_of_lt_of_le hj hm.countLe) h2]
+          change p ∈ pagesOf bs'.val r.data_max.val _ at hp
+          change p ∉ pagesOf bs'.val r.data_max.val _
+          rw [hpo i _ hi h1] at hp; rw [hpo j _ hj h2]
+          exact hm.pagesDisjoint i j hi hj hne p hp
+    · change p < r.pages.val at hp
+      change pgIndex bs'.val r.data_max.val p = 65534 at hfree
+      change pgMark bs'.val r.data_max.val p j = 0
+      by_cases hin : p ∈ pagesOf bs.val r.data_max.val sl
+      · exact (hcl.cleared p hin).2.2 j hj
+      · have hpa : PageAgree bs.val bs'.val r.data_max.val p := pageAgree_of fun k hk =>
+          hcl.frame _ fun q hq => pageBase_apart (show q ≠ p from fun e => hin (e ▸ hq)) k hk
+        rw [hpa.index] at hfree
+        rw [hpa.mark j hj]
+        exact hm.freeClean p hp hfree j hj
+    · show fp'.val = freeCount bs'.val r.data_max.val r.pages.val
+      have hfc := freeCount_add hnd (hwfi.notFree hdmb) (fun p hp => (hcl.cleared p hp).2.1)
+        (fun p hp => (pageAgree_of (bs := bs.val) (bs' := bs'.val) (dm := r.data_max.val) (p := p)
+          fun k hk => hcl.frame _ fun q hq =>
+            pageBase_apart (show q ≠ p from fun e => hp (e ▸ hq)) k hk).index) r.pages.val
+      rw [hfc, List.countP_eq_length.mpr (fun p hp => by simpa using hlt p hp), hfp', hfp]
+  have hwf' : ReasmWf mem r' :=
+    { laws := hpre.laws
+      dataMaxBound := hdmb
+      pagesBound := hpgb
+      holdingBound := hpre.holdingBound
+      assembledBound := by
+        show i7.val ≤ r.count.val
+        simp only [i7]; split_ifs
+        · exact le_refl _
+        · exact hpre.assembledBound
+      heldAssembled := fun h => by
+        show i7 = r.holding
+        have ha := hpre.heldAssembled h
+        have hne : r.assembled ≠ idx := by
+          intro e; apply hpre.holdNe; rw [← ha, e]
+        simp only [i7, hne, ↓reduceIte]; exact ha
+      memSlices := ⟨ss', bs', hss', hbs', hmem'⟩ }
+  refine ⟨r', ?_, hwf', rfl, rfl, rfl, rfl, rfl, ?_⟩
+  · unfold reasm.Reassembly.free
+    simp only [hss, bind_ok, hx0]
+    rw [hloop]
+    simp only [bind_ok, uncurry_apply_pair, hmut, hib]
+    have hif : (if r.assembled = idx then ok r.count else ok r.assembled) = (ok i7 : Result Usize) := by
+      simp only [i7]; split_ifs <;> rfl
+    rw [hif, bind_ok]
+    exact hrec
+  · intro ss1 bs1 ss1' bs1' h1 hb1 h1' hb1'
+    rw [hss, Result.ok.injEq] at h1; subst h1
+    rw [hbs, Result.ok.injEq] at hb1; subst hb1
+    rw [hss', Result.ok.injEq] at h1'; subst h1'
+    rw [hbs', Result.ok.injEq] at hb1'; subst hb1'
+    refine ⟨hev, hss'l, hcl.len, fun _ => by rw [hss'v, hsl], fun k hk => ?_, hag⟩
+    exact hcl.frame k fun q _ => Or.inl (area_apart hk)
 
 /-- `free` of a slot other than the held one under the matches of the other slots:
 `ReasmInv` against the table without the slot's entry. -/
