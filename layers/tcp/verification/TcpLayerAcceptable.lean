@@ -11,12 +11,17 @@ a sequence number half a cycle below it is still positive. `acceptable`
 lifts SEG.SEQ to the position nearest RCV.NXT and tests the window on the
 lifted positions.
 
+The layer's test accepts every segment Table 6 accepts, and two kinds more
+(`beyondTable6`): a zero-length segment at the right window edge,
+RCV.NXT + RCV.WND, and a nonempty segment that starts before RCV.NXT and
+ends at or past the right edge, so it covers the whole window.
+
 `acceptable_rfc`: for RCV.NXT lifted at or past `2^32` (and below `2^62`, past
 which the layer aborts the connection), a window up to `2^30` octets (RFC
 7323 section 2.3's largest, `65535 * 2^14`, is below it) and a segment
-shorter than `2^30` octets, `acceptable` answers exactly what
-`TcpProtoSpec.acceptable` answers for RCV.NXT's wire value, the window and
-every segment whose sequence number and length are the ones given. -/
+shorter than `2^30` octets, `acceptable` answers `TcpProtoSpec.acceptable`
+for RCV.NXT's wire value, the window and every segment whose sequence number
+and length are the ones given, or `beyondTable6`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -127,6 +132,32 @@ theorem layerOk_eq (B W s L : Nat) (hB : 4294967296 ≤ B) (hs : s < 4294967296)
       simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, decide_eq_true_eq]
       rw [h1, h2]
 
+/-- The segments the layer accepts that Table 6 does not: a zero-length
+segment at the right window edge, and a nonempty one that starts before
+RCV.NXT and ends at or past the right edge. -/
+def beyondTable6 (B W s L : Nat) : Bool :=
+  decide (L = 0 ∧ W ≠ 0 ∧ lifted B s = B + W) ||
+    decide (L ≠ 0 ∧ W ≠ 0 ∧ lifted B s < B ∧ B + W ≤ lifted B s + L - 1)
+
+/-- The layer's test as `arrive::acceptable` computes it, on lifted positions:
+a zero-length segment from RCV.NXT to the right edge inclusive, a nonempty
+one that overlaps the window. -/
+def nativeOk (B W s L : Nat) : Bool :=
+  if L = 0 then decide (B ≤ lifted B s ∧ lifted B s - B ≤ W)
+  else decide (lifted B s - B < W ∧ B - lifted B s < L)
+
+/-- The layer's test is Table 6's, on lifted positions, or `beyondTable6`. -/
+theorem nativeOk_eq (B W s L : Nat) :
+    nativeOk B W s L = (layerOk B W s L || beyondTable6 B W s L) := by
+  unfold nativeOk layerOk beyondTable6
+  generalize lifted B s = x
+  rw [Bool.eq_iff_iff]
+  by_cases hL : L = 0 <;> by_cases hW : W = 0 <;>
+    simp only [hL, hW, ↓reduceIte, Bool.or_eq_true, decide_eq_true_eq, true_and, ne_eq,
+      not_true_eq_false, false_and, or_false, false_or, not_false_eq_true, Bool.false_eq_true,
+      and_false] <;>
+    constructor <;> intro h <;> first | exact h.elim | omega
+
 /-! ## The translation's steps -/
 
 theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
@@ -144,6 +175,11 @@ theorem sub0_spec (a b : U64) : seq.sub0 a b ⦃ r => r.val = a.val - b.val ⦄ 
   simp only [UScalar.val, BitVec.toNat_ofNat] at *
   simp only [UScalarTy.numBits] at *
   omega
+
+theorem sat_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val - b.val := by
+  have h := sub0_spec a b
+  simp only [seq.sub0, WP.spec_ok] at h
+  exact h
 
 theorem lift_seq_spec (base : U64) (s : U32) (h2 : base.val < 2 ^ 62) :
     seq.lift_seq base s ⦃ p => p.val = lifted base.val s.val ⦄ := by
@@ -225,64 +261,56 @@ theorem acceptable_spec (next window : U64) (sequence : U32) (len : U64)
     (hB : 4294967296 ≤ next.val) (hB2 : next.val < 2 ^ 62)
     (hW : window.val ≤ 1073741824) (hL : len.val < 1073741824) :
     arrive.acceptable next window sequence len ⦃ b =>
-      b = layerOk next.val window.val sequence.val len.val ⦄ := by
+      b = nativeOk next.val window.val sequence.val len.val ⦄ := by
   unfold arrive.acceptable
   step with lift_seq_spec as ⟨p, hp⟩
-  have hs := sequence.hBounds
-  have hpl : p.val < 2 ^ 62 + 4294967296 := by
-    rw [hp]; unfold lifted dist; split <;> omega
+  have h1 := sat_val p next
+  have h2 := sat_val next p
+  simp only [lift, bind_ok]
+  unfold nativeOk
   split
   · rename_i h0
     have hl0 : len.val = 0 := by scalar_tac
-    split
-    · rename_i hw0
-      have hw : window.val = 0 := by scalar_tac
-      simp only [WP.spec_ok]
-      unfold layerOk
-      simp only [hl0, hw, ↓reduceIte, ← hp]
-      rw [decide_eq_decide]
-      constructor
-      · intro e; rw [e]
-      · intro e; exact UScalar.eq_of_val_eq e
-    · rename_i hw0
-      have hw : window.val ≠ 0 := by intro e; exact hw0 (by scalar_tac)
-      step with in_window_spec as ⟨b, hb⟩
-      unfold layerOk
-      simp only [hl0, hw, ↓reduceIte, ← hp, hb]
+    simp only [WP.spec_ok, hl0, ↓reduceIte, ← hp]
+    rw [Bool.eq_iff_iff]; simp only [Bool.and_eq_true, decide_eq_true_eq]
+    constructor
+    · rintro ⟨a, b⟩; refine ⟨?_, ?_⟩ <;> scalar_tac
+    · rintro ⟨a, b⟩; refine ⟨?_, ?_⟩ <;> scalar_tac
   · rename_i h0
     have hl0 : len.val ≠ 0 := by intro e; exact h0 (by scalar_tac)
-    split
-    · rename_i hw0
-      have hw : window.val = 0 := by scalar_tac
-      simp only [WP.spec_ok]
-      unfold layerOk
-      simp [hl0, hw]
-    · rename_i hw0
-      have hw : window.val ≠ 0 := by intro e; exact hw0 (by scalar_tac)
-      step with in_window_spec as ⟨b, hb⟩
-      step*
-      step with in_window_spec as ⟨b1, hb1⟩
-      unfold layerOk
-      simp only [hl0, hw, ↓reduceIte, ← hp, hb, hb1]
-      have hi1 : i1.val = p.val + len.val - 1 := by omega
-      rw [hi1]
+    simp only [WP.spec_ok, hl0, ↓reduceIte, ← hp]
+    rw [Bool.eq_iff_iff]; simp only [Bool.and_eq_true, decide_eq_true_eq]
+    constructor
+    · rintro ⟨a, b⟩; refine ⟨?_, ?_⟩ <;> scalar_tac
+    · rintro ⟨a, b⟩; refine ⟨?_, ?_⟩ <;> scalar_tac
 
 /-! ## The top theorem -/
 
 /-- RFC 9293 section 3.10.7.4, Table 6: the layer's acceptability test is
 `TcpProtoSpec.acceptable` on RCV.NXT's wire value, for every segment of the
-sequence number and length it is given. -/
+sequence number and length it is given, or `beyondTable6`. -/
 theorem acceptable_rfc (next window : U64) (sequence : U32) (len : U64)
     (seg : TcpProtoSpec.Segment)
     (hB : 4294967296 ≤ next.val) (hB2 : next.val < 2 ^ 62)
     (hW : window.val ≤ 1073741824) (hL : len.val < 1073741824)
     (hseq : seg.header.seq.toNat = sequence.val) (hlen : seg.segLen = len.val) :
     arrive.acceptable next window sequence len =
-      ok (TcpProtoSpec.acceptable (UInt32.ofNat next.val) window.val seg) := by
+      ok (TcpProtoSpec.acceptable (UInt32.ofNat next.val) window.val seg ||
+        beyondTable6 next.val window.val sequence.val len.val) := by
   have h := acceptable_spec next window sequence len hB hB2 hW hL
   obtain ⟨b, hb, hv⟩ := ok_of_spec h
-  rw [hb, hv, layerOk_eq next.val window.val sequence.val len.val hB sequence.hBounds hW hL seg
-    hseq hlen]
+  rw [hb, hv, nativeOk_eq, layerOk_eq next.val window.val sequence.val len.val hB sequence.hBounds hW hL
+    seg hseq hlen]
+
+/-- The layer accepts every segment Table 6 accepts. -/
+theorem acceptable_of_rfc (next window : U64) (sequence : U32) (len : U64)
+    (seg : TcpProtoSpec.Segment)
+    (hB : 4294967296 ≤ next.val) (hB2 : next.val < 2 ^ 62)
+    (hW : window.val ≤ 1073741824) (hL : len.val < 1073741824)
+    (hseq : seg.header.seq.toNat = sequence.val) (hlen : seg.segLen = len.val)
+    (h : TcpProtoSpec.acceptable (UInt32.ofNat next.val) window.val seg = true) :
+    arrive.acceptable next window sequence len = ok true := by
+  rw [acceptable_rfc next window sequence len seg hB hB2 hW hL hseq hlen, h, Bool.true_or]
 
 #print axioms acceptable_rfc
 

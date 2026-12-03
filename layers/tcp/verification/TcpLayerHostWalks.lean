@@ -19,14 +19,15 @@ variable {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
 
 /-- The row walk of `Tcp::earliest` over the host `s`'s rows. -/
 abbrev walk (s : Tcp M Bf Rn Rw Ow Ls) (count : Usize) (wake : U64) (at_ : Usize) : Result U64 :=
-  Tcp.earliest_loop mem s.rows s.owed s.owed_start s.owed_len s.key s.turn s.prepared s.built
-    s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock s.link_mtu count wake at_
+  Tcp.earliest_loop mem s.rows s.owed s.owed_start s.owed_len s.key s.cookies s.listeners
+    s.turn s.prepared s.built s.reports_owed s.advice_owed s.too_big s.deferred_mask s.deferred_at
+    s.clock s.link_mtu s.flows count wake at_
 
 /-- The row walk of `Tcp::earliest_deferred` over the host `s`'s rows. -/
 abbrev dwalk (s : Tcp M Bf Rn Rw Ow Ls) (far1 : U64) (hasDef : Bool)
     (floor : U64) (count : Usize) (wake : U64) (at_ : Usize) : Result U64 :=
   Tcp.earliest_deferred_loop mem far1 s.rows s.owed s.owed_start s.owed_len s.key
-    s.turn s.prepared s.built s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock
-    s.link_mtu hasDef floor count wake at_
+    s.cookies s.listeners s.turn s.prepared s.built s.reports_owed s.advice_owed s.too_big
+    s.deferred_mask s.deferred_at s.clock s.link_mtu s.flows hasDef floor count wake at_
 
 end TcpLayerHostWalks

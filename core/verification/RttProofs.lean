@@ -386,7 +386,7 @@ theorem config_new_spec (granularity initial floor : U64) (ceiling : Option U64)
 
 theorem config_default_spec :
     rtt.TcpConfig.Insts.CoreDefaultDefault.default ⦃ result => config result = {} ⦄ := by
-  simp [rtt.TcpConfig.Insts.CoreDefaultDefault.default, config]
+  simp [rtt.TcpConfig.Insts.CoreDefaultDefault.default, rtt.TcpConfig.DEFAULT, config]
 
 attribute [local step] timeout_spec
 
