@@ -39,6 +39,7 @@ lean_lib LayerTcp where
     `TcpLayerQueue,
     `TcpLayerSackEcn,
     `TcpLayerSackInv,
+    `TcpLayerRunsFits,
     `TcpLayerSackRecovery,
     `TcpLayerScoreboard,
     `TcpLayerSegmentFin,
