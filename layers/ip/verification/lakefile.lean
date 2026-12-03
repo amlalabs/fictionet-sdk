@@ -35,6 +35,7 @@ package layerIp where
     `IpLayerReassembleHold,
     `IpLayerReassembleCovered,
     `IpLayerReassembleAssemble,
+    `IpLayerReassemblePlace,
     `IpLayerReassembleDrain,
     `IpLayerReassemble,
     `IpLayerPads,
