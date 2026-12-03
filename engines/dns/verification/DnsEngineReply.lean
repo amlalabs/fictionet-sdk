@@ -75,10 +75,11 @@ accepts an attempt iff the query ID matches, the reply endpoints match the
 query endpoints (`rSrc = qDst`, `rDst = qSrc`), and the reply size fits the
 offered payload size (`Dns.Opt.payloadSize` or 512). -/
 theorem answers_udp_rfc (qLocal qRemote rLocal rRemote : Endpoint)
-    (qid rid : Std.U16) (opt : Option Std.U16) (sent : Std.U64) (size : Std.Usize) :
+    (qid rid : Std.U16) (opt : Option Std.U16) (sent : Std.U64) (size : Std.Usize)
+    (case : Array Std.U8 32#usize) :
     ∃ b, reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test
       { route := .Udp rLocal rRemote, id := rid, size }
-      { route := .Udp qLocal qRemote, id := qid, opt, sent } = ok b ∧
+      { route := .Udp qLocal qRemote, id := qid, opt, sent, case } = ok b ∧
       (b = true ↔ qid = rid ∧ epOf(qLocal) = epOf(rLocal) ∧ epOf(qRemote) = epOf(rRemote) ∧
         match opt with
         | some s => ∀ o : Dns.Opt, o.udpPayloadSize.val = s.val → size.val ≤ Dns.Opt.payloadSize o
@@ -424,7 +425,7 @@ private theorem label_is_loop_spec (here : Std.Usize) (a : Array Std.U8 255#usiz
     (hHere : here.val + tag.val < bytes.length)
     (hMine : mine.val + tag.val < 255) :
     ∀ (rem : Nat) (k : Std.Usize), k.val + rem = tag.val + 1 →
-      ∃ b, message.Message.label_is_loop here a mine bytes tag k = ok b ∧
+      ∃ b, message.Message.label_is_loop here a mine message.Case.Folded bytes tag k = ok b ∧
         (b = true ↔ ∀ j, k.val ≤ j → ∀ (hj2 : j ≤ tag.val),
           Dns.foldCase (u8ToByte (bytes.val[here.val + j]'(by change here.val + j < bytes.length; omega))) =
           Dns.foldCase (u8ToByte (a.val[mine.val + j]'(by rw [a.property]; change mine.val + j < 255; omega)))) := by
@@ -456,7 +457,7 @@ private theorem label_is_loop_spec (here : Std.Usize) (a : Array Std.U8 255#usiz
       obtain ⟨b, hb, hbiff⟩ := ih k1 (by simp at hk1v; omega)
       refine ⟨b, ?_, ?_⟩
       · unfold message.Message.label_is_loop
-        simp only [lift, bind_ok, hle, ↓reduceIte, hi1, hoct, hth, hi3, hi3_lt, hidx, hou, hne,
+        simp only [lift, bind_ok, hle, ↓reduceIte, hi1, hoct, message.compared, hth, hi3, hi3_lt, hidx, hou, hne,
           bne_self_eq_false, Bool.false_eq_true, hk1, hb]
       · rw [hbiff]
         constructor
@@ -470,7 +471,7 @@ private theorem label_is_loop_spec (here : Std.Usize) (a : Array Std.U8 255#usiz
     · have hbne : (th != ou) = true := by simp [bne, hne]
       refine ⟨false, ?_, ?_⟩
       · unfold message.Message.label_is_loop
-        simp only [lift, bind_ok, hle, ↓reduceIte, hi1, hoct, hth, hi3, hi3_lt, hidx, hou, hbne]
+        simp only [lift, bind_ok, hle, ↓reduceIte, hi1, hoct, message.compared, hth, hi3, hi3_lt, hidx, hou, hbne]
       · constructor
         · intro hf; cases hf
         · intro hall
@@ -497,8 +498,8 @@ private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
       here.val + (Dns.Name.flat rName).length ≤ bytes.length →
       ((nm.wire.val.take nm.len.val).drop mine.val).map u8ToByte = Dns.Name.flat qName →
       rName.length + 1 ≤ fuel.val →
-      ∃ b, message.Message.name_is_loop octInst msg.octets msg.question_at msg.question_end
-        msg.records msg.answers msg.authorities msg.additionals nm bytes here mine fuel = ok b ∧
+      ∃ b, message.Message.name_as_loop octInst msg.octets msg.question_at msg.question_end
+        msg.records msg.answers msg.authorities msg.additionals nm message.Case.Folded bytes here mine fuel = ok b ∧
         (b = true ↔ Dns.Name.canon rName = Dns.Name.canon qName) := by
   intro rName
   induction rName with
@@ -543,15 +544,15 @@ private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
         rw [List.head?_map, hHeadQ] at hhd
         simp [Dns.Name.flat] at hhd
         exact UScalar.eq_of_val_eq (by simpa [u8ToByte_toNat] using congrArg UInt8.toNat hhd)
-      have hloop : message.Message.label_is_loop here nm.wire mine bytes 0#u8 1#usize = ok true := by
+      have hloop : message.Message.label_is_loop here nm.wire mine message.Case.Folded bytes 0#u8 1#usize = ok true := by
         unfold message.Message.label_is_loop
         simp only [lift, bind_ok, show ¬ (1#usize <= UScalar.cast .Usize 0#u8) by scalar_tac, ↓reduceIte]
-      have hlbl : message.Message.label_is octInst msg here nm mine = ok true := by
+      have hlbl : message.Message.label_is octInst msg here nm mine message.Case.Folded = ok true := by
         unfold message.Message.label_is
         simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hTag0, hIdxM, hWire0,
           bne_self_eq_false, Bool.false_eq_true, hloop]
       refine ⟨true, ?_, ?_⟩
-      · unfold message.Message.name_is_loop
+      · unfold message.Message.name_as_loop
         simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hTag0,
           show ¬ (0#u8 >= 192#u8) by decide, hlbl]
       · simp [Dns.Name.canon]
@@ -571,11 +572,11 @@ private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
         have : (u8ToByte 0#u8).toNat = 0 := rfl
         have := hlV.1; omega
       have hbne : ((nm.wire.val[mine.val]'hMineWireLt) != 0#u8) = true := by simp [bne, hWireNe]
-      have hlbl : message.Message.label_is octInst msg here nm mine = ok false := by
+      have hlbl : message.Message.label_is octInst msg here nm mine message.Case.Folded = ok false := by
         unfold message.Message.label_is
         simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hTag0, hIdxM, hbne]
       refine ⟨false, ?_, ?_⟩
-      · unfold message.Message.name_is_loop
+      · unfold message.Message.name_as_loop
         simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hTag0,
           show ¬ (0#u8 >= 192#u8) by decide, hlbl, Bool.false_eq_true]
       · simp [Dns.Name.canon]
@@ -638,11 +639,11 @@ private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
       have hNeTag : nm.wire.val[mine.val]'hMineWireLt ≠ tag := by
         rw [hWire0]; exact hNotZero.symm
       have hbne : ((nm.wire.val[mine.val]'hMineWireLt) != tag) = true := by simp [bne, hNeTag]
-      have hlbl : message.Message.label_is octInst msg here nm mine = ok false := by
+      have hlbl : message.Message.label_is octInst msg here nm mine message.Case.Folded = ok false := by
         unfold message.Message.label_is
         simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hIdxM, hbne]
       refine ⟨false, ?_, ?_⟩
-      · unfold message.Message.name_is_loop
+      · unfold message.Message.name_as_loop
         simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hNotPtr, hlbl, Bool.false_eq_true]
       · simp [Dns.Name.canon]
     | cons l2 ls2 =>
@@ -671,7 +672,7 @@ private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
           omega
         obtain ⟨bl, hbl, hbl_iff⟩ := label_is_loop_spec here nm.wire mine bytes tag
           hHereFit hMineFit tag.val 1#usize (by simp; omega)
-        have hlbl : message.Message.label_is octInst msg here nm mine = ok bl := by
+        have hlbl : message.Message.label_is octInst msg here nm mine message.Case.Folded = ok bl := by
           unfold message.Message.label_is
           simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hIdxM, hWireEq,
             bne_self_eq_false, Bool.false_eq_true, hbl]
@@ -740,7 +741,7 @@ private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
         cases bl with
         | false =>
           refine ⟨false, ?_, ?_⟩
-          · unfold message.Message.name_is_loop
+          · unfold message.Message.name_as_loop
             simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hNotPtr, hlbl, Bool.false_eq_true]
           · constructor
             · intro h; cases h
@@ -773,7 +774,7 @@ private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
             (fun l hl => hVQ l (List.mem_cons_of_mem _ hl))
             hBR1 (by omega) hWQ1 (by simp at hFuel hfuel1v; omega)
           refine ⟨b, ?_, ?_⟩
-          · unfold message.Message.name_is_loop
+          · unfold message.Message.name_as_loop
             simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hNotPtr, hlbl, hNotZero, lift,
               hstep, hhere1, hmine1, hb]
           · rw [hb_iff]
@@ -781,11 +782,11 @@ private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
       · have hWireNe : nm.wire.val[mine.val]'hMineWireLt ≠ tag := by
           intro h; have := congrArg UScalar.val h; omega
         have hbne : ((nm.wire.val[mine.val]'hMineWireLt) != tag) = true := by simp [bne, hWireNe]
-        have hlbl : message.Message.label_is octInst msg here nm mine = ok false := by
+        have hlbl : message.Message.label_is octInst msg here nm mine message.Case.Folded = ok false := by
           unfold message.Message.label_is
           simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hIdxM, hbne]
         refine ⟨false, ?_, ?_⟩
-        · unfold message.Message.name_is_loop
+        · unfold message.Message.name_as_loop
           simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hNotPtr, hlbl, Bool.false_eq_true]
         · constructor
           · intro h; cases h
@@ -866,6 +867,7 @@ theorem question_fits_one_rfc {B : Type} {R S A : Std.Usize}
         (by simpa using hQName) hFuel
       have hres : reply.question_fits octInst msg route p = ok b := by
         unfold reply.question_fits message.Message.question_is message.Message.name_is
+          message.Message.name_as
         simp only [hqc, bind_ok, h1ne0, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true,
           lift, hEndGe4, hoct, hatT, hwt, ht, hatC, hwc, hc, hb]
       have hiff : b = true ↔ Dns.QuestionMatches qq rq := by
