@@ -1,5 +1,18 @@
 import TcpLayerTopEmitSendCtx
 import TcpLayerTopEmitSendHeader
+import TcpLayerTopEmitSendHSeqOk
+import TcpLayerTopEmitSendHOwedReply
+import TcpLayerTopEmitSendHSynIssFill
+import TcpLayerTopEmitSendHSynAckFill
+import TcpLayerTopEmitSendHNonSynFill
+import TcpLayerTopEmitSendHOptionsEcnFill
+import TcpLayerTopEmitSendHWindowFill
+import TcpLayerTopEmitSendHTsFill
+import TcpLayerTopEmitSendHSackFill
+import TcpLayerTopEmitSendUrgClause
+import TcpLayerTopEmitSendHDataWindowFill
+import TcpLayerTopEmitSendHOfferedEdgeFill
+import TcpLayerTopEmitSendHSizesFill
 
 /-! # Row emit: `SendOk` for the segment a row emits
 
@@ -37,10 +50,36 @@ theorem sendOk_of_ctx
     refine ⟨?seqOk, ?rst, ?owed, ?synIss, ?synPhase, ?synAck, ?nonSyn, ?mss, ?ws, ?window,
       ?tsSynAck, ?tsOn, ?tsVals, ?sackPermitted, ?sackBlocks, ?held, ?urgFlag, ?urgPointer,
       ?dataWindow, ?ecnSetup, ?ect, ?cwrProbe, ?cwrPending, ?cwrOff, ?ece, ?offeredEdge⟩
+    case seqOk => exact TcpLayerTopEmitSendHSeqOk.seqOk_of_ctx C
     case rst => exact TcpLayerTopEmitSendHeader.rst_clause C.hno_rst
+    case owed => exact TcpLayerTopEmitSendHOwedReply.owed_of_ctx C
+    case synIss => exact TcpLayerTopEmitSendHSynIssFill.synIss_of_ctx C
     case synPhase =>
       exact TcpLayerTopEmitSendHeader.syn_phase_clause C.hrm0 C.hff C.hsyn C.hack_bit
-    all_goals sorry
-  all_goals sorry
+    case synAck => exact TcpLayerTopEmitSendHSynAckFill.synAck_of_ctx C
+    case nonSyn => exact TcpLayerTopEmitSendHNonSynFill.nonSyn_of_ctx C
+    case mss => exact TcpLayerTopEmitSendHOptionsEcnFill.mss_of_ctx C
+    case ws => exact TcpLayerTopEmitSendHOptionsEcnFill.ws_of_ctx C
+    case window => exact TcpLayerTopEmitSendHWindowFill.window_of_ctx C
+    case tsSynAck => exact TcpLayerTopEmitSendHTsFill.tsSynAck_of_ctx C
+    case tsOn => exact TcpLayerTopEmitSendHTsFill.tsOn_of_ctx C
+    case tsVals => exact TcpLayerTopEmitSendHTsFill.tsVals_of_ctx C
+    case sackPermitted => exact TcpLayerTopEmitSendHOptionsEcnFill.sackPermitted_of_ctx C
+    case sackBlocks => exact TcpLayerTopEmitSendHSackFill.sackBlocks_of_ctx C
+    case held => exact TcpLayerTopEmitSendHSackFill.held_of_ctx C
+    case urgFlag => exact TcpLayerTopEmitSendUrgClause.urgFlag_of_ctx C
+    case urgPointer => exact TcpLayerTopEmitSendUrgClause.urgPointer_of_ctx C
+    case dataWindow => exact TcpLayerTopEmitSendHDataWindowFill.dataWindow_of_ctx C
+    case ecnSetup => exact TcpLayerTopEmitSendHOptionsEcnFill.ecnSetup_of_ctx C
+    case ect => exact TcpLayerTopEmitSendHOptionsEcnFill.ect_of_ctx C
+    case cwrProbe => exact TcpLayerTopEmitSendHOptionsEcnFill.cwrProbe_of_ctx C
+    case cwrPending => exact TcpLayerTopEmitSendHOptionsEcnFill.cwrPending_of_ctx C
+    case cwrOff => exact TcpLayerTopEmitSendHOptionsEcnFill.cwrOff_of_ctx C
+    case ece => exact TcpLayerTopEmitSendHOptionsEcnFill.ece_of_ctx C
+    case offeredEdge => exact TcpLayerTopEmitSendHOfferedEdgeFill.offeredEdge_of_ctx C
+  case pathMtu => exact TcpLayerTopEmitSendHSizesFill.pathMtu_of_ctx C
+  case maxLen => exact TcpLayerTopEmitSendHSizesFill.maxLen_of_ctx C
+  case mmsS => exact TcpLayerTopEmitSendHSizesFill.mmsS_of_ctx C
+  case segSize => exact TcpLayerTopEmitSendHSizesFill.segSize_of_ctx C
 
 end TcpLayerTopEmitSendOk
