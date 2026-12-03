@@ -44,6 +44,8 @@ lean_lib LayerTcp where
     `TcpLayerScoreboard,
     `TcpLayerSegmentFin,
     `TcpLayerSegmentOut,
+    `TcpLayerOutputLemmas,
+    `TcpLayerPathRetry,
     `TcpLayerSynSent,
     `TcpLayerPassiveReturn,
     `TcpLayerTier1,
