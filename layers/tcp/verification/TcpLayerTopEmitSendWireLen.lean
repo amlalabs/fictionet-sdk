@@ -1,4 +1,6 @@
-import TcpLayerTopEmitSendHTsFill
+import TcpLayerTopTimersRowEmitActive
+import TcpLayerTopTimersRowEmit
+import TcpLayerTopRowPath
 import TcpLayerTopEmitPlanText
 
 /-! # Row emit: the octets of a segment that carries text
@@ -70,6 +72,56 @@ theorem optBytesR_length_le (s : fictionet_proto_tcp.segment.Summary)
     omega
   cases ht : s.timestamps <;> by_cases hn : 0 < s.sack_len.val <;>
     simp [hn, Wire.beBytes] <;> omega
+
+/-- Copy of `TcpLayerTopEmitSendHTsFill.outgoing_options`: `output.Conn.outgoing` takes its options from `output.Conn.options` of the plan's flags. -/
+private theorem outgoing_options {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan) (win : U16)
+    (o : fictionet_proto_tcp.segment.Outgoing)
+    (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
+    output.Conn.options iR iM eR eM c pl.flags (pl.text > 0#u64) = ok o.options := by
+  unfold output.Conn.outgoing at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨⟨c1, ack⟩, hc1, h⟩ := bind_ok_inv h
+  have hc1_eq : c1 = c := by
+    split at hc1
+    · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1; exact (Prod.mk.inj (ok_inj hc1)).1.symm
+    · exact (Prod.mk.inj (ok_inj hc1)).1.symm
+  rw [hc1_eq] at h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨e0, ecn_on⟩, he0, h⟩ := bind_ok_inv h
+  have he0_eq : e0 = c.incarnation.agreed.ecn := by
+    cases he : c.incarnation.agreed.ecn <;> rw [he] at he0 <;>
+      exact (Prod.mk.inj (ok_inj he0)).1.symm
+  obtain ⟨⟨e1, ecn_en⟩, he1, h⟩ := bind_ok_inv h
+  have he1_eq : e1 = c.incarnation.ecn.enabled := by
+    cases he : c.incarnation.ecn.enabled <;> rw [he] at he1 <;>
+      exact (Prod.mk.inj (ok_inj he1)).1.symm
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨s0, fl0⟩, hfl0, h⟩ := bind_ok_inv h
+  have hs0 : s0 = c.incarnation.send := by
+    split at hfl0
+    · obtain ⟨_, _, hfl0⟩ := bind_ok_inv hfl0
+      exact (Prod.mk.inj (ok_inj hfl0)).1.symm
+    · split at hfl0
+      · obtain ⟨_, _, hfl0⟩ := bind_ok_inv hfl0
+        obtain ⟨_, _, hfl0⟩ := bind_ok_inv hfl0
+        exact (Prod.mk.inj (ok_inj hfl0)).1.symm
+      · exact (Prod.mk.inj (ok_inj hfl0)).1.symm
+  subst hs0
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨opts, hopts, h⟩ := bind_ok_inv h
+  obtain rfl := ok_inj h
+  have hc_rest : { c with incarnation := { c.incarnation with
+      agreed := { c.incarnation.agreed with ecn := e0 },
+      send := c.incarnation.send,
+      ecn := { c.incarnation.ecn with enabled := e1 } } } = c := by
+    rw [he0_eq, he1_eq]
+  rw [hc_rest] at hopts
+  exact hopts
 
 section wire
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -288,7 +340,7 @@ theorem emit_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR e
       rw [this]
       rfl
     obtain ⟨o, ho, hhl⟩ := hfull hnf
-    have hopts := TcpLayerTopEmitSendHTsFill.outgoing_options iR iM eR eM c b.plan b.window o ho
+    have hopts := outgoing_options iR iM eR eM c b.plan b.window o ho
     obtain ⟨hmss, hws, hsp, htsome, -⟩ :=
       options_wire_facts iR iM eR eM c b.plan.flags _ o.options hopts
     rw [hsyn] at hmss hws hsp htsome
