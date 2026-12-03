@@ -160,10 +160,29 @@ def arrive.Conn.arrive_open_general_with
           b2)) && (((lifted_seq = self.incarnation.recv.next) && (b3 || b4)) ||
           ((lifted_seq = i) && b3)))))
         then
+          let (s, synchronized) ←
+            match self1.incarnation.state with
+            | conn.State.Closed => ok (conn.State.Closed, false)
+            | conn.State.Listen => ok (conn.State.Listen, false)
+            | conn.State.SynSent => ok (conn.State.SynSent, false)
+            | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+            | conn.State.Established => ok (conn.State.Established, true)
+            | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
+            | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+            | conn.State.CloseWait => ok (conn.State.CloseWait, true)
+            | conn.State.Closing => ok (conn.State.Closing, true)
+            | conn.State.LastAck => ok (conn.State.LastAck, true)
+            | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+          let paced_length ←
+            if b2 && synchronized
+            then ok 0#u64
+            else ok length
           let (b6, self2) ←
             arrive.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self1 length
+              coreconvertAsMutESliceRunInst
+              { self1 with incarnation := { self1.incarnation with state := s }
+              } paced_length
           let self3 ←
             if b6
             then ok self2
@@ -469,10 +488,28 @@ def arrive.Conn.arrive_open_general_with
         b2)) && (((lifted_seq = self.incarnation.recv.next) && (b3 || b4)) ||
         ((lifted_seq = i) && b3)))))
       then
+        let (s, synchronized) ←
+          match self.incarnation.state with
+          | conn.State.Closed => ok (conn.State.Closed, false)
+          | conn.State.Listen => ok (conn.State.Listen, false)
+          | conn.State.SynSent => ok (conn.State.SynSent, false)
+          | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+          | conn.State.Established => ok (conn.State.Established, true)
+          | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
+          | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+          | conn.State.CloseWait => ok (conn.State.CloseWait, true)
+          | conn.State.Closing => ok (conn.State.Closing, true)
+          | conn.State.LastAck => ok (conn.State.LastAck, true)
+          | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+        let paced_length ← if b2 && synchronized
+                             then ok 0#u64
+                             else ok length
         let (b5, self1) ←
           arrive.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self length
+            coreconvertAsMutESliceRunInst
+            { self with incarnation := { self.incarnation with state := s } }
+            paced_length
         let self2 ←
           if b5
           then ok self1

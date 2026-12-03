@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.arrive_Conn_closed_by_user
+public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -186,26 +187,47 @@ def arrive.Conn.arrive_open_syn
           incarnation := { self.incarnation with state := s, opened := o }
       }
   else
-    let self1 ←
-      conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
+    let b2 ←
+      arrive.Conn.may_hand_off_time_wait coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
           self
             with
             incarnation := { self.incarnation with state := s, opened := o }
-        }
-    if self1.incarnation.ack_owed
+        } seg self.settings.offer_timestamps
+    if b2
     then
-      let b2 ← arrive.has seg.flags arrive.ACK
-      if b2
+      ok
+        {
+          self
+            with
+            incarnation :=
+              { self.incarnation with state := s, ack_owed := true, opened := o
+              },
+            owes := true
+        }
+    else
+      let self1 ←
+        conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation := { self.incarnation with state := s, opened := o }
+          }
+      if self1.incarnation.ack_owed
       then
-        let self2 ←
-          arrive.Conn.crossing_syn_ack_arrived coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1 seg
-        ok { self2 with owes := true }
-      else ok { self1 with owes := true }
-    else ok self1
+        let b3 ← arrive.has seg.flags arrive.ACK
+        if b3
+        then
+          let self2 ←
+            arrive.Conn.crossing_syn_ack_arrived coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self1 seg
+          ok { self2 with owes := true }
+        else ok { self1 with owes := true }
+      else ok self1
 
 end fictionet_layer_tcp

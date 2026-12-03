@@ -383,6 +383,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_persist
 public import FictionetLayerTcp.Groups.conn_Conn_end_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.cookie_HASH_BITS
+public import FictionetLayerTcp.Groups.cookie_DATA_BITS
 public import FictionetLayerTcp.Groups.cookie_MAX_AGE
 public import FictionetLayerTcp.Groups.cookie_COUNT_MS
 public import FictionetLayerTcp.Groups.cookie_MSS_V4

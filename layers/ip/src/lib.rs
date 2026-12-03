@@ -163,6 +163,20 @@ pub struct PathMtu4 {
     destination: u32,
     mtu: u16,
     expires: u64,
+    floor: PathFloor,
+}
+
+/// Whether a learned IPv4 path MTU is held at the floor because a router
+/// reported less (Linux's locked `min_pmtu`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathFloor {
+    /// The reported MTU, at least the floor.
+    Above,
+    /// A router reported less than the floor: datagrams to the
+    /// destination go without Don't Fragment, so the routers fragment
+    /// them (RFC 1191 section 3, "the host MUST force the PMTU Discovery
+    /// process to converge"; Linux `ip_dont_fragment`).
+    Held,
 }
 
 /// An IPv4 path MTU entry holding nothing learned.
@@ -170,6 +184,7 @@ pub const NO_PMTU4: PathMtu4 = PathMtu4 {
     destination: 0,
     mtu: 0,
     expires: 0,
+    floor: PathFloor::Above,
 };
 
 /// How long a learned path MTU holds by default, in milliseconds.
@@ -424,6 +439,10 @@ pub struct Host<M: Memory> {
     pub last4: (u32, Option<u32>),
     // The sole assigned source when the cached route was created.
     last4_source: u32,
+    /// The identification of the next datagram this host fragments or
+    /// sends without Don't Fragment (RFC 6864 section 4.2: unique per
+    /// source, destination and protocol for its lifetime).
+    pub identification: u32,
     /// The last IPv6 `(source, destination)` pair routed, and its next hop.
     pub last6: (u128, u128, Option<u128>),
     /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
@@ -551,6 +570,7 @@ impl<M: Memory> Host<M> {
             address_limits,
             last4: (0, None),
             last4_source: 0,
+            identification: 0,
             last6: (0, 0, None),
             limit: Limit::with_burst(config.icmp_error_rate.burst),
             icmp: owed,
@@ -703,9 +723,13 @@ impl<M: Memory> Host<M> {
     /// Fragmentation Needed a transport took, at `self.now`, as Linux's
     /// `__ip_rt_update_pmtu` does: never below the floor, never above the
     /// path's current MTU, held for the expiry; the same MTU again renews
-    /// it only once half its time has passed.
+    /// it only once half its time has passed. One below the floor holds
+    /// the path at the floor, its datagrams without Don't Fragment, and
+    /// is recorded at once (Linux skips the half-time check for a locked
+    /// MTU).
     fn lower_pmtu4(&mut self, destination: u32, mtu: u16) {
         let floor = self.config.ipv4_path_mtu_floor.max(ipv4::MIN_FORWARD_MTU);
+        let held = mtu < floor;
         let mtu = mtu.max(floor);
         let count = self.path_mtu_entries.0;
         if count == 0 {
@@ -717,10 +741,10 @@ impl<M: Memory> Host<M> {
         }
         let at = (destination as usize) % count;
         let expiry = self.config.path_mtu_expiry_ms.0;
-        if u32::from(mtu) == current {
+        if (u32::from(mtu) == current) & !held {
             let entry = self.pmtu4.as_ref()[at];
-            let held = (entry.mtu != 0) & (entry.destination == destination);
-            if !held | (self.now < entry.expires.saturating_sub(expiry / 2)) {
+            let same = (entry.mtu != 0) & (entry.destination == destination);
+            if !same | (self.now < entry.expires.saturating_sub(expiry / 2)) {
                 return;
             }
         }
@@ -728,8 +752,28 @@ impl<M: Memory> Host<M> {
             destination,
             mtu,
             expires: self.now.saturating_add(expiry),
+            floor: if held {
+                PathFloor::Held
+            } else {
+                PathFloor::Above
+            },
         };
         self.learned_pmtu.0 = true;
+    }
+
+    /// Whether datagrams to `destination` go with Don't Fragment: all but
+    /// those on a path held at the floor ([`PathFloor::Held`]) that has
+    /// not expired.
+    #[must_use]
+    pub fn dont_fragment4(&self, destination: u32) -> bool {
+        if !self.learned_pmtu.0 {
+            return true;
+        }
+        let path = self.pmtu4.as_ref()[(destination as usize) % self.path_mtu_entries.0];
+        !((path.mtu != 0)
+            & (path.destination == destination)
+            & (self.now < path.expires)
+            & matches!(path.floor, PathFloor::Held))
     }
 
     /// The longest payload of an IPv6 packet to `destination`: the link's
@@ -2186,10 +2230,19 @@ impl<M: Memory> Ip<M> {
                     host.cache_hop4(source, destination, request.tos);
                 }
                 // RFC 6864 sections 4.1-4.2: datagrams are sent unfragmented,
-                // as atomic (DF=1, ID=0).
+                // as atomic (DF=1, ID=0), but on a path held at the floor,
+                // whose routers fragment them (RFC 1191 section 3).
                 let (identification, dont_fragment, more, offset) = match fragment {
                     Some(part) => (part.identification as u16, false, part.more, part.offset),
-                    None => (0, true, false, 0),
+                    None => {
+                        if host.dont_fragment4(destination) {
+                            (0, true, false, 0)
+                        } else {
+                            let id = host.identification;
+                            host.identification = id.wrapping_add(1);
+                            (id as u16, false, false, 0)
+                        }
+                    }
                 };
                 let header = ipv4::Outgoing {
                     tos: request.tos,

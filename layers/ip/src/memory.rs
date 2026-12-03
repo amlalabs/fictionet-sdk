@@ -134,8 +134,8 @@ pub struct Layout {
     pub slots: usize,
     /// Reassembly pages.
     pub pages: usize,
-    /// The most data octets of a datagram reassembled, a multiple of eight
-    /// no more than [`DATA_MAX`].
+    /// The most data octets of a datagram reassembled, no more than
+    /// [`DATA_MAX`].
     pub data_max: usize,
     /// Octets of the reassembly arena: [`arena_bytes`] of `data_max` and
     /// `pages`.
@@ -150,8 +150,7 @@ pub struct Layout {
     pub peers: usize,
 }
 
-/// What `limits` need. The data of a slot is a whole number of eight-octet
-/// blocks (RFC 791 section 3.2), and no more than [`DATA_MAX`].
+/// What `limits` need. The data of a slot is no more than [`DATA_MAX`].
 #[must_use]
 pub const fn layout(limits: &Limits) -> Layout {
     let capped = if limits.data_max > DATA_MAX {
@@ -159,7 +158,9 @@ pub const fn layout(limits: &Limits) -> Layout {
     } else {
         limits.data_max
     };
-    let data_max = capped / 8 * 8;
+    // Every fragment but the last carries a multiple of eight octets (RFC
+    // 791 section 3.2); the datagram need not.
+    let data_max = capped;
     Layout {
         addresses4: limits.addresses4,
         addresses6: limits.addresses6,

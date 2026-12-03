@@ -7,6 +7,7 @@ public import FictionetCore.Groups.siphash_siphash24_loop0_body
 public import FictionetLayerTcp.Groups.core_array_iter_IntoIter
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.cookie_HASH_BITS
+public import FictionetLayerTcp.Groups.cookie_DATA_BITS
 public import FictionetLayerTcp.Groups.cookie_MAX_AGE
 public import FictionetLayerTcp.Groups.cookie_Cookie
 public import FictionetLayerTcp.Groups.cookie_table
@@ -132,15 +133,22 @@ def cookie.make
   let i1 ← lift (core.convert.num.FromU32U8.from shift)
   let i2 ← i1 <<< 2#i32
   let data ← lift (i ||| i2)
-  let i3 ← cookie.hash key ends 0#u32 0#u8
-  let i4 ← lift (core.num.U32.wrapping_add i3 isn1)
-  let i5 ← count <<< cookie.HASH_BITS
-  let i6 ← lift (core.num.U32.wrapping_add i4 i5)
-  let i7 ← cookie.hash key ends count 1#u8
-  let i8 ← lift (core.num.U32.wrapping_add i7 data)
-  let i9 ← cookie.HASH_MASK
-  let i10 ← lift (i8 &&& i9)
-  ok (core.num.U32.wrapping_add i6 i10)
+  let i3 ← lift (UScalar.cast .U8 data)
+  let i4 ← lift (128#u8 ||| i3)
+  let i5 ← cookie.hash key ends count i4
+  let i6 ← cookie.CHECK_MASK
+  let i7 ← lift (i5 &&& i6)
+  let i8 ← i7 <<< cookie.DATA_BITS
+  let checked ← lift (data ||| i8)
+  let i9 ← cookie.hash key ends 0#u32 0#u8
+  let i10 ← lift (core.num.U32.wrapping_add i9 isn1)
+  let i11 ← count <<< cookie.HASH_BITS
+  let i12 ← lift (core.num.U32.wrapping_add i10 i11)
+  let i13 ← cookie.hash key ends count 1#u8
+  let i14 ← lift (core.num.U32.wrapping_add i13 checked)
+  let i15 ← cookie.HASH_MASK
+  let i16 ← lift (i14 &&& i15)
+  ok (core.num.U32.wrapping_add i12 i16)
 
 /-- [fictionet_layer_tcp::cookie::check]:
     Source: 'layers/tcp/src/cookie.rs'
@@ -160,20 +168,31 @@ def cookie.check
   if age >= cookie.MAX_AGE
   then ok none
   else
-    let i4 ← lift (core.num.U32.wrapping_sub count age)
-    let i5 ← cookie.hash key ends i4 1#u8
-    let i6 ← lift (core.num.U32.wrapping_sub rest i5)
-    let i7 ← cookie.HASH_MASK
-    let data ← lift (i6 &&& i7)
+    let made ← lift (core.num.U32.wrapping_sub count age)
+    let i4 ← cookie.hash key ends made 1#u8
+    let i5 ← lift (core.num.U32.wrapping_sub rest i4)
+    let i6 ← cookie.HASH_MASK
+    let checked ← lift (i5 &&& i6)
+    let i7 ← cookie.DATA_MASK
+    let data ← lift (checked &&& i7)
     let shift ← data >>> 2#i32
-    if (data >= 64#u32) || (shift > 14#u32)
+    if shift > 14#u32
     then ok none
     else
-      let a ← cookie.table ends.network
-      let i8 ← lift (data &&& 3#u32)
-      let i9 ← lift (UScalar.cast .Usize i8)
-      let i10 ← Array.index_usize a i9
-      let i11 ← lift (UScalar.cast .U8 shift)
-      ok (some { mss := i10, shift := i11 })
+      let i8 ← checked >>> cookie.DATA_BITS
+      let i9 ← lift (UScalar.cast .U8 data)
+      let i10 ← lift (128#u8 ||| i9)
+      let i11 ← cookie.hash key ends made i10
+      let i12 ← cookie.CHECK_MASK
+      let i13 ← lift (i11 &&& i12)
+      if i8 != i13
+      then ok none
+      else
+        let a ← cookie.table ends.network
+        let i14 ← lift (data &&& 3#u32)
+        let i15 ← lift (UScalar.cast .Usize i14)
+        let i16 ← Array.index_usize a i15
+        let i17 ← lift (UScalar.cast .U8 shift)
+        ok (some { mss := i16, shift := i17 })
 
 end fictionet_layer_tcp

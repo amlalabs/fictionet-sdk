@@ -362,11 +362,13 @@ fn ipv6_tcp_fits_the_path_after_udp_packet_too_big() {
     assert_eq!(host.iface.udp_max_sizes(local, peers[1].0, 0).1, 1460);
 
     let payload = [7; 2048];
-    for (_, peer, client, server) in &mut peers {
+    // The path the Packet Too Big named is 1280; the other path keeps the
+    // first hop's MTU (RFC 8201 section 3).
+    for ((_, peer, client, server), largest) in peers.iter_mut().zip([1280, 1500]) {
         let client = host.set.get_mut::<tcp::Socket<'_>>(*client);
         assert_eq!(client.send_slice(&payload).unwrap(), payload.len());
         let packets = exchange_tcp(&mut host, peer);
-        assert_eq!(packets.iter().map(Vec::len).max(), Some(1280));
+        assert_eq!(packets.iter().map(Vec::len).max(), Some(largest));
         let server = peer.set.get_mut::<tcp::Socket<'_>>(*server);
         let mut received = [0; 2048];
         assert_eq!(server.recv_slice(&mut received).unwrap(), payload.len());

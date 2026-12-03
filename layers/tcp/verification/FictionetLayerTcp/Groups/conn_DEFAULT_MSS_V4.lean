@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
@@ -77,13 +76,6 @@ def arrive.Conn.send_mss_for
   let options ← if b && stamps
                   then ok arrive.TIMESTAMPS_LEN
                   else ok 0#u64
-  let path ←
-    if v6
-    then
-      if self.incarnation.send_cold.path_mss = seq.FAR
-      then ok conn.DEFAULT_MSS_V6
-      else ok self.incarnation.send_cold.path_mss
-    else ok self.incarnation.send_cold.path_mss
   let i ←
     arrive.Conn.receive_mss coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -99,7 +91,7 @@ def arrive.Conn.send_mss_for
             }
       }
   let i1 ← seq.min64 peer i
-  let i2 ← seq.min64 i1 path
+  let i2 ← seq.min64 i1 self.incarnation.send_cold.path_mss
   seq.sub0 i2 options
 
 end fictionet_layer_tcp

@@ -586,8 +586,10 @@ fn test_bad_seq_rst_dropped_silently() {
     }
 }
 
-/// smoltcp's `test_bad_seq_syn_with_data_rate_limited`: each is answered,
-/// as in `test_established_bad_seq`.
+/// smoltcp's `test_bad_seq_syn_with_data_rate_limited`: a SYN on a
+/// synchronized connection gets a challenge ACK (RFC 5961 section 4.2),
+/// at most one per 500 ms (section 7; Linux `syn_challenge` through
+/// `__tcp_oow_rate_limited`): the second, 100 ms later, is paced.
 #[test]
 fn test_bad_seq_syn_with_data_rate_limited() {
     let mut s = socket_established();
@@ -602,7 +604,11 @@ fn test_bad_seq_syn_with_data_rate_limited() {
                 ..SEND_TEMPL
             },
         );
-        recv(&mut s, time, &[ours(0, 0)]);
+        if time == 0 {
+            recv(&mut s, time, &[ours(0, 0)]);
+        } else {
+            recv_nothing(&mut s, time);
+        }
         assert_eq!(s.state(), State::Established);
     }
 }

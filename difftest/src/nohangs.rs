@@ -119,8 +119,8 @@ mod tests {
     #[test]
     fn a_stack_that_asks_for_the_same_millisecond_again_breaks_silent() {
         let mut k = Checker::default();
-        for t in 0..=i64::from(TICKS) {
-            k.moved(5_000 + t, false, Some(5_000 + t));
+        for _ in 0..=TICKS {
+            k.moved(5_000, false, Some(5_000));
         }
         assert_eq!(k.counts.silent_over_at, Some(5_000));
         assert!(k.counts.hung());
