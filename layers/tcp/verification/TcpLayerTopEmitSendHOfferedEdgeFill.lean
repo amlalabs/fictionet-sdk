@@ -28,6 +28,7 @@ open TcpLayerTopEmitSendIncTrace (inc_trace)
 open TcpLayerTopEmitPlanWindow (PlanInWindow plan_window)
 
 set_option autoImplicit false
+set_option linter.unusedVariables false
 
 namespace TcpLayerTopEmitSendHOfferedEdgeFill
 
@@ -137,6 +138,8 @@ theorem offeredEdge_of_ctx
     obtain ⟨-, -, heff⟩ := hwin hntw w.1 w.2.1 w.2.2 hw
     rw [hfirst, huna]
     simp only [conn.Conn.send] at heff una_le hpw
+    have e1 : row.incarnation.send.una.val = row.send.una.val := rfl
+    have e2 : row.incarnation.send.window.val = row.send.window.val := rfl
     rcases hpw with h0 | hin | ⟨h1, hsu⟩
     · exfalso
       omega
