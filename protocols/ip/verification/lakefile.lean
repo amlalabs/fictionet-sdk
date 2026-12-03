@@ -51,6 +51,7 @@ package protoIp where
     `Ipv6EncodePut,
     `Ipv6EncodeRun,
     `Ipv6EncodeOptionsWalk,
+    `Ipv6EncodeOptionsLinux,
     `Ipv6EncodeOptions,
     `Ipv6EncodeFacts,
     `Ipv6EncodeSound,

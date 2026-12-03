@@ -29,6 +29,8 @@ variable {R : Type} {inst : ipv6.Recognizes R} {cfg : Ipv6Config} (hrep : Repres
 -- `ipv6::decode` hands every upper-layer protocol to its caller, so the node it
 -- is read against recognizes them all (`R::upper` is the sender's, `ipv6::encode`'s).
 variable (hup : ∀ n, cfg.recognizesUpper n = true)
+-- The node's limit on options other than padding in a header (`R::options_max`).
+variable {most : Bool → Usize} (hmost : ∀ b, inst.options_max b = ok (most b))
 
 /-- `xs` is the entry at `pos` followed by `rest`. -/
 def ConsAt (pos : Nat) (rest : List Ipv6ExtEntry) : List Ipv6ExtEntry → Prop
@@ -73,7 +75,7 @@ theorem spec_and {α : Type} {m : Result α} {P Q : α → Prop} (h1 : m ⦃ P �
   rw [hv, WP.spec_ok]
   exact ⟨hP, hQ⟩
 
-include hrep in
+include hrep hmost in
 /-- A Hop-by-Hop Options, Destination Options or Routing header. -/
 theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val)
@@ -172,24 +174,30 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
   rw [hce]; simp only [bind_ok]
   step as ⟨i5, hi5⟩
   step as ⟨i6, hi6⟩
-  have hopt : ipv6.options inst p i5 i6 carrier bd.base ⦃ r => OptRel r (walkOptions cfg (decide (next.val = nhHopByHop))
-        at'.val bd.base.val (at'.val + 2) (seg (wire p.val) (at'.val + 2) (at'.val + size.val))).stop ⦄ := by
+  have hopt : ipv6.options inst p i5 i6 carrier bd.base ⦃ r => OptRel r (walkLinux cfg
+        (decide (next.val = nhHopByHop)) bd.base.val (most (decide (next.val = nhHopByHop))).val (at'.val + 2) 0 0
+        (seg (wire p.val) (at'.val + 2) (at'.val + size.val))) ⦄ := by
     unfold ipv6.options
-    have h := options_loop_spec hrep p i6 bd.base (decide (next.val = nhHopByHop)) at'.val (by scalar_tac)
-      (i6.val - i5.val) i5 (le_refl _) (by scalar_tac)
+    have h := options_loop_spec hrep p i6 bd.base (decide (next.val = nhHopByHop))
+      (most (decide (next.val = nhHopByHop))) (by scalar_tac)
+      (i6.val - i5.val) i5 0#usize 0#usize (le_refl _) (by scalar_tac) (by simp) (by simp [paddingMax])
     rw [hi5, hi6] at h
+    simp only [show (0#usize : Usize).val = 0 from rfl] at h
     cases carrier with
     | HopByHop =>
       have : decide (next.val = nhHopByHop) = true := by simpa using hc.mp rfl
-      simp only [bind_ok]
+      simp only [bind_ok, hmost]
       rw [this] at h ⊢
       exact h
     | Destination =>
       have : decide (next.val = nhHopByHop) = false := by
         simp only [decide_eq_false_iff_not]; intro e; cases hc.mpr e
-      simp only [bind_ok]
+      simp only [bind_ok, hmost]
       rw [this] at h ⊢
       exact h
+  have hw := walkLinux_walkOptions (cfg := cfg) (decide (next.val = nhHopByHop)) at'.val bd.base.val
+    (most (decide (next.val = nhHopByHop))).val (size.val - 2) (at'.val + 2) 0 0
+    (seg (wire p.val) (at'.val + 2) (at'.val + size.val)) (by rw [seg_length _ _ _ (by omega)]; omega)
   apply WP.spec_bind hopt
   intro r hr
   cases r with
@@ -197,12 +205,14 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
     simp only [WP.spec_ok, StepX]
   | Ok u =>
     simp only [OptRel] at hr
+    rw [hr] at hw
+    simp only at hw
     simp only [bind_ok]
     step with idx_spec p at' (by omega) as ⟨n0, hn0⟩
     have hA : at'.val < at'.val + size.val := by omega
     have hB : at'.val + size.val ≤ bd.end.val := by omega
     simp only [WP.spec_ok, StepX]
-    rw [← hcw, hr]
+    rw [← hcw, hw]
     simp only [ConsAt, WC, hn0, hi6, seg_drop, hA, hB, true_and, and_true]
 
 include hrep in
@@ -375,7 +385,7 @@ theorem esp_x (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (fir
   · simp only [WP.spec_ok, StepX]
   simp only [WP.spec_ok, StepX]
 
-include hrep in
+include hrep hmost in
 /-- One step of the walk, with the headers it records. -/
 theorem step_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
@@ -405,7 +415,7 @@ theorem step_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize)
       · left; rw [h]; rfl
       · right; left; rw [h]; rfl
       · right; right; rw [h]; rfl
-    exact ext_x hrep p bd next at' field first hE hpos hx' hf
+    exact ext_x hrep hmost p bd next at' field first hE hpos hx' hf
   rename_i hnx
   simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hnx
   obtain ⟨⟨n0, n60⟩, n43⟩ := hnx

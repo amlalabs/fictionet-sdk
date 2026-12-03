@@ -198,7 +198,8 @@ theorem ipv6_fragment_key (p : Slice U8) :
         Ipv6FragmentOf ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) f →
         f.src.toNat = k.source.val ∧ f.dst.toNat = k.destination.val ∧
         f.ident.toNat = fr.identification.val ⦄ ⦄ := by
-  apply WP.spec_mono (Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p)
+  apply WP.spec_mono (Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper
+    Ipv6Walk.receiver_most p)
   intro r hr k a hk ht
   subst hk
   obtain ⟨hres, h40, hfit, v6, -, hs, hd, -⟩ := hr
