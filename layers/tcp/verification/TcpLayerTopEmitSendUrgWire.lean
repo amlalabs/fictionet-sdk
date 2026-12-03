@@ -263,7 +263,7 @@ private theorem finish_write_segOf_eq {B E : Type}
       simp only [TcpSegmentRfc.segOf, List.append_nil] at hxm
       exact TcpSegmentRfc.optsOf_encodable _ hs_sack x hxm
     · simp only [TcpSegmentRfc.segOf, List.append_nil]; rw [hal]; omega
-  · simp only [TcpSegmentRfc.segOf, List.append_nil, TcpSegmentRfc.tb_length, fixedHeaderLen]
+  · simp only [TcpSegmentRfc.segOf, List.append_nil, TcpSegmentRfc.tb_length]
     rw [hal, hs4len, ← hnet_eq]
     exact Nat.le_trans (by omega) hmax_opt
 
@@ -343,7 +343,7 @@ theorem write_urgent {B E : Type}
       Except.ok.inj (hencs.1.symm.trans hencs_s.1)
     subst hseg_eq
     rw [← outgoing_urgent iR iM eR eM c b.plan b.window o ho]
-    simp [WireRoundTrip.sent, TcpSegmentRfc.segOf]
+    exact TcpSegmentRfc.u16_toNat o.urgent
   · -- Fast established path: no SYN and no cold TX feature, so no urgent data is pending.
     rename_i hfast
     have hnf_f : nf = false := Bool.eq_false_iff.mpr hfast
@@ -398,7 +398,7 @@ theorem write_urgent {B E : Type}
       Except.ok.inj (hencs.1.symm.trans hencs_s.1)
     subst hseg_eq
     rw [hurg_f]
-    simp [WireRoundTrip.sent, TcpSegmentRfc.segOf]
+    exact TcpSegmentRfc.u16_toNat 0#u16
 
 end Wire
 

@@ -482,9 +482,6 @@ theorem high_bits :
   exact ⟨Nat.testBit_lt_two_pow (by omega), Nat.testBit_lt_two_pow (by omega),
     Nat.testBit_lt_two_pow (by omega)⟩
 
-/-- A plan with text runs after the acknowledged SYN: with SND.UNA = ISS the row is in
-SYN-SENT or SYN-RECEIVED (no text planned) or a FIN-WAIT-1 / CLOSING row with an empty send
-
 end Ctx
 
 end TcpLayerTopEmitSendPlanNoHigh
