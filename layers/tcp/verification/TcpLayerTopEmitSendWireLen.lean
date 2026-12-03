@@ -20,6 +20,7 @@ SendMSS (`agreed.send_mss`) long (RFC 9293 section 3.7.1, MUST-16):
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
+open TcpProtoSpec.HostCalls (tcpOcts)
 open TcpLayerTopRowPath (rowOptions)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerTopTimersRowEmitActive (stampsIsOn options_wire_facts fill_sack_preserves_header_opts)
@@ -221,7 +222,7 @@ theorem options_sack_len (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (fla
   rw [hsyn_ne] at h
   cases hsyn : flags.val.testBit 1 with
   | true =>
-    simp only [hsyn, ↓reduceIte, lift, bind_ok] at h
+    simp only [hsyn, ↓reduceIte] at h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -229,7 +230,7 @@ theorem options_sack_len (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (fla
     · obtain rfl := ok_inj h; exact Or.inl h1
     · obtain rfl := ok_inj h; exact Or.inl h1
   | false =>
-    simp only [hsyn, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at h
+    simp only [hsyn, Bool.false_eq_true, ↓reduceIte] at h
     split at h
     · obtain ⟨cap, hcap, h⟩ := bind_ok_inv h
       split at h
@@ -253,7 +254,7 @@ theorem data_mss_cold_extra (c : conn.Conn B E) (m : U64) (k : Usize)
   obtain ⟨i, hi, hm⟩ := bind_ok_inv hm
   rw [hk] at hi; obtain rfl := ok_inj hi
   simp only [lift, bind_ok] at hm
-  have hcast : (UScalar.cast UScalarTy.U64 i).val = i.val := by
+  have hcast : (UScalar.cast UScalarTy.U64 k).val = k.val := by
     rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simp; omega)
   split at hm
   · rename_i h0
