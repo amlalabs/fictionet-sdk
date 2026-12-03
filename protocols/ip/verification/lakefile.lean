@@ -24,6 +24,7 @@ package protoIp where
     `Ipv4Write,
     `Ipv4WriteFrag,
     `Ipv4Rejoin,
+    `Ipv6OptionLimits,
     `Ipv6Walk,
     `Ipv6Upper,
     `Ipv6Write,
