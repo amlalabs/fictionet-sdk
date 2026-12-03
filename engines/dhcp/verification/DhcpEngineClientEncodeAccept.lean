@@ -259,8 +259,9 @@ theorem sound_true (cfg : ClientConfig) (out : Usize) (h : sound cfg out = ok tr
       let b2 ← fresh_identifiers cfg.transaction_identifiers
       let i ← LIMIT
       let b3 ← lease_request_sound cfg.requested_lease
-      ok ((((((((b && known) && b1) && (cfg.maximum_size >= 576#u16)) &&
-        (cfg.request_attempts != 0#u64)) && b2) && (cfg.collect_milliseconds <= i)) && b3) &&
+      ok (((((((((b && known) && b1) && (cfg.maximum_size >= 576#u16)) &&
+        (cfg.request_attempts != 0#u64)) && b2) && (cfg.collect_milliseconds <= i)) &&
+        (cfg.nak_backoff_milliseconds_max <= i)) && b3) &&
         (out >= 6#usize)) : Result Bool) = ok true := by
     split at h
     · rename_i heq
@@ -276,7 +277,7 @@ theorem sound_true (cfg : ClientConfig) (out : Usize) (h : sound cfg out = ok tr
   rw [hb, bind_ok, hb1, bind_ok, hb2, bind_ok, DhcpEngineClient.limit_eq, bind_ok, hb3,
     bind_ok] at h
   simp only [Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hb', -⟩, hb1'⟩, hmax⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hb', -⟩, hb1'⟩, hmax⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := h
   refine ⟨by rw [hb]; simp [hb'], by rw [hb1]; simp [hb1'], ?_⟩
   have := (UScalar.le_equiv _ _).1 hmax
   simpa using this
