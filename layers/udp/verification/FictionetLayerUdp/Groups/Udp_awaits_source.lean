@@ -7,6 +7,7 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
+public import FictionetLayerUdp.Groups.core_option_OptionShared0T_copied
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.memory_Memory
@@ -32,6 +33,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::awaits_source]:
@@ -77,8 +81,9 @@ def Udp.unsendable
     Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let o ← Udp.first memoryMemoryInst self «at»
+  let o1 ← core.option.OptionShared0T.copied Meta.Insts.CoreMarkerCopy o
   let (self1, held, waits, not_local) ←
-    match o with
+    match o1 with
     | none => ok (self, false, false, false)
     | some m =>
       do
@@ -106,24 +111,22 @@ def Udp.unsendable
       if held
       then ok self1
       else Udp.refuse memoryMemoryInst self1 «at»
-    let (o1, row_mut_back) ←
+    let (o2, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
         self2.rows «at»
     let t ←
-      match o1 with
+      match o2 with
       | none => ok (row_mut_back none)
       | some s =>
         do
-        let a ←
-          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-            self2.addresses
         let s1 ←
           Socket.check_source
             memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
-            self2.source4 self2.source6 a
+            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+            memoryMemoryInst.AddressListInst s self2.source4 self2.source6
+            self2.addresses
         ok (row_mut_back (some s1))
     if held
     then ok (fictionet_core.layer.Pulled.Nothing, { self2 with rows := t })

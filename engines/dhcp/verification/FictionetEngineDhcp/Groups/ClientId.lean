@@ -76,6 +76,8 @@ structure ClientConfig where
   reboot_fallback : Bool
   transaction_identifiers : XidPolicy
   retransmission_identifiers : XidPolicy
+  lease_seconds_min : Std.U32
+  nak_backoff_milliseconds_max : Std.U64
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::ClientConfig}::clone]:
     Source: 'engines/dhcp/src/lib.rs'

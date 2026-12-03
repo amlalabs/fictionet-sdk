@@ -8,7 +8,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
-public import FictionetLayerLink.Groups.nd_Nd_dest_place_loop
+public import FictionetLayerLink.Groups.nd_Nd_dest_place
 public import FictionetLayerLink.Groups.nd_Nd_entry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,6 +25,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::same_link]:
@@ -92,20 +95,22 @@ def nd.redirect_learn
       then ok (some { en1 with router })
       else ok (some { reach := nd.Reach.Stale, link, router })
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::redirected]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::redirected]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.redirected
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (target : Std.U128) (destination : Std.U128)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) (target : Std.U128) (destination : Std.U128)
   (tlla : Option (Array Std.U8 6#usize)) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let before ← nd.Nd.entry memoryMemoryInst self.nd target
   let after1 ← nd.redirect_learn target destination tlla before

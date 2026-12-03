@@ -17,7 +17,7 @@ fn socket_set_holds_tcp_udp_dhcpv4_and_dns_together() {
         SocketStorage::EMPTY,
         SocketStorage::EMPTY,
     ];
-    let mut set = SocketSet::new(&mut storage[..]);
+    let mut set = timed(SocketSet::new(&mut storage[..]));
 
     let mut tcp_rx = [0u8; 64];
     let mut tcp_tx = [0u8; 64];
@@ -60,4 +60,16 @@ fn socket_set_holds_tcp_udp_dhcpv4_and_dns_together() {
         tcp::State::Closed
     );
     assert!(!set.get::<udp::Socket<'_>>(h_udp).is_open());
+}
+
+/// `set` with the DNS timers its DNS sockets need; the server idle timeout
+/// is the test's own choice.
+fn timed(mut set: SocketSet<'_>) -> SocketSet<'_> {
+    assert!(set.set_dns_timers(dns_timers(1_000)));
+    set
+}
+
+/// The DNS timers with the server idle timeout `ms`.
+const fn dns_timers(ms: u64) -> dns::DnsTimers {
+    dns::DnsTimers::new(ms)
 }

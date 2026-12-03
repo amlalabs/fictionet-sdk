@@ -13,9 +13,9 @@ public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
 public import FictionetLayerIp.Groups.v6_error_kind
+public import FictionetLayerIp.Groups.v6_message_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,6 +31,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::transport]:

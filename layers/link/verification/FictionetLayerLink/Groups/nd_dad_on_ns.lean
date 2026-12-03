@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Verdict
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,24 +19,22 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::dad_on_ns]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 def nd.dad_on_ns
-  (loopback : nd.Loopback) (source : Std.U128) (d : nd.Dad) :
-  Result (nd.Dad × nd.Verdict)
+  (source : Std.U128) (nonce : Std.U64) (ours : Std.U64) (d : nd.Dad) :
+  Result nd.Verdict
   := do
   if source != 0#u128
-  then ok (d, nd.Verdict.Pending)
+  then ok nd.Verdict.Pending
   else
-    let received ← d.received + 1#u32
-    let expected ←
-      match loopback with
-      | nd.Loopback.No => ok 0#u32
-      | nd.Loopback.Yes => ok d.sent
-    if (d.sent = 0#u32) || (received > expected)
-    then ok ({ d with received }, nd.Verdict.Duplicate)
-    else ok ({ d with received }, nd.Verdict.Pending)
+    if ((d.sent != 0#u32) && (nonce != 0#u64)) && (nonce = ours)
+    then ok nd.Verdict.Pending
+    else ok nd.Verdict.Duplicate
 
 end fictionet_layer_link

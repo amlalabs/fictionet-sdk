@@ -302,7 +302,51 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !matches!(self.incarnation.resend, Resend::No) {
             return self.plan_owed();
         }
+        if self.flight.has_retry()
+            && let Some(plan) = self.plan_path_retry()
+        {
+            if self.stamp_held(&plan) {
+                return match self.plan_ack() {
+                    Some(ack) => Planned::Segment(ack),
+                    None => Planned::Held,
+                };
+            }
+            return Planned::Segment(plan);
+        }
         self.plan_new()
+    }
+
+    /// The next portion of an oversized outstanding packet. Keep the
+    /// ordinary send cursor and skip octets the peer has already received.
+    #[cold]
+    fn plan_path_retry(&self) -> Option<Plan> {
+        let send = &self.incarnation.send;
+        if send.next != send.max || self.incarnation.ecn.timer_hold {
+            return None;
+        }
+        let edge = send.una.saturating_add(send.window);
+        let mss = self.incarnation.agreed.send_mss;
+        let mut cursor = self.flight.retry_at();
+        let mut scanning = true;
+        let mut plan = None;
+        while scanning {
+            if let Some(packet) = self.flight.oversized(cursor, send.una, mss) {
+                let (start, end) = self
+                    .sacked
+                    .first_hole(packet.start, min64(packet.end, edge));
+                if start < end {
+                    let text = min64(end - start, self.data_mss());
+                    if text != 0 {
+                        plan = Some(self.plan_again(start, text));
+                    }
+                }
+                scanning = start >= end && packet.end < edge;
+                cursor = packet.end;
+            } else {
+                scanning = false;
+            }
+        }
+        plan
     }
 
     /// Remaining per-millisecond payload byte budget under RFC 7323 §5.4
@@ -1238,7 +1282,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// accounting, prev-loss window tracking), outlined off the bulk fast path.
     #[cold]
     #[inline(never)]
-    const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
+    fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
         let row = &mut self.incarnation;
         if (row.send_cold.limited_credit > 0)
             & (plan.text > 0)
@@ -1281,6 +1325,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 | ((plan.flags & SYN) != 0)
                 | (row.send.una == row.send.iss))
         {
+            if plan.text > 0 {
+                self.flight
+                    .retransmitted(plan.seq, plan.seq + plan.text, row.send.una);
+            }
             let tracked_end = row.send_cold.timer_resent_end;
             // A gap below SND.UNA is already acknowledged. A gap above it
             // cannot serve as evidence that the first outstanding octet went.
@@ -1340,14 +1388,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Updates Karn non-Timestamp RTT tracking on an occupying segment.
+    /// Updates Karn's own-clock RTT tracking on an occupying segment.
     #[inline]
     const fn sent_karn(&mut self, seq: u64, end: u64, prev_max: u64, now: u64) {
         if seq < prev_max {
             self.incarnation.karn.active = false;
-        } else if !self.incarnation.karn.active
-            & matches!(self.incarnation.agreed.stamps, Stamps::Off)
-        {
+        } else if !self.incarnation.karn.active {
             self.incarnation.karn.seq = end;
             self.incarnation.karn.sent_at = now;
             self.incarnation.karn.active = true;
@@ -1397,6 +1443,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.incarnation.send.max;
+        if self.flight.has_retry()
+            && self.incarnation.send.next == prev_max
+            && plan.seq < prev_max
+            && plan.text > 0
+            && matches!(self.incarnation.resend, Resend::No)
+        {
+            self.flight.repaired(
+                self.incarnation.send.una,
+                plan.seq,
+                plan.seq + plan.text,
+                self.incarnation.agreed.send_mss,
+            );
+        }
         if !matches!(self.incarnation.resend, Resend::No)
             && ((plan.text > 0) || !self.resend_waits(plan))
         {
@@ -1408,19 +1467,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if idle {
             self.idle_sent(plan, now);
         }
+        let data_end = plan.seq + plan.text;
         let end = if syn_fin == 0 {
-            plan.seq + plan.text
+            data_end
         } else {
             let fin = u64::from(syn_fin & FIN != 0);
             let syn = u64::from(syn_fin & SYN != 0);
             if fin != 0 {
-                self.incarnation.send.fin = Fin::Sent(plan.seq + plan.text);
+                self.incarnation.send.fin = Fin::Sent(data_end);
                 self.after_fin_sent();
             }
-            plan.seq + plan.text + syn + fin
+            data_end + syn + fin
         };
         let occupies = end != plan.seq;
-        if occupies & matches!(self.incarnation.agreed.stamps, Stamps::Off) {
+        // Karn's marker runs with or without Timestamps (the own-clock RTT
+        // sample comes first, N3), so a resend clears it either way: a
+        // SYN,ACK resent after a crossing SYN agreed Timestamps included.
+        if occupies {
             self.sent_karn(plan.seq, end, prev_max, now);
         }
         // An empty ACK carries SND.MAX even when the retransmission cursor
@@ -1430,6 +1493,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if end > self.incarnation.send.max {
             self.incarnation.send.max = end;
+            if plan.text as u32 > self.flight.minimum_mss {
+                let una = self.incarnation.send.una;
+                if plan.seq >= prev_max {
+                    self.flight
+                        .record_packet(plan.seq, data_end, una, plan.text);
+                } else {
+                    self.flight.record(prev_max, data_end, una);
+                }
+            }
         }
         if plan.flags & ACK != 0 {
             self.incarnation.last_ack_sent = self.incarnation.recv.next;
@@ -1519,7 +1591,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.timers.persist = FAR;
                 timer_changed = true;
             }
-        } else if self.incarnation.timers.persist == FAR {
+        } else if plan.text != 0 || self.incarnation.timers.persist == FAR {
             self.incarnation.timers.persist = now.saturating_add(self.persist_ms());
             timer_changed = true;
         }
@@ -1538,6 +1610,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             false
         };
         if !self.incarnation.ack_owed
+            & !self.flight.has_retry()
             & !more_text
             & matches!(self.incarnation.send.fin, Fin::None)
             & matches!(self.incarnation.resend, Resend::No)
@@ -1560,10 +1633,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             State::Established => self.incarnation.state = State::FinWait1,
             State::SynReceived => {
                 self.incarnation.state = State::FinWait1;
-                if self.reopen.from_tw {
-                    self.reopen.from_tw = false;
-                    self.reopen.saved = None;
-                }
+                self.reopen.from_tw = false;
             }
             State::CloseWait => self.incarnation.state = State::LastAck,
             _ => {}
@@ -1672,9 +1742,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.owes = true;
         if tw_due {
-            self.reports.close = CloseReport::Normal;
-            self.reports.pending = true;
-            self.close_row();
+            self.end_time_wait();
+            return;
+        }
+        if matches!(self.incarnation.state, State::FinWait2)
+            & reached(self.incarnation.timers.time_wait, now)
+        {
+            self.delete_timed_out();
             return;
         }
         if self.idle_due(now) {
@@ -1735,6 +1809,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "single cold RTO handler keeping R1/R2, ECN, SACK, CC, and backoff together"
     )]
     fn retransmit_timeout(&mut self, now: u64) {
+        self.flight.cancel_retry();
         self.clear_limited_transmit();
         let syn = self.incarnation.send.una == self.incarnation.send.iss;
         let zwp = !syn & (self.incarnation.send.window == 0);
@@ -1778,16 +1853,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let r2_count = self.incarnation.retrans.retransmissions > crate::conn::R1_RETRANSMISSIONS;
         if has_since & r2_count & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
             if matches!(self.incarnation.state, State::SynReceived)
-                & self.reopen.from_tw
-                & self.reopen.has_saved()
-            {
-                self.restore_time_wait_at(now);
-                return;
-            }
-            if matches!(self.incarnation.state, State::SynReceived)
                 & matches!(self.incarnation.opened, crate::conn::Opened::Passive)
             {
-                self.listen_again();
+                self.passive_back_to_listen();
                 return;
             }
             self.reports.close = CloseReport::Aborted;
@@ -1906,8 +1974,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
         if self.idle_on() {
             self.arm_idle();
-            if reached(self.incarnation.keep_alive_at, now) {
-                self.keep_alive_due(now);
+            if reached(self.incarnation.keep_alive_at, now) && !self.keep_alive_due(now) {
                 self.arm_idle();
             }
         }
@@ -1922,17 +1989,25 @@ const fn used_contains(used: &[usize; 4], out: usize, idx: usize) -> bool {
         | ((out > 3) & (used[3] == idx))
 }
 
-/// First index `< len` in `rows` covering `pos`, or `len` when none covers it.
+/// The index `< len` of the run of `rows` covering `pos`, or `len` when
+/// none covers it. The runs are in order and apart, so the first run
+/// ending past `pos` is found by halving.
 const fn find_run_covering(rows: &[Run], len: usize, pos: u64) -> usize {
-    let mut j = 0usize;
-    while j < len {
-        let run = rows[j];
-        if (run.start <= pos) & (pos < run.end) {
-            return j;
+    let mut lo = 0usize;
+    let mut hi = len;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if rows[mid].end > pos {
+            hi = mid;
+        } else {
+            lo = mid + 1;
         }
-        j += 1;
     }
-    len
+    if (lo < len) && (rows[lo].start <= pos) {
+        lo
+    } else {
+        len
+    }
 }
 
 /// A fast-recovery round send starting at `start` at `now` (RFC 5681

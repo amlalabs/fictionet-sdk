@@ -33,6 +33,18 @@
     reason = "the joins must inline: the fused pass is the design"
 )]
 
+/// The time a call made at `now` runs at.
+///
+/// It is `now`, or `u64::MAX - 1` for a `now` of `u64::MAX`. `u64::MAX` is
+/// the deadline that never comes, so no time a layer records (its clock, a
+/// timer's start) may equal it. The framework's `callTime` in Lean reads a
+/// call's time the same way.
+#[inline]
+#[must_use]
+pub const fn call_time(now: u64) -> u64 {
+    if now < u64::MAX { now } else { u64::MAX - 1 }
+}
+
 /// An item that carries the number of the protocol it belongs to.
 pub trait Routed {
     /// The number of the protocol this item belongs to.
@@ -124,7 +136,7 @@ pub trait Holds {
 /// hands the layer above the record [`Takes::held`] gives, whose octets lie
 /// in this layer's memory, in the same call. A refusal of it is read while
 /// that record lives ([`Takes::held_refused`]) and answered after, with the
-/// unit let go ([`Layer::release`]).
+/// unit let go ([`Holds::release`]).
 pub trait Takes<'a>: Layer + Holds {
     /// The record the layer below hands this layer: its octets and what the
     /// layer below says of them.
@@ -154,7 +166,7 @@ pub trait Takes<'a>: Layer + Holds {
 
     /// What this layer keeps of `why`, the layer above's refusal of the
     /// record `held` gave, to answer it once that record is gone
-    /// ([`Layer::release`]).
+    /// ([`Holds::release`]).
     fn held_refused(&self, why: Self::UpperRefusal) -> <Self as Holds>::Answer;
 
     /// A record this layer owes the layer above with no input from below:

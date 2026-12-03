@@ -105,17 +105,20 @@ def rtt.TcpConfig.new
                   maximum := ceiling
                 })
 
+/-- [fictionet_core::rtt::{fictionet_core::rtt::TcpConfig}::parameters]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.TcpConfig.parameters
+  (self : rtt.TcpConfig) :
+  Result (Std.U64 × Std.U64 × Std.U64 × (Option Std.U64))
+  := do
+  ok (self.granularity, self.initial_rto, self.minimum, self.maximum)
+
 /-- [fictionet_core::rtt::{impl core::default::Default for fictionet_core::rtt::TcpConfig}::default]:
     Source: 'core/src/rtt.rs'
     Visibility: public -/
 def rtt.TcpConfig.Insts.CoreDefaultDefault.default : Result rtt.TcpConfig := do
-  ok
-    {
-      granularity := 1#u64,
-      initial_rto := 1000#u64,
-      minimum := 1000#u64,
-      maximum := (some 60000#u64)
-    }
+  ok rtt.TcpConfig.DEFAULT
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::default::Default for fictionet_core::rtt::TcpConfig}]
     Source: 'core/src/rtt.rs' -/

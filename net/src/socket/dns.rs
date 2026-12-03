@@ -32,9 +32,9 @@ use fictionet_core::Time;
 use fictionet_engine_dns::message::{Message as EngineMessage, Octets, Record as EngineRecord};
 use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::{
-    Address as EngineAddress, Config as EngineConfig, Dns, EdnsMode, Endpoint as EngineEndpoint,
-    Input as EngineInput, Lookup as EngineLookup, Name as EngineName, Output as EngineOutput,
-    Question as EngineQuestion, Route as EngineRoute, Taken,
+    Address as EngineAddress, Config as EngineConfig, Dns, Draw, EdnsMode,
+    Endpoint as EngineEndpoint, Input as EngineInput, Lookup as EngineLookup, Name as EngineName,
+    Output as EngineOutput, Question as EngineQuestion, Route as EngineRoute, Taken,
 };
 use fictionet_proto_dns::dns_message::{
     Event, Message as ProtoMessage, Name as ProtoName, ReadMessage, Record as ProtoRecord, Scratch,
@@ -158,6 +158,54 @@ pub(crate) enum DnsArrival {
     Settled,
 }
 
+const TCP_WAIT_DEFAULT_MS: u64 = 5_000;
+
+/// Retransmission and connection timers for a socket set's DNS engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DnsTimers {
+    /// Minimum UDP retry delay, in milliseconds, from 2000 through 5000.
+    pub udp_minimum_ms: u32,
+    /// Assumed RTT without a sample, in milliseconds, from 5000 through 10000.
+    pub no_history_ms: u32,
+    /// Maximum sends per server and transport. Must be nonzero.
+    pub retry_limit: u32,
+    /// TCP connection and reply timeout in milliseconds. Must be positive
+    /// and below the DNS engine's clock limit.
+    pub tcp_wait_ms: u64,
+    /// How long a TCP connection a server opened to this endpoint stays
+    /// open idle, in milliseconds, when the server sets no
+    /// `edns-tcp-keepalive` of its own. No RFC fixes it (RFC 7766 section
+    /// 6.2.3 leaves the idle timeout to the server), so the caller chooses
+    /// it.
+    pub server_idle_ms: u64,
+}
+
+impl DnsTimers {
+    pub(crate) const fn valid(self) -> bool {
+        fictionet_engine_dns::timers_valid(
+            self.udp_minimum_ms,
+            self.no_history_ms,
+            self.retry_limit,
+            self.tcp_wait_ms,
+        )
+    }
+
+    /// The DNS engine's timers with the server idle timeout
+    /// `server_idle_ms`, which the caller chooses, and the engine's least
+    /// UDP retry delay and RTT without a sample, two sends per server and
+    /// transport, and a TCP wait of five seconds.
+    #[must_use]
+    pub const fn new(server_idle_ms: u64) -> Self {
+        Self {
+            udp_minimum_ms: fictionet_engine_dns::UDP_MINIMUM_LOWER_MS,
+            no_history_ms: fictionet_engine_dns::NO_HISTORY_LOWER_MS,
+            retry_limit: 2,
+            tcp_wait_ms: TCP_WAIT_DEFAULT_MS,
+            server_idle_ms,
+        }
+    }
+}
+
 /// The one DNS engine every DNS socket in a set shares, its driver, and
 /// the wire-codec scratch.
 ///
@@ -172,6 +220,11 @@ pub(crate) enum DnsArrival {
 /// Kept out-of-line from [`Socket`] so `Socket` stays small inside
 /// `SocketSet`'s enum.
 pub struct DnsRuntime {
+    /// The engine's timers; none until the socket set's are configured
+    /// ([`crate::iface::SocketSet::set_dns_timers`]), and no engine runs
+    /// without them.
+    timers: Option<DnsTimers>,
+    timers_changed: bool,
     engine: Option<DnsEngine>,
     epoch_ms: u64,
     sources: [EngineEndpoint; MAX_SOURCES],
@@ -187,10 +240,17 @@ pub struct DnsRuntime {
 }
 
 impl DnsRuntime {
-    /// Creates an idle runtime with empty codec scratch tables.
+    /// Creates an idle runtime with empty codec scratch tables and no
+    /// timers.
     #[must_use]
     pub const fn new() -> Self {
+        Self::with_timers(None)
+    }
+
+    pub(crate) const fn with_timers(timers: Option<DnsTimers>) -> Self {
         Self {
+            timers,
+            timers_changed: false,
             engine: None,
             epoch_ms: 0,
             sources: [EngineEndpoint::ZERO; MAX_SOURCES],
@@ -200,6 +260,14 @@ impl DnsRuntime {
             next_key: 1,
             parser: ProtoMessage::parser(),
             scratch: Scratch::new(),
+        }
+    }
+
+    pub(crate) const fn set_timers(&mut self, timers: DnsTimers) {
+        self.timers = Some(timers);
+        self.timers_changed = true;
+        if self.wake_ms.is_some() {
+            self.wake_ms = Some(0);
         }
     }
 
@@ -220,11 +288,11 @@ impl DnsRuntime {
     /// what it still held.
     ///
     /// Returns `true` if any query state changed.
-    pub(crate) fn drive(
+    pub(crate) fn drive<const ADDRESSES: usize>(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         kept: &mut ServiceSockets<'_>,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
         now_ms: u64,
     ) -> bool {
         let changed = self.drive_engine(sockets, kept, cx, now_ms);
@@ -233,11 +301,11 @@ impl DnsRuntime {
     }
 
     /// [`Self::drive`] up to closing the UDP sockets no query uses.
-    fn drive_engine(
+    fn drive_engine<const ADDRESSES: usize>(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         kept: &mut ServiceSockets<'_>,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
         now_ms: u64,
     ) -> bool {
         let mut changed = self.take_replies(sockets, kept, now_ms);
@@ -252,7 +320,7 @@ impl DnsRuntime {
             return changed;
         }
         let (sources, unicast, source_count) = collect_sources(cx);
-        if source_count == 0 {
+        if (source_count == 0) | self.timers.is_none() {
             for sock in dns_sockets(sockets) {
                 changed |= sock.fail_all_pending();
             }
@@ -318,7 +386,7 @@ impl DnsRuntime {
     }
 
     /// Builds the engine when there is none or the interface addresses
-    /// changed. Every pending query then starts over in the new engine,
+    /// or DNS timers changed. Every pending query then starts over in the new engine,
     /// keeping its deadline, and the old engine's queued sends are
     /// dropped. False when no engine could be built.
     #[inline(never)]
@@ -331,11 +399,16 @@ impl DnsRuntime {
         now_ms: u64,
     ) -> bool {
         if self.engine.is_some()
+            && !self.timers_changed
             && same_sources(&self.sources, self.source_count, &sources, source_count)
         {
             return true;
         }
-        self.engine = Dns::new(build_engine_config(sources, unicast, source_count));
+        let Some(timers) = self.timers else {
+            return false;
+        };
+        self.engine = Dns::new(build_engine_config(sources, unicast, source_count, timers));
+        self.timers_changed = false;
         self.epoch_ms = now_ms;
         self.sources = sources;
         self.source_count = source_count;
@@ -350,11 +423,11 @@ impl DnsRuntime {
     /// their queries (which frees the room they held), and hands it every
     /// pending query it has not seen, each under a new handle. True if a
     /// query changed or a datagram was queued.
-    fn submit(
+    fn submit<const ADDRESSES: usize>(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         kept: &mut ServiceSockets<'_>,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
         now_ms: u64,
     ) -> bool {
         let Some(engine) = self.engine.as_mut() else {
@@ -370,11 +443,11 @@ impl DnsRuntime {
 
     /// Drains the engine's outputs to the queries they belong to and
     /// gives it entropy draws while a lookup is due now.
-    fn service(
+    fn service<const ADDRESSES: usize>(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         kept: &mut ServiceSockets<'_>,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
     ) -> bool {
         let Some(engine) = self.engine.as_mut() else {
             return false;
@@ -388,10 +461,14 @@ impl DnsRuntime {
             if !matches!(engine.wake(), Some(w) if w <= engine.now()) {
                 break;
             }
-            let Some((id, port)) = free_draw(sockets, kept, cx) else {
+            let Some(draw) = free_draw(sockets, kept, cx) else {
                 break;
             };
-            let _ = engine.step(EngineInput::Entropy { id, port });
+            let _ = engine.step(EngineInput::Entropy {
+                id: draw.id,
+                port: draw.port,
+                case: draw.case,
+            });
             let _ = engine.step(EngineInput::Tick { elapsed_ms: 0 });
             if !drained_any
                 && !engine.holds()
@@ -518,24 +595,26 @@ fn dns_sockets_ref<'s, 'a>(
 /// The most draws [`free_draw`] makes before it gives up.
 const DRAWS_MAX: usize = 64;
 
-/// A query ID and a source port from the interface's DNS keystream, the
-/// port one no UDP socket of the set is bound to, neither the caller's nor
+/// A query ID, a source port and the case bits of the query's name from
+/// the interface's DNS keystream, the port one no UDP socket of the set is
+/// bound to, neither the caller's nor
 /// one the set keeps (another query's): a reply to a port a UDP socket
 /// holds goes to that socket, never to this query (RFC 5452 section 9.2:
 /// ports "from the range of available ports"). Ports a socket holds are
 /// drawn again, which keeps the free ports equally likely. None when no
 /// free port came up.
-fn free_draw(
+fn free_draw<const ADDRESSES: usize>(
     sockets: &[SocketStorage<'_>],
     kept: &ServiceSockets<'_>,
-    cx: &mut Context,
-) -> Option<(u16, u16)> {
+    cx: &mut Context<ADDRESSES>,
+) -> Option<Draw> {
     let mut tries = 0;
     while tries < DRAWS_MAX {
         tries += 1;
-        let (id, port) = cx.dns_draw()?;
+        let draw = cx.dns_draw()?;
+        let port = draw.port;
         if !udp_bound(sockets, port) && !kept.iter().any(|k| k.socket.endpoint().port == port) {
-            return Some((id, port));
+            return Some(draw);
         }
     }
     None
@@ -566,12 +645,12 @@ fn owner_of(sockets: &[SocketStorage<'_>], handle: u64) -> Option<(usize, usize)
 
 /// Gives every queued engine output to the query it belongs to. True if a
 /// query changed or a datagram was queued.
-fn drain(
+fn drain<const ADDRESSES: usize>(
     engine: &mut DnsEngine,
     sockets: &mut [SocketStorage<'_>],
     kept: &mut ServiceSockets<'_>,
     scratch: &mut Scratch,
-    cx: &mut Context,
+    cx: &mut Context<ADDRESSES>,
 ) -> bool {
     let mut changed = false;
     while let Some(out) = engine.step(EngineInput::Drain) {
@@ -644,8 +723,13 @@ fn dispatch(
             sock.record_attempt(slot, local.port);
             let socket = &mut kept[place].socket;
             socket.set_hop_limit(sock.hop_limit);
+            let server = IpEndpoint::new(ip_from_engine(remote), remote.port);
+            // Only the server's datagrams are queued on the query's port:
+            // datagrams from anywhere else never take the room its reply
+            // needs.
+            socket.take_only_from(server);
             let to = UdpMetadata {
-                endpoint: IpEndpoint::new(ip_from_engine(remote), remote.port),
+                endpoint: server,
                 local_address: Some(ip_from_engine(local)),
                 meta: PacketMeta::default(),
             };
@@ -1161,9 +1245,9 @@ impl<'a> Socket<'a> {
     ///   label exceeding 63 octets.
     /// - [`StartQueryError::NameTooLong`] when the wire form exceeds 255 octets.
     /// - [`StartQueryError::NoFreeSlot`] when all query slots are occupied.
-    pub fn start_query(
+    pub fn start_query<const ADDRESSES: usize>(
         &mut self,
-        cx: &mut Context,
+        cx: &mut Context<ADDRESSES>,
         name: &str,
         query_type: DnsQueryType,
     ) -> Result<QueryHandle, StartQueryError> {
@@ -1181,9 +1265,9 @@ impl<'a> Socket<'a> {
     /// - [`StartQueryError::InvalidName`] if `raw_name` fails verified
     ///   `fictionet_engine_dns::Name::valid()`.
     /// - [`StartQueryError::NoFreeSlot`] when all query slots are occupied.
-    pub fn start_query_raw(
+    pub fn start_query_raw<const ADDRESSES: usize>(
         &mut self,
-        _cx: &mut Context,
+        _cx: &mut Context<ADDRESSES>,
         raw_name: &[u8],
         query_type: DnsQueryType,
     ) -> Result<QueryHandle, StartQueryError> {
@@ -1435,10 +1519,10 @@ impl<'a> Socket<'a> {
     /// the handle `next_handle` names, which then moves on. A query the
     /// engine has no room for waits for a later poll, and fails once its
     /// deadline has passed. True if a query failed.
-    fn submit(
+    fn submit<const ADDRESSES: usize>(
         &mut self,
         engine: &mut DnsEngine,
-        cx: &Context,
+        cx: &Context<ADDRESSES>,
         next_handle: &mut u64,
         epoch_ms: u64,
         now_ms: u64,
@@ -1909,8 +1993,8 @@ pub(crate) const fn ip_from_engine(ep: &EngineEndpoint) -> IpAddress {
 /// to it from (`Context::get_source_address`: RFC 6724 section 5 for IPv6,
 /// the address on the server's subnet for IPv4), or the unspecified address
 /// when it names none.
-fn chosen_sources(
-    cx: &Context,
+fn chosen_sources<const ADDRESSES: usize>(
+    cx: &Context<ADDRESSES>,
     servers: &[EngineEndpoint; DNS_MAX_SERVER_COUNT],
     count: usize,
 ) -> [EngineAddress; DNS_MAX_SERVER_COUNT] {
@@ -1925,8 +2009,8 @@ fn chosen_sources(
     sources
 }
 
-fn collect_sources(
-    cx: &Context,
+fn collect_sources<const ADDRESSES: usize>(
+    cx: &Context<ADDRESSES>,
 ) -> (
     [EngineEndpoint; MAX_SOURCES],
     [EngineAddress; MAX_SOURCES],
@@ -1973,17 +2057,18 @@ const fn build_engine_config(
     sources: [EngineEndpoint; MAX_SOURCES],
     unicast: [EngineAddress; MAX_SOURCES],
     source_count: usize,
+    timers: DnsTimers,
 ) -> EngineConfig<MAX_SOURCES, MAX_EXCLUDED> {
     EngineConfig {
         work_limit: MAX_ATTEMPTS as u32,
         max_retained: MAX_RETAINED as u64,
         max_lookups: MAX_LOOKUPS as u32,
         udp_receive: UDP_RECEIVE_SIZE,
-        udp_minimum: 2000,
-        no_history: 5000,
-        retry_limit: 2,
-        tcp_wait: 5000,
-        server_idle: 1000,
+        udp_minimum: timers.udp_minimum_ms,
+        no_history: timers.no_history_ms,
+        retry_limit: timers.retry_limit,
+        tcp_wait: timers.tcp_wait_ms,
+        server_idle: timers.server_idle_ms,
         sources,
         source_count,
         excluded: [0; MAX_EXCLUDED],
@@ -2004,14 +2089,19 @@ mod tests {
 
     /// A context whose DNS keystream is the seed's.
     fn context(seed: u64) -> Context {
+        let mut key = [5; 32];
+        key[..8].copy_from_slice(&seed.to_le_bytes());
         Context {
             now: Instant::from_millis(0),
+            device_ip_mtu: 0,
             addrs: IpAddrs::new(),
             routes: Routes::default(),
             tcp_key: [0; 32],
-            draw: 1,
+            cookie_key: [6; 32],
+            ports: fictionet_core::Stream::new([2; 32]),
             due: false,
-            dns_stream: fictionet_core::Stream::new(crate::iface::types::dns_key(seed)),
+            dns_stream: fictionet_core::Stream::new(key),
+            dhcp_stream: fictionet_core::Stream::new([4; 32]),
         }
     }
 
@@ -2067,11 +2157,13 @@ mod tests {
     fn a_port_another_query_holds_is_drawn_again() {
         // The first draw of the keystream, then the same keystream with a
         // query socket already on that port: the draw skips it.
-        let (id, port) = context(7).dns_draw().unwrap();
+        let first = context(7).dns_draw().unwrap();
+        let (id, port) = (first.id, first.port);
         let mut kept: ServiceSockets<'_> = Vec::new();
         query_socket(&mut kept, from(port)).unwrap();
         let mut cx = context(7);
-        let (id2, port2) = free_draw(&[], &kept, &mut cx).unwrap();
+        let again = free_draw(&[], &kept, &mut cx).unwrap();
+        let (id2, port2) = (again.id, again.port);
         assert_ne!(port2, port);
         assert_ne!((id2, port2), (id, port));
     }

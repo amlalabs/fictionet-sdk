@@ -5,10 +5,11 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetLayerIp.Groups.icmp_Icmp
-public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.Pmtu6
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
-public import FictionetLayerIp.Groups.Pmtu6
+public import FictionetLayerIp.Groups.holds6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,23 +26,32 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::pop]:
+/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::pop]:
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Icmp.pop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) :
   Result (icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause0_Peers)
   := do
   if self.len = 0#usize
   then ok self
@@ -53,7 +63,7 @@ def icmp.Icmp.pop
     let i2 ← self.len - 1#usize
     ok { self with start := i1, len := i2 }
 
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::front_fitting]: loop 0:
+/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::front_fitting]: loop 0:
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
 @[rust_loop]
@@ -61,15 +71,22 @@ def icmp.Icmp.front_fitting_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (pmtu6 : Array Pmtu6 61#usize) (link : Std.U32) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) (pmtu6 : Slice Pmtu6) (link : Std.U32)
+  (now : Std.U64) (expiry_ms : Std.U64) :
   Result ((Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Std.U32))) × Clause0_Messages ×
-    Clause0_MessageBytes × Std.Usize × Std.Usize × Std.Usize × Std.Usize)
+    Clause0_MessageBytes × Std.Usize × Std.Usize × Std.Usize × Std.Usize ×
+    Clause0_Peers × Std.Usize)
   := do
   if self.len > 0#usize
   then
@@ -81,7 +98,7 @@ def icmp.Icmp.front_fitting_loop
       | some f =>
         do
         let i := Slice.len first
-        let i1 ← path_payload6 pmtu6 link f.destination
+        let i1 ← path_payload6 pmtu6 link f.destination now expiry_ms
         let i2 ← lift (UScalar.cast .Usize i1)
         let i3 ← i2 + 40#usize
         ok (i <= i3)
@@ -89,54 +106,79 @@ def icmp.Icmp.front_fitting_loop
     then
       let o1 ← icmp.Icmp.front memoryMemoryInst self
       ok (o1, self.queue, self.bytes, self.count, self.size, self.start,
-        self.len)
+        self.len, self.peers, self.peer_places)
     else
       let self1 ← icmp.Icmp.pop memoryMemoryInst self
-      icmp.Icmp.front_fitting_loop memoryMemoryInst self1 pmtu6 link
+      icmp.Icmp.front_fitting_loop memoryMemoryInst self1 pmtu6 link now
+        expiry_ms
   else
     ok (none, self.queue, self.bytes, self.count, self.size, self.start,
-      self.len)
+      self.len, self.peers, self.peer_places)
 partial_fixpoint
 
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::front_fitting]:
+/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::front_fitting]:
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Icmp.front_fitting
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (pmtu6 : Array Pmtu6 61#usize) (link : Std.U32) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) (pmtu6 : Slice Pmtu6) (link : Std.U32)
+  (clock : (Std.U64 × Std.U64)) :
   Result ((Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Std.U32))) × (icmp.Icmp M
     Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+    Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+    Clause0_Peers))
   := do
-  let (o, t, t1, i, i1, i2, i3) ←
-    icmp.Icmp.front_fitting_loop memoryMemoryInst self pmtu6 link
+  let (now, expiry_ms) := clock
+  let (o, t, t1, i, i1, i2, i3, t2, i4) ←
+    icmp.Icmp.front_fitting_loop memoryMemoryInst self pmtu6 link now expiry_ms
   ok (o,
-    { queue := t, bytes := t1, count := i, size := i1, start := i2, len := i3 })
+    {
+      queue := t,
+      bytes := t1,
+      count := i,
+      size := i1,
+      start := i2,
+      len := i3,
+      peers := t2,
+      peer_places := i4
+    })
 
-/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::pop_into]:
+/-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::pop_into]:
     Source: 'layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Icmp.pop_into
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (out : Slice Std.U8) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) (out : Slice Std.U8) :
   Result ((icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes) × (Slice Std.U8))
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause0_Peers) × (Slice Std.U8))
   := do
   if self.len = 0#usize
   then ok (self, out)

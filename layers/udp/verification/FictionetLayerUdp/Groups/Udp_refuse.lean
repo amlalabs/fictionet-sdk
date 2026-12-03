@@ -25,6 +25,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::refuse]:
     Source: 'layers/udp/src/lib.rs' -/
@@ -61,12 +64,12 @@ def Udp.drop_unfit_loop
   (t : Clause0_Rows) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U32)
   (i3 : Std.U128) (t1 : Clause0_Addresses) (i4 : Std.Usize) (i5 : Std.Usize)
   (o : Option fictionet_interface_datagrams.SendRefusal) (i6 : Std.Usize)
-  (i7 : Std.U32) (i8 : Std.U32) (i9 : Std.U64) (bm : BootstrapMode M)
-  (count : Std.Usize) («at» : Std.Usize) :
+  (a : Array Std.U8 32#usize) (i7 : Std.U64) (i8 : Std.U64)
+  (bm : BootstrapMode M) (count : Std.Usize) («at» : Std.Usize) :
   Result (Clause0_Rows × Std.Usize × Std.Usize × Std.U32 × Std.U128 ×
     Clause0_Addresses × Std.Usize × Std.Usize × (Option
-    fictionet_interface_datagrams.SendRefusal) × Std.Usize × Std.U32 ×
-    Std.U32 × Std.U64 × (BootstrapMode M))
+    fictionet_interface_datagrams.SendRefusal) × Std.Usize × (Array Std.U8
+    32#usize) × Std.U64 × Std.U64 × (BootstrapMode M))
   := do
   if «at» < count
   then
@@ -83,23 +86,23 @@ def Udp.drop_unfit_loop
           size6_max := i5,
           send_error := o,
           send_error_at := i6,
-          ephemeral_seed := i7,
-          ephemeral_binds := i8,
-          deferred_at := i9,
+          ephemeral_key := a,
+          ephemeral_binds := i7,
+          deferred_at := i8,
           bootstrap := bm
         } «at»
     match o1 with
     | none =>
       let at1 ← «at» + 1#usize
-      Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 i7 i8 i9
+      Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8
         bm count at1
     | some m =>
       let b ← fits_family m.remote m.len i4 i5
       if b
       then
         let at1 ← «at» + 1#usize
-        Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 i7 i8
-          i9 bm count at1
+        Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8
+          bm count at1
       else
         let self ←
           Udp.refuse memoryMemoryInst
@@ -114,17 +117,17 @@ def Udp.drop_unfit_loop
               size6_max := i5,
               send_error := o,
               send_error_at := i6,
-              ephemeral_seed := i7,
-              ephemeral_binds := i8,
-              deferred_at := i9,
+              ephemeral_key := a,
+              ephemeral_binds := i7,
+              deferred_at := i8,
               bootstrap := bm
             } «at»
         ok (self.rows, self.turn, self.chosen, self.source4, self.source6,
           self.addresses, self.size4_max, self.size6_max, some
           fictionet_interface_datagrams.SendRefusal.TooLarge, UNFIT,
-          self.ephemeral_seed, self.ephemeral_binds, self.deferred_at,
+          self.ephemeral_key, self.ephemeral_binds, self.deferred_at,
           self.bootstrap)
-  else ok (t, i, i1, i2, i3, t1, i4, i5, o, i6, i7, i8, i9, bm)
+  else ok (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm)
 partial_fixpoint
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::drop_unfit]:
@@ -138,10 +141,10 @@ def Udp.drop_unfit
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
-  let (t, i, i1, i2, i3, t1, i4, i5, o, i6, i7, i8, i9, bm) ←
+  let (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm) ←
     Udp.drop_unfit_loop memoryMemoryInst self.rows self.turn self.chosen
       self.source4 self.source6 self.addresses self.size4_max self.size6_max
-      self.send_error self.send_error_at self.ephemeral_seed
+      self.send_error self.send_error_at self.ephemeral_key
       self.ephemeral_binds self.deferred_at self.bootstrap count 0#usize
   ok
     {
@@ -155,9 +158,9 @@ def Udp.drop_unfit
       size6_max := i5,
       send_error := o,
       send_error_at := i6,
-      ephemeral_seed := i7,
-      ephemeral_binds := i8,
-      deferred_at := i9,
+      ephemeral_key := a,
+      ephemeral_binds := i7,
+      deferred_at := i8,
       bootstrap := bm
     }
 

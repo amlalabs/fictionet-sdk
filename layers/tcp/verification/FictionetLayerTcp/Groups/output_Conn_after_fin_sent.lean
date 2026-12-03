@@ -20,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::after_fin_sent]:
     Source: 'layers/tcp/src/output.rs' -/
@@ -36,24 +39,13 @@ def output.Conn.after_fin_sent
   | conn.State.Listen => ok self
   | conn.State.SynSent => ok self
   | conn.State.SynReceived =>
-    if self.reopen.from_tw
-    then
-      ok
-        {
-          self
-            with
-            incarnation :=
-              { self.incarnation with state := conn.State.FinWait1 },
-            reopen := { self.reopen with saved := none, from_tw := false }
-        }
-    else
-      ok
-        {
-          self
-            with
-            incarnation :=
-              { self.incarnation with state := conn.State.FinWait1 }
-        }
+    ok
+      {
+        self
+          with
+          incarnation := { self.incarnation with state := conn.State.FinWait1 },
+          reopen := { self.reopen with from_tw := false }
+      }
   | conn.State.Established =>
     ok
       {

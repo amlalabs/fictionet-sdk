@@ -1419,19 +1419,33 @@ impl Checker<'_> {
         let org = m.origins();
         let (sv, pv) = m.stalls(y);
         let fresh = p.inc.send.una == p.inc.send.max;
-        let tag = if fresh { "[fresh stall]" } else { "[running stall]" };
+        let tag = if fresh {
+            "[fresh stall]"
+        } else {
+            "[running stall]"
+        };
         let had_def = org[n].is_some_and(|o| o.seq == y);
         let tag2 = if had_def { " [deferred origin]" } else { "" };
         r.check(
             &format!("retrans_sync c1 stalledSince = una_since {tag}{tag2}"),
             sv[n] == Some(qi.retrans.una_since),
-            || format!("{at}: stalledSince {:?} una_since {} una {y} max {}", sv[n], qi.retrans.una_since, qi.send.max),
+            || {
+                format!(
+                    "{at}: stalledSince {:?} una_since {} una {y} max {}",
+                    sv[n], qi.retrans.una_since, qi.send.max
+                )
+            },
         );
         if qi.idle == Idle::On {
             r.check(
                 &format!("retrans_sync c2 idle outstanding_since = una_since {tag}{tag2}"),
                 qi.outstanding_since == qi.retrans.una_since,
-                || format!("{at}: outstanding_since {} una_since {}", qi.outstanding_since, qi.retrans.una_since),
+                || {
+                    format!(
+                        "{at}: outstanding_since {} una_since {}",
+                        qi.outstanding_since, qi.retrans.una_since
+                    )
+                },
             );
         }
         let rto_probe = |l: usize| -> Option<u64> {
@@ -1445,7 +1459,15 @@ impl Checker<'_> {
             r.check(
                 &format!("retrans_sync c3 rtoProbeSince = probe_since {tag}{tag2}"),
                 rto_probe(n) == want,
-                || format!("{at}: rtoProbeSince {:?} probe_since {:?} una {y} max {} deferred {:?}", rto_probe(n), want, qi.send.max, org[n]),
+                || {
+                    format!(
+                        "{at}: rtoProbeSince {:?} probe_since {:?} una {y} max {} deferred {:?}",
+                        rto_probe(n),
+                        want,
+                        qi.send.max,
+                        org[n]
+                    )
+                },
             );
         }
         if qi.retrans.r1_advised && q.reports_on {
@@ -1455,7 +1477,11 @@ impl Checker<'_> {
             };
             let earliest = |l: usize| {
                 let (u, x, _) = m.st(l);
-                if u < x { Some(u) } else { org[l].map(|o| o.seq) }
+                if u < x {
+                    Some(u)
+                } else {
+                    org[l].map(|o| o.seq)
+                }
             };
             let ordinary = |l: usize| org[l].filter(|o| o.seq == y).map(|o| o.t).or(sv[l]);
             let zero = |l: usize| m.st(l).2;
@@ -1499,10 +1525,15 @@ impl Checker<'_> {
                 }
                 let phys = (k..=n).all(|l| out(l) && m.st(l).0 == una_n);
                 let def = org[k].is_some_and(|o| {
-                    o.seq == y && (k..=n).all(|l| earliest(l) == Some(y) && ordinary(l) == Some(o.t))
+                    o.seq == y
+                        && (k..=n).all(|l| earliest(l) == Some(y) && ordinary(l) == Some(o.t))
                 });
                 let acks = acks_ok(k);
-                let _ = write!(why, " report@{k}(t {} phys {phys} def {def} acks {acks} timeouts {})", m.evs[k].t, to[k]);
+                let _ = write!(
+                    why,
+                    " report@{k}(t {} phys {phys} def {def} acks {acks} timeouts {})",
+                    m.evs[k].t, to[k]
+                );
                 if (phys || def) && acks && to[k] >= 3 {
                     found = Some(k);
                     break;
@@ -1510,7 +1541,10 @@ impl Checker<'_> {
             }
             let zw = (0..=n).any(zero);
             r.check(
-                &format!("retrans_sync c4 r1_advised -> report in sameR1Stall, reached {tag}{tag2}{}", if zw { " [zero window seen]" } else { "" }),
+                &format!(
+                    "retrans_sync c4 r1_advised -> report in sameR1Stall, reached {tag}{tag2}{}",
+                    if zw { " [zero window seen]" } else { "" }
+                ),
                 found.is_some(),
                 || format!("{at}: una {y} max {} n {n}{why}", qi.send.max),
             );

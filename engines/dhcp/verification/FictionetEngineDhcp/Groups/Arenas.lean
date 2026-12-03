@@ -57,6 +57,7 @@ structure Client (B : Type _) (M : Type _) (Clause0_Values : Type _)
   known_tried : Bool
   discover_sent : Bool
   reboot_rejected : Bool
+  nak_backoff_ms : Std.U64
   inform_address : Option Std.U32
   previous_address : Option Std.U32
   offer_count : Std.Usize

@@ -9,15 +9,12 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetInterfacePackets.Groups.ToIp
-public import FictionetProtoLink.Groups.ethernet_Payload
-public import FictionetProtoLink.Groups.ethernet_payload
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.IPV4
-public import FictionetLayerLink.Groups.Link_advance
+public import FictionetLayerLink.Groups.Link_impl_receive_limit
 public import FictionetLayerLink.Groups.input_of
-public import FictionetLayerLink.Groups.Link_sent_here
 public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
@@ -40,6 +37,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::arrive_ip]:
@@ -74,76 +74,60 @@ def arrive_ip
           (fictionet_interface_packets.ToIp.Packet input))
     | _ => ok fictionet_core.layer.Arrival.Done
 
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::arrive]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::arrive]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def
   Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64)
   (below : fictionet_interface_frames.Wire (Slice Std.U8)) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp
     (Slice Std.U8)) fictionet_interface_frames.Device) × (Link M
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-    Clause0_Routers6 Clause0_Owed))
+    Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
   := do
   let (m, b) ←
     match self.medium with
     | Medium.Ethernet => ok (Medium.Ethernet, false)
     | Medium.Ip => ok (Medium.Ip, true)
   if b
-  then let a ← arrive_ip below.bytes
-       ok (a, { self with medium := m })
+  then
+    let i := Slice.len below.bytes
+    let i1 ←
+      Link.impl.receive_limit memoryMemoryInst { self with medium := m }
+    if i > i1
+    then ok (fictionet_core.layer.Arrival.Done, { self with medium := m })
+    else let a ← arrive_ip below.bytes
+         ok (a, { self with medium := m })
   else
-    let self1 ← Link.advance memoryMemoryInst { self with medium := m } now
-    let r ← fictionet_proto_link.ethernet.decode below.bytes
-    match r with
-    | core.result.Result.Ok frame =>
-      let b1 := core.option.Option.is_some frame.tag
-      if b1
-      then ok (fictionet_core.layer.Arrival.Done, self1)
-      else
-        let cast ← cast_of frame.destination
-        let b2 ←
-          match cast with
-          | fictionet_interface_packets.LinkCast.Unicast => ok true
-          | fictionet_interface_packets.LinkCast.Multicast => ok false
-          | fictionet_interface_packets.LinkCast.Broadcast => ok false
-        let b3 ←
-          core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
-            frame.destination self1.address
-        if b2 && b3
-        then ok (fictionet_core.layer.Arrival.Done, self1)
-        else
-          match frame.payload with
-          | fictionet_proto_link.ethernet.Payload.Typed kind span =>
-            let s ←
-              core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) below.bytes
-                { start := span.start, «end» := span.end }
-            Link.client memoryMemoryInst self1 frame.source kind cast s
-          | fictionet_proto_link.ethernet.Payload.Llc _ =>
-            ok (fictionet_core.layer.Arrival.Done, self1)
-    | core.result.Result.Err _ => ok (fictionet_core.layer.Arrival.Done, self1)
+    let i ←
+      Link.impl.receive_limit memoryMemoryInst { self with medium := m }
+    Link.arrive_ethernet memoryMemoryInst { self with medium := m } now
+      below.bytes i
 
-/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
+/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}]
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
 def
   Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) : fictionet_core.layer.Takes (Link M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (fictionet_interface_frames.Wire (Slice
-  Std.U8)) (fictionet_interface_packets.ToIp (Slice Std.U8))
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) :
+  fictionet_core.layer.Takes (Link M Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_interface_frames.Wire (Slice Std.U8))
+  (fictionet_interface_packets.ToIp (Slice Std.U8))
   fictionet_interface_frames.Device fictionet_interface_packets.Taken
   (fictionet_interface_packets.Frame Std.U32) fictionet_interface_frames.Device
   fictionet_interface_datagrams.SendRefusal Unit := {

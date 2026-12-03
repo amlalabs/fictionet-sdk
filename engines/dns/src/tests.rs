@@ -377,9 +377,24 @@ fn the_queue_drains_in_order_and_partial_reads_change_nothing() {
 #[test]
 fn one_entropy_draw_is_held_until_used() {
     let mut engine = Engine::new(config()).expect("valid config");
-    engine.step(Input::Entropy { id: 7, port: 5000 });
-    engine.step(Input::Entropy { id: 8, port: 6000 });
-    assert!(matches!(engine.draw, Some((7, 5000))));
+    engine.step(Input::Entropy {
+        id: 7,
+        port: 5000,
+        case: [0; 32],
+    });
+    engine.step(Input::Entropy {
+        id: 8,
+        port: 6000,
+        case: [0; 32],
+    });
+    assert!(matches!(
+        engine.draw,
+        Some(Draw {
+            id: 7,
+            port: 5000,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -393,12 +408,14 @@ fn a_lost_connection_reschedules_only_its_transmissions() {
         id: 1,
         opt: None,
         sent: 0,
+        case: [0; 32],
     };
     row.attempts[1] = Attempt {
         route: Route::Tcp { key: 6 },
         id: 2,
         opt: None,
         sent: 0,
+        case: [0; 32],
     };
     row.attempt_count = 2;
     row.next = 50;
@@ -437,6 +454,7 @@ fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(engine.draw.is_none());
@@ -467,6 +485,7 @@ fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
     engine.step(Input::Entropy {
         id: 78,
         port: 40001,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 10 });
     assert_eq!(engine.queued(), 0);
@@ -487,7 +506,11 @@ fn queries_name_their_lookup_and_a_cancel_takes_back_only_its_own() {
     engine.step(Input::Lookup(request(1, 100_000)));
     engine.step(Input::Lookup(request(2, 100_000)));
     for (id, port) in [(70, 40000), (71, 40001)] {
-        engine.step(Input::Entropy { id, port });
+        engine.step(Input::Entropy {
+            id,
+            port,
+            case: [0; 32],
+        });
         engine.step(Input::Tick { elapsed_ms: 0 });
     }
     // Two queued queries and two lookups with one credit each left.
@@ -511,7 +534,11 @@ fn queries_name_their_lookup_and_a_cancel_takes_back_only_its_own() {
     // Lookup 2 runs out of work and its result is queued; nothing is ever
     // queued for lookup 1.
     for (id, port) in [(72, 40002), (73, 40003)] {
-        engine.step(Input::Entropy { id, port });
+        engine.step(Input::Entropy {
+            id,
+            port,
+            case: [0; 32],
+        });
         engine.step(Input::Tick { elapsed_ms: 7500 });
     }
     assert_eq!(engine.lookups(), 0);
@@ -529,18 +556,30 @@ fn an_unusable_or_taken_draw_is_used_up_unsent() {
     engine.step(Input::Lookup(request(1, 100_000)));
     // Port 5000 is excluded, port 80 is below 1024.
     for port in [5000, 80] {
-        engine.step(Input::Entropy { id: 1, port });
+        engine.step(Input::Entropy {
+            id: 1,
+            port,
+            case: [0; 32],
+        });
         engine.step(Input::Tick { elapsed_ms: 0 });
         assert!(engine.draw.is_none());
         assert_eq!(engine.queued(), 0);
         assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].remaining, 2);
     }
     // A port another lookup has in flight is taken.
-    engine.step(Input::Entropy { id: 1, port: 2000 });
+    engine.step(Input::Entropy {
+        id: 1,
+        port: 2000,
+        case: [0; 32],
+    });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
     engine.step(Input::Lookup(request(2, 100_000)));
-    engine.step(Input::Entropy { id: 2, port: 2000 });
+    engine.step(Input::Entropy {
+        id: 2,
+        port: 2000,
+        case: [0; 32],
+    });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(engine.draw.is_none());
     assert_eq!(engine.queued(), 0);
@@ -551,7 +590,11 @@ fn deadlines_and_used_up_work_finish_lookups() {
     let mut engine = Engine::new(config()).expect("valid config");
     engine.step(Input::Lookup(request(1, 100_000)));
     engine.step(Input::Lookup(request(2, 1000)));
-    engine.step(Input::Entropy { id: 5, port: 3000 });
+    engine.step(Input::Entropy {
+        id: 5,
+        port: 3000,
+        case: [0; 32],
+    });
     // Lookup 1 sends its one unit of work; lookup 2 waits for a draw.
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
@@ -610,7 +653,11 @@ fn tcp_lookups_share_one_open_and_send_on_the_connection() {
         activity: engine.now(),
     }));
     assert_eq!(engine.opening(), 0);
-    engine.step(Input::Entropy { id: 3, port: 0 });
+    engine.step(Input::Entropy {
+        id: 3,
+        port: 0,
+        case: [0; 32],
+    });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
@@ -669,6 +716,7 @@ fn work_limit_4_waits_for_in_flight_tcp_reply() {
     engine.step(Input::Entropy {
         id: 11,
         port: 40011,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(matches!(
@@ -696,7 +744,11 @@ fn work_limit_4_waits_for_in_flight_tcp_reply() {
         client: true,
         activity: engine.now(),
     }));
-    engine.step(Input::Entropy { id: 12, port: 0 });
+    engine.step(Input::Entropy {
+        id: 12,
+        port: 0,
+        case: [0; 32],
+    });
     // Next tick sends the TCP query (work 1 -> 0, next = 20 + 10000 = 10020).
     engine.step(Input::Tick { elapsed_ms: 10 });
     assert!(matches!(
@@ -781,7 +833,11 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
     let mut engine = two_sends();
     engine.step(Input::Lookup(request(1, 100)));
     let slot = engine.lookups.slot(0);
-    engine.step(Input::Entropy { id: 7, port: 40000 });
+    engine.step(Input::Entropy {
+        id: 7,
+        port: 40000,
+        case: [0; 32],
+    });
     engine.step(Input::Tick { elapsed_ms: 0 });
     let mut sent = drain(&mut engine);
     assert_eq!(sent.len(), 1);
@@ -800,7 +856,11 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
     other.question.qtype = 28;
     engine.step(Input::Lookup(other));
     assert_eq!(engine.lookups.slot(0), slot);
-    engine.step(Input::Entropy { id: 8, port: 40001 });
+    engine.step(Input::Entropy {
+        id: 8,
+        port: 40001,
+        case: [0; 32],
+    });
     engine.step(Input::Tick { elapsed_ms: 0 });
     match drain(&mut engine).as_slice() {
         [Output::Query { question, .. }] => {
@@ -866,7 +926,11 @@ fn a_udp_query_goes_from_a_source_of_the_servers_family() {
     ] {
         let mut engine = two_sources(first, second);
         engine.step(Input::Lookup(request6(1, false)));
-        engine.step(Input::Entropy { id: 9, port: 40000 });
+        engine.step(Input::Entropy {
+            id: 9,
+            port: 40000,
+            case: [0; 32],
+        });
         engine.step(Input::Tick { elapsed_ms: 0 });
         match drain(&mut engine).as_slice() {
             [
@@ -916,7 +980,11 @@ fn no_source_of_the_servers_family_leaves_no_server() {
             let mut engine = two_sources(endpoint(1, 50000), endpoint(2, 50000));
             engine.step(Input::Lookup(request6(1, tcp_first)));
             if draw {
-                engine.step(Input::Entropy { id: 9, port: 40000 });
+                engine.step(Input::Entropy {
+                    id: 9,
+                    port: 40000,
+                    case: [0; 32],
+                });
             }
             engine.step(Input::Tick { elapsed_ms: 0 });
             assert!(matches!(
@@ -963,6 +1031,7 @@ fn a_size_fallback_applies_only_where_the_spec_allows_it() {
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
@@ -1103,14 +1172,28 @@ fn a_referral_is_ns_in_authority_without_soa_or_aa() {
 }
 
 /// A reply to the query `two_sends` sends first: ID 77, from the first
-/// server to the source on port 40000, asking `WWW.example.` A IN.
+/// server to the source on port 40000, asking `www.example.` A IN, the
+/// name in the case the query sent it (case bits zero).
 fn reply(id: u16, flags: u8, qtype: u8, size: usize) -> message::Message<Received, 1> {
+    reply_asking(b"www", id, flags, qtype, size)
+}
+
+/// As `reply`, asking `<first>.example.`.
+fn reply_asking(
+    first: &[u8; 3],
+    id: u16,
+    flags: u8,
+    qtype: u8,
+    size: usize,
+) -> message::Message<Received, 1> {
     let mut octets = std::vec![0u8; 12];
     octets[0] = (id >> 8) as u8;
     octets[1] = id as u8;
     octets[2] = flags;
     octets[5] = 1;
-    octets.extend_from_slice(b"\x03WWW\x07example\x00\x00");
+    octets.push(3);
+    octets.extend_from_slice(first);
+    octets.extend_from_slice(b"\x07example\x00\x00");
     octets.push(qtype);
     octets.extend_from_slice(&[0, 1]);
     octets.resize(size.max(octets.len()), 0);
@@ -1132,6 +1215,7 @@ fn a_reply_matches_its_route_id_question_and_offered_size() {
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
@@ -1160,6 +1244,53 @@ fn a_reply_matches_its_route_id_question_and_offered_size() {
     // A TCP reply needs a live connection.
     let tcp = Route::Tcp { key: 9 };
     assert_eq!(engine.reply_lookup(&tcp, &reply(77, 0x80, 1, 0)), none);
+    // The question in another case than the query sent it: no match
+    // (draft-vixie-dnsext-dns0x20).
+    let upper = reply_asking(b"WWW", 77, 0x80, 1, 0);
+    assert_eq!(engine.reply_lookup(&route, &upper), none);
+}
+
+/// The query's name goes out with the letters the draw's case bits pick
+/// flipped, and only a reply echoing that case matches it
+/// (draft-vixie-dnsext-dns0x20).
+#[test]
+fn a_query_name_goes_out_in_the_draws_case_and_its_reply_must_echo_it() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    // Bits 1 and 3 of the first octet: the first and third letters of
+    // `www` (octets 1 and 3 of the wire form; octet 0 is its length).
+    let mut case = [0; 32];
+    case[0] = 0b1010;
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+        case,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    let out = drain(&mut engine);
+    assert_eq!(out.len(), 1);
+    match &out[0] {
+        Output::Query { question, .. } => {
+            assert_eq!(&question.name.bytes()[..4], b"\x03WwW");
+        }
+        _ => panic!("a query"),
+    }
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let route = Route::Udp {
+        local,
+        remote: request(1, 0).servers[0],
+    };
+    let none = engine.lookups.count;
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x80, 1, 0)), none);
+    assert_eq!(
+        engine.reply_lookup(&route, &reply_asking(b"WWW", 77, 0x80, 1, 0)),
+        none
+    );
+    assert_eq!(
+        engine.reply_lookup(&route, &reply_asking(b"WwW", 77, 0x80, 1, 0)),
+        0
+    );
 }
 
 /// The RTT cache row for `local`'s address and `remote`, if any.
@@ -1181,6 +1312,7 @@ fn a_reply_to_the_one_transmission_on_its_route_updates_the_rtt_cache() {
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
@@ -1230,6 +1362,7 @@ fn a_retry_takes_another_source_port() {
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
@@ -1239,6 +1372,7 @@ fn a_retry_takes_another_source_port() {
     engine.step(Input::Entropy {
         id: 78,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 0);
@@ -1258,6 +1392,7 @@ fn the_rtt_key_is_the_local_address_without_its_port() {
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
@@ -1276,6 +1411,7 @@ fn the_rtt_key_is_the_local_address_without_its_port() {
     engine.step(Input::Entropy {
         id: 78,
         port: 40001,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
@@ -1302,6 +1438,7 @@ fn a_full_rtt_cache_drops_its_oldest_row_for_a_new_pair() {
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
@@ -1457,6 +1594,7 @@ fn sent_once(engine: &mut Engine) -> usize {
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     engine.step(Input::Tick { elapsed_ms: 1000 });
@@ -1593,7 +1731,11 @@ fn the_wake_is_the_earliest_time_work_is_due() {
     // A UDP lookup is due at once.
     engine.step(Input::Lookup(request(1, 900)));
     assert_eq!(engine.wake(), Some(0));
-    engine.step(Input::Entropy { id: 7, port: 40000 });
+    engine.step(Input::Entropy {
+        id: 7,
+        port: 40000,
+        case: [0; 32],
+    });
     engine.step(Input::Tick { elapsed_ms: 0 });
     // The query is queued: now.
     assert_eq!(engine.wake(), Some(0));
@@ -1989,12 +2131,14 @@ fn a_failed_server_does_not_hurry_the_next_servers_retransmission() {
     engine.step(Input::Entropy {
         id: 70,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(one_query_to(&mut engine).0, 0);
     engine.step(Input::Entropy {
         id: 71,
         port: 40001,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 7500 });
     assert_eq!(one_query_to(&mut engine).0, 1);
@@ -2004,6 +2148,7 @@ fn a_failed_server_does_not_hurry_the_next_servers_retransmission() {
     engine.step(Input::Entropy {
         id: 72,
         port: 40002,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     // Server 1 was queried 10 ms ago and has not answered: nothing goes.
@@ -2029,7 +2174,11 @@ fn a_classic_retry_goes_at_once_only_to_the_server_that_answered() {
         (71, 40001, 7500, 1),
         (72, 40002, 7500, 0),
     ] {
-        engine.step(Input::Entropy { id, port });
+        engine.step(Input::Entropy {
+            id,
+            port,
+            case: [0; 32],
+        });
         engine.step(Input::Tick {
             elapsed_ms: elapsed,
         });
@@ -2052,6 +2201,7 @@ fn a_classic_retry_goes_at_once_only_to_the_server_that_answered() {
     engine.step(Input::Entropy {
         id: 73,
         port: 40003,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(one_query_to(&mut engine), (1, None));
@@ -2160,6 +2310,7 @@ fn a_server_this_host_cannot_reach_is_skipped_in_the_round() {
         engine.step(Input::Entropy {
             id: 70 + id,
             port: 40000 + id,
+            case: [0; 32],
         });
         engine.step(Input::Tick {
             elapsed_ms: elapsed,
@@ -2170,6 +2321,7 @@ fn a_server_this_host_cannot_reach_is_skipped_in_the_round() {
     engine.step(Input::Entropy {
         id: 80,
         port: 40010,
+        case: [0; 32],
     });
     engine.step(Input::Tick {
         elapsed_ms: elapsed,
@@ -2198,6 +2350,7 @@ fn badvers_to_a_query_without_opt_removes_the_server() {
     engine.step(Input::Entropy {
         id: 70,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(one_query_to(&mut engine), (0, None));
@@ -2224,6 +2377,7 @@ fn badvers_to_a_query_without_opt_removes_the_server() {
     engine.step(Input::Entropy {
         id: 71,
         port: 40001,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(one_query_to(&mut engine), (1, None));
@@ -2243,7 +2397,11 @@ fn a_named_source_this_host_does_not_hold_leaves_no_server() {
         named.sources[0] = address(9);
         named.tcp_first = tcp_first;
         engine.step(Input::Lookup(named));
-        engine.step(Input::Entropy { id: 9, port: 40000 });
+        engine.step(Input::Entropy {
+            id: 9,
+            port: 40000,
+            case: [0; 32],
+        });
         engine.step(Input::Tick { elapsed_ms: 0 });
         assert!(matches!(
             drain(&mut engine).as_slice(),
@@ -2266,6 +2424,7 @@ fn a_tcp_retry_never_prefers_a_removed_server() {
     engine.step(Input::Entropy {
         id: 70,
         port: 40000,
+        case: [0; 32],
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(one_query_to(&mut engine).0, 0);
@@ -2312,7 +2471,11 @@ fn a_duplicate_connection_key_keeps_the_first_connection() {
         }));
     }
     assert_eq!(engine.connections(), 1);
-    engine.step(Input::Entropy { id: 77, port: 0 });
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 0,
+        case: [0; 32],
+    });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(matches!(
         engine.step(Input::Drain),
@@ -2377,7 +2540,11 @@ fn a_tcp_query_lost_unsent_does_not_count_toward_the_retry_limit() {
     for abort in [false, true] {
         let mut engine = tcp_on(5);
         // Query 1 is queued on key 5; the connection goes before the drain.
-        engine.step(Input::Entropy { id: 1, port: 0 });
+        engine.step(Input::Entropy {
+            id: 1,
+            port: 0,
+            case: [0; 32],
+        });
         engine.step(Input::Tick { elapsed_ms: 0 });
         assert_eq!(engine.queued(), 1);
         if abort {
@@ -2408,7 +2575,11 @@ fn a_tcp_query_lost_unsent_does_not_count_toward_the_retry_limit() {
         }));
         let mut sent = 0;
         for id in 2..4u16 {
-            engine.step(Input::Entropy { id, port: 0 });
+            engine.step(Input::Entropy {
+                id,
+                port: 0,
+                case: [0; 32],
+            });
             engine.step(Input::Tick { elapsed_ms: 10000 });
             if let Some(Output::Query {
                 route: Route::Tcp { key: 6 },
@@ -2436,7 +2607,11 @@ fn a_tcp_query_lost_unsent_does_not_count_toward_the_retry_limit() {
 #[test]
 fn a_tcp_query_sent_before_its_connection_closed_still_counts() {
     let mut engine = tcp_on(5);
-    engine.step(Input::Entropy { id: 1, port: 0 });
+    engine.step(Input::Entropy {
+        id: 1,
+        port: 0,
+        case: [0; 32],
+    });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(matches!(
         engine.step(Input::Drain),

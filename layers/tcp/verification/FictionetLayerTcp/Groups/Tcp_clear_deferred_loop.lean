@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.SynOptions
+public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.DEFERRED_ROWS
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,16 +22,20 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::clear_deferred]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::clear_deferred]: loop 0:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Tcp.clear_deferred_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  (count : Std.Usize) («at» : Std.Usize) :
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners) (t : Clause0_Rows) (count : Std.Usize)
+  («at» : Std.Usize) :
   Result Clause0_Rows
   := do
   if «at» < count
@@ -62,15 +66,18 @@ def Tcp.clear_deferred_loop
   else ok t
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::clear_deferred]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::clear_deferred]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.clear_deferred
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) :
+  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+    Clause0_Listeners)
   := do
   let i ← lift (self.deferred_mask &&& DEFERRED_ROWS)
   if i != 0#u8
@@ -81,15 +88,17 @@ def Tcp.clear_deferred
     ok { self with rows := t, deferred_mask := 0#u8, deferred_at := seq.FAR }
   else ok { self with deferred_mask := 0#u8, deferred_at := seq.FAR }
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::maybe_clear_deferred]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::maybe_clear_deferred]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.maybe_clear_deferred
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) (now : Std.U64) :
+  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+    Clause0_Listeners)
   := do
   if self.deferred_at != now
   then Tcp.clear_deferred memoryMemoryInst self

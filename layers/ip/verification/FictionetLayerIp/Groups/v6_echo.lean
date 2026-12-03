@@ -4,12 +4,15 @@ public import Aeneas
 public import FictionetProtoIp.Groups.icmp_Echo
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv6_Tail
-public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.reasm_Version
+public import FictionetLayerIp.Groups.PathFloor
+public import FictionetLayerIp.Groups.icmp_Icmp_reply_room
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_payload_max6
+public import FictionetLayerIp.Groups.Host_reply_allowed
+public import FictionetLayerIp.Groups.Host_pmtu6_entries
+public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_too_big
 public import FictionetLayerIp.Groups.v6_message_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,6 +30,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::echo]:
     Source: 'layers/ip/src/v6.rs' -/
@@ -34,33 +40,73 @@ def v6.echo
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (h : fictionet_proto_ip.ipv6.Packet)
-  («at» : Std.Usize) (request : fictionet_proto_ip.icmp.Echo)
-  (p : Slice Std.U8) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) (now : Std.U64)
+  (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize)
+  (request : fictionet_proto_ip.icmp.Echo) (p : Slice Std.U8) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause0_Peers)
   := do
   if (h.source = 0#u128) || (h.source = 1#u128)
   then ok host
   else
-    let i ← «at» + 8#usize
-    let data ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) p { start := i, «end» := h.end }
-    let i1 ← Host.payload_max6 memoryMemoryInst host h.source
-    let i2 ← lift (UScalar.cast .Usize i1)
-    let room ← lift (core.num.Usize.saturating_sub i2 8#usize)
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    v6.send memoryMemoryInst host (h.source, h.destination)
-      (fictionet_proto_ip.icmp.Message.V6EchoReply request)
-      (Array.make 3#usize [ data, s, s1 ]) room
+    let b ← icmp.Icmp.reply_room memoryMemoryInst host.icmp
+    if b
+    then
+      let (b1, host1) ←
+        Host.reply_allowed memoryMemoryInst host now reasm.Version.V6 h.source
+      if b1
+      then
+        let i ← «at» + 8#usize
+        let data ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+            { start := i, «end» := h.end }
+        let i1 ← Host.payload_max6 memoryMemoryInst host1 h.source
+        let i2 ← lift (UScalar.cast .Usize i1)
+        let room ← lift (core.num.Usize.saturating_sub i2 8#usize)
+        let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+        let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+        v6.send memoryMemoryInst host1 (h.source, h.destination)
+          (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+          (Array.make 3#usize [ data, s, s1 ]) room
+      else ok host1
+    else
+      let host1 ← Host.settle_owed memoryMemoryInst host now
+      let b1 ← icmp.Icmp.reply_room memoryMemoryInst host1.icmp
+      if b1
+      then
+        let (b2, host2) ←
+          Host.reply_allowed memoryMemoryInst host1 now reasm.Version.V6
+            h.source
+        if b2
+        then
+          let i ← «at» + 8#usize
+          let data ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+              { start := i, «end» := h.end }
+          let i1 ← Host.payload_max6 memoryMemoryInst host2 h.source
+          let i2 ← lift (UScalar.cast .Usize i1)
+          let room ← lift (core.num.Usize.saturating_sub i2 8#usize)
+          let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+          let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+          v6.send memoryMemoryInst host2 (h.source, h.destination)
+            (fictionet_proto_ip.icmp.Message.V6EchoReply request)
+            (Array.make 3#usize [ data, s, s1 ]) room
+        else ok host2
+      else ok host1
 
 /-- [fictionet_layer_ip::v6::echo_whole]:
     Source: 'layers/ip/src/v6.rs' -/
@@ -68,16 +114,23 @@ def v6.echo_whole
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64) (h : fictionet_proto_ip.ipv6.Packet)
-  («at» : Std.Usize) (d : Slice Std.U8) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) (now : Std.U64)
+  (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)
+  :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause0_Peers)
   := do
   let o ← v6.message_of h «at» d
   match o with
@@ -96,15 +149,14 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => ok host
     | fictionet_proto_ip.icmp.Message.V4InformationReply _ => ok host
     | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
-      v6.too_big memoryMemoryInst host now mtu d «at» h.end
+    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => ok host
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest request =>
       let b ← v6.multicast h.destination
       if b
       then ok host
-      else v6.echo memoryMemoryInst host h «at» request d
+      else v6.echo memoryMemoryInst host now h «at» request d
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => ok host
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => ok host

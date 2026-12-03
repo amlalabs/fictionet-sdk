@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Want
+public import FictionetLayerLink.Groups.Origin
 public import FictionetLayerLink.Groups.Kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,6 +21,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::NO_NEIGHBOUR]
     Source: 'layers/link/src/lib.rs'
@@ -34,7 +38,8 @@ def NO_NEIGHBOUR : Neighbour :=
     «until» := 0#u64,
     sent := 0#u8,
     want := Want.No,
-    asked := When.Never
+    asked := When.Never,
+    origin := Origin.Peer
   }
 
 end fictionet_layer_link

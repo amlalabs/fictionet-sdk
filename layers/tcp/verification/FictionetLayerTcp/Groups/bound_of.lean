@@ -5,12 +5,12 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpBound
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetLayerTcp.Groups.conn_Bound
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.SynOptions
+public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.Tcp_listen_conflicts_loop
 public import FictionetLayerTcp.Groups.Tcp_row_reusable
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
-public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.user_Conn_open_passive_refusal
 public import FictionetLayerTcp.Groups.tcp_error_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,6 +28,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::bound_of]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -38,17 +41,18 @@ def bound_of
   | fictionet_interface_streams.tcp.TcpBound.V4 addr => ok (conn.Bound.V4 addr)
   | fictionet_interface_streams.tcp.TcpBound.V6 addr => ok (conn.Bound.V6 addr)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_open_passive]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::host_open_passive]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.host_open_passive
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (row : Std.Usize) (local_port : Std.U16)
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) (row : Std.Usize) (local_port : Std.U16)
   (bound : fictionet_interface_streams.tcp.TcpBound) :
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
-    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed Clause0_Listeners))
   := do
   let b ← bound_of bound
   let o ←

@@ -13,15 +13,12 @@ public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
-public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_ECE
-public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.assemble_first_from_loop
-public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
-public import FictionetLayerTcp.Groups.seq_le32
+public import FictionetLayerTcp.Groups.assemble_insert_loop
+public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_ep_round_check
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
@@ -43,6 +40,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::add]:
@@ -384,58 +384,5 @@ def arrive.Conn.accept_ack
     arrive.Conn.after_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self7
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_ack_with]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.arrive_ack_with
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)
-  (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (sack_len : Std.U8) :
-  Result (arrive.Step × (conn.Conn B E))
-  := do
-  let ack ← seq.lift_seq self.incarnation.send.una seg.ack
-  let low ←
-    seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
-  if (ack < low) || (ack > self.incarnation.send.max)
-  then
-    ok (arrive.Step.Drop,
-      { self with incarnation := { self.incarnation with ack_owed := true } })
-  else
-    let (s, syn_received) ←
-      match self.incarnation.state with
-      | conn.State.Closed => ok (conn.State.Closed, false)
-      | conn.State.Listen => ok (conn.State.Listen, false)
-      | conn.State.SynSent => ok (conn.State.SynSent, false)
-      | conn.State.SynReceived => ok (conn.State.SynReceived, true)
-      | conn.State.Established => ok (conn.State.Established, false)
-      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-      | conn.State.Closing => ok (conn.State.Closing, false)
-      | conn.State.LastAck => ok (conn.State.LastAck, false)
-      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    if syn_received && (ack <= self.incarnation.send.una)
-    then
-      ok (arrive.Step.Reset (arrive.Reply.Reset seg.ack),
-        { self with incarnation := { self.incarnation with state := s } })
-    else
-      let self1 ←
-        if (syn_received || (self.incarnation.send.una =
-          self.incarnation.send.iss)) && (self.incarnation.send.una < ack)
-        then
-          arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            { self with incarnation := { self.incarnation with state := s } }
-            seg.seq seg.window ack
-        else
-          ok { self with incarnation := { self.incarnation with state := s } }
-      arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self1 seg sack sack_len ack
 
 end fictionet_layer_tcp

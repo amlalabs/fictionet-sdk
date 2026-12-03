@@ -22,7 +22,7 @@ pub mod nd;
 pub mod ndwire;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, Pulled, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, Pulled, Sending, Takes, call_time};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{
@@ -30,9 +30,9 @@ use fictionet_interface_packets::{
     LinkCast, LinkParameters, Taken, ToIp,
 };
 
-pub use memory::{Arenas, Arrays, Config, Layout, Memory, layout};
+pub use memory::{Arenas, Arrays, Config, Layout, Memory, layout, owed_up_places};
 pub use nd::{Nd, OwnState};
-pub use ndwire::{LinkOption, NdOut, TargetLink};
+pub use ndwire::{LinkOption, NdOut};
 
 /// Ethernet's header: two addresses and the type.
 pub const HEADER: usize = 14;
@@ -42,7 +42,7 @@ pub const HEADER: usize = 14;
 /// the Ethernet minimum frame size"; 64 octets with the four of the FCS
 /// (IEEE 802.3 clause 4.4.2).
 pub const MIN_FRAME: usize = 60;
-/// The longest IP datagram an Ethernet frame carries (RFC 894: "the
+/// The default Ethernet IP MTU (RFC 894: "the
 /// maximum length of an IP datagram sent over an Ethernet is 1500
 /// octets").
 pub const MTU: u32 = 1500;
@@ -68,12 +68,10 @@ pub const KEEP_MS: u64 = 60_000;
 /// destination").
 pub const RETRY_MS: u64 = 1_000;
 const ARP_ATTEMPTS: u8 = 3;
-const UNREACHABLE_MS: u64 = 3_000;
+const UNREACHABLE_DEFAULT_MS: u64 = 3_000;
 /// How many IPv4 addresses the link answers ARP for by default
 /// (`Config::addresses`).
 pub const ADDRESSES: usize = 4;
-/// Maximum number of subnet broadcasts supplied by the attached interface.
-pub const IPV4_BROADCASTS: usize = 5;
 
 /// What the link carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +92,17 @@ pub enum Kept {
     Unresolved,
     /// An address with its link address, kept until `until`.
     Resolved,
+}
+
+/// Who made an IPv4 neighbour place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// This host, resolving an address it sends to: kept from peers'
+    /// traffic, taken back only by another lookup of this host's.
+    Ours,
+    /// A peer's ARP packet naming this host: given up, least recently
+    /// updated first, for a lookup of this host's or another peer.
+    Peer,
 }
 
 /// Whether an ARP request is to go for a place's address.
@@ -172,6 +181,8 @@ pub struct Neighbour {
     pub want: Want,
     /// When an ARP request last went for it.
     pub asked: When,
+    /// Who made the place.
+    pub origin: Origin,
 }
 
 /// An ARP packet this host owes.
@@ -203,8 +214,6 @@ pub const OWED: usize = 8;
 
 /// How many upward records can be queued before ordinary admission stops.
 pub const OWED_UP: usize = 16;
-const RESOLUTION_NOTICES: usize = NEIGHBOURS + nd::NEIGHBOURS6;
-const UP_CAPACITY: usize = OWED_UP + RESOLUTION_NOTICES;
 
 /// A record the link owes IP with no frame octets (RFC 4862 sections 5.4
 /// and 5.4.5; RFC 4861 sections 6.3.4 and 7.2.2).
@@ -228,22 +237,38 @@ pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0);
 /// queued packet (waiting packets stay in IP).
 const EMPTY_PACKET: [u8; 0] = [];
 
+/// The link's entropy sources, each moved into its one consumer.
+#[derive(Debug)]
+pub struct Sources {
+    /// Neighbor Discovery's random times: the Router Solicitation delay and
+    /// `ReachableTime` (RFC 4861 sections 6.3.2 and 6.3.7).
+    pub nd: fictionet_core::NdSource,
+    /// Duplicate address detection's nonces (RFC 7527 section 4.1).
+    pub dad: fictionet_core::DadSource,
+}
+
 /// The link layer, its tables in the arenas `M` names.
 pub struct Link<M: Memory> {
     /// What it carries.
     pub medium: Medium,
+    /// Maximum IP datagram size supported by the device.
+    device_mtu: u32,
+    receive_limit: usize,
     /// This interface's Ethernet address.
     pub address: [u8; 6],
     /// The IPv4 addresses it answers ARP for, first `addresses_len`.
     pub addresses: M::Addresses,
     /// How many.
     pub addresses_len: usize,
-    /// Subnet-directed IPv4 broadcasts, with zero for unused entries.
-    ipv4_broadcasts: [u32; IPV4_BROADCASTS],
-    /// The ARP cache.
-    pub neighbours: M::Neighbours,
+    ipv4_broadcasts: M::Addresses,
+    broadcasts_capacity: usize,
+    broadcasts_len: usize,
+    neighbours: M::Neighbours,
+    neighbours_used: usize,
+    neighbour_hint: NeighbourHint,
     /// How long a learned IPv4 address is kept, in milliseconds.
     pub keep_ms: u64,
+    unreachable_ms: u64,
     /// IPv6 Neighbor Discovery.
     pub nd: Nd<M>,
     /// The frames owed, `owed_len` from `owed_start` round.
@@ -254,25 +279,50 @@ pub struct Link<M: Memory> {
     pub owed_len: usize,
     /// Records owed up to IP with no frame octets, `owed_up_len` from
     /// `owed_up_start` round.
-    pub owed_up: [OwedUp; UP_CAPACITY],
+    pub owed_up: M::OwedUp,
     /// Where the first owed-up record lies.
     pub owed_up_start: usize,
     /// How many.
     pub owed_up_len: usize,
+    upward_notices: usize,
     /// The latest time the link was called at: the time its caches are
     /// read at when asked for a header.
     pub now: u64,
     /// The earliest time a timer of Neighbor Discovery runs out;
     /// `u64::MAX` for none.
     pub due: u64,
-    /// When the cache last had no room for a pair RFC 826's table holds,
-    /// counted from the first while one may be live: no ARP request goes
-    /// until `keep_ms` after it, as one could ask for an address RFC 826's
-    /// table still holds.
-    pub unheld_since: When,
     /// The earliest time an ARP request may be ready to go; `u64::MAX`
     /// for none.
     pub arp_due: u64,
+}
+
+struct NeighbourHint {
+    at: usize,
+    address: u32,
+    link: [u8; 6],
+    until: u64,
+}
+
+impl NeighbourHint {
+    const EMPTY: Self = Self {
+        at: 0,
+        address: 0,
+        link: [0; 6],
+        until: 0,
+    };
+}
+
+#[inline]
+const fn neighbour_matches(neighbour: Neighbour, address: u32) -> bool {
+    matches!(neighbour.kept, Kept::Unresolved | Kept::Resolved) & (neighbour.address == address)
+}
+
+/// Whether two origins are the same.
+const fn same_origin(a: Origin, b: Origin) -> bool {
+    matches!(
+        (a, b),
+        (Origin::Ours, Origin::Ours) | (Origin::Peer, Origin::Peer)
+    )
 }
 
 /// Big-endian 32 bits at `at`.
@@ -297,6 +347,7 @@ pub const NO_NEIGHBOUR: Neighbour = Neighbour {
     sent: 0,
     want: Want::No,
     asked: When::Never,
+    origin: Origin::Peer,
 };
 
 /// When an ARP request may go again after one at `asked`: a second later;
@@ -330,19 +381,36 @@ pub(crate) const fn ring_at(start: usize, offset: usize, size: usize) -> usize {
     if at >= size { at - size } else { at }
 }
 
+/// How long a held neighbour's link address is kept from being replaced
+/// by another after its last update, in milliseconds (Linux
+/// `neigh/default/locktime`, one second).
+pub const LOCK_MS: u64 = 1_000;
+
 impl<M: Memory> Link<M> {
     /// A link for `config` of `medium` with the Ethernet address
-    /// `address`, its random draws (Neighbor Discovery's delays and
-    /// `ReachableTime`) from `seed`, on the arenas `arenas`, every place of
-    /// which it empties; `None` when an arena is smaller than
-    /// `layout(config)` says.
+    /// `address`, its random draws from `sources`, on the arenas `arenas`,
+    /// every place of which it empties; `None` when an arena is smaller
+    /// than `layout(config)` says.
     #[must_use]
     pub fn new(
         config: &Config,
         arenas: Arenas<M>,
         medium: Medium,
         address: [u8; 6],
-        seed: u64,
+        sources: Sources,
+    ) -> Option<Self> {
+        Self::new_with_mtu(config, arenas, medium, address, sources, MTU)
+    }
+
+    /// Constructs a link with the device's IP MTU, excluding the link header.
+    #[must_use]
+    pub fn new_with_mtu(
+        config: &Config,
+        arenas: Arenas<M>,
+        medium: Medium,
+        address: [u8; 6],
+        sources: Sources,
+        device_mtu: u32,
     ) -> Option<Self> {
         if !arenas.fit(&layout(config)) {
             return None;
@@ -356,34 +424,77 @@ impl<M: Memory> Link<M> {
         }
         let Arenas {
             addresses,
+            broadcasts,
             neighbours,
             own,
             neighbours6,
             routers6,
+            destinations6,
             owed,
+            owed_up,
         } = arenas;
+        let Sources { nd, dad } = sources;
         let mut link = Self {
             medium,
+            device_mtu,
+            receive_limit: usize::MAX,
             address,
             addresses,
             addresses_len: 0,
-            ipv4_broadcasts: [0; IPV4_BROADCASTS],
+            ipv4_broadcasts: broadcasts,
+            broadcasts_capacity: config.addresses,
+            broadcasts_len: 0,
             neighbours,
+            neighbours_used: 0,
+            neighbour_hint: NeighbourHint::EMPTY,
             keep_ms: KEEP_MS,
-            nd: Nd::new(seed, own, neighbours6, routers6),
+            unreachable_ms: config.unreachable_ms,
+            nd: Nd::new(nd, dad, own, neighbours6, routers6, destinations6),
             owed,
             owed_start: 0,
             owed_len: 0,
-            owed_up: [NOTHING_UP; UP_CAPACITY],
+            owed_up,
             owed_up_start: 0,
             owed_up_len: 0,
+            upward_notices: config.upward_notices,
             now: 0,
             due: u64::MAX,
-            unheld_since: When::Never,
             arp_due: u64::MAX,
         };
         link.neighbours.as_mut().fill(NO_NEIGHBOUR);
+        link.owed_up.as_mut().fill(NOTHING_UP);
+        link.nd.link_mtu = device_mtu;
         Some(link)
+    }
+
+    /// The link MTU for the address family of the next hop.
+    #[must_use]
+    #[inline]
+    pub const fn mtu_for(&self, next_hop: &Address) -> u32 {
+        match next_hop {
+            Address::V4(_) => self.device_mtu,
+            Address::V6(_) => self.nd.link_mtu,
+        }
+    }
+
+    /// The maximum receive length, including any link header and excluding
+    /// the Ethernet FCS.
+    #[must_use]
+    #[inline]
+    pub const fn receive_limit(&self) -> usize {
+        self.receive_limit
+    }
+
+    /// Sets the receive limit independently of the device's transmit MTU.
+    pub const fn set_receive_limit(&mut self, limit: usize) {
+        self.receive_limit = limit;
+    }
+
+    /// The maximum Ethernet frame length accepted before the FCS.
+    #[must_use]
+    #[inline]
+    pub const fn ethernet_frame_limit(&self) -> usize {
+        self.receive_limit()
     }
 
     /// Sets the IPv4 addresses the link answers ARP for to the first of
@@ -400,22 +511,48 @@ impl<M: Memory> Link<M> {
     }
 
     /// Replaces the attached subnets' directed broadcasts. Any prior cache
-    /// or pending resolution of these addresses is discarded.
-    pub fn set_ipv4_broadcasts(&mut self, broadcasts: [u32; IPV4_BROADCASTS]) {
-        self.ipv4_broadcasts = broadcasts;
+    /// or pending resolution of these addresses is discarded. The configured
+    /// IPv4 address count bounds the number of entries accepted.
+    pub fn set_ipv4_broadcasts(&mut self, broadcasts: &[u32]) {
+        let len = broadcasts.len().min(self.broadcasts_capacity);
+        self.ipv4_broadcasts.as_mut()[..len].copy_from_slice(&broadcasts[..len]);
+        self.broadcasts_len = len;
         let mut at = 0;
-        while at < self.neighbours_len() {
+        while at < self.neighbours_used {
             if self.broadcast4(self.neighbours.as_ref()[at].address) {
+                self.forget_neighbour_hint(at);
                 self.neighbours.as_mut()[at] = NO_NEIGHBOUR;
             }
             at += 1;
         }
+        self.trim_neighbours();
         self.arp_due = self.next_arp();
+    }
+
+    /// Removes the directed broadcasts held for the previous subnets.
+    pub const fn clear_ipv4_broadcasts(&mut self) {
+        self.broadcasts_len = 0;
+    }
+
+    /// Adds a directed broadcast while there is room, discarding a prior
+    /// cache entry or pending resolution for that address.
+    pub fn add_ipv4_broadcast(&mut self, address: u32) {
+        if self.broadcasts_len < self.broadcasts_capacity {
+            self.ipv4_broadcasts.as_mut()[self.broadcasts_len] = address;
+            self.broadcasts_len += 1;
+            let at = self.place_of(address);
+            if at < self.neighbours_len() && self.broadcast4(address) {
+                self.forget_neighbour_hint(at);
+                self.neighbours.as_mut()[at] = NO_NEIGHBOUR;
+                self.trim_neighbours();
+                self.arp_due = self.next_arp();
+            }
+        }
     }
 
     #[cold]
     #[inline(never)]
-    const fn broadcast4(&self, address: u32) -> bool {
+    fn broadcast4(&self, address: u32) -> bool {
         if address == u32::MAX {
             return true;
         }
@@ -423,8 +560,9 @@ impl<M: Memory> Link<M> {
             return false;
         }
         let mut at = 0;
-        while at < IPV4_BROADCASTS {
-            if self.ipv4_broadcasts[at] == address {
+        let broadcasts = self.ipv4_broadcasts.as_ref();
+        while at < self.broadcasts_len {
+            if broadcasts[at] == address {
                 return true;
             }
             at += 1;
@@ -432,7 +570,7 @@ impl<M: Memory> Link<M> {
         false
     }
 
-    const fn arp_group4(&self, address: u32) -> bool {
+    fn arp_group4(&self, address: u32) -> bool {
         address >> 28 == 14 || self.broadcast4(address)
     }
 
@@ -536,17 +674,60 @@ impl<M: Memory> Link<M> {
         self.neighbours.as_ref().len()
     }
 
+    /// The places in the IPv4 neighbor table.
+    #[must_use]
+    pub fn neighbours(&self) -> &[Neighbour] {
+        self.neighbours.as_ref()
+    }
+
+    /// Mutable access to the IPv4 neighbor table. All slots are considered
+    /// in use until the unused tail can be checked again.
+    pub fn neighbours_mut(&mut self) -> &mut [Neighbour] {
+        self.neighbours_used = self.neighbours_len();
+        self.neighbour_hint = NeighbourHint::EMPTY;
+        self.neighbours.as_mut()
+    }
+
+    const fn forget_neighbour_hint(&mut self, at: usize) {
+        if self.neighbour_hint.at == at {
+            self.neighbour_hint.until = 0;
+        }
+    }
+
+    fn remember_neighbour(&mut self, at: usize) {
+        let neighbour = self.neighbours.as_ref()[at];
+        self.neighbour_hint = NeighbourHint {
+            at,
+            address: neighbour.address,
+            link: neighbour.link,
+            until: neighbour.until,
+        };
+    }
+
+    fn trim_neighbours(&mut self) {
+        let neighbours = self.neighbours.as_ref();
+        while self.neighbours_used != 0 {
+            let last = &neighbours[self.neighbours_used - 1];
+            if !matches!(last.kept, Kept::Empty) || last.until != 0 {
+                break;
+            }
+            self.neighbours_used -= 1;
+        }
+    }
+
     /// Where the neighbour `address` is kept, resolved or not, or
     /// `neighbours_len()` when it is not.
     #[must_use]
     #[inline]
     pub fn place_of(&self, address: u32) -> usize {
         let neighbours = self.neighbours.as_ref();
+        let hint = &self.neighbour_hint;
+        if hint.until != 0 && hint.address == address {
+            return hint.at;
+        }
         let mut at = 0;
-        while at < neighbours.len() {
-            let n = neighbours[at];
-            let kept = n.kept;
-            if matches!(kept, Kept::Unresolved | Kept::Resolved) & (n.address == address) {
+        while at < self.neighbours_used {
+            if neighbour_matches(neighbours[at], address) {
                 return at;
             }
             at += 1;
@@ -585,10 +766,8 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// The place a new address takes at `now`: an empty one, else a free
-    /// one; `neighbours_len()` when none is. A held address is never
-    /// forgotten for another: RFC 826's table drops nothing for lack of
-    /// room.
+    /// The place a new address takes at `now` without forgetting a held
+    /// one: an empty one, else a free one; `neighbours_len()` when none is.
     #[must_use]
     pub fn free_place(&self, now: u64) -> usize {
         let empty = self.first_empty();
@@ -627,7 +806,56 @@ impl<M: Memory> Link<M> {
         count
     }
 
-    /// The earliest time a place frees, when none is free now.
+    /// The held place made by `origin` whose link address was updated
+    /// longest ago, among those no ARP request went for within the last
+    /// second (so forgetting the address breaks no spacing); the first of
+    /// equals; `neighbours_len()` for none. An unresolved place or a failed
+    /// resolution's is never one.
+    #[must_use]
+    pub fn oldest_of(&self, now: u64, origin: Origin) -> usize {
+        let neighbours = self.neighbours.as_ref();
+        let count = neighbours.len();
+        let mut best = count;
+        let mut best_until = u64::MAX;
+        let mut at = 0;
+        while at < count {
+            let n = neighbours[at];
+            let kept = n.kept;
+            let made = n.origin;
+            let fits =
+                matches!(kept, Kept::Resolved) & same_origin(made, origin) & spaced(n.asked, now);
+            if fits & ((best == count) | (n.until < best_until)) {
+                best = at;
+                best_until = n.until;
+            }
+            at += 1;
+        }
+        best
+    }
+
+    /// The place a new address made by `origin` takes at `now`: an empty or
+    /// free one; else a peer's, the least recently updated first (as
+    /// Linux's forced garbage collection, `neigh_forced_gc`, takes the
+    /// oldest of its list); and, for a lookup of this host's, one of its
+    /// own the same way. A peer's packet never takes this host's place.
+    /// `neighbours_len()` when none is.
+    #[must_use]
+    pub fn place_for(&self, now: u64, origin: Origin) -> usize {
+        let count = self.neighbours_len();
+        let free = self.free_place(now);
+        if free < count {
+            return free;
+        }
+        let peer = self.oldest_of(now, Origin::Peer);
+        if (peer < count) | matches!(origin, Origin::Peer) {
+            return peer;
+        }
+        self.oldest_of(now, Origin::Ours)
+    }
+
+    /// The earliest time a place frees for a lookup of this host's, when
+    /// none is free now: a held place once spaced, a failed resolution's
+    /// once its hold ends, an unresolved one once it fails and that ends.
     #[must_use]
     pub fn freed_at(&self) -> u64 {
         let neighbours = self.neighbours.as_ref();
@@ -638,10 +866,12 @@ impl<M: Memory> Link<M> {
             let kept = n.kept;
             let mut free_at = spaced_from(n.asked);
             if matches!(kept, Kept::Unresolved) {
-                free_at = self.ready_at(at).saturating_add(
-                    u64::from(ARP_ATTEMPTS.saturating_sub(n.sent)) * RETRY_MS + UNREACHABLE_MS,
-                );
-            } else if n.until > free_at {
+                let retry_ms = u64::from(ARP_ATTEMPTS.saturating_sub(n.sent)) * RETRY_MS;
+                free_at = self
+                    .ready_at(at)
+                    .saturating_add(retry_ms)
+                    .saturating_add(self.unreachable_ms);
+            } else if matches!(kept, Kept::Empty) & (n.until > free_at) {
                 free_at = n.until;
             }
             if free_at < earliest {
@@ -658,20 +888,39 @@ impl<M: Memory> Link<M> {
     #[must_use]
     #[inline]
     pub fn lookup(&self, address: u32, now: u64) -> Option<[u8; 6]> {
+        self.cached_link(address, now)
+            .or_else(|| self.lookup_slot(address, now).map(|(_, link)| link))
+    }
+
+    #[inline]
+    const fn cached_link(&self, address: u32, now: u64) -> Option<[u8; 6]> {
+        let hint = &self.neighbour_hint;
+        if hint.address == address && now < hint.until {
+            Some(hint.link)
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    fn lookup_slot(&self, address: u32, now: u64) -> Option<(usize, [u8; 6])> {
         let at = self.place_of(address);
-        if self.held(at, now) {
-            Some(self.neighbours.as_ref()[at].link)
+        let neighbour = self.neighbours.as_ref().get(at)?;
+        if matches!(neighbour.kept, Kept::Resolved) & (now < neighbour.until) {
+            Some((at, neighbour.link))
         } else {
             None
         }
     }
 
     /// RFC 826's merge at `now`: when `address` is held, its link address
-    /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1);
+    /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1),
+    /// unless it was updated less than [`LOCK_MS`] ago with another;
     /// otherwise, when `insert`, the triplet is added, in the address's own
-    /// place or a free one. Answers whether it was held (the merge flag).
-    /// With no place free the triplet is not kept here, though RFC 826's
-    /// table holds it: no ARP request goes until it is out of date.
+    /// place, a free one, or a peer's least recently updated
+    /// ([`Link::place_for`]). Answers whether it was held (the merge flag).
+    /// With no such place the triplet is not kept: a peer's packet never
+    /// takes the place of an address this host resolves.
     pub fn learn(&mut self, address: u32, link: [u8; 6], now: u64, insert: Insert) -> bool {
         if self.arp_group4(address) {
             return false;
@@ -681,28 +930,34 @@ impl<M: Memory> Link<M> {
         let mut at = self.place_of(address);
         if self.held(at, now) {
             let n = &mut self.neighbours.as_mut()[at];
+            // Within a second of its last update a held link address is not
+            // replaced by another (Linux neigh locktime, one second).
+            let updated = n.until.saturating_sub(self.keep_ms);
+            if (n.link != link) & (now < updated.saturating_add(LOCK_MS)) {
+                return true;
+            }
             n.link = link;
             n.until = until;
-            if now > u64::MAX - self.keep_ms {
-                self.unheld(now);
-            }
+            self.remember_neighbour(at);
             return true;
         }
         if matches!(insert, Insert::No) {
             return false;
         }
-        let asked = if at < count {
-            self.neighbours.as_ref()[at].asked
+        let before = if at < count {
+            self.neighbours.as_ref()[at]
         } else {
-            When::Never
+            NO_NEIGHBOUR
         };
+        let asked = before.asked;
+        let origin = before.origin;
         if at == count {
-            at = self.free_place(now);
+            at = self.place_for(now, Origin::Peer);
         }
         if at == count {
-            self.unheld(now);
             return false;
         }
+        self.neighbours_used = self.neighbours_used.max(at + 1);
         self.neighbours.as_mut()[at] = Neighbour {
             kept: Kept::Resolved,
             address,
@@ -711,27 +966,10 @@ impl<M: Memory> Link<M> {
             sent: 0,
             want: Want::No,
             asked,
+            origin,
         };
-        if now > u64::MAX - self.keep_ms {
-            self.unheld(now);
-        }
+        self.remember_neighbour(at);
         false
-    }
-
-    /// RFC 826's table may hold a pair the cache does not, from `now`. The
-    /// period no request goes in is counted from the first such pair: a
-    /// later one while it runs does not stretch it, so requests are held
-    /// back at most `keep_ms` on a link that keeps carrying new senders.
-    pub const fn unheld(&mut self, now: u64) {
-        if !self.unheld_live(now) {
-            self.unheld_since = When::At(now);
-        }
-    }
-
-    /// Whether an unheld RFC 826 entry may still be live at `now`.
-    #[must_use]
-    pub const fn unheld_live(&self, now: u64) -> bool {
-        !when_elapsed(self.unheld_since, now, self.keep_ms)
     }
 
     /// Queues a frame of the link's own, unless the queue is full; answers
@@ -791,6 +1029,12 @@ impl<M: Memory> Link<M> {
             return;
         }
         let sender_link = six(p, decoded.sender_hardware.start);
+        // No neighbour answers at a group (broadcast included) or zero
+        // address, and ARP from this link's own address is its own or a
+        // spoof (Linux drops it): none is learned or answered.
+        if ((sender_link[0] & 1) != 0) | (sender_link == [0; 6]) | (sender_link == self.address) {
+            return;
+        }
         let sender = be32(p, decoded.sender_protocol.start);
         let target = be32(p, decoded.target_protocol.start);
         if self.arp_group4(sender) || self.arp_group4(target) {
@@ -818,7 +1062,9 @@ impl<M: Memory> Link<M> {
     /// went for the same address within the last second (RFC 1122 section
     /// 2.3.2.1). The unit that waits for it stays in the layer above, so
     /// the latest packet for the address is kept (RFC 1122 section
-    /// 2.3.2.2). With no place free, the link wakes when one frees.
+    /// 2.3.2.2). The address takes a free place, a peer's, or one of this
+    /// host's own least recently updated ([`Link::place_for`]); with none,
+    /// the link wakes when one frees.
     #[cold]
     #[inline(never)]
     pub fn resolve4(&mut self, now: u64, address: u32) {
@@ -829,9 +1075,6 @@ impl<M: Memory> Link<M> {
             return;
         }
         if self.addresses_len == 0 {
-            if self.unheld_live(now) {
-                self.ask_at(when_ready_at(self.unheld_since, self.keep_ms));
-            }
             return;
         }
         let count = self.neighbours_len();
@@ -841,7 +1084,7 @@ impl<M: Memory> Link<M> {
             return;
         }
         if fresh {
-            at = self.free_place(now);
+            at = self.place_for(now, Origin::Ours);
             if at == count {
                 let freed = self.freed_at();
                 self.arp_due = self.next_arp();
@@ -854,6 +1097,8 @@ impl<M: Memory> Link<M> {
         if !unresolved && !self.has_resolution_credit(false) {
             return;
         }
+        self.neighbours_used = self.neighbours_used.max(at + 1);
+        self.forget_neighbour_hint(at);
         let n = &mut self.neighbours.as_mut()[at];
         if fresh {
             *n = NO_NEIGHBOUR;
@@ -863,6 +1108,7 @@ impl<M: Memory> Link<M> {
         }
         n.kept = Kept::Unresolved;
         n.want = Want::Yes;
+        n.origin = Origin::Ours;
         let ready = self.ready_at(at);
         self.ask_at(ready);
     }
@@ -878,13 +1124,10 @@ impl<M: Memory> Link<M> {
     }
 
     /// When a request for the address of the place `at` may go: a second
-    /// after the last (RFC 1122 section 2.3.2.1), and not before RFC 826's
-    /// table holds no pair the cache does not.
+    /// after the last (RFC 1122 section 2.3.2.1).
     #[must_use]
     pub fn ready_at(&self, at: usize) -> u64 {
-        let ready = spaced_from(self.neighbours.as_ref()[at].asked);
-        let unheld = when_ready_at(self.unheld_since, self.keep_ms);
-        if unheld > ready { unheld } else { ready }
+        spaced_from(self.neighbours.as_ref()[at].asked)
     }
 
     /// The place whose ARP request goes at `now`: the first that wants one
@@ -893,7 +1136,7 @@ impl<M: Memory> Link<M> {
     #[must_use]
     pub fn wanted(&self, now: u64) -> usize {
         let count = self.neighbours_len();
-        if (self.addresses_len == 0) | self.unheld_live(now) {
+        if self.addresses_len == 0 {
             return count;
         }
         let mut at = 0;
@@ -1011,26 +1254,61 @@ impl<M: Memory> Link<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn destination(&self, hop: &Address) -> Option<[u8; 6]> {
+        self.destination_slot(hop).0
+    }
+
+    /// The destination of a frame about to be sent. Remembers the IPv4
+    /// neighbor slot for subsequent frames.
+    #[must_use]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps link resolution fused with send preparation"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn destination_for_send(&mut self, hop: &Address) -> Option<[u8; 6]> {
+        let (destination, slot) = self.destination_slot(hop);
+        if slot != usize::MAX {
+            self.remember_neighbour(slot);
+        }
+        destination
+    }
+
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the cached address check in send preparation"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn destination_slot(&self, hop: &Address) -> (Option<[u8; 6]>, usize) {
         match *hop {
             Address::V4(a) => {
-                if (a[0] == 255) & (a[1] == 255) & (a[2] == 255) & (a[3] == 255) {
-                    return Some(BROADCAST);
+                let address = u32::from_be_bytes(a);
+                if let Some(link) = self.cached_link(address, self.now) {
+                    return (Some(link), usize::MAX);
+                }
+                if address == u32::MAX {
+                    return (Some(BROADCAST), usize::MAX);
                 }
                 if a[0] >> 4 == 14 {
-                    return Some([0x01, 0x00, 0x5e, a[1] & 0x7f, a[2], a[3]]);
+                    return (
+                        Some([0x01, 0x00, 0x5e, a[1] & 0x7f, a[2], a[3]]),
+                        usize::MAX,
+                    );
                 }
-                let address = u32::from_be_bytes(a);
-                let destination = self.lookup(address, self.now);
-                if destination.is_none() && a[3] & 3 == 3 && self.broadcast4(address) {
-                    return Some(BROADCAST);
+                if let Some((at, link)) = self.lookup_slot(address, self.now) {
+                    return (Some(link), at);
                 }
-                destination
+                if a[3] & 3 == 3 && self.broadcast4(address) {
+                    return (Some(BROADCAST), usize::MAX);
+                }
+                (None, usize::MAX)
             }
             Address::V6(a) => {
-                if a[0] == 0xff {
-                    return Some([0x33, 0x33, a[12], a[13], a[14], a[15]]);
-                }
-                self.nd.resolved(u128::from_be_bytes(a))
+                let link = if a[0] == 0xff {
+                    Some([0x33, 0x33, a[12], a[13], a[14], a[15]])
+                } else {
+                    self.nd.resolved(u128::from_be_bytes(a))
+                };
+                (link, usize::MAX)
             }
         }
     }
@@ -1038,6 +1316,7 @@ impl<M: Memory> Link<M> {
     /// Moves the link's clock to `now`, never back.
     #[inline]
     pub const fn advance(&mut self, now: u64) {
+        let now = call_time(now);
         if now > self.now {
             self.now = now;
         }
@@ -1063,6 +1342,7 @@ impl<M: Memory> Link<M> {
     /// destination MAC `to`, updating IPv6 NUD state when needed.
     #[inline]
     pub fn wrap_resolved(&mut self, now: u64, request: &Frame<u32>, to: [u8; 6], out: &mut [u8]) {
+        let now = call_time(now);
         if matches!(self.medium, Medium::Ip) {
             return;
         }
@@ -1127,23 +1407,32 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         let pending = ipv4_pending + ipv6_pending;
-        (ipv6 || ipv4_pending < RESOLUTION_NOTICES - 1)
-            && pending < RESOLUTION_NOTICES
-            && self.owed_up_len + pending < UP_CAPACITY
+        #[allow(
+            clippy::bool_to_int_with_if,
+            reason = "usize::from(bool) does not translate (Aeneas gives a Prop)"
+        )]
+        let reserve = if !ipv6 & (ipv6_pending == 0) { 1 } else { 0 };
+        let credits = neighbours.len() + cache.len();
+        pending + reserve < credits && self.owed_up_len + pending + reserve < self.up_capacity()
+    }
+
+    fn up_capacity(&self) -> usize {
+        self.owed_up.as_ref().len()
     }
 
     /// Queues a record owed up to IP while ordinary admission has space.
-    pub const fn owe_up(&mut self, item: OwedUp) -> bool {
-        self.queue_up(item, OWED_UP)
+    pub fn owe_up(&mut self, item: OwedUp) -> bool {
+        self.queue_up(item, self.upward_notices)
     }
 
-    const fn queue_up(&mut self, item: OwedUp, limit: usize) -> bool {
+    fn queue_up(&mut self, item: OwedUp, limit: usize) -> bool {
         if self.owed_up_len < limit {
+            let capacity = self.up_capacity();
             let mut at = self.owed_up_start + self.owed_up_len;
-            if at >= UP_CAPACITY {
-                at -= UP_CAPACITY;
+            if at >= capacity {
+                at -= capacity;
             }
-            self.owed_up[at] = item;
+            self.owed_up.as_mut()[at] = item;
             self.owed_up_len += 1;
             return true;
         }
@@ -1165,8 +1454,8 @@ impl<M: Memory> Link<M> {
         if self.owed_up_len == 0 {
             return Pulled::Nothing;
         }
-        let item = self.owed_up[self.owed_up_start];
-        self.owed_up_start = after(self.owed_up_start, UP_CAPACITY);
+        let item = self.owed_up.as_ref()[self.owed_up_start];
+        self.owed_up_start = after(self.owed_up_start, self.up_capacity());
         self.owed_up_len -= 1;
         let record = match item {
             OwedUp::Address(report) => ToIp::Address(report),
@@ -1241,22 +1530,18 @@ impl<M: Memory> Link<M> {
     }
 
     /// An ARP packet from a frame, read at the link's time. While the queue
-    /// of frames owed is full with a ready frame, the packet is not read: the
-    /// link owes the layer below a frame and has no room for a reply, and the
-    /// packet is lost as one lost on the wire. If every queued frame is an
-    /// unresolved Neighbor Advertisement awaiting resolution, the oldest one
-    /// is reclaimed so ARP admission never stalls behind unready replies.
+    /// of frames owed is full, the packet is not read: the link owes the
+    /// layer below a frame and has no room for a reply, and the packet is
+    /// lost as one lost on the wire.
     fn arp_frame(&mut self, p: &[u8]) {
         let now = self.now;
         if self.owed_len == self.owed.as_ref().len() {
             if now >= self.due {
                 self.timers(now);
             }
-            if self.owed_len > 0 {
-                self.prune_owed(now);
-            }
+            self.prune_owed(now);
         }
-        if !self.reclaim_unready_owed(now) {
+        if self.owed_len == self.owed.as_ref().len() {
             return;
         }
         self.arp(now, p);
@@ -1274,17 +1559,6 @@ impl<M: Memory> Link<M> {
         self.fail_due_arp(now);
         if self.wanted(now) == self.neighbours_len() {
             let mut due = self.next_arp();
-            if (self.addresses_len == 0) & self.unheld_live(now) {
-                let unheld = when_ready_at(self.unheld_since, self.keep_ms);
-                let unheld = if unheld == u64::MAX {
-                    u64::MAX - 1
-                } else {
-                    unheld
-                };
-                if unheld < due {
-                    due = unheld;
-                }
-            }
             if (due == u64::MAX)
                 & (now >= u64::MAX - 1)
                 & (self.free_place(now) == self.neighbours_len())
@@ -1331,22 +1605,21 @@ impl<M: Memory> Link<M> {
             if matches!(n.kept, Kept::Unresolved)
                 && n.sent == ARP_ATTEMPTS
                 && spaced(n.asked, now)
-                && self.queue_up(OwedUp::Unreachable4(n.address), UP_CAPACITY)
+                && self.queue_up(OwedUp::Unreachable4(n.address), self.up_capacity())
             {
                 let n = &mut self.neighbours.as_mut()[at];
                 n.kept = Kept::Empty;
                 n.want = Want::No;
-                n.until = now.saturating_add(UNREACHABLE_MS);
+                n.until = now.saturating_add(self.unreachable_ms);
             }
             at += 1;
         }
     }
 
-    /// Drops the frame `prepare` offered, `ready` the offset of the first
-    /// owed frame ready to go: it is written to a scratch buffer as `emit`
-    /// writes it, so its state moves on as if it went.
-    fn drop_unsent(&mut self, now: u64, ready: usize) {
-        let len = if ready == self.owed_len {
+    /// Drops the frame `prepare` offered: it is written to a scratch buffer
+    /// as `emit` writes it, so its state moves on as if it went.
+    fn drop_unsent(&mut self, now: u64) {
+        let len = if self.owed_len == 0 {
             let nd_len = self.nd_ready_len(now);
             if nd_len > 0 {
                 nd_len
@@ -1356,8 +1629,7 @@ impl<M: Memory> Link<M> {
                 return;
             }
         } else {
-            let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
-            Self::owed_len_of(&self.owed.as_ref()[idx])
+            Self::owed_len_of(&self.owed.as_ref()[self.owed_start])
         };
         let mut scratch = [0u8; 96];
         if len <= scratch.len() {
@@ -1449,22 +1721,32 @@ fn write_header(out: &mut [u8], destination: [u8; 6], source: [u8; 6], kind: u16
     out[12..14].copy_from_slice(&kind.to_be_bytes());
 }
 
-impl<'a, M: Memory> Takes<'a> for Link<M> {
-    type Below = Wire<&'a [u8]>;
-    type Above = ToIp<&'a [u8]>;
-    type Refusal = Device;
-    type UpperRefusal = Taken;
+impl<M: Memory> Link<M> {
+    /// Receives a complete short frame after a virtual device omitted its
+    /// padding. The receive limit applies to the original input length.
+    #[cold]
+    pub fn arrive_padded_ethernet<'a>(
+        &mut self,
+        now: u64,
+        octets: &'a [u8; MIN_FRAME],
+        original_len: usize,
+    ) -> Arrival<ToIp<&'a [u8]>, Device> {
+        if original_len >= MIN_FRAME || original_len > self.receive_limit() {
+            return Arrival::Done;
+        }
+        self.arrive_ethernet(now, octets, MIN_FRAME)
+    }
 
     #[inline]
-    fn arrive(&mut self, now: u64, below: Wire<&'a [u8]>) -> Arrival<ToIp<&'a [u8]>, Device> {
-        let octets = below.bytes;
-        if matches!(self.medium, Medium::Ip) {
-            return arrive_ip(octets);
-        }
+    fn arrive_ethernet<'a>(
+        &mut self,
+        now: u64,
+        octets: &'a [u8],
+        limit: usize,
+    ) -> Arrival<ToIp<&'a [u8]>, Device> {
+        let now = call_time(now);
         self.advance(now);
-        // Decode through `fictionet_proto_link::ethernet::decode` (IEEE 802.3
-        // clauses 3.2 and 4.2.4, IEEE 802.1Q clauses 9.3 to 9.6).
-        let Ok(frame) = fictionet_proto_link::ethernet::decode(octets) else {
+        let Ok(frame) = fictionet_proto_link::ethernet::decode_with_limit(octets, limit) else {
             return Arrival::Done;
         };
         // The station is one untagged interface: an IP frame's type field is
@@ -1485,6 +1767,25 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
             }
             fictionet_proto_link::ethernet::Payload::Llc(_) => Arrival::Done,
         }
+    }
+}
+
+impl<'a, M: Memory> Takes<'a> for Link<M> {
+    type Below = Wire<&'a [u8]>;
+    type Above = ToIp<&'a [u8]>;
+    type Refusal = Device;
+    type UpperRefusal = Taken;
+
+    #[inline]
+    fn arrive(&mut self, now: u64, below: Wire<&'a [u8]>) -> Arrival<ToIp<&'a [u8]>, Device> {
+        let octets = below.bytes;
+        if matches!(self.medium, Medium::Ip) {
+            if octets.len() > self.receive_limit() {
+                return Arrival::Done;
+            }
+            return arrive_ip(octets);
+        }
+        self.arrive_ethernet(now, octets, self.receive_limit())
     }
 
     fn refused(&mut self, _now: u64, _why: Taken) {}
@@ -1523,11 +1824,7 @@ impl<M: Memory> Layer for Link<M> {
     /// cannot resolve (RFC 4291 section 2.5.2, RFC 4861 section 7.2.2).
     #[inline]
     fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
-        let mtu = match request.next_hop {
-            Address::V4(_) => MTU,
-            Address::V6(_) => self.nd.link_mtu,
-        };
-        if request.bytes > mtu {
+        if request.bytes > self.mtu_for(&request.next_hop) {
             return Sending::Never(SendRefusal::TooLarge);
         }
         if matches!(self.medium, Medium::Ip) {
@@ -1560,7 +1857,7 @@ impl<M: Memory> Layer for Link<M> {
         }
         match request.next_hop {
             Address::V4(_) => {
-                if (self.addresses_len == 0) & !self.unheld_live(self.now) {
+                if self.addresses_len == 0 {
                     return Sending::Never(SendRefusal::LocalNetwork);
                 }
             }
@@ -1597,8 +1894,7 @@ impl<M: Memory> Layer for Link<M> {
         if self.owed_len > 0 {
             self.prune_owed(now);
         }
-        let ready = self.ready_owed_offset();
-        if ready == self.owed_len {
+        if self.owed_len == 0 {
             if now >= self.due {
                 let len = self.nd_ready_len(now);
                 if len > 0 {
@@ -1615,9 +1911,8 @@ impl<M: Memory> Layer for Link<M> {
             }
             return self.request_header();
         }
-        let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
         Some(Header {
-            len: Self::owed_len_of(&self.owed.as_ref()[idx]),
+            len: Self::owed_len_of(&self.owed.as_ref()[self.owed_start]),
             requested: Device,
             least: 0,
         })
@@ -1628,15 +1923,14 @@ impl<M: Memory> Layer for Link<M> {
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         self.advance(now);
         let now = self.now;
-        let ready = self.ready_owed_offset();
-        if ready == self.owed_len {
+        if self.owed_len == 0 {
             if self.write_nd_ready(now, out) {
                 return;
             }
             self.write_request(out);
             return;
         }
-        let owed = self.pop_owed(ready);
+        let owed = self.pop_owed(0);
         match owed {
             Owed::Arp(arp) => self.write_arp(&arp, out),
             Owed::Nd(message) => {
@@ -1655,15 +1949,14 @@ impl<M: Memory> Layer for Link<M> {
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
         self.advance(now);
         let now = self.now;
-        let ready = self.ready_owed_offset();
-        if ready == self.owed_len {
+        if self.owed_len == 0 {
             let dad = self.ready_dad(now);
             if dad < self.nd.own_len {
                 self.dad_refused(now, dad);
                 return;
             }
         }
-        self.drop_unsent(now, ready);
+        self.drop_unsent(now);
     }
 
     #[allow(
@@ -1675,7 +1968,7 @@ impl<M: Memory> Layer for Link<M> {
         if matches!(self.medium, Medium::Ip) {
             return;
         }
-        let Some(to) = self.destination(&request.next_hop) else {
+        let Some(to) = self.destination_for_send(&request.next_hop) else {
             return;
         };
         self.wrap_resolved(now, request, to, out);
@@ -1683,7 +1976,7 @@ impl<M: Memory> Layer for Link<M> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if (self.ready_owed_offset() < self.owed_len) | (self.owed_up_len > 0) {
+        if (self.owed_len > 0) | (self.owed_up_len > 0) {
             0
         } else if self.arp_due < self.due {
             self.arp_due

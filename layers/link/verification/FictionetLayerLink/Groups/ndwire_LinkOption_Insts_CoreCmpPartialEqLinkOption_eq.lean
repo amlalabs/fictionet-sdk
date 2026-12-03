@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::{impl core::cmp::PartialEq<fictionet_layer_link::ndwire::LinkOption> for fictionet_layer_link::ndwire::LinkOption}::eq]:
     Source: 'layers/link/src/ndwire.rs'
@@ -26,7 +29,20 @@ def ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption.eq
   (self : ndwire.LinkOption) (other : ndwire.LinkOption) : Result Bool := do
   let self1 := read_discriminant self
   let other1 := read_discriminant other
-  ok (self1 = other1)
+  if self1 = other1
+  then
+    match self with
+    | ndwire.LinkOption.Nothing => ok true
+    | ndwire.LinkOption.Source => ok true
+    | ndwire.LinkOption.Target => ok true
+    | ndwire.LinkOption.Nonce __self_0 =>
+      match other with
+      | ndwire.LinkOption.Nothing => ok true
+      | ndwire.LinkOption.Source => ok true
+      | ndwire.LinkOption.Target => ok true
+      | ndwire.LinkOption.Nonce __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+  else ok false
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::cmp::PartialEq<fictionet_layer_link::ndwire::LinkOption> for fictionet_layer_link::ndwire::LinkOption}]
     Source: 'layers/link/src/ndwire.rs' -/
@@ -36,15 +52,6 @@ impl_def ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption :
   eq := ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption.eq
   ne := core.cmp.PartialEq.ne.trait_default
     ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption
-}
-
-/-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::cmp::Eq for fictionet_layer_link::ndwire::LinkOption}]
-    Source: 'layers/link/src/ndwire.rs' -/
-@[reducible]
-impl_def ndwire.LinkOption.Insts.CoreCmpEq : core.cmp.Eq ndwire.LinkOption := {
-  partialEqInst := ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    ndwire.LinkOption.Insts.CoreCmpEq
 }
 
 end fictionet_layer_link

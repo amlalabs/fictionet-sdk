@@ -231,6 +231,117 @@ impl<G: Generator> Stream<G> {
     }
 }
 
+/// Declares one entropy source: a secret 32-byte seed for exactly one
+/// consumer of randomness. A source is neither `Clone` nor `Copy`, so it is
+/// moved into its one consumer, and no two consumers ever read one seed or
+/// a value derived from another's.
+macro_rules! source {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        pub struct $name {
+            seed: [u8; 32],
+        }
+
+        impl $name {
+            /// The source of `seed`, which the caller draws from its
+            /// platform's randomness, for this consumer alone.
+            #[must_use]
+            pub const fn new(seed: [u8; 32]) -> Self {
+                Self { seed }
+            }
+
+            /// The `ChaCha20` keystream of the seed, at position zero.
+            #[must_use]
+            pub fn into_stream(self) -> Stream {
+                Stream::new(self.seed)
+            }
+        }
+
+        /// The seed is secret: debug output names the source only.
+        impl core::fmt::Debug for $name {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.debug_struct(stringify!($name)).finish_non_exhaustive()
+            }
+        }
+    };
+}
+
+source!(
+    /// The secret key of TCP's initial sequence numbers (RFC 6528 section
+    /// 3: `F()` keyed by a secret). Read by TCP's ISN function alone.
+    IsnKey
+);
+
+impl IsnKey {
+    /// The key, for RFC 6528's keyed function.
+    #[must_use]
+    pub const fn into_key(self) -> [u8; 32] {
+        self.seed
+    }
+}
+
+source!(
+    /// The key of TCP's SYN cookies (RFC 4987 section 3.6). Read by the
+    /// cookie function alone.
+    CookieKey
+);
+
+impl CookieKey {
+    /// The key, for the cookie's keyed hash.
+    #[must_use]
+    pub const fn into_key(self) -> [u8; 32] {
+        self.seed
+    }
+}
+
+source!(
+    /// The source of TCP's ephemeral ports (RFC 6056).
+    PortSource
+);
+
+source!(
+    /// The source of UDP's ephemeral ports (RFC 6056 section 3.3.1).
+    UdpPortSource
+);
+
+impl UdpPortSource {
+    /// The key of the ports' keystream.
+    #[must_use]
+    pub const fn into_key(self) -> [u8; 32] {
+        self.seed
+    }
+}
+
+source!(
+    /// The source of IPv6 Neighbor Discovery's random times: the Router
+    /// Solicitation delay and `ReachableTime` (RFC 4861 sections 6.3.2 and
+    /// 6.3.7).
+    NdSource
+);
+
+source!(
+    /// The source of IPv6 duplicate address detection's nonces (RFC 7527
+    /// section 4.1: "a random nonce value").
+    DadSource
+);
+
+source!(
+    /// The source of the `DHCPv4` client's transaction ids and retransmission
+    /// jitter (RFC 2131 sections 4.1 and 4.4.1).
+    DhcpSource
+);
+
+source!(
+    /// The source of DNS query ids and source ports (RFC 5452 section 9.2).
+    DnsSource
+);
+
+source!(
+    /// The source of the random cost each ICMP error takes from IP's error
+    /// budget (Linux `icmp_global_consume`; the side channel of CVE-2020-25705).
+    IcmpSource
+);
+
 /// The IEEE 754 binary64 bits of the high 53 bits of `word` divided by 2^53.
 const fn unit_bits(word: u64) -> u64 {
     let value = word >> 11;

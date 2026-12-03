@@ -9,11 +9,11 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.SynOptions
+public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.SendParams
 public import FictionetLayerTcp.Groups.Name
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 public import FictionetLayerTcp.Groups.user_Conn_close_refusal
@@ -35,6 +35,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ring::{fictionet_layer_tcp::ring::Ring<B>}::commit]:
@@ -121,19 +124,20 @@ def user.Conn.send_written_urgent
             { self with owes := true, send_buffer := r })
   | some e => ok (core.result.Result.Err e, self)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::call]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::call]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.call
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) («name» : Name)
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) (now : Std.U64) («name» : Name)
   (call : fictionet_interface_streams.Call SendParams) :
   Result ((fictionet_interface_streams.Called (fictionet_interface_streams.Call
     SendParams) user.CallError) × (Tcp M Clause0_Buffer Clause0_Runs
-    Clause0_Rows Clause0_Owed))
+    Clause0_Rows Clause0_Owed Clause0_Listeners))
   := do
   let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
   let (o, row_mut_back) ←

@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.when_elapsed
-public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
+public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
 public import FictionetLayerLink.Groups.discovery_Link_dad_refused
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_write_request
@@ -25,30 +24,35 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::unsent]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::unsent]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64)
   (_why : fictionet_interface_datagrams.SendRefusal) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let self1 ← Link.advance memoryMemoryInst self now
-  let ready ← discovery.Link.ready_owed_offset memoryMemoryInst self1
-  if ready = self1.owed_len
+  if self1.owed_len = 0#usize
   then
     let dad ← discovery.Link.ready_dad memoryMemoryInst self1 self1.now
     if dad < self1.nd.own_len
     then discovery.Link.dad_refused memoryMemoryInst self1 self1.now dad
-    else Link.drop_unsent memoryMemoryInst self1 self1.now ready
-  else Link.drop_unsent memoryMemoryInst self1 self1.now ready
+    else Link.drop_unsent memoryMemoryInst self1 self1.now
+  else Link.drop_unsent memoryMemoryInst self1 self1.now
 
 end fictionet_layer_link

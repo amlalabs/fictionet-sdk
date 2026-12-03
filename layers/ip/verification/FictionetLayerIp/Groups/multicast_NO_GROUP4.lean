@@ -2,12 +2,14 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Icmp
-public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.NO_PMTU4
+public import FictionetLayerIp.Groups.Pmtu6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.NO_PMTU6
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
@@ -34,57 +36,110 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::NO_GROUP4]
     Source: 'layers/ip/src/multicast.rs'
     Visibility: public -/
 @[global_simps, irreducible] def multicast.NO_GROUP4 : Std.U32 := 0#u32
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::new]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::new]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.new
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (config : Config) (v4 : Clause0_Addresses4) (v6 : Clause0_Addresses6)
-  (rt4 : Clause0_Routes4) (rt6 : Clause0_Routes6)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers) (config : Config) (v4 : Clause0_Addresses4)
+  (v6 : Clause0_Addresses6)
+  (route_tables : (Clause0_Routes4 × Clause0_Routes6))
   (owed : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers)
+  (path_mtus : (Clause0_PathMtu4 × Clause0_PathMtu6))
+  (groups : (Clause0_Groups4 × Clause0_Groups6)) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause0_Peers)
   := do
-  let l ← icmp.Limit.new
-  let p ← payload_limits config.mtu
-  let a := Array.repeat 8#usize multicast.NO_GROUP4
-  let a1 := Array.repeat 8#usize multicast.NO_GROUP6
-  let a2 := Array.repeat 61#usize NO_PMTU6
-  let a3 := Array.repeat 61#usize NO_PMTU4
-  let (s, as_mut_back) ←
-    memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
-  let s1 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s NO_CIDR4
-  let (s2, as_mut_back1) ←
-    memoryMemoryInst.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut v6
-  let s3 ← core.slice.Slice.fill Cidr6.Insts.CoreCloneClone s2 NO_CIDR6
-  let (s4, as_mut_back2) ←
-    memoryMemoryInst.coreconvertAsMutSelf_Routes4SliceRoute4Inst.as_mut rt4
+  let (rt4, rt6) := route_tables
+  let s ←
+    memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref v4
+  let i := Slice.len s
+  let s1 ←
+    memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref v6
+  let i1 := Slice.len s1
+  let s2 ←
+    memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref rt4
+  let i2 := Slice.len s2
+  let s3 ←
+    memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref rt6
+  let i3 := Slice.len s3
+  let (groups4, groups6) := groups
+  let s4 ←
+    memoryMemoryInst.coreconvertAsRefSelf_Groups4SliceU32Inst.as_ref groups4
+  let i4 := Slice.len s4
   let s5 ←
-    core.slice.Slice.fill routes.Route4.Insts.CoreCloneClone s4
-      routes.NO_ROUTE4
-  let (s6, as_mut_back3) ←
-    memoryMemoryInst.coreconvertAsMutSelf_Routes6SliceRoute6Inst.as_mut rt6
+    memoryMemoryInst.coreconvertAsRefSelf_Groups6SliceU128Inst.as_ref groups6
+  let i5 := Slice.len s5
+  let (pmtu4, pmtu6) := path_mtus
+  let s6 ←
+    memoryMemoryInst.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref
+      pmtu4
+  let i6 := Slice.len s6
   let s7 ←
-    core.slice.Slice.fill routes.Route6.Insts.CoreCloneClone s6
+    memoryMemoryInst.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref pmtu6
+  let i7 := Slice.len s7
+  let l ← icmp.Limit.with_burst config.icmp_error_rate.burst
+  let p ← payload_limits config.mtu
+  let (s8, as_mut_back) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
+  let s9 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s8 NO_CIDR4
+  let (s10, as_mut_back1) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut v6
+  let s11 ← core.slice.Slice.fill Cidr6.Insts.CoreCloneClone s10 NO_CIDR6
+  let (s12, as_mut_back2) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Routes4SliceRoute4Inst.as_mut rt4
+  let s13 ←
+    core.slice.Slice.fill routes.Route4.Insts.CoreCloneClone s12
+      routes.NO_ROUTE4
+  let (s14, as_mut_back3) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Routes6SliceRoute6Inst.as_mut rt6
+  let s15 ←
+    core.slice.Slice.fill routes.Route6.Insts.CoreCloneClone s14
       routes.NO_ROUTE6
-  let v41 := as_mut_back s1
-  let v61 := as_mut_back1 s3
-  let rt41 := as_mut_back2 s5
-  let rt61 := as_mut_back3 s7
+  let (s16, as_mut_back4) ←
+    memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
+      pmtu4
+  let s17 ← core.slice.Slice.fill PathMtu4.Insts.CoreCloneClone s16 NO_PMTU4
+  let (s18, as_mut_back5) ←
+    memoryMemoryInst.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst.as_mut pmtu6
+  let s19 ← core.slice.Slice.fill Pmtu6.Insts.CoreCloneClone s18 NO_PMTU6
+  let (s20, as_mut_back6) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Groups4SliceU32Inst.as_mut groups4
+  let s21 ← core.slice.Slice.fill core.clone.CloneU32 s20 multicast.NO_GROUP4
+  let (s22, as_mut_back7) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Groups6SliceU128Inst.as_mut groups6
+  let s23 ←
+    core.slice.Slice.fill core.clone.CloneU128 s22 multicast.NO_GROUP6
+  let v41 := as_mut_back s9
+  let v61 := as_mut_back1 s11
+  let rt41 := as_mut_back2 s13
+  let rt61 := as_mut_back3 s15
+  let groups41 := as_mut_back6 s21
+  let groups61 := as_mut_back7 s23
+  let pmtu61 := as_mut_back5 s19
+  let pmtu41 := as_mut_back4 s17
   ok
     {
       config,
@@ -92,7 +147,10 @@ def Host.new
       v4_len := 0#usize,
       v6 := v61,
       v6_len := 0#usize,
+      address_limits := (i, i1),
       last4 := (0#u32, none),
+      last4_source := 0#u32,
+      identification := 0#u32,
       last6 := (0#u128, 0#u128, none),
       limit := l,
       limit4 := l,
@@ -100,6 +158,7 @@ def Host.new
       payload_max := p,
       routes4_len := 0#usize,
       routes6_len := 0#usize,
+      route_limits := (i2, i3),
       now := 0#u64,
       last4_until := core.num.U64.MAX,
       last6_until := core.num.U64.MAX,
@@ -113,12 +172,16 @@ def Host.new
       redirect4_gw := 0#u32,
       groups4_len := 0#usize,
       groups6_len := 0#usize,
-      groups4 := a,
-      groups6 := a1,
-      pmtu6 := a2,
+      groups4 := groups41,
+      multicast_groups := (i4, i5),
+      groups6 := groups61,
+      pmtu6 := pmtu61,
+      path_mtu_entries := (i6, i7),
+      learned_pmtu := (false, false),
       link_mtu6 := 0#u32,
       acquiring4 := Acquiring.No,
-      pmtu4 := a3
+      pmtu4 := pmtu41,
+      random := none
     }
 
 end fictionet_layer_ip

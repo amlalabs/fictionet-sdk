@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetEngineDns.Groups.responder_names_copy_loop
 public import FictionetEngineDns.Groups.responder_read_Opt
-public import FictionetEngineDns.Groups.responder_write_Reply
+public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_write_EDE_BLOCKED

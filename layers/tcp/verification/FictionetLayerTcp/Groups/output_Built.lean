@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.output_Plan
-public import FictionetLayerTcp.Groups.Prepared
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::Built]
     Source: 'layers/tcp/src/output.rs'
@@ -27,25 +29,5 @@ structure output.Built where
   plan : output.Plan
   header : Std.Usize
   window : Std.U16
-
-/-- [fictionet_layer_tcp::Tcp]
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
-  (Clause0_Rows : Type _) (Clause0_Owed : Type _) where
-  rows : Clause0_Rows
-  owed : Clause0_Owed
-  owed_start : Std.Usize
-  owed_len : Std.Usize
-  key : Array Std.U8 32#usize
-  turn : Std.Usize
-  prepared : Prepared
-  built : output.Built
-  reports_owed : Bool
-  advice_owed : Bool
-  deferred_mask : Std.U8
-  deferred_at : Std.U64
-  clock : Std.U64
-  link_mtu : (Std.U32 × Std.U32)
 
 end fictionet_layer_tcp

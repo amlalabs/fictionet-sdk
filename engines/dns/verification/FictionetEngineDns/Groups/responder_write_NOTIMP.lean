@@ -5,6 +5,7 @@ public import FictionetEngineDns.Groups.responder_names_octet
 public import FictionetEngineDns.Groups.responder_read_Opt
 public import FictionetEngineDns.Groups.responder_read_Turn
 public import FictionetEngineDns.Groups.responder_read_expand_loop
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Ask
@@ -12,6 +13,7 @@ public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_write_TCP_LIMIT
 public import FictionetEngineDns.Groups.responder_write_NOERROR
+public import FictionetEngineDns.Groups.responder_write_AnyAnswer_on
 public import FictionetEngineDns.Groups.responder_write_BADVERS
 public import FictionetEngineDns.Groups.responder_write_REFUSED
 public import FictionetEngineDns.Groups.responder_write_FORMERR
@@ -121,6 +123,7 @@ def responder.resolve.Server.answer
           | none => ok (responder.Outcome.Dropped, self, out)
           | some asked =>
             let reply ← responder.write.Reply.empty opt
+            let aa ← responder.write.AnyAnswer.on on
             let (s, as_mut_back) ←
               MemoryInst.coreconvertAsMutSelf_StageSliceU8Inst.as_mut
                 self.arenas.stage
@@ -148,7 +151,8 @@ def responder.resolve.Server.answer
                         qname_len := len,
                         qtype := asked.kind,
                         qclass := asked.class,
-                        staged := len
+                        staged := len,
+                        any := aa
                     } on out
                 else
                   let t := as_mut_back s1
@@ -162,7 +166,8 @@ def responder.resolve.Server.answer
                         qname_len := len,
                         qtype := asked.kind,
                         qclass := asked.class,
-                        staged := len
+                        staged := len,
+                        any := aa
                     } on out ask
               else
                 let t := as_mut_back s1
@@ -177,8 +182,31 @@ def responder.resolve.Server.answer
                       qname_len := len,
                       qtype := asked.kind,
                       qclass := asked.class,
-                      staged := len
+                      staged := len,
+                      any := aa
                   } on out
       else responder.resolve.Server.malformed MemoryInst self q query on out
+
+/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::answer_truncated]:
+    Source: 'engines/dns/src/responder/resolve.rs'
+    Visibility: public -/
+def responder.resolve.Server.answer_truncated
+  {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
+  {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
+  {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
+  Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
+  Clause0_Sections)
+  (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
+  Clause0_Octets Clause0_Stage Clause0_Sections) (query : Slice Std.U8)
+  (out : Slice Std.U8) (ask : responder.Ask) :
+  Result (responder.Outcome × (responder.Server M Clause0_Zones
+    Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
+    Clause0_Sections) × (Slice Std.U8))
+  := do
+  let (outcome, self1, out1) ←
+    responder.resolve.Server.answer MemoryInst
+      { self with truncate := responder.Truncate.Always }
+      responder.Transport.Udp query out ask
+  ok (outcome, { self1 with truncate := responder.Truncate.AsNeeded }, out1)
 
 end fictionet_engine_dns

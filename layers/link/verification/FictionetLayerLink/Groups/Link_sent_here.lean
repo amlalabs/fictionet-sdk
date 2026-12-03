@@ -7,7 +7,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.discovery_Link_replace_pending_reply
+public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP
@@ -29,18 +29,22 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::sent_here]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::sent_here]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.sent_here
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
-  («from» : Array Std.U8 6#usize) (kind : Std.U16)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) («from» : Array Std.U8 6#usize) (kind : Std.U16)
   (cast : fictionet_interface_packets.LinkCast) :
   Result Bool
   := do
@@ -58,22 +62,23 @@ def Link.sent_here
     else ok false
   else ok false
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::client]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::client]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.client
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
-  («from» : Array Std.U8 6#usize) (kind : Std.U16)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) («from» : Array Std.U8 6#usize) (kind : Std.U16)
   (cast : fictionet_interface_packets.LinkCast) (data : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp
     (Slice Std.U8)) fictionet_interface_frames.Device) × (Link M
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-    Clause0_Routers6 Clause0_Owed))
+    Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
   := do
   let b ← Link.sent_here memoryMemoryInst self «from» kind cast
   if b

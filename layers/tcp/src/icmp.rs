@@ -4,7 +4,8 @@
 use fictionet_interface_datagrams::IcmpMessage;
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
-use fictionet_proto_tcp::segment::Network;
+use fictionet_proto_ip::{ipv4, ipv6};
+use fictionet_proto_tcp::segment::{FIXED_LEN, Network};
 
 use crate::arrive::TIMESTAMPS_LEN;
 use crate::assemble::Run;
@@ -68,7 +69,10 @@ pub enum Effect {
 /// The smallest IPv4 MTU (RFC 791 section 3.2: "Every internet module must
 /// be able to forward a datagram of 68 octets without further
 /// fragmentation"): a smaller one reported is not believed.
-pub const MTU_MIN_V4: u32 = 68;
+pub const MTU_MIN_V4: u32 = ipv4::MIN_FORWARD_MTU as u32;
+// The default IPv4 path MTU floor shared with the IP layer.
+pub const PATH_MTU_FLOOR_V4: u64 =
+    fictionet_interface_datagrams::DEFAULT_IPV4_PATH_MTU_FLOOR as u64;
 /// The IPv6 minimum link MTU (RFC 8200 section 5).
 ///
 /// A Packet Too Big reporting less than 1280 is discarded (RFC 8201
@@ -139,24 +143,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(said, Reading::Quench) {
             return Effect::Kept;
         }
-        let position = lift_seq(self.incarnation.send.una, quoted_seq);
-        if position < self.incarnation.send.una {
-            return Effect::Kept;
-        }
-        if position >= self.incarnation.send.max {
+        if !self.sent_unacknowledged(quoted_seq) {
             return Effect::Kept;
         }
         if let Reading::TooBig(mtu) = said {
-            let old_mss = self.incarnation.congestion.mss;
-            self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
-            let new_mss = self.incarnation.congestion.mss;
-            if new_mss < old_mss
-                && self.incarnation.send.una == self.incarnation.send.iss.saturating_add(1)
+            let previous_mss = self.incarnation.agreed.send_mss;
+            self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes, true);
+            if (self.incarnation.agreed.send_mss < previous_mss)
+                & (self.incarnation.send.iss < self.incarnation.send.una)
             {
-                // Preserve the initial window's size in segments after a path reduction.
-                self.incarnation.congestion.cwnd =
-                    ((u128::from(self.incarnation.congestion.cwnd) * u128::from(new_mss))
-                        / u128::from(old_mss)) as u64;
+                let send = &self.incarnation.send;
+                self.flight
+                    .begin_retry(send.una, send.max, self.incarnation.agreed.send_mss);
+                self.owes = true;
             }
             return Effect::Kept;
         }
@@ -179,10 +178,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if abort { Effect::Abort } else { Effect::Kept }
     }
 
+    /// Whether `quoted_seq` is a sequence number this end sent and has not
+    /// seen acknowledged: SND.UNA up to SND.MAX (RFC 5927 section 4.1;
+    /// Linux `tcp_v4_err`).
+    #[must_use]
+    pub const fn sent_unacknowledged(&self, quoted_seq: u32) -> bool {
+        let position = lift_seq(self.incarnation.send.una, quoted_seq);
+        (position >= self.incarnation.send.una) & (position < self.incarnation.send.max)
+    }
+
+    /// A hard error aborting SYN-SENT or SYN-RECEIVED (RFC 1122 4.2.3.9):
+    /// a passive SYN-RECEIVED row goes back to LISTEN (RFC 9293 section
+    /// 3.10.7.4) unless the user has called CLOSE (section 3.10.4); any
+    /// other row is CLOSED. Answers whether the row is back in LISTEN.
     pub(crate) const fn hard_icmp_close(&mut self) -> bool {
-        let passive = matches!(self.incarnation.opened, Opened::Passive);
+        let passive = matches!(self.incarnation.opened, Opened::Passive) & !self.closed_by_user();
         if passive {
-            self.listen_again();
+            self.passive_back_to_listen();
         } else {
             self.close_row();
             self.send_buffer.clear();
@@ -200,27 +212,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// greatest RFC 1191 section 7 plateau strictly less than the quoted
     /// datagram's Total Length (reduced by `4 * IHL` when not below the
     /// current PMTU estimate per RFC 1191 section 5) and ignores notices
-    /// that do not lower the current PMTU (RFC 1191 section 6.4). For IPv6,
+    /// that do not lower the current PMTU (RFC 1191 section 6.4). The IPv4
+    /// ICMP estimate stays at or above the configured IPv4 floor. For IPv6,
     /// Packet Too Big reporting less than `MTU_MIN_V6` is discarded (RFC
     /// 8201 section 4). Also lowers `congestion.mss` to match the reduced
     /// SMSS (RFC 5681 section 2).
-    pub(crate) fn path_mtu(&mut self, mtu: u32, quoted_total_len: u16, quoted_ihl_bytes: u16) {
+    pub(crate) fn path_mtu(
+        &mut self,
+        mtu: u32,
+        quoted_total_len: u16,
+        quoted_ihl_bytes: u16,
+        from_icmp: bool,
+    ) {
         let v6 = matches!(self.incarnation.ends.network, Network::V6 { .. });
         let (ip, floor) = if v6 {
-            (40, MTU_MIN_V6)
+            (ipv6::HEADER as u64, MTU_MIN_V6)
         } else {
-            (20, MTU_MIN_V4)
+            (ipv4::HEADER_MIN as u64, MTU_MIN_V4)
         };
         let options = match self.incarnation.agreed.stamps {
             Stamps::On => TIMESTAMPS_LEN,
             Stamps::Off => 0,
         };
-        let reported = if v6 {
-            if mtu < floor {
-                return;
-            }
-            mtu
-        } else if mtu == 0 {
+        let reported = if !v6 && mtu == 0 {
             if quoted_total_len == 0 {
                 return;
             }
@@ -228,7 +242,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.send_cold.path_mss,
                 self.incarnation.agreed.send_mss.saturating_add(options),
             );
-            let cur_pmtu = cur_raw.saturating_add(ip + 20);
+            let cur_pmtu = cur_raw.saturating_add(ip + FIXED_LEN as u64);
             let total = u64::from(quoted_total_len);
             let corrected = if total >= cur_pmtu {
                 total.saturating_sub(u64::from(quoted_ihl_bytes))
@@ -242,11 +256,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if reported < floor {
             return;
         }
-        let room = u64::from(reported);
-        if room <= ip + 20 + options {
+        let room = if from_icmp && !v6 {
+            crate::seq::max64(
+                u64::from(reported),
+                u64::from(self.flight.ipv4_path_mtu_floor),
+            )
+        } else {
+            u64::from(reported)
+        };
+        let header_len = ip + FIXED_LEN as u64;
+        if room <= header_len + options {
             return;
         }
-        let raw_mss = room - ip - 20;
+        let raw_mss = room - header_len;
         if raw_mss < self.incarnation.send_cold.path_mss {
             self.incarnation.send_cold.path_mss = raw_mss;
         }
@@ -255,7 +277,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.agreed.send_mss = mss;
             self.owes = true;
         }
-        if mss < self.incarnation.congestion.mss {
+        let old_mss = self.incarnation.congestion.mss;
+        if mss < old_mss {
             // No data goes out before our SYN is acknowledged: in SYN-RECEIVED
             // and in the states a CLOSE there leaves (SND.UNA = ISS) the
             // initial window follows the new SMSS (RFC 5681 section 3.1).
@@ -265,6 +288,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.congestion = self.incarnation.congestion.lowered_before_data(mss);
             } else {
                 self.incarnation.congestion.mss = mss;
+            }
+            if self.incarnation.send.una == self.incarnation.send.iss.saturating_add(1) {
+                // Preserve the initial window's size in segments after a path reduction.
+                self.incarnation.congestion.cwnd =
+                    ((u128::from(self.incarnation.congestion.cwnd) * u128::from(mss))
+                        / u128::from(old_mss)) as u64;
             }
         }
     }

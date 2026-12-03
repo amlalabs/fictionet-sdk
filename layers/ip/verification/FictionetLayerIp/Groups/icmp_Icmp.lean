@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::Icmp]
     Source: 'layers/ip/src/icmp.rs'
@@ -24,12 +27,16 @@ namespace fictionet_layer_ip
 structure icmp.Icmp (M : Type _) (Clause0_Addresses4 : Type _)
   (Clause0_Addresses6 : Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 :
   Type _) (Clause0_Slots : Type _) (Clause0_Reassembly : Type _)
-  (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) where
+  (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) (Clause0_PathMtu4
+  : Type _) (Clause0_PathMtu6 : Type _) (Clause0_Groups4 : Type _)
+  (Clause0_Groups6 : Type _) (Clause0_Peers : Type _) where
   queue : Clause0_Messages
   bytes : Clause0_MessageBytes
   count : Std.Usize
   size : Std.Usize
   start : Std.Usize
   len : Std.Usize
+  peers : Clause0_Peers
+  peer_places : Std.Usize
 
 end fictionet_layer_ip

@@ -10,6 +10,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.UDP
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_is_unicast4
@@ -19,6 +20,8 @@ public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
+public import FictionetLayerIp.Groups.v4_source_routed_loop
+public import FictionetLayerIp.Groups.v4_icmp
 public import FictionetLayerIp.Groups.v4_is_fragment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,8 +39,11 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::acquired4]: loop 0:
+/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::acquired4]: loop 0:
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 @[rust_loop]
@@ -63,19 +69,24 @@ def v4.Host.acquired4_loop
   else ok true
 partial_fixpoint
 
-/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::acquired4]:
+/-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers>}::acquired4]:
     Source: 'layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.Host.acquired4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (h : fictionet_proto_ip.ipv4.Header)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) (h : fictionet_proto_ip.ipv4.Header)
   (link : fictionet_interface_packets.LinkCast) :
   Result Bool
   := do
@@ -107,12 +118,17 @@ def v4.acquired
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (link : fictionet_interface_packets.LinkCast)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) (link : fictionet_interface_packets.LinkCast)
   (p : Slice Std.U8) :
   Result (fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
@@ -143,54 +159,65 @@ def v4.arrive
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (ip : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) (now : Std.U64)
   (link : fictionet_interface_packets.LinkCast) (p : Slice Std.U8) :
   Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken) × (Ip M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+    Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6 Clause0_Peers))
   := do
   let o ← v4.taken p
   match o with
   | none => ok (fictionet_core.layer.Arrival.Done, ip)
   | some h =>
-    let cast ←
-      v4.Host.addressed4 memoryMemoryInst ip.host h.source h.destination link
-    let b ←
-      match cast with
-      | v4.Cast4.Ours => ok false
-      | v4.Cast4.Broadcast => ok false
-      | v4.Cast4.Multicast => ok false
-      | v4.Cast4.Not => ok true
-      | v4.Cast4.Acquiring => ok false
+    let b ← v4.source_routed h p
     if b
-    then
-      let (a, b1) ←
-        match ip.host.acquiring4 with
-        | Acquiring.No => ok (Acquiring.No, false)
-        | Acquiring.OnLink => ok (Acquiring.OnLink, true)
+    then ok (fictionet_core.layer.Arrival.Done, ip)
+    else
+      let cast ←
+        v4.Host.addressed4 memoryMemoryInst ip.host h.source h.destination link
+      let b1 ←
+        match cast with
+        | v4.Cast4.Ours => ok false
+        | v4.Cast4.Broadcast => ok false
+        | v4.Cast4.Multicast => ok false
+        | v4.Cast4.Not => ok true
+        | v4.Cast4.Acquiring => ok false
       if b1
       then
-        let a1 ←
-          v4.acquired memoryMemoryInst { ip.host with acquiring4 := a } link p
-        ok (a1, { ip with host := { ip.host with acquiring4 := a } })
+        let (a, b2) ←
+          match ip.host.acquiring4 with
+          | Acquiring.No => ok (Acquiring.No, false)
+          | Acquiring.OnLink => ok (Acquiring.OnLink, true)
+        if b2
+        then
+          let a1 ←
+            v4.acquired memoryMemoryInst { ip.host with acquiring4 := a } link
+              p
+          ok (a1, { ip with host := { ip.host with acquiring4 := a } })
+        else
+          ok (fictionet_core.layer.Arrival.Done,
+            { ip with host := { ip.host with acquiring4 := a } })
       else
-        ok (fictionet_core.layer.Arrival.Done,
-          { ip with host := { ip.host with acquiring4 := a } })
-    else
-      let b1 ← v4.is_fragment h
-      if b1
-      then v4.fragment memoryMemoryInst ip now link p
-      else
-        let (a, h1) ←
-          v4.deliver memoryMemoryInst ip.host now h { cast, link } p
-        ok (a, { ip with host := h1 })
+        let b2 ← v4.is_fragment h
+        if b2
+        then v4.fragment memoryMemoryInst ip now link p
+        else
+          let (a, h1) ←
+            v4.deliver memoryMemoryInst ip.host now h { cast, link } p
+          ok (a, { ip with host := h1 })
 
 end fictionet_layer_ip

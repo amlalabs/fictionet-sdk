@@ -18,15 +18,16 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::Dad> for fictionet_layer_link::nd::Dad}::eq]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Dad.Insts.CoreCmpPartialEqDad.eq
   (self : nd.Dad) (other : nd.Dad) : Result Bool := do
-  if self.sent = other.sent
-  then ok (self.received = other.received)
-  else ok false
+  ok (self.sent = other.sent)
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::Dad> for fictionet_layer_link::nd::Dad}]
     Source: 'layers/link/src/nd.rs' -/

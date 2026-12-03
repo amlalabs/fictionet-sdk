@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::{impl core::cmp::PartialEq<fictionet_layer_tcp::memory::Layout> for fictionet_layer_tcp::memory::Layout}::eq]:
     Source: 'layers/tcp/src/memory.rs'
@@ -34,8 +37,11 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
         then
           if self.runs = other.runs
           then
-            if self.run_places = other.run_places
-            then ok (self.owed = other.owed)
+            if self.early = other.early
+            then
+              if self.run_places = other.run_places
+              then ok (self.owed = other.owed)
+              else ok false
             else ok false
           else ok false
         else ok false

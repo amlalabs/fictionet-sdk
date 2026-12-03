@@ -10,10 +10,10 @@
 //! them until the datagram is whole; an ICMP message IP owes is written
 //! once, into its place, because IP keeps it until it is sent.
 
-use crate::icmp::Message;
-use crate::reasm::{DATA_MAX, Slot, slot_bytes};
+use crate::icmp::{Message, Peer};
+use crate::reasm::{DATA_MAX, Slot, arena_bytes, pages_for};
 use crate::routes::{ROUTES, Route4, Route6};
-use crate::{Cidr4, Cidr6};
+use crate::{Cidr4, Cidr6, PathMtu4, Pmtu6};
 
 /// Every arena of the layer, named by one type.
 pub trait Memory: Sized {
@@ -29,7 +29,8 @@ pub trait Memory: Sized {
     type Routes6: AsRef<[Route6]> + AsMut<[Route6]>;
     /// The reassembly slots, one datagram each: a table arena.
     type Slots: AsRef<[Slot]> + AsMut<[Slot]>;
-    /// The reassembly octets, [`slot_bytes`] for each slot: a byte arena.
+    /// The reassembly octets, the assembly area and the pages
+    /// ([`arena_bytes`]): a byte arena.
     type Reassembly: AsRef<[u8]> + AsMut<[u8]>;
     /// The ICMP messages owed, as a ring: a table arena of each one's
     /// length and next hop.
@@ -37,6 +38,17 @@ pub trait Memory: Sized {
     /// The octets of the ICMP messages owed, one run per place of
     /// `Messages`: a byte arena.
     type MessageBytes: AsRef<[u8]> + AsMut<[u8]>;
+    /// Storage for IPv4 path MTU estimates.
+    type PathMtu4: AsRef<[PathMtu4]> + AsMut<[PathMtu4]>;
+    /// Storage for IPv6 path MTU estimates.
+    type PathMtu6: AsRef<[Pmtu6]> + AsMut<[Pmtu6]>;
+    /// IPv4 dynamic multicast memberships.
+    type Groups4: AsRef<[u32]> + AsMut<[u32]>;
+    /// IPv6 dynamic multicast memberships.
+    type Groups6: AsRef<[u128]> + AsMut<[u128]>;
+    /// The hosts ICMP messages went to lately, each with its own limit
+    /// (Linux `inet_peer` with `icmp_ratelimit`): a table arena.
+    type Peers: AsRef<[Peer]> + AsMut<[Peer]>;
 }
 
 /// The limits the user sets.
@@ -50,8 +62,16 @@ pub struct Limits {
     pub routes4: usize,
     /// How many static IPv6 routes the interface holds.
     pub routes6: usize,
-    /// How many datagrams are reassembled at once.
+    /// Places for learned IPv4 and IPv6 path MTUs.
+    pub path_mtu_entries: (usize, usize),
+    /// Dynamic multicast membership places for IPv4 and IPv6.
+    pub multicast_groups: (usize, usize),
+    /// How many datagrams are reassembled at once, at most.
     pub slots: usize,
+    /// How many pages of [`PAGE`](crate::PAGE) data octets reassembly holds at once:
+    /// the bound on the memory its fragments hold (Linux
+    /// `ipfrag_high_thresh`).
+    pub pages: usize,
     /// The most data octets of a datagram reassembled: at least 576 less
     /// its header for IPv4 (RFC 1122 section 3.3.2), 1500 for IPv6 (RFC
     /// 8200 section 5), at most [`DATA_MAX`].
@@ -63,12 +83,18 @@ pub struct Limits {
     /// The longest ICMP message kept, its IP header included: the link's
     /// MTU. A message longer is not sent.
     pub message_bytes: usize,
+    /// How many hosts the per-destination ICMP limit tracks at once. A host
+    /// whose limit has refilled frees its place; when no place is free, no
+    /// limited message goes to a new host.
+    pub peers: usize,
 }
 
 impl Limits {
-    /// Four addresses and eight static routes of each family, four datagrams
-    /// of `data_max` data octets reassembled at once, two ICMP messages of up
-    /// to `mtu` octets owed.
+    /// Four addresses and eight static routes of each family, pages for
+    /// four datagrams of `data_max` data octets in reassembly and a slot
+    /// for each page, [`QUEUE`](crate::QUEUE) ICMP messages of up to `mtu`
+    /// octets owed, and [`PEERS`](crate::PEERS) hosts the ICMP limit
+    /// tracks.
     #[must_use]
     pub const fn new(mtu: usize, data_max: usize) -> Self {
         Self {
@@ -76,10 +102,14 @@ impl Limits {
             addresses6: crate::ADDRESSES,
             routes4: ROUTES,
             routes6: ROUTES,
-            slots: crate::reasm::SLOTS,
+            path_mtu_entries: (crate::PMTU4_SLOTS, crate::PMTU6_SLOTS),
+            multicast_groups: (crate::GROUPS, crate::GROUPS),
+            slots: pages_for(data_max),
+            pages: pages_for(data_max),
             data_max,
             messages: crate::icmp::QUEUE,
             message_bytes: mtu,
+            peers: crate::icmp::PEERS,
         }
     }
 }
@@ -96,13 +126,19 @@ pub struct Layout {
     pub routes4: usize,
     /// Places for static IPv6 routes.
     pub routes6: usize,
+    /// Places for learned IPv4 and IPv6 path MTUs.
+    pub path_mtu_entries: (usize, usize),
+    /// Places for IPv4 and IPv6 multicast memberships.
+    pub multicast_groups: (usize, usize),
     /// Reassembly slots.
     pub slots: usize,
-    /// The most data octets of a datagram reassembled, a multiple of eight
-    /// no more than [`DATA_MAX`].
+    /// Reassembly pages.
+    pub pages: usize,
+    /// The most data octets of a datagram reassembled, no more than
+    /// [`DATA_MAX`].
     pub data_max: usize,
-    /// Octets of the reassembly arena: [`slot_bytes`] of `data_max` for
-    /// each slot.
+    /// Octets of the reassembly arena: [`arena_bytes`] of `data_max` and
+    /// `pages`.
     pub reassembly_bytes: usize,
     /// Places for ICMP messages owed.
     pub messages: usize,
@@ -110,10 +146,11 @@ pub struct Layout {
     pub message_bytes: usize,
     /// Octets of the ICMP messages' arena: `message_bytes` for each place.
     pub messages_bytes: usize,
+    /// Places for the hosts the per-destination ICMP limit tracks.
+    pub peers: usize,
 }
 
-/// What `limits` need. The data of a slot is a whole number of eight-octet
-/// blocks (RFC 791 section 3.2), and no more than [`DATA_MAX`].
+/// What `limits` need. The data of a slot is no more than [`DATA_MAX`].
 #[must_use]
 pub const fn layout(limits: &Limits) -> Layout {
     let capped = if limits.data_max > DATA_MAX {
@@ -121,18 +158,24 @@ pub const fn layout(limits: &Limits) -> Layout {
     } else {
         limits.data_max
     };
-    let data_max = capped / 8 * 8;
+    // Every fragment but the last carries a multiple of eight octets (RFC
+    // 791 section 3.2); the datagram need not.
+    let data_max = capped;
     Layout {
         addresses4: limits.addresses4,
         addresses6: limits.addresses6,
         routes4: limits.routes4,
         routes6: limits.routes6,
+        path_mtu_entries: limits.path_mtu_entries,
+        multicast_groups: limits.multicast_groups,
         slots: limits.slots,
+        pages: limits.pages,
         data_max,
-        reassembly_bytes: limits.slots * slot_bytes(data_max),
+        reassembly_bytes: arena_bytes(data_max, limits.pages),
         messages: limits.messages,
         message_bytes: limits.message_bytes,
-        messages_bytes: limits.messages * limits.message_bytes,
+        messages_bytes: limits.messages.saturating_mul(limits.message_bytes),
+        peers: limits.peers,
     }
 }
 
@@ -155,6 +198,16 @@ pub struct Arenas<M: Memory> {
     pub messages: M::Messages,
     /// Their octets.
     pub message_bytes: M::MessageBytes,
+    /// The IPv4 path MTU cache.
+    pub path_mtu4: M::PathMtu4,
+    /// The IPv6 path MTU cache.
+    pub path_mtu6: M::PathMtu6,
+    /// The IPv4 membership table.
+    pub groups4: M::Groups4,
+    /// The IPv6 membership table.
+    pub groups6: M::Groups6,
+    /// The per-destination ICMP limits.
+    pub peers: M::Peers,
 }
 
 impl<M: Memory> Arenas<M> {
@@ -162,6 +215,13 @@ impl<M: Memory> Arenas<M> {
     /// says.
     #[must_use]
     pub fn fit(&self, layout: &Layout) -> bool {
+        if self.path_mtu4.as_ref().len() < layout.path_mtu_entries.0
+            || self.path_mtu6.as_ref().len() < layout.path_mtu_entries.1
+            || self.groups4.as_ref().len() < layout.multicast_groups.0
+            || self.groups6.as_ref().len() < layout.multicast_groups.1
+        {
+            return false;
+        }
         if self.addresses4.as_ref().len() < layout.addresses4 {
             return false;
         }
@@ -181,6 +241,9 @@ impl<M: Memory> Arenas<M> {
             return false;
         }
         if self.messages.as_ref().len() < layout.messages {
+            return false;
+        }
+        if self.peers.as_ref().len() < layout.peers {
             return false;
         }
         self.message_bytes.as_ref().len() >= layout.messages_bytes

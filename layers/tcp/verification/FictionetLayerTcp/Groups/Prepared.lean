@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::Prepared]
     Source: 'layers/tcp/src/lib.rs'
@@ -26,76 +29,5 @@ inductive Prepared where
 | Nothing : Prepared
 | Reset : Prepared
 | Row : Std.Usize → Prepared
-
-/-- [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Prepared}::clone]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Prepared.Insts.CoreCloneClone.clone
-  (self : Prepared) : Result Prepared := do
-  ok self
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Prepared}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Prepared.Insts.CoreCloneClone : core.clone.Clone Prepared := {
-  clone := Prepared.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::Copy for fictionet_layer_tcp::Prepared}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Prepared.Insts.CoreMarkerCopy : core.marker.Copy Prepared := {
-  cloneInst := Prepared.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::Prepared}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Prepared.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq Prepared := {
-}
-
-/-- [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Prepared> for fictionet_layer_tcp::Prepared}::eq]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Prepared.Insts.CoreCmpPartialEqPrepared.eq
-  (self : Prepared) (other : Prepared) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | Prepared.Nothing => ok true
-    | Prepared.Reset => ok true
-    | Prepared.Row __self_0 =>
-      match other with
-      | Prepared.Nothing => ok true
-      | Prepared.Reset => ok true
-      | Prepared.Row __arg1_0 =>
-        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Prepared> for fictionet_layer_tcp::Prepared}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Prepared.Insts.CoreCmpPartialEqPrepared : core.cmp.PartialEq Prepared
-  Prepared := {
-  eq := Prepared.Insts.CoreCmpPartialEqPrepared.eq
-}
-
-/-- [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Prepared}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Prepared.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : Prepared) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Prepared}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Prepared.Insts.CoreCmpEq : core.cmp.Eq Prepared := {
-  partialEqInst := Prepared.Insts.CoreCmpPartialEqPrepared
-  assert_fields_are_eq := Prepared.Insts.CoreCmpEq.assert_fields_are_eq
-}
 
 end fictionet_layer_tcp

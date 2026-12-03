@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.SynOptions
 public import FictionetLayerTcp.Groups.PROTOCOL
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,6 +19,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::send_of_owed]:

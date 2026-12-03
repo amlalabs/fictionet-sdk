@@ -678,11 +678,12 @@ fn ack_sack() {
     assert!(seen.board_nonempty > 0);
 }
 
-/// A first segment put off under a zero window at the clock's last value
-/// (`FAR`), then one arrival at that clock: an ECN-Echo ACK or a plain ACK,
-/// with the window reopened or still zero. A waiting idle hand-off after it
-/// keeps the probe clock and the retransmission deadline at `FAR` (the
-/// `idle_probe_sync` `FAR` branch); an ECN-Echo re-arm saturates to `FAR`.
+/// A first segment put off under a zero window at `now = FAR`, which runs
+/// at the clock's last value (`FAR - 1`, `seq::clock_at`), then one arrival
+/// at that clock: an ECN-Echo ACK or a plain ACK, with the window reopened
+/// or still zero. The probe clock starts at `FAR - 1`; a waiting idle
+/// hand-off after the ACK leaves the probe clock and the retransmission
+/// deadline at `FAR`; an ECN-Echo re-arm saturates to `FAR`.
 #[test]
 fn ack_origin_probe_at_far() {
     let mut deferred = 0usize;
@@ -716,8 +717,12 @@ fn ack_origin_probe_at_far() {
             }
             deferred += 1;
             assert_eq!(r0.send.una, r0.send.max, "{o:?}: idle hand-off");
-            assert_eq!(r0.retrans.probe_since, FAR, "{o:?}: probe clock at FAR");
-            assert_eq!(a.rows[0].now, FAR, "{o:?}: clock at FAR");
+            assert_eq!(
+                r0.retrans.probe_since,
+                FAR - 1,
+                "{o:?}: probe clock at FAR - 1"
+            );
+            assert_eq!(a.rows[0].now, FAR - 1, "{o:?}: clock at FAR - 1");
             if small {
                 // `handle_ece`'s re-arm branch: cwnd at one segment and the last
                 // reduction behind SND.UNA (as after a retransmission timeout)

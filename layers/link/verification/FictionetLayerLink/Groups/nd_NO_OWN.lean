@@ -20,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::NO_OWN]
     Source: 'layers/link/src/nd.rs'
@@ -30,10 +33,11 @@ def nd.NO_OWN : nd.Own :=
     address := 0#u128,
     anycast := false,
     state := nd.OwnState.Duplicate,
-    dad := { sent := 0#u32, received := 0#u32 },
+    dad := { sent := 0#u32 },
     deadline := core.num.U64.MAX,
     last := 0#u64,
-    refused := When.Never
+    refused := When.Never,
+    nonce := 0#u64
   }
 
 end fictionet_layer_link

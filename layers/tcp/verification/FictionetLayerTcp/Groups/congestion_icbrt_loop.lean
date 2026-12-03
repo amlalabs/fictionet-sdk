@@ -20,11 +20,12 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
-public import FictionetLayerTcp.Groups.arrive_Conn_observe_rtt
+public import FictionetLayerTcp.Groups.arrive_Conn_echo_since_una
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.ring_Ring_consume
+public import FictionetLayerTcp.Groups.flight_PacketRun_unpack
 public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.congestion_open_ack
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
@@ -51,6 +52,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::icbrt]: loop 0:
@@ -288,10 +292,6 @@ def arrive.Conn.advance_una_cold
   let r ←
     assemble.Runs.prune_below coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self1.sacked ack
-  let (o, b1) ←
-    if self1.reopen.from_tw
-    then ok (none, false)
-    else ok (self1.reopen.saved, self1.reopen.from_tw)
   let self2 ←
     arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -312,7 +312,7 @@ def arrive.Conn.advance_una_cold
                 send_cold :=
                   { self1.incarnation.send_cold with urgent_active := b }
             },
-          reopen := { self1.reopen with saved := o, from_tw := b1 },
+          reopen := { self1.reopen with from_tw := false },
           sacked := r
       } stamps ack
   let (r1, was_fast) ←
@@ -522,6 +522,12 @@ def arrive.Conn.advance_una_inner
       let i2 ← lift (UScalar.cast .Usize acked)
       ring.Ring.consume coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst self.send_buffer i2
+  let (b, f1) ←
+    flight.Flight.acknowledge coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.flight ack
+  let b1 ← if b
+             then ok true
+             else ok self.owes
   let i2 ←
     if self.incarnation.send.next < ack
     then ok ack
@@ -546,6 +552,8 @@ def arrive.Conn.advance_una_inner
                         una := ack, next := i2, fin := f
                     }
               },
+            owes := b1,
+            flight := f1,
             send_buffer := r
         } self.incarnation.send.una ack
     else
@@ -564,6 +572,8 @@ def arrive.Conn.advance_una_inner
                         una := ack, next := i2, fin := f
                     }
               },
+            owes := b1,
+            flight := f1,
             send_buffer := r
         }
   let i3 ← lift (conn.COLD_RX ||| conn.COLD_LIMITED)
@@ -581,13 +591,13 @@ def arrive.Conn.advance_una_inner
         arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self1 stamps ack
-      let (r1, b) ←
+      let (r1, b2) ←
         match self3.incarnation.congestion.recovery with
         | congestion.Recovery.None => ok (congestion.Recovery.None, false)
         | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
         | congestion.Recovery.Timeout =>
           ok (congestion.Recovery.Timeout, false)
-      if b
+      if b2
       then
         arrive.Conn.recovery_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -884,11 +894,11 @@ def arrive.Conn.advance_una_inner
                         }
                   }
             } «at»
-    let b ←
+    let b2 ←
       alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self3
-    if b
+    if b2
     then
       ok
         {

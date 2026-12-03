@@ -21,12 +21,34 @@ use crate::wire::{
 };
 
 #[test]
+fn interface_uses_configured_inline_table_limits() {
+    let mut config = Config::for_test(HardwareAddress::Ip, 0);
+    let limits = config.default_ip_limits(1500);
+    config.ip_limits = Some(crate::iface::IpLimits {
+        addresses4: 2,
+        multicast_groups: (1, 0),
+        ..limits
+    });
+    config.link_limits.addresses = 1;
+    let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
+    let mut iface = Interface::new(config, &mut device, Instant::ZERO);
+    iface.update_ip_addrs(|addresses| {
+        let local = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24);
+        let overflow = IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24);
+        assert_eq!(addresses.push(local), Ok(()));
+        assert_eq!(addresses.push(overflow), Err(overflow));
+    });
+    assert!(iface.join_multicast_group(IpAddress::v4(239, 1, 0, 1)));
+    assert!(!iface.join_multicast_group(IpAddress::v4(239, 1, 0, 2)));
+}
+
+#[test]
 fn a_deferred_datagram_retries_at_the_link_failure_time() {
     use fictionet_stack::UdpEthStep;
 
     let mut device = FixedLoopback::<16, 1514>::new(Medium::Ethernet);
     let mut iface = Interface::new(
-        Config::with_seed(
+        Config::for_test(
             HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
             1,
         ),
@@ -99,7 +121,7 @@ fn a_deferred_datagram_retries_at_the_link_failure_time() {
 fn nostd_tcp_and_udp_over_fixed_slice_and_loopback() {
     let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0),
+        Config::for_test(HardwareAddress::Ip, 0),
         &mut device,
         Instant::ZERO,
     );
@@ -121,17 +143,13 @@ fn nostd_tcp_and_udp_over_fixed_slice_and_loopback() {
     let mut s_tx = [0u8; 512];
     let mut c_rx = [0u8; 512];
     let mut c_tx = [0u8; 512];
-    let mut server = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut s_rx[..]),
-        tcp::SocketBuffer::new(&mut s_tx[..]),
-    );
+    let mut runs1 = [tcp::Run::EMPTY; 12];
+    let mut server = tcp_socket(&mut s_rx[..], &mut s_tx[..], &mut runs1);
     server.set_ack_delay(None);
     server.listen(8080).unwrap();
 
-    let mut client = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut c_rx[..]),
-        tcp::SocketBuffer::new(&mut c_tx[..]),
-    );
+    let mut runs2 = [tcp::Run::EMPTY; 12];
+    let mut client = tcp_socket(&mut c_rx[..], &mut c_tx[..], &mut runs2);
     client.set_ack_delay(None);
     client
         .connect(iface.context(), (IpAddress::v4(10, 0, 0, 1), 8080), 40000)
@@ -236,14 +254,10 @@ fn nostd_socket_set_fixed_slice_panics_when_full() {
     let mut tx1 = [0u8; 16];
     let mut rx2 = [0u8; 16];
     let mut tx2 = [0u8; 16];
-    let _ = sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut rx1[..]),
-        tcp::SocketBuffer::new(&mut tx1[..]),
-    ));
-    let _ = sockets.add(tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut rx2[..]),
-        tcp::SocketBuffer::new(&mut tx2[..]),
-    ));
+    let mut runs3 = [tcp::Run::EMPTY; 12];
+    let _ = sockets.add(tcp_socket(&mut rx1[..], &mut tx1[..], &mut runs3));
+    let mut runs4 = [tcp::Run::EMPTY; 12];
+    let _ = sockets.add(tcp_socket(&mut rx2[..], &mut tx2[..], &mut runs4));
 }
 
 #[test]
@@ -252,7 +266,7 @@ fn facade_helpers_and_wire_exports() {
     let mac1 = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
     let mac2 = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ethernet(mac1), 0),
+        Config::for_test(HardwareAddress::Ethernet(mac1), 0),
         &mut device,
         Instant::ZERO,
     );
@@ -261,9 +275,9 @@ fn facade_helpers_and_wire_exports() {
     assert_eq!(iface.hardware_addr(), HardwareAddress::Ethernet(mac2));
 
     // Reassembly timeout default (60s) and mutation.
-    assert_eq!(iface.reassembly_timeout(), Duration::from_secs(60));
-    iface.set_reassembly_timeout(Duration::from_secs(30));
     assert_eq!(iface.reassembly_timeout(), Duration::from_secs(30));
+    iface.set_reassembly_timeout(Duration::from_secs(60));
+    assert_eq!(iface.reassembly_timeout(), Duration::from_secs(60));
 
     // IPv4 & IPv6 addresses and source selection.
     let v4_a = Ipv4Address::new(10, 0, 1, 10);
@@ -334,10 +348,8 @@ fn facade_helpers_and_wire_exports() {
     // TCP timestamps OFF by default (matching smoltcp) + toggleable via set_tsval_generator.
     let mut rx = [0u8; 64];
     let mut tx = [0u8; 64];
-    let mut sock = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut rx[..]),
-        tcp::SocketBuffer::new(&mut tx[..]),
-    );
+    let mut runs5 = [tcp::Run::EMPTY; 12];
+    let mut sock = tcp_socket(&mut rx[..], &mut tx[..], &mut runs5);
     assert!(
         !sock.timestamp_enabled(),
         "RFC 7323 timestamps must be OFF by default"
@@ -392,8 +404,7 @@ fn socket_enum_size_stays_bounded_by_tcp() {
 #[test]
 fn nostd_dns_fixed_slice_query_and_reply() {
     let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);
-    let mut cfg = Config::with_seed(HardwareAddress::Ip, 0);
-    cfg.random_seed = 0x1234_5678;
+    let cfg = Config::for_test(HardwareAddress::Ip, 0x1234_5678);
     let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
     let client_ip = Ipv4Address::new(10, 0, 0, 1);
     iface.update_ip_addrs(|addrs| {
@@ -406,6 +417,8 @@ fn nostd_dns_fixed_slice_query_and_reply() {
     // fixed-slice SocketSet (zero heap allocation, pure `#![no_std]`)!
     let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
     let mut sockets = SocketSet::new(&mut storage[..]);
+    // The server idle timeout is the test's own choice.
+    assert!(sockets.set_dns_timers(dns::DnsTimers::new(1_000)));
 
     let mut srv_rm = [udp::PacketMetadata::EMPTY; 2];
     let mut srv_rp = [0u8; 512];
@@ -444,8 +457,9 @@ fn nostd_dns_fixed_slice_query_and_reply() {
     assert!(qlen >= 12);
     assert!(qmeta.endpoint.port >= 1024);
 
-    // Build a valid A reply on the stack (zero heap!) and send it back.
-    let qname = b"\x05nostd\x07example\x00";
+    // Build a valid A reply on the stack (zero heap!) and send it back,
+    // its question the query's name in the case the query sent it.
+    let qname = &qbuf[12..12 + b"\x05nostd\x07example\x00".len()];
     let mut reply = [0u8; 128];
     let mut pos = 0usize;
     reply[pos..pos + 2].copy_from_slice(&qbuf[0..2]); // TXID
@@ -497,7 +511,7 @@ fn nostd_dhcpv4_fixed_slice_poll_boots_and_schedules() {
     let mut device = FixedLoopback::<4, 1514>::new(Medium::Ethernet);
     let mac = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x09]);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ethernet(mac), 0),
+        Config::for_test(HardwareAddress::Ethernet(mac), 0),
         &mut device,
         Instant::ZERO,
     );
@@ -571,7 +585,7 @@ mod async_waker_tests {
         fn tcp_wakers_wake_on_handshake_data_ack_and_close() {
             let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
             let mut iface = Interface::new(
-                Config::with_seed(HardwareAddress::Ip, 0),
+                Config::for_test(HardwareAddress::Ip, 0),
                 &mut device,
                 Instant::ZERO,
             );
@@ -586,17 +600,13 @@ mod async_waker_tests {
             let mut s_tx = [0u8; 64];
             let mut c_rx = [0u8; 64];
             let mut c_tx = [0u8; 64];
-            let mut server = tcp::Socket::new(
-                tcp::SocketBuffer::new(&mut s_rx[..]),
-                tcp::SocketBuffer::new(&mut s_tx[..]),
-            );
+            let mut runs6 = [tcp::Run::EMPTY; 12];
+            let mut server = tcp_socket(&mut s_rx[..], &mut s_tx[..], &mut runs6);
             server.set_ack_delay(None);
             server.listen(9000).unwrap();
 
-            let mut client = tcp::Socket::new(
-                tcp::SocketBuffer::new(&mut c_rx[..]),
-                tcp::SocketBuffer::new(&mut c_tx[..]),
-            );
+            let mut runs7 = [tcp::Run::EMPTY; 12];
+            let mut client = tcp_socket(&mut c_rx[..], &mut c_tx[..], &mut runs7);
             client.set_ack_delay(None);
             client
                 .connect(iface.context(), (IpAddress::v4(10, 0, 0, 1), 9000), 41000)
@@ -692,7 +702,7 @@ mod async_waker_tests {
         fn udp_wakers_wake_on_recv_and_tx_drain_and_close() {
             let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);
             let mut iface = Interface::new(
-                Config::with_seed(HardwareAddress::Ip, 0),
+                Config::for_test(HardwareAddress::Ip, 0),
                 &mut device,
                 Instant::ZERO,
             );
@@ -769,7 +779,7 @@ mod async_waker_tests {
 fn clock_going_backwards_no_panic_no_early_fire_and_resumes_forward() {
     let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0),
+        Config::for_test(HardwareAddress::Ip, 0),
         &mut device,
         Instant::from_millis(1000),
     );
@@ -786,17 +796,13 @@ fn clock_going_backwards_no_panic_no_early_fire_and_resumes_forward() {
     let mut s_tx = [0u8; 256];
     let mut c_rx = [0u8; 256];
     let mut c_tx = [0u8; 256];
-    let mut server = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut s_rx[..]),
-        tcp::SocketBuffer::new(&mut s_tx[..]),
-    );
+    let mut runs8 = [tcp::Run::EMPTY; 12];
+    let mut server = tcp_socket(&mut s_rx[..], &mut s_tx[..], &mut runs8);
     server.set_ack_delay(None);
     server.listen(8080).unwrap();
 
-    let mut client = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut c_rx[..]),
-        tcp::SocketBuffer::new(&mut c_tx[..]),
-    );
+    let mut runs9 = [tcp::Run::EMPTY; 12];
+    let mut client = tcp_socket(&mut c_rx[..], &mut c_tx[..], &mut runs9);
     client.set_ack_delay(None);
     client
         .connect(iface.context(), (IpAddress::v4(10, 0, 0, 1), 8080), 42000)
@@ -893,7 +899,7 @@ fn clock_going_backwards_no_panic_no_early_fire_and_resumes_forward() {
 fn clock_large_backwards_jump_and_extreme_instants_then_forward() {
     let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0),
+        Config::for_test(HardwareAddress::Ip, 0),
         &mut device,
         Instant::from_millis(1_000_000),
     );
@@ -965,7 +971,7 @@ fn clock_large_backwards_jump_and_extreme_instants_then_forward() {
 fn sub_millisecond_clock_never_regresses() {
     let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0),
+        Config::for_test(HardwareAddress::Ip, 0),
         &mut device,
         Instant::from_micros(10_500),
     );
@@ -1009,10 +1015,8 @@ fn socket_set_n3_reverse_udp_stable_under_send_error_and_tcp_remove() {
     let mut um3 = [udp::PacketMetadata::EMPTY; 1];
     let mut up3 = [0u8; 32];
 
-    let s0 = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut rx0[..]),
-        tcp::SocketBuffer::new(&mut tx0[..]),
-    );
+    let mut runs10 = [tcp::Run::EMPTY; 12];
+    let s0 = tcp_socket(&mut rx0[..], &mut tx0[..], &mut runs10);
     let mut u0 = udp::Socket::new(
         udp::PacketBuffer::new(&mut um0[..], &mut up0[..]),
         udp::PacketBuffer::new(&mut um1[..], &mut up1[..]),
@@ -1095,4 +1099,301 @@ fn select_transport_wake_keeps_owed_tcp_resets_active() {
         fictionet_stack::facade::select_transport_wake(0, 1, 200, 1, 100),
         100
     );
+}
+
+#[test]
+fn socket_set_holds_configured_tcp_resets() {
+    let mut storage = [];
+    assert!(SocketSet::with_reset_capacity(&mut storage[..], 0).is_none());
+    exercise_reset_capacity(1);
+    #[cfg(feature = "alloc")]
+    exercise_reset_capacity(5);
+    #[cfg(not(feature = "alloc"))]
+    assert!(SocketSet::with_reset_capacity(&mut [][..], 5).is_none());
+}
+
+#[cfg(not(feature = "alloc"))]
+#[test]
+fn a_heap_free_socket_set_uses_borrowed_reset_and_listener_storage() {
+    let mut storage = [];
+    let mut resets = [fictionet_layer_tcp::NO_RESET; 5];
+    let mut listeners = [fictionet_layer_tcp::NO_LISTENER; 34];
+    let mut sockets =
+        SocketSet::with_tcp_storage(&mut storage[..], &mut resets, &mut listeners).unwrap();
+    check_reset_capacity(&mut sockets, 5, 34);
+}
+
+fn exercise_reset_capacity(capacity: u32) {
+    let mut storage = [];
+    let listeners = if capacity > 1 { 34 } else { 1 };
+    let mut sockets =
+        SocketSet::with_tcp_capacities(&mut storage[..], capacity as usize, listeners).unwrap();
+    check_reset_capacity(&mut sockets, capacity, listeners);
+}
+
+fn check_reset_capacity(sockets: &mut SocketSet<'_>, capacity: u32, listeners: usize) {
+    use fictionet_layer_tcp::{ACK, Arrived, Syns};
+    use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
+
+    assert_eq!(sockets.tcp.listeners.as_ref().len(), listeners);
+    let network = Network::V4 {
+        source: 0x0a00_0001,
+        destination: 0x0a00_0002,
+    };
+    for acknowledgment in 1..=capacity + 1 {
+        let segment = Outgoing {
+            source_port: 2000,
+            destination_port: 3000,
+            sequence: 1,
+            acknowledgment,
+            flags: ACK,
+            window: 512,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let mut bytes = [0; 20];
+        assert!(segment::write(&network, &segment, &[], 20, &mut bytes));
+        let result = sockets.tcp.take(&network, &bytes, Syns::Taken, 0);
+        assert_eq!(
+            result,
+            if acknowledgment <= capacity {
+                Arrived::Closed
+            } else {
+                Arrived::Untaken
+            }
+        );
+    }
+    let mut frame = [0; 20];
+    for sequence in 1..=capacity {
+        assert!(sockets.tcp.pull(&mut frame, 0).is_some());
+        assert_eq!(frame[4..8], sequence.to_be_bytes());
+    }
+    assert!(sockets.tcp.pull(&mut frame, 0).is_none());
+}
+
+#[cfg(not(feature = "alloc"))]
+#[test]
+fn tcp_socket_uses_caller_provisioned_run_tables() {
+    let mut rx = [0; 64];
+    let mut tx = [0; 64];
+    let mut early = [tcp::Run::EMPTY; 5];
+    let mut sacked = [tcp::Run::EMPTY; 6];
+    let mut flight = [tcp::Run::EMPTY; fictionet_layer_tcp::flight_runs_for(64)];
+    let mut socket = tcp::Socket::with_run_storage(
+        tcp::SocketBuffer::new(&mut rx[..]),
+        tcp::SocketBuffer::new(&mut tx[..]),
+        &mut early,
+        &mut sacked,
+        &mut flight,
+    )
+    .expect("flight places for the send buffer");
+    for start in [2, 4, 6, 8, 10] {
+        assert!(
+            socket.conn.early.add(start, start + 1),
+            "receive run {start}"
+        );
+        assert!(socket.conn.sacked.add(start, start + 1), "SACK run {start}");
+    }
+    assert!(!socket.conn.early.add(12, 13));
+    assert!(socket.conn.sacked.add(12, 13));
+    assert!(!socket.conn.sacked.add(14, 15));
+}
+
+#[cfg(not(feature = "alloc"))]
+#[test]
+fn tcp_socket_checks_caller_provided_flight_storage() {
+    let mut rx = [0; 64];
+    let mut tx = [0; 8_192];
+    let mut early = [tcp::Run::EMPTY; 1];
+    let mut sacked = [tcp::Run::EMPTY; 1];
+    let mut flight = [tcp::Run::EMPTY; fictionet_layer_tcp::flight_runs_for(8_192)];
+    let short = flight.len() - 1;
+    assert!(
+        tcp::Socket::with_run_storage(
+            tcp::SocketBuffer::new(&mut rx[..]),
+            tcp::SocketBuffer::new(&mut tx[..]),
+            &mut early,
+            &mut sacked,
+            &mut flight[..short],
+        )
+        .is_none()
+    );
+    assert!(
+        tcp::Socket::with_run_storage(
+            tcp::SocketBuffer::new(&mut rx[..]),
+            tcp::SocketBuffer::new(&mut tx[..]),
+            &mut early,
+            &mut sacked,
+            &mut flight,
+        )
+        .is_some()
+    );
+}
+
+#[cfg(feature = "alloc")]
+#[test]
+fn tcp_socket_uses_the_requested_receive_run_capacity() {
+    let mut rx = [0; 64];
+    let mut tx = [0; 64];
+    let mut socket = tcp::Socket::with_receive_run_capacity(
+        tcp::SocketBuffer::new(&mut rx[..]),
+        tcp::SocketBuffer::new(&mut tx[..]),
+        2,
+    )
+    .expect("configured TCP storage");
+    assert!(socket.conn.early.add(2, 3));
+    assert!(socket.conn.early.add(4, 5));
+    assert!(!socket.conn.early.add(6, 7));
+}
+
+#[cfg(not(feature = "alloc"))]
+#[test]
+fn caller_arenas_support_more_addresses_and_groups_than_the_inline_interface() {
+    use fictionet_layer_ip as ip;
+    use fictionet_layer_link as link;
+    use fictionet_layer_udp::AddressList;
+
+    const IP_LIMITS: ip::Limits = {
+        let mut limits = ip::Limits::new(1500, 2048);
+        limits.addresses4 = 6;
+        limits.multicast_groups.0 = 10;
+        limits
+    };
+    const IP: ip::Layout = ip::layout(&IP_LIMITS);
+    const LINK_LIMITS: link::Config = link::Config {
+        addresses: IP.addresses4,
+        ..link::Config::DEFAULT
+    };
+    const LINK: link::Layout = link::layout(&LINK_LIMITS);
+
+    struct IpMemory;
+    impl ip::Memory for IpMemory {
+        type Addresses4 = [ip::Cidr4; IP.addresses4];
+        type Addresses6 = [ip::Cidr6; IP.addresses6];
+        type Routes4 = [ip::Route4; IP.routes4];
+        type Routes6 = [ip::Route6; IP.routes6];
+        type Slots = [ip::Slot; IP.slots];
+        type Reassembly = [u8; IP.reassembly_bytes];
+        type Messages = [ip::Message; IP.messages];
+        type MessageBytes = [u8; IP.messages_bytes];
+        type PathMtu4 = [ip::PathMtu4; IP.path_mtu_entries.0];
+        type PathMtu6 = [ip::Pmtu6; IP.path_mtu_entries.1];
+        type Groups4 = [u32; IP.multicast_groups.0];
+        type Groups6 = [u128; IP.multicast_groups.1];
+        type Peers = [ip::Peer; IP.peers];
+    }
+
+    struct LinkMemory;
+    impl link::Memory for LinkMemory {
+        type Addresses = [u32; LINK.addresses];
+        type Neighbours = [link::Neighbour; LINK.neighbours];
+        type Own = [link::nd::Own; LINK.addresses6];
+        type Neighbours6 = [link::nd::Neighbour6; LINK.neighbours6];
+        type Routers6 = [link::nd::Router6; LINK.routers6];
+        type Destinations6 = [link::nd::Dest6; LINK.destinations6];
+        type Owed = [link::Owed; LINK.owed];
+        type OwedUp = [link::OwedUp; LINK.owed_up];
+    }
+
+    let ip_arenas = ip::Arenas::<IpMemory> {
+        addresses4: [ip::NO_CIDR4; IP.addresses4],
+        addresses6: [ip::NO_CIDR6; IP.addresses6],
+        routes4: [ip::NO_ROUTE4; IP.routes4],
+        routes6: [ip::NO_ROUTE6; IP.routes6],
+        slots: [ip::FREE; IP.slots],
+        reassembly: [0; IP.reassembly_bytes],
+        messages: [ip::NO_MESSAGE; IP.messages],
+        message_bytes: [0; IP.messages_bytes],
+        path_mtu4: [ip::NO_PMTU4; IP.path_mtu_entries.0],
+        path_mtu6: [ip::NO_PMTU6; IP.path_mtu_entries.1],
+        groups4: [ip::NO_GROUP4; IP.multicast_groups.0],
+        groups6: [ip::NO_GROUP6; IP.multicast_groups.1],
+        peers: [ip::NO_PEER; IP.peers],
+    };
+    let link_arenas = link::Arenas::<LinkMemory> {
+        addresses: [0; LINK.addresses],
+        broadcasts: [0; LINK.addresses],
+        neighbours: [link::NO_NEIGHBOUR; LINK.neighbours],
+        own: [link::nd::NO_OWN; LINK.addresses6],
+        neighbours6: [link::nd::NO_NEIGHBOUR6; LINK.neighbours6],
+        routers6: [link::nd::NO_ROUTER6; LINK.routers6],
+        destinations6: [link::nd::NO_DEST6; LINK.destinations6],
+        owed: [link::NOTHING_OWED; LINK.owed],
+        owed_up: [link::NOTHING_UP; LINK.owed_up],
+    };
+    let mut config = Config::for_test(HardwareAddress::Ip, 0);
+    config.ip_limits = Some(IP_LIMITS);
+    config.link_limits = LINK_LIMITS;
+    let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
+    let mut iface =
+        Interface::<IpMemory, LinkMemory, { IP.addresses4 + IP.addresses6 }>::with_arenas(
+            config,
+            &mut device,
+            Instant::ZERO,
+            ip_arenas,
+            link_arenas,
+            [ip::NO_CIDR6; IP.addresses6],
+        )
+        .unwrap();
+
+    iface.update_ip_addrs(|addresses| {
+        for host in 1..=6 {
+            assert_eq!(
+                addresses.push(IpCidr::new(IpAddress::v4(10, 0, 0, host), 24)),
+                Ok(())
+            );
+        }
+        let overflow = IpCidr::new(IpAddress::v4(10, 0, 0, 7), 24);
+        assert_eq!(addresses.push(overflow), Err(overflow));
+    });
+    assert_eq!(iface.stack.addresses4().len(), IP.addresses4);
+    for group in 1..=10 {
+        assert!(iface.join_multicast_group(IpAddress::v4(239, 0, 0, group)));
+    }
+    assert!(!iface.join_multicast_group(IpAddress::v4(239, 0, 0, 11)));
+
+    let mut sockets = [];
+    let mut ipv4 = [0; IP.addresses4];
+    let mut ipv6 = [0; IP.addresses6];
+    let mut sockets =
+        SocketSet::new(&mut sockets[..]).with_udp_address_storage(&mut ipv4, &mut ipv6);
+    iface.sync_sockets_slow(&mut sockets);
+    assert_eq!(
+        sockets.udp_addresses.ipv4(),
+        &[
+            0x0a00_0001,
+            0x0a00_0002,
+            0x0a00_0003,
+            0x0a00_0004,
+            0x0a00_0005,
+            0x0a00_0006
+        ]
+    );
+}
+
+/// A TCP socket on `rx` and `tx`. Without `alloc` its three run tables are
+/// four places each of `runs`, the test's own choice.
+fn tcp_socket<'a>(
+    rx: &'a mut [u8],
+    tx: &'a mut [u8],
+    runs: &'a mut [tcp::Run; 12],
+) -> tcp::Socket<'a> {
+    #[cfg(feature = "alloc")]
+    {
+        let _ = runs;
+        tcp::Socket::new(tcp::SocketBuffer::new(rx), tcp::SocketBuffer::new(tx))
+    }
+    #[cfg(not(feature = "alloc"))]
+    {
+        let (early, rest) = runs.split_at_mut(4);
+        let (sacked, flight) = rest.split_at_mut(4);
+        tcp::Socket::with_run_storage(
+            tcp::SocketBuffer::new(rx),
+            tcp::SocketBuffer::new(tx),
+            early,
+            sacked,
+            flight,
+        )
+        .expect("flight places for the send buffer")
+    }
 }

@@ -5,13 +5,22 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
+public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_Timers_settle
+public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.seq_reached
+public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.ring_Ring_clear
+public import FictionetLayerTcp.Groups.assemble_Runs_clear
+public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,6 +37,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Timers}::NONE]
@@ -55,6 +67,7 @@ def arrive.Conn.close_row
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
+  let f ← flight.Flight.clear self.flight
   let i ← lift (conn.COLD_DEFERRED ||| conn.COLD_IW)
   let i1 ← lift (~~~ i)
   let i2 ← lift (self.incarnation.cold_mask &&& i1)
@@ -89,7 +102,379 @@ def arrive.Conn.close_row
         owes := (¬ b),
         changed := true,
         reset := r,
-        reopen := conn.ReopenState.NONE
+        reopen := conn.ReopenState.NONE,
+        flight := f
     }
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::delete_timed_out]:
+    Source: 'layers/tcp/src/alive.rs' -/
+def alive.Conn.delete_timed_out
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
+  := do
+  let r ←
+    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self.send_buffer
+  let r1 ←
+    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self.recv_buffer
+  let r2 ←
+    assemble.Runs.clear coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.early
+  let r3 ←
+    assemble.Runs.clear coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.sacked
+  arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
+    {
+      self
+        with
+        reports :=
+          {
+            self.reports
+              with
+              close := conn.CloseReport.Aborted, pending := true
+          },
+        sacked := r3,
+        send_buffer := r,
+        recv_buffer := r1,
+        early := r2
+    }
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::keep_alive_due]:
+    Source: 'layers/tcp/src/alive.rs' -/
+def alive.Conn.keep_alive_due
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
+  Result (Bool × (conn.Conn B E))
+  := do
+  let (s, eligible) ←
+    match self.incarnation.state with
+    | conn.State.Closed => ok (conn.State.Closed, false)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, true)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, true)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  if eligible && (self.incarnation.send.max = self.incarnation.send.una)
+  then
+    if (self.settings.user_timeout_ms = seq.FAR) &&
+      (self.incarnation.probes_unanswered >= self.settings.keep_alive_probes)
+    then
+      let self1 ←
+        alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          { self with incarnation := { self.incarnation with state := s } }
+      ok (true, self1)
+    else
+      if self.incarnation.timers.ack != seq.FAR
+      then
+        let t ←
+          conn.Timers.settle { self.incarnation.timers with ack := seq.FAR }
+        ok (false,
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    state := s,
+                    ack_owed := true,
+                    keep_alive_owed := conn.KeepAlive.Owed,
+                    timers := t
+                }
+          })
+      else
+        ok (false,
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    state := s, keep_alive_owed := conn.KeepAlive.Owed
+                }
+          })
+  else
+    ok (false,
+      {
+        self
+          with
+          incarnation :=
+            { self.incarnation with state := s, keep_alive_from := now }
+      })
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::idle_due]:
+    Source: 'layers/tcp/src/alive.rs' -/
+def alive.Conn.idle_due
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
+  Result (Bool × (conn.Conn B E))
+  := do
+  let b ←
+    match self.incarnation.probe_answered with
+    | conn.Answered.No => ok false
+    | conn.Answered.Yes => ok true
+  let (s, b1) ←
+    match self.incarnation.state with
+    | conn.State.Closed => ok (conn.State.Closed, true)
+    | conn.State.Listen => ok (conn.State.Listen, true)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, true)
+  let i ← seq.sub0 now self.incarnation.outstanding_since
+  let b2 ← seq.reached self.incarnation.user_timeout_at now
+  let b3 ← seq.reached self.incarnation.timers.idle now
+  if b3
+  then
+    if b2 || ((((((now = seq.FAR) && (self.settings.user_timeout_ms < 
+      seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64) &&
+      b) && (self.incarnation.send.una > self.incarnation.send.iss)))) &&
+      (self.incarnation.send.max > self.incarnation.send.una)) && (i >=
+      self.settings.user_timeout_ms))
+    then
+      if ((self.incarnation.send.window = 0#u64) && b) &&
+        (self.incarnation.send.una > self.incarnation.send.iss)
+      then
+        let b4 ← seq.reached self.incarnation.keep_alive_at now
+        if b4
+        then
+          let (b5, self1) ←
+            alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        state := s, outstanding_since := now
+                    }
+              } now
+          if b5
+          then ok (true, self1)
+          else
+            let self2 ←
+              alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self1
+            ok (false, self2)
+        else
+          let self1 ←
+            alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        state := s, outstanding_since := now
+                    }
+              }
+          ok (false, self1)
+      else
+        let cr ←
+          if self.incarnation.send.max > self.incarnation.send.una
+          then ok conn.CloseReport.UserTimeout
+          else ok conn.CloseReport.Aborted
+        let r ←
+          ring.Ring.clear coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst self.send_buffer
+        let r1 ←
+          ring.Ring.clear coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst self.recv_buffer
+        let r2 ←
+          assemble.Runs.clear coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self.early
+        let r3 ←
+          assemble.Runs.clear coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self.sacked
+        let self1 ←
+          arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation := { self.incarnation with state := s },
+                reports := { self.reports with close := cr, pending := true },
+                sacked := r3,
+                send_buffer := r,
+                recv_buffer := r1,
+                early := r2
+            }
+        ok (true, self1)
+    else
+      let b4 ← seq.reached self.incarnation.keep_alive_at now
+      if b4
+      then
+        let (b5, self1) ←
+          alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self with incarnation := { self.incarnation with state := s } }
+            now
+        if b5
+        then ok (true, self1)
+        else
+          let self2 ←
+            alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self1
+          ok (false, self2)
+      else
+        let self1 ←
+          alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self with incarnation := { self.incarnation with state := s } }
+        ok (false, self1)
+  else
+    if b2 || ((((((now = seq.FAR) && (self.settings.user_timeout_ms < 
+      seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64) &&
+      b) && (self.incarnation.send.una > self.incarnation.send.iss)))) &&
+      (self.incarnation.send.max > self.incarnation.send.una)) && (i >=
+      self.settings.user_timeout_ms))
+    then
+      if b2 || ((((((now = seq.FAR) && (self.settings.user_timeout_ms <
+        seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64)
+        && b) && (self.incarnation.send.una > self.incarnation.send.iss)))) &&
+        (self.incarnation.send.max > self.incarnation.send.una)) && (i >=
+        self.settings.user_timeout_ms))
+      then
+        if ((self.incarnation.send.window = 0#u64) && b) &&
+          (self.incarnation.send.una > self.incarnation.send.iss)
+        then
+          let b4 ← seq.reached self.incarnation.keep_alive_at now
+          if b4
+          then
+            let (b5, self1) ←
+              alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          state := s, outstanding_since := now
+                      }
+                } now
+            if b5
+            then ok (true, self1)
+            else
+              let self2 ←
+                alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self1
+              ok (false, self2)
+          else
+            let self1 ←
+              alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          state := s, outstanding_since := now
+                      }
+                }
+            ok (false, self1)
+        else
+          let cr ←
+            if self.incarnation.send.max > self.incarnation.send.una
+            then ok conn.CloseReport.UserTimeout
+            else ok conn.CloseReport.Aborted
+          let r ←
+            ring.Ring.clear coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst self.send_buffer
+          let r1 ←
+            ring.Ring.clear coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst self.recv_buffer
+          let r2 ←
+            assemble.Runs.clear coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self.early
+          let r3 ←
+            assemble.Runs.clear coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self.sacked
+          let self1 ←
+            arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation := { self.incarnation with state := s },
+                  reports := { self.reports with close := cr, pending := true },
+                  sacked := r3,
+                  send_buffer := r,
+                  recv_buffer := r1,
+                  early := r2
+              }
+          ok (true, self1)
+      else
+        let b4 ← seq.reached self.incarnation.keep_alive_at now
+        if b4
+        then
+          let (b5, self1) ←
+            alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with incarnation := { self.incarnation with state := s } }
+              now
+          if b5
+          then ok (true, self1)
+          else
+            let self2 ←
+              alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self1
+            ok (false, self2)
+        else
+          let self1 ←
+            alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with incarnation := { self.incarnation with state := s } }
+          ok (false, self1)
+    else
+      ok (false,
+        { self with incarnation := { self.incarnation with state := s } })
 
 end fictionet_layer_tcp

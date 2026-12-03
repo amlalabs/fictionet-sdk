@@ -72,8 +72,7 @@ impl ChecksumCapabilities {
 pub struct DeviceCapabilities {
     /// What the medium carries.
     pub medium: Medium,
-    /// The largest packet, link header included, the device sends or
-    /// receives.
+    /// The largest packet the device sends, including the link header.
     pub max_transmission_unit: usize,
     /// The most packets the device sends or receives in one burst.
     pub max_burst_size: Option<usize>,
@@ -81,6 +80,11 @@ pub struct DeviceCapabilities {
     /// checksum: the IP engine and the TCP and UDP layers are written that
     /// way, so this field is read by nothing.
     pub checksum: ChecksumCapabilities,
+    /// Whether the device is a loopback: what it sends comes back to this
+    /// host. Only there does a datagram from one of the interface's own
+    /// addresses arrive; on any other device it is dropped, as Linux drops
+    /// a martian source. smoltcp has no such field.
+    pub loopback: bool,
 }
 
 impl DeviceCapabilities {
@@ -213,6 +217,7 @@ impl Device for Loopback {
             max_transmission_unit: self.mtu,
             max_burst_size: None,
             checksum: ChecksumCapabilities::default(),
+            loopback: true,
         }
     }
 }
@@ -382,6 +387,7 @@ impl<const PACKETS: usize, const MTU: usize> Device for FixedLoopback<PACKETS, M
             max_transmission_unit: MTU,
             max_burst_size: Some(PACKETS),
             checksum: ChecksumCapabilities::default(),
+            loopback: true,
         }
     }
 }

@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
-public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
-public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
@@ -12,8 +10,8 @@ public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
-public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.discovery_active_at
@@ -24,7 +22,9 @@ public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_draw_from
+public import FictionetLayerLink.Groups.nd_MAX_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.nd_ra_learn
+public import FictionetLayerLink.Groups.nd_MIN_ADVERTISED_MS
 public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_router_victim_loop
 @[expose] public section
@@ -43,6 +43,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::discovery::dad_deadline]:
     Source: 'layers/link/src/discovery.rs' -/
@@ -59,16 +62,18 @@ def discovery.dad_deadline
     let i ← lift (core.num.U64.saturating_add t retrans_ms)
     discovery.active_at i
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::refresh_deadlines]: loop 0:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::refresh_deadlines]: loop 0:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.refresh_deadlines_loop0
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (t : Clause0_Own) (retrans_ms : Std.U64)
-  (own_len : Std.Usize) («at» : Std.Usize) :
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (t : Clause0_Own) (retrans_ms : Std.U64) (own_len : Std.Usize)
+  («at» : Std.Usize) :
   Result Clause0_Own
   := do
   if «at» < own_len
@@ -98,17 +103,18 @@ def discovery.Link.refresh_deadlines_loop0
   else ok t
 partial_fixpoint
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::refresh_deadlines]: loop 1:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::refresh_deadlines]: loop 1:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.refresh_deadlines_loop1
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (t : Clause0_Neighbours6)
-  (retrans_ms : Std.U64) (reachable_ms : Std.U64) (cache_len : Std.Usize)
-  (place : Std.Usize) :
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (t : Clause0_Neighbours6) (retrans_ms : Std.U64) (reachable_ms : Std.U64)
+  (cache_len : Std.Usize) (place : Std.Usize) :
   Result Clause0_Neighbours6
   := do
   if place < cache_len
@@ -172,18 +178,21 @@ def discovery.Link.refresh_deadlines_loop1
   else ok t
 partial_fixpoint
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::refresh_deadlines]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::refresh_deadlines]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.refresh_deadlines
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let t ←
     discovery.Link.refresh_deadlines_loop0 memoryMemoryInst self.nd.own
@@ -194,19 +203,22 @@ def discovery.Link.refresh_deadlines
       self.nd.retrans_ms self.nd.reachable_ms cache_len 0#usize
   ok { self with nd := { self.nd with own := t, cache := t1 } }
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::router_advertised]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::router_advertised]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.router_advertised
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (envelope : ndwire.Envelope) (read : ndwire.Read) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) (envelope : ndwire.Envelope)
+  (read : ndwire.Read) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   match read.header with
   | fictionet_proto_link.ndp.Header.RouterSolicitation => ok self
@@ -221,39 +233,43 @@ def discovery.Link.router_advertised
       if cur_hop_limit != 0#u8
       then ok cur_hop_limit
       else ok self1.nd.cur_hop_limit
-    let reachable ← lift (core.convert.num.FromU64U32.from reachable_time)
-    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, i10, i11, a, e, i12,
-      i13, w, w1, i14) ←
+    let reachable ←
+      discovery.clamp_ms reachable_time nd.MAX_REACHABLE_TIME_MS
+    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, s, s1, i10, t3, e, i11,
+      i12, w, w1, i13) ←
       if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
       then
         do
-        let (i15, n) ←
+        let (i14, n) ←
           nd.Nd.sample_reachable memoryMemoryInst
             { self1.nd with base_reachable_ms := reachable, cur_hop_limit := i
             } reachable
-        ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i15,
+        ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i14,
           n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
-          n.loopback, n.solicitations, n.solicit_at, n.seed, n.generation,
+          n.solicitations, n.solicit_at, n.random, n.nonces, n.generation,
           n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs, n.ns_unheld,
           n.dest_next)
       else
         ok (self1.nd.own, self1.nd.own_len, self1.nd.cache, self1.nd.routers,
           self1.nd.base_reachable_ms, self1.nd.reachable_ms,
           self1.nd.retrans_ms, i, self1.nd.link_mtu, self1.nd.dad_transmits,
-          self1.nd.loopback, self1.nd.solicitations, self1.nd.solicit_at,
-          self1.nd.seed, self1.nd.generation, self1.nd.dests, self1.nd.enabled,
-          self1.nd.enabled_at, self1.nd.rs_delay, self1.nd.last_rs,
-          self1.nd.ns_unheld, self1.nd.dest_next)
-    let i15 ←
+          self1.nd.solicitations, self1.nd.solicit_at, self1.nd.random,
+          self1.nd.nonces, self1.nd.generation, self1.nd.dests,
+          self1.nd.enabled, self1.nd.enabled_at, self1.nd.rs_delay,
+          self1.nd.last_rs, self1.nd.ns_unheld, self1.nd.dest_next)
+    let i14 ←
       if retrans_timer != 0#u32
-      then ok (core.convert.num.FromU64U32.from retrans_timer)
+      then
+        do
+        let i15 ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
+        discovery.clamp_ms retrans_timer i15
       else ok i4
-    let i16 ←
-      if (read.mtu >= nd.MIN_LINK_MTU) && (read.mtu <= nd.MAX_ETHERNET_MTU)
-      then ok read.mtu
+    let i15 ←
+      if read.mtu != 0#u32
+      then ok (core.cmp.impls.OrdU32.min read.mtu self1.device_mtu)
       else ok i6
     let self2 ←
-      if (i5 != self1.nd.cur_hop_limit) || (i16 != self1.nd.link_mtu)
+      if (i5 != self1.nd.cur_hop_limit) || (i15 != self1.nd.link_mtu)
       then
         do
         let lp ←
@@ -269,22 +285,22 @@ def discovery.Link.router_advertised
                     routers := t2,
                     base_reachable_ms := i2,
                     reachable_ms := i3,
-                    retrans_ms := i15,
+                    retrans_ms := i14,
                     cur_hop_limit := i5,
-                    link_mtu := i16,
+                    link_mtu := i15,
                     dad_transmits := i7,
-                    loopback := l,
                     solicitations := i8,
                     solicit_at := i9,
-                    seed := i10,
-                    generation := i11,
-                    dests := a,
+                    random := s,
+                    nonces := s1,
+                    generation := i10,
+                    dests := t3,
                     enabled := e,
-                    enabled_at := i12,
-                    rs_delay := i13,
+                    enabled_at := i11,
+                    rs_delay := i12,
                     last_rs := w,
                     ns_unheld := w1,
-                    dest_next := i14
+                    dest_next := i13
                   }
             }
         let (_, self3) ←
@@ -300,22 +316,22 @@ def discovery.Link.router_advertised
                     routers := t2,
                     base_reachable_ms := i2,
                     reachable_ms := i3,
-                    retrans_ms := i15,
+                    retrans_ms := i14,
                     cur_hop_limit := i5,
-                    link_mtu := i16,
+                    link_mtu := i15,
                     dad_transmits := i7,
-                    loopback := l,
                     solicitations := i8,
                     solicit_at := i9,
-                    seed := i10,
-                    generation := i11,
-                    dests := a,
+                    random := s,
+                    nonces := s1,
+                    generation := i10,
+                    dests := t3,
                     enabled := e,
-                    enabled_at := i12,
-                    rs_delay := i13,
+                    enabled_at := i11,
+                    rs_delay := i12,
                     last_rs := w,
                     ns_unheld := w1,
-                    dest_next := i14
+                    dest_next := i13
                   }
             } (OwedUp.Parameters lp)
         ok self3
@@ -332,22 +348,22 @@ def discovery.Link.router_advertised
                   routers := t2,
                   base_reachable_ms := i2,
                   reachable_ms := i3,
-                  retrans_ms := i15,
+                  retrans_ms := i14,
                   cur_hop_limit := i5,
-                  link_mtu := i16,
+                  link_mtu := i15,
                   dad_transmits := i7,
-                  loopback := l,
                   solicitations := i8,
                   solicit_at := i9,
-                  seed := i10,
-                  generation := i11,
-                  dests := a,
+                  random := s,
+                  nonces := s1,
+                  generation := i10,
+                  dests := t3,
                   enabled := e,
-                  enabled_at := i12,
-                  rs_delay := i13,
+                  enabled_at := i11,
+                  rs_delay := i12,
                   last_rs := w,
                   ns_unheld := w1,
-                  dest_next := i14
+                  dest_next := i13
                 }
           }
     let self3 ←
@@ -363,8 +379,8 @@ def discovery.Link.router_advertised
       (retrans_timer != 0#u32)
     then
       let self5 ← discovery.Link.refresh_deadlines memoryMemoryInst self4
-      let i17 ← discovery.Link.next_due memoryMemoryInst self5
-      ok { self5 with due := i17 }
+      let i16 ← discovery.Link.next_due memoryMemoryInst self5
+      ok { self5 with due := i16 }
     else ok self4
   | fictionet_proto_link.ndp.Header.NeighborSolicitation _ => ok self
   | fictionet_proto_link.ndp.Header.NeighborAdvertisement _ _ _ _ => ok self

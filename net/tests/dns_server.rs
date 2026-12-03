@@ -131,7 +131,7 @@ fn responder() -> (Server<Heap>, usize) {
         stage: vec![0; l.stage],
         sections: vec![EMPTY_RECORD; l.sections],
     };
-    let mut s = Server::new(ServerConfig { udp_payload: 1232 }, arenas).unwrap();
+    let mut s = Server::new(ServerConfig::new(1232), arenas).unwrap();
     let origin = name("example.");
     let ns1 = name("ns1.example.");
     let z = s
@@ -216,7 +216,7 @@ impl World {
         let mut dh = Pipe { rx: y, tx: x };
         let client = iface(&mut dc, 1);
         let host = iface(&mut dh, 2);
-        let mut sh = SocketSet::new(vec![]);
+        let mut sh = timed(SocketSet::new(vec![]));
         let meta = || vec![udp::PacketMetadata::EMPTY; 16];
         let mut u = udp::Socket::new(
             udp::PacketBuffer::new(meta(), vec![0; 65535]),
@@ -248,7 +248,7 @@ impl World {
             host,
             dc,
             dh,
-            sc: SocketSet::new(vec![]),
+            sc: timed(SocketSet::new(vec![])),
             sh,
             server,
             buffers,
@@ -386,7 +386,9 @@ fn a_client_resolves_through_the_server() {
         resolve(&mut w, dns, "new.example").unwrap(),
         vec![IpAddress::v4(192, 0, 2, 9)]
     );
-    assert_eq!(w.missing, vec![name("new.example.")]);
+    // The name as the query asked it, in the case the client drew for it.
+    assert_eq!(w.missing.len(), 1);
+    assert!(w.missing[0].eq_ignore_ascii_case(&name("new.example.")));
 }
 
 #[test]
@@ -480,4 +482,16 @@ fn a_truncated_answer_is_fetched_over_tcp() {
         got.iter()
             .all(|a| matches!(a, IpAddress::Ipv4(v) if v.octets()[..3] == [10, 1, 0]))
     );
+}
+
+/// `set` with the DNS timers its DNS sockets need; the server idle timeout
+/// is the test's own choice.
+fn timed(mut set: SocketSet<'_>) -> SocketSet<'_> {
+    assert!(set.set_dns_timers(dns_timers(1_000)));
+    set
+}
+
+/// The DNS timers with the server idle timeout `ms`.
+const fn dns_timers(ms: u64) -> fictionet_net::socket::dns::DnsTimers {
+    fictionet_net::socket::dns::DnsTimers::new(ms)
 }

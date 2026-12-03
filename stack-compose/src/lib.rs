@@ -34,11 +34,17 @@
 //!     type Reassembly = Vec<u8>;
 //!     type Messages = Vec<Message>;
 //!     type MessageBytes = Vec<u8>;
+//!     type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+//!     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
+//!     type Groups4 = Vec<u32>;
+//!     type Groups6 = Vec<u128>;
+//!     type Peers = Vec<fictionet_layer_ip::Peer>;
 //! }
 //! struct Streams;
 //! impl Memory for Streams {
 //!     type Buffer = Vec<u8>;
 //!     type Runs = Vec<Run>;
+//!     type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
 //!     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
 //!     type Owed = Vec<Owed>;
 //! }
@@ -68,6 +74,7 @@
 //! impl Memory for Streams {
 //!     type Buffer = Vec<u8>;
 //!     type Runs = Vec<Run>;
+//!     type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
 //!     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
 //!     type Owed = Vec<Owed>;
 //! }
@@ -93,11 +100,17 @@
 //!     type Reassembly = Vec<u8>;
 //!     type Messages = Vec<Message>;
 //!     type MessageBytes = Vec<u8>;
+//!     type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+//!     type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
+//!     type Groups4 = Vec<u32>;
+//!     type Groups6 = Vec<u128>;
+//!     type Peers = Vec<fictionet_layer_ip::Peer>;
 //! }
 //! struct Streams;
 //! impl Memory for Streams {
 //!     type Buffer = Vec<u8>;
 //!     type Runs = Vec<Run>;
+//!     type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
 //!     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
 //!     type Owed = Vec<Owed>;
 //! }

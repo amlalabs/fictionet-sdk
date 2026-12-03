@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_Recognizes
+public import FictionetProtoIp.Groups.ipv6_OPTIONS_MAX
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -83,6 +84,13 @@ def ipv6.Receiver.Insts.CoreCmpEq : core.cmp.Eq ipv6.Receiver := {
   assert_fields_are_eq := ipv6.Receiver.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_proto_ip::ipv6::{impl fictionet_proto_ip::ipv6::Recognizes for fictionet_proto_ip::ipv6::Receiver}::options_max]:
+    Source: 'protocols/ip/src/ipv6.rs'
+    Visibility: public -/
+def ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes.options_max
+  (_hop_by_hop : Bool) : Result Std.Usize := do
+  ok ipv6.OPTIONS_MAX
+
 /-- [fictionet_proto_ip::ipv6::{impl fictionet_proto_ip::ipv6::Recognizes for fictionet_proto_ip::ipv6::Receiver}::upper_length]:
     Source: 'protocols/ip/src/ipv6.rs'
     Visibility: public -/
@@ -113,6 +121,8 @@ def ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes : ipv6.Recognizes
   upper := ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes.upper
   upper_length :=
     ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes.upper_length
+  options_max :=
+    ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes.options_max
 }
 
 end fictionet_proto_ip

@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::conn::Agreed}]
     Source: 'layers/tcp/src/conn.rs' -/

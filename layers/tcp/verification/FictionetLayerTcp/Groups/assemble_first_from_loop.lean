@@ -3,9 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_max64
-public import FictionetLayerTcp.Groups.assemble_merge_from_loop
-public import FictionetLayerTcp.Groups.assemble_insert_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,6 +18,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::first_from]: loop 0:
@@ -50,57 +50,34 @@ def assemble.first_from
   := do
   assemble.first_from_loop rows len «at» 0#usize
 
-/-- [fictionet_layer_tcp::assemble::add_at]:
+/-- [fictionet_layer_tcp::assemble::fits]:
     Source: 'layers/tcp/src/assemble.rs' -/
-def assemble.add_at
+def assemble.fits
   (rows : Slice assemble.Run) (len : Std.Usize) (start : Std.U64)
   («end» : Std.U64) :
-  Result (((Option Std.Usize) × Std.Usize) × (Slice assemble.Run))
+  Result Bool
   := do
-  if start >= «end»
-  then ok ((none, len), rows)
+  let i := Slice.len rows
+  if len < i
+  then ok true
   else
-    let i ← assemble.first_from rows len start
-    if i = len
-    then assemble.insert rows len i start «end»
-    else
-      let r ← Slice.index_usize rows i
-      if «end» < r.start
-      then assemble.insert rows len i start «end»
-      else
-        if start < r.start
-        then
-          let (r1, index_mut_back) ← Slice.index_mut_usize rows i
-          let rows1 := index_mut_back { r1 with start }
-          let ((hi, left), rows2) ← assemble.merge_from rows1 len i «end»
-          let (r2, index_mut_back1) ← Slice.index_mut_usize rows2 i
-          let rows3 := index_mut_back1 { r2 with «end» := hi }
-          ok ((some i, left), rows3)
-        else
-          let ((hi, left), rows1) ← assemble.merge_from rows len i «end»
-          let (r1, index_mut_back) ← Slice.index_mut_usize rows1 i
-          let rows2 := index_mut_back { r1 with «end» := hi }
-          ok ((some i, left), rows2)
+    let i1 ← assemble.first_from rows len start
+    if i1 < len
+    then let r ← Slice.index_usize rows i1
+         ok («end» >= r.start)
+    else ok false
 
-/-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::add_at]:
+/-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::fits]:
     Source: 'layers/tcp/src/assemble.rs'
     Visibility: public -/
-def assemble.Runs.add_at
+def assemble.Runs.fits
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : assemble.Runs E) (start : Std.U64) («end» : Std.U64)
   :
-  Result ((Option Std.Usize) × (assemble.Runs E))
+  Result Bool
   := do
-  let (s, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut self.rows
-  let ((«at», len), s1) ← assemble.add_at s self.len start «end»
-  let b := core.option.Option.is_none «at»
-  if b && (start < «end»)
-  then
-    let i ← seq.max64 self.dropped «end»
-    let t := as_mut_back s1
-    ok («at», { rows := t, len, dropped := i })
-  else let t := as_mut_back s1
-       ok («at», { self with rows := t, len })
+  let s ← coreconvertAsRefESliceRunInst.as_ref self.rows
+  assemble.fits s self.len start «end»
 
 end fictionet_layer_tcp

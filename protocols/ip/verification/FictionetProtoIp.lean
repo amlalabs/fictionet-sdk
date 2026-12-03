@@ -65,6 +65,8 @@ public import FictionetProtoIp.Groups.ip_extension_length_field
 public import FictionetProtoIp.Groups.ip_check_padding_loop
 public import FictionetProtoIp.Groups.ip_PutExtension_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetProtoIp.Groups.ipv4_HEADER_MIN
+public import FictionetProtoIp.Groups.ipv4_FRAGMENT_OFFSET_UNIT
+public import FictionetProtoIp.Groups.ipv4_MIN_FORWARD_MTU
 public import FictionetProtoIp.Groups.ipv4_HEADER_MAX
 public import FictionetProtoIp.Groups.ipv4_TOTAL_MAX
 public import FictionetProtoIp.Groups.ipv4_Error
@@ -89,6 +91,7 @@ public import FictionetProtoIp.Groups.ipv6_ICMPV6
 public import FictionetProtoIp.Groups.ipv6_NO_NEXT
 public import FictionetProtoIp.Groups.ipv6_DESTINATION
 public import FictionetProtoIp.Groups.ipv6_PAD_N
+public import FictionetProtoIp.Groups.ipv6_PADDING_MAX
 public import FictionetProtoIp.Groups.ipv6_ROUTER_ALERT
 public import FictionetProtoIp.Groups.ipv6_JUMBO
 public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
@@ -98,6 +101,7 @@ public import FictionetProtoIp.Groups.ipv6_octet
 public import FictionetProtoIp.Groups.ipv6_be128_loop
 public import FictionetProtoIp.Groups.ipv6_bounded
 public import FictionetProtoIp.Groups.ipv6_Recognizes
+public import FictionetProtoIp.Groups.ipv6_zeros_loop
 public import FictionetProtoIp.Groups.ipv6_jumbo_option
 public import FictionetProtoIp.Groups.ipv6_Carrier
 public import FictionetProtoIp.Groups.ipv6_options_loop
@@ -119,6 +123,9 @@ public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetProtoIp.Groups.ipv6_ecn
 public import FictionetProtoIp.Groups.ipv6_Fragment
+public import FictionetProtoIp.Groups.ipv6_FRAGMENT_HEADER_LEN
+public import FictionetProtoIp.Groups.ipv6_FRAGMENT_OFFSET_UNIT
+public import FictionetProtoIp.Groups.ipv6_fragment_octets
 public import FictionetProtoIp.Groups.ipv6_rejoin
 public import FictionetProtoIp.Groups.ipv6_PACKET_PAYLOAD_MAX
 public import FictionetProtoIp.Groups.ipv6_EXTENSION_MAX
@@ -128,11 +135,10 @@ public import FictionetProtoIp.Groups.ipv6_Shape
 public import FictionetProtoIp.Groups.ipv6_kind
 public import FictionetProtoIp.Groups.ipv6_names
 public import FictionetProtoIp.Groups.ipv6_put_fields
+public import FictionetProtoIp.Groups.ipv6_OPTIONS_MAX
 public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Sizes
 public import FictionetProtoIp.Groups.ipv6_Seen
-public import FictionetProtoIp.Groups.ipv6_zeros_loop
-public import FictionetProtoIp.Groups.ipv6_jumbo_valid
 public import FictionetProtoIp.Groups.ipv6_Place
 public import FictionetProtoIp.Groups.ipv6_fragment_valid
 public import FictionetProtoIp.Groups.ipv6_fragment_follows_loop

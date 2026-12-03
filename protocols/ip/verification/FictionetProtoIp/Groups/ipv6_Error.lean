@@ -27,6 +27,7 @@ inductive ipv6.Error where
 | BadVersion : ipv6.Error
 | ExtOverrun : Std.Usize → ipv6.Error
 | OptionOverrun : Std.Usize → ipv6.Error
+| OptionLimit : Std.Usize → ipv6.Error
 | OptionUnrecognized : Std.Usize → Std.U8 → ipv6.Error
 | HopByHopMisplaced : Std.Usize → ipv6.Error
 | RoutingUnrecognized : Std.Usize → ipv6.Error
@@ -83,6 +84,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.ExtOverrun __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | ipv6.Error.OptionOverrun _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
@@ -98,6 +100,23 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.ExtOverrun _ => ok true
       | ipv6.Error.OptionOverrun __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
+      | ipv6.Error.OptionLimit _ => ok true
+      | ipv6.Error.OptionUnrecognized _ _ => ok true
+      | ipv6.Error.HopByHopMisplaced _ => ok true
+      | ipv6.Error.RoutingUnrecognized _ => ok true
+      | ipv6.Error.FragmentMisaligned => ok true
+      | ipv6.Error.FragmentTooLong _ => ok true
+      | ipv6.Error.FirstFragmentIncomplete => ok true
+      | ipv6.Error.IpsecMalformed _ => ok true
+      | ipv6.Error.JumboMalformed _ => ok true
+    | ipv6.Error.OptionLimit __self_0 =>
+      match other with
+      | ipv6.Error.Truncated => ok true
+      | ipv6.Error.BadVersion => ok true
+      | ipv6.Error.ExtOverrun _ => ok true
+      | ipv6.Error.OptionOverrun _ => ok true
+      | ipv6.Error.OptionLimit __arg1_0 =>
+        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | ipv6.Error.OptionUnrecognized _ _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
@@ -112,6 +131,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.BadVersion => ok true
       | ipv6.Error.ExtOverrun _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.OptionUnrecognized __arg1_0 __arg1_1 =>
         let b ← lift (core.cmp.impls.PartialEqU8.eq __self_1 __arg1_1)
         if b
@@ -130,6 +150,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.BadVersion => ok true
       | ipv6.Error.ExtOverrun _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
       | ipv6.Error.HopByHopMisplaced __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
@@ -145,6 +166,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.BadVersion => ok true
       | ipv6.Error.ExtOverrun _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized __arg1_0 =>
@@ -161,6 +183,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.BadVersion => ok true
       | ipv6.Error.ExtOverrun _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
@@ -177,6 +200,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.BadVersion => ok true
       | ipv6.Error.ExtOverrun _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true
@@ -192,6 +216,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
       | ipv6.Error.BadVersion => ok true
       | ipv6.Error.ExtOverrun _ => ok true
       | ipv6.Error.OptionOverrun _ => ok true
+      | ipv6.Error.OptionLimit _ => ok true
       | ipv6.Error.OptionUnrecognized _ _ => ok true
       | ipv6.Error.HopByHopMisplaced _ => ok true
       | ipv6.Error.RoutingUnrecognized _ => ok true

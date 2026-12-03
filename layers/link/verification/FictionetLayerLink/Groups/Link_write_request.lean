@@ -5,11 +5,8 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.HEADER
-public import FictionetLayerLink.Groups.when_elapsed
-public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
 public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.write_header
 public import FictionetLayerLink.Groups.IPV6
@@ -37,19 +34,25 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::write_request]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::write_request]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.write_request
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (out : Slice Std.U8) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (out : Slice Std.U8) :
   Result ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × (Slice Std.U8))
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp) × (Slice Std.U8))
   := do
   let «at» ← Link.wanted memoryMemoryInst self self.now
   let i ← Link.neighbours_len memoryMemoryInst self
@@ -84,24 +87,25 @@ def Link.write_request
     let i3 ← Link.next_arp memoryMemoryInst { self with neighbours := t }
     ok ({ self with neighbours := t, arp_due := i3 }, out1)
 
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::emit]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::emit]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (out : Slice Std.U8) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) (out : Slice Std.U8) :
   Result ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × (Slice Std.U8))
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp) × (Slice Std.U8))
   := do
   let self1 ← Link.advance memoryMemoryInst self now
-  let ready ← discovery.Link.ready_owed_offset memoryMemoryInst self1
-  if ready = self1.owed_len
+  if self1.owed_len = 0#usize
   then
     let (b, self2, out1) ←
       discovery.Link.write_nd_ready memoryMemoryInst self1 self1.now out
@@ -109,7 +113,7 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
     then ok (self2, out1)
     else Link.write_request memoryMemoryInst self2 out1
   else
-    let (owed, self2) ← Link.pop_owed memoryMemoryInst self1 ready
+    let (owed, self2) ← Link.pop_owed memoryMemoryInst self1 0#usize
     match owed with
     | Owed.Arp arp =>
       let out1 ← Link.write_arp memoryMemoryInst self2 arp out
@@ -124,21 +128,23 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
       let out2 := index_mut_back s1
       ok (self2, out2)
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::drop_unsent]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::drop_unsent]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.drop_unsent
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (ready : Std.Usize) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
-  if ready = self.owed_len
+  if self.owed_len = 0#usize
   then
     let nd_len ← discovery.Link.nd_ready_len memoryMemoryInst self now
     if nd_len > 0#usize
@@ -180,14 +186,12 @@ def Link.drop_unsent
   else
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
-    let i := Slice.len s
-    let idx ← ring_at self.owed_start ready i
-    let o ← Slice.index_usize s idx
+    let o ← Slice.index_usize s self.owed_start
     let len ← Link.owed_len_of memoryMemoryInst o
     let scratch := Array.repeat 96#usize 0#u8
     let s1 ← lift (Array.to_slice scratch)
-    let i1 := Slice.len s1
-    if len <= i1
+    let i := Slice.len s1
+    if len <= i
     then
       let (s2, _) ←
         core.array.Array.index_mut (core.ops.index.IndexMutSlice

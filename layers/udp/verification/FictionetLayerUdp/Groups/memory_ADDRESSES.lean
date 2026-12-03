@@ -17,57 +17,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::ADDRESSES]
     Source: 'layers/udp/src/memory.rs'
     Visibility: public -/
 @[global_simps, irreducible] def memory.ADDRESSES : Std.Usize := 4#usize
-
-/-- [fictionet_layer_udp::held6]: loop 0:
-    Source: 'layers/udp/src/lib.rs' -/
-@[rust_loop]
-def held6_loop
-  (addresses : Array Std.U128 4#usize) (a : Std.U128) («at» : Std.Usize) :
-  Result Bool
-  := do
-  if «at» < memory.ADDRESSES
-  then
-    let i ← Array.index_usize addresses «at»
-    if (a != 0#u128) && (i = a)
-    then ok true
-    else let at1 ← «at» + 1#usize
-         held6_loop addresses a at1
-  else ok false
-partial_fixpoint
-
-/-- [fictionet_layer_udp::held6]:
-    Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
-def held6
-  (addresses : Array Std.U128 4#usize) (a : Std.U128) : Result Bool := do
-  held6_loop addresses a 0#usize
-
-/-- [fictionet_layer_udp::held4]: loop 0:
-    Source: 'layers/udp/src/lib.rs' -/
-@[rust_loop]
-def held4_loop
-  (addresses : Array Std.U32 4#usize) (a : Std.U32) («at» : Std.Usize) :
-  Result Bool
-  := do
-  if «at» < memory.ADDRESSES
-  then
-    let i ← Array.index_usize addresses «at»
-    if (a != 0#u32) && (i = a)
-    then ok true
-    else let at1 ← «at» + 1#usize
-         held4_loop addresses a at1
-  else ok false
-partial_fixpoint
-
-/-- [fictionet_layer_udp::held4]:
-    Source: 'layers/udp/src/lib.rs' -/
-@[reducible]
-def held4 (addresses : Array Std.U32 4#usize) (a : Std.U32) : Result Bool := do
-  held4_loop addresses a 0#usize
 
 end fictionet_layer_udp

@@ -20,13 +20,14 @@ default = ["cubic"]
 # compiler and the translation read is unchanged.
 trace = ["dep:fictionet-layer-tcp-trace-derive"]
 # Inline hints stop forcing inlining, for the smallest code.
-small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-proto-tcp/small"]
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-proto-ip/small", "fictionet-proto-tcp/small"]
 
 [dependencies]
 fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
 fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
 fictionet-interface-streams = { path = "../../interfaces/streams" }
+fictionet-proto-ip = { path = "../../protocols/ip" }
 fictionet-proto-tcp = { path = "../../protocols/tcp" }
 fictionet-layer-tcp-trace-derive = { path = "trace-derive", optional = true }
 

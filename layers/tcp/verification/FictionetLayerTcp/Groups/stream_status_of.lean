@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.SynOptions
+public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.Name
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.stream_Status
 public import FictionetLayerTcp.Groups.stream_Tcp_named
 @[expose] public section
@@ -23,6 +23,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::stream::status_of]:
     Source: 'layers/tcp/src/stream.rs' -/
@@ -38,15 +41,16 @@ def stream.status_of
       ended := row.incarnation.recv.fin
     }
 
-/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_layer_tcp::Name, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::status]:
+/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_layer_tcp::Name, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::status]:
     Source: 'layers/tcp/src/stream.rs'
     Visibility: public -/
 def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.status
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (slot : Name) :
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) (slot : Name) :
   Result (Option stream.Status)
   := do
   let o ← stream.Tcp.named memoryMemoryInst self slot

@@ -9,7 +9,7 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
-    Ecn, Fin, MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
+    Ecn, Fin, INVALID_RATELIMIT_MS, Opened, PartialAck, Sack, Scaling, Stamps, State,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
@@ -108,8 +108,9 @@ pub const fn seg_of(decoded: &Decoded, len: usize) -> Seg {
     }
 }
 
-/// Section 3.10.7.4, Table 6: the acceptability test, on RCV.NXT `next`
-/// and RCV.WND `window`.
+/// The acceptability test on RCV.NXT `next` and RCV.WND `window`.
+/// A zero-length segment may start at either window edge. A nonempty
+/// segment can be trimmed if it overlaps the receive window.
 #[allow(
     clippy::inline_always,
     reason = "a few instructions on every segment; keeps Seg in registers inside Tcp::take"
@@ -119,15 +120,9 @@ pub const fn seg_of(decoded: &Decoded, len: usize) -> Seg {
 pub const fn acceptable(next: u64, window: u64, sequence: u32, length: u64) -> bool {
     let position = lift_seq(next, sequence);
     if length == 0 {
-        if window == 0 {
-            return position == next;
-        }
-        return in_window(next, window, position);
+        return (position >= next) & (position.saturating_sub(next) <= window);
     }
-    if window == 0 {
-        return false;
-    }
-    in_window(next, window, position) | in_window(next, window, position + length - 1)
+    (position.saturating_sub(next) < window) & (next.saturating_sub(position) < length)
 }
 
 /// The reply to a segment in CLOSED (section 3.10.7.1), or to an
@@ -145,17 +140,10 @@ pub const fn reset_for(seg: Seg) -> Reply {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
-    /// This end's MSS (`MMS_S` less twenty) for its network.
+    /// The local MSS for the current handshake.
     #[must_use]
     pub const fn receive_mss(&self) -> u64 {
-        if matches!(
-            self.incarnation.ends.network,
-            fictionet_proto_tcp::segment::Network::V6 { .. }
-        ) {
-            MSS_V6
-        } else {
-            MSS_V4
-        }
+        self.incarnation.agreed.receive_mss
     }
 
     /// Eff.snd.MSS a SYN or SYN,ACK with the MSS option `mss` (the default
@@ -186,6 +174,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             0
         };
+        // A path starts at the first hop's MTU (RFC 8201 section 3: "a node
+        // SHOULD assume the PMTU of a path is the MTU of the first hop"),
+        // the MSS this end offers; a Packet Too Big lowers it.
         sub0(
             min64(
                 min64(peer, self.receive_mss()),
@@ -210,8 +201,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         sack_permitted: Permitted,
         offered_shift: u8,
     ) {
-        let ours = self.receive_mss();
-        self.incarnation.agreed.receive_mss = ours;
         if let Some(shift) = window_scale {
             self.incarnation.agreed.send_shift = if shift > 14 { 14 } else { shift };
             self.incarnation.agreed.receive_shift = offered_shift;
@@ -226,7 +215,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.agreed.stamps = Stamps::On;
                 self.incarnation.ts_recent = value;
                 self.incarnation.recv_cold.ts_recent_at = self.now;
-                self.incarnation.karn.active = false;
             } else {
                 self.incarnation.agreed.stamps = Stamps::Off;
             }
@@ -288,6 +276,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             false
         };
+        if has(seg.flags, ACK) & self.echoes_unsent(seg.stamps) {
+            // RFC 7323 section 4.1: TSecr echoes a TSval this end sent, and
+            // from SYN-SENT only the first SYN's up to now were sent. Linux
+            // (tcp_rcv_synsent_state_process, PAWSActiveRejected) answers
+            // such a segment with a reset and stays in SYN-SENT.
+            if has(seg.flags, RST) {
+                return Reply::None;
+            }
+            return reset_for(seg);
+        }
         if has(seg.flags, RST) {
             if acceptable_ack {
                 self.reset();
@@ -362,6 +360,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         Reply::None
     }
 
+    /// Whether, in SYN-SENT, `stamps` carries a nonzero `TSecr` outside the
+    /// `TSval`s this end sent: from the first SYN's (sent when SND.UNA's
+    /// first transmission went) to now. Only when the SYN offered
+    /// Timestamps; a `TSecr` of 0 is not checked, as Linux does not.
+    const fn echoes_unsent(&self, stamps: Option<(u32, u32)>) -> bool {
+        if !self.syn_timestamp_offer() {
+            return false;
+        }
+        let Some((_, echo)) = stamps else {
+            return false;
+        };
+        (echo != 0) & !self.echo_since_una(echo)
+    }
+
+    /// Whether `echo` is a `TSval` this end sent since SND.UNA's first
+    /// transmission: between that moment's and now's. An ACK of SND.UNA
+    /// echoes the segment that moved the peer's window, sent no earlier.
+    const fn echo_since_una(&self, echo: u32) -> bool {
+        let first = wire(self.incarnation.retrans.una_since)
+            .wrapping_add(self.incarnation.send_cold.ts_offset);
+        echo.wrapping_sub(first) <= self.tx_tsval().wrapping_sub(first)
+    }
+
     /// The SYN was acknowledged: its RTT sample (RFC 6298 section 2, from
     /// the echoed timestamp when agreed or Karn's non-timestamp measurement)
     /// and the retransmission timer stopped while nothing else is outstanding.
@@ -389,21 +410,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// The RTT sample of an advancing ACK: from the echoed timestamp when
-    /// Timestamps were agreed (RFC 7323 section 4.1), else from Karn's
-    /// non-timestamp measurement (RFC 6298 section 3, MUST-18).
+    /// The RTT sample of an advancing ACK: this end's own clock when it
+    /// acknowledges the segment Karn's measurement times, sent once (RFC
+    /// 6298 section 3, MUST-18); else, when Timestamps were agreed, the
+    /// echoed timestamp (RFC 7323 section 4.1) when nonzero and sent since
+    /// SND.UNA's first transmission. Linux prefers its own clock the same
+    /// way (`tcp_ack_update_rtt`: "broken middle-boxes or peers may set
+    /// TS-ECR to arbitrary values") and ignores a `TSecr` of 0.
     #[inline]
     fn sample_from_ack(&mut self, stamps: Option<(u32, u32)>, ack: u64) {
-        let on = matches!(self.incarnation.agreed.stamps, Stamps::On);
-        if on {
-            self.incarnation.karn.active = false;
-            if let Some((_, echo)) = stamps {
-                self.sample(echo);
-            }
-            return;
-        }
         if self.incarnation.karn.active & (ack >= self.incarnation.karn.seq) {
             self.sample_karn();
+            return;
+        }
+        if matches!(self.incarnation.agreed.stamps, Stamps::On)
+            && let Some((_, echo)) = stamps
+            && (echo != 0)
+            && self.echo_since_una(echo)
+        {
+            self.sample(echo);
         }
     }
 
@@ -458,8 +483,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         );
     }
 
-    /// A reset taken (section 3.10.7.4, second check): back to TIME-WAIT if
-    /// reopened from TIME-WAIT (RFC 6191 / MAY-2 condition (2)), back to
+    /// A reset taken (section 3.10.7.4, second check): back to
     /// LISTEN from a passive SYN-RECEIVED (the octets SEND queued there added
     /// to `reports.abandoned`), else CLOSED with flushed buffers
     /// and `CloseReport::Refused` from an actively opened SYN-RECEIVED ("the
@@ -468,25 +492,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub const fn reset(&mut self) {
-        if matches!(self.incarnation.state, State::SynReceived)
-            & self.reopen.from_tw
-            & self.reopen.has_saved()
-        {
-            self.restore_time_wait_at(self.now);
-            return;
-        }
         let back = matches!(self.incarnation.state, State::SynReceived)
             & matches!(self.incarnation.opened, Opened::Passive);
         if back {
-            // SENDs queued in SYN-RECEIVED (section 3.10.2) go with this
-            // connection; the user is told (`Report::Abandoned`). With none
-            // queued, "The user need not be informed".
-            let queued = self.send_buffer.len as u64;
-            self.listen_again();
-            if queued > 0 {
-                self.reports.abandoned = self.reports.abandoned.saturating_add(queued);
-                self.reports.pending = true;
-            }
+            self.passive_back_to_listen();
         } else {
             self.reports.close = if matches!(self.incarnation.state, State::SynReceived) {
                 CloseReport::Refused
@@ -504,66 +513,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.changed = true;
     }
 
-    /// Restores the saved TIME-WAIT incarnation when a reopened SYN-RECEIVED
-    /// receives a RST or in-window SYN (RFC 9293 section 3.6.1 MAY-2 condition
-    /// (2), RFC 6191).
-    #[cold]
-    #[inline(never)]
-    pub const fn restore_time_wait(&mut self) {
-        let Some(saved) = self.reopen.saved else {
-            return;
-        };
-        let deferred = self.incarnation.cold_mask & crate::conn::COLD_DEFERRED;
-        let r1_advised = self.incarnation.retrans.r1_advised;
-        let negative_advice_owed = self.incarnation.retrans.negative_advice_owed;
-        self.incarnation = saved;
-        self.incarnation.state = State::TimeWait;
-        self.incarnation.retrans.r1_advised = r1_advised;
-        self.incarnation.retrans.negative_advice_owed = negative_advice_owed;
-        self.incarnation.cold_mask = (saved.cold_mask & !crate::conn::COLD_DEFERRED) | deferred;
-        self.incarnation.timers = crate::conn::Timers {
-            time_wait: saved.timers.time_wait,
-            wake: saved.timers.time_wait,
-            ..crate::conn::Timers::NONE
-        };
-        self.incarnation.keep_alive_at = FAR;
-        self.incarnation.user_timeout_at = FAR;
-        self.reopen.saved = None;
-        self.reopen.from_tw = false;
-        self.send_buffer.clear();
-        self.recv_buffer.clear();
-        self.early.clear();
-        self.sacked.clear();
-        self.incarnation.last_heard = self.now;
-        self.incarnation.keep_alive_from = self.now;
-        if self.incarnation.challenge.count > self.settings.challenge_limit {
-            self.incarnation.challenge.count = self.settings.challenge_limit;
-        }
-        self.settle_idle();
-        self.refresh_cold_mask();
-        self.changed = true;
-    }
-
-    /// Restores a saved TIME-WAIT incarnation and closes it if its deadline
-    /// has elapsed by the time of the reset.
-    pub(crate) const fn restore_time_wait_at(&mut self, now: u64) {
-        self.restore_time_wait();
-        if self.time_wait_due(now) {
-            self.reports.close = CloseReport::Normal;
-            self.reports.pending = true;
-            self.close_row();
-        }
-    }
-
-    /// Whether an eligible SYN can reopen this TIME-WAIT row.
+    /// Whether `seg` is a SYN that may reopen this TIME-WAIT row (RFC 9293
+    /// 3.6.1 MAY-2, RFC 6191) for a new connection whose <SYN,ACK> carries
+    /// Timestamps when `offers` and the SYN does: the host hands it to a
+    /// record in LISTEN on the port and the TIME-WAIT record ends
+    /// (`Tcp::take`).
     #[must_use]
-    pub const fn can_reopen_time_wait(&self, seg: &Seg) -> bool {
-        matches!(self.time_wait_syn_freshness(seg), Some(true))
+    pub const fn may_hand_off_time_wait(&self, seg: &Seg, offers: bool) -> bool {
+        matches!(self.time_wait_syn_freshness(seg, offers), Some(true))
     }
 
-    /// Classifies a bare SYN on a reusable TIME-WAIT row under RFC 6191.
-    /// When the row cannot be reused, the usual arrival checks still apply.
-    const fn time_wait_syn_freshness(&self, seg: &Seg) -> Option<bool> {
+    /// Classifies a bare SYN on a reusable TIME-WAIT row under RFC 6191, for
+    /// a new incarnation that offers Timestamps when `offers` ("TCP
+    /// Timestamps would be enabled for the new incarnation"). When the row
+    /// cannot be reused, the usual arrival checks still apply.
+    const fn time_wait_syn_freshness(&self, seg: &Seg, offers: bool) -> Option<bool> {
         if !matches!(self.incarnation.state, State::TimeWait) {
             return None;
         }
@@ -586,7 +550,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return None;
         }
         let seq_gt = lt32(wire(self.incarnation.recv.next).wrapping_sub(1), seg.seq);
-        let offers = self.settings.offer_timestamps;
         if offers && let Some((tsval, _)) = seg.stamps {
             return Some(
                 !matches!(self.incarnation.agreed.stamps, Stamps::On)
@@ -597,43 +560,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         Some(seq_gt)
     }
 
-    /// Reopens a TIME-WAIT row on a fresh SYN (RFC 6191 section 2, RFC 9293
-    /// section 3.6.1 MAY-2): saves the TIME-WAIT state in case the SYN turns
-    /// out to be an old duplicate, records `tw_prev_max` so the new ISS is
-    /// strictly greater, and transitions to SYN-RECEIVED with the current
-    /// application settings.
-    #[cold]
-    #[inline(never)]
-    pub fn reopen_from_time_wait(
-        &mut self,
-        decoded: &Decoded,
-        seg: Seg,
-        ends: crate::conn::Ends,
-        now: u64,
-    ) {
-        let saved = self.incarnation;
-        let prev_max = saved.send.max;
-        let prev_ts_offset = saved.send_cold.ts_offset;
-        self.incarnation = crate::conn::Incarnation::EMPTY;
-        self.recovery_exit = None;
-        self.accept_syn(
-            decoded.options.mss,
-            decoded.options.window_scale,
-            decoded.options.sack_permitted,
-            seg,
-            ends,
-            now,
-        );
-        self.incarnation.send_cold.ts_offset = prev_ts_offset;
-        self.incarnation.opened = Opened::Active;
-        self.reopen.saved = Some(saved);
-        self.reopen.from_tw = true;
-        self.reopen.prev_max = prev_max;
-        self.refresh_cold_mask();
-    }
-
-    /// SEGMENT ARRIVES with decoded options and IP CE flag: handles RFC 6191
-    /// TIME-WAIT SYN reuse, RFC 2018 SACK block ingestion, and RFC 3168 ECN
+    /// SEGMENT ARRIVES with decoded options and IP CE flag: drops an old
+    /// duplicate SYN in TIME-WAIT (RFC 6191, for a new incarnation that
+    /// would offer Timestamps when `tw_offers`), handles RFC 2018 SACK block ingestion, and RFC 3168 ECN
     /// CE marking, delegating core RFC 9293 section 3.10.7.4 processing to
     /// `arrive_open`.
     pub fn arrive_open_with(
@@ -641,22 +570,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         decoded: &Decoded,
         seg: Seg,
         bytes: &[u8],
-        ends: crate::conn::Ends,
         ce: bool,
-        now: u64,
+        tw_offers: bool,
     ) -> Reply {
-        if let Some(fresh) = self.time_wait_syn_freshness(&seg) {
-            if !fresh {
-                return Reply::None;
-            }
-            self.reopen_from_time_wait(decoded, seg, ends, now);
-            if self.incarnation.agreed.send_mss == 0 {
-                // No room for text (RFC 9293 section 3.7.1): back to
-                // TIME-WAIT, and the SYN answered with a reset.
-                self.reset();
-                return reset_for(seg);
-            }
-            return Reply::None;
+        // A SYN that may reopen TIME-WAIT reaches the row only when no
+        // record in LISTEN takes it (`Tcp::take`): it is answered as any
+        // SYN in TIME-WAIT is, with an ACK (section 3.10.7.4).
+        match self.time_wait_syn_freshness(&seg, tw_offers) {
+            Some(false) => return Reply::None,
+            // A SYN with MSS zero cannot establish a new connection.
+            Some(true) if matches!(decoded.options.mss, Some(0)) => return Reply::None,
+            _ => {}
         }
         let crossing = self.crossing_awaited();
         let has_ack = has(seg.flags, ACK);
@@ -903,10 +827,53 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.refresh_cold_mask();
     }
 
+    /// A passive SYN-RECEIVED row back in LISTEN (section 3.10.7.4). SENDs
+    /// queued in SYN-RECEIVED (section 3.10.2) go with this connection;
+    /// the user is told (`Report::Abandoned`). With none queued, "The user
+    /// need not be informed". After the user's CLOSE (section 3.10.4: the
+    /// FIN queued) the row does not listen again: the user has let the
+    /// socket go, so the TCB is deleted and the user told
+    /// (`CloseReport::Aborted`).
+    #[cold]
+    #[inline(never)]
+    pub const fn passive_back_to_listen(&mut self) {
+        if self.closed_by_user() {
+            self.reports.close = CloseReport::Aborted;
+            self.reports.pending = true;
+            self.close_flushed();
+            return;
+        }
+        let queued = self.send_buffer.len as u64;
+        self.listen_again();
+        if queued > 0 {
+            self.reports.abandoned = self.reports.abandoned.saturating_add(queued);
+            self.reports.pending = true;
+        }
+    }
+
+    /// Whether the user has called CLOSE on this connection (section
+    /// 3.10.4): its FIN is queued or sent.
+    #[inline]
+    pub const fn closed_by_user(&self) -> bool {
+        !matches!(self.incarnation.send.fin, Fin::None)
+    }
+
+    /// The row CLOSED with its buffers flushed.
+    #[cold]
+    #[inline(never)]
+    pub const fn close_flushed(&mut self) {
+        self.close_row();
+        self.send_buffer.clear();
+        self.recv_buffer.clear();
+        self.early.clear();
+        self.sacked.clear();
+    }
+
     /// The row back in LISTEN on its port, its buffers empty.
     #[cold]
     #[inline(never)]
     pub const fn listen_again(&mut self) {
+        self.flight.clear();
         self.recovery_exit = None;
         self.incarnation.state = State::Listen;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
@@ -930,6 +897,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub const fn close_row(&mut self) {
+        self.flight.clear();
         self.incarnation.state = State::Closed;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
         self.incarnation.timers = crate::conn::Timers::NONE;
@@ -981,7 +949,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// PAWS (RFC 7323 section 5.3): a segment whose `TSval` is older than
-    /// TS.Recent is not acceptable. A reset is exempt.
+    /// TS.Recent is not acceptable. Resets and segments without a timestamp
+    /// are exempt.
     #[inline]
     pub(crate) const fn paws_rejects_fields(&self, flags: u8, stamps: Option<(u32, u32)>) -> bool {
         if has(flags, RST) {
@@ -1028,7 +997,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.incarnation.idle, crate::conn::Idle::Off)
             & (self.incarnation.send.window > 0)
             & (seg.window > 0)
-            & (seg.stamps.is_some() | !matches!(self.incarnation.agreed.stamps, Stamps::On))
             & !self.paws_rejects_fields(seg.flags, seg.stamps);
         if predicted {
             if seg.text > 0 {
@@ -1136,22 +1104,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Handles a SYN that reached the fourth check on an open connection
     /// (RFC 9293 §3.10.7.4): in SYN-RECEIVED from a passive OPEN the row goes
-    /// back to LISTEN (or, reopened from TIME-WAIT, back to TIME-WAIT),
-    /// whatever the SYN's sequence number; otherwise the RFC 5961 §4.2 and
+    /// back to LISTEN, whatever the SYN's sequence number; otherwise the RFC 5961 §4.2 and
     /// §7 rate-limited challenge ACK. The segment goes no further.
     #[cold]
     #[inline(never)]
     #[allow(clippy::missing_const_for_fn)]
     fn arrive_open_syn(&mut self, seg: &Seg) {
-        if matches!(self.incarnation.state, State::SynReceived) {
-            if self.reopen.from_tw & self.reopen.has_saved() {
-                self.restore_time_wait_at(self.now);
-                return;
-            }
-            if matches!(self.incarnation.opened, Opened::Passive) {
-                self.listen_again();
-                return;
-            }
+        if matches!(self.incarnation.state, State::SynReceived)
+            & matches!(self.incarnation.opened, Opened::Passive)
+        {
+            self.passive_back_to_listen();
+            return;
+        }
+        // A SYN that may reopen TIME-WAIT and found no listener to take it
+        // is answered with an ACK whatever came before, as Linux's
+        // `tcp_timewait_state_process` (TCP_TW_SYN, then TCP_TW_ACK with no
+        // listener; `tcp_v4_timewait_ack` is not rate limited). RFC 9293
+        // section 3.10.7.4: "an acknowledgment should be sent in reply".
+        if self.may_hand_off_time_wait(seg, self.settings.offer_timestamps) {
+            self.incarnation.ack_owed = true;
+            self.owes = true;
+            return;
         }
         // Active (simultaneous-open) SYN-RECEIVED or synchronized states:
         // RFC 5961 sections 4.2 and 7 rate-limited challenge ACK. A crossed
@@ -1246,11 +1219,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // ours exists yet, so Timestamps are not in force and the ACK is
         // judged against SND.UNA = SND.NXT = 0.
         let unsent = self.syn_ack_unsent();
-        if matches!(self.incarnation.agreed.stamps, Stamps::On) & seg.stamps.is_none() & !unsent {
-            // RFC 7323 §3.2: silently drop non-RST segments missing TSopt once
-            // Timestamps were negotiated (`PawsVerdict.dropMissingTs`).
-            return Reply::None;
-        }
         let length = segment_length(seg);
         let paws = self.paws_rejects(seg) & !unsent;
         let window = self.receive_window();
@@ -1267,9 +1235,32 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & (has(seg.flags, ACK) | has(seg.flags, URG)))
                 | ((lifted_seq == self.incarnation.recv.next.saturating_add(1))
                     & has(seg.flags, ACK)));
+        if !paws & !is_acc && self.syn_again_in_syn_received(seg.flags, lifted_seq) {
+            return Reply::None;
+        }
         if paws | (!is_acc & !zw_allow) {
-            self.incarnation.ack_owed = true;
-            self.owes = true;
+            // A SYN on a synchronized connection gets the challenge ACK
+            // (RFC 5961 section 4.2), paced as the ACKs of the other
+            // unacceptable segments (section 7; Linux `syn_challenge`, whose
+            // `tcp_send_challenge_ack` goes through `__tcp_oow_rate_limited`).
+            let synchronized = matches!(
+                self.incarnation.state,
+                State::Established
+                    | State::FinWait1
+                    | State::FinWait2
+                    | State::CloseWait
+                    | State::Closing
+                    | State::LastAck
+            );
+            let paced_length = if has(seg.flags, SYN) & synchronized {
+                0
+            } else {
+                length
+            };
+            if !self.invalid_ack_paced(paced_length) {
+                self.incarnation.ack_owed = true;
+                self.owes = true;
+            }
             if !paws {
                 if (seg.flags & (SYN | ACK)) == (SYN | ACK) {
                     self.crossing_syn_ack_arrived(seg);
@@ -1327,6 +1318,57 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.owes = true;
         }
         Reply::None
+    }
+
+    /// Whether the ACK owed for an unacceptable segment of sequence
+    /// `length` (out of window, PAWS-failed, or acknowledging octets
+    /// outside the ACK range) is held back: one that occupies no sequence
+    /// space is answered at most once per [`INVALID_RATELIMIT_MS`], as
+    /// Linux's `tcp_oow_rate_limited`. A segment with text, SYN or FIN is
+    /// always answered (text without SYN is "not likely part of an ACK
+    /// loop", and a SYN gets its own reply), so a retransmission of text
+    /// already taken still tells the peer where this end stands.
+    #[cold]
+    #[inline(never)]
+    const fn invalid_ack_paced(&mut self, length: u64) -> bool {
+        if length > 0 {
+            return false;
+        }
+        let at = self.incarnation.recv_cold.invalid_ack_at;
+        if (at <= self.now) && (self.now - at < INVALID_RATELIMIT_MS) {
+            return true;
+        }
+        self.incarnation.recv_cold.invalid_ack_at = self.now;
+        false
+    }
+
+    /// A passive SYN-RECEIVED row's peer SYN again (SEG.SEQ = IRS, SYN
+    /// alone): the peer has not seen this end's SYN,ACK, so it goes again
+    /// (as Linux's `tcp_check_req` calls `inet_rtx_syn_ack`), at most once
+    /// per [`INVALID_RATELIMIT_MS`] with the other ACKs owed for
+    /// unacceptable segments (`tcp_oow_rate_limited`, which paces SYNs). Its
+    /// retransmission timer runs on, and the SYN,ACK resent takes no RTT
+    /// sample. `true` when the segment was such a SYN, answered or paced.
+    #[cold]
+    #[inline(never)]
+    const fn syn_again_in_syn_received(&mut self, flags: u8, position: u64) -> bool {
+        if !matches!(self.incarnation.state, State::SynReceived)
+            | !matches!(self.incarnation.opened, Opened::Passive)
+            | ((flags & (SYN | ACK | RST | FIN)) != SYN)
+            | (position != self.incarnation.recv.irs)
+            | (self.incarnation.send.una != self.incarnation.send.iss)
+            | (self.incarnation.send.next == self.incarnation.send.iss)
+        {
+            return false;
+        }
+        let at = self.incarnation.recv_cold.invalid_ack_at;
+        if (at <= self.now) && (self.now - at < INVALID_RATELIMIT_MS) {
+            return true;
+        }
+        self.incarnation.recv_cold.invalid_ack_at = self.now;
+        self.incarnation.send.next = self.incarnation.send.iss;
+        self.owes = true;
+        true
     }
 
     /// The fifth check in SYN-RECEIVED before this end's SYN,ACK has gone,
@@ -1439,10 +1481,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // RFC 9293 section 3.10.7.4 fifth check / RFC 5961 section 5.2:
         // SEG.ACK below SND.UNA - MAX.SND.WND or past SND.NXT is answered
         // with an ACK and dropped, before per-state processing (including
-        // SYN-RECEIVED).
-        let low = sub0(self.incarnation.send.una, self.incarnation.send.max_window);
+        // SYN-RECEIVED). Once our SYN is acknowledged the low edge is also
+        // capped at the first octet after it, never below what this end
+        // sent, as Linux's `tcp_ack` (`min(max_window, bytes_acked)`).
+        let una = self.incarnation.send.una;
+        let iss = self.incarnation.send.iss;
+        let low = if una > iss {
+            max64(sub0(una, self.incarnation.send.max_window), iss + 1)
+        } else {
+            sub0(una, self.incarnation.send.max_window)
+        };
         if (ack < low) | (ack > self.incarnation.send.max) {
-            self.incarnation.ack_owed = true;
+            if !self.invalid_ack_paced(segment_length(seg)) {
+                self.incarnation.ack_owed = true;
+            }
             return Step::Drop;
         }
         let syn_received = matches!(self.incarnation.state, State::SynReceived);
@@ -1571,6 +1623,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         match self.incarnation.state {
             State::FinWait1 => {
                 self.incarnation.state = State::FinWait2;
+                self.arm_fin_wait_2();
                 if self.idle_on() {
                     self.arm_idle();
                 }
@@ -1693,10 +1746,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send_cold.urgent_active = false;
         }
         self.sacked.prune_below(ack);
-        if self.reopen.from_tw {
-            self.reopen.from_tw = false;
-            self.reopen.saved = None;
-        }
+        self.reopen.from_tw = false;
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.retransmissions = 0;
         self.sample_from_ack(stamps, ack);
@@ -1834,6 +1884,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.send_buffer.clear();
         } else {
             self.send_buffer.consume(acked as usize);
+        }
+        if self.flight.acknowledge(ack) {
+            self.owes = true;
         }
         self.incarnation.send.una = ack;
         if self.incarnation.send.next < ack {
@@ -2172,6 +2225,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             le32(0, d)
         };
         if newer {
+            if window > s.window && self.flight.has_retry() {
+                self.owes = true;
+            }
             s.window = window;
             s.wl1 = position;
             s.wl2 = ack;
@@ -2360,9 +2416,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Text that came ahead of RCV.NXT: written at its place in the
     /// buffer's room, as much as the window and room hold, and recorded;
     /// answered at once with an ACK (RFC 5681 section 4.2: "an immediate
-    /// duplicate ACK"). When the run table is full, evicts the highest run
-    /// (RFC 2018 section 8) so the newest segment is held and reported in the
-    /// first SACK block (RFC 2018 section 4).
+    /// duplicate ACK"). The run holding it becomes the first SACK block
+    /// (RFC 2018 section 4). With every place of the run table taken, a
+    /// segment that would open one more run is not held: it is never
+    /// selectively acknowledged and the sender sends it again, and nothing
+    /// held is dropped for it (RFC 2018 section 8: reneging is
+    /// discouraged), as smoltcp drops a segment its assembler has no room
+    /// for (`TooManyHolesError`).
     #[cold]
     #[inline(never)]
     fn hold_early(&mut self, at: usize, text: usize, bytes: &[u8], position: u64) {
@@ -2385,34 +2445,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     .write_at(offset as usize, &bytes[at..at + count_usize]);
                 self.refresh_cold_mask();
             }
-        } else {
+        } else if self.early.fits(position, position + count) {
             self.write_uncovered(position, &bytes[at..at + count_usize]);
-            let added = if let Some(idx) = self.early.add_at(position, position + count) {
-                Some(idx)
-            } else {
-                self.evict_highest_run();
-                self.early.add_at(position, position + count)
-            };
-            if let Some(idx) = added {
+            if let Some(idx) = self.early.add_at(position, position + count) {
                 self.incarnation.recv_cold.early_last = idx;
                 let run = self.early.rows.as_ref()[idx];
                 self.record_sack_recent(run.start, run.end);
                 self.refresh_cold_mask();
             }
         }
-    }
-
-    /// A full run table drops its highest run (RFC 2018 section 8
-    /// reneging). A FIN kept at that run's end is forgotten with it, so the
-    /// peer resends both.
-    #[cold]
-    #[inline(never)]
-    fn evict_highest_run(&mut self) {
-        let last = self.early.len - 1;
-        if self.early.rows.as_ref()[last].end == self.incarnation.recv_cold.early_fin {
-            self.incarnation.recv_cold.early_fin = FAR;
-        }
-        self.early.len = last;
     }
 
     #[cold]

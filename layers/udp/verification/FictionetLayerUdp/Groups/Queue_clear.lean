@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.SendProgress
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,6 +19,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::clear]:
     Source: 'layers/udp/src/lib.rs'
@@ -31,6 +34,11 @@ def Queue.clear
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) :
   Result (Queue M P)
   := do
-  ok { self with start := 0#usize, len := 0#usize, tail := 0#usize }
+  ok
+    {
+      self
+        with
+        start := 0#usize, len := 0#usize, tail := 0#usize, fragment := none
+    }
 
 end fictionet_layer_udp

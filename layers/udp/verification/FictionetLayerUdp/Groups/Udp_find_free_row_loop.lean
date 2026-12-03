@@ -27,6 +27,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::find_free_row]: loop 0:
     Source: 'layers/udp/src/lib.rs' -/
@@ -88,8 +91,8 @@ def Udp.bind_ephemeral
       fictionet_interface_datagrams_with_ports.BindRefusal.TableFull) none,
       self)
   | some free =>
-    let rand ← ephemeral_draw self.ephemeral_seed self.ephemeral_binds
-    let i ← lift (core.num.U32.wrapping_add self.ephemeral_binds 1#u32)
+    let rand ← ephemeral_draw self.ephemeral_key self.ephemeral_binds
+    let i ← lift (core.num.U64.wrapping_add self.ephemeral_binds 1#u64)
     let o1 ←
       Udp.select_ephemeral memoryMemoryInst { self with ephemeral_binds := i }
         req.address req.remote rand
@@ -117,16 +120,14 @@ def Udp.bind_ephemeral
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
             { req with port }
-        let a ←
-          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-            self.addresses
         let s2 ←
           Socket.check_source
             memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s1
-            self.source4 self.source6 a
+            memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+            memoryMemoryInst.AddressListInst s1 self.source4 self.source6
+            self.addresses
         let t := row_mut_back (some s2)
         ok (fictionet_interface_datagrams_with_ports.FromUdp.Bound outcome o,
           { self with rows := t, ephemeral_binds := i })

@@ -21,6 +21,7 @@ struct Heap;
 impl Memory for Heap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
@@ -36,6 +37,7 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
         receive_bytes: 1024,
         send_bytes: 1024,
         runs: 8,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets,
     };
     let need = layout(&config);
@@ -44,7 +46,7 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -726,8 +728,10 @@ fn reg_u64_max_timer_saturation_no_far_alias() {
     let mut c_host = make_host(1, RESETS, 14);
     let mut d_host = make_host(1, RESETS, 15);
     establish_pair(&mut c_host, &mut d_host, 0, 16001, 80, 10);
+    // The FIN exchange itself runs near FAR, so FIN-WAIT-2 (whose timeout is
+    // at most 120 s) lasts until TIME-WAIT starts at FAR - 100.
     c_host.rows[0].close().expect("c close");
-    settle(&mut c_host, &mut d_host, 10);
+    settle(&mut c_host, &mut d_host, FAR - 200);
     d_host.rows[0].close().expect("d close");
     let (len, net) = d_host.pull(&mut out, FAR - 100).expect("d fin");
     let _ = c_host.take(&net, &out[..len], Syns::Taken, FAR - 100);
@@ -804,6 +808,7 @@ fn reg_f1_sack_options_subtracted_from_segment_mss() {
         receive_bytes: 8192,
         send_bytes: 8192,
         runs: 8,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let make_big = |seed: u32| -> Host {
@@ -813,7 +818,7 @@ fn reg_f1_sack_options_subtracted_from_segment_mss() {
                 Conn::closed(
                     vec![0; need.receive_bytes],
                     vec![0; need.send_bytes],
-                    vec![Run::EMPTY; need.runs],
+                    vec![Run::EMPTY; need.early],
                     vec![Run::EMPTY; need.runs],
                 )
             })
@@ -1645,6 +1650,7 @@ fn reg_buffers_fit_rejects_mismatched_window_scale_shift() {
         receive_bytes: 4096,
         send_bytes: 4096,
         runs: 4,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: 4,
     };
     let lay = layout(&cfg);
@@ -1704,10 +1710,11 @@ fn reg_host_abort_expired_time_wait_closes_normally_and_refuses_abort() {
 }
 
 /// Exact `twAnchor == FAR - 2 * MSL_MS` boundary: `timers.time_wait` saturates
-/// to `FAR`, yet `now == FAR` must expire `TIME-WAIT` (both via `tick` and via
-/// `host_abort`).
+/// to `FAR`, and the row itself reads `now == FAR` as due. The host never
+/// runs at `FAR`: a tick at `now == FAR` runs at `FAR - 1` (`seq::clock_at`),
+/// before the deadline, so `TIME-WAIT` holds.
 #[test]
-fn reg_time_wait_exact_far_boundary_expires_at_u64_max() {
+fn reg_time_wait_exact_far_boundary_holds_at_u64_max() {
     let mut a = make_host(1, RESETS, 32);
     let mut b = make_host(1, RESETS, 33);
     establish_pair(&mut a, &mut b, 0, 19001, 80, 100);
@@ -1722,9 +1729,10 @@ fn reg_time_wait_exact_far_boundary_expires_at_u64_max() {
     a.tick(FAR);
     assert_eq!(
         a.rows[0].incarnation.state,
-        State::Closed,
-        "TIME-WAIT entered at FAR - 2*MSL_MS must expire at now == FAR"
+        State::TimeWait,
+        "a tick at FAR runs at FAR - 1, before the deadline"
     );
+    assert_eq!(a.clock, FAR - 1);
 }
 
 /// When `CLOSE` queued our FIN (`State::FinWait1`, `send.fin = Fin::Queued`,
@@ -1853,6 +1861,7 @@ fn reg_keep_alive_repeat_and_timeout_floor_by_rto() {
 
     // Very short keep-alive interval (10 ms) < RTO (1000 ms).
     a.rows[0].set_keep_alive(10);
+    a.rows[0].set_keep_alive_intvl(10);
     a.rows[0].set_user_timeout(50);
     let rto = a.rows[0].rto_ms();
     assert!(rto >= 1_000);
@@ -1939,55 +1948,6 @@ fn disabling_keep_alive_clears_probe_state() {
         ),
         idle_fields
     );
-}
-
-/// A tentative TIME-WAIT reopen starts an active incarnation with the same
-/// application configuration. A peer reset restores the prior incarnation.
-#[test]
-fn reg_reopen_from_time_wait_retains_settings_through_restoration() {
-    use fictionet_layer_tcp::{Nagle, Opened};
-
-    let mut a = make_host(1, RESETS, 44);
-    let mut b = make_host(1, RESETS, 45);
-    establish_pair(&mut a, &mut b, 0, 19008, 80, 100);
-
-    a.rows[0].set_tos(0x28);
-    assert!(a.rows[0].set_hop_limit(Some(32)));
-    a.rows[0].set_nagle(false);
-    a.rows[0].set_challenge_ack_limit(7);
-    a.rows[0].set_challenge_ack_interval(5000);
-    a.rows[0].enter_time_wait(200);
-    let deadline = a.rows[0].incarnation.timers.time_wait;
-    let recv_next = a.rows[0].incarnation.recv.next;
-
-    // Peer sends a fresh SYN with sequence number strictly above a.rows[0].incarnation.recv.next
-    // to trigger TIME-WAIT reopen.
-    let peer_net = Network::V4 {
-        source: B_IP,
-        destination: A_IP,
-    };
-    let next_seq = wire(a.rows[0].incarnation.recv.next).wrapping_add(1000);
-    let syn_bytes = build_seg(&peer_net, 80, 19008, next_seq, 0, SYN, 4096, &[]);
-
-    let _ = a.take(&peer_net, &syn_bytes, Syns::Taken, 310);
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    assert!(a.rows[0].reopen.from_tw);
-    assert_eq!(a.rows[0].incarnation.opened, Opened::Active);
-    assert_eq!(a.rows[0].settings.tos, 0x28);
-    assert_eq!(a.rows[0].settings.hop_limit, Some(32));
-    assert_eq!(a.rows[0].settings.nagle, Nagle::Off);
-    assert_eq!(a.rows[0].settings.challenge_limit, 7);
-    assert_eq!(a.rows[0].settings.challenge_interval_ms, 5000);
-
-    a.rows[0].reset();
-    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
-    assert_eq!(a.rows[0].incarnation.timers.time_wait, deadline);
-    assert_eq!(a.rows[0].incarnation.recv.next, recv_next);
-    assert_eq!(a.rows[0].settings.tos, 0x28);
-    assert_eq!(a.rows[0].settings.hop_limit, Some(32));
-    assert_eq!(a.rows[0].settings.nagle, Nagle::Off);
-    assert_eq!(a.rows[0].settings.challenge_limit, 7);
-    assert_eq!(a.rows[0].settings.challenge_interval_ms, 5000);
 }
 
 /// `#170 Bug #7`: `retransmit_timeout` must not arm `timers.persist` in
@@ -2478,6 +2438,7 @@ fn reg_keepalive_timeout_with_nothing_outstanding_reports_aborted() {
     let mut b = make_host(1, RESETS, 73);
     establish_pair(&mut a, &mut b, 0, 19018, 80, 100);
     a.rows[0].set_keep_alive(1000);
+    a.rows[0].set_keep_alive_intvl(1000);
     a.rows[0].set_user_timeout(2500);
     assert_eq!(
         a.rows[0].incarnation.send.max,
@@ -2707,12 +2668,12 @@ fn reg_expired_tcb_redispatches_to_listen_slot() {
     assert_eq!(a.owed_len, 0, "Bug #17: must not queue a CLOSED-port RST");
 }
 
-/// `#211`/`#220` Bug #18: `can_reopen_time_wait` must check `lt32(peerFinSeq, seg.seq)`
+/// `#211`/`#220` Bug #18: `may_hand_off_time_wait` must check `lt32(peerFinSeq, seg.seq)`
 /// where `peerFinSeq = wire(recv.next).wrapping_sub(1)`, even when `Stamps::On` and
 /// `TSval > ts_recent` (under `timestampsForNew = false`, RFC 6191 §2), and must
 /// reject the exact `peerFinSeq + 2^31` wrap boundary.
 #[test]
-fn reg_can_reopen_time_wait_checks_peer_fin_seq_and_ts() {
+fn reg_may_hand_off_time_wait_checks_peer_fin_seq_and_ts() {
     use fictionet_layer_tcp::Stamps;
     let mut a = make_host(1, RESETS, 80);
     let mut b = make_host(1, RESETS, 81);
@@ -2749,34 +2710,50 @@ fn reg_can_reopen_time_wait_checks_peer_fin_seq_and_ts() {
     a.rows[0].incarnation.agreed.stamps = Stamps::On;
     a.rows[0].incarnation.ts_recent = 500;
     assert!(
-        !a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq, Some((600, 0)))),
+        !a.rows[0].may_hand_off_time_wait(
+            &make_syn(peer_fin_seq, Some((600, 0))),
+            a.rows[0].settings.offer_timestamps
+        ),
         "Bug #18: old SEG.SEQ == peerFinSeq must not reopen even if TSval > ts_recent"
     );
     assert!(
-        !a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq.wrapping_sub(10), Some((600, 0)))),
+        !a.rows[0].may_hand_off_time_wait(
+            &make_syn(peer_fin_seq.wrapping_sub(10), Some((600, 0))),
+            a.rows[0].settings.offer_timestamps
+        ),
         "Bug #18: old SEG.SEQ < peerFinSeq must not reopen even if TSval > ts_recent"
     );
 
     // Counterexample 2: exact 2^31 wrap boundary (SEG.SEQ = peerFinSeq + 2^31).
     let half = peer_fin_seq.wrapping_add(1u32 << 31);
     assert!(
-        !a.rows[0].can_reopen_time_wait(&make_syn(half, Some((600, 0)))),
+        !a.rows[0].may_hand_off_time_wait(
+            &make_syn(half, Some((600, 0))),
+            a.rows[0].settings.offer_timestamps
+        ),
         "Bug #18: SEG.SEQ == peerFinSeq + 2^31 must not reopen (Stamps::On)"
     );
     a.rows[0].incarnation.agreed.stamps = Stamps::Off;
     assert!(
-        !a.rows[0].can_reopen_time_wait(&make_syn(half, None)),
+        !a.rows[0]
+            .may_hand_off_time_wait(&make_syn(half, None), a.rows[0].settings.offer_timestamps),
         "Bug #18: SEG.SEQ == peerFinSeq + 2^31 must not reopen (Stamps::Off)"
     );
 
     // Positive check: SEG.SEQ = peerFinSeq + 1 (= wire(recv.next)) MUST reopen.
     assert!(
-        a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq.wrapping_add(1), None)),
+        a.rows[0].may_hand_off_time_wait(
+            &make_syn(peer_fin_seq.wrapping_add(1), None),
+            a.rows[0].settings.offer_timestamps
+        ),
         "Bug #18: SEG.SEQ == peerFinSeq + 1 must reopen (Stamps::Off)"
     );
     a.rows[0].incarnation.agreed.stamps = Stamps::On;
     assert!(
-        a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq.wrapping_add(1), Some((600, 0)))),
+        a.rows[0].may_hand_off_time_wait(
+            &make_syn(peer_fin_seq.wrapping_add(1), Some((600, 0))),
+            a.rows[0].settings.offer_timestamps
+        ),
         "Bug #18: SEG.SEQ == peerFinSeq + 1 with fresh TSval must reopen (Stamps::On)"
     );
 }
@@ -3059,6 +3036,7 @@ fn make_large_host(rows: usize, buf_bytes: usize, seed: u32) -> Host {
         receive_bytes: buf_bytes,
         send_bytes: buf_bytes,
         runs: 16,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -3067,7 +3045,7 @@ fn make_large_host(rows: usize, buf_bytes: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -3466,6 +3444,7 @@ fn pending_first_timeout_updates_the_keep_alive_deadline() {
     let old_rto = u64::try_from(a.rows[0].incarnation.rtt.rto()).expect("RTO fits u64");
     let interval = old_rto + old_rto / 2;
     a.rows[0].set_keep_alive(interval);
+    a.rows[0].set_keep_alive_intvl(interval);
     let probe = a.rows[0].incarnation.keep_alive_at;
     let mut out = [0u8; 256];
     a.pull(&mut out, probe).expect("first keep-alive sent");
@@ -3499,6 +3478,7 @@ fn pending_first_timeout_preserves_user_timeout_and_retry_timing() {
     let old_rto = u64::try_from(a.rows[0].incarnation.rtt.rto()).expect("RTO fits u64");
     let interval = old_rto + old_rto / 2;
     a.rows[0].set_keep_alive(interval);
+    a.rows[0].set_keep_alive_intvl(interval);
     let mut out = [0u8; 256];
     let first_probe = a.rows[0].incarnation.keep_alive_at;
     a.pull(&mut out, first_probe)
@@ -4160,20 +4140,12 @@ fn reg_2g_bug26_reopen_cleared_on_close_and_listen_again() {
     a.rows[0].close_row();
     assert_eq!(a.rows[0].reopen.from_tw, ReopenState::NONE.from_tw);
     assert_eq!(a.rows[0].reopen.prev_max, ReopenState::NONE.prev_max);
-    assert_eq!(
-        a.rows[0].reopen.saved.is_some(),
-        ReopenState::NONE.saved.is_some()
-    );
 
     b.rows[0].reopen.from_tw = true;
     b.rows[0].reopen.prev_max = 67890;
     b.rows[0].listen_again();
     assert_eq!(b.rows[0].reopen.from_tw, ReopenState::NONE.from_tw);
     assert_eq!(b.rows[0].reopen.prev_max, ReopenState::NONE.prev_max);
-    assert_eq!(
-        b.rows[0].reopen.saved.is_some(),
-        ReopenState::NONE.saved.is_some()
-    );
 }
 
 /// 2G Bug #27: A deferred row with unsent data that receives a `window == 0`
@@ -4372,50 +4344,6 @@ fn reg_2g_item16_bug30_31_handshake_windows_and_edge() {
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     assert_eq!(b.rows[0].incarnation.send.window, 512);
     assert_eq!(b.rows[0].incarnation.send.max_window, 8192);
-}
-
-/// 2G Item 16 (Bug #32): In-window `<SYN>` in a TIME-WAIT-reopened
-/// `SynReceived` row (`reopen.from_tw && reopen.saved.active`, `Opened::Active`)
-/// must restore TIME-WAIT instead of sending a challenge ACK.
-#[test]
-fn reg_2g_item16_bug32_tw_reopen_in_window_syn_restores_time_wait() {
-    let mut a = make_host(1, RESETS, 195);
-    let mut b = make_host(1, RESETS, 196);
-    establish_pair(&mut a, &mut b, 0, 19028, 80, 100);
-    // Drive `a` into TimeWait (active close).
-    a.rows[0].close().expect("a close");
-    b.rows[0].close().expect("b close");
-    settle(&mut a, &mut b, 150);
-    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
-    let saved_tw_at = a.rows[0].incarnation.timers.time_wait;
-    // Reopen `a` from TimeWait with a valid peer SYN (seq > rcv.nxt).
-    let peer_net = Network::V4 {
-        source: B_IP,
-        destination: A_IP,
-    };
-    let reopen_seq = wire(a.rows[0].incarnation.recv.next).wrapping_add(100);
-    let syn1 = build_seg(&peer_net, 80, 19028, reopen_seq, 0, SYN, 4096, &[]);
-    let _ = a.take(&peer_net, &syn1, Syns::Taken, 200);
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    assert!(a.rows[0].reopen.from_tw && a.rows[0].reopen.saved.is_some());
-    // Now deliver an in-window `<SYN>` (seq == recv.next).
-    let in_win_syn = build_seg(
-        &peer_net,
-        80,
-        19028,
-        wire(a.rows[0].incarnation.recv.next),
-        0,
-        SYN,
-        4096,
-        &[],
-    );
-    let _ = a.take(&peer_net, &in_win_syn, Syns::Taken, 210);
-    assert_eq!(
-        a.rows[0].incarnation.state,
-        State::TimeWait,
-        "Bug #32: in-window SYN in TW-reopened SynReceived must restore TimeWait"
-    );
-    assert_eq!(a.rows[0].incarnation.timers.time_wait, saved_tw_at);
 }
 
 /// 2G Item 23 (Bug #33, RFC 7323 §4.3 R3): At the exact 32-bit antipode
@@ -5223,6 +5151,8 @@ fn reg_2h_h5_pmtu_in_syn_sent_survives_agree() {
     a.rows[0].set_timestamps(true);
     let syn = drain_2h(&mut a, 100);
     let iss = syn[0].0;
+    // The SYN's own TSval, sent at 100: the SYN,ACK echoes it.
+    let syn_tsval = a.rows[0].tx_tsval();
     let m = fictionet_interface_datagrams::IcmpMessage {
         kind: 3,
         code: 4,
@@ -5233,7 +5163,7 @@ fn reg_2h_h5_pmtu_in_syn_sent_survives_agree() {
     o.mss = Some(1460);
     o.timestamps = Some(Timestamps {
         value: 9,
-        echo: wire(100),
+        echo: syn_tsval,
     });
     let sa = build_seg_2h(
         &peer,
@@ -5376,6 +5306,7 @@ fn make_large_host_2h() -> Host {
         receive_bytes: 65536,
         send_bytes: 262_144,
         runs: 8,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -5384,7 +5315,7 @@ fn make_large_host_2h() -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -5400,18 +5331,18 @@ fn make_large_host_2h() -> Host {
     .expect("arenas fit layout")
 }
 
-/// 2H F2 (RFC 7323 §3.2): Once Timestamps are negotiated, a non-RST segment
-/// without TSopt must be silently dropped (no SND.UNA advance, no ACK owed).
+/// An ACK without a timestamp option advances SND.UNA to the acknowledged
+/// octet and leaves TS.Recent and its age unchanged.
 #[test]
-fn reg_2h_f2_missing_tsopt_silently_dropped() {
+fn an_ack_without_tsopt_preserves_the_recent_timestamp() {
     let mut a = make_large_host_2h();
     let (peer, peer_snd) = open_2h_conn(&mut a, true, false, false);
     let _ = a.rows[0].send(&[1u8; 1000]).unwrap();
     let segs = drain_2h(&mut a, 300);
     let d = segs[0];
     let una_before = a.rows[0].incarnation.send.una;
-
-    // ACK without TSopt -> silently dropped!
+    let recent = a.rows[0].incarnation.ts_recent;
+    let recent_at = a.rows[0].incarnation.recv_cold.ts_recent_at;
     let ack_no_ts = build_seg_2h(
         &peer,
         80,
@@ -5424,14 +5355,10 @@ fn reg_2h_f2_missing_tsopt_silently_dropped() {
         &[],
     );
     let _ = a.take(&peer, &ack_no_ts, Syns::Taken, 340);
-    assert_eq!(
-        a.rows[0].incarnation.send.una, una_before,
-        "F2: ACK without TSopt must be dropped"
-    );
-    assert!(
-        drain_2h(&mut a, 340).is_empty(),
-        "F2: dropMissingTs must be silent (no ACK owed)"
-    );
+    assert_eq!(a.rows[0].incarnation.send.una, una_before + d.3 as u64);
+    assert_eq!(a.rows[0].incarnation.ts_recent, recent);
+    assert_eq!(a.rows[0].incarnation.recv_cold.ts_recent_at, recent_at);
+    assert!(drain_2h(&mut a, 340).is_empty());
 }
 
 /// 2H F4 (RFC 6298 §5): A partial ACK ending inside the fast-retransmitted
@@ -5809,136 +5736,6 @@ fn reg_2h_wall1_ts_clock_per_ms_byte_cap() {
         500,
         "WALL #1: all 500 bytes must finish at t=501"
     );
-}
-
-/// 2H C1 (RFC 9293 §3.6.1 MAY-2 condition (2)): Restoring TIME-WAIT after a
-/// reopened SYN-RECEIVED receives a RST must restore the entire TIME-WAIT
-/// incarnation (`send.fin`, `send.iss`, `send.max_window`, `send.window/wl1/wl2`,
-/// `recv.irs`, `recv.edge`, `recv.urgent`, `last_ack_sent`, `has_rx_ack_window`,
-/// `last_rx_ack_window`, `congestion`, `ecn`, `send_cold`, `probe_answered`, `rtt`).
-#[test]
-fn reg_2h_c1_restore_time_wait_preserves_full_incarnation() {
-    let mut a = make_host(1, RESETS, 231);
-    let mut b = make_host(1, RESETS, 232);
-    establish_pair(&mut a, &mut b, 0, 19061, 80, 10);
-    a.rows[0].close().unwrap();
-    settle(&mut a, &mut b, 20);
-    b.rows[0].close().unwrap();
-    settle(&mut a, &mut b, 30);
-    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
-
-    let tw_fin = a.rows[0].incarnation.send.fin;
-    let tw_iss = a.rows[0].incarnation.send.iss;
-    let tw_maxw = a.rows[0].incarnation.send.max_window;
-    let tw_wnd = a.rows[0].incarnation.send.window;
-    let tw_wl1 = a.rows[0].incarnation.send.wl1;
-    let tw_wl2 = a.rows[0].incarnation.send.wl2;
-    let tw_max = a.rows[0].incarnation.send.max;
-    let tw_rn = a.rows[0].incarnation.recv.next;
-    let tw_irs = a.rows[0].incarnation.recv.irs;
-    let tw_edge = a.rows[0].incarnation.recv.edge;
-    let tw_urg = a.rows[0].incarnation.recv.urgent;
-    let tw_las = a.rows[0].incarnation.last_ack_sent;
-    let tw_has_rx = a.rows[0].incarnation.has_rx_ack_window;
-    let tw_last_rx = a.rows[0].incarnation.last_rx_ack_window;
-    let tw_cwnd = a.rows[0].incarnation.congestion.cwnd;
-    let tw_rto = a.rows[0].rto_ms();
-
-    let peer_net = Network::V4 {
-        source: B_IP,
-        destination: A_IP,
-    };
-    let syn = build_seg(
-        &peer_net,
-        80,
-        19061,
-        wire(tw_rn).wrapping_add(5000),
-        0,
-        SYN,
-        4096,
-        &[],
-    );
-    let _ = a.take(&peer_net, &syn, Syns::Taken, 40);
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    let mut out = vec![0u8; 1600];
-    let _ = a.pull(&mut out, 40);
-
-    let new_rn = a.rows[0].incarnation.recv.next;
-    let rst = build_seg(
-        &peer_net,
-        80,
-        19061,
-        wire(new_rn),
-        0,
-        fictionet_layer_tcp::RST,
-        0,
-        &[],
-    );
-    let _ = a.take(&peer_net, &rst, Syns::Taken, 50);
-
-    let r = &a.rows[0];
-    assert_eq!(r.incarnation.state, State::TimeWait);
-    assert_eq!(
-        r.incarnation.send.fin, tw_fin,
-        "C1: send.fin must be restored"
-    );
-    assert_eq!(
-        r.incarnation.send.iss, tw_iss,
-        "C1: send.iss must be restored"
-    );
-    assert_eq!(
-        r.incarnation.send.max, tw_max,
-        "C1: send.max must be restored"
-    );
-    assert_eq!(
-        r.incarnation.send.max_window, tw_maxw,
-        "C1: send.max_window must be restored"
-    );
-    assert_eq!(
-        r.incarnation.send.window, tw_wnd,
-        "C1: send.window must be restored"
-    );
-    assert_eq!(
-        r.incarnation.send.wl1, tw_wl1,
-        "C1: send.wl1 must be restored"
-    );
-    assert_eq!(
-        r.incarnation.send.wl2, tw_wl2,
-        "C1: send.wl2 must be restored"
-    );
-    assert_eq!(
-        r.incarnation.recv.next, tw_rn,
-        "C1: recv.next must be restored"
-    );
-    assert_eq!(
-        r.incarnation.recv.irs, tw_irs,
-        "C1: recv.irs must be restored"
-    );
-    assert_eq!(
-        r.incarnation.recv.edge, tw_edge,
-        "C1: recv.edge must be restored"
-    );
-    assert_eq!(
-        r.incarnation.recv.urgent, tw_urg,
-        "C1: recv.urgent must be restored"
-    );
-    assert_eq!(
-        r.incarnation.last_ack_sent, tw_las,
-        "C1: last_ack_sent must be restored"
-    );
-    assert_eq!(
-        r.incarnation.has_rx_ack_window, tw_has_rx,
-        "C1: has_rx_ack_window must be restored"
-    );
-    assert_eq!(
-        r.incarnation.last_rx_ack_window, tw_last_rx,
-        "C1: last_rx_ack_window must be restored"
-    );
-    assert_eq!(
-        r.incarnation.congestion.cwnd, tw_cwnd,
-        "C1: congestion.cwnd must be restored"
-    );
-    assert_eq!(r.rto_ms(), tw_rto, "C1: rtt.rto must be restored");
 }
 
 /// 2H C3 (RFC 6298 §5.7): CLOSE in SYN-RECEIVED moves the connection to
@@ -6612,63 +6409,6 @@ fn reg_v21c_449_accept_syn_recomputes_receive_shift_after_no_ws() {
     );
 }
 
-/// v2.1c (`#444` + Worker 2 `karn = OFF`): when R2 fires on a TIME-WAIT-reopened
-/// `SynReceived` row and `saved.time_wait_at <= now`, `retransmit_timeout` must
-/// immediately close the expired TIME-WAIT row so `wake > now` (`FAR`); when
-/// `saved.time_wait_at > now`, `restore_time_wait` clears `karn` and keeps `wake > now`.
-#[test]
-fn reg_v21c_444_retransmit_timeout_restore_time_wait_closes_if_expired() {
-    use fictionet_layer_tcp::CloseReport;
-    let mut a = make_host(1, RESETS, 257);
-    let mut b = make_host(1, RESETS, 258);
-    establish_pair(&mut a, &mut b, 0, 19081, 80, 10);
-
-    // Move `a` into TIME-WAIT at t = 1_000 (2MSL expiry = 241_000).
-    a.rows[0].close().unwrap();
-    b.rows[0].close().unwrap();
-    settle(&mut a, &mut b, 1_000);
-    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
-    let tw_at = a.rows[0].incarnation.timers.time_wait;
-    assert_eq!(tw_at, 1_000 + 240_000);
-
-    // Reopen TIME-WAIT via incoming SYN at t = 200_000.
-    let net_ba = Network::V4 {
-        source: B_IP,
-        destination: A_IP,
-    };
-    let reopen_seq = wire(a.rows[0].incarnation.recv.next).wrapping_add(10);
-    let syn = build_seg(&net_ba, 80, 19081, reopen_seq, 0, SYN, 4096, &[]);
-    assert_eq!(
-        a.take(&net_ba, &syn, Syns::Taken, 200_000),
-        fictionet_layer_tcp::Arrived::Row(0)
-    );
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    let mut buf = [0u8; 1600];
-    assert!(a.pull(&mut buf, 200_000).is_some(), "send SYN,ACK");
-    assert!(a.rows[0].incarnation.karn.active, "SYN,ACK arms karn");
-
-    for _ in 0..fictionet_layer_tcp::R1_RETRANSMISSIONS {
-        let at = a.rows[0].incarnation.timers.retransmit;
-        a.pull(&mut buf, at).expect("retransmit the SYN,ACK");
-    }
-    // Advance past BOTH R2 (180_000ms -> 380_000) and saved time_wait_at (241_000).
-    assert!(a.prepare(400_000).is_none());
-    assert_eq!(
-        a.rows[0].incarnation.state,
-        State::Closed,
-        "expired restored TIME-WAIT must close immediately"
-    );
-    assert_eq!(a.rows[0].reports.close, CloseReport::Normal);
-    assert!(
-        a.rows[0].incarnation.timers.wake > 400_000,
-        "wake must be > now after closing expired restored TIME-WAIT"
-    );
-    assert!(
-        !a.rows[0].incarnation.karn.active,
-        "restore_time_wait must clear karn"
-    );
-}
-
 /// v2.2 D6 (RFC 9293 §3.10.7.4 `<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>`): in
 /// FIN-WAIT-1 entered from SYN-RECEIVED, the SYN,ACK and FIN are outstanding
 /// and no text is held. Three duplicate ACKs of the ISS do not cover recover,
@@ -6902,7 +6642,17 @@ fn syn_received_with_second_listener(seed: u32, second: bool) -> (Host, Network)
     assert!(srv.pull(&mut out, 10).is_some(), "SYN,ACK");
     assert_eq!(srv.rows[0].incarnation.state, State::SynReceived);
     if second {
-        srv.listen(1, 80, Bound::Any)
+        // An overlapping other bound: one on the same bound would join
+        // row 0's listener as an accept slot. The checked OPEN refuses it
+        // while row 0's listener is kept; a row set listening without the
+        // check (as a socket listening after it joined its set) is admitted
+        // only when a segment reaches it.
+        assert_eq!(
+            srv.listen(1, 80, Bound::V4(A_IP)),
+            Err(fictionet_layer_tcp::CallError::PortInUse)
+        );
+        srv.rows[1]
+            .open_passive(80, Bound::V4(A_IP))
             .expect("second listener while row 0 is in SYN-RECEIVED");
         assert_eq!(srv.rows[1].incarnation.state, State::Listen);
     }
@@ -6987,7 +6737,7 @@ fn listeners_on(srv: &Host, port: u16) -> usize {
 
 /// v2.2 unique_listen (Claude 18:30:06, option (a)): a passive SYN-RECEIVED
 /// reset back toward LISTEN (RFC 9293 §3.10.7.4) closes, with no report,
-/// when another row already listens on an overlapping bound of the port;
+/// when another row already listens on an overlapping other bound of the port;
 /// without such a row it returns to LISTEN.
 #[test]
 fn reg_v22_unique_listen_reset_closes_row_when_another_row_listens() {
@@ -7064,72 +6814,6 @@ fn time_wait_pair(seed: u32, port: u16) -> (Host, Host, Network, u32) {
     };
     let reopen_seq = wire(a.rows[0].incarnation.recv.next).wrapping_add(10);
     (a, b, net_ba, reopen_seq)
-}
-
-#[test]
-fn fin_sent_after_time_wait_reopen_discards_saved_incarnation() {
-    let (mut a, _b, net_ba, reopen_seq) = time_wait_pair(287, 19117);
-    let syn = build_seg(&net_ba, 80, 19117, reopen_seq, 0, SYN, 4096, &[]);
-    let _ = a.take(&net_ba, &syn, Syns::Taken, 200_000);
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    assert!(a.rows[0].reopen.from_tw && a.rows[0].reopen.saved.is_some());
-
-    let mut out = [0; 1600];
-    assert!(a.pull(&mut out, 200_000).is_some());
-    assert_eq!(out[13] & (SYN | ACK), SYN | ACK);
-    a.rows[0].close().unwrap();
-    assert!(a.pull(&mut out, 200_001).is_some());
-    assert_ne!(out[13] & FIN, 0);
-    assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
-    assert!(!a.rows[0].reopen.from_tw);
-    assert!(!a.rows[0].reopen.saved.is_some());
-}
-
-/// v2.2 restore_time_wait R2-R5 (Worker 2, 18:27): the TIME-WAIT row
-/// restored when the reopening SYN turns out to be an old duplicate keeps
-/// nothing of the SYN-RECEIVED incarnation in the fields TIME-WAIT reads:
-/// no SACK runs, no keep-alive owed, no unacknowledged count, no unanswered
-/// probes, and its idle clocks restarted at now.
-#[test]
-fn reg_v22_restore_time_wait_clears_syn_received_fields() {
-    use fictionet_layer_tcp::KeepAlive;
-    let (mut a, _b, net_ba, reopen_seq) = time_wait_pair(271, 19104);
-    let syn = build_seg(&net_ba, 80, 19104, reopen_seq, 0, SYN, 4096, &[]);
-    let _ = a.take(&net_ba, &syn, Syns::Taken, 200_000);
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    assert!(a.rows[0].reopen.from_tw);
-    // What the SYN-RECEIVED incarnation may hold when it goes back.
-    let iss = a.rows[0].incarnation.send.iss;
-    let _ = a.rows[0].sacked.add(iss, iss + 1);
-    a.rows[0].incarnation.keep_alive_owed = KeepAlive::Owed;
-    a.rows[0].incarnation.recv.unacknowledged = 2;
-    a.rows[0].incarnation.probes_unanswered = 3;
-    a.rows[0].incarnation.last_heard = 0;
-    a.rows[0].incarnation.keep_alive_from = 0;
-    let rst = build_seg(
-        &net_ba,
-        80,
-        19104,
-        wire(a.rows[0].incarnation.recv.next),
-        0,
-        fictionet_layer_tcp::RST,
-        0,
-        &[],
-    );
-    let _ = a.take(&net_ba, &rst, Syns::Taken, 200_001);
-    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
-    assert_eq!(a.rows[0].sacked.len, 0, "R2 sacked cleared");
-    assert_eq!(a.rows[0].incarnation.keep_alive_owed, KeepAlive::No, "R3");
-    assert_eq!(a.rows[0].incarnation.recv.unacknowledged, 0, "R4");
-    assert_eq!(a.rows[0].incarnation.probes_unanswered, 0, "R5");
-    assert_eq!(
-        a.rows[0].incarnation.last_heard, a.rows[0].now,
-        "R5 last_heard"
-    );
-    assert_eq!(
-        a.rows[0].incarnation.keep_alive_from, a.rows[0].now,
-        "R5 keep_alive_from"
-    );
 }
 
 /// v2.2 R6 (RFC 1122 §4.2.2.13: reopening from TIME-WAIT is a MAY): a
@@ -7907,9 +7591,9 @@ fn poison_congestion(row: &mut Conn<Vec<u8>, Vec<Run>>) {
     row.incarnation.send_cold.prev_loss_end = CYCLE + 9;
 }
 
-/// A SYN in LISTEN (`accept_syn`) and a fresh SYN in TIME-WAIT
-/// (`reopen_from_time_wait`) open the congestion state afresh, whatever the
-/// row held before, and an RTO of the SYN,ACK keeps it fresh.
+/// A SYN in LISTEN (`accept_syn`, also where a fresh SYN in TIME-WAIT is
+/// handed) opens the congestion state afresh, whatever the row held
+/// before, and an RTO of the SYN,ACK keeps it fresh.
 #[test]
 fn passive_and_reopened_syn_received_rows_start_fresh_congestion() {
     let mut a = make_host(1, RESETS, 11);
@@ -7938,16 +7622,6 @@ fn passive_and_reopened_syn_received_rows_start_fresh_congestion() {
         a.rows[0].incarnation.congestion.recovery,
         fictionet_layer_tcp::Recovery::Timeout
     );
-    assert_syn_recv_fresh(&a.rows[0]);
-
-    // TIME-WAIT reopen.
-    a.rows[0].incarnation.state = State::TimeWait;
-    a.rows[0].incarnation.timers.time_wait = 4000 + 2 * MSL_MS;
-    a.rows[0].incarnation.timers.settle();
-    poison_congestion(&mut a.rows[0]);
-    let syn2 = build_seg(&peer_net, 22223, 8080, 9000, 0, SYN, 4096, &[]);
-    let _ = a.take(&peer_net, &syn2, Syns::Taken, 4000);
-    assert!(a.rows[0].reopen.from_tw);
     assert_syn_recv_fresh(&a.rows[0]);
 }
 
@@ -8308,77 +7982,6 @@ fn reg_crossing_syn_after_syn_timeout_keeps_timeout_recovery() {
     assert!(
         a.rows[0].incarnation.send_cold.timer_resent_end > iss,
         "the SYN,ACK after the timeout left no resend mark at ISS"
-    );
-}
-
-/// A TIME-WAIT row with 2*MSL deadline `D` is reopened by a SYN
-/// at `D - 1000` (RFC 9293 section 3.6.1). Its SYN,ACK retransmission is
-/// chosen at `T >= D` and the layer below answers `Sending::Later`
-/// (`deferred_chosen`), so the row is COLD_DEFERRED at `deferred_at = T`. An
-/// in-window RST at `T` (SEG.SEQ = RCV.NXT) resets the reopened
-/// incarnation. Its saved TIME-WAIT has run out, so the arrival-path restore
-/// must close the row, as the tick-path restore does at R2, and not revive
-/// TIME-WAIT with an expired deadline.
-#[test]
-fn reg_arrival_restore_of_expired_time_wait_closes_the_row() {
-    use fictionet_layer_tcp::{COLD_DEFERRED, Prepared};
-
-    let mut a = make_host(1, RESETS, 47);
-    let mut b = make_host(1, RESETS, 48);
-    establish_pair(&mut a, &mut b, 0, 19010, 80, 100);
-    a.rows[0].enter_time_wait(200);
-    let deadline = a.rows[0].incarnation.timers.time_wait;
-    assert_eq!(deadline, 200 + 2 * MSL_MS);
-
-    let peer_net = Network::V4 {
-        source: B_IP,
-        destination: A_IP,
-    };
-    let syn_seq = wire(a.rows[0].incarnation.recv.next).wrapping_add(1000);
-    let syn = build_seg(&peer_net, 80, 19010, syn_seq, 0, SYN, 4096, &[]);
-    let t0 = deadline - 1_000;
-    let _ = a.take(&peer_net, &syn, Syns::Taken, t0);
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    assert!(a.rows[0].reopen.from_tw);
-    assert!(a.rows[0].reopen.saved.is_some());
-
-    // The first SYN,ACK goes at T0.
-    let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, t0).expect("A sends its SYN,ACK");
-    assert!(n > 0);
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-
-    // The SYN,ACK retransmission is chosen at T >= D; the layer below
-    // answers Later.
-    let t = a.rows[0].incarnation.timers.retransmit.max(deadline);
-    assert!(t >= deadline);
-    let (len, _) = a.choose(t).expect("the SYN,ACK retransmission is due");
-    assert!(len > 0);
-    assert!(matches!(a.prepared, Prepared::Row(0)));
-    a.deferred_chosen(t);
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    assert_ne!(a.rows[0].incarnation.cold_mask & COLD_DEFERRED, 0);
-    assert_eq!(a.deferred_at, t);
-
-    // An in-window RST at T resets the reopened incarnation.
-    let rcv_nxt = wire(a.rows[0].incarnation.recv.next);
-    let rst = build_seg(
-        &peer_net,
-        80,
-        19010,
-        rcv_nxt,
-        0,
-        fictionet_layer_tcp::RST,
-        0,
-        &[],
-    );
-    let _ = a.take(&peer_net, &rst, Syns::Taken, t);
-    assert_eq!(
-        a.rows[0].incarnation.state,
-        State::Closed,
-        "an expired TIME-WAIT was revived by the arrival-path restore (time_wait {} <= now {})",
-        a.rows[0].incarnation.timers.time_wait,
-        t
     );
 }
 

@@ -9,7 +9,6 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -32,13 +31,13 @@ public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.arrive_Conn_closed_by_user
 public import FictionetLayerTcp.Groups.seq_lt32
-public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32
+public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
-public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
+public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_awaited
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
@@ -57,6 +56,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open_general]:
@@ -117,12 +119,7 @@ def arrive.Conn.arrive_open
     match self.incarnation.idle with
     | conn.Idle.Off => ok (conn.Idle.Off, true)
     | conn.Idle.On => ok (conn.Idle.On, false)
-  let b3 := core.option.Option.is_some seg.stamps
-  let (s1, b4) ←
-    match self.incarnation.agreed.stamps with
-    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-    | conn.Stamps.On => ok (conn.Stamps.On, true)
-  let b5 ←
+  let b3 ←
     arrive.Conn.paws_rejects_fields coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
@@ -135,13 +132,12 @@ def arrive.Conn.arrive_open
                 with
                 state := s,
                 idle := i8,
-                agreed := { self.incarnation.agreed with stamps := s1 },
                 send := { self.incarnation.send with fin := f }
             }
       } seg.flags seg.stamps
-  if ((((((((b && (i6 = arrive.ACK)) && (seg.seq = i7)) && (self.early.len =
+  if (((((((b && (i6 = arrive.ACK)) && (seg.seq = i7)) && (self.early.len =
     0#usize)) && b1) && b2) && (self.incarnation.send.window > 0#u64)) &&
-    (seg.window > 0#u16)) && (b3 || (¬ b4))) && (¬ b5)
+    (seg.window > 0#u16)) && (¬ b3)
   then
     if seg.text > 0#usize
     then
@@ -160,7 +156,6 @@ def arrive.Conn.arrive_open
                     with
                     state := s,
                     idle := i8,
-                    agreed := { self.incarnation.agreed with stamps := s1 },
                     send := { self.incarnation.send with fin := f }
                 }
           }
@@ -177,7 +172,6 @@ def arrive.Conn.arrive_open
                     with
                     state := s,
                     idle := i8,
-                    agreed := { self.incarnation.agreed with stamps := s1 },
                     send := { self.incarnation.send with fin := f }
                 }
           }
@@ -205,7 +199,6 @@ def arrive.Conn.arrive_open
                       idle := i8,
                       has_rx_ack_window := true,
                       last_rx_ack_window := seg.window,
-                      agreed := { self.incarnation.agreed with stamps := s1 },
                       send :=
                         {
                           self.incarnation.send
@@ -215,12 +208,12 @@ def arrive.Conn.arrive_open
                   },
                 recovery_exit := none
             } self.incarnation.recv.next self.incarnation.send.una seg.window
-        let (s2, b6) ←
+        let (s1, b4) ←
           match self1.incarnation.agreed.stamps with
           | conn.Stamps.Off => ok (conn.Stamps.Off, false)
           | conn.Stamps.On => ok (conn.Stamps.On, true)
         let (i14, r, rc) ←
-          if b6
+          if b4
           then
             match seg.stamps with
             | none =>
@@ -234,9 +227,9 @@ def arrive.Conn.arrive_open
                   self1.incarnation.last_ack_sent
                 then
                   do
-                  let b7 ← seq.le32 self1.incarnation.ts_recent value
+                  let b5 ← seq.le32 self1.incarnation.ts_recent value
                   let (i16, i17) ←
-                    if b7
+                    if b5
                     then ok (value, self1.now)
                     else
                       do
@@ -258,13 +251,13 @@ def arrive.Conn.arrive_open
             ok (self1.incarnation.ts_recent, self1.incarnation.recv,
               self1.incarnation.recv_cold)
         let i15 ← seg.at + seg.text
-        let s3 ←
+        let s2 ←
           core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
             { start := seg.at, «end» := i15 }
         let (taken, r1) ←
           ring.Ring.write coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self1.recv_buffer s3
+            coreconvertAsMutBSliceU8Inst self1.recv_buffer s2
         let i16 ← lift (UScalar.cast .U64 taken)
         let i17 ← r.next + i16
         let self2 ←
@@ -279,7 +272,7 @@ def arrive.Conn.arrive_open
                     self1.incarnation
                       with
                       ts_recent := i14,
-                      agreed := { self1.incarnation.agreed with stamps := s2 },
+                      agreed := { self1.incarnation.agreed with stamps := s1 },
                       recv := { r with next := i17 },
                       recv_cold := rc
                   },
@@ -298,16 +291,16 @@ def arrive.Conn.arrive_open
             conn.Conn.unsent coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self2
-          let (r2, b7) ←
+          let (r2, b5) ←
             match self2.incarnation.resend with
             | conn.Resend.No => ok (conn.Resend.No, true)
             | conn.Resend.First => ok (conn.Resend.First, false)
             | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-          let (ka, b8) ←
+          let (ka, b6) ←
             match self2.incarnation.keep_alive_owed with
             | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
             | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-          if (((self2.incarnation.ack_owed || (i18 > 0#u64)) || (¬ b7)) || b8)
+          if (((self2.incarnation.ack_owed || (i18 > 0#u64)) || (¬ b5)) || b6)
             || (self2.incarnation.send.next = self2.incarnation.send.iss)
           then
             ok (arrive.Reply.None,
@@ -347,7 +340,6 @@ def arrive.Conn.arrive_open
                     with
                     state := s,
                     idle := i8,
-                    agreed := { self.incarnation.agreed with stamps := s1 },
                     send := { self.incarnation.send with fin := f }
                 }
           } seg bytes
@@ -377,7 +369,6 @@ def arrive.Conn.arrive_open
                       idle := i8,
                       has_rx_ack_window := true,
                       last_rx_ack_window := seg.window,
-                      agreed := { self.incarnation.agreed with stamps := s1 },
                       send :=
                         {
                           self.incarnation.send
@@ -391,12 +382,12 @@ def arrive.Conn.arrive_open
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst self1 self1.incarnation.recv.next
             self.incarnation.send.una ack offered
-        let (s2, b6) ←
+        let (s1, b4) ←
           match self2.incarnation.agreed.stamps with
           | conn.Stamps.Off => ok (conn.Stamps.Off, false)
           | conn.Stamps.On => ok (conn.Stamps.On, true)
         let (i11, r, rc) ←
-          if b6
+          if b4
           then
             match seg.stamps with
             | none =>
@@ -410,9 +401,9 @@ def arrive.Conn.arrive_open
                   self2.incarnation.last_ack_sent
                 then
                   do
-                  let b7 ← seq.le32 self2.incarnation.ts_recent value
+                  let b5 ← seq.le32 self2.incarnation.ts_recent value
                   let (i13, i14) ←
-                    if b7
+                    if b5
                     then ok (value, self2.now)
                     else
                       do
@@ -448,7 +439,7 @@ def arrive.Conn.arrive_open
                         with
                         ts_recent := i11,
                         agreed :=
-                          { self2.incarnation.agreed with stamps := s2 },
+                          { self2.incarnation.agreed with stamps := s1 },
                         recv := r,
                         recv_cold := rc
                     }
@@ -468,21 +459,21 @@ def arrive.Conn.arrive_open
                         with
                         ts_recent := i11,
                         agreed :=
-                          { self2.incarnation.agreed with stamps := s2 },
+                          { self2.incarnation.agreed with stamps := s1 },
                         recv := r,
                         recv_cold := rc
                     }
               }
-          let (r1, b7) ←
+          let (r1, b5) ←
             match self2.incarnation.resend with
             | conn.Resend.No => ok (conn.Resend.No, true)
             | conn.Resend.First => ok (conn.Resend.First, false)
             | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-          let (ka, b8) ←
+          let (ka, b6) ←
             match self2.incarnation.keep_alive_owed with
             | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
             | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-          if (((self2.incarnation.ack_owed || (i12 > 0#u64)) || (¬ b7)) || b8)
+          if (((self2.incarnation.ack_owed || (i12 > 0#u64)) || (¬ b5)) || b6)
             || (self2.incarnation.send.next = self2.incarnation.send.iss)
           then
             ok (arrive.Reply.None,
@@ -497,7 +488,7 @@ def arrive.Conn.arrive_open
                         keep_alive_owed := ka,
                         ts_recent := i11,
                         agreed :=
-                          { self2.incarnation.agreed with stamps := s2 },
+                          { self2.incarnation.agreed with stamps := s1 },
                         recv := r,
                         recv_cold := rc
                     },
@@ -516,7 +507,7 @@ def arrive.Conn.arrive_open
                         keep_alive_owed := ka,
                         ts_recent := i11,
                         agreed :=
-                          { self2.incarnation.agreed with stamps := s2 },
+                          { self2.incarnation.agreed with stamps := s1 },
                         recv := r,
                         recv_cold := rc
                     }
@@ -534,7 +525,6 @@ def arrive.Conn.arrive_open
                     with
                     state := s,
                     idle := i8,
-                    agreed := { self.incarnation.agreed with stamps := s1 },
                     send := { self.incarnation.send with fin := f }
                 }
           } seg bytes
@@ -551,7 +541,6 @@ def arrive.Conn.arrive_open
                 with
                 state := s,
                 idle := i8,
-                agreed := { self.incarnation.agreed with stamps := s1 },
                 send := { self.incarnation.send with fin := f }
             }
       } seg bytes
@@ -566,13 +555,13 @@ def arrive.Conn.arrive_open_with
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (ends : conn.Ends) (ce : Bool) (now : Std.U64) :
+  (bytes : Slice Std.U8) (ce : Bool) (tw_offers : Bool) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
   let o ←
     arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self seg
+      coreconvertAsMutESliceRunInst self seg tw_offers
   match o with
   | none =>
     let crossing ←
@@ -634,22 +623,81 @@ def arrive.Conn.arrive_open_with
           coreconvertAsMutESliceRunInst self1 seg decoded.options.window_scale
       ok (reply, self2)
     else ok (reply, self1)
-  | some fresh =>
-    if fresh
+  | some b =>
+    if b
     then
-      let self1 ←
-        arrive.Conn.reopen_from_time_wait coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self decoded seg ends now
-      if self1.incarnation.agreed.send_mss = 0#u64
-      then
-        let self2 ←
-          arrive.Conn.reset coreconvertAsRefBSliceU8Inst
+      let b1 ←
+        match decoded.options.mss with
+        | none => ok false
+        | some i => match i with
+                    | 0#uscalar => ok true
+                    | _ => ok false
+      if b1
+      then ok (arrive.Reply.None, self)
+      else
+        let crossing ←
+          arrive.Conn.crossing_awaited coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1
-        let reply ← arrive.reset_for seg
-        ok (reply, self2)
-      else ok (arrive.Reply.None, self1)
+            coreconvertAsMutESliceRunInst self
+        let has_ack ← arrive.has seg.flags arrive.ACK
+        let (e, b2) ←
+          match self.incarnation.agreed.ecn with
+          | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+          | conn.Ecn.On => ok (conn.Ecn.On, true)
+        let (s, b3) ←
+          match self.incarnation.agreed.sack with
+          | conn.Sack.Off => ok (conn.Sack.Off, false)
+          | conn.Sack.On => ok (conn.Sack.On, true)
+        let (self1, reply) ←
+          if ((b3 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce &&
+            b2)
+          then
+            do
+            let (reply1, self2) ←
+              arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          agreed :=
+                            { self.incarnation.agreed with sack := s, ecn := e
+                            }
+                      }
+                } seg bytes decoded.options.sack decoded.options.sack_len ce
+            ok (self2, reply1)
+          else
+            do
+            let (reply1, self2) ←
+              arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          agreed :=
+                            { self.incarnation.agreed with sack := s, ecn := e
+                            }
+                      }
+                } seg bytes
+            ok (self2, reply1)
+        if crossing
+        then
+          let self2 ←
+            arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self1 seg
+              decoded.options.window_scale
+          ok (reply, self2)
+        else ok (reply, self1)
     else ok (arrive.Reply.None, self)
 
 end fictionet_layer_tcp

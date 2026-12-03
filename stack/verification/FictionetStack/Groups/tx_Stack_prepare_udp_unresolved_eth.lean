@@ -6,26 +6,26 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
-public import FictionetLayerLink.Groups.Link_destination
+public import FictionetLayerLink.Groups.Link_destination_slot
+public import FictionetLayerLink.Groups.Link_mtu_for
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure
 public import FictionetLayerLink.Groups.MIN_FRAME
-public import FictionetLayerLink.Groups.MTU
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
-public import FictionetStack.Groups.tx_UdpEthStep
+public import FictionetStack.Groups.tx_UdpIpPlan
 public import FictionetStack.Groups.tx_drain_udp_pulls_loop
+public import FictionetStack.Groups.tx_Stack_udp_fragment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,24 +42,54 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_udp_unresolved_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_udp_unresolved_eth]:
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.prepare_udp_unresolved_eth
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (self : Stack)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (now : Std.U64)
+  {A : Type _} {L : Type _} {M : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause0_Peers : Type _} {Clause1_Addresses :
+  Type _} {Clause1_Neighbours : Type _} {Clause1_Own : Type _}
+  {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} {Clause2_Meta : Type _} {Clause2_Payload : Type _} {Clause2_Rows :
+  Type _} {Clause2_Addresses : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
+  Clause2_Meta Clause2_Payload Clause2_Rows Clause2_Addresses)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (udp : fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+  Clause2_Addresses) (now : Std.U64)
   (request : fictionet_interface_packets.Frame Std.U32) :
-  Result (tx.UdpEthStep × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows Clause0_Addresses))
+  Result (tx.UdpEthStep × (Stack A L Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers Clause1_Addresses
+    Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp) ×
+    (fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+    Clause2_Addresses))
   := do
   let b ←
     fictionet_layer_link.Link.resolution_failed
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-      self.link request.next_hop
+      fictionet_layer_linkmemoryMemoryInst self.link request.next_hop
   if b
   then
     let udp1 ←
@@ -88,9 +118,10 @@ def tx.Stack.prepare_udp_unresolved_eth
       else
         let l ←
           fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-            self.link now request
-        let self1 ← Stack.sync_link_due { self with link := l }
+            fictionet_layer_linkmemoryMemoryInst self.link now request
+        let self1 ←
+          Stack.sync_link_due fictionet_layer_ipmemoryMemoryInst
+            fictionet_layer_linkmemoryMemoryInst { self with link := l }
         let udp1 ←
           fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
             fictionet_layer_udpmemoryMemoryInst udp now
@@ -101,9 +132,10 @@ def tx.Stack.prepare_udp_unresolved_eth
     else
       let l ←
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-          self.link now request
-      let self1 ← Stack.sync_link_due { self with link := l }
+          fictionet_layer_linkmemoryMemoryInst self.link now request
+      let self1 ←
+        Stack.sync_link_due fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst { self with link := l }
       let udp1 ←
         fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
           fictionet_layer_udpmemoryMemoryInst udp now
@@ -111,73 +143,79 @@ def tx.Stack.prepare_udp_unresolved_eth
       then ok (tx.UdpEthStep.DrainLink, self1, udp1)
       else ok (tx.UdpEthStep.None, self1, udp1)
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_udp_eth_unit]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_udp_eth_unit]:
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.prepare_udp_eth_unit
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (self : Stack)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (now : Std.U64)
+  {A : Type _} {L : Type _} {M : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause0_Peers : Type _} {Clause1_Addresses :
+  Type _} {Clause1_Neighbours : Type _} {Clause1_Own : Type _}
+  {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} {Clause2_Meta : Type _} {Clause2_Payload : Type _} {Clause2_Rows :
+  Type _} {Clause2_Addresses : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
+  Clause2_Meta Clause2_Payload Clause2_Rows Clause2_Addresses)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (udp : fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+  Clause2_Addresses) (now : Std.U64)
   (unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend
   Std.U32 Unit)) :
-  Result (tx.UdpEthStep × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows Clause0_Addresses))
+  Result (tx.UdpEthStep × (Stack A L Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers Clause1_Addresses
+    Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp) ×
+    (fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+    Clause2_Addresses))
   := do
+  let mtu ←
+    fictionet_layer_link.Link.mtu_for fictionet_layer_linkmemoryMemoryInst
+      self.link unit.requested.destination
   let s ←
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-      self.ip unit.requested
+    tx.Stack.udp_packet fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst fictionet_layer_udpmemoryMemoryInst
+      self udp { unit with requested := { unit.requested with options := () } }
+      mtu
   match s with
   | fictionet_core.layer.Sending.Now hdr =>
-    if hdr.requested.bytes > fictionet_layer_link.MTU
-    then
-      let udp1 ←
-        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-          fictionet_layer_udpmemoryMemoryInst udp now
-          fictionet_interface_datagrams.SendRefusal.TooLarge
-      let udp2 ←
-        tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp1 now
-      ok (tx.UdpEthStep.Retry, self, udp2)
-    else
-      let o ←
-        fictionet_layer_link.Link.destination
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-          self.link hdr.requested.next_hop
-      match o with
-      | none =>
-        tx.Stack.prepare_udp_unresolved_eth fictionet_layer_udpmemoryMemoryInst
-          self udp now hdr.requested
-      | some mac =>
-        let hdr_len ← fictionet_layer_link.HEADER + hdr.len
-        let total ← hdr_len + unit.len
-        if total < fictionet_layer_link.MIN_FRAME
-        then
-          ok (tx.UdpEthStep.Emit
-            {
-              hdr_len,
-              total,
-              frame_len := fictionet_layer_link.MIN_FRAME,
-              mac,
-              ip_request := unit.requested,
-              link_request := hdr.requested
-            }, self, udp)
-        else
-          ok (tx.UdpEthStep.Emit
-            {
-              hdr_len,
-              total,
-              frame_len := total,
-              mac,
-              ip_request := unit.requested,
-              link_request := hdr.requested
-            }, self, udp)
+    let (ip, link_request) := hdr.requested
+    let (o, l) ←
+      fictionet_layer_link.Link.destination_for_send
+        fictionet_layer_linkmemoryMemoryInst self.link link_request.next_hop
+    match o with
+    | none =>
+      tx.Stack.prepare_udp_unresolved_eth fictionet_layer_ipmemoryMemoryInst
+        fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_udpmemoryMemoryInst { self with link := l } udp now
+        link_request
+    | some mac =>
+      let total ← fictionet_layer_link.HEADER + ip.total
+      let i ←
+        lift (core.cmp.impls.OrdUsize.max total fictionet_layer_link.MIN_FRAME)
+      ok (tx.UdpEthStep.Emit { ip, frame_len := i, mac, link_request },
+        { self with link := l }, udp)
   | fictionet_core.layer.Sending.Later =>
     let i ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-        self.ip now unit.requested
+        fictionet_layer_ipmemoryMemoryInst self.ip now
+        { unit.requested with options := () }
     let udp1 ←
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
         fictionet_layer_udpmemoryMemoryInst udp now
@@ -190,17 +228,45 @@ def tx.Stack.prepare_udp_eth_unit
       tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp1 now
     ok (tx.UdpEthStep.Retry, self, udp2)
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_udp_after_link_failure]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_udp_after_link_failure]:
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.prepare_udp_after_link_failure
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (self : Stack)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (now : Std.U64) :
-  Result (tx.UdpEthStep × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows Clause0_Addresses))
+  {A : Type _} {L : Type _} {M : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause0_Peers : Type _} {Clause1_Addresses :
+  Type _} {Clause1_Neighbours : Type _} {Clause1_Own : Type _}
+  {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} {Clause2_Meta : Type _} {Clause2_Payload : Type _} {Clause2_Rows :
+  Type _} {Clause2_Addresses : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
+  Clause2_Meta Clause2_Payload Clause2_Rows Clause2_Addresses)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (udp : fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+  Clause2_Addresses) (now : Std.U64) :
+  Result (tx.UdpEthStep × (Stack A L Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers Clause1_Addresses
+    Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp) ×
+    (fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+    Clause2_Addresses))
   := do
   if self.link_failed
   then
@@ -217,32 +283,64 @@ def tx.Stack.prepare_udp_after_link_failure
       | none =>
         ok (tx.UdpEthStep.None, { self with link_failed := false }, udp2)
       | some unit =>
-        tx.Stack.prepare_udp_eth_unit fictionet_layer_udpmemoryMemoryInst
+        tx.Stack.prepare_udp_eth_unit fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_udpmemoryMemoryInst
           { self with link_failed := false } udp2 now unit
   else ok (tx.UdpEthStep.None, self, udp)
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_udp_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::prepare_udp_eth]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_udp_eth
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (self : Stack)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) :
-  Result (tx.UdpEthStep × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows Clause0_Addresses))
+  {A : Type _} {L : Type _} {M : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause0_Peers : Type _} {Clause1_Addresses :
+  Type _} {Clause1_Neighbours : Type _} {Clause1_Own : Type _}
+  {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} {Clause2_Meta : Type _} {Clause2_Payload : Type _} {Clause2_Rows :
+  Type _} {Clause2_Addresses : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
+  Clause2_Meta Clause2_Payload Clause2_Rows Clause2_Addresses)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (udp : fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+  Clause2_Addresses) :
+  Result (tx.UdpEthStep × (Stack A L Clause0_Addresses4 Clause0_Addresses6
+    Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers Clause1_Addresses
+    Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp) ×
+    (fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+    Clause2_Addresses))
   := do
   let (o, udp1) ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       fictionet_layer_udpmemoryMemoryInst udp self.last_now
   match o with
   | none =>
-    tx.Stack.prepare_udp_after_link_failure fictionet_layer_udpmemoryMemoryInst
+    tx.Stack.prepare_udp_after_link_failure fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst fictionet_layer_udpmemoryMemoryInst
       self udp1 self.last_now
   | some unit =>
-    tx.Stack.prepare_udp_eth_unit fictionet_layer_udpmemoryMemoryInst self udp1
-      self.last_now unit
+    tx.Stack.prepare_udp_eth_unit fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst fictionet_layer_udpmemoryMemoryInst
+      self udp1 self.last_now unit
 
 end fictionet_stack

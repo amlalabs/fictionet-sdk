@@ -29,7 +29,11 @@ mod routes;
 mod v4;
 mod v6;
 
-pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE};
+pub use fictionet_proto_ip::ipv4::FRAGMENT_OFFSET_UNIT;
+pub use icmp::{
+    BURST, ErrorRate, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, NO_PEER, PEER_BURST,
+    PEER_INTERVAL_MS, PEERS, PER_SECOND, Peer, QUEUE, peer_allows,
+};
 pub use memory::{Arenas, Layout, Limits, Memory, layout};
 pub use multicast::{
     GROUPS, IGMP_PACKET_LEN, MLD_REPORT_PACKET_LEN, NO_GROUP4, NO_GROUP6, has_group4, has_group6,
@@ -38,7 +42,8 @@ pub use multicast::{
     write_igmp_report_packet, write_mld_report_packet,
 };
 pub use reasm::{
-    DATA_MAX, FREE, HEAD, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes,
+    DATA_MAX, FREE, HEAD, Key, PAGE, PAGE_BYTES, Phase, Reasm, SLOTS, Slot, Version, arena_bytes,
+    pages_for, reassembly_bytes,
 };
 pub use routes::{
     NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, earliest_expiry4,
@@ -47,10 +52,12 @@ pub use routes::{
 pub use v4::HEADER as HEADER4;
 pub use v6::{HEADER as HEADER6, Problem};
 
-use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes};
+use fictionet_core::layer::{
+    Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes, call_time,
+};
+use fictionet_core::{Address, IcmpSource, MILLIS_PER_SECOND, Stream};
 use fictionet_interface_datagrams::{
-    Datagram, Errored, IpSend, PortUnreachable, SendRefusal, Up, Upward, length,
+    Datagram, Errored, IpSend, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
 };
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, LinkParameters, Taken, ToIp};
 use fictionet_proto_ip::{ipv4, ipv6};
@@ -146,26 +153,53 @@ pub const NO_CIDR6: Cidr6 = Cidr6 {
     prefix: 0,
 };
 
-const PMTU4_SLOTS: usize = 61;
+/// The default number of IPv4 path MTU cache entries.
+pub const PMTU4_SLOTS: usize = 61;
 
+/// A cached IPv4 path MTU, its destination, and when it expires: the path
+/// is back at the link's MTU then (Linux `ip_rt_mtu_expires`).
 #[derive(Clone, Copy)]
-struct PathMtu4 {
+pub struct PathMtu4 {
     destination: u32,
     mtu: u16,
+    expires: u64,
+    floor: PathFloor,
 }
 
-const NO_PMTU4: PathMtu4 = PathMtu4 {
+/// Whether a learned IPv4 path MTU is held at the floor because a router
+/// reported less (Linux's locked `min_pmtu`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathFloor {
+    /// The reported MTU, at least the floor.
+    Above,
+    /// A router reported less than the floor: datagrams to the
+    /// destination go without Don't Fragment, so the routers fragment
+    /// them (RFC 1191 section 3, "the host MUST force the PMTU Discovery
+    /// process to converge"; Linux `ip_dont_fragment`).
+    Held,
+}
+
+/// An IPv4 path MTU entry holding nothing learned.
+pub const NO_PMTU4: PathMtu4 = PathMtu4 {
     destination: 0,
     mtu: 0,
+    expires: 0,
+    floor: PathFloor::Above,
 };
 
-/// How many IPv6 Path MTU entries a host keeps.
+/// How long a learned path MTU holds by default, in milliseconds.
+///
+/// `Config::path_mtu_expiry_ms`: Linux's `ip_rt_mtu_expires` and
+/// `ip6_rt_mtu_expires`, ten minutes (RFC 1191 section 6.3 and RFC 8201
+/// section 5.3 recommend the same).
+pub const PATH_MTU_EXPIRY_MS: u64 = 600_000;
+
+/// The default number of IPv6 path MTU cache entries.
 ///
 /// RFC 8201 section 5.2: "a node must associate a PMTU value with some
 /// local representation of a path. It is left to the implementation to
 /// select the local representation of a path." Here the path to a
-/// destination is the entry its address picks, `destination % PMTU6_SLOTS`
-/// ([`pmtu6_slot`]): one entry serves every destination that picks it,
+/// destination is the entry its address picks modulo the configured entry count: one entry serves every destination that picks it,
 /// holding the least PMTU learned for them ("the minimum PMTU learned
 /// across the set of all paths in use", as RFC 8201 section 5.2 says of a
 /// node that keeps one value for all its paths). A prime count, so every
@@ -192,10 +226,10 @@ pub const NO_PMTU6: Pmtu6 = Pmtu6 {
     too_big_at: 0,
 };
 
-/// The Path MTU entry of an IPv6 destination ([`PMTU6_SLOTS`]).
+/// The slot for an IPv6 destination in a cache of the default size.
 #[must_use]
 pub const fn pmtu6_slot(destination: u128) -> usize {
-    (destination % 61) as usize
+    (destination % PMTU6_SLOTS as u128) as usize
 }
 
 /// The longest payload of an IPv6 packet to `destination`.
@@ -205,14 +239,33 @@ pub const fn pmtu6_slot(destination: u128) -> usize {
 /// section 5.4: a packetization layer "must use the PMTU for the path(s)
 /// in use"; RFC 1122 section 3.3.3: "`MMS_S` = `EMTU_S` - &lt;IP header
 /// size&gt;").
+///
+/// An entry learned `expiry_ms` or more before `now` no longer holds: the
+/// path is back at the link's (Linux `ip6_rt_mtu_expires`).
 #[must_use]
-pub const fn path_payload6(pmtu6: &[Pmtu6; PMTU6_SLOTS], link: u32, destination: u128) -> u32 {
-    let entry = pmtu6[pmtu6_slot(destination)];
-    if entry.mtu == 0 {
+pub const fn path_payload6(
+    pmtu6: &[Pmtu6],
+    link: u32,
+    destination: u128,
+    now: u64,
+    expiry_ms: u64,
+) -> u32 {
+    if pmtu6.is_empty() {
         return link;
     }
-    let path = entry.mtu.saturating_sub(40);
+    let entry = pmtu6[(destination % pmtu6.len() as u128) as usize];
+    if !holds6(entry, now, expiry_ms) {
+        return link;
+    }
+    let path = entry.mtu.saturating_sub(HEADER6 as u32);
     if path < link { path } else { link }
+}
+
+/// Whether the IPv6 Path MTU entry `entry` holds a PMTU at `now`: one was
+/// learned, less than `expiry_ms` before.
+#[must_use]
+pub const fn holds6(entry: Pmtu6, now: u64, expiry_ms: u64) -> bool {
+    (entry.mtu != 0) & (now < entry.too_big_at.saturating_add(expiry_ms))
 }
 
 /// One IPv4 address of the interface, with its prefix length.
@@ -246,20 +299,42 @@ pub struct Config {
     pub hop_limit: u8,
     /// The link's MTU, the largest datagram it carries.
     pub mtu: usize,
+    /// Lowest learned IPv4 path MTU. Values below the forwarding minimum
+    /// in RFC 791 section 3.2 use that minimum.
+    pub ipv4_path_mtu_floor: u16,
+    /// How long a path MTU learned from an ICMP message holds, for IPv4
+    /// and IPv6, in milliseconds: the path is back at the link's MTU then
+    /// (Linux `ip_rt_mtu_expires`, `ip6_rt_mtu_expires`; RFC 1191 section
+    /// 6.3, RFC 8201 section 5.3).
+    pub path_mtu_expiry_ms: (u64, u64),
+    /// The independent error budget granted to IPv4 and IPv6.
+    pub icmp_error_rate: ErrorRate,
+    /// The time each limited ICMP message to one host costs, in
+    /// milliseconds: Linux's `icmp_ratelimit` (and `icmpv6` `ratelimit`),
+    /// one second. Zero sets no per-host limit.
+    pub icmp_peer_interval_ms: u64,
+    /// How many limited ICMP messages go to one host at once after a quiet
+    /// spell: Linux's `XRLIM_BURST_FACTOR`, six.
+    pub icmp_peer_burst: u64,
     /// The IPv4 reassembly timeout, in milliseconds: a fixed value (RFC
     /// 1122 section 3.3.2: "There MUST be a reassembly timeout. The
-    /// reassembly timeout value SHOULD be a fixed value ... It is
-    /// recommended that the value lie between 60 seconds and 120
-    /// seconds"). IPv6's is RFC 8200 section 4.5's sixty seconds.
+    /// reassembly timeout value SHOULD be a fixed value"), by default
+    /// Linux's thirty seconds (`ipfrag_time`), which holds memory a set of
+    /// fragments takes half as long as RFC 1122's suggested sixty. IPv6's
+    /// is RFC 8200 section 4.5's sixty seconds, as Linux's.
     pub reassembly_timeout_ms: u64,
     /// When `true`, accept non-local unicast destinations whose longest-prefix
     /// unexpired static route points to one of this host's own addresses.
     pub any_ip: bool,
+    /// Whether the link is a loopback: only there does a datagram from one
+    /// of this host's addresses arrive (Linux drops such a "martian
+    /// source" on any other device).
+    pub loopback: bool,
 }
 
 impl Config {
-    /// No addresses, no routes, a hop limit of 64, the MTU `mtu`, a
-    /// reassembly timeout of sixty seconds, and `any_ip` disabled.
+    /// No addresses, no routes, a hop limit of 64, the MTU `mtu`, an IPv4
+    /// reassembly timeout of thirty seconds, and `any_ip` disabled.
     #[must_use]
     pub const fn new(mtu: usize) -> Self {
         Self {
@@ -267,8 +342,14 @@ impl Config {
             gateway6: 0,
             hop_limit: 64,
             mtu,
-            reassembly_timeout_ms: 60_000,
+            ipv4_path_mtu_floor: fictionet_interface_datagrams::DEFAULT_IPV4_PATH_MTU_FLOOR,
+            path_mtu_expiry_ms: (PATH_MTU_EXPIRY_MS, PATH_MTU_EXPIRY_MS),
+            icmp_error_rate: ErrorRate::DEFAULT,
+            icmp_peer_interval_ms: PEER_INTERVAL_MS,
+            icmp_peer_burst: PEER_BURST,
+            reassembly_timeout_ms: 30_000,
             any_ip: false,
+            loopback: false,
         }
     }
 }
@@ -352,9 +433,16 @@ pub struct Host<M: Memory> {
     pub v6: M::Addresses6,
     /// How many.
     pub v6_len: usize,
+    address_limits: (usize, usize),
     /// The last IPv4 destination routed, and its next hop: most datagrams
     /// go where the last one went.
     pub last4: (u32, Option<u32>),
+    // The sole assigned source when the cached route was created.
+    last4_source: u32,
+    /// The identification of the next datagram this host fragments or
+    /// sends without Don't Fragment (RFC 6864 section 4.2: unique per
+    /// source, destination and protocol for its lifetime).
+    pub identification: u32,
     /// The last IPv6 `(source, destination)` pair routed, and its next hop.
     pub last6: (u128, u128, Option<u128>),
     /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
@@ -375,6 +463,7 @@ pub struct Host<M: Memory> {
     pub routes4_len: usize,
     /// How many static IPv6 routes are active in the table.
     pub routes6_len: usize,
+    route_limits: (usize, usize),
     /// Current time in milliseconds used for route expiry checks.
     pub now: u64,
     /// Expiry bound for `last4` when static IPv4 routes are installed.
@@ -405,12 +494,15 @@ pub struct Host<M: Memory> {
     /// How many dynamically joined IPv6 multicast groups are active (cold tail).
     pub groups6_len: usize,
     /// Dynamically joined IPv4 multicast groups, first `groups4_len` (cold tail).
-    pub groups4: [u32; GROUPS],
+    pub groups4: M::Groups4,
+    multicast_groups: (usize, usize),
     /// Dynamically joined IPv6 multicast groups, first `groups6_len` (cold tail).
-    pub groups6: [u128; GROUPS],
+    pub groups6: M::Groups6,
     /// The IPv6 Path MTU entries, one per [`pmtu6_slot`] (RFC 8201 section
     /// 5.2) (cold tail).
-    pub pmtu6: [Pmtu6; PMTU6_SLOTS],
+    pmtu6: M::PathMtu6,
+    path_mtu_entries: (usize, usize),
+    learned_pmtu: (bool, bool),
     /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
@@ -419,7 +511,11 @@ pub struct Host<M: Memory> {
     /// that addresses its frames, and so takes a unicast for it (`v4`'s
     /// `acquiring4`, RFC 2131 section 4.1) (cold tail).
     acquiring4: Acquiring,
-    pmtu4: [PathMtu4; PMTU4_SLOTS],
+    pmtu4: M::PathMtu4,
+    /// The stream of the random cost each ICMP error takes from its
+    /// family's budget, from its own source ([`Ip::set_icmp_source`]);
+    /// none until one is set, when each error costs one token.
+    random: Option<Stream>,
 }
 
 /// Whether the host takes a unicast IPv4 datagram to an address it does
@@ -445,7 +541,7 @@ pub enum Acquiring {
 
 impl<M: Memory> Host<M> {
     /// The host on `config`, with no addresses and no static routes, in the
-    /// address arenas `v4` and `v6`, route arenas `rt4` and `rt6`, owing the
+    /// address arenas `v4` and `v6`, the route and membership arenas, owing the
     /// ICMP messages of `owed`. (Parameters are not named like modules so they
     /// never shadow module namespaces in the Lean translation.)
     #[must_use]
@@ -453,30 +549,42 @@ impl<M: Memory> Host<M> {
         config: Config,
         v4: M::Addresses4,
         v6: M::Addresses6,
-        rt4: M::Routes4,
-        rt6: M::Routes6,
+        route_tables: (M::Routes4, M::Routes6),
         owed: Icmp<M>,
+        path_mtus: (M::PathMtu4, M::PathMtu6),
+        groups: (M::Groups4, M::Groups6),
     ) -> Self {
+        let (rt4, rt6) = route_tables;
+        let address_limits = (v4.as_ref().len(), v6.as_ref().len());
+        let route_limits = (rt4.as_ref().len(), rt6.as_ref().len());
+        let (groups4, groups6) = groups;
+        let multicast_groups = (groups4.as_ref().len(), groups6.as_ref().len());
+        let (pmtu4, pmtu6) = path_mtus;
+        let path_mtu_entries = (pmtu4.as_ref().len(), pmtu6.as_ref().len());
         let mut host = Self {
             config,
             v4,
             v4_len: 0,
             v6,
             v6_len: 0,
+            address_limits,
             last4: (0, None),
+            last4_source: 0,
+            identification: 0,
             last6: (0, 0, None),
-            limit: Limit::new(),
+            limit: Limit::with_burst(config.icmp_error_rate.burst),
             icmp: owed,
             payload_max: payload_limits(config.mtu),
             routes4_len: 0,
             routes6_len: 0,
+            route_limits,
             now: 0,
             last4_until: u64::MAX,
             last6_until: u64::MAX,
             routes4: rt4,
             routes6: rt6,
             want_wake: u64::MAX,
-            limit4: Limit::new(),
+            limit4: Limit::with_burst(config.icmp_error_rate.burst),
             redirect4_src: 0,
             redirect4_dst: 0,
             redirect4_tos: 0,
@@ -484,18 +592,88 @@ impl<M: Memory> Host<M> {
             redirect4_gw: 0,
             groups4_len: 0,
             groups6_len: 0,
-            groups4: [NO_GROUP4; GROUPS],
-            groups6: [NO_GROUP6; GROUPS],
-            pmtu6: [NO_PMTU6; PMTU6_SLOTS],
+            groups4,
+            groups6,
+            multicast_groups,
+            pmtu6,
+            path_mtu_entries,
+            learned_pmtu: (false, false),
             link_mtu6: 0,
             acquiring4: Acquiring::No,
-            pmtu4: [NO_PMTU4; PMTU4_SLOTS],
+            pmtu4,
+            random: None,
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
         host.routes4.as_mut().fill(NO_ROUTE4);
         host.routes6.as_mut().fill(NO_ROUTE6);
+        host.pmtu4.as_mut().fill(NO_PMTU4);
+        host.pmtu6.as_mut().fill(NO_PMTU6);
+        host.groups4.as_mut().fill(NO_GROUP4);
+        host.groups6.as_mut().fill(NO_GROUP6);
         host
+    }
+
+    /// Whether an ICMP error of the family `version` may go to `address`
+    /// at `now` (Linux `icmp_global_allow`, `icmpv4_xrlim_allow` and
+    /// `icmp_global_consume`): its family's budget has a token, and the
+    /// host's own limit lets one more go; then the error takes one or two
+    /// tokens, drawn at random, so what an observer counts of the errors
+    /// it draws does not tell how many others went (CVE-2020-25705). Every
+    /// error takes at least one, so within any `w` milliseconds at most the
+    /// burst and `w` times the rate go, and at most the per-host burst and
+    /// `w` over the per-host interval to one host.
+    pub fn error_allowed(&mut self, now: u64, version: Version, address: u128) -> bool {
+        let rate = self.config.icmp_error_rate;
+        let budget = match version {
+            Version::V4 => self.limit4.allows(now, rate),
+            Version::V6 => self.limit.allows(now, rate),
+        };
+        if !budget {
+            return false;
+        }
+        if !self.reply_allowed(now, version, address) {
+            return false;
+        }
+        let cost = self.error_cost();
+        match version {
+            Version::V4 => self.limit4.consume(cost),
+            Version::V6 => self.limit.consume(cost),
+        }
+        true
+    }
+
+    /// Whether an echo reply (or an error the budget let through) may go
+    /// to `address` of `version` at `now`: the host's own limit
+    /// ([`Icmp::peer_allows`]; Linux `inet_peer_xrlim_allow` with
+    /// `icmp_ratelimit`).
+    pub fn reply_allowed(&mut self, now: u64, version: Version, address: u128) -> bool {
+        let interval = self.config.icmp_peer_interval_ms;
+        let burst = self.config.icmp_peer_burst;
+        self.icmp
+            .peer_allows(now, (version, address), interval, burst)
+    }
+
+    /// The tokens an error takes: one or two, from the ICMP stream, or one
+    /// with none.
+    fn error_cost(&mut self) -> u64 {
+        match &mut self.random {
+            Some(stream) => {
+                if stream.can_draw(4) {
+                    1 + u64::from(stream.random_u32() & 1)
+                } else {
+                    2
+                }
+            }
+            None => 1,
+        }
+    }
+
+    /// Sets the error rate and starts both IP families with fresh tokens.
+    pub const fn set_icmp_error_rate(&mut self, rate: ErrorRate) {
+        self.config.icmp_error_rate = rate;
+        self.limit = Limit::with_burst(rate.burst);
+        self.limit4 = Limit::with_burst(rate.burst);
     }
 
     /// The last IPv6 link MTU, capped at `config.mtu`, or `config.mtu` before any notice.
@@ -526,57 +704,137 @@ impl<M: Memory> Host<M> {
 
     /// The IPv4 payload limit for this destination, bounded by the link.
     #[must_use]
-    #[cold]
-    #[inline(never)]
-    pub const fn payload_max4(&self, destination: u32) -> u32 {
-        let path = self.pmtu4[(destination as usize) % PMTU4_SLOTS];
+    #[inline]
+    pub fn payload_max4(&self, destination: u32) -> u32 {
         let link = self.payload_max.0;
-        if path.mtu != 0 && path.destination == destination {
-            let payload = (path.mtu as u32).saturating_sub(v4::HEADER as u32);
+        if !self.learned_pmtu.0 {
+            return link;
+        }
+        let path = self.pmtu4.as_ref()[(destination as usize) % self.path_mtu_entries.0];
+        if (path.mtu != 0) & (path.destination == destination) & (self.now < path.expires) {
+            let payload = u32::from(path.mtu).saturating_sub(v4::HEADER as u32);
             if payload < link { payload } else { link }
         } else {
             link
         }
     }
 
-    /// Records a smaller IPv4 path MTU from an ICMP Fragmentation Needed.
+    /// Records the IPv4 path MTU `mtu` to `destination` from a
+    /// Fragmentation Needed a transport took, at `self.now`, as Linux's
+    /// `__ip_rt_update_pmtu` does: never below the floor, never above the
+    /// path's current MTU, held for the expiry; the same MTU again renews
+    /// it only once half its time has passed. One below the floor holds
+    /// the path at the floor, its datagrams without Don't Fragment, and
+    /// is recorded at once (Linux skips the half-time check for a locked
+    /// MTU).
     fn lower_pmtu4(&mut self, destination: u32, mtu: u16) {
-        if u32::from(mtu) < self.payload_max4(destination) + v4::HEADER as u32 {
-            self.pmtu4[(destination as usize) % PMTU4_SLOTS] = PathMtu4 { destination, mtu };
+        let floor = self.config.ipv4_path_mtu_floor.max(ipv4::MIN_FORWARD_MTU);
+        let held = mtu < floor;
+        let mtu = mtu.max(floor);
+        let count = self.path_mtu_entries.0;
+        if count == 0 {
+            return;
         }
+        let current = self.payload_max4(destination) + v4::HEADER as u32;
+        if u32::from(mtu) > current {
+            return;
+        }
+        let at = (destination as usize) % count;
+        let expiry = self.config.path_mtu_expiry_ms.0;
+        if (u32::from(mtu) == current) & !held {
+            let entry = self.pmtu4.as_ref()[at];
+            let same = (entry.mtu != 0) & (entry.destination == destination);
+            if !same | (self.now < entry.expires.saturating_sub(expiry / 2)) {
+                return;
+            }
+        }
+        self.pmtu4.as_mut()[at] = PathMtu4 {
+            destination,
+            mtu,
+            expires: self.now.saturating_add(expiry),
+            floor: if held {
+                PathFloor::Held
+            } else {
+                PathFloor::Above
+            },
+        };
+        self.learned_pmtu.0 = true;
+    }
+
+    /// Whether datagrams to `destination` go with Don't Fragment: all but
+    /// those on a path held at the floor ([`PathFloor::Held`]) that has
+    /// not expired.
+    #[must_use]
+    pub fn dont_fragment4(&self, destination: u32) -> bool {
+        if !self.learned_pmtu.0 {
+            return true;
+        }
+        let path = self.pmtu4.as_ref()[(destination as usize) % self.path_mtu_entries.0];
+        !((path.mtu != 0)
+            & (path.destination == destination)
+            & (self.now < path.expires)
+            & matches!(path.floor, PathFloor::Held))
     }
 
     /// The longest payload of an IPv6 packet to `destination`: the link's
     /// (`payload_max.1`), or less when a Packet Too Big lowered the PMTU of
     /// its path ([`path_payload6`]).
-    #[cold]
-    #[inline(never)]
+    #[inline]
     #[must_use]
-    pub const fn payload_max6(&self, destination: u128) -> u32 {
-        path_payload6(&self.pmtu6, self.payload_max.1, destination)
+    pub fn payload_max6(&self, destination: u128) -> u32 {
+        let link = self.payload_max.1;
+        if !self.learned_pmtu.1 {
+            return link;
+        }
+        path_payload6(
+            self.pmtu6_entries(),
+            link,
+            destination,
+            self.now,
+            self.config.path_mtu_expiry_ms.1,
+        )
+    }
+
+    /// The slots in the IPv6 path MTU cache.
+    #[must_use]
+    pub fn pmtu6_entries(&self) -> &[Pmtu6] {
+        &self.pmtu6.as_ref()[..self.path_mtu_entries.1]
     }
 
     /// A Packet Too Big reporting `mtu`, at least the IPv6 minimum link MTU,
-    /// came at `now` about a packet this node sent to `destination`: the
-    /// PMTU of its path becomes the reported MTU when that is less, and the
-    /// time is kept (RFC 8201 section 4: "When a node receives a Packet Too
-    /// Big message, it must reduce its estimate of the PMTU for the
-    /// relevant path, based on the value of the MTU field in the message";
-    /// section 5.2: "If the tentative PMTU is less than the existing PMTU
-    /// estimate, the tentative PMTU replaces the existing PMTU as the PMTU
-    /// value for the path").
+    /// came at `now` about a packet this node sent to `destination`, and a
+    /// transport took it: the PMTU of its path becomes the reported MTU
+    /// when that is less, and the time is kept (RFC 8201 section 4: "When
+    /// a node receives a Packet Too Big message, it must reduce its
+    /// estimate of the PMTU for the relevant path, based on the value of
+    /// the MTU field in the message"; section 5.2: "If the tentative PMTU
+    /// is less than the existing PMTU estimate, the tentative PMTU replaces
+    /// the existing PMTU as the PMTU value for the path"). One that does not
+    /// lower it changes nothing, as in Linux's `__ip6_rt_update_pmtu`.
     #[cold]
     #[inline(never)]
-    pub const fn too_big6(&mut self, now: u64, destination: u128, mtu: u32) {
+    pub fn too_big6(&mut self, now: u64, destination: u128, mtu: u32) {
+        let now = call_time(now);
         let link = self.mtu6() as u32;
-        let slot = pmtu6_slot(destination);
-        let entry = self.pmtu6[slot];
-        let estimate = if entry.mtu == 0 { link } else { entry.mtu };
-        let after = if mtu < estimate { mtu } else { estimate };
-        self.pmtu6[slot] = Pmtu6 {
-            mtu: after,
+        let count = self.path_mtu_entries.1;
+        if count == 0 {
+            return;
+        }
+        let slot = (destination % count as u128) as usize;
+        let entry = self.pmtu6.as_ref()[slot];
+        let estimate = if holds6(entry, now, self.config.path_mtu_expiry_ms.1) {
+            entry.mtu
+        } else {
+            link
+        };
+        if mtu >= estimate {
+            return;
+        }
+        self.pmtu6.as_mut()[slot] = Pmtu6 {
+            mtu,
             too_big_at: now,
         };
+        self.learned_pmtu.1 = true;
     }
 
     /// Drops the owed messages at the head of the queue that outgrew their
@@ -591,7 +849,11 @@ impl<M: Memory> Host<M> {
     #[inline(never)]
     pub fn settle_owed(&mut self, now: u64) {
         let owed = self.icmp.len;
-        let _ = self.icmp.front_fitting(&self.pmtu6, self.payload_max.1);
+        let _ = self.icmp.front_fitting(
+            &self.pmtu6.as_ref()[..self.path_mtu_entries.1],
+            self.payload_max.1,
+            (now.max(self.now), self.config.path_mtu_expiry_ms.1),
+        );
         if self.icmp.len != owed {
             let _ = self.tick(now);
         }
@@ -636,8 +898,18 @@ impl<M: Memory> Host<M> {
         self.next_hop6_at(header.destination, now)
     }
 
+    /// Advances the clock to `now` while a learned path MTU may expire by
+    /// it, so the path is back at the link's MTU from its expiry on.
+    #[inline]
+    pub const fn path_mtu_clock(&mut self, now: u64) {
+        if self.learned_pmtu.0 | self.learned_pmtu.1 {
+            let _ = self.tick(now);
+        }
+    }
+
     /// Advances the host's monotonic clock to at least `now` and returns it.
     pub const fn tick(&mut self, now: u64) -> u64 {
+        let now = call_time(now);
         if now > self.now {
             self.now = now;
         }
@@ -649,48 +921,56 @@ impl<M: Memory> Host<M> {
     /// permanently joined and never dynamically added).
     #[cold]
     #[inline(never)]
-    pub const fn join_group4(&mut self, group: u32) -> bool {
-        join_group4(&mut self.groups4, &mut self.groups4_len, group)
+    pub fn join_group4(&mut self, group: u32) -> bool {
+        join_group4(
+            &mut self.groups4.as_mut()[..self.multicast_groups.0],
+            &mut self.groups4_len,
+            group,
+        )
     }
 
     /// Leaves a dynamically joined IPv4 multicast group (RFC 2236 sections 3
     /// and 6). Returns `true` if removed.
     #[cold]
     #[inline(never)]
-    pub const fn leave_group4(&mut self, group: u32) -> bool {
-        leave_group4(&mut self.groups4, &mut self.groups4_len, group)
+    pub fn leave_group4(&mut self, group: u32) -> bool {
+        leave_group4(self.groups4.as_mut(), &mut self.groups4_len, group)
     }
 
     /// Whether `group` is in the dynamic IPv4 multicast group table.
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn has_group4(&self, group: u32) -> bool {
-        has_group4(&self.groups4, self.groups4_len, group)
+    pub fn has_group4(&self, group: u32) -> bool {
+        has_group4(self.groups4.as_ref(), self.groups4_len, group)
     }
 
     /// Joins an IPv6 multicast group (RFC 3810 sections 3 and 6). Returns
     /// `true` if `group` is now joined (excluding `ff02::1` and scopes 0/1).
     #[cold]
     #[inline(never)]
-    pub const fn join_group6(&mut self, group: u128) -> bool {
-        join_group6(&mut self.groups6, &mut self.groups6_len, group)
+    pub fn join_group6(&mut self, group: u128) -> bool {
+        join_group6(
+            &mut self.groups6.as_mut()[..self.multicast_groups.1],
+            &mut self.groups6_len,
+            group,
+        )
     }
 
     /// Leaves a dynamically joined IPv6 multicast group (RFC 3810 sections 3
     /// and 6). Returns `true` if removed.
     #[cold]
     #[inline(never)]
-    pub const fn leave_group6(&mut self, group: u128) -> bool {
-        leave_group6(&mut self.groups6, &mut self.groups6_len, group)
+    pub fn leave_group6(&mut self, group: u128) -> bool {
+        leave_group6(self.groups6.as_mut(), &mut self.groups6_len, group)
     }
 
     /// Whether `group` is in the dynamic IPv6 multicast group table.
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn has_group6(&self, group: u128) -> bool {
-        has_group6(&self.groups6, self.groups6_len, group)
+    pub fn has_group6(&self, group: u128) -> bool {
+        has_group6(self.groups6.as_ref(), self.groups6_len, group)
     }
 
     /// Queues an `IGMPv2` Membership Report for `group` into the control
@@ -778,7 +1058,7 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     pub const fn set_now(&mut self, now: u64) {
-        self.now = now;
+        self.now = call_time(now);
         if now >= self.last4_until {
             self.last4 = (0, None);
             self.last4_until = u64::MAX;
@@ -813,11 +1093,17 @@ impl<M: Memory> Host<M> {
         &self.routes6.as_ref()[..self.routes6_len]
     }
 
+    /// Maximum numbers of IPv4 and IPv6 addresses accepted.
+    #[must_use]
+    pub const fn address_limits(&self) -> (usize, usize) {
+        self.address_limits
+    }
+
     /// Adds `cidr` to the IPv4 addresses; answers whether its arena had
     /// room.
     pub fn add4(&mut self, cidr: Cidr4) -> bool {
         let places = self.v4.as_mut();
-        if self.v4_len >= places.len() {
+        if self.v4_len >= places.len().min(self.address_limits.0) {
             return false;
         }
         places[self.v4_len] = cidr;
@@ -829,7 +1115,7 @@ impl<M: Memory> Host<M> {
     /// room.
     pub fn add6(&mut self, cidr: Cidr6) -> bool {
         let places = self.v6.as_mut();
-        if self.v6_len >= places.len() {
+        if self.v6_len >= places.len().min(self.address_limits.1) {
             return false;
         }
         places[self.v6_len] = cidr;
@@ -840,7 +1126,7 @@ impl<M: Memory> Host<M> {
     /// Adds a static IPv4 route; answers whether its arena had room.
     pub fn add_route4(&mut self, route: Route4) -> bool {
         let places = self.routes4.as_mut();
-        if self.routes4_len >= places.len() {
+        if self.routes4_len >= places.len().min(self.route_limits.0) {
             return false;
         }
         places[self.routes4_len] = route;
@@ -860,7 +1146,7 @@ impl<M: Memory> Host<M> {
     /// Adds a static IPv6 route; answers whether its arena had room.
     pub fn add_route6(&mut self, route: Route6) -> bool {
         let places = self.routes6.as_mut();
-        if self.routes6_len >= places.len() {
+        if self.routes6_len >= places.len().min(self.route_limits.1) {
             return false;
         }
         places[self.routes6_len] = route;
@@ -1046,6 +1332,7 @@ impl<M: Memory> Host<M> {
             & ((source >> 24) != 0)
             & ((source >> 16) != 0xa9fe);
         if simple {
+            self.last4_source = self.v4.as_ref()[0].address;
             self.last4 = (
                 destination,
                 self.next_hop4_for_at(source, destination, tos, self.now),
@@ -1287,25 +1574,29 @@ impl<M: Memory> Host<M> {
                 }
                 let source = u32::from_be_bytes(s);
                 let destination = u32::from_be_bytes(d);
-                let init_src = source >> 24 == 0;
-                if init_src {
-                    if !initialization4(send, source, destination) {
-                        return Sending::Never(SendRefusal::Arguments);
-                    }
-                } else if !self.holds4(source) {
-                    return Sending::Never(SendRefusal::Arguments);
-                }
                 if (destination >> 24 == 0) | (destination >> 24 == 127) {
                     return Sending::Never(SendRefusal::Arguments);
                 }
-                let hop = if init_src {
-                    self.next_hop4_for_at(source, destination, send.tos, self.now)
-                } else if let Some(nh) = self.last4.1
-                    && self.last4.0 == destination
-                {
-                    Some(nh)
+                let cached_hop = if self.last4.0 == destination {
+                    self.last4.1
                 } else {
+                    None
+                };
+                let hop = if source >> 24 == 0 {
+                    if !initialization4(send, source, destination) {
+                        return Sending::Never(SendRefusal::Arguments);
+                    }
                     self.next_hop4_for_at(source, destination, send.tos, self.now)
+                } else if cached_hop.is_some() & (self.last4_source == source) {
+                    cached_hop
+                } else {
+                    if !self.holds4(source) {
+                        return Sending::Never(SendRefusal::Arguments);
+                    }
+                    match cached_hop {
+                        Some(hop) => Some(hop),
+                        None => self.next_hop4_for_at(source, destination, send.tos, self.now),
+                    }
                 };
                 let hop = match hop {
                     Some(nh) => Some(Address::v4(nh)),
@@ -1379,10 +1670,28 @@ impl<M: Memory> Ip<M> {
             reassembly,
             messages,
             message_bytes,
+            path_mtu4,
+            path_mtu6,
+            groups4,
+            groups6,
+            peers,
         } = arenas;
-        let owed = Icmp::new(messages, message_bytes, &need);
+        let owed = Icmp::new(messages, message_bytes, peers, &need);
+        let mut host = Host::new(
+            config,
+            addresses4,
+            addresses6,
+            (routes4, routes6),
+            owed,
+            (path_mtu4, path_mtu6),
+            (groups4, groups6),
+        );
+        host.address_limits = (need.addresses4, need.addresses6);
+        host.route_limits = (need.routes4, need.routes6);
+        host.path_mtu_entries = need.path_mtu_entries;
+        host.multicast_groups = need.multicast_groups;
         Some(Self {
-            host: Host::new(config, addresses4, addresses6, routes4, routes6, owed),
+            host,
             reasm: Reasm::new(reassembly, slots, &need),
         })
     }
@@ -1466,7 +1775,10 @@ impl<M: Memory> Ip<M> {
         // least one slot, and data room for a datagram of EMTU_R octets
         // with the shortest header.
         let emtu_r = if config.mtu > 576 { config.mtu } else { 576 };
-        if (limits.slots == 0) | (layout(limits).data_max + v4::HEADER < emtu_r) {
+        if (limits.slots == 0)
+            | (layout(limits).data_max + v4::HEADER < emtu_r)
+            | (limits.pages * PAGE + v4::HEADER < emtu_r)
+        {
             return None;
         }
         if config.any_ip || !Self::addrs_valid(addrs4, addrs6) {
@@ -1516,7 +1828,7 @@ impl<M: Memory> Ip<M> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn max_sizes4(&self, _now: u64, query: (u32, u32, u8)) -> (u32, u32) {
+    pub fn max_sizes4(&self, _now: u64, query: (u32, u32, u8)) -> (u32, u32) {
         let emtu_r = if self.host.config.mtu > 576 {
             self.host.config.mtu
         } else {
@@ -1534,7 +1846,7 @@ impl<M: Memory> Ip<M> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn max_sizes6(&self, destination: u128) -> (u32, u32) {
+    pub fn max_sizes6(&self, destination: u128) -> (u32, u32) {
         let link = self.host.payload_max.1;
         let reassembly = length(self.reasm.data_max);
         let receive = if reassembly > link { reassembly } else { link };
@@ -1547,18 +1859,48 @@ impl<M: Memory> Ip<M> {
     }
 
     /// Forgets the routes looked up, after a change to the configuration.
-    pub const fn configured(&mut self) {
+    pub fn configured(&mut self) {
         self.host.last4 = (0, None);
         self.host.last4_until = u64::MAX;
         self.host.last6 = (0, 0, None);
         self.host.last6_until = u64::MAX;
         self.host.redirect4_set = false;
         self.host.redirect4_gw = 0;
-        self.host.pmtu4 = [NO_PMTU4; PMTU4_SLOTS];
+        self.host.pmtu4.as_mut().fill(NO_PMTU4);
+        self.host.learned_pmtu.0 = false;
         self.host.payload_max = (
             payload_limits(self.host.config.mtu).0,
             payload_limits(self.host.mtu6()).1,
         );
+    }
+
+    /// A transport took an ICMP error IP handed up as about a packet it
+    /// sent, and that error reported the path `t`: for TCP, one whose quoted
+    /// sequence number lies in SND.UNA up to SND.MAX (Linux `tcp_v4_err`,
+    /// `tcp_v6_err`); for UDP, one a socket of the host sent
+    /// (`__udp4_lib_err`, `__udp6_lib_err`). The path MTU is lowered then,
+    /// and only then (`tcp_v4_mtu_reduced`, `ipv4_sk_update_pmtu`,
+    /// `ip6_sk_update_pmtu`): an error no transport takes changes no path.
+    #[cold]
+    #[inline(never)]
+    pub fn path_too_big(&mut self, now: u64, t: TooBig) {
+        let now = self.host.tick(now);
+        match t.destination {
+            Address::V4(d) => v4::lower_path(&mut self.host, u32::from_be_bytes(d), t),
+            Address::V6(d) => {
+                // RFC 8201 section 4: one below the minimum link MTU is
+                // discarded.
+                if t.mtu as usize >= v6::MTU_MIN {
+                    self.host.too_big6(now, u128::from_be_bytes(d), t.mtu);
+                }
+            }
+        }
+    }
+
+    /// Gives the ICMP error limit its own entropy source, from which each
+    /// error's random cost is drawn ([`Host::error_allowed`]).
+    pub fn set_icmp_source(&mut self, source: IcmpSource) {
+        self.host.random = Some(source.into_stream());
     }
 
     /// Records whether an application is acquiring this interface's IPv4
@@ -1578,6 +1920,7 @@ impl<M: Memory> Ip<M> {
     #[cold]
     #[inline(never)]
     pub fn expire(&mut self, now: u64) {
+        let now = call_time(now);
         let mut at = 0;
         while at < self.reasm.count {
             if self.reasm.expired(at, now) {
@@ -1600,9 +1943,11 @@ impl<M: Memory> Ip<M> {
     /// Time Exceeded owed when its first fragment came (the message goes
     /// only if the reply ring has room), and the slot freed.
     fn end_slot(&mut self, at: usize, now: u64) {
+        let now = call_time(now);
         self.host.now = now;
         let slot = self.reasm.slot(at);
         if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
+            self.reasm.assemble(at);
             match slot.key.version {
                 Version::V4 => v4::timed_out(&mut self.host, &self.reasm, at, now),
                 Version::V6 => v6::timed_out(&mut self.host, &self.reasm, at, now),
@@ -1636,6 +1981,7 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive(&mut self, now: u64, below: ToIp<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
+        let now = call_time(now);
         match below {
             ToIp::Packet(IpInput::Ipv4 { bytes, link }) => v4::arrive(self, now, link, bytes),
             ToIp::Packet(IpInput::Ipv6 { bytes, multicast }) => {
@@ -1720,18 +2066,24 @@ impl<M: Memory> Layer for Ip<M> {
     }
 
     fn want(&mut self, now: u64, request: &Send) {
+        let now = call_time(now);
         if matches!(self.host.header_for(request), Sending::Later) {
             let eff = if now > self.host.now {
                 now
             } else {
                 self.host.now
             };
-            self.host.want_wake = if eff < u64::MAX - 1000 { eff + 1000 } else { 0 };
+            self.host.want_wake = if eff < u64::MAX - MILLIS_PER_SECOND {
+                eff + MILLIS_PER_SECOND
+            } else {
+                0
+            };
         }
     }
 
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
+        let now = call_time(now);
         if self.host.want_wake != u64::MAX {
             let eff = if now > self.host.now {
                 now
@@ -1751,6 +2103,7 @@ impl<M: Memory> Layer for Ip<M> {
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
         }
+        self.host.path_mtu_clock(now);
         if self.host.icmp.len != 0 {
             self.host.settle_owed(now);
         }
@@ -1783,42 +2136,7 @@ impl<M: Memory> Layer for Ip<M> {
 
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn wrap(&mut self, now: u64, request: &Send, out: &mut [u8]) {
-        let host = &mut self.host;
-        if now > host.now {
-            host.now = now;
-        }
-        let hops = match request.hop_limit {
-            Some(h) => h,
-            None => host.config.hop_limit,
-        };
-        match (request.source, request.destination) {
-            (Address::V4(s), Address::V4(d)) => {
-                let source = u32::from_be_bytes(s);
-                let destination = u32::from_be_bytes(d);
-                if host.last4.0 != destination {
-                    host.cache_hop4(source, destination, request.tos);
-                }
-                // RFC 6864 sections 4.1-4.2: datagrams are sent unfragmented,
-                // as atomic (DF=1, ID=0).
-                let header = ipv4::Outgoing {
-                    tos: request.tos,
-                    identification: 0,
-                    dont_fragment: true,
-                    ttl: hops,
-                    protocol: request.protocol,
-                    source,
-                    destination,
-                };
-                let _ = ipv4::write(out, &header);
-            }
-            (Address::V6(s), Address::V6(d)) => {
-                if host.routes6_len != 0 {
-                    host.set_now(now);
-                }
-                wrap6(host, request.tos, request.protocol, hops, s, d, out);
-            }
-            _ => {}
-        }
+        self.wrap_packet(now, request, None, out);
     }
 
     #[inline]
@@ -1854,14 +2172,120 @@ impl<M: Memory> Holds for Ip<M> {
                     Version::V4 => v4::refused(&mut self.host, now, slot.cast, unit, which),
                     Version::V6 => v6::refused(&mut self.host, now, slot.cast, unit, which),
                 }
-            } else {
-                match slot.key.version {
-                    Version::V4 => v4::released(&mut self.host, slot.cast, unit),
-                    Version::V6 => v6::released(&mut self.host, unit),
-                }
             }
         }
         self.reasm.release();
+    }
+}
+
+/// The fields shared by the IPv4 and IPv6 source fragment writers.
+#[derive(Clone, Copy, Debug)]
+pub struct SourceFragment {
+    /// The identification shared by this datagram's fragments.
+    pub identification: u32,
+    /// The offset in eight-octet units.
+    pub offset: u16,
+    /// Whether another fragment follows.
+    pub more: bool,
+}
+
+/// The size of the IPv6 Fragment extension header.
+pub const FRAGMENT6_LEN: usize = ipv6::FRAGMENT_HEADER_LEN;
+
+impl<M: Memory> Ip<M> {
+    /// Wraps the transport octets of one source fragment.
+    #[cold]
+    pub fn wrap_fragment(
+        &mut self,
+        now: u64,
+        request: &Send,
+        fragment: SourceFragment,
+        out: &mut [u8],
+    ) {
+        self.wrap_packet(now, request, Some(fragment), out);
+    }
+
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn wrap_packet(
+        &mut self,
+        now: u64,
+        request: &Send,
+        fragment: Option<SourceFragment>,
+        out: &mut [u8],
+    ) {
+        let now = call_time(now);
+        let host = &mut self.host;
+        if now > host.now {
+            host.now = now;
+        }
+        let hops = match request.hop_limit {
+            Some(h) => h,
+            None => host.config.hop_limit,
+        };
+        match (request.source, request.destination) {
+            (Address::V4(s), Address::V4(d)) => {
+                let source = u32::from_be_bytes(s);
+                let destination = u32::from_be_bytes(d);
+                if host.last4.0 != destination {
+                    host.cache_hop4(source, destination, request.tos);
+                }
+                // RFC 6864 sections 4.1-4.2: datagrams are sent unfragmented,
+                // as atomic (DF=1, ID=0), but on a path held at the floor,
+                // whose routers fragment them (RFC 1191 section 3).
+                let (identification, dont_fragment, more, offset) = match fragment {
+                    Some(part) => (part.identification as u16, false, part.more, part.offset),
+                    None => {
+                        if host.dont_fragment4(destination) {
+                            (0, true, false, 0)
+                        } else {
+                            let id = host.identification;
+                            host.identification = id.wrapping_add(1);
+                            (id as u16, false, false, 0)
+                        }
+                    }
+                };
+                let header = ipv4::Outgoing {
+                    tos: request.tos,
+                    identification,
+                    dont_fragment,
+                    ttl: hops,
+                    protocol: request.protocol,
+                    source,
+                    destination,
+                };
+                match fragment {
+                    Some(_) => {
+                        let _ = ipv4::write_fragment(out, &header, more, offset);
+                    }
+                    None => {
+                        let _ = ipv4::write(out, &header);
+                    }
+                }
+            }
+            (Address::V6(s), Address::V6(d)) => {
+                if host.routes6_len != 0 {
+                    host.set_now(now);
+                }
+                let protocol = match fragment {
+                    Some(part) => {
+                        if out.len() < HEADER6 + FRAGMENT6_LEN {
+                            return;
+                        }
+                        let header = ipv6::fragment_octets(&ipv6::Fragment {
+                            next_header: request.protocol,
+                            offset: part.offset,
+                            more: part.more,
+                            identification: part.identification,
+                        });
+                        out[HEADER6..HEADER6 + FRAGMENT6_LEN].copy_from_slice(&header);
+                        ipv6::FRAGMENT
+                    }
+                    None => request.protocol,
+                };
+                wrap6(host, request.tos, protocol, hops, s, d, out);
+            }
+            _ => {}
+        }
     }
 }
 

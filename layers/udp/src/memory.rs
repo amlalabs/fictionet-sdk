@@ -22,7 +22,7 @@ pub trait Memory: Sized {
     /// its receive and send queues.
     type Rows: Rows<Socket<Self::Meta, Self::Payload>>;
     /// The host's addresses: [`Addresses`], held or borrowed.
-    type Addresses: AsRef<Addresses>;
+    type Addresses: AddressList;
     /// The most a socket in this memory may hold of the permission to send
     /// from the unspecified address while the host acquires its address
     /// ([`Bootstrap`]): with `Off`, none may, [`Udp::permit_bootstrap`]
@@ -41,11 +41,11 @@ pub const ADDRESSES: usize = 4;
 /// 1122 section 3.3.4.2: "An application MUST be able to explicitly specify
 /// the source address"); `0` marks an empty place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Addresses {
+pub struct Addresses<V4 = [u32; ADDRESSES], V6 = [u128; ADDRESSES]> {
     /// The IPv4 addresses.
-    pub v4: [u32; ADDRESSES],
+    pub v4: V4,
     /// The IPv6 addresses.
-    pub v6: [u128; ADDRESSES],
+    pub v6: V6,
 }
 
 impl Addresses {
@@ -62,6 +62,35 @@ impl AsRef<Self> for Addresses {
     }
 }
 
+/// The interface address tables as slices, with zero marking an unused place.
+pub trait AddressList {
+    /// The IPv4 addresses.
+    fn ipv4(&self) -> &[u32];
+
+    /// The IPv6 addresses.
+    fn ipv6(&self) -> &[u128];
+}
+
+impl<V4: AsRef<[u32]>, V6: AsRef<[u128]>> AddressList for Addresses<V4, V6> {
+    fn ipv4(&self) -> &[u32] {
+        self.v4.as_ref()
+    }
+
+    fn ipv6(&self) -> &[u128] {
+        self.v6.as_ref()
+    }
+}
+
+impl<A: AddressList> AddressList for &A {
+    fn ipv4(&self) -> &[u32] {
+        (*self).ipv4()
+    }
+
+    fn ipv6(&self) -> &[u128] {
+        (*self).ipv6()
+    }
+}
+
 /// The limits the user sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -74,7 +103,7 @@ pub struct Config {
 }
 
 /// Host-level parameters of the UDP layer: the interface's local addresses,
-/// first-hop `MMS_S` limits, and RFC 6056 ephemeral-port seed.
+/// first-hop `MMS_S` limits, and the key of its RFC 6056 ephemeral ports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostConfig {
     /// The interface's IPv4 source address (`0` when unconfigured, e.g. before
@@ -88,8 +117,10 @@ pub struct HostConfig {
     /// The largest IPv6 UDP datagram (header included) IP sends whole without
     /// fragmentation (`MMS_S`, RFC 1122 section 3.3.3).
     pub size6_max: usize,
-    /// Seed for RFC 6056 Algorithm 1 ephemeral port selection.
-    pub ephemeral_seed: u32,
+    /// The key of the RFC 6056 ephemeral ports' keystream, from their own
+    /// entropy source (`fictionet_core::UdpPortSource`), read by nothing
+    /// else.
+    pub ephemeral_key: [u8; 32],
 }
 
 impl HostConfig {
@@ -99,7 +130,7 @@ impl HostConfig {
         source6: 0,
         size4_max: 0,
         size6_max: 0,
-        ephemeral_seed: 0,
+        ephemeral_key: [0; 32],
     };
 }
 

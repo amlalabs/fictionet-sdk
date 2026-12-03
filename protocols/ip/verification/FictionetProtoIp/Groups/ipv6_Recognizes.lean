@@ -25,5 +25,6 @@ structure ipv6.Recognizes (Self : Type _) where
   option : Std.U8 → Result Bool
   upper : Std.U8 → Result Bool
   upper_length : Std.U8 → Result Std.U64
+  options_max : Bool → Result Std.Usize
 
 end fictionet_proto_ip

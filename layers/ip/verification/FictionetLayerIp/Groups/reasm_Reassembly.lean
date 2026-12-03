@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::Reassembly]
     Source: 'layers/ip/src/reasm.rs'
@@ -25,12 +28,17 @@ namespace fictionet_layer_ip
 structure reasm.Reassembly (M : Type _) (Clause0_Addresses4 : Type _)
   (Clause0_Addresses6 : Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 :
   Type _) (Clause0_Slots : Type _) (Clause0_Reassembly : Type _)
-  (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) where
+  (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) (Clause0_PathMtu4
+  : Type _) (Clause0_PathMtu6 : Type _) (Clause0_Groups4 : Type _)
+  (Clause0_Groups6 : Type _) (Clause0_Peers : Type _) where
   memory : Clause0_Reassembly
   slots : Clause0_Slots
   count : Std.Usize
   data_max : Std.Usize
+  pages : Std.Usize
+  free_pages : Std.Usize
   holding : Std.Usize
+  assembled : Std.Usize
   earliest : Std.U64
 
 /-- [fictionet_layer_ip::Ip]
@@ -39,12 +47,16 @@ structure reasm.Reassembly (M : Type _) (Clause0_Addresses4 : Type _)
 structure Ip (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 : Type _) (Clause0_Slots
   : Type _) (Clause0_Reassembly : Type _) (Clause0_Messages : Type _)
-  (Clause0_MessageBytes : Type _) where
+  (Clause0_MessageBytes : Type _) (Clause0_PathMtu4 : Type _) (Clause0_PathMtu6
+  : Type _) (Clause0_Groups4 : Type _) (Clause0_Groups6 : Type _)
+  (Clause0_Peers : Type _) where
   host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause0_Peers
   reasm : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-    Clause0_Messages Clause0_MessageBytes
+    Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+    Clause0_Groups4 Clause0_Groups6 Clause0_Peers
 
 end fictionet_layer_ip

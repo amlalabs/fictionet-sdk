@@ -487,7 +487,9 @@ fn test_established_no_ack() {
 #[test]
 fn test_established_bad_ack() {
     let mut s = socket_established();
-    // Already acknowledged: ignored.
+    // Below anything this end sent (its ISS): outside the ACK range, which
+    // is capped at the octets acknowledged (Linux tcp_ack), so answered with
+    // an ACK and dropped (RFC 5961 section 5.2). smoltcp ignores it.
     s.send(
         0,
         &Repr {
@@ -495,27 +497,30 @@ fn test_established_bad_ack() {
             ..ack(0, 256)
         },
     );
-    recv_nothing(&mut s, 0);
-    // Past SND.NXT: an ACK in reply (RFC 9293 section 3.10.7.4).
-    s.send(
-        0,
-        &Repr {
-            ack_number: Some(LOCAL_SEQ + 10),
-            ..ack(0, 256)
-        },
-    );
     recv(&mut s, 0, &[ours(0, 0)]);
+    // Past SND.NXT: an ACK in reply (RFC 9293 section 3.10.7.4), once
+    // `INVALID_RATELIMIT_MS` has passed since the last such answer (Linux
+    // tcp_invalid_ratelimit); before that the segment is only dropped.
+    let past = Repr {
+        ack_number: Some(LOCAL_SEQ + 10),
+        ..ack(0, 256)
+    };
+    s.send(499, &past);
+    recv_nothing(&mut s, 499);
+    s.send(500, &past);
+    recv(&mut s, 500, &[ours(0, 0)]);
     assert_eq!(s.conn.incarnation.send.una, s.conn.incarnation.send.next);
 }
 
-/// smoltcp's `test_established_bad_seq`: each unacceptable segment is
+/// smoltcp's `test_established_bad_seq`: an unacceptable segment is
 /// answered with an ACK (RFC 9293 section 3.10.7.4, first check: "an
-/// acknowledgment should be sent in reply"); smoltcp limits these to one a
-/// second.
+/// acknowledgment should be sent in reply"), at most once per
+/// `INVALID_RATELIMIT_MS` when it carries no text (Linux
+/// tcp_invalid_ratelimit, 500 ms); smoltcp limits these to one a second.
 #[test]
 fn test_established_bad_seq() {
     let mut s = socket_established();
-    for time in [0, 100, 2000] {
+    for (time, answered) in [(0, true), (100, false), (2000, true)] {
         s.send(
             time,
             &Repr {
@@ -523,7 +528,11 @@ fn test_established_bad_seq() {
                 ..ack(0, 256)
             },
         );
-        recv(&mut s, time, &[ours(0, 0)]);
+        if answered {
+            recv(&mut s, time, &[ours(0, 0)]);
+        } else {
+            recv_nothing(&mut s, time);
+        }
     }
     assert_eq!(
         s.conn.incarnation.recv.next,
@@ -577,8 +586,10 @@ fn test_bad_seq_rst_dropped_silently() {
     }
 }
 
-/// smoltcp's `test_bad_seq_syn_with_data_rate_limited`: each is answered,
-/// as in `test_established_bad_seq`.
+/// smoltcp's `test_bad_seq_syn_with_data_rate_limited`: a SYN on a
+/// synchronized connection gets a challenge ACK (RFC 5961 section 4.2),
+/// at most one per 500 ms (section 7; Linux `syn_challenge` through
+/// `__tcp_oow_rate_limited`): the second, 100 ms later, is paced.
 #[test]
 fn test_bad_seq_syn_with_data_rate_limited() {
     let mut s = socket_established();
@@ -593,7 +604,11 @@ fn test_bad_seq_syn_with_data_rate_limited() {
                 ..SEND_TEMPL
             },
         );
-        recv(&mut s, time, &[ours(0, 0)]);
+        if time == 0 {
+            recv(&mut s, time, &[ours(0, 0)]);
+        } else {
+            recv_nothing(&mut s, time);
+        }
         assert_eq!(s.state(), State::Established);
     }
 }

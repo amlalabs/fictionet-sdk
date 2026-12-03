@@ -4,13 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfacePackets.Groups.ToIp
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.after
-public import FictionetLayerLink.Groups.OWED_UP
-public import FictionetLayerLink.Groups.UNREACHABLE_MS
+public import FictionetLayerLink.Groups.Link_up_capacity
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.EMPTY_PACKET
@@ -33,21 +32,26 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::fail_due_arp]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::fail_due_arp]: loop 0:
     Source: 'layers/link/src/lib.rs' -/
 @[rust_loop]
 def Link.fail_due_arp_loop
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  («at» : Std.Usize) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) («at» : Std.Usize) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let i ← Link.neighbours_len memoryMemoryInst self
   if «at» < i
@@ -70,7 +74,7 @@ def Link.fail_due_arp_loop
           let b1 ← spaced n.asked now
           if b1
           then
-            let i1 ← UP_CAPACITY
+            let i1 ← Link.up_capacity memoryMemoryInst self
             let (b2, self2) ←
               Link.queue_up memoryMemoryInst self (OwedUp.Unreachable4
                 n.address) i1
@@ -80,7 +84,8 @@ def Link.fail_due_arp_loop
                 memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
                   self2.neighbours
               let (n1, index_mut_back) ← Slice.index_mut_usize s1 «at»
-              let i2 ← lift (core.num.U64.saturating_add now UNREACHABLE_MS)
+              let i2 ←
+                lift (core.num.U64.saturating_add now self2.unreachable_ms)
               let s2 :=
                 index_mut_back
                   {
@@ -99,35 +104,41 @@ def Link.fail_due_arp_loop
   else ok self
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::fail_due_arp]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::fail_due_arp]:
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
 def Link.fail_due_arp
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   Link.fail_due_arp_loop memoryMemoryInst self now 0#usize
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::pull_owed]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::pull_owed]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.pull_owed
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) :
   Result ((fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice
     Std.U8))) × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp))
   := do
   let self1 ← Link.advance memoryMemoryInst self now
   let self2 ←
@@ -141,8 +152,11 @@ def Link.pull_owed
   if self3.owed_up_len = 0#usize
   then ok (fictionet_core.layer.Pulled.Nothing, self3)
   else
-    let item ← Array.index_usize self3.owed_up self3.owed_up_start
-    let i ← UP_CAPACITY
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref
+        self3.owed_up
+    let item ← Slice.index_usize s self3.owed_up_start
+    let i ← Link.up_capacity memoryMemoryInst self3
     let i1 ← after self3.owed_up_start i
     let i2 ← self3.owed_up_len - 1#usize
     match item with
@@ -156,21 +170,21 @@ def Link.pull_owed
         { self3 with owed_up_start := i1, owed_up_len := i2 })
     | OwedUp.Unreachable hop =>
       let a ← lift (core.num.U128.to_be_bytes hop)
-      let s ←
+      let s1 ←
         core.array.Array.index (core.ops.index.IndexSlice
           (core.slice.index.SliceIndexRangeFullSlice Std.U8)) EMPTY_PACKET ()
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
-        { next_hop := (fictionet_core.addresses.Address.V6 a), packet := s }),
+        { next_hop := (fictionet_core.addresses.Address.V6 a), packet := s1 }),
         { self3 with owed_up_start := i1, owed_up_len := i2 })
     | OwedUp.Unreachable4 hop =>
       let a ← lift (core.num.U32.to_be_bytes hop)
-      let s ←
+      let s1 ←
         core.array.Array.index (core.ops.index.IndexSlice
           (core.slice.index.SliceIndexRangeFullSlice Std.U8)) EMPTY_PACKET ()
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
-        { next_hop := (fictionet_core.addresses.Address.V4 a), packet := s }),
+        { next_hop := (fictionet_core.addresses.Address.V4 a), packet := s1 }),
         { self3 with owed_up_start := i1, owed_up_len := i2 })
 
 end fictionet_layer_link

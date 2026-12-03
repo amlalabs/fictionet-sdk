@@ -2,20 +2,20 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.Want
+public import FictionetLayerLink.Groups.Origin
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.when_ready_at
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
-public import FictionetLayerLink.Groups.Link_broadcast4_loop
-public import FictionetLayerLink.Groups.Link_place_of_loop
+public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
+public import FictionetLayerLink.Groups.Link_place_of_loop0
+public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_held
-public import FictionetLayerLink.Groups.Link_first_empty_loop
+public import FictionetLayerLink.Groups.Link_oldest_of_loop
 public import FictionetLayerLink.Groups.Link_freed_at_loop
-public import FictionetLayerLink.Groups.Link_unheld_live
 public import FictionetLayerLink.Groups.Link_failed4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,20 +33,26 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::ask_at]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ask_at]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.ask_at
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) («at» : Std.U64) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) («at» : Std.U64) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let at1 ←
     if «at» = core.num.U64.MAX
@@ -56,20 +62,22 @@ def Link.ask_at
   then ok { self with arp_due := at1 }
   else ok self
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::resolve4]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolve4]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.resolve4
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (address : Std.U32) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) (address : Std.U32) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let b ← Link.arp_group4 memoryMemoryInst self address
   if b
@@ -80,13 +88,7 @@ def Link.resolve4
     then ok self
     else
       if self.addresses_len = 0#usize
-      then
-        let b2 ← Link.unheld_live memoryMemoryInst self now
-        if b2
-        then
-          let i ← when_ready_at self.unheld_since self.keep_ms
-          Link.ask_at memoryMemoryInst self i
-        else ok self
+      then ok self
       else
         let count ← Link.neighbours_len memoryMemoryInst self
         let «at» ← Link.place_of memoryMemoryInst self address
@@ -94,7 +96,7 @@ def Link.resolve4
         then
           if «at» = count
           then
-            let at1 ← Link.free_place memoryMemoryInst self now
+            let at1 ← Link.place_for memoryMemoryInst self now Origin.Ours
             if at1 = count
             then
               let freed ← Link.freed_at memoryMemoryInst self
@@ -115,9 +117,15 @@ def Link.resolve4
                   | Kept.Resolved => ok false
               if unresolved
               then
+                let i ← at1 + 1#usize
+                let i1 ←
+                  lift (core.cmp.impls.OrdUsize.max self.neighbours_used i)
+                let self1 ←
+                  Link.forget_neighbour_hint memoryMemoryInst
+                    { self with neighbours_used := i1 } at1
                 let (s1, as_mut_back) ←
                   memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                    self.neighbours
+                    self1.neighbours
                 let (n, index_mut_back) ← Slice.index_mut_usize s1 at1
                 let n1 ←
                   if «at» = count
@@ -127,21 +135,33 @@ def Link.resolve4
                        else ok { n with sent := 0#u8 }
                 let s2 :=
                   index_mut_back
-                    { n1 with kept := Kept.Unresolved, want := Want.Yes }
+                    {
+                      n1
+                        with
+                        kept := Kept.Unresolved,
+                        want := Want.Yes,
+                        origin := Origin.Ours
+                    }
                 let t := as_mut_back s2
                 let ready ←
-                  Link.ready_at memoryMemoryInst { self with neighbours := t }
+                  Link.ready_at memoryMemoryInst { self1 with neighbours := t }
                     at1
-                Link.ask_at memoryMemoryInst { self with neighbours := t }
+                Link.ask_at memoryMemoryInst { self1 with neighbours := t }
                   ready
               else
                 let b2 ←
                   Link.has_resolution_credit memoryMemoryInst self false
                 if b2
                 then
+                  let i ← at1 + 1#usize
+                  let i1 ←
+                    lift (core.cmp.impls.OrdUsize.max self.neighbours_used i)
+                  let self1 ←
+                    Link.forget_neighbour_hint memoryMemoryInst
+                      { self with neighbours_used := i1 } at1
                   let (s1, as_mut_back) ←
                     memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                      self.neighbours
+                      self1.neighbours
                   let (n, index_mut_back) ← Slice.index_mut_usize s1 at1
                   let n1 ←
                     if «at» = count
@@ -152,12 +172,18 @@ def Link.resolve4
                       else ok { n with sent := 0#u8 }
                   let s2 :=
                     index_mut_back
-                      { n1 with kept := Kept.Unresolved, want := Want.Yes }
+                      {
+                        n1
+                          with
+                          kept := Kept.Unresolved,
+                          want := Want.Yes,
+                          origin := Origin.Ours
+                      }
                   let t := as_mut_back s2
                   let ready ←
                     Link.ready_at memoryMemoryInst
-                      { self with neighbours := t } at1
-                  Link.ask_at memoryMemoryInst { self with neighbours := t }
+                      { self1 with neighbours := t } at1
+                  Link.ask_at memoryMemoryInst { self1 with neighbours := t }
                     ready
                 else ok self
           else
@@ -175,9 +201,15 @@ def Link.resolve4
                 | Kept.Resolved => ok false
             if unresolved
             then
+              let i ← «at» + 1#usize
+              let i1 ←
+                lift (core.cmp.impls.OrdUsize.max self.neighbours_used i)
+              let self1 ←
+                Link.forget_neighbour_hint memoryMemoryInst
+                  { self with neighbours_used := i1 } «at»
               let (s1, as_mut_back) ←
                 memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                  self.neighbours
+                  self1.neighbours
               let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
               let n1 ←
                 if «at» = count
@@ -187,19 +219,31 @@ def Link.resolve4
                      else ok { n with sent := 0#u8 }
               let s2 :=
                 index_mut_back
-                  { n1 with kept := Kept.Unresolved, want := Want.Yes }
+                  {
+                    n1
+                      with
+                      kept := Kept.Unresolved,
+                      want := Want.Yes,
+                      origin := Origin.Ours
+                  }
               let t := as_mut_back s2
               let ready ←
-                Link.ready_at memoryMemoryInst { self with neighbours := t }
+                Link.ready_at memoryMemoryInst { self1 with neighbours := t }
                   «at»
-              Link.ask_at memoryMemoryInst { self with neighbours := t } ready
+              Link.ask_at memoryMemoryInst { self1 with neighbours := t } ready
             else
               let b2 ← Link.has_resolution_credit memoryMemoryInst self false
               if b2
               then
+                let i ← «at» + 1#usize
+                let i1 ←
+                  lift (core.cmp.impls.OrdUsize.max self.neighbours_used i)
+                let self1 ←
+                  Link.forget_neighbour_hint memoryMemoryInst
+                    { self with neighbours_used := i1 } «at»
                 let (s1, as_mut_back) ←
                   memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                    self.neighbours
+                    self1.neighbours
                 let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
                 let n1 ←
                   if «at» = count
@@ -209,12 +253,18 @@ def Link.resolve4
                        else ok { n with sent := 0#u8 }
                 let s2 :=
                   index_mut_back
-                    { n1 with kept := Kept.Unresolved, want := Want.Yes }
+                    {
+                      n1
+                        with
+                        kept := Kept.Unresolved,
+                        want := Want.Yes,
+                        origin := Origin.Ours
+                    }
                 let t := as_mut_back s2
                 let ready ←
-                  Link.ready_at memoryMemoryInst { self with neighbours := t }
+                  Link.ready_at memoryMemoryInst { self1 with neighbours := t }
                     «at»
-                Link.ask_at memoryMemoryInst { self with neighbours := t }
+                Link.ask_at memoryMemoryInst { self1 with neighbours := t }
                   ready
               else ok self
         else
@@ -224,7 +274,7 @@ def Link.resolve4
           else
             if «at» = count
             then
-              let at1 ← Link.free_place memoryMemoryInst self now
+              let at1 ← Link.place_for memoryMemoryInst self now Origin.Ours
               if at1 = count
               then
                 let freed ← Link.freed_at memoryMemoryInst self
@@ -245,9 +295,15 @@ def Link.resolve4
                     | Kept.Resolved => ok false
                 if unresolved
                 then
+                  let i ← at1 + 1#usize
+                  let i1 ←
+                    lift (core.cmp.impls.OrdUsize.max self.neighbours_used i)
+                  let self1 ←
+                    Link.forget_neighbour_hint memoryMemoryInst
+                      { self with neighbours_used := i1 } at1
                   let (s1, as_mut_back) ←
                     memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                      self.neighbours
+                      self1.neighbours
                   let (n, index_mut_back) ← Slice.index_mut_usize s1 at1
                   let n1 ←
                     if «at» = count
@@ -258,21 +314,33 @@ def Link.resolve4
                       else ok { n with sent := 0#u8 }
                   let s2 :=
                     index_mut_back
-                      { n1 with kept := Kept.Unresolved, want := Want.Yes }
+                      {
+                        n1
+                          with
+                          kept := Kept.Unresolved,
+                          want := Want.Yes,
+                          origin := Origin.Ours
+                      }
                   let t := as_mut_back s2
                   let ready ←
                     Link.ready_at memoryMemoryInst
-                      { self with neighbours := t } at1
-                  Link.ask_at memoryMemoryInst { self with neighbours := t }
+                      { self1 with neighbours := t } at1
+                  Link.ask_at memoryMemoryInst { self1 with neighbours := t }
                     ready
                 else
                   let b3 ←
                     Link.has_resolution_credit memoryMemoryInst self false
                   if b3
                   then
+                    let i ← at1 + 1#usize
+                    let i1 ←
+                      lift (core.cmp.impls.OrdUsize.max self.neighbours_used i)
+                    let self1 ←
+                      Link.forget_neighbour_hint memoryMemoryInst
+                        { self with neighbours_used := i1 } at1
                     let (s1, as_mut_back) ←
                       memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                        self.neighbours
+                        self1.neighbours
                     let (n, index_mut_back) ← Slice.index_mut_usize s1 at1
                     let n1 ←
                       if «at» = count
@@ -283,12 +351,18 @@ def Link.resolve4
                         else ok { n with sent := 0#u8 }
                     let s2 :=
                       index_mut_back
-                        { n1 with kept := Kept.Unresolved, want := Want.Yes }
+                        {
+                          n1
+                            with
+                            kept := Kept.Unresolved,
+                            want := Want.Yes,
+                            origin := Origin.Ours
+                        }
                     let t := as_mut_back s2
                     let ready ←
                       Link.ready_at memoryMemoryInst
-                        { self with neighbours := t } at1
-                    Link.ask_at memoryMemoryInst { self with neighbours := t }
+                        { self1 with neighbours := t } at1
+                    Link.ask_at memoryMemoryInst { self1 with neighbours := t }
                       ready
                   else ok self
             else
@@ -306,9 +380,15 @@ def Link.resolve4
                   | Kept.Resolved => ok false
               if unresolved
               then
+                let i ← «at» + 1#usize
+                let i1 ←
+                  lift (core.cmp.impls.OrdUsize.max self.neighbours_used i)
+                let self1 ←
+                  Link.forget_neighbour_hint memoryMemoryInst
+                    { self with neighbours_used := i1 } «at»
                 let (s1, as_mut_back) ←
                   memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                    self.neighbours
+                    self1.neighbours
                 let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
                 let n1 ←
                   if «at» = count
@@ -318,21 +398,33 @@ def Link.resolve4
                        else ok { n with sent := 0#u8 }
                 let s2 :=
                   index_mut_back
-                    { n1 with kept := Kept.Unresolved, want := Want.Yes }
+                    {
+                      n1
+                        with
+                        kept := Kept.Unresolved,
+                        want := Want.Yes,
+                        origin := Origin.Ours
+                    }
                 let t := as_mut_back s2
                 let ready ←
-                  Link.ready_at memoryMemoryInst { self with neighbours := t }
+                  Link.ready_at memoryMemoryInst { self1 with neighbours := t }
                     «at»
-                Link.ask_at memoryMemoryInst { self with neighbours := t }
+                Link.ask_at memoryMemoryInst { self1 with neighbours := t }
                   ready
               else
                 let b3 ←
                   Link.has_resolution_credit memoryMemoryInst self false
                 if b3
                 then
+                  let i ← «at» + 1#usize
+                  let i1 ←
+                    lift (core.cmp.impls.OrdUsize.max self.neighbours_used i)
+                  let self1 ←
+                    Link.forget_neighbour_hint memoryMemoryInst
+                      { self with neighbours_used := i1 } «at»
                   let (s1, as_mut_back) ←
                     memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
-                      self.neighbours
+                      self1.neighbours
                   let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
                   let n1 ←
                     if «at» = count
@@ -343,12 +435,18 @@ def Link.resolve4
                       else ok { n with sent := 0#u8 }
                   let s2 :=
                     index_mut_back
-                      { n1 with kept := Kept.Unresolved, want := Want.Yes }
+                      {
+                        n1
+                          with
+                          kept := Kept.Unresolved,
+                          want := Want.Yes,
+                          origin := Origin.Ours
+                      }
                   let t := as_mut_back s2
                   let ready ←
                     Link.ready_at memoryMemoryInst
-                      { self with neighbours := t } «at»
-                  Link.ask_at memoryMemoryInst { self with neighbours := t }
+                      { self1 with neighbours := t } «at»
+                  Link.ask_at memoryMemoryInst { self1 with neighbours := t }
                     ready
                 else ok self
 

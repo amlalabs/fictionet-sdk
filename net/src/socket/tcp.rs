@@ -15,7 +15,9 @@
 //!   state stays until the FIN goes (RFC 9293 section 3.10.4).
 //! - `send` in SYN-SENT and SYN-RECEIVED queues the data for after the
 //!   handshake (section 3.10.2: "Queue the data for transmission after
-//!   entering ESTABLISHED state"); smoltcp refuses it.
+//!   entering ESTABLISHED state"); smoltcp refuses it. When a listener's
+//!   connection returns to LISTEN, its queued octets go with it, and
+//!   `take_abandoned` gives how many.
 //! - `recv` in LISTEN, SYN-SENT and SYN-RECEIVED reads nothing (section
 //!   3.10.3: "Queue for processing after entering ESTABLISHED state");
 //!   smoltcp refuses it.
@@ -39,8 +41,15 @@
 //!   interval (MUST-26), with no data (SHLD-12).
 //! - A listening socket becomes the connection of the first SYN it takes,
 //!   as smoltcp's does, and returns to LISTEN when that connection is
-//!   reset in SYN-RECEIVED.
-//! - The MSS offered is 1460 on IPv4 and 1220 on IPv6; window scaling is
+//!   reset in SYN-RECEIVED. The port keeps listening meanwhile, unlike
+//!   smoltcp's: the set keeps a listener for it while a connection it made
+//!   is open, sockets listening on the same port and address are its
+//!   accept slots, and a SYN with no slot free gets a SYN cookie (RFC 4987
+//!   section 3.6), whose ACK opens in the next socket set listening there.
+//!   A socket listening on an overlapping other address of the port is
+//!   closed when it is added to the set, or when a segment first reaches
+//!   it (MUST-42).
+//! - The MSS offered comes from the device IP MTU; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
 //!   timestamps when enabled via `set_tsval_generator` (off by default,
 //!   matching smoltcp).
@@ -52,11 +61,11 @@
 #[cfg(feature = "async")]
 use core::task::Waker;
 
+pub use fictionet_core::rtt::TcpConfig;
+pub use fictionet_layer_tcp::Run;
+use fictionet_layer_tcp::{Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
 #[cfg(feature = "alloc")]
-use fictionet_layer_tcp::runs_for;
-use fictionet_layer_tcp::{
-    Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, Run, State as Row,
-};
+use fictionet_layer_tcp::{EARLY_RUNS, runs_for};
 use fictionet_proto_tcp::segment::Network;
 
 use crate::iface::Context;
@@ -202,42 +211,19 @@ impl<'a> SocketBuffer<'a> {
     }
 }
 
-/// One of a socket's two run tables: the early text it holds, or the
-/// ranges its peer selectively acknowledged. smoltcp's constructor takes
-/// the two byte buffers only, so the socket makes the tables itself: a
-/// vector with the `alloc` feature.
 #[cfg(feature = "alloc")]
-pub(crate) type RunTable = alloc::vec::Vec<Run>;
+pub(crate) type RunTable<'a> = alloc::vec::Vec<Run>;
 
-/// One of a socket's two run tables: the early text it holds, or the
-/// ranges its peer selectively acknowledged. smoltcp's constructor takes
-/// the two byte buffers only, so the socket makes the tables itself:
-/// without the `alloc` feature, `RUNS_INLINE` places in the socket.
+/// One of a socket's run tables without the `alloc` feature: the caller's
+/// places ([`Socket::with_run_storage`]). The socket picks no size of its
+/// own.
 #[cfg(not(feature = "alloc"))]
-pub(crate) type RunTable = [Run; RUNS_INLINE];
-
-/// The places of a run table kept in the socket, without the `alloc`
-/// feature.
-#[cfg(not(feature = "alloc"))]
-const RUNS_INLINE: usize = 4;
-
-/// A run table for a buffer of `bytes` octets, as large as the buffer can
-/// need.
-#[cfg(feature = "alloc")]
-fn run_table(bytes: usize) -> RunTable {
-    alloc::vec![Run::EMPTY; runs_for(bytes)]
-}
-
-/// A run table for a buffer of `bytes` octets: the places in the socket.
-#[cfg(not(feature = "alloc"))]
-const fn run_table(_bytes: usize) -> RunTable {
-    [Run::EMPTY; RUNS_INLINE]
-}
+pub(crate) type RunTable<'a> = &'a mut [Run];
 
 /// A TCP socket: one row of the TCP layer.
 pub struct Socket<'a> {
     /// The row.
-    pub(crate) conn: Conn<ManagedSlice<'a, u8>, RunTable>,
+    pub(crate) conn: Conn<ManagedSlice<'a, u8>, RunTable<'a>>,
     /// Whether `connect` drew this socket's local port and its set has not
     /// yet checked it against the set's connections (RFC 6056 section
     /// 3.3.1).
@@ -286,7 +272,10 @@ const fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Optio
 
 /// Whether an interface prefix makes `remote` a directed broadcast.
 #[inline]
-fn is_directed_broadcast(cx: &Context, remote: Ipv4Address) -> bool {
+fn is_directed_broadcast<const ADDRESSES: usize>(
+    cx: &Context<ADDRESSES>,
+    remote: Ipv4Address,
+) -> bool {
     let addresses = cx.ip_addrs();
     let mut at = 0;
     while at < addresses.len() {
@@ -347,17 +336,102 @@ const fn duration_from_millis(ms: u64) -> Option<Duration> {
 
 impl<'a> Socket<'a> {
     /// A closed socket that receives into `rx_buffer` and sends from
-    /// `tx_buffer`. Its two run tables are made here, each as large as its
-    /// buffer can need: the early text held, from the receive buffer, and
-    /// the ranges the peer selectively acknowledged, from the send buffer.
+    /// `tx_buffer`. Uses the default tables for out-of-order receive ranges
+    /// and selectively acknowledged send ranges. Without the `alloc`
+    /// feature there is no such constructor: the caller gives the tables
+    /// ([`Socket::with_run_storage`]).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the default run tables cannot be allocated.
+    #[cfg(feature = "alloc")]
     #[must_use]
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
+        Self::with_receive_run_capacity(rx_buffer, tx_buffer, EARLY_RUNS)
+            .expect("TCP socket run tables")
+    }
+
+    /// A closed socket with room for `receive_runs` out-of-order ranges.
+    /// The send tables are sized for `tx_buffer`. Returns `None` if any
+    /// table cannot be allocated.
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    pub fn with_receive_run_capacity<T: Into<SocketBuffer<'a>>>(
+        rx_buffer: T,
+        tx_buffer: T,
+        receive_runs: usize,
+    ) -> Option<Self> {
+        Self::with_ipv4_path_mtu_floor(
+            rx_buffer,
+            tx_buffer,
+            receive_runs,
+            fictionet_interface_datagrams::DEFAULT_IPV4_PATH_MTU_FLOOR,
+        )
+    }
+
+    /// A closed socket with custom receive run capacity and IPv4 path MTU
+    /// floor. Use the same floor as the interface on which it connects.
+    /// Returns `None` if a run table cannot be allocated.
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    pub fn with_ipv4_path_mtu_floor<T: Into<SocketBuffer<'a>>>(
+        rx_buffer: T,
+        tx_buffer: T,
+        receive_runs: usize,
+        floor: u16,
+    ) -> Option<Self> {
+        fn table(len: usize) -> Option<alloc::vec::Vec<Run>> {
+            let mut entries = alloc::vec::Vec::new();
+            entries.try_reserve_exact(len).ok()?;
+            entries.resize(len, Run::EMPTY);
+            Some(entries)
+        }
+
         let rx = rx_buffer.into();
         let tx = tx_buffer.into();
-        let early = run_table(rx.capacity());
-        let sacked = run_table(tx.capacity());
+        let early = table(receive_runs)?;
+        let sacked = table(runs_for(tx.capacity()))?;
+        let flight = table(fictionet_layer_tcp::flight_runs_for_ipv4_floor(
+            tx.capacity(),
+            floor,
+        ))?;
+        let mut conn = Conn::closed_with_flight(rx.storage, tx.storage, early, sacked, flight);
+        conn.set_ipv4_path_mtu_floor(floor)
+            .then(|| Self::from_conn(conn))
+    }
+
+    /// A closed heap-free socket whose three run tables are the caller's.
+    /// Each slice's length sets that table's capacity: `early` stores
+    /// out-of-order receive ranges, `sacked` ranges the peer has
+    /// selectively acknowledged, and `flight` the segments in flight. An
+    /// empty `early` or `sacked` disables that table. Returns `None` when
+    /// the transmit buffer needs more flight entries than `flight` holds.
+    #[cfg(not(feature = "alloc"))]
+    #[must_use]
+    pub fn with_run_storage<T: Into<SocketBuffer<'a>>>(
+        rx_buffer: T,
+        tx_buffer: T,
+        early: &'a mut [Run],
+        sacked: &'a mut [Run],
+        flight: &'a mut [Run],
+    ) -> Option<Self> {
+        let tx = tx_buffer.into();
+        if tx.capacity() != 0 && flight.len() < fictionet_layer_tcp::flight_runs_for(tx.capacity())
+        {
+            return None;
+        }
+        Some(Self::from_conn(Conn::closed_with_flight(
+            rx_buffer.into().storage,
+            tx.storage,
+            early,
+            sacked,
+            flight,
+        )))
+    }
+
+    const fn from_conn(conn: Conn<ManagedSlice<'a, u8>, RunTable<'a>>) -> Self {
         let mut socket = Self {
-            conn: Conn::closed(rx.storage, tx.storage, early, sacked),
+            conn,
             port_drawn: false,
             #[cfg(feature = "async")]
             rx_waker: WakerRegistration::new(),
@@ -368,6 +442,17 @@ impl<'a> Socket<'a> {
         };
         socket.set_ack_delay(Some(Duration::from_millis(10)));
         socket
+    }
+
+    /// Sets the IPv4 path MTU floor on a closed socket. Returns false
+    /// if the socket is active or its flight storage is too small.
+    pub fn set_ipv4_path_mtu_floor(&mut self, floor: u16) -> bool {
+        self.conn.set_ipv4_path_mtu_floor(floor)
+    }
+
+    /// Configures the retransmission timer for the next handshake.
+    pub const fn set_rtt_config(&mut self, config: TcpConfig) {
+        self.conn.set_rtt_config(config);
     }
 
     /// Sets the TCP timestamp generator (RFC 7323).
@@ -448,6 +533,19 @@ impl<'a> Socket<'a> {
     #[inline]
     pub const fn take_icmp_error(&mut self) -> Option<fictionet_interface_datagrams::IcmpMessage> {
         self.conn.incarnation.soft_error.take()
+    }
+
+    /// Takes the count of octets `send` queued in SYN-RECEIVED that went
+    /// with a connection returned to LISTEN (RFC 9293 section 3.10.7.4),
+    /// summed since the last call; zero when none. The layer reports them
+    /// (`Report::Abandoned`); smoltcp has no such call, since it takes no
+    /// data before ESTABLISHED.
+    #[inline]
+    pub const fn take_abandoned(&mut self) -> u64 {
+        let octets = self.conn.reports.abandoned;
+        self.conn.reports.abandoned = 0;
+        self.conn.refresh_has_report();
+        octets
     }
 
     /// Whether the socket is open: neither CLOSED nor TIME-WAIT.
@@ -609,9 +707,14 @@ impl<'a> Socket<'a> {
     }
 
     /// Sets the keep-alive interval, `None` for off (RFC 9293 section
-    /// 3.8.4).
+    /// 3.8.4): as in smoltcp, a keep-alive goes each time nothing was heard
+    /// for an interval, unanswered ones included.
     pub const fn set_keep_alive(&mut self, interval: Option<Duration>) {
-        self.conn.set_keep_alive(millis_or_far(interval));
+        let ms = millis_or_far(interval);
+        self.conn.set_keep_alive(ms);
+        if ms != u64::MAX {
+            self.conn.set_keep_alive_intvl(ms);
+        }
     }
 
     /// The effective keep-alive interval, in whole milliseconds.
@@ -773,6 +876,25 @@ impl<'a> Socket<'a> {
         T: Into<IpEndpoint>,
         U: Into<IpListenEndpoint>,
     {
+        self.connect_with_context(cx, remote_endpoint, local_endpoint)
+    }
+
+    /// Opens a connection using an interface with a custom address capacity.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::connect`].
+    #[inline]
+    pub fn connect_with_context<T, U, const ADDRESSES: usize>(
+        &mut self,
+        cx: &mut Context<ADDRESSES>,
+        remote_endpoint: T,
+        local_endpoint: U,
+    ) -> Result<(), ConnectError>
+    where
+        T: Into<IpEndpoint>,
+        U: Into<IpListenEndpoint>,
+    {
         let remote = remote_endpoint.into();
         let local = local_endpoint.into();
         if self.is_active() {
@@ -808,7 +930,10 @@ impl<'a> Socket<'a> {
         }
         self.leave_time_wait();
         let settings = self.conn.settings;
-        match self.conn.open_active(ends, cx.now_ms()) {
+        match self
+            .conn
+            .open_active_with_mtu(ends, cx.now_ms(), cx.device_ip_mtu)
+        {
             Ok(()) => {
                 self.apply_open_settings(settings);
                 self.port_drawn = local.port == 0;

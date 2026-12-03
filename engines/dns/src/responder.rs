@@ -19,6 +19,7 @@
 //! is in one zone only (RFC 2181 section 6).
 
 pub mod names;
+pub mod rate;
 mod read;
 mod resolve;
 mod store;
@@ -181,6 +182,29 @@ pub struct Config {
     /// The UDP payload size the server offers in its OPT record (RFC 6891
     /// section 6.2.3): at least 512.
     pub udp_payload: u16,
+    /// The largest UDP reply to a client without a valid DNS cookie (RFC
+    /// 7873), in octets: at least 512. The server keeps no cookies, so this
+    /// caps every UDP reply. A reply that would be longer is truncated
+    /// (RFC 1035 section 4.1.1), so a small spoofed query draws at most
+    /// this much. [`NOCOOKIE_UDP_BYTES_MAX_DEFAULT`] by default.
+    pub nocookie_udp_bytes_max: u16,
+}
+
+/// The default [`Config::nocookie_udp_bytes_max`]: 1,232 octets, the DNS
+/// Flag Day 2020 value, which is BIND's and Unbound's `max-udp-size`
+/// default (BIND's `nocookie-udp-size` is further limited by it).
+pub const NOCOOKIE_UDP_BYTES_MAX_DEFAULT: u16 = 1232;
+
+impl Config {
+    /// The settings offering `udp_payload` octets, with the default cap on
+    /// replies to clients without a cookie.
+    #[must_use]
+    pub const fn new(udp_payload: u16) -> Self {
+        Self {
+            udp_payload,
+            nocookie_udp_bytes_max: NOCOOKIE_UDP_BYTES_MAX_DEFAULT,
+        }
+    }
 }
 
 /// The transport a query came on (RFC 7766 section 5: the reply goes back
@@ -241,6 +265,14 @@ pub enum Refusal {
     Blocked,
 }
 
+/// Whether a reply is truncated only when it is longer than its channel
+/// takes, or always.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Truncate {
+    AsNeeded,
+    Always,
+}
+
 /// The server.
 pub struct Server<M: Memory> {
     zones_len: usize,
@@ -248,19 +280,25 @@ pub struct Server<M: Memory> {
     blocked_len: usize,
     octets_len: usize,
     config: Config,
+    /// [`Truncate::Always`] only while [`Server::answer_truncated`] runs.
+    truncate: Truncate,
     arenas: Arenas<M>,
     scratch: Scratch,
 }
 
 impl<M: Memory> Server<M> {
     /// A server holding no zones. `None` when the offered UDP payload size
-    /// is below 512 (RFC 6891 section 6.2.3), the sections arena has room
+    /// or the cap on replies without a cookie is below 512 (RFC 6891
+    /// section 6.2.3), the sections arena has room
     /// for no record or for more than a header counts (65,535, RFC 1035
     /// section 4.1.1), or the stage arena is smaller than [`layout`] asks
     /// for the octets and sections arenas given, or ends less than
     /// 65,600 octets before the largest `usize`.
     pub fn new(config: Config, arenas: Arenas<M>) -> Option<Self> {
         if config.udp_payload < 512 {
+            return None;
+        }
+        if config.nocookie_udp_bytes_max < 512 {
             return None;
         }
         let octets = arenas.octets.as_ref().len();
@@ -280,6 +318,7 @@ impl<M: Memory> Server<M> {
             blocked_len: 0,
             octets_len: 0,
             config,
+            truncate: Truncate::AsNeeded,
             arenas,
             scratch: Scratch::new(),
         })

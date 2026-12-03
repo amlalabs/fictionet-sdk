@@ -75,6 +75,8 @@ fn config() -> Settings {
         reboot_fallback: true,
         transaction_identifiers: XidPolicy::Random,
         retransmission_identifiers: XidPolicy::Reuse,
+        lease_seconds_min: crate::LEASE_SECONDS_MIN,
+        nak_backoff_milliseconds_max: crate::NAK_BACKOFF_MILLISECONDS_MAX,
     }
 }
 
@@ -739,12 +741,13 @@ fn timers_after_the_fallback_never_pass_the_lease() {
     }
 }
 
-/// A lease of zero seconds is taken and has expired at once: the client
-/// goes back to INIT and discovers again (RFC 2131 section 4.4.5).
+/// With no minimum lease, a lease of zero seconds is taken and has
+/// expired at once: the client goes back to INIT and discovers again (RFC
+/// 2131 section 4.4.5).
 #[test]
-fn a_zero_lease_expires_at_once() {
+fn a_zero_lease_expires_at_once_with_no_minimum() {
     let e = Mix(23);
-    let mut c = client();
+    let mut c = client_with(|s| s.lease_seconds_min = 0);
     let out = ack_with(&mut c, &e, &timed_options(0, None, None));
     assert!(
         !out.iter()
@@ -752,6 +755,24 @@ fn a_zero_lease_expires_at_once() {
     );
     assert!(matches!(c.phase(), Phase::Init | Phase::Selecting));
     assert!(c.lease.is_none());
+}
+
+/// With the default minimum, a lease of zero seconds is raised to 20 and
+/// bound (dhcpcd `dhcp_bind`, `DHCP_MIN_LEASE`).
+#[test]
+fn a_zero_lease_is_raised_to_the_minimum() {
+    let e = Mix(23);
+    let mut c = client();
+    let out = ack_with(&mut c, &e, &timed_options(0, None, None));
+    assert!(
+        out.iter()
+            .any(|o| matches!(o, Output::Notice(Notice::Initialized(_))))
+    );
+    assert_eq!(c.phase(), Phase::Bound);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    assert_eq!(l.expires, Some(l.origin + 20_000));
 }
 
 fn client_with(change: impl FnOnce(&mut Settings)) -> C {

@@ -2,6 +2,11 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
+public import FictionetLayerTcp.Groups.conn_Timers_settle
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,6 +23,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::arm]:
     Source: 'layers/tcp/src/seq.rs'
@@ -27,5 +35,33 @@ def seq.arm (base : Std.U64) (delay : Std.U64) : Result Std.U64 := do
   if «at» = seq.FAR
   then seq.FAR - 1#u64
   else ok «at»
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::arm_fin_wait_2]:
+    Source: 'layers/tcp/src/alive.rs' -/
+def alive.Conn.arm_fin_wait_2
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
+  := do
+  if self.orphaned
+  then
+    let rto ←
+      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let i ← lift (core.num.U64.saturating_add rto rto)
+    let i1 ← lift (core.num.U64.saturating_add i rto)
+    let i2 ← rto / 2#u64
+    let i3 ← rto - i2
+    let floor ← lift (core.num.U64.saturating_add i1 i3)
+    let i4 ← seq.max64 self.settings.fin_timeout_ms floor
+    let i5 ← seq.arm self.now i4
+    let t ←
+      conn.Timers.settle { self.incarnation.timers with time_wait := i5 }
+    ok { self with incarnation := { self.incarnation with timers := t } }
+  else ok self
 
 end fictionet_layer_tcp

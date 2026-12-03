@@ -61,6 +61,7 @@ pub struct Repr {
     pub window_scale: Option<u8>,
     pub max_seg_size: Option<u16>,
     pub sack_permitted: bool,
+    pub sack: Vec<segment::SackBlock>,
     pub timestamp: Option<(u32, u32)>,
     pub payload: Vec<u8>,
 }
@@ -76,6 +77,7 @@ pub const SEND_TEMPL: Repr = Repr {
     window_scale: None,
     max_seg_size: None,
     sack_permitted: false,
+    sack: Vec::new(),
     timestamp: None,
     payload: Vec::new(),
 };
@@ -91,6 +93,7 @@ pub const RECV_TEMPL: Repr = Repr {
     window_scale: None,
     max_seg_size: None,
     sack_permitted: false,
+    sack: Vec::new(),
     timestamp: None,
     payload: Vec::new(),
 };
@@ -122,6 +125,12 @@ impl Repr {
         } else {
             Permitted::No
         };
+        options.sack_len = u8::try_from(self.sack.len()).expect("SACK block count");
+        options
+            .sack
+            .get_mut(..self.sack.len())
+            .expect("SACK blocks fit")
+            .copy_from_slice(&self.sack);
         options.timestamps = self
             .timestamp
             .map(|(value, echo)| Timestamps { value, echo });
@@ -170,6 +179,7 @@ impl Repr {
             window_scale: d.options.window_scale,
             max_seg_size: d.options.mss,
             sack_permitted: matches!(d.options.sack_permitted, Permitted::Yes),
+            sack: d.options.sack[..usize::from(d.options.sack_len)].to_vec(),
             timestamp: d.options.timestamps.map(|t| (t.value, t.echo)),
             payload: octets[4 * usize::from(f.data_offset)..].to_vec(),
         }
@@ -350,13 +360,17 @@ pub fn context() -> Context {
         .expect("room");
     Context {
         now: Instant::from_millis(0),
+        device_ip_mtu: 0,
         addrs,
         routes: Routes::default(),
         tcp_key: [0; 32],
-        draw: 1,
+        cookie_key: [6; 32],
+        ports: fictionet_core::Stream::new([2; 32]),
         due: false,
         #[cfg(feature = "socket-dns")]
-        dns_stream: fictionet_core::Stream::new(super::types::dns_key(0)),
+        dns_stream: fictionet_core::Stream::new([5; 32]),
+        #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+        dhcp_stream: fictionet_core::Stream::new([4; 32]),
     }
 }
 

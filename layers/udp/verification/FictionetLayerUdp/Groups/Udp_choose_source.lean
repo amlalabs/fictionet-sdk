@@ -35,6 +35,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::choose_source]:
     Source: 'layers/udp/src/lib.rs' -/
@@ -114,10 +117,9 @@ def Udp.send
           let tos ← match req.tos with
                       | none => ok 0#u8
                       | some t => ok t
-          let a1 ←
-            memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-              self.addresses
-          let sc ← check self.source4 self.source6 a1 a
+          let sc ←
+            check memoryMemoryInst.AddressListInst self.source4 self.source6
+              self.addresses a
           let (queued, self1) ←
             Udp.queue_anywhere memoryMemoryInst self a req.destination
               req.dst_port (Entry.Outbound req.src_port sc tos req.ttl

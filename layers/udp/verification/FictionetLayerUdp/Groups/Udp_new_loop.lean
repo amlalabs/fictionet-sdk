@@ -13,7 +13,7 @@ public import FictionetLayerUdp.Groups.memory_Arenas
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_HostConfig
 public import FictionetLayerUdp.Groups.source4_of_loop
-public import FictionetLayerUdp.Groups.any_group_loop
+public import FictionetLayerUdp.Groups.any_group_loop0
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,6 +29,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::new]: loop 0:
@@ -93,10 +96,7 @@ def Udp.new
       if (host.source6 != 0#u128) && b1
       then ok none
       else
-        let a ←
-          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-            arenas.addresses
-        let b2 ← any_group a
+        let b2 ← any_group memoryMemoryInst.AddressListInst arenas.addresses
         if b2
         then ok none
         else
@@ -119,10 +119,9 @@ def Udp.new
             then
               let rows ←
                 Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
-              let a1 ←
-                memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
+              let i ←
+                source4_of memoryMemoryInst.AddressListInst host.source4
                   arenas.addresses
-              let i ← source4_of host.source4 a1
               let bm ← BootstrapMode.configured memoryMemoryInst
               ok (some
                 {
@@ -136,8 +135,8 @@ def Udp.new
                   size6_max := host.size6_max,
                   send_error := none,
                   send_error_at := 0#usize,
-                  ephemeral_seed := host.ephemeral_seed,
-                  ephemeral_binds := 0#u32,
+                  ephemeral_key := host.ephemeral_key,
+                  ephemeral_binds := 0#u64,
                   deferred_at := core.num.U64.MAX,
                   bootstrap := bm
                 })

@@ -104,9 +104,10 @@ impl Host {
         if let Some(IpAddr::V4(router)) = config.router4 {
             let _ = iface.routes_mut().add_default_ipv4_route(router);
         }
+        let sockets = new_sockets();
         Self {
             iface,
-            sockets: SocketSet::new(Vec::new()),
+            sockets,
             device,
             handles: Vec::new(),
             dns_queries: Vec::new(),

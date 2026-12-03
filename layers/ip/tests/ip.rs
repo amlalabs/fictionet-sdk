@@ -16,6 +16,15 @@ use fictionet_layer_ip::{
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4;
 
+/// What a transport that took `record` as about a packet it sent hands IP:
+/// the path a Fragmentation Needed or Packet Too Big in it reports.
+fn report(record: &Above<'_>) -> Option<fictionet_interface_datagrams::TooBig> {
+    match record {
+        Up::Upward(Upward::Error { e, .. }) => e.too_big(),
+        _ => None,
+    }
+}
+
 /// The header the IPv4 codec reads of `p`, as a host it is for reads it.
 fn header4(p: &[u8]) -> Option<ipv4::Header> {
     ipv4::decode(p, Direction::Deliver).ok()
@@ -53,6 +62,11 @@ impl Memory for Heap {
     type Reassembly = Vec<u8>;
     type Messages = Vec<Message>;
     type MessageBytes = Vec<u8>;
+    type PathMtu4 = Vec<fictionet_layer_ip::PathMtu4>;
+    type PathMtu6 = Vec<fictionet_layer_ip::Pmtu6>;
+    type Groups4 = Vec<u32>;
+    type Groups6 = Vec<u128>;
+    type Peers = Vec<fictionet_layer_ip::Peer>;
 }
 
 /// Arenas of vectors with what `layout` says `limits` need.
@@ -67,6 +81,11 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         reassembly: vec![0; need.reassembly_bytes],
         messages: vec![NO_MESSAGE; need.messages],
         message_bytes: vec![0; need.messages_bytes],
+        path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; need.path_mtu_entries.0],
+        path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; need.path_mtu_entries.1],
+        groups4: vec![fictionet_layer_ip::NO_GROUP4; need.multicast_groups.0],
+        groups6: vec![fictionet_layer_ip::NO_GROUP6; need.multicast_groups.1],
+        peers: vec![fictionet_layer_ip::NO_PEER; need.peers],
     }
 }
 
@@ -238,6 +257,24 @@ fn invalid_sources_and_link_broadcast_unicasts_are_dropped() {
         arrive4_as(&mut l, LinkCast::Broadcast, &p),
         Arrival::Up(_)
     ));
+}
+
+#[test]
+fn a_datagram_from_our_own_address_is_dropped_except_on_a_loopback() {
+    // Linux drops a packet whose source is one of this host's addresses
+    // (fib_validate_source, a "martian source") unless it came on the
+    // loopback device.
+    let mut l = ip();
+    let p = v4(17, ME, ME, &[1; 8]);
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    let p = v4(17, ME, u32::MAX, &[1; 8]);
+    assert!(matches!(
+        arrive4_as(&mut l, LinkCast::Broadcast, &p),
+        Arrival::Done
+    ));
+    l.host.config.loopback = true;
+    let p = v4(17, ME, ME, &[1; 8]);
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Up(_)));
 }
 
 #[test]
@@ -542,6 +579,32 @@ fn now(answer: Sending<Frame<u32>, SendRefusal>) -> Header<Frame<u32>> {
 }
 
 #[test]
+fn an_ipv4_cached_route_does_not_accept_a_removed_source() {
+    let mut ip = layer();
+    let request = send(ME, YOU);
+    let header = now(ip.header(&request));
+    let mut packet = vec![0; header.requested.bytes as usize];
+    ip.wrap(0, &request, &mut packet);
+    assert_eq!(ip.host.last4, (YOU, Some(YOU)));
+    assert_eq!(
+        now(ip.header(&request)).requested.next_hop,
+        Address::v4(YOU)
+    );
+
+    let replacement = ME + 10;
+    ip.host.v4[0].address = replacement;
+    ip.configured();
+    assert!(matches!(
+        ip.header(&request),
+        Sending::Never(SendRefusal::Arguments)
+    ));
+    assert_eq!(
+        now(ip.header(&send(replacement, YOU))).requested.next_hop,
+        Address::v4(YOU)
+    );
+}
+
+#[test]
 fn an_ipv4_send_uses_the_learned_path_limit() {
     let mut ip = layer();
     let mut request = send(ME, YOU);
@@ -554,7 +617,13 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
     notice.extend_from_slice(&sent[..28]);
     let checksum = internet(&notice);
     notice[2..4].copy_from_slice(&checksum.to_be_bytes());
-    let _ = arrive4(&mut ip, &v4(1, YOU, ME, &notice));
+    let error = v4(1, YOU, ME, &notice);
+    let Arrival::Up(record) = arrive4(&mut ip, &error) else {
+        panic!("up to TCP");
+    };
+    // TCP took it (Linux tcp_v4_err's sequence check).
+    let report = report(&record).unwrap();
+    ip.path_too_big(0, report);
     assert_eq!(ip.max_sizes4(0, (ME, YOU, 0)).1, 780);
     assert!(matches!(
         ip.header(&request),
@@ -747,8 +816,9 @@ fn ipv6_walks_its_extension_headers() {
 }
 
 /// The layer takes its arenas once and refuses any smaller than the
-/// layout of its limits; the reassembly arena is `slot_bytes` of the data
-/// a slot holds, a whole number of eight-octet blocks, for each slot.
+/// layout of its limits; the reassembly arena is `arena_bytes` of the
+/// data a datagram holds (not rounded to eight octets: only the fragments
+/// but the last are, RFC 791 section 3.2) and the pages.
 #[test]
 fn arenas_smaller_than_the_layout_are_refused() {
     let limits = Limits {
@@ -756,16 +826,20 @@ fn arenas_smaller_than_the_layout_are_refused() {
         addresses6: 1,
         routes4: 2,
         routes6: 2,
+        path_mtu_entries: (2, 2),
+        multicast_groups: (2, 2),
         slots: 3,
+        pages: 5,
         data_max: 1001,
         messages: 2,
         message_bytes: 1280,
+        peers: 4,
     };
     let need = layout(&limits);
-    assert_eq!(need.data_max, 1000);
+    assert_eq!(need.data_max, 1001);
     assert_eq!(
         need.reassembly_bytes,
-        3 * fictionet_layer_ip::slot_bytes(1000)
+        fictionet_layer_ip::arena_bytes(1001, 5)
     );
     assert_eq!(need.messages_bytes, 2 * 1280);
     let make = |a: Arenas<Heap>| Ip::new(Config::new(1500), &limits, a).is_some();
@@ -794,6 +868,12 @@ fn arenas_smaller_than_the_layout_are_refused() {
         },
         |a: &mut Arenas<Heap>| {
             a.message_bytes.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.path_mtu4.pop();
+        },
+        |a: &mut Arenas<Heap>| {
+            a.path_mtu6.pop();
         },
     ];
     for (i, cut) in short.iter().enumerate() {

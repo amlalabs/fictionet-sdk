@@ -1,7 +1,8 @@
 //! The open-API stack built the way `NetOpenStackInit` (net/verification/NetTopCore.lean)
-//! says, on the real Rust code: `Stack::new` for a medium, address, MTU and seed;
+//! says, on the real Rust code: `Stack::new` for a medium, address, MTU and ND source;
 //! the MTU between IPv4's minimum reassembly size and ICMP's `MESSAGE_MAX`;
-//! TCP's key from `key_of_seed`; `Tcp::new` and `Udp::new` on lawful storage.
+//! TCP's ISN key and the ND source each drawn from the seed; `Tcp::new` and
+//! `Udp::new` on lawful storage.
 //! Two such stacks then run a TCP connection (handshake, data both ways, close
 //! from each side) and a UDP exchange through the open API (`Tcp::host_call`,
 //! `Udp::call`), with every frame passing through `Stack`'s link and IP layers.
@@ -27,9 +28,15 @@ use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout as udp_layout,
 };
-use fictionet_stack::{
-    IFACE_MAX_ADDR_COUNT, IpStep, Stack, TcpEthStep, UdpEthStep, Upper, key_of_seed,
-};
+use fictionet_stack::{IFACE_MAX_ADDR_COUNT, IpStep, Stack, TcpEthStep, UdpEthStep, Upper};
+
+/// A 32-octet key for entropy source `source` of the node with `seed`.
+fn key_of(seed: u64, source: u8) -> [u8; 32] {
+    let mut key = [0; 32];
+    key[..8].copy_from_slice(&seed.to_le_bytes());
+    key[8] = source;
+    key
+}
 
 /// `FictionetSpec.Ip.ipv4MinReassembly` (rfc/ip/IpWireSpec.lean): the datagram
 /// size every IPv4 host must reassemble (RFC 791 section 3.1).
@@ -40,6 +47,7 @@ struct TcpHeap;
 impl TcpMemory for TcpHeap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
@@ -60,6 +68,7 @@ impl UdpMemory for UdpHeap {
 struct Transports {
     tcp: Tcp<TcpHeap>,
     udp: Udp<UdpHeap>,
+    udp_too_big: Option<fictionet_interface_datagrams::TooBig>,
 }
 
 impl Upper for Transports {
@@ -74,10 +83,22 @@ impl Upper for Transports {
         if number == fictionet_layer_udp::PROTOCOL {
             return match self.udp.arrive(now, above) {
                 Arrival::Refused(why) => Some(PairRefusal::Refused(why)),
+                Arrival::Up(FromUdp::Icmp { e, .. }) => {
+                    let v6 = matches!(e.control.source, Address::V6(_));
+                    self.udp_too_big =
+                        fictionet_interface_datagrams::too_big_of(e.message, v6, e.original_header);
+                    None
+                }
                 Arrival::Up(_) | Arrival::Held | Arrival::Done => None,
             };
         }
         Some(PairRefusal::Neither(above))
+    }
+
+    fn too_big_taken(&mut self) -> Option<fictionet_interface_datagrams::TooBig> {
+        let tcp = self.tcp.too_big.take();
+        let udp = self.udp_too_big.take();
+        tcp.or(udp)
     }
 
     fn link_resolved(&mut self) {
@@ -110,9 +131,12 @@ fn node(last: u8, seed: u64) -> Node {
     let address = [2, 0, 0, 0, 0, last];
     let ip = u32::from_be_bytes([10, 0, 0, last]);
 
-    // stack_new: `Stack.new medium address mtu seed 0 = ok (some st)`.
-    let mut stack =
-        Stack::new(Medium::Ethernet, address, MTU, seed, 0).expect("Stack::new succeeds");
+    // stack_new: `Stack.new medium address mtu nd 0 = ok (some st)`.
+    let nd = fictionet_layer_link::Sources {
+        nd: fictionet_core::NdSource::new(key_of(seed, 1)),
+        dad: fictionet_core::DadSource::new(key_of(seed, 3)),
+    };
+    let mut stack = Stack::new(Medium::Ethernet, address, MTU, nd, 0).expect("Stack::new succeeds");
     let mut addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
     addrs4[0] = Cidr4 {
         address: ip,
@@ -126,10 +150,8 @@ fn node(last: u8, seed: u64) -> Node {
     assert!(IPV4_MIN_REASSEMBLY <= mtu);
     assert!(mtu <= MESSAGE_MAX);
 
-    // tcp_key: `key_of_seed seed = ok key`.
-    let key = key_of_seed(seed);
-    assert_eq!(&key[..8], &seed.to_le_bytes());
-    assert!(key[8..].iter().all(|&b| b == 0));
+    // tcp_key: the ISN key, a source of its own.
+    let key = key_of(seed, 0);
 
     // tcp_new on lawful storage (tBuf, tRuns, tRows, tOwed).
     let config = TcpConfig {
@@ -137,6 +159,7 @@ fn node(last: u8, seed: u64) -> Node {
         receive_bytes: TCP_BYTES,
         send_bytes: TCP_BYTES,
         runs: runs_for(TCP_BYTES),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = tcp_layout(&config);
@@ -144,13 +167,13 @@ fn node(last: u8, seed: u64) -> Node {
         .map(|_| {
             let mut receive = vec![0; need.receive_bytes];
             let mut send = vec![0; need.send_bytes];
+            let mut early = vec![Run::EMPTY; need.early];
             let mut sacked = vec![Run::EMPTY; need.runs];
-            let mut early = vec![Run::EMPTY; need.runs];
             lawful(&mut receive);
             lawful(&mut send);
-            lawful(&mut sacked);
             lawful(&mut early);
-            Conn::closed(receive, send, sacked, early)
+            lawful(&mut sacked);
+            Conn::closed(receive, send, early, sacked)
         })
         .collect();
     let mut owed = vec![NO_RESET; need.owed];
@@ -199,7 +222,7 @@ fn node(last: u8, seed: u64) -> Node {
         source6: stack.sources().1,
         size4_max,
         size6_max,
-        ephemeral_seed: seed as u32,
+        ephemeral_key: key_of(seed, 2),
     };
     let udp = Udp::new(
         &ucfg,
@@ -213,7 +236,11 @@ fn node(last: u8, seed: u64) -> Node {
 
     Node {
         stack,
-        up: Transports { tcp, udp },
+        up: Transports {
+            tcp,
+            udp,
+            udp_too_big: None,
+        },
         ip,
     }
 }

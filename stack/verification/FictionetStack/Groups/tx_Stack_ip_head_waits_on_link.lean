@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake
 public import FictionetLayerLink.Groups.Link_resolving
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_clamped_now
 @[expose] public section
@@ -27,60 +27,107 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::ip_head_waits_on_link]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::ip_head_waits_on_link]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
-def tx.Stack.ip_head_waits_on_link (self : Stack) : Result Bool := do
+def tx.Stack.ip_head_waits_on_link
+  {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
+  Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots
+  : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) :
+  Result Bool
+  := do
   let o ←
-    fictionet_layer_ip.icmp.Icmp.front
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+    fictionet_layer_ip.icmp.Icmp.front fictionet_layer_ipmemoryMemoryInst
       self.ip.host.icmp
   match o with
   | none => ok false
   | some head =>
     let i ←
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-        self.link
+        fictionet_layer_linkmemoryMemoryInst self.link
     if i = core.num.U64.MAX
     then ok false
     else
       let s ←
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-          self.link head.requested
+          fictionet_layer_linkmemoryMemoryInst self.link head.requested
       match s with
       | fictionet_core.layer.Sending.Now _ => ok false
       | fictionet_core.layer.Sending.Later =>
         fictionet_layer_link.Link.resolving
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-          self.link head.requested.next_hop
+          fictionet_layer_linkmemoryMemoryInst self.link
+          head.requested.next_hop
       | fictionet_core.layer.Sending.Never _ => ok false
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::lower_wake]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::lower_wake]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.lower_wake (self : Stack) : Result Std.U64 := do
+def Stack.lower_wake
+  {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
+  Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots
+  : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) :
+  Result Std.U64
+  := do
   let a ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-      self.link
+      fictionet_layer_linkmemoryMemoryInst self.link
   let b ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-      self.ip
+      fictionet_layer_ipmemoryMemoryInst self.ip
   let b1 ←
     if b = 0#u64
     then
       do
-      let b2 ← tx.Stack.ip_head_waits_on_link self
+      let b2 ←
+        tx.Stack.ip_head_waits_on_link fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst self
       if b2
       then
         let rw ←
           fictionet_layer_ip.reasm.Reassembly.wake
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-            self.ip.reasm
+            fictionet_layer_ipmemoryMemoryInst self.ip.reasm
         if self.ip.host.want_wake < rw
         then ok self.ip.host.want_wake
         else ok rw
@@ -90,15 +137,41 @@ def Stack.lower_wake (self : Stack) : Result Std.U64 := do
   then ok a
   else ok b1
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::next_poll_ms]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::next_poll_ms]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.next_poll_ms
-  (self : Stack) (raw_now_ms : Std.U64) (transport_wake : Std.U64) :
+  {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
+  Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots
+  : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (raw_now_ms : Std.U64)
+  (transport_wake : Std.U64) :
   Result (Option Std.U64)
   := do
-  let now ← Stack.clamped_now self raw_now_ms
-  let a ← Stack.lower_wake self
+  let now ←
+    Stack.clamped_now fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst self raw_now_ms
+  let a ←
+    Stack.lower_wake fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst self
   let «at» ← if a < transport_wake
                  then ok a
                  else ok transport_wake
@@ -108,15 +181,41 @@ def Stack.next_poll_ms
        then ok (some now)
        else ok (some «at»)
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::poll_delay_ms]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::poll_delay_ms]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.poll_delay_ms
-  (self : Stack) (raw_now_ms : Std.U64) (transport_wake : Std.U64) :
+  {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
+  Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots
+  : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) (raw_now_ms : Std.U64)
+  (transport_wake : Std.U64) :
   Result (Option Std.U64)
   := do
-  let now ← Stack.clamped_now self raw_now_ms
-  let o ← Stack.next_poll_ms self raw_now_ms transport_wake
+  let now ←
+    Stack.clamped_now fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst self raw_now_ms
+  let o ←
+    Stack.next_poll_ms fictionet_layer_ipmemoryMemoryInst
+      fictionet_layer_linkmemoryMemoryInst self raw_now_ms transport_wake
   match o with
   | none => ok none
   | some «at» =>

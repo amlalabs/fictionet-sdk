@@ -2,17 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_wrapping6_loop
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
-public import FictionetStack.Groups.tx_EthPlan
+public import FictionetStack.Groups.tx_UdpIpPlan
+public import FictionetStack.Groups.tx_Stack_emit_udp_ip
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,71 +28,98 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::emit_udp_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::emit_udp_eth]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_udp_eth
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (self : Stack)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (plan : tx.EthPlan) (out : Slice Std.U8) :
-  Result (Stack × (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload
-    Clause0_Rows Clause0_Addresses) × (Slice Std.U8))
+  {A : Type _} {L : Type _} {M : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} {Clause0_Groups4 : Type _}
+  {Clause0_Groups6 : Type _} {Clause0_Peers : Type _} {Clause1_Addresses :
+  Type _} {Clause1_Neighbours : Type _} {Clause1_Own : Type _}
+  {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} {Clause2_Meta : Type _} {Clause2_Payload : Type _} {Clause2_Rows :
+  Type _} {Clause2_Addresses : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
+  Clause2_Meta Clause2_Payload Clause2_Rows Clause2_Addresses)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp)
+  (udp : fictionet_layer_udp.Udp M Clause2_Meta Clause2_Payload Clause2_Rows
+  Clause2_Addresses) (plan : tx.UdpEthPlan) (out : Slice Std.U8) :
+  Result ((Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+    Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+    Clause1_Owed Clause1_OwedUp) × (fictionet_layer_udp.Udp M Clause2_Meta
+    Clause2_Payload Clause2_Rows Clause2_Addresses) × (Slice Std.U8))
   := do
-  let i := Slice.len out
-  if (((fictionet_layer_link.HEADER <= plan.hdr_len) && (plan.hdr_len <=
-    plan.total)) && (plan.total <= plan.frame_len)) && (plan.frame_len <= i)
-  then
-    let (s, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-        { start := plan.hdr_len, «end» := plan.total }
-    let (udp1, s1) ←
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-        fictionet_layer_udpmemoryMemoryInst udp self.last_now s
-    let out1 := index_mut_back s1
-    let (s2, index_mut_back1) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
-        { start := fictionet_layer_link.HEADER, «end» := plan.total }
-    let (i1, s3) ←
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-        self.ip self.last_now plan.ip_request s2
-    let out2 := index_mut_back1 s3
-    let (s4, index_mut_back2) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out2
-        { «end» := plan.total }
-    let (l, s5) ←
-      fictionet_layer_link.Link.wrap_resolved
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-        self.link self.last_now plan.link_request plan.mac s4
-    let (out3, b) ←
-      match plan.link_request.next_hop with
-      | fictionet_core.addresses.Address.V4 _ =>
-        let out4 := index_mut_back2 s5
-        ok (out4, false)
-      | fictionet_core.addresses.Address.V6 _ =>
-        let out4 := index_mut_back2 s5
-        ok (out4, true)
-    let self1 ←
-      if b
-      then Stack.sync_link_due { self with link := l, ip := i1 }
-      else ok { self with link := l, ip := i1 }
-    if plan.total < plan.frame_len
-    then
-      let (s6, index_mut_back3) ←
+  let total ← fictionet_layer_link.HEADER + plan.ip.total
+  if total > plan.frame_len
+  then ok (self, udp, out)
+  else
+    let i := Slice.len out
+    if plan.frame_len > i
+    then ok (self, udp, out)
+    else
+      let (s, index_mut_back) ←
         core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out3
-          { start := plan.total, «end» := plan.frame_len }
-      let s7 ← core.slice.Slice.fill core.clone.CloneU8 s6 0#u8
-      let out4 := index_mut_back3 s7
-      ok (self1, udp1, out4)
-    else ok (self1, udp1, out3)
-  else ok (self, udp, out)
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+          { start := fictionet_layer_link.HEADER, «end» := total }
+      let (self1, udp1, s1) ←
+        tx.Stack.emit_udp_ip fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_udpmemoryMemoryInst self udp plan.ip s
+      let out1 := index_mut_back s1
+      let (s2, index_mut_back1) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out1
+          { «end» := total }
+      let (l, s3) ←
+        fictionet_layer_link.Link.wrap_resolved
+          fictionet_layer_linkmemoryMemoryInst self1.link self.last_now
+          plan.link_request plan.mac s2
+      let (out2, b) ←
+        match plan.link_request.next_hop with
+        | fictionet_core.addresses.Address.V4 _ =>
+          let out3 := index_mut_back1 s3
+          ok (out3, false)
+        | fictionet_core.addresses.Address.V6 _ =>
+          let out3 := index_mut_back1 s3
+          ok (out3, true)
+      let self2 ←
+        if b
+        then
+          Stack.sync_link_due fictionet_layer_ipmemoryMemoryInst
+            fictionet_layer_linkmemoryMemoryInst { self1 with link := l }
+        else ok { self1 with link := l }
+      if total < plan.frame_len
+      then
+        let (s4, index_mut_back2) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
+            { start := total, «end» := plan.frame_len }
+        let s5 ← core.slice.Slice.fill core.clone.CloneU8 s4 0#u8
+        let out3 := index_mut_back2 s5
+        ok (self2, udp1, out3)
+      else ok (self2, udp1, out2)
 
 end fictionet_stack

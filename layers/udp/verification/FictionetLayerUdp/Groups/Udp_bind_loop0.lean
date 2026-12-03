@@ -38,6 +38,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::bind]: loop 0:
     Source: 'layers/udp/src/lib.rs' -/
@@ -100,14 +103,13 @@ def Udp.bind_loop0
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
           { address := none, port := i2, remote := none }
-      let a ←
-        memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref t1
       let s2 ←
         Socket.check_source
           memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s1 i i1 a
+          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+          memoryMemoryInst.AddressListInst s1 i i1 t1
       let t2 := row_mut_back (some s2)
       ok (outcome, some free, t2)
 partial_fixpoint
@@ -175,14 +177,13 @@ def Udp.bind_loop1
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
           { address := (some a), port := i2, remote := none }
-      let a1 ←
-        memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref t1
       let s2 ←
         Socket.check_source
           memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s1 i i1 a1
+          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+          memoryMemoryInst.AddressListInst s1 i i1 t1
       let t2 := row_mut_back (some s2)
       ok (outcome, some free, t2)
 partial_fixpoint
@@ -251,14 +252,13 @@ def Udp.bind_loop2
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
           { address := none, port := i2, remote := (some (ra, i3)) }
-      let a ←
-        memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref t1
       let s2 ←
         Socket.check_source
           memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s1 i i1 a
+          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+          memoryMemoryInst.AddressListInst s1 i i1 t1
       let t2 := row_mut_back (some s2)
       ok (outcome, some free, t2)
 partial_fixpoint
@@ -328,14 +328,13 @@ def Udp.bind_loop3
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
           { address := (some a), port := i2, remote := (some (ra, i3)) }
-      let a1 ←
-        memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref t1
       let s2 ←
         Socket.check_source
           memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s1 i i1 a1
+          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+          memoryMemoryInst.AddressListInst s1 i i1 t1
       let t2 := row_mut_back (some s2)
       ok (outcome, some free, t2)
 partial_fixpoint

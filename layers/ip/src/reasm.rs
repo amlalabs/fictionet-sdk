@@ -1,44 +1,66 @@
 //! Reassembly into the caller's memory (RFC 791 section 3.2, RFC 815, RFC
 //! 1122 section 3.3.2, RFC 8200 section 4.5, RFC 5722).
 //!
-//! The memory is cut into [`SLOTS`] slots, one datagram each. A slot holds
-//! the headers of the fragment at offset zero, laid against the data so
-//! that the reassembled datagram is one run of octets, then the data at
-//! the offsets the fragments name, then one octet per eight of data
-//! saying whether a fragment brought them (RFC 791 section 3.2's
-//! fragment block bit table, RCVBT). A datagram is complete when its total
-//! length is known (a fragment with More Fragments clear came), its
-//! headers came, and every block up to the end did.
+//! The memory is a pool of pages, each [`PAGE`] octets of data and one
+//! octet per eight saying whether a fragment brought them (RFC 791 section
+//! 3.2's fragment block bit table, RCVBT), and one assembly area. A
+//! datagram in reassembly takes a slot (its key and the headers of the
+//! fragment at offset zero) and the pages its fragments' data falls in, so
+//! what it holds bounds what it costs, as Linux bounds reassembly by the
+//! memory its fragments hold (`ipfrag_high_thresh`). A fragment that needs
+//! a page when none is free is dropped and nothing is evicted for it, as
+//! in Linux since 4.17; partial datagrams end at their timeout. A
+//! datagram is complete when its total length is known (a fragment with
+//! More Fragments clear came), its headers came, and every block up to the
+//! end did; it is then copied into the assembly area, one run of octets.
 
 use fictionet_interface_packets::LinkCast;
 
 use crate::memory::{Layout, Memory};
 
-/// How many datagrams are reassembled at once by default
-/// (`Limits::slots`).
+/// How many datagrams of the largest size the default memory holds at
+/// once (`Limits::new`).
 pub const SLOTS: usize = 4;
 /// The most octets of headers a slot keeps in front of the data: an IPv4
 /// header (at most sixty) or an IPv6 packet's Per-Fragment headers.
 pub const HEAD: usize = 128;
-/// The most octets of data a slot holds, whatever the memory: the
+/// The most octets of data a datagram holds, whatever the memory: the
 /// largest multiple of eight that leaves room for an IPv4 header within
 /// Total Length's 65,535.
 pub const DATA_MAX: usize = 65_472;
+/// The data octets of one page.
+pub const PAGE: usize = 512;
+/// The octets one page takes: its place in its datagram's list (the next
+/// page and its index there), its data, and an octet for each eight.
+pub const PAGE_BYTES: usize = 4 + PAGE + PAGE / 8;
 /// The end of a datagram whose last fragment has not come.
 const UNKNOWN: usize = usize::MAX;
+/// No page: a list's end, or a slot with no page.
+const NO_PAGE: u16 = u16::MAX;
+/// The index a free page carries.
+const FREE_PAGE: u16 = u16::MAX - 1;
 
-/// The octets one slot takes for `data_max` octets of data: the headers,
-/// the data, and an octet for each eight.
+/// The pages the default memory has for datagrams of up to `data_max`
+/// octets of data: [`SLOTS`] of the largest.
 #[must_use]
-pub const fn slot_bytes(data_max: usize) -> usize {
-    HEAD + data_max + data_max.div_ceil(8)
+pub const fn pages_for(data_max: usize) -> usize {
+    SLOTS * data_max.div_ceil(PAGE)
+}
+
+/// The octets the reassembly memory takes for datagrams of up to
+/// `data_max` octets of data and `pages` pages: the assembly area and the
+/// pages.
+#[must_use]
+pub const fn arena_bytes(data_max: usize, pages: usize) -> usize {
+    HEAD.saturating_add(data_max)
+        .saturating_add(pages.saturating_mul(PAGE_BYTES))
 }
 
 /// The memory the layer needs to reassemble datagrams of up to `data_max`
-/// octets of data, [`SLOTS`] at once (`layout` gives it for any number).
+/// octets of data, with the default pages ([`pages_for`]).
 #[must_use]
 pub const fn reassembly_bytes(data_max: usize) -> usize {
-    SLOTS * slot_bytes(data_max)
+    arena_bytes(data_max, pages_for(data_max))
 }
 
 /// Where a slot stands.
@@ -122,6 +144,11 @@ pub struct Slot {
     /// preserved unchanged for RFC 1122 section 3.3.2 reassembly timeout
     /// reporting even if later overlapping IPv4 fragments overwrite data.
     pub zero_quote: [u8; 8],
+    /// The first of its pages, in the order of their place in the data;
+    /// `NO_PAGE` for none.
+    pub pages: u16,
+    /// The headers of the fragment at offset zero, laid against the end.
+    pub headers: [u8; HEAD],
 }
 
 /// A slot holding nothing.
@@ -146,6 +173,8 @@ pub const FREE: Slot = Slot {
     next: 0,
     field: 0,
     zero_quote: [0; 8],
+    pages: NO_PAGE,
+    headers: [0; HEAD],
 };
 
 /// What placing a fragment's data did.
@@ -153,33 +182,32 @@ pub const FREE: Slot = Slot {
 pub enum Placed {
     /// The data is in.
     In,
-    /// Some octet of it was already held, and overlaps are refused.
+    /// Some octet of it was already held.
     Overlap,
+    /// It needs more pages than are free: dropped.
+    Full,
 }
 
-/// Whether a fragment may cover octets already held.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Overlaps {
-    /// IPv4: the later copy is kept (RFC 791 section 3.2, RFC 1122
-    /// section 3.3.2: "fragments may overlap").
-    Allowed,
-    /// IPv6: refused (RFC 8200 section 4.5, RFC 5722).
-    Refused,
-}
-
-/// The datagrams in reassembly, in the caller's memory: the slots and
-/// their octets, the arenas `M` names.
+/// The datagrams in reassembly, in the caller's memory: the slots, the
+/// assembly area and the pages, the arenas `M` names.
 pub struct Reassembly<M: Memory> {
-    /// The octets: `count` slots of [`slot_bytes`] each.
+    /// The octets: the assembly area, then `pages` pages of
+    /// [`PAGE_BYTES`] each.
     pub memory: M::Reassembly,
     /// The slots, first `count`.
     pub slots: M::Slots,
     /// How many slots.
     pub count: usize,
-    /// The most data octets a slot holds.
+    /// The most data octets a datagram holds.
     pub data_max: usize,
+    /// How many pages.
+    pub pages: usize,
+    /// How many pages are free.
+    pub free_pages: usize,
     /// The slot handed up, or `count` for none.
     pub holding: usize,
+    /// The slot whose datagram the assembly area holds, or `count`.
+    pub assembled: usize,
     /// The earliest deadline of a slot in use.
     pub earliest: u64,
 }
@@ -189,9 +217,9 @@ pub type Reasm<M> = Reassembly<M>;
 
 impl<M: Memory> Reassembly<M> {
     /// Reassembly of `layout.slots` datagrams of up to `layout.data_max`
-    /// data octets, in `octets` and `slots`, every slot freed. (Not
-    /// `memory`: in the Lean translation a parameter named like a module
-    /// hides the module.)
+    /// data octets in `layout.pages` pages, in `octets` and `slots`, every
+    /// slot and page freed. (Not `memory`: in the Lean translation a
+    /// parameter named like a module hides the module.)
     #[must_use]
     pub fn new(octets: M::Reassembly, slots: M::Slots, layout: &Layout) -> Self {
         let mut reassembly = Self {
@@ -199,16 +227,17 @@ impl<M: Memory> Reassembly<M> {
             slots,
             count: layout.slots,
             data_max: layout.data_max,
+            pages: layout.pages,
+            free_pages: layout.pages,
             holding: layout.slots,
+            assembled: layout.slots,
             earliest: u64::MAX,
         };
         reassembly.slots.as_mut().fill(FREE);
-        let mut at = 0;
-        while at < layout.slots {
-            let blocks = at * slot_bytes(layout.data_max) + HEAD + layout.data_max;
-            let end = blocks + layout.data_max.div_ceil(8);
-            reassembly.memory.as_mut()[blocks..end].fill(0);
-            at += 1;
+        let mut page = 0;
+        while page < layout.pages {
+            reassembly.clear_page(page);
+            page += 1;
         }
         reassembly
     }
@@ -219,9 +248,79 @@ impl<M: Memory> Reassembly<M> {
         self.slots.as_ref()[at]
     }
 
-    /// Where slot `at` starts in the memory.
-    const fn base(&self, at: usize) -> usize {
-        at * slot_bytes(self.data_max)
+    /// Where page `page` starts in the memory.
+    const fn page_base(&self, page: usize) -> usize {
+        HEAD + self.data_max + page * PAGE_BYTES
+    }
+
+    /// The page after `page` in its datagram's list.
+    fn next_page(&self, page: usize) -> u16 {
+        let at = self.page_base(page);
+        let m = self.memory.as_ref();
+        u16::from_le_bytes([m[at], m[at + 1]])
+    }
+
+    /// Page `page`'s place in its datagram's data, `FREE_PAGE` when free.
+    fn page_index(&self, page: usize) -> u16 {
+        let at = self.page_base(page) + 2;
+        let m = self.memory.as_ref();
+        u16::from_le_bytes([m[at], m[at + 1]])
+    }
+
+    /// Sets page `page`'s next page and index.
+    fn set_page(&mut self, page: usize, next: u16, index: u16) {
+        let at = self.page_base(page);
+        let m = self.memory.as_mut();
+        m[at..at + 2].copy_from_slice(&next.to_le_bytes());
+        m[at + 2..at + 4].copy_from_slice(&index.to_le_bytes());
+    }
+
+    /// Frees page `page`: no block marked.
+    fn clear_page(&mut self, page: usize) {
+        self.set_page(page, NO_PAGE, FREE_PAGE);
+        let blocks = self.page_base(page) + 4 + PAGE;
+        self.memory.as_mut()[blocks..blocks + PAGE / 8].fill(0);
+    }
+
+    /// The page of slot `at` holding its data page `index`, or `NO_PAGE`.
+    fn page_of(&self, at: usize, index: usize) -> u16 {
+        let mut page = self.slots.as_ref()[at].pages;
+        while page != NO_PAGE {
+            let i = self.page_index(page as usize) as usize;
+            if i == index {
+                return page;
+            }
+            if i > index {
+                return NO_PAGE;
+            }
+            page = self.next_page(page as usize);
+        }
+        NO_PAGE
+    }
+
+    /// A free page given to slot `at` for its data page `index`, kept in
+    /// order in its list. The caller has checked a page is free.
+    fn take_page(&mut self, at: usize, index: usize) -> u16 {
+        let mut free = 0;
+        while (free < self.pages) && (self.page_index(free) != FREE_PAGE) {
+            free += 1;
+        }
+        let page = free as u16;
+        self.free_pages -= 1;
+        let mut before = NO_PAGE;
+        let mut after = self.slots.as_ref()[at].pages;
+        while (after != NO_PAGE) && ((self.page_index(after as usize) as usize) < index) {
+            before = after;
+            after = self.next_page(after as usize);
+        }
+        self.set_page(free, after, index as u16);
+        if before == NO_PAGE {
+            self.slots.as_mut()[at].pages = page;
+        } else {
+            let i = self.page_index(before as usize);
+            self.set_page(before as usize, page, i);
+        }
+        page
     }
 
     /// The slot in use for `key`, or `count`.
@@ -253,11 +352,11 @@ impl<M: Memory> Reassembly<M> {
         self.count
     }
 
-    /// A free slot opened for `key` at `now`, given up `timeout_ms` later,
-    /// its blocks cleared; or `count` when none is free.
+    /// A free slot opened for `key` at `now`, given up `timeout_ms` later;
+    /// or `count` when none is free or no page is.
     pub fn open(&mut self, key: Key, now: u64, timeout_ms: u64) -> usize {
         let deadline = now.saturating_add(timeout_ms);
-        if self.data_max == 0 {
+        if (self.data_max == 0) | (self.free_pages == 0) {
             return self.count;
         }
         let at = self.first_free();
@@ -265,20 +364,12 @@ impl<M: Memory> Reassembly<M> {
             return self.count;
         }
         let slot = &mut self.slots.as_mut()[at];
+        *slot = FREE;
         slot.phase = Phase::Gathering;
         slot.key = key;
         slot.deadline = deadline;
         slot.first = now;
         slot.timeout_ms = timeout_ms;
-        slot.head = 0;
-        slot.zero = 0;
-        slot.total = UNKNOWN;
-        slot.reach = 0;
-        slot.ecn = 0;
-        slot.cast = LinkCast::Unicast;
-        slot.next = 0;
-        slot.field = 0;
-        slot.zero_quote = [0; 8];
         let wake = if deadline == u64::MAX {
             u64::MAX - 1
         } else {
@@ -290,16 +381,30 @@ impl<M: Memory> Reassembly<M> {
         at
     }
 
-    /// Frees slot `at`.
+    /// Frees slot `at` and its pages.
     pub fn free(&mut self, at: usize) {
-        let reach = self.slots.as_ref()[at].reach;
-        if reach > 0 {
-            let blocks = self.base(at) + HEAD + self.data_max;
-            let end = blocks + reach.div_ceil(8);
-            self.memory.as_mut()[blocks..end].fill(0);
+        let mut page = self.slots.as_ref()[at].pages;
+        while page != NO_PAGE {
+            let next = self.next_page(page as usize);
+            self.clear_page(page as usize);
+            self.free_pages += 1;
+            page = next;
         }
-        self.slots.as_mut()[at].phase = Phase::Free;
+        let slot = &mut self.slots.as_mut()[at];
+        slot.pages = NO_PAGE;
+        slot.phase = Phase::Free;
+        if self.assembled == at {
+            self.assembled = self.count;
+        }
         self.recount();
+    }
+
+    /// Frees slot `at` when it holds nothing: no page and no headers.
+    pub fn drop_if_empty(&mut self, at: usize) {
+        let slot = &self.slots.as_ref()[at];
+        if (slot.pages == NO_PAGE) & (slot.head == 0) {
+            self.free(at);
+        }
     }
 
     /// Gives up slot `at` until its deadline.
@@ -346,9 +451,10 @@ impl<M: Memory> Reassembly<M> {
     }
 
     /// Places `data`, a fragment's data at octet `start` of the datagram,
-    /// in slot `at`, and marks its blocks: unless `overlaps` refuses it
-    /// and some octet of it is held already.
-    pub fn place(&mut self, at: usize, start: usize, data: &[u8], overlaps: Overlaps) -> Placed {
+    /// in slot `at`, and marks its blocks: unless some octet of it is held
+    /// already (overlaps are refused, RFC 5722 for IPv6 and Linux's rule
+    /// for IPv4), or it needs more pages than are free.
+    pub fn place(&mut self, at: usize, start: usize, data: &[u8]) -> Placed {
         let end = start + data.len();
         if end == start {
             // An empty fragment holds no octet but still reaches its offset.
@@ -358,17 +464,43 @@ impl<M: Memory> Reassembly<M> {
             }
             return Placed::In;
         }
-        let first = start / 8;
-        let last = end.div_ceil(8);
-        let blocks = self.base(at) + HEAD + self.data_max;
-        if matches!(overlaps, Overlaps::Refused)
-            && any_marked(&self.memory.as_ref()[blocks + first..blocks + last])
-        {
+        let first = start / PAGE;
+        let last = (end - 1) / PAGE;
+        let mut need = 0;
+        let mut overlap = false;
+        let mut index = first;
+        while index <= last && !overlap {
+            let page = self.page_of(at, index);
+            if page == NO_PAGE {
+                need += 1;
+            } else {
+                let (from, to) = span(index, start, end);
+                let blocks = self.page_base(page as usize) + 4 + PAGE;
+                overlap =
+                    any_marked(&self.memory.as_ref()[blocks + from / 8..blocks + to.div_ceil(8)]);
+            }
+            index += 1;
+        }
+        if overlap {
             return Placed::Overlap;
         }
-        let data_at = self.base(at) + HEAD + start;
-        self.memory.as_mut()[data_at..data_at + data.len()].copy_from_slice(data);
-        self.memory.as_mut()[blocks + first..blocks + last].fill(1);
+        if need > self.free_pages {
+            return Placed::Full;
+        }
+        let mut index = first;
+        while index <= last {
+            let mut page = self.page_of(at, index);
+            if page == NO_PAGE {
+                page = self.take_page(at, index);
+            }
+            let (from, to) = span(index, start, end);
+            let base = self.page_base(page as usize) + 4;
+            let source = index * PAGE + from - start;
+            self.memory.as_mut()[base + from..base + to]
+                .copy_from_slice(&data[source..source + to - from]);
+            self.memory.as_mut()[base + PAGE + from / 8..base + PAGE + to.div_ceil(8)].fill(1);
+            index += 1;
+        }
         let slot = &mut self.slots.as_mut()[at];
         if end > slot.reach {
             slot.reach = end;
@@ -376,13 +508,34 @@ impl<M: Memory> Reassembly<M> {
         Placed::In
     }
 
-    /// Keeps `headers`, the headers of the fragment at offset zero, laid
-    /// against slot `at`'s data.
+    /// Whether slot `at` holds every octet of `start..end` already.
+    #[must_use]
+    pub fn covered(&self, at: usize, start: usize, end: usize) -> bool {
+        if end <= start {
+            return true;
+        }
+        let mut index = start / PAGE;
+        let mut covered = true;
+        while index <= (end - 1) / PAGE && covered {
+            let page = self.page_of(at, index);
+            covered = page != NO_PAGE;
+            if covered {
+                let (from, to) = span(index, start, end);
+                let blocks = self.page_base(page as usize) + 4 + PAGE;
+                covered =
+                    all_marked(&self.memory.as_ref()[blocks + from / 8..blocks + to.div_ceil(8)]);
+            }
+            index += 1;
+        }
+        covered
+    }
+
+    /// Keeps `headers`, the headers of the fragment at offset zero, in
+    /// slot `at`.
     pub fn keep_headers(&mut self, at: usize, headers: &[u8]) {
-        let end = self.base(at) + HEAD;
-        let start = end - headers.len();
-        self.memory.as_mut()[start..end].copy_from_slice(headers);
-        self.slots.as_mut()[at].head = headers.len();
+        let slot = &mut self.slots.as_mut()[at];
+        slot.headers[HEAD - headers.len()..].copy_from_slice(headers);
+        slot.head = headers.len();
     }
 
     /// Whether slot `at` holds its whole datagram: its headers, its end,
@@ -390,47 +543,90 @@ impl<M: Memory> Reassembly<M> {
     #[must_use]
     pub fn complete(&self, at: usize) -> bool {
         let slot = &self.slots.as_ref()[at];
-        if slot.head == 0 {
-            return false;
-        }
-        if slot.total == UNKNOWN {
-            return false;
-        }
-        let blocks = self.base(at) + HEAD + self.data_max;
-        all_marked(&self.memory.as_ref()[blocks..blocks + slot.total.div_ceil(8)])
+        slot.head != 0 && slot.total != UNKNOWN && self.covered(at, 0, slot.total)
     }
 
-    /// The datagram slot `at` holds: its kept headers and its data up to
-    /// the end (or up to the furthest end held, before the end is known).
-    #[must_use]
-    pub fn unit(&self, at: usize) -> &[u8] {
-        let slot = &self.slots.as_ref()[at];
-        let start = self.base(at) + HEAD - slot.head;
+    /// Copies what slot `at` holds into the assembly area as one run: its
+    /// kept headers and its data up to the end (or up to the furthest end
+    /// held, before the end is known), octets no fragment brought zero. A
+    /// datagram handed up before is let go first, as the area is its.
+    pub fn assemble(&mut self, at: usize) {
+        if (self.holding < self.count) & (self.holding != at) {
+            self.release();
+        }
+        let slot = self.slots.as_ref()[at];
         let length = if slot.total == UNKNOWN {
             slot.reach
         } else {
             slot.total
         };
-        &self.memory.as_ref()[start..self.base(at) + HEAD + length]
+        let m = self.memory.as_mut();
+        m[HEAD - slot.head..HEAD].copy_from_slice(&slot.headers[HEAD - slot.head..]);
+        m[HEAD..HEAD + length].fill(0);
+        let mut page = slot.pages;
+        while page != NO_PAGE {
+            let index = self.page_index(page as usize) as usize;
+            let next = self.next_page(page as usize);
+            if index * PAGE < length {
+                let (_, to) = span(index, 0, length);
+                let base = self.page_base(page as usize) + 4;
+                self.memory
+                    .as_mut()
+                    .copy_within(base..base + to, HEAD + index * PAGE);
+            }
+            page = next;
+        }
+        self.assembled = at;
+    }
+
+    /// The datagram slot `at` holds, once assembled (`assemble`): its kept
+    /// headers and its data up to the end; empty before.
+    #[must_use]
+    pub fn unit(&self, at: usize) -> &[u8] {
+        if self.assembled != at {
+            return &[];
+        }
+        let slot = &self.slots.as_ref()[at];
+        let length = if slot.total == UNKNOWN {
+            slot.reach
+        } else {
+            slot.total
+        };
+        &self.memory.as_ref()[HEAD - slot.head..HEAD + length]
     }
 
     /// The same, to change.
     pub fn unit_mut(&mut self, at: usize) -> &mut [u8] {
-        let (head, total, reach) = {
+        let (from, to) = if self.assembled == at {
             let slot = &self.slots.as_ref()[at];
-            (slot.head, slot.total, slot.reach)
+            let length = if slot.total == UNKNOWN {
+                slot.reach
+            } else {
+                slot.total
+            };
+            (HEAD - slot.head, HEAD + length)
+        } else {
+            (0, 0)
         };
-        let base = self.base(at);
-        let length = if total == UNKNOWN { reach } else { total };
-        &mut self.memory.as_mut()[base + HEAD - head..base + HEAD + length]
+        &mut self.memory.as_mut()[from..to]
     }
 
-    /// Hands slot `at` up: it is held until `release`.
+    /// Hands slot `at`, assembled, up: it is held until `release`. Its
+    /// pages go back to the pool, as the assembly area holds its octets.
     pub fn hold(&mut self, at: usize) {
-        if self.holding < self.count {
+        if (self.holding < self.count) & (self.holding != at) {
             self.release();
         }
-        self.slots.as_mut()[at].phase = Phase::Held;
+        let mut page = self.slots.as_ref()[at].pages;
+        while page != NO_PAGE {
+            let next = self.next_page(page as usize);
+            self.clear_page(page as usize);
+            self.free_pages += 1;
+            page = next;
+        }
+        let slot = &mut self.slots.as_mut()[at];
+        slot.pages = NO_PAGE;
+        slot.phase = Phase::Held;
         self.holding = at;
         self.recount();
     }
@@ -482,6 +678,15 @@ impl<M: Memory> Reassembly<M> {
         slot.ecn |= 1 << (code & 3);
         (slot.ecn & 9) != 9
     }
+}
+
+/// The part of the data `[start, end)` in data page `index`, as offsets
+/// within the page.
+const fn span(index: usize, start: usize, end: usize) -> (usize, usize) {
+    let low = index * PAGE;
+    let from = start.saturating_sub(low);
+    let to = if end < low + PAGE { end - low } else { PAGE };
+    (from, to)
 }
 
 /// Whether two keys are the same datagram's.

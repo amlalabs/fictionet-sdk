@@ -21,13 +21,15 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::Dad]
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 structure nd.Dad where
   sent : Std.U32
-  received : Std.U32
 
 /-- [fictionet_layer_link::nd::Own]
     Source: 'layers/link/src/nd.rs'
@@ -40,11 +42,13 @@ structure nd.Own where
   deadline : Std.U64
   last : Std.U64
   refused : When
+  nonce : Std.U64
 
 /-- [fictionet_layer_link::ndwire::View]
     Source: 'layers/link/src/ndwire.rs'
     Visibility: public -/
 structure ndwire.View where
+  max_mtu : Std.U32
   own : Slice nd.Own
   dests : Slice nd.Dest6
   cache : Slice nd.Neighbour6
@@ -55,6 +59,6 @@ structure ndwire.View where
     Visibility: public -/
 def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu
   (self : ndwire.View) : Result (Option Std.U32) := do
-  ok none
+  ok (some self.max_mtu)
 
 end fictionet_layer_link

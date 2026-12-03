@@ -3,9 +3,12 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.LIMIT
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_table_drop_offers_loop
 public import FictionetEngineDhcp.Groups.server_table_probation_over
+public import FictionetEngineDhcp.Groups.server_upkeep_Server_unmark_expired_loop
+public import FictionetEngineDhcp.Groups.server_upkeep_Server_unmark_ended_offers_loop
+public import FictionetEngineDhcp.Groups.server_upkeep_Server_unmark_probation_over_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,46 +26,55 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<'c, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::tick]:
+/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<'c, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::tick]:
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Server.tick
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
-  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined)
+  {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :
+  Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
+  Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Joined) (elapsed_ms : Std.U64) :
+  Clause0_Places Clause0_Joined) (elapsed_ms : Std.U64) :
   Result (Bool × (server.Server M Clause0_Bindings Clause0_Offers
-    Clause0_Declined Clause0_Joined))
+    Clause0_Declined Clause0_Places Clause0_Joined))
   := do
   let i ← LIMIT
   let i1 ← i - self.now_ms
   if elapsed_ms > i1
   then ok (false, self)
   else
+    let before_s ← self.now_ms / 1000#u64
     let now ← self.now_ms + elapsed_ms
+    let i2 ← now / 1000#u64
+    let self1 ←
+      server.upkeep.Server.unmark_expired MemoryInst
+        { self with now_ms := now } before_s i2
+    let self2 ← server.upkeep.Server.unmark_ended_offers MemoryInst self1 now
     let (s, as_mut_back) ←
       MemoryInst.coreconvertAsMutSelf_OffersSliceOfferInst.as_mut
-        self.arenas.offers
-    let (i2, s1) ← server.table.drop_offers s self.offers_len now
+        self2.arenas.offers
+    let (i3, s1) ← server.table.drop_offers s self2.offers_len now
+    let t := as_mut_back s1
+    let self3 ←
+      server.upkeep.Server.unmark_probation_over MemoryInst
+        {
+          self2
+            with
+            offers_len := i3, arenas := { self2.arenas with offers := t }
+        } i2 self2.config.decline_probation_s
     let (s2, as_mut_back1) ←
       MemoryInst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst.as_mut
-        self.arenas.declined
-    let i3 ← now / 1000#u64
+        self3.arenas.declined
     let (i4, s3) ←
-      server.table.drop_declined s2 self.declined_len i3
-        self.config.decline_probation_s
-    let t := as_mut_back s1
+      server.table.drop_declined s2 self3.declined_len i2
+        self2.config.decline_probation_s
     let t1 := as_mut_back1 s3
     ok (true,
       {
-        self
+        self3
           with
-          now_ms := now,
-          offers_len := i2,
-          declined_len := i4,
-          arenas := { self.arenas with offers := t, declined := t1 }
+          declined_len := i4, arenas := { self3.arenas with declined := t1 }
       })
 
 end fictionet_engine_dhcp

@@ -608,6 +608,53 @@ pub struct ClientConfig {
     pub reboot_fallback: bool,
     pub transaction_identifiers: XidPolicy,
     pub retransmission_identifiers: XidPolicy,
+    /// The shortest lease the client binds: a DHCPACK's shorter lease is
+    /// raised to it, as dhcpcd's `dhcp_bind` raises one below
+    /// `DHCP_MIN_LEASE` ([`LEASE_SECONDS_MIN`]). An infinite lease stays
+    /// infinite.
+    pub lease_seconds_min: u32,
+    /// The longest wait a run of DHCPNAKs adds before the next
+    /// DHCPDISCOVER: the first DHCPNAK adds none, the next one second, and
+    /// each after it twice the one before, up to this; a DHCPACK starts
+    /// the run again (dhcpcd's `nakoff` and `NAKOFF_MAX`,
+    /// [`NAK_BACKOFF_MILLISECONDS_MAX`]). The wait comes before the RFC
+    /// 2131 section 4.4.1 one to ten seconds every restart takes.
+    pub nak_backoff_milliseconds_max: u64,
+}
+
+/// dhcpcd's `DHCP_MIN_LEASE` (src/dhcp.c): 20 seconds, the default
+/// [`ClientConfig::lease_seconds_min`].
+pub const LEASE_SECONDS_MIN: u32 = 20;
+
+/// dhcpcd's `NAKOFF_MAX` (src/dhcp.c): 60 seconds, the default
+/// [`ClientConfig::nak_backoff_milliseconds_max`].
+pub const NAK_BACKOFF_MILLISECONDS_MAX: u64 = 60_000;
+
+/// The wait after the DHCPNAK that follows one whose wait was `wait`
+/// milliseconds: one second after none, else twice `wait`, at most `max`.
+const fn nak_backoff_next(wait: u64, max: u64) -> u64 {
+    let next = if wait == 0 {
+        1000
+    } else if wait > max / 2 {
+        max
+    } else {
+        2 * wait
+    };
+    if next > max { max } else { next }
+}
+
+/// `lease` raised to at least `min` seconds; infinity stays.
+const fn lease_at_least(lease: Duration, min: u32) -> Duration {
+    match lease {
+        Duration::Seconds(n) => {
+            if n < min {
+                Duration::Seconds(min)
+            } else {
+                Duration::Seconds(n)
+            }
+        }
+        Duration::Infinity => Duration::Infinity,
+    }
 }
 
 /// What a due timer does (`TimerKind`), in priority order.
@@ -735,6 +782,9 @@ pub struct Client<B, M: Memory, const OFFERS: usize, const OUT: usize> {
     /// cannot reuse its remembered network address", and the client keeps
     /// no list of the addresses refused, so it never reboots again.
     reboot_rejected: bool,
+    /// The wait, in milliseconds, the next DHCPNAK adds before the client
+    /// starts again (dhcpcd's `nakoff`).
+    nak_backoff_ms: u64,
     inform_address: Option<u32>,
     previous_address: Option<u32>,
     offer_count: usize,
@@ -1217,7 +1267,7 @@ fn sends_fit(config: &ClientConfig) -> bool {
 
 /// `ClientConfig.Sound` but the offer room, which [`Client::new`] checks
 /// on its own and the fallback part; room for six outputs; a collection
-/// time within [`LIMIT`]; and every message the client sends fitting a
+/// time and a DHCPNAK backoff within [`LIMIT`]; and every message the client sends fitting a
 /// datagram ([`sends_fit`]).
 fn sound(config: &ClientConfig, out: usize) -> bool {
     // RFC 2131 section 4.4.4: a known server is "the address of a DHCP
@@ -1233,6 +1283,7 @@ fn sound(config: &ClientConfig, out: usize) -> bool {
         & (config.request_attempts != 0)
         & fresh_identifiers(config.transaction_identifiers)
         & (config.collect_milliseconds <= LIMIT)
+        & (config.nak_backoff_milliseconds_max <= LIMIT)
         & lease_request_sound(config.requested_lease)
         & (out >= 6)
 }
@@ -1290,6 +1341,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             known_tried: false,
             discover_sent: false,
             reboot_rejected: false,
+            nak_backoff_ms: 0,
             inform_address: None,
             previous_address: None,
             offer_count: 0,
@@ -2352,7 +2404,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     /// being when the request was first sent.
     fn times(&self, yiaddr: u32, facts: Facts) -> Option<Times> {
         let duration = match facts.lease_time {
-            Some(d) => d,
+            Some(d) => lease_at_least(d, self.config.lease_seconds_min),
             None => return None,
         };
         let server = match facts.server_id {
@@ -2527,6 +2579,8 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         facts: Facts,
         times: Times,
     ) {
+        // dhcpcd `dhcp_handledhcp`: "No NAK, so reset the backoff".
+        self.nak_backoff_ms = 0;
         if reached(self.now, times.expires) {
             let old = match &self.lease {
                 Some(l) => Some(l.configuration.address),
@@ -2585,6 +2639,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
 
     /// `informAck`.
     fn inform_ack(&mut self, message: Received<B>) {
+        self.nak_backoff_ms = 0;
         self.phase = Phase::Informed;
         self.next_at = None;
         self.vendor_notices(&message);
@@ -2613,7 +2668,11 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Some(a) => self.notice(Notice::StopAddress(a)),
             None => {}
         }
-        self.restart(entropy, 0);
+        // dhcpcd `dhcp_handledhcp`: "If we constantly get NAKS then we
+        // should slowly back off".
+        let wait = self.nak_backoff_ms;
+        self.restart(entropy, wait);
+        self.nak_backoff_ms = nak_backoff_next(wait, self.config.nak_backoff_milliseconds_max);
     }
 
     /// `collectOffer`.
@@ -2749,6 +2808,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     /// address.
     fn boot<E: Entropy>(&mut self, entropy: &E, saved: Option<Lease<B>>) {
         self.last_xid = None;
+        self.nak_backoff_ms = 0;
         self.restart(entropy, 0);
         match saved {
             Some(l) => {

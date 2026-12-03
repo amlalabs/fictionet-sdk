@@ -17,6 +17,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_COLD_TX
+public import FictionetLayerTcp.Groups.flight_Flight_replace_groups_loop0
 public import FictionetLayerTcp.Groups.output_round_sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,6 +34,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sent_zwp]:
@@ -244,12 +248,21 @@ def output.Conn.sent_cold
         | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
         | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
       let i8 ← lift (plan.flags &&& arrive.SYN)
-      let sc ←
+      let (f, sc) ←
         if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
           (((self2.incarnation.send.window > 0#u64) || (i8 != 0#u8)) ||
           (self2.incarnation.send.una = self2.incarnation.send.iss))
         then
           do
+          let f1 ←
+            if plan.text > 0#u64
+            then
+              do
+              let i9 ← plan.seq + plan.text
+              flight.Flight.retransmitted coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self2.flight plan.seq i9
+                self2.incarnation.send.una
+            else ok self2.flight
           let i9 ←
             seq.max64 self2.incarnation.send.una
               self2.incarnation.send_cold.timer_resent_end
@@ -260,8 +273,8 @@ def output.Conn.sent_cold
               let i11 ← seq.min64 «end» prev_max
               seq.max64 self2.incarnation.send_cold.timer_resent_end i11
             else ok self2.incarnation.send_cold.timer_resent_end
-          ok { self2.incarnation.send_cold with timer_resent_end := i10 }
-        else ok self2.incarnation.send_cold
+          ok (f1, { self2.incarnation.send_cold with timer_resent_end := i10 })
+        else ok (self2.flight, self2.incarnation.send_cold)
       let b2 ←
         match r with
         | congestion.Recovery.None => ok false
@@ -312,7 +325,8 @@ def output.Conn.sent_cold
                             ts_bytes_at := now,
                             ts_bytes := delta
                         }
-                  }
+                  },
+                flight := f
             }
         else
           let i10 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
@@ -329,7 +343,8 @@ def output.Conn.sent_cold
                         { self2.incarnation.congestion with recovery := r },
                       send_cold :=
                         { sc1 with prev_loss_end := i9, ts_bytes := i10 }
-                  }
+                  },
+                flight := f
             }
       else
         ok
@@ -344,7 +359,8 @@ def output.Conn.sent_cold
                     congestion :=
                       { self2.incarnation.congestion with recovery := r },
                     send_cold := { sc1 with prev_loss_end := i9 }
-                }
+                },
+              flight := f
           }
   else
     let self1 ←
@@ -428,12 +444,21 @@ def output.Conn.sent_cold
       | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
       | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
     let i6 ← lift (plan.flags &&& arrive.SYN)
-    let sc ←
+    let (f, sc) ←
       if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
         (((self2.incarnation.send.window > 0#u64) || (i6 != 0#u8)) ||
         (self2.incarnation.send.una = self2.incarnation.send.iss))
       then
         do
+        let f1 ←
+          if plan.text > 0#u64
+          then
+            do
+            let i7 ← plan.seq + plan.text
+            flight.Flight.retransmitted coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self2.flight plan.seq i7
+              self2.incarnation.send.una
+          else ok self2.flight
         let i7 ←
           seq.max64 self2.incarnation.send.una
             self2.incarnation.send_cold.timer_resent_end
@@ -444,8 +469,8 @@ def output.Conn.sent_cold
             let i9 ← seq.min64 «end» prev_max
             seq.max64 self2.incarnation.send_cold.timer_resent_end i9
           else ok self2.incarnation.send_cold.timer_resent_end
-        ok { self2.incarnation.send_cold with timer_resent_end := i8 }
-      else ok self2.incarnation.send_cold
+        ok (f1, { self2.incarnation.send_cold with timer_resent_end := i8 })
+      else ok (self2.flight, self2.incarnation.send_cold)
     let b2 ←
       match r with
       | congestion.Recovery.None => ok false
@@ -496,7 +521,8 @@ def output.Conn.sent_cold
                           ts_bytes_at := now,
                           ts_bytes := delta
                       }
-                }
+                },
+              flight := f
           }
       else
         let i8 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
@@ -513,7 +539,8 @@ def output.Conn.sent_cold
                       { self2.incarnation.congestion with recovery := r },
                     send_cold :=
                       { sc1 with prev_loss_end := i7, ts_bytes := i8 }
-                }
+                },
+              flight := f
           }
     else
       ok
@@ -528,7 +555,8 @@ def output.Conn.sent_cold
                   congestion :=
                     { self2.incarnation.congestion with recovery := r },
                   send_cold := { sc1 with prev_loss_end := i7 }
-              }
+              },
+            flight := f
         }
 
 end fictionet_layer_tcp

@@ -3,6 +3,8 @@
 #![cfg(feature = "socket-dhcpv4")]
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+mod support;
+
 use std::collections::VecDeque;
 
 use fictionet_engine_dhcp::Phase;
@@ -196,7 +198,7 @@ impl<'a> Rig<'a> {
             tx: VecDeque::new(),
         };
         let mut cfg = Config::new(HardwareAddress::Ethernet(CLIENT_MAC));
-        cfg.random_seed = seed;
+        support::seed_sources(&mut cfg, seed);
         let iface = Interface::new(cfg, &mut device, Instant::ZERO);
         let mut sockets = SocketSet::new(storage);
         let handle = sockets.add(sock);

@@ -101,13 +101,20 @@ fn payload(length_type: u16, tagged: bool, available: usize) -> Result<Payload, 
     ))
 }
 
-/// Decode at the envelope capacity, 1996 octets without FCS. Inner tags
-/// remain opaque client data.
+/// Ethernet envelope capacity without the frame check sequence.
+pub const ENVELOPE_CAPACITY: usize = 1996;
+
+/// Decode at the envelope capacity. Inner tags remain opaque client data.
 pub fn decode(bytes: &[u8]) -> Result<Frame, Error> {
+    decode_with_limit(bytes, ENVELOPE_CAPACITY)
+}
+
+/// Decode a frame without its frame check sequence, up to the receiver's limit.
+pub fn decode_with_limit(bytes: &[u8], limit: usize) -> Result<Frame, Error> {
     if bytes.len() < 60 {
         return Err(Error::TooShort);
     }
-    if bytes.len() > 1996 {
+    if bytes.len() > limit {
         return Err(Error::TooLong);
     }
     let fixed = header(bytes)?;

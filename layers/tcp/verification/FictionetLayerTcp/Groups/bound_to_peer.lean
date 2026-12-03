@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
+public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_Bound
-public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Match
+public import FictionetLayerTcp.Groups.arrive_Conn_closed_by_user
+public import FictionetLayerTcp.Groups.SynOptions
+public import FictionetLayerTcp.Groups.Cookies
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,6 +24,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::bound_to_peer]:
@@ -44,123 +48,16 @@ def bound_to_peer
     | fictionet_proto_tcp.segment.Network.V6 _ destination =>
       ok (a = destination)
 
-/-- [fictionet_layer_tcp::matches_peer_early]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def matches_peer_early
-  {B : Type _} {E : Type _} (row : conn.Conn B E)
-  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
-  (destination_port : Std.U16) (state : conn.State) :
-  Result Match
-  := do
-  let b ←
-    match state with
-    | conn.State.Closed => ok false
-    | conn.State.Listen => ok true
-    | conn.State.SynSent => ok false
-    | conn.State.SynReceived => ok false
-    | conn.State.Established => ok false
-    | conn.State.FinWait1 => ok false
-    | conn.State.FinWait2 => ok false
-    | conn.State.CloseWait => ok false
-    | conn.State.Closing => ok false
-    | conn.State.LastAck => ok false
-    | conn.State.TimeWait => ok false
-  if b
-  then
-    let b1 ← bound_to_peer row.bound network
-    if (row.incarnation.ends.local_port = destination_port) && b1
-    then ok Match.Listener
-    else ok Match.No
-  else
-    let b1 ←
-      match state with
-      | conn.State.Closed => ok true
-      | conn.State.Listen => ok false
-      | conn.State.SynSent => ok false
-      | conn.State.SynReceived => ok false
-      | conn.State.Established => ok false
-      | conn.State.FinWait1 => ok false
-      | conn.State.FinWait2 => ok false
-      | conn.State.CloseWait => ok false
-      | conn.State.Closing => ok false
-      | conn.State.LastAck => ok false
-      | conn.State.TimeWait => ok false
-    if b1
-    then ok Match.No
-    else
-      if (row.incarnation.ends.local_port != destination_port) ||
-        (row.incarnation.ends.remote_port != source_port)
-      then ok Match.No
-      else
-        match row.incarnation.ends.network with
-        | fictionet_proto_tcp.segment.Network.V4 «local» remote =>
-          match network with
-          | fictionet_proto_tcp.segment.Network.V4 peer us =>
-            if («local» = us) && (remote = peer)
-            then ok Match.Connection
-            else ok Match.No
-          | fictionet_proto_tcp.segment.Network.V6 _ _ => ok Match.No
-        | fictionet_proto_tcp.segment.Network.V6 «local» remote =>
-          match network with
-          | fictionet_proto_tcp.segment.Network.V4 _ _ => ok Match.No
-          | fictionet_proto_tcp.segment.Network.V6 peer us =>
-            if («local» = us) && (remote = peer)
-            then ok Match.Connection
-            else ok Match.No
-
-/-- [fictionet_layer_tcp::matches_peer]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def matches_peer
-  {B : Type _} {E : Type _} (row : conn.Conn B E)
-  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
-  (destination_port : Std.U16) :
-  Result Match
-  := do
-  let (state, b) ←
-    match row.incarnation.state with
-    | conn.State.Closed => ok (conn.State.Closed, true)
-    | conn.State.Listen => ok (conn.State.Listen, true)
-    | conn.State.SynSent => ok (conn.State.SynSent, true)
-    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-    | conn.State.Established => ok (conn.State.Established, false)
-    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-    | conn.State.Closing => ok (conn.State.Closing, false)
-    | conn.State.LastAck => ok (conn.State.LastAck, false)
-    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  if b
-  then matches_peer_early row network source_port destination_port state
-  else
-    if (row.incarnation.ends.local_port != destination_port) ||
-      (row.incarnation.ends.remote_port != source_port)
-    then ok Match.No
-    else
-      match row.incarnation.ends.network with
-      | fictionet_proto_tcp.segment.Network.V4 «local» remote =>
-        match network with
-        | fictionet_proto_tcp.segment.Network.V4 peer us =>
-          if («local» = us) && (remote = peer)
-          then ok Match.Connection
-          else ok Match.No
-        | fictionet_proto_tcp.segment.Network.V6 _ _ => ok Match.No
-      | fictionet_proto_tcp.segment.Network.V6 «local» remote =>
-        match network with
-        | fictionet_proto_tcp.segment.Network.V4 _ _ => ok Match.No
-        | fictionet_proto_tcp.segment.Network.V6 peer us =>
-          if («local» = us) && (remote = peer)
-          then ok Match.Connection
-          else ok Match.No
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for]: loop 0:
-    Source: 'layers/tcp/src/lib.rs' -/
+/-- [fictionet_layer_tcp::cookie::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::half_open]: loop 0:
+    Source: 'layers/tcp/src/cookie.rs' -/
 @[rust_loop]
-def Tcp.find_for_loop
+def cookie.Tcp.half_open_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
-  (destination_port : Std.U16) (count : Std.Usize) (listener : Std.Usize)
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners) (t : Clause0_Rows)
+  (network : fictionet_proto_tcp.segment.Network) (destination_port : Std.U16)
+  (count : Std.Usize) (found : Option Std.Usize) (since : Std.U64)
   («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
@@ -168,45 +65,83 @@ def Tcp.find_for_loop
   then
     let o ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row t «at»
-    match o with
-    | none =>
-      let at1 ← «at» + 1#usize
-      Tcp.find_for_loop memoryMemoryInst t network source_port destination_port
-        count listener at1
-    | some row =>
-      let m ← matches_peer row network source_port destination_port
-      match m with
-      | Match.Connection => ok (some «at»)
-      | Match.Listener =>
-        let listener1 ← if listener = count
-                          then ok «at»
-                          else ok listener
-        let at1 ← «at» + 1#usize
-        Tcp.find_for_loop memoryMemoryInst t network source_port
-          destination_port count listener1 at1
-      | Match.No =>
-        let at1 ← «at» + 1#usize
-        Tcp.find_for_loop memoryMemoryInst t network source_port
-          destination_port count listener at1
-  else if listener < count
-       then ok (some listener)
-       else ok none
+    let (found1, since1) ←
+      match o with
+      | none => ok (found, since)
+      | some row =>
+        do
+        let (s, b) ←
+          match row.incarnation.state with
+          | conn.State.Closed => ok (conn.State.Closed, false)
+          | conn.State.Listen => ok (conn.State.Listen, false)
+          | conn.State.SynSent => ok (conn.State.SynSent, false)
+          | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+          | conn.State.Established => ok (conn.State.Established, false)
+          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+          | conn.State.Closing => ok (conn.State.Closing, false)
+          | conn.State.LastAck => ok (conn.State.LastAck, false)
+          | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+        if b
+        then
+          let (o1, b1) ←
+            match row.incarnation.opened with
+            | conn.Opened.Active => ok (conn.Opened.Active, false)
+            | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+          if b1
+          then
+            if row.reopen.from_tw
+            then ok (found, since)
+            else
+              let b2 ←
+                arrive.Conn.closed_by_user
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                  {
+                    row
+                      with
+                      incarnation :=
+                        { row.incarnation with state := s, opened := o1 }
+                  }
+              if b2
+              then ok (found, since)
+              else
+                if row.incarnation.ends.local_port = destination_port
+                then
+                  let b3 ← bound_to_peer row.bound network
+                  if b3
+                  then
+                    if row.incarnation.retrans.una_since < since
+                    then ok (some «at», row.incarnation.retrans.una_since)
+                    else ok (found, since)
+                  else ok (found, since)
+                else ok (found, since)
+          else ok (found, since)
+        else ok (found, since)
+    let at1 ← «at» + 1#usize
+    cookie.Tcp.half_open_loop memoryMemoryInst t network destination_port count
+      found1 since1 at1
+  else ok found
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.find_for
+/-- [fictionet_layer_tcp::cookie::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::half_open]:
+    Source: 'layers/tcp/src/cookie.rs' -/
+def cookie.Tcp.half_open
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  : Type _} {Clause0_Owed : Type _} {Clause0_Listeners : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed Clause0_Listeners)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed
+  Clause0_Listeners) (network : fictionet_proto_tcp.segment.Network)
   (destination_port : Std.U16) :
   Result (Option Std.Usize)
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
-  Tcp.find_for_loop memoryMemoryInst self.rows network source_port
-    destination_port count count 0#usize
+  cookie.Tcp.half_open_loop memoryMemoryInst self.rows network destination_port
+    count none seq.FAR 0#usize
 
 end fictionet_layer_tcp

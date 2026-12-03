@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Ip_max_sizes4
 public import FictionetLayerIp.Groups.Ip_max_sizes6
-public import FictionetStack.Groups.IpArena
+public import FictionetLayerIp.Groups.PathFloor
+public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.Stack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,12 +23,36 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::udp_max_sizes]:
+/-- [fictionet_stack::{fictionet_stack::Stack<A, L, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6, Clause0_Groups4, Clause0_Groups6, Clause0_Peers, Clause1_Addresses, Clause1_Neighbours, Clause1_Own, Clause1_Neighbours6, Clause1_Routers6, Clause1_Destinations6, Clause1_Owed, Clause1_OwedUp>}::udp_max_sizes]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.udp_max_sizes
-  (self : Stack) («local» : fictionet_core.addresses.Address)
+  {A : Type _} {L : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 :
+  Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots
+  : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} {Clause1_Addresses : Type _} {Clause1_Neighbours :
+  Type _} {Clause1_Own : Type _} {Clause1_Neighbours6 : Type _}
+  {Clause1_Routers6 : Type _} {Clause1_Destinations6 : Type _} {Clause1_Owed :
+  Type _} {Clause1_OwedUp : Type _} (fictionet_layer_ipmemoryMemoryInst :
+  fictionet_layer_ip.memory.Memory A Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6
+  Clause0_Groups4 Clause0_Groups6 Clause0_Peers)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory L
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
+  (self : Stack A L Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (tos : Std.U8) :
   Result (Std.Usize × Std.Usize)
   := do
@@ -40,8 +65,7 @@ def Stack.udp_max_sizes
       | fictionet_core.addresses.Address.V6 _ => ok 0#u32
     let i ← lift (core.num.U32.from_be_bytes bytes)
     let (receive, send) ←
-      fictionet_layer_ip.Ip.max_sizes4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      fictionet_layer_ip.Ip.max_sizes4 fictionet_layer_ipmemoryMemoryInst
         self.ip self.last_now (source, i, tos)
     let i1 ← lift (UScalar.cast .Usize receive)
     let i2 ← lift (UScalar.cast .Usize send)
@@ -49,8 +73,7 @@ def Stack.udp_max_sizes
   | fictionet_core.addresses.Address.V6 bytes =>
     let i ← lift (core.num.U128.from_be_bytes bytes)
     let (receive, send) ←
-      fictionet_layer_ip.Ip.max_sizes6
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      fictionet_layer_ip.Ip.max_sizes6 fictionet_layer_ipmemoryMemoryInst
         self.ip i
     let i1 ← lift (UScalar.cast .Usize receive)
     let i2 ← lift (UScalar.cast .Usize send)

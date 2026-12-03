@@ -46,8 +46,9 @@ def sound (config : ClientConfig) (out : Std.Usize) : Result Bool := do
   let b2 ← fresh_identifiers config.transaction_identifiers
   let i ← LIMIT
   let b3 ← lease_request_sound config.requested_lease
-  ok ((((((((b && known) && b1) && (config.maximum_size >= 576#u16)) &&
+  ok (((((((((b && known) && b1) && (config.maximum_size >= 576#u16)) &&
     (config.request_attempts != 0#u64)) && b2) && (config.collect_milliseconds
-    <= i)) && b3) && (out >= 6#usize))
+    <= i)) && (config.nak_backoff_milliseconds_max <= i)) && b3) && (out >=
+    6#usize))
 
 end fictionet_engine_dhcp

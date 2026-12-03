@@ -11,8 +11,11 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Header, Layer, Rows, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::Frame;
+use fictionet_layer_ip::{
+    FRAGMENT_OFFSET_UNIT, FRAGMENT6_LEN, HEADER4, HEADER6, Memory as IpMemory, SourceFragment,
+};
 use fictionet_layer_tcp::{Memory as TcpMemory, Prepared, Tcp, ToIp};
-use fictionet_layer_udp::{Memory as UdpMemory, Udp};
+use fictionet_layer_udp::{Memory as UdpMemory, SendProgress, Udp};
 
 use crate::Stack;
 
@@ -80,7 +83,7 @@ pub struct EthPlan {
 pub enum TcpIpStep {
     /// No TCP segment ready to transmit now.
     None,
-    /// A refusal (`Sending::Never`) was handled; retry for the next segment.
+    /// A row was deferred or a refusal handled. Try the next segment.
     Retry,
     /// Emit a TCP segment on a bare IP medium.
     Emit(IpPlan),
@@ -91,12 +94,34 @@ pub enum TcpIpStep {
 pub enum TcpEthStep {
     /// No TCP segment ready to transmit now.
     None,
-    /// A refusal or oversized segment was handled; retry for the next segment.
+    /// A row was deferred or a refusal handled. Try the next segment.
     Retry,
     /// Link resolution queued an ARP/ND frame (or deferred a row); drain link and retry.
     DrainLink,
     /// Emit a TCP segment on Ethernet with MAC resolved.
     Emit(EthPlan),
+}
+
+/// A prepared UDP packet or fragment on a bare IP link.
+#[derive(Clone, Copy, Debug)]
+pub struct UdpIpPlan {
+    /// IP header length, including any Fragment header.
+    hdr_len: usize,
+    /// Total IP packet length.
+    pub total: usize,
+    request: ToIp,
+    fragment: Option<SendProgress>,
+    more: bool,
+}
+
+/// A prepared UDP packet or fragment over Ethernet.
+#[derive(Clone, Copy, Debug)]
+pub struct UdpEthPlan {
+    ip: UdpIpPlan,
+    /// Total frame buffer length, including Ethernet padding.
+    pub frame_len: usize,
+    mac: [u8; 6],
+    link_request: Frame<u32>,
 }
 
 /// Next bare-IP transmit step for UDP (single straight-line step).
@@ -107,7 +132,7 @@ pub enum UdpIpStep {
     /// A refusal (`Sending::Never`) was handled; retry for the next datagram.
     Retry,
     /// Emit a UDP datagram on a bare IP medium.
-    Emit(IpPlan),
+    Emit(UdpIpPlan),
 }
 
 /// Next Ethernet transmit step for UDP (single straight-line step).
@@ -120,7 +145,7 @@ pub enum UdpEthStep {
     /// Link resolution queued an ARP/ND frame; drain link and retry.
     DrainLink,
     /// Emit a UDP datagram on Ethernet with MAC resolved.
-    Emit(EthPlan),
+    Emit(UdpEthPlan),
 }
 
 /// Drains any pending UDP send errors produced by `udp.unsent`.
@@ -137,13 +162,13 @@ fn drain_udp_pulls<M: UdpMemory>(udp: &mut Udp<M>, now: u64) {
     }
 }
 
-impl Stack {
-    /// Whether the link layer currently owes one or more ready frames.
+impl<A: IpMemory, L: fictionet_layer_link::Memory> Stack<A, L> {
+    /// Whether the link layer currently owes one or more frames.
     #[must_use]
     #[cold]
     #[inline(never)]
-    pub fn has_link_owed(&self) -> bool {
-        (self.link.owed_len > 0) && (self.link.ready_owed_offset() < self.link.owed_len)
+    pub const fn has_link_owed(&self) -> bool {
+        self.link.owed_len > 0
     }
 
     /// Whether Ethernet link frames or link timers need draining at
@@ -368,8 +393,13 @@ impl Stack {
             }
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
+                let was_row = matches!(tcp.prepared, Prepared::Row(_));
                 tcp.deferred(now);
-                TcpIpStep::None
+                if was_row {
+                    TcpIpStep::Retry
+                } else {
+                    TcpIpStep::None
+                }
             }
             Sending::Never(why) => {
                 self.tcp_unsent(tcp, now, why, unit.requested.destination);
@@ -410,19 +440,24 @@ impl Stack {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
+                let was_row = matches!(tcp.prepared, Prepared::Row(_));
                 tcp.deferred(now);
-                return TcpEthStep::None;
+                return if was_row {
+                    TcpEthStep::Retry
+                } else {
+                    TcpEthStep::None
+                };
             }
             Sending::Never(why) => {
                 self.tcp_unsent(tcp, now, why, unit.requested.destination);
                 return TcpEthStep::Retry;
             }
         };
-        if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
+        if ip_hdr.requested.bytes > self.link.mtu_for(&ip_hdr.requested.next_hop) {
             tcp.unsent(now, SendRefusal::TooLarge);
             return TcpEthStep::Retry;
         }
-        if let Some(mac) = self.link.destination(&ip_hdr.requested.next_hop) {
+        if let Some(mac) = self.link.destination_for_send(&ip_hdr.requested.next_hop) {
             let hdr_len = fictionet_layer_link::HEADER + ip_hdr.len;
             let total = hdr_len + unit.len;
             let min_frame = fictionet_layer_link::MIN_FRAME;
@@ -504,6 +539,107 @@ impl Stack {
         }
     }
 
+    /// Plans a whole UDP packet if it fits and otherwise plans its next fragment.
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    #[allow(
+        clippy::inline_always,
+        reason = "the whole UDP datagram stays on the fused path"
+    )]
+    fn udp_packet<M: UdpMemory>(
+        &self,
+        udp: &Udp<M>,
+        unit: &Header<ToIp>,
+        link_mtu: u32,
+    ) -> Sending<(UdpIpPlan, Frame<u32>), SendRefusal> {
+        let request = unit.requested;
+        let progress = udp.send_progress();
+        if progress.is_none() {
+            match self.ip.header(&request) {
+                Sending::Now(hdr) if hdr.requested.bytes <= link_mtu => {
+                    return Sending::Now(Header {
+                        len: hdr.len,
+                        requested: (
+                            UdpIpPlan {
+                                hdr_len: hdr.len,
+                                total: hdr.len + unit.len,
+                                request,
+                                fragment: None,
+                                more: false,
+                            },
+                            hdr.requested,
+                        ),
+                        least: 0,
+                    });
+                }
+                Sending::Now(_) | Sending::Never(SendRefusal::TooLarge) => {}
+                Sending::Never(why) => return Sending::Never(why),
+                Sending::Later => return Sending::Later,
+            }
+        }
+        self.udp_fragment(unit, progress, link_mtu)
+    }
+
+    #[cold]
+    fn udp_fragment(
+        &self,
+        unit: &Header<ToIp>,
+        progress: Option<SendProgress>,
+        link_mtu: u32,
+    ) -> Sending<(UdpIpPlan, Frame<u32>), SendRefusal> {
+        let request = unit.requested;
+        let (base_len, extension_len) = match request.destination {
+            Address::V4(_) if request.dont_fragment => {
+                return Sending::Never(SendRefusal::TooLarge);
+            }
+            Address::V4(_) => (HEADER4, 0),
+            Address::V6(_) => (HEADER6, FRAGMENT6_LEN),
+        };
+        let fragment = match progress {
+            Some(part) if part.source == request.source => part,
+            Some(_) => return Sending::Never(SendRefusal::Arguments),
+            None => SendProgress {
+                identification: self.ip.host.identification,
+                offset: 0,
+                source: request.source,
+            },
+        };
+        let hdr_len = base_len + extension_len;
+        let mtu = self.path_mtu(&request.destination).min(link_mtu) as usize;
+        let room = mtu.saturating_sub(hdr_len);
+        let remaining = unit.len - fragment.offset;
+        let more = remaining > room;
+        let count = if more {
+            room & !(FRAGMENT_OFFSET_UNIT - 1)
+        } else {
+            remaining
+        };
+        if count == 0 || (fragment.offset == 0 && count < fictionet_layer_udp::HEADER) {
+            return Sending::Never(SendRefusal::TooLarge);
+        }
+        let sized_request = ToIp {
+            payload: (extension_len + count) as u32,
+            ..request
+        };
+        match self.ip.header(&sized_request) {
+            Sending::Now(hdr) => Sending::Now(Header {
+                len: hdr_len,
+                requested: (
+                    UdpIpPlan {
+                        hdr_len,
+                        total: hdr_len + count,
+                        request,
+                        fragment: Some(fragment),
+                        more,
+                    },
+                    hdr.requested,
+                ),
+                least: 0,
+            }),
+            Sending::Later => Sending::Later,
+            Sending::Never(why) => Sending::Never(why),
+        }
+    }
+
     /// Prepares one UDP datagram on a bare IP medium (single straight-line step).
     #[allow(
         clippy::inline_always,
@@ -515,15 +651,8 @@ impl Stack {
         let Some(unit) = udp.prepare(now) else {
             return UdpIpStep::None;
         };
-        match self.ip.header(&unit.requested) {
-            Sending::Now(ip_hdr) => {
-                let hdr_len = ip_hdr.len;
-                UdpIpStep::Emit(IpPlan {
-                    hdr_len,
-                    total: hdr_len + unit.len,
-                    request: unit.requested,
-                })
-            }
+        match self.udp_packet(udp, &unit, u32::MAX) {
+            Sending::Now(hdr) => UdpIpStep::Emit(hdr.requested.0),
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 udp.deferred(now);
@@ -543,9 +672,32 @@ impl Stack {
         reason = "inlining into tx.consume keeps IP-medium UDP emission fused"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn emit_udp_ip<M: UdpMemory>(&mut self, udp: &mut Udp<M>, plan: &IpPlan, out: &mut [u8]) {
+    pub fn emit_udp_ip<M: UdpMemory>(
+        &mut self,
+        udp: &mut Udp<M>,
+        plan: &UdpIpPlan,
+        out: &mut [u8],
+    ) {
+        if plan.hdr_len > plan.total || plan.total > out.len() {
+            return;
+        }
         let now = self.last_now;
-        if plan.hdr_len <= plan.total && plan.total <= out.len() {
+        if let Some(part) = plan.fragment {
+            udp.emit_fragment(part, &mut out[plan.hdr_len..plan.total]);
+            self.ip.wrap_fragment(
+                now,
+                &plan.request,
+                SourceFragment {
+                    identification: part.identification,
+                    offset: (part.offset / FRAGMENT_OFFSET_UNIT) as u16,
+                    more: plan.more,
+                },
+                &mut out[..plan.total],
+            );
+            if part.offset == 0 {
+                self.ip.host.identification = self.ip.host.identification.wrapping_add(1);
+            }
+        } else {
             udp.emit(now, &mut out[plan.hdr_len..plan.total]);
             self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
         }
@@ -577,8 +729,9 @@ impl Stack {
         now: u64,
         unit: &Header<fictionet_layer_udp::ToIp>,
     ) -> UdpEthStep {
-        let ip_hdr = match self.ip.header(&unit.requested) {
-            Sending::Now(hdr) => hdr,
+        let mtu = self.link.mtu_for(&unit.requested.destination);
+        let (ip, link_request) = match self.udp_packet(udp, unit, mtu) {
+            Sending::Now(hdr) => hdr.requested,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 udp.deferred(now);
@@ -590,26 +743,16 @@ impl Stack {
                 return UdpEthStep::Retry;
             }
         };
-        if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
-            udp.unsent(now, SendRefusal::TooLarge);
-            drain_udp_pulls(udp, now);
-            return UdpEthStep::Retry;
-        }
-        if let Some(mac) = self.link.destination(&ip_hdr.requested.next_hop) {
-            let hdr_len = fictionet_layer_link::HEADER + ip_hdr.len;
-            let total = hdr_len + unit.len;
-            let min_frame = fictionet_layer_link::MIN_FRAME;
-            let frame_len = if total < min_frame { min_frame } else { total };
-            return UdpEthStep::Emit(EthPlan {
-                hdr_len,
-                total,
-                frame_len,
+        if let Some(mac) = self.link.destination_for_send(&link_request.next_hop) {
+            let total = fictionet_layer_link::HEADER + ip.total;
+            return UdpEthStep::Emit(UdpEthPlan {
+                ip,
+                frame_len: total.max(fictionet_layer_link::MIN_FRAME),
                 mac,
-                ip_request: unit.requested,
-                link_request: ip_hdr.requested,
+                link_request,
             });
         }
-        self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested)
+        self.prepare_udp_unresolved_eth(udp, now, &link_request)
     }
 
     /// Consumes the notice after ordinary sender selection found no work,
@@ -671,28 +814,27 @@ impl Stack {
         reason = "inlining into tx.consume keeps Ethernet UDP emission fused"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn emit_udp_eth<M: UdpMemory>(&mut self, udp: &mut Udp<M>, plan: &EthPlan, out: &mut [u8]) {
+    pub fn emit_udp_eth<M: UdpMemory>(
+        &mut self,
+        udp: &mut Udp<M>,
+        plan: &UdpEthPlan,
+        out: &mut [u8],
+    ) {
         let now = self.last_now;
         let link_len = fictionet_layer_link::HEADER;
-        let hdr_len = plan.hdr_len;
-        let total = plan.total;
+        let total = link_len + plan.ip.total;
         let frame_len = plan.frame_len;
-        if (link_len <= hdr_len)
-            & (hdr_len <= total)
-            & (total <= frame_len)
-            & (frame_len <= out.len())
-        {
-            udp.emit(now, &mut out[hdr_len..total]);
-            self.ip
-                .wrap(now, &plan.ip_request, &mut out[link_len..total]);
-            self.link
-                .wrap_resolved(now, &plan.link_request, plan.mac, &mut out[..total]);
-            if matches!(plan.link_request.next_hop, Address::V6(_)) {
-                self.sync_link_due();
-            }
-            if total < frame_len {
-                out[total..frame_len].fill(0);
-            }
+        if total > frame_len || frame_len > out.len() {
+            return;
+        }
+        self.emit_udp_ip(udp, &plan.ip, &mut out[link_len..total]);
+        self.link
+            .wrap_resolved(now, &plan.link_request, plan.mac, &mut out[..total]);
+        if matches!(plan.link_request.next_hop, Address::V6(_)) {
+            self.sync_link_due();
+        }
+        if total < frame_len {
+            out[total..frame_len].fill(0);
         }
     }
 }

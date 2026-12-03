@@ -10,7 +10,6 @@ public import FictionetProtoIp.Groups.ipv6_at_least
 public import FictionetProtoIp.Groups.ipv6_Fragment
 public import FictionetProtoIp.Groups.ipv6_Sizes
 public import FictionetProtoIp.Groups.ipv6_Seen
-public import FictionetProtoIp.Groups.ipv6_jumbo_valid
 public import FictionetProtoIp.Groups.ipv6_Place
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

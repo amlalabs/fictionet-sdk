@@ -14,6 +14,8 @@ public import FictionetProtoLink.Groups.ethernet_Payload
 public import FictionetProtoLink.Groups.ethernet_header
 public import FictionetProtoLink.Groups.ethernet_tag
 public import FictionetProtoLink.Groups.ethernet_payload
+public import FictionetProtoLink.Groups.ethernet_ENVELOPE_CAPACITY
+public import FictionetProtoLink.Groups.ethernet_decode_with_limit
 public import FictionetProtoLink.Groups.ethernet_FrameEmitter
 public import FictionetProtoLink.Groups.ethernet_PAD
 public import FictionetProtoLink.Groups.ethernet_Encoding
@@ -64,6 +66,7 @@ public import FictionetProtoLink.Groups.ndp_option_TARGET_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION
 public import FictionetProtoLink.Groups.ndp_option_REDIRECTED_HEADER
 public import FictionetProtoLink.Groups.ndp_option_MTU
+public import FictionetProtoLink.Groups.ndp_option_NONCE
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_RawReceiver

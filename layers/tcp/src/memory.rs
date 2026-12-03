@@ -11,7 +11,7 @@
 
 use fictionet_core::layer::Rows;
 
-use crate::{Conn, Owed, Run};
+use crate::{Conn, Listener, Owed, Run};
 
 /// Every arena of one host, named by one type.
 pub trait Memory: Sized {
@@ -29,6 +29,8 @@ pub trait Memory: Sized {
     /// The resets owed: a table arena, a ring of the resets the host owes
     /// for segments no connection took (RFC 9293 section 3.10.7.1).
     type Owed: AsRef<[Owed]> + AsMut<[Owed]>;
+    /// Passive listener records, independent of the connection rows.
+    type Listeners: AsRef<[Listener]> + AsMut<[Listener]> + Default;
 }
 
 /// The limits the user sets.
@@ -42,10 +44,15 @@ pub struct Config {
     pub receive_bytes: usize,
     /// The octets of each connection's send buffer.
     pub send_bytes: usize,
-    /// How many runs each of a connection's two run tables holds: the
-    /// out-of-order text it keeps and the `SACKed` ranges it tracks
-    /// ([`runs_for`] gives the count a buffer can need).
+    /// How many runs each connection's scoreboard holds: the `SACKed`
+    /// ranges it tracks ([`runs_for`] gives the count a send buffer can
+    /// need).
     pub runs: usize,
+    /// How many runs of out-of-order text each connection holds at most
+    /// ([`EARLY_RUNS`] by default). A segment that would open one more run
+    /// is not held: it is never selectively acknowledged, nothing already
+    /// held is dropped for it, and the sender sends it again.
+    pub early_runs: usize,
     /// How many resets the host holds for sending at once, at least one.
     /// While it holds this many it takes no segment, so no reset it owes
     /// is lost.
@@ -64,8 +71,10 @@ pub struct Layout {
     /// Octets of every row's buffers together, for a caller that cuts them
     /// from one buffer.
     pub buffer_bytes: usize,
-    /// Places of each of a row's two run tables.
+    /// Places of each row's scoreboard.
     pub runs: usize,
+    /// Places of each row's table of held out-of-order runs.
+    pub early: usize,
     /// Places of every row's two run tables together, for a caller that
     /// cuts them from one arena.
     pub run_places: usize,
@@ -99,18 +108,21 @@ pub const fn layout(config: &Config) -> Layout {
         send_bytes: config.send_bytes,
         buffer_bytes: sat_mul_usize(config.connections, per_row),
         runs: config.runs,
-        run_places: sat_mul_usize(sat_mul_usize(config.connections, 2), config.runs),
+        early: config.early_runs,
+        run_places: sat_mul_usize(
+            config.connections,
+            config.runs.saturating_add(config.early_runs),
+        ),
         owed: config.resets,
     }
 }
 
-/// The most runs a buffer of `bytes` octets can need.
-///
-/// Every run and every hole between two runs is at least one segment, and
-/// 536 octets is RFC 9293's default send MSS (section 3.7.1), so a buffer
-/// of `bytes` octets holds no more runs than this when segments are at
-/// least that size. A segment that would make one more run is dropped, as
-/// one lost on the way.
+/// The default cap on the runs of out-of-order text a connection holds.
+pub const EARLY_RUNS: usize = 256;
+
+/// The runs a scoreboard for a send buffer of `bytes` octets keeps: one
+/// per two segments of 536 octets. A range past them is dropped and
+/// remembered as dropped, which only makes the sender resend more.
 #[must_use]
 pub const fn runs_for(bytes: usize) -> usize {
     bytes / (2 * 536) + 1
@@ -150,7 +162,7 @@ where
             if crate::output::shift_for(rx_cap) != crate::output::shift_for(layout.receive_bytes) {
                 return false;
             }
-            if row.early.capacity() < layout.runs {
+            if row.early.capacity() < layout.early {
                 return false;
             }
             if row.sacked.capacity() < layout.runs {

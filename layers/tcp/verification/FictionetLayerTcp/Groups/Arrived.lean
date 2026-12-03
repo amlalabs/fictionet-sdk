@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::Arrived]
     Source: 'layers/tcp/src/lib.rs'
@@ -28,79 +31,5 @@ inductive Arrived where
 | Ignored : Arrived
 | Row : Std.Usize → Arrived
 | Closed : Arrived
-
-/-- [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Arrived}::clone]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Arrived.Insts.CoreCloneClone.clone (self : Arrived) : Result Arrived := do
-  ok self
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Arrived}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Arrived.Insts.CoreCloneClone : core.clone.Clone Arrived := {
-  clone := Arrived.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::Copy for fictionet_layer_tcp::Arrived}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Arrived.Insts.CoreMarkerCopy : core.marker.Copy Arrived := {
-  cloneInst := Arrived.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::Arrived}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Arrived.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq Arrived := {
-}
-
-/-- [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Arrived> for fictionet_layer_tcp::Arrived}::eq]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Arrived.Insts.CoreCmpPartialEqArrived.eq
-  (self : Arrived) (other : Arrived) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | Arrived.Untaken => ok true
-    | Arrived.Dropped => ok true
-    | Arrived.Ignored => ok true
-    | Arrived.Row __self_0 =>
-      match other with
-      | Arrived.Untaken => ok true
-      | Arrived.Dropped => ok true
-      | Arrived.Ignored => ok true
-      | Arrived.Row __arg1_0 =>
-        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
-      | Arrived.Closed => ok true
-    | Arrived.Closed => ok true
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Arrived> for fictionet_layer_tcp::Arrived}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Arrived.Insts.CoreCmpPartialEqArrived : core.cmp.PartialEq Arrived Arrived
-  := {
-  eq := Arrived.Insts.CoreCmpPartialEqArrived.eq
-}
-
-/-- [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Arrived}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Arrived.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : Arrived) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Arrived}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Arrived.Insts.CoreCmpEq : core.cmp.Eq Arrived := {
-  partialEqInst := Arrived.Insts.CoreCmpPartialEqArrived
-  assert_fields_are_eq := Arrived.Insts.CoreCmpEq.assert_fields_are_eq
-}
 
 end fictionet_layer_tcp

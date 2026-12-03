@@ -852,13 +852,37 @@ fn zero_window_probes_keep_alives_urgent() {
     has(&n, &["urg"]);
 }
 
-/// `hreop_first_syn`: a TIME-WAIT row that takes a new SYN for the same
-/// pair (RFC 6191) answers from a new ISS above the old sequence space.
+/// Segments between `a` and `b` at `now` until neither has one to send.
+fn exchange(a: &mut Host, b: &mut Host, now: u64) {
+    let mut out = vec![0u8; 70000];
+    for _ in 0..10_000 {
+        let mut moved = false;
+        while let Some((len, _)) = a.pull(&mut out, now) {
+            let _ = b.take(&A_TO_B, &out[..len], Syns::Taken, now);
+            moved = true;
+        }
+        while let Some((len, _)) = b.pull(&mut out, now) {
+            let _ = a.take(&B_TO_A, &out[..len], Syns::Taken, now);
+            moved = true;
+        }
+        if !moved {
+            return;
+        }
+    }
+}
+
+/// `hreop_first_syn`: a SYN that may reopen a TIME-WAIT row (RFC 6191) is
+/// handed to the record in LISTEN on the port, which answers from a new ISS
+/// above the old sequence space; the TIME-WAIT record ends.
 #[test]
 fn time_wait_takes_a_new_syn() {
     let mut reopened = 0;
     for o in row_opts() {
-        let (mut a, mut b) = hosts(&o, 65536);
+        let a = made(65536, 11);
+        let mut b = made_rows(65536, 22, 2);
+        b.listen(0, 80, Bound::Any).unwrap();
+        options(&o, &mut b);
+        let mut a = a;
         let mut w = Wire {
             memo: [Memo::default(), Memo::default()],
             drop: Box::new(|_, _| false),
@@ -876,12 +900,17 @@ fn time_wait_takes_a_new_syn() {
         run(&mut a, &mut b, 3, &mut w);
         assert_eq!(b.rows[0].incarnation.state, State::TimeWait, "{}", w.tag);
         let old_max = b.rows[0].incarnation.send.max;
+        b.listen(1, 80, Bound::Any).unwrap();
+        b.rows[1].set_timestamps(o.ts);
+        b.rows[1].set_ecn(o.ecn);
         a.connect(0, ends(), 10).unwrap();
         options(&o, &mut a);
-        w.memo = [Memo::default(), Memo::default()];
-        run(&mut a, &mut b, 10, &mut w);
-        if b.rows[0].incarnation.state != State::TimeWait {
-            let iss = b.rows[0].incarnation.send.iss;
+        // The row-emit witness reads row 0; the new connection's emits are
+        // row 1's, so this exchange runs unchecked.
+        exchange(&mut a, &mut b, 10);
+        if !matches!(b.rows[1].incarnation.state, State::Listen | State::Closed) {
+            assert_ne!(b.rows[0].incarnation.state, State::TimeWait, "{}", w.tag);
+            let iss = b.rows[1].incarnation.send.iss;
             assert!(
                 (iss.wrapping_sub(old_max) & 0xffff_ffff) < 1 << 31,
                 "{}: the new ISS is above the old sequence space",
@@ -890,5 +919,5 @@ fn time_wait_takes_a_new_syn() {
             reopened += 1;
         }
     }
-    assert!(reopened > 0, "a TIME-WAIT row took a new SYN");
+    assert!(reopened > 0, "a TIME-WAIT row's SYN went to the listener");
 }

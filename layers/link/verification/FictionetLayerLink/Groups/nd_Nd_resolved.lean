@@ -3,7 +3,13 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.nd_ALL_NODES
+public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.ring_at
+public import FictionetLayerLink.Groups.elapsed
+public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.nd_Nd_entry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,18 +27,23 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::resolved]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolved]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Nd.resolved
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U128) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (address : Std.U128) :
   Result (Option (Array Std.U8 6#usize))
   := do
   let o ← nd.Nd.entry memoryMemoryInst self address
@@ -49,5 +60,110 @@ def nd.Nd.resolved
     if b
     then ok none
     else ok (some en.link)
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::prune_owed]: loop 0:
+    Source: 'layers/link/src/discovery.rs'
+    Visibility: public -/
+@[rust_loop]
+def discovery.Link.prune_owed_loop
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (t : Clause0_Owed) (i : Std.Usize) (i1 : Std.Usize)
+  (size : Std.Usize) (j : Std.Usize) :
+  Result Clause0_Owed
+  := do
+  if j < i1
+  then
+    let idx ← ring_at i j size
+    let s ← memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t
+    let item ← Slice.index_usize s idx
+    match item with
+    | Owed.Arp _ =>
+      let j1 ← j + 1#usize
+      discovery.Link.prune_owed_loop memoryMemoryInst n t i i1 size j1
+    | Owed.Nd out =>
+      if out.destination != nd.ALL_NODES
+      then
+        let o ← nd.Nd.resolved memoryMemoryInst n out.destination
+        match o with
+        | none =>
+          let j1 ← j + 1#usize
+          discovery.Link.prune_owed_loop memoryMemoryInst n t i i1 size j1
+        | some link =>
+          let (s1, as_mut_back) ←
+            memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut t
+          let s2 ← Slice.update s1 idx (Owed.Nd { out with «to» := link })
+          let j1 ← j + 1#usize
+          let t1 := as_mut_back s2
+          discovery.Link.prune_owed_loop memoryMemoryInst n t1 i i1 size j1
+      else
+        let j1 ← j + 1#usize
+        discovery.Link.prune_owed_loop memoryMemoryInst n t i i1 size j1
+  else ok t
+partial_fixpoint
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::prune_owed]:
+    Source: 'layers/link/src/discovery.rs'
+    Visibility: public -/
+def discovery.Link.prune_owed
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
+  := do
+  let self1 ←
+    if now >= self.due
+    then discovery.Link.timers memoryMemoryInst self now
+    else ok self
+  let self2 ← discovery.Link.expire_anycast_owed memoryMemoryInst self1 now
+  let s ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed
+  let size := Slice.len s
+  let t ←
+    discovery.Link.prune_owed_loop memoryMemoryInst self2.nd self2.owed
+      self2.owed_start self2.owed_len size 0#usize
+  ok { self2 with owed := t }
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::admit_solicited]:
+    Source: 'layers/link/src/discovery.rs' -/
+def discovery.Link.admit_solicited
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) :
+  Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp))
+  := do
+  let s ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
+  let i := Slice.len s
+  let self1 ←
+    if self.owed_len = i
+    then discovery.Link.prune_owed memoryMemoryInst self now
+    else ok self
+  let s1 ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed
+  let i1 := Slice.len s1
+  ok (self1.owed_len < i1, self1)
 
 end fictionet_layer_link

@@ -14,6 +14,7 @@ struct Heap;
 impl Memory for Heap {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
+    type Listeners = [fictionet_layer_tcp::Listener; fictionet_layer_tcp::LISTENERS];
     type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
@@ -21,11 +22,18 @@ impl Memory for Heap {
 type Host = Tcp<Heap>;
 
 /// A host of `connections` rows of `receive_bytes` and `send_bytes`, its
-/// run tables as large as its buffers can need, its arenas made as `layout`
-/// says.
+/// scoreboard as large as its buffers can need and the default cap of
+/// held runs, its arenas made as `layout` says.
 fn made(connections: usize, receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
     let runs = runs_for(receive_bytes.max(send_bytes));
-    made_with_runs(connections, receive_bytes, send_bytes, runs, seed)
+    made_with_tables(
+        connections,
+        receive_bytes,
+        send_bytes,
+        runs,
+        fictionet_layer_tcp::EARLY_RUNS,
+        seed,
+    )
 }
 
 /// A host of `connections` rows of `receive_bytes` and `send_bytes`, each
@@ -37,11 +45,26 @@ fn made_with_runs(
     runs: usize,
     seed: u32,
 ) -> Host {
+    made_with_tables(connections, receive_bytes, send_bytes, runs, runs, seed)
+}
+
+/// A host of `connections` rows of `receive_bytes` and `send_bytes`, a
+/// scoreboard of `runs` places and at most `early_runs` held runs, its
+/// arenas made as `layout` says.
+fn made_with_tables(
+    connections: usize,
+    receive_bytes: usize,
+    send_bytes: usize,
+    runs: usize,
+    early_runs: usize,
+    seed: u32,
+) -> Host {
     let config = Config {
         connections,
         receive_bytes,
         send_bytes,
         runs,
+        early_runs,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -50,7 +73,7 @@ fn made_with_runs(
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -251,7 +274,7 @@ fn timeout_after_path_mtu_reduction_uses_current_segment_size() {
         false,
         seq,
     );
-    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 60);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 512);
     let deadline = a.rows[0].incarnation.timers.retransmit;
     a.tick(deadline);
     assert!(
@@ -284,23 +307,15 @@ fn disabling_nagle_releases_already_buffered_small_send() {
 
 #[test]
 fn sack_only_ack_respects_reduced_path_payload_limit() {
-    use fictionet_interface_datagrams::IcmpMessage;
     use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
-    let (mut a, _) = open_pair();
+    let (mut a, mut b) = open_pair();
     let mut out = [0; 1600];
     a.rows[0].send(&[1; 1000]).unwrap();
-    a.pull(&mut out, 10).unwrap();
-    let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
-    a.rows[0].icmp_error(
-        IcmpMessage {
-            kind: 3,
-            code: 4,
-            rest: [0, 0, 0, 68],
-        },
-        false,
-        seq,
-    );
+    assert_eq!(a.choose(10).map(|(len, _)| len), Some(1020));
+    a.too_large_chosen(10, 68);
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 28);
+    settle(&mut a, &mut b, 10);
+    let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
     let net = Network::V4 {
         source: B,
         destination: A,
@@ -1121,6 +1136,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         receive_bytes: 1024,
         send_bytes: 512,
         runs: 5,
+        early_runs: 6,
         resets: 3,
     };
     let need = layout(&config);
@@ -1128,7 +1144,8 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert_eq!(need.owed, 3);
     assert_eq!(need.buffer_bytes, 2 * (1024 + 512));
     assert_eq!(need.runs, 5);
-    assert_eq!(need.run_places, 2 * 2 * 5);
+    assert_eq!(need.early, 6);
+    assert_eq!(need.run_places, 2 * (5 + 6));
     let tables = |n: usize, rx: usize, tx: usize, early: usize, sacked: usize| {
         (0..n)
             .map(|_| {
@@ -1141,7 +1158,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
             })
             .collect::<Vec<Conn<Vec<u8>, Vec<Run>>>>()
     };
-    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 5, 5);
+    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 6, 5);
     let make = |rows: Vec<Conn<Vec<u8>, Vec<Run>>>, owed: usize| {
         Tcp::<Heap>::new(
             &config,
@@ -1158,9 +1175,9 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert!(!make(rows(2, 1024, 512), 2));
     assert!(!make(rows(2, 1023, 512), 3));
     assert!(!make(rows(2, 1024, 511), 3));
-    assert!(make(tables(2, 1024, 512, 6, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 4, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 5, 4), 3));
+    assert!(make(tables(2, 1024, 512, 7, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 5, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 6, 4), 3));
     assert!(!make(tables(2, 1024, 512, 0, 0), 3));
     let none = Config {
         resets: 0,
@@ -1191,13 +1208,14 @@ fn resets_owed_fill_the_owed_arena() {
         receive_bytes: 4096,
         send_bytes: 4096,
         runs: runs_for(4096),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: 2,
     };
     let arenas = Arenas {
         rows: vec![Conn::closed(
             vec![0; 4096],
             vec![0; 4096],
-            vec![Run::EMPTY; runs_for(4096)],
+            vec![Run::EMPTY; fictionet_layer_tcp::EARLY_RUNS],
             vec![Run::EMPTY; runs_for(4096)],
         )],
         owed: vec![NO_RESET; 2],
@@ -1550,8 +1568,9 @@ fn host_open_collision_and_must42() {
 }
 
 /// Gap 6 (RFC 5961 §7 & RFC 6191): challenge-ACKs are rate-limited per
-/// second, and a fresh SYN in TIME-WAIT with a higher sequence number
-/// reopens the connection with an ISS strictly above the old `SND.NXT`.
+/// second, and a fresh SYN in TIME-WAIT with a higher sequence number is
+/// handed to the listener on the port, whose ISS is strictly above the old
+/// `SND.NXT`.
 #[test]
 fn challenge_ack_rate_limit_and_time_wait_reuse() {
     use fictionet_layer_tcp::{Bound, wire};
@@ -1563,24 +1582,27 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
         local_port: 15000,
         remote_port: 80,
     };
-    let mut a = host(1, 31);
+    let mut a = host(2, 31);
     let mut b = host(1, 32);
     b.listen(0, 80, Bound::Any).unwrap();
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
 
-    // Rate-limit challenge-ACKs on `b` to 2 per second; verify budget & 1000 ms rollover.
-    b.rows[0].set_challenge_ack_limit(2);
-    b.rows[0].now = 1_000;
-    let mut acks = 0u32;
-    for _ in 0..5 {
+    // Rate-limit challenge-ACKs on `b` to 1 per second; verify the 500 ms
+    // pace (Linux's per-socket limit), the budget and the 1000 ms rollover.
+    b.rows[0].set_challenge_ack_limit(1);
+    let mut acks = Vec::new();
+    for now in [1_000, 1_000, 1_499, 1_500, 1_999] {
+        b.rows[0].now = now;
         b.rows[0].incarnation.ack_owed = false;
         b.rows[0].owe_challenge_ack();
-        if b.rows[0].incarnation.ack_owed {
-            acks += 1;
-        }
+        acks.push(b.rows[0].incarnation.ack_owed);
     }
-    assert_eq!(acks, 2, "RFC 5961 §7 must cap challenge ACKs at limit");
+    assert_eq!(
+        acks,
+        [true, false, false, false, false],
+        "paced at 500 ms, then RFC 5961 §7 caps challenge ACKs at the limit"
+    );
     b.rows[0].now = 2_000;
     b.rows[0].incarnation.ack_owed = false;
     b.rows[0].owe_challenge_ack();
@@ -1597,6 +1619,7 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     settle(&mut a, &mut b, 20);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     let prev_snd_max = wire(a.rows[0].incarnation.send.next);
+    a.listen(1, 15000, Bound::Any).unwrap();
 
     // Peer `b` (now CLOSED) initiates a new connection on the exact same 4-tuple
     // with a higher sequence number.
@@ -1613,10 +1636,11 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     b2.rows[0].seat_iss(wire(a.rows[0].incarnation.recv.next).wrapping_add(100));
     let (n, net) = b2.pull(&mut out, 5_000).unwrap();
     a.take(&net, &out[..n], Syns::Taken, 5_000);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
-        a.rows[0].incarnation.state,
+        a.rows[1].incarnation.state,
         State::SynReceived,
-        "RFC 6191 must reopen TIME-WAIT on higher-seq SYN"
+        "RFC 6191: the higher-seq SYN in TIME-WAIT goes to the listener"
     );
     let (n2, _) = a.pull(&mut out, 5_000).unwrap();
     let new_iss = seq_of(&out[..n2]);
@@ -1657,6 +1681,9 @@ fn configured_listener() -> Host {
         TcpSetting::R2Ms(45_000),
         TcpSetting::UserTimeoutMs(40_000),
         TcpSetting::KeepAliveMs(30_000),
+        TcpSetting::KeepAliveIntvlMs(11_000),
+        TcpSetting::KeepAliveProbes(4),
+        TcpSetting::FinTimeoutMs(25_000),
         TcpSetting::Reports(false),
         TcpSetting::Tos(0x28),
         TcpSetting::HopLimit(TcpHopLimit::Set(37)),
@@ -1682,6 +1709,9 @@ fn assert_lifecycle_settings(
         r2_ms,
         user_timeout_ms,
         keep_alive_ms,
+        keep_alive_intvl_ms,
+        keep_alive_probes,
+        fin_timeout_ms,
         reports,
         tos,
         hop_limit,
@@ -1700,6 +1730,9 @@ fn assert_lifecycle_settings(
     assert_eq!(r2_ms, 45_000);
     assert_eq!(user_timeout_ms, 40_000);
     assert_eq!(keep_alive_ms, 30_000);
+    assert_eq!(keep_alive_intvl_ms, 11_000);
+    assert_eq!(keep_alive_probes, 4);
+    assert_eq!(fin_timeout_ms, 25_000);
     assert_eq!(reports, ReportSwitch::Off);
     assert_eq!(tos, 0x28);
     assert_eq!(hop_limit, Some(37));
@@ -1773,74 +1806,6 @@ fn receive_lifecycle_segment(listener: &mut Host, now: u64, sequence: u32, flags
         ),
         Arrived::Row(0)
     );
-}
-
-#[test]
-fn settings_survive_a_successful_time_wait_reopen() {
-    let (mut peer, mut listener) = listener_in_time_wait(&[], 0);
-    let old_next = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
-    peer.connect(0, LIFECYCLE_ENDS, 100).unwrap();
-    peer.rows[0].set_ecn(true);
-    peer.rows[0].seat_iss(old_next.wrapping_add(100));
-
-    let mut bytes = [0; 1600];
-    let (len, net) = peer.pull(&mut bytes, 100).unwrap();
-    listener.take(&net, &bytes[..len], Syns::Taken, 100);
-    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
-    assert_lifecycle_settings(&listener.rows[0], 7, 2300);
-    assert_eq!(settle(&mut peer, &mut listener, 100), 2);
-    assert_eq!(listener.rows[0].incarnation.state, State::Established);
-    assert_eq!(
-        listener.rows[0].incarnation.agreed.stamps,
-        fictionet_layer_tcp::Stamps::Off
-    );
-    assert_eq!(
-        listener.rows[0].incarnation.agreed.ecn,
-        fictionet_layer_tcp::Ecn::On
-    );
-    assert_lifecycle_settings(&listener.rows[0], 7, 2300);
-}
-
-#[test]
-fn settings_updated_during_a_failed_reopen_survive_time_wait_restoration() {
-    use fictionet_interface_streams::tcp::TcpSetting;
-    let (_, mut listener) = listener_in_time_wait(&[], 0);
-    let deadline = listener.rows[0].incarnation.timers.time_wait;
-    let next = listener.rows[0].incarnation.recv.next;
-    let new_syn = fictionet_layer_tcp::wire(next).wrapping_add(100);
-
-    receive_lifecycle_segment(&mut listener, 100, new_syn, fictionet_layer_tcp::SYN);
-    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
-    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckLimit(11));
-    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckIntervalMs(1800));
-    let reset_seq = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
-    receive_lifecycle_segment(&mut listener, 102, reset_seq, fictionet_layer_tcp::RST);
-
-    assert_eq!(listener.rows[0].incarnation.state, State::TimeWait);
-    assert_eq!(listener.rows[0].incarnation.timers.time_wait, deadline);
-    assert_eq!(listener.rows[0].incarnation.recv.next, next);
-    assert_lifecycle_settings(&listener.rows[0], 11, 1800);
-}
-
-#[test]
-fn a_lower_challenge_limit_applies_to_the_restored_bucket() {
-    use fictionet_interface_streams::tcp::TcpSetting;
-    let (_, mut listener) = listener_in_time_wait(&[], 4);
-    assert_eq!(listener.rows[0].incarnation.challenge.count, 4);
-    let deadline = listener.rows[0].incarnation.timers.time_wait;
-    let new_syn =
-        fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next).wrapping_add(100);
-
-    receive_lifecycle_segment(&mut listener, 100, new_syn, fictionet_layer_tcp::SYN);
-    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
-    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckLimit(2));
-    let reset_seq = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
-    receive_lifecycle_segment(&mut listener, 102, reset_seq, fictionet_layer_tcp::RST);
-
-    assert_eq!(listener.rows[0].incarnation.state, State::TimeWait);
-    assert_eq!(listener.rows[0].incarnation.timers.time_wait, deadline);
-    assert_eq!(listener.rows[0].incarnation.challenge.count, 2);
-    assert_lifecycle_settings(&listener.rows[0], 2, 2300);
 }
 
 #[test]
@@ -2021,8 +1986,9 @@ fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
 /// section 3.10.7.4, RFC 2018 section 4). A receiver with tables of 64
 /// places keeps 40 runs of early text, each apart from the next, and its
 /// acknowledgment reports the newest first. With tables of 4 places the
-/// fifth new run is dropped, as a segment lost on the way, while text that
-/// joins a run it holds is still taken.
+/// fifth new run is not held, as a segment lost on the way, and nothing
+/// held is dropped for it (RFC 2018 section 8), while text that joins a
+/// run it holds is still taken.
 #[test]
 fn run_tables_hold_as_many_runs_as_their_arenas() {
     let up = Network::V4 {
@@ -2070,17 +2036,26 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         b.take(&up, &segments[2 * k + 1], Syns::Taken, 3);
     }
     assert_eq!(b.rows[0].early.len, 4);
+    let four: Vec<Run> = b.rows[0].early.rows[..4].to_vec();
     b.take(&up, &segments[9], Syns::Taken, 3);
+    assert_eq!(b.rows[0].early.len, 4, "the fifth run is not held");
     assert_eq!(
-        b.rows[0].early.len, 4,
-        "evicting the highest run keeps the table at capacity"
+        &b.rows[0].early.rows[..4],
+        &four[..],
+        "nothing held is dropped"
     );
     let (n, _) = b.pull(&mut out, 3).unwrap();
-    let newest = seq_of(&segments[9]);
+    let refused = seq_of(&segments[9]);
+    let latest = seq_of(&segments[7]);
+    let blocks = sack_blocks(&out[..n]);
+    assert!(
+        !blocks.contains(&(refused, refused.wrapping_add(20))),
+        "the segment not held is not reported"
+    );
     assert_eq!(
-        sack_blocks(&out[..n])[0],
-        (newest, newest.wrapping_add(20)),
-        "RFC 2018 §8: first SACK block reports the newest segment after evicting highest run"
+        blocks[0],
+        (latest, latest.wrapping_add(20)),
+        "RFC 2018 §4: the first SACK block reports the latest segment held"
     );
     b.take(&up, &segments[2], Syns::Taken, 4);
     assert_eq!(b.rows[0].early.len, 3, "text joining two runs is taken");
@@ -2379,7 +2354,7 @@ fn cubic_rfc9438_fixed_point() {
     let mut conn = Conn::closed(
         vec![0; 4096],
         vec![0; 4096],
-        vec![Run::EMPTY; runs_for(4096)],
+        vec![Run::EMPTY; fictionet_layer_tcp::EARLY_RUNS],
         vec![Run::EMPTY; runs_for(4096)],
     );
     assert_eq!(conn.settings.algorithm, Algorithm::Reno);
@@ -2498,9 +2473,9 @@ fn timestamps_opt_in_and_default_off() {
 #[test]
 fn ssthresh_recomputed_when_timer_resend_has_not_been_sent() {
     use fictionet_layer_tcp::Algorithm;
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, Some(500), false);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, Some(1460), false);
     #[cfg(feature = "cubic")]
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, Some(700), false);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, Some(2044), false);
 }
 
 /// A timer resend the lower layer refuses counts as sent and lost on the wire,
@@ -2524,13 +2499,14 @@ fn check_ssthresh_after_unsent_timer_resend(
     use fictionet_interface_datagrams::IcmpMessage;
     let (mut sender, _) = open_pair();
     sender.rows[0].set_congestion_control(algorithm);
-    sender.rows[0].send(&[1; 1000]).unwrap();
+    let mss = sender.rows[0].incarnation.congestion.mss;
+    assert_eq!(mss, 1460);
+    sender.rows[0].send(&[1; 2920]).unwrap();
     let mut out = [0; 1600];
     sender.pull(&mut out, 10).unwrap();
+    sender.pull(&mut out, 10).unwrap();
     let una = sender.rows[0].incarnation.send.una;
-    assert_eq!(sender.rows[0].incarnation.send.max - una, 1000);
-    let mss = sender.rows[0].incarnation.congestion.mss;
-    assert!(mss > 500);
+    assert_eq!(sender.rows[0].incarnation.send.max - una, 2920);
 
     let first_expiry = sender.rows[0].incarnation.timers.retransmit;
     sender.tick(first_expiry);
@@ -2545,7 +2521,7 @@ fn check_ssthresh_after_unsent_timer_resend(
         false,
         fictionet_layer_tcp::wire(una),
     );
-    assert_eq!(sender.rows[0].incarnation.congestion.mss, 60);
+    assert_eq!(sender.rows[0].incarnation.congestion.mss, 512);
     assert_eq!(sender.rows[0].incarnation.send.next, una);
     if refuse {
         assert!(sender.choose(first_expiry).is_some());
@@ -2762,7 +2738,7 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         (v4_ends, 80u16, 401u32, 402u32),
         (v6_ends, 443u16, 403u32, 404u32),
     ] {
-        let mut a = host(1, seed_a);
+        let mut a = host(2, seed_a);
         let mut b = host(1, seed_b);
         b.listen(0, listen_port, fictionet_layer_tcp::Bound::Any)
             .unwrap();
@@ -2821,6 +2797,9 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         assert!(matches!(a.rows[0].incarnation.state, State::TimeWait));
         assert!(matches!(b.rows[0].incarnation.state, State::Closed));
         let prev_ts_recent = a.rows[0].incarnation.ts_recent;
+        a.listen(1, ends.local_port, fictionet_layer_tcp::Bound::Any)
+            .unwrap();
+        a.rows[1].set_timestamps(true);
 
         // RFC 6191 same-tuple reincarnation while `a` is in TIME-WAIT: `b` opens
         // actively to `a` on the same 4-tuple at a later time (`t = 50`).
@@ -2831,11 +2810,12 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
             "same 4-tuple must keep identical timestamp offset across incarnations"
         );
         settle_any(&mut b, &mut a, 50);
-        assert!(matches!(a.rows[0].incarnation.state, State::Established));
+        assert!(matches!(a.rows[0].incarnation.state, State::Closed));
+        assert!(matches!(a.rows[1].incarnation.state, State::Established));
         assert!(matches!(b.rows[0].incarnation.state, State::Established));
         assert_eq!(
-            a.rows[0].incarnation.send_cold.ts_offset, a_ts_off,
-            "TIME-WAIT reopen must preserve server timestamp offset"
+            a.rows[1].incarnation.send_cold.ts_offset, a_ts_off,
+            "the listener the SYN is handed to keeps the timestamp offset"
         );
         assert_eq!(
             b.rows[0].incarnation.send_cold.ts_offset, b_ts_off,
@@ -2843,7 +2823,7 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         );
         // Timestamp advanced strictly from the prior incarnation (50 > 25).
         assert_eq!(
-            a.rows[0].incarnation.ts_recent.wrapping_sub(prev_ts_recent),
+            a.rows[1].incarnation.ts_recent.wrapping_sub(prev_ts_recent),
             25
         );
     }
@@ -2975,5 +2955,55 @@ fn ssthresh_after_a_refused_timer_resend_follows_what_went() {
         carried,
         "ssthresh is held exactly when a timer retransmission carried SND.UNA \
          (resent {resent:?}, SND.UNA {wire_una})"
+    );
+}
+
+/// DST round 13, seed 18014136 (ours>gvisor conn 16, a crashed peer whose
+/// RSTs are lost): the peer sends its old SYN again and again, each answered
+/// at once by this end's ACK, and each ACK by the peer's RST and SYN: a
+/// million frames in 1.8 s. RFC 9293 3.10.7.4 and RFC 5961 4.2: a SYN in a
+/// synchronized state, whatever its sequence number, gets a challenge ACK;
+/// RFC 5961 7: "an implementation SHOULD include an ACK throttling
+/// mechanism". Linux sends an out-of-window SYN to `syn_challenge`, whose
+/// challenge ACK goes through the per-socket `__tcp_oow_rate_limited`.
+#[test]
+fn an_old_syn_again_in_established_is_answered_at_most_once_per_pace() {
+    let mut a = host(1, 1000);
+    let mut b = host(1, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    let mut out = vec![0u8; 1600];
+    let w = a.pull(&mut out, 1).unwrap();
+    let syn = out[..w.0].to_vec();
+    let a_to_b = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let _ = b.take(&a_to_b, &syn, Syns::Taken, 1);
+    settle(&mut a, &mut b, 1);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    a.rows[0].send(&[1; 100]).unwrap();
+    settle(&mut a, &mut b, 2);
+    let mut replies = 0;
+    for k in 0..5u64 {
+        let _ = b.take(&a_to_b, &syn, Syns::Taken, 10 + k);
+        while b.pull(&mut out, 10 + k).is_some() {
+            replies += 1;
+        }
+    }
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(
+        replies, 1,
+        "five copies of the old SYN within 5 ms: one challenge ACK, the rest paced"
     );
 }

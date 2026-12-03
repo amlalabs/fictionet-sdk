@@ -21,8 +21,12 @@ use fictionet_codec::checksum::{Internet, internet};
 
 use crate::ip::{Direction, check_v4_option_contents};
 
-/// The fixed header's length in octets, and the least IHL times four.
+/// The minimum header length in octets (RFC 791 section 3.1).
 pub const HEADER_MIN: usize = 20;
+/// The fragment offset unit in octets (RFC 791 section 3.1).
+pub const FRAGMENT_OFFSET_UNIT: usize = 8;
+/// Minimum IPv4 datagram size forwarded without fragmentation (RFC 791 section 3.2).
+pub const MIN_FORWARD_MTU: u16 = 68;
 /// The most octets a header has: an IHL of fifteen.
 pub const HEADER_MAX: usize = 60;
 /// The most octets a datagram has: Total Length is sixteen bits.

@@ -7,10 +7,12 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
+public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+public import FictionetLayerTcp.Groups.conn_Incarnation_EMPTY
+public import FictionetLayerTcp.Groups.FLOW_END
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,6 +28,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::reset_closed_in_place]:
@@ -52,23 +57,30 @@ def conn.Conn.reset_closed_in_place
   let r3 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.sacked
+  let f ← flight.Flight.clear self.flight
   ok
     {
-      incarnation := i,
-      recovery_exit := none,
-      settings := conn.Settings.DEFAULT,
-      owes := false,
-      changed := false,
-      now := 0#u64,
-      bound := conn.Bound.Any,
-      reset := conn.Reset.None,
-      generation := 0#u64,
-      reports := conn.Reports.EMPTY,
-      reopen := conn.ReopenState.NONE,
-      sacked := r3,
-      send_buffer := r,
-      recv_buffer := r1,
-      early := r2
+      self
+        with
+        incarnation := i,
+        recovery_exit := none,
+        settings := conn.Settings.DEFAULT,
+        orphaned := false,
+        owes := false,
+        changed := false,
+        flow_next := FLOW_END,
+        flow_filed := FLOW_END,
+        now := 0#u64,
+        bound := conn.Bound.Any,
+        reset := conn.Reset.None,
+        generation := 0#u64,
+        reports := conn.Reports.EMPTY,
+        reopen := conn.ReopenState.NONE,
+        sacked := r3,
+        flight := f,
+        send_buffer := r,
+        recv_buffer := r1,
+        early := r2
     }
 
 end fictionet_layer_tcp

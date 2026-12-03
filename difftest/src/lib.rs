@@ -85,14 +85,46 @@ pub mod ours {
     }
 
     /// Octets queued in SYN-RECEIVED that went with a connection returned
-    /// to LISTEN. This branch's socket does not report them.
-    const fn abandoned(_: &mut tcp::Socket<'_>) -> u64 {
-        0
+    /// to LISTEN.
+    const fn abandoned(socket: &mut tcp::Socket<'_>) -> u64 {
+        socket.take_abandoned()
     }
 
-    /// This branch's stack takes one seed.
-    const fn seed_sources(config: &mut Config, seed: u64) {
-        config.random_seed = seed;
+    /// The world draws one seed per entropy source from its own stream
+    /// keyed by `seed`.
+    fn seed_sources(config: &mut Config, seed: u64) {
+        let mut world = {
+            let mut key = [0; 32];
+            key[..8].copy_from_slice(&seed.to_le_bytes());
+            fictionet_core::Stream::new(key)
+        };
+        let mut draw = || {
+            let mut seed = [0; 32];
+            world.fill(&mut seed);
+            seed
+        };
+        config.isn_key = fictionet_core::IsnKey::new(draw());
+        config.ports = fictionet_core::PortSource::new(draw());
+        config.cookie_key = fictionet_core::CookieKey::new(draw());
+        config.nd = fictionet_net::iface::LinkSources {
+            nd: fictionet_core::NdSource::new(draw()),
+            dad: fictionet_core::DadSource::new(draw()),
+        };
+        config.dhcp = fictionet_core::DhcpSource::new(draw());
+        config.dns = fictionet_core::DnsSource::new(draw());
+    }
+
+    /// The server idle timeout the harness gives the DNS engine, in
+    /// milliseconds: the harness's own choice, as no RFC fixes one (RFC
+    /// 7766 section 6.2.3); the host only opens connections to servers.
+    const DNS_SERVER_IDLE_MS: u64 = 1_000;
+
+    /// The host's socket set, with the DNS timers its DNS sockets need.
+    fn new_sockets() -> SocketSet<'static> {
+        let mut sockets = SocketSet::new(Vec::new());
+        let timed = sockets.set_dns_timers(dns::DnsTimers::new(DNS_SERVER_IDLE_MS));
+        debug_assert!(timed, "the DNS timers are in the engine's ranges");
+        sockets
     }
 
     const NAME: &str = "fictionet";
@@ -114,6 +146,11 @@ pub mod smol {
     /// smoltcp takes one seed.
     const fn seed_sources(config: &mut Config, seed: u64) {
         config.random_seed = seed;
+    }
+
+    /// The host's socket set.
+    fn new_sockets() -> SocketSet<'static> {
+        SocketSet::new(Vec::new())
     }
 
     const NAME: &str = "smoltcp";

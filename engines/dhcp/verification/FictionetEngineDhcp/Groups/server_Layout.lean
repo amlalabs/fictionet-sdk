@@ -29,6 +29,7 @@ structure server.Layout where
   bindings : Std.Usize
   offers : Std.Usize
   declined : Std.Usize
+  places : Std.Usize
   joined : Std.Usize
 
 /-- [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Layout}::clone]:
@@ -69,7 +70,10 @@ def server.Layout.Insts.CoreCmpPartialEqLayout.eq
     if self.offers = other.offers
     then
       if self.declined = other.declined
-      then ok (self.joined = other.joined)
+      then
+        if self.places = other.places
+        then ok (self.joined = other.joined)
+        else ok false
       else ok false
     else ok false
   else ok false
@@ -114,13 +118,21 @@ def server.layout
     if limits.declined > i1
     then ok none
     else
-      let i2 ← inside1 + limits.declined
-      ok (some
-        {
-          bindings := limits.leases,
-          offers := limits.offers,
-          declined := i2,
-          joined := server.request.JOINED_BYTES
-        })
+      let heads := Slice.len pools
+      let i2 ← i1 / 2#usize
+      if heads > i2
+      then ok none
+      else
+        let i3 ← inside1 + limits.declined
+        let i4 ← 2#usize * heads
+        let i5 ← inside1 + i4
+        ok (some
+          {
+            bindings := limits.leases,
+            offers := limits.offers,
+            declined := i3,
+            places := i5,
+            joined := server.request.JOINED_BYTES
+          })
 
 end fictionet_engine_dhcp

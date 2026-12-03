@@ -4,11 +4,14 @@ public import Aeneas
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.OwedUp
+public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerLink.Groups.memory_Config
-public import FictionetLayerLink.Groups.nd_ADDRESSES6
+public import FictionetLayerLink.Groups.memory_at_least_one
 public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.nd_Router6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,23 +29,27 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
 /-- [fictionet_stack::link_layer]:
     Source: 'stack/src/lib.rs' -/
 def link_layer
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (seed : Std.U64) :
+  (mtu : Std.U32) (sources : fictionet_layer_link.Sources) :
   Result (Option (fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
     (Array Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize)
     (Array fictionet_layer_link.nd.Own 4#usize) (Array
     fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-    fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-    8#usize)))
+    fictionet_layer_link.nd.Router6 2#usize) (Array
+    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
+    8#usize) (Array fictionet_layer_link.OwedUp 32#usize)))
   := do
   let a ←
-    fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8.arrays
-  fictionet_layer_link.Link.new
-    fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-    fictionet_layer_link.memory.Config.DEFAULT a medium address seed
+    fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays
+  fictionet_layer_link.Link.new_with_mtu
+    fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+    fictionet_layer_link.memory.Config.DEFAULT a medium address sources mtu
 
 end fictionet_stack

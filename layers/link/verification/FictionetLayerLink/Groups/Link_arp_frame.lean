@@ -4,9 +4,8 @@ public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_owe_up
-public import FictionetLayerLink.Groups.discovery_Link_prune_owed_loop0
-public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
-public import FictionetLayerLink.Groups.Link_unheld_live
+public import FictionetLayerLink.Groups.nd_Nd_resolved
+public import FictionetLayerLink.Groups.Insert
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,19 +22,25 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::arp_frame]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::arp_frame]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.arp_frame
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (p : Slice Std.U8) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (p : Slice Std.U8) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
@@ -48,14 +53,13 @@ def Link.arp_frame
         if self.now >= self.due
         then discovery.Link.timers memoryMemoryInst self self.now
         else ok self
-      if self2.owed_len > 0#usize
-      then discovery.Link.prune_owed memoryMemoryInst self2 self.now
-      else ok self2
+      discovery.Link.prune_owed memoryMemoryInst self2 self.now
     else ok self
-  let (b, self2) ←
-    discovery.Link.reclaim_unready_owed memoryMemoryInst self1 self.now
-  if b
-  then Link.arp memoryMemoryInst self2 self.now p
-  else ok self2
+  let s1 ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed
+  let i1 := Slice.len s1
+  if self1.owed_len = i1
+  then ok self1
+  else Link.arp memoryMemoryInst self1 self.now p
 
 end fictionet_layer_link

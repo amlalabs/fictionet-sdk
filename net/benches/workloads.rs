@@ -12,7 +12,54 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 
 fn main() {
+    if let Ok(spec) = std::env::var("FICTIONET_LOOP") {
+        run_loop(&spec);
+        return;
+    }
     fictionet_bench_support::main();
+}
+
+/// `FICTIONET_LOOP="<row> <stack> <calls>"`: builds the row's world and makes
+/// that many calls, nothing else, for counters taken around the whole
+/// process (`perf stat`), the same way for every stack: the difference
+/// between two call counts, divided by the difference, is one call. Rows:
+/// `bulk` (`eth_bulk_1460`), `stream` (`tcp_stream_64k`), `rpc`
+/// (`tcp_rpc_pingpong`), `lifecycle` (`tcp_lifecycle`).
+fn run_loop(spec: &str) {
+    let parts: Vec<&str> = spec.split_whitespace().collect();
+    let [row, stack, calls] = parts[..] else {
+        panic!("FICTIONET_LOOP is \"<row> <stack> <calls>\"");
+    };
+    let calls: usize = calls.parse().expect("calls is a number");
+    macro_rules! rows {
+        ($m:ident, $net:ident) => {{
+            use $net::phy::Medium;
+            match row {
+                "bulk" => {
+                    let mut w = $m::World::new(Medium::Ethernet, true);
+                    (0..calls).for_each(|_| w.stream(1460));
+                }
+                "stream" => {
+                    let mut w = $m::World::new(Medium::Ip, true);
+                    (0..calls).for_each(|_| w.stream(64 * 1024));
+                }
+                "rpc" => {
+                    let mut w = $m::World::new(Medium::Ip, true);
+                    (0..calls).for_each(|_| w.rpc_pingpong(128));
+                }
+                "lifecycle" => {
+                    let mut w = $m::World::new(Medium::Ip, false);
+                    (0..calls).for_each(|_| w.lifecycle(256));
+                }
+                _ => panic!("no row {row}"),
+            }
+        }};
+    }
+    match stack {
+        "smoltcp" => rows!(smol, smoltcp),
+        "fictionet" => rows!(ours, fictionet_net),
+        _ => panic!("no stack {stack}"),
+    }
 }
 
 macro_rules! program {

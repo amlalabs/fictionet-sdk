@@ -14,18 +14,19 @@ use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{
-    ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
-    Config as IpConfig, FREE, Ip, Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message,
-    NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES,
-    Refusal as IpRefusal, Route4, Route6, SLOTS, Slot, reassembly_bytes,
+    Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
+    Limits as IpLimits, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4,
+    NO_ROUTE6, Refusal as IpRefusal, Route4, Route6, Slot,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
+    Memory as LinkMemory,
 };
 use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
 
 pub use tx::{
-    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
+    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthPlan, UdpEthStep,
+    UdpIpPlan, UdpIpStep,
 };
 
 /// High bit reserved on generation stamps so a facade can flag auxiliary
@@ -33,66 +34,55 @@ pub use tx::{
 /// sockets in a single comparison.
 pub const AUX_GEN_BIT: u64 = 1 << 63;
 
-/// The most data octets of a datagram the stack reassembles.
+/// The default data capacity of an inline reassembly arena.
 ///
 /// That is `EMTU_R` less the header: a full 1500-octet Ethernet frame's
 /// datagram, and the 1500-octet IPv6 packet a node must reassemble (RFC
 /// 8200 section 5); RFC 1122 section 3.3.2 asks at least 576 octets.
 pub const REASSEMBLY_DATA: usize = 1504;
 
+/// Storage supplied by the default inline stack, before caller limits are applied.
+pub const INLINE_IP_LAYOUT: fictionet_layer_ip::Layout = fictionet_layer_ip::layout(
+    &IpLimits::new(fictionet_layer_ip::MESSAGE_MAX, REASSEMBLY_DATA),
+);
+
+/// The IP layer's reassembly slots: one per page, so the memory the
+/// fragments hold bounds reassembly, not the count of datagrams.
+pub const REASSEMBLY_SLOTS: usize = INLINE_IP_LAYOUT.slots;
+
 /// Fixed byte capacity of the IP layer's reassembly arena.
-pub const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
+pub const REASSEMBLY_BYTES: usize = INLINE_IP_LAYOUT.reassembly_bytes;
 
 /// Fixed byte capacity of the IP layer's queued ICMP message arena.
-pub const MESSAGE_BYTES: usize = QUEUE * MESSAGE_MAX;
+pub const MESSAGE_BYTES: usize = INLINE_IP_LAYOUT.messages_bytes;
 
-/// The most addresses an interface holds, matching smoltcp's default.
-pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_layer_link::IPV4_BROADCASTS;
+/// Combined IPv4 and IPv6 address capacity of the inline IP layer.
+pub const IFACE_MAX_ADDR_COUNT: usize = INLINE_IP_LAYOUT.addresses4 + INLINE_IP_LAYOUT.addresses6;
 
 /// The IP layer's memory in a [`Stack`]: fixed-size arrays for every table
 /// and byte arena, requiring no heap allocation.
 pub struct IpArena;
 
 impl IpMemory for IpArena {
-    type Addresses4 = [Cidr4; IP_ADDRESSES];
-    type Addresses6 = [Cidr6; IP_ADDRESSES];
-    type Routes4 = [Route4; IP_ROUTES];
-    type Routes6 = [Route6; IP_ROUTES];
-    type Slots = [Slot; SLOTS];
+    type Addresses4 = [Cidr4; INLINE_IP_LAYOUT.addresses4];
+    type Addresses6 = [Cidr6; INLINE_IP_LAYOUT.addresses6];
+    type Routes4 = [Route4; INLINE_IP_LAYOUT.routes4];
+    type Routes6 = [Route6; INLINE_IP_LAYOUT.routes6];
+    type Slots = [Slot; REASSEMBLY_SLOTS];
     type Reassembly = [u8; REASSEMBLY_BYTES];
-    type Messages = [Message; QUEUE];
+    type Messages = [Message; INLINE_IP_LAYOUT.messages];
     type MessageBytes = [u8; MESSAGE_BYTES];
-}
-
-/// The secret key of TCP's ISNs from the interface's seed (RFC 6528 section
-#[must_use]
-pub const fn key_of_seed(seed: u64) -> [u8; 32] {
-    let mut key = [0; 32];
-    let octets = seed.to_le_bytes();
-    let mut at = 0;
-    while at < 8 {
-        key[at] = octets[at];
-        at += 1;
-    }
-    key
-}
-
-/// The next value of the interface's random stream, drawn from `draw`
-/// (xorshift64*).
-pub const fn next_random(draw: &mut u64) -> u32 {
-    let mut x = *draw;
-    x ^= x >> 12;
-    x ^= x << 25;
-    x ^= x >> 27;
-    *draw = x;
-    (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32
+    type PathMtu4 = [fictionet_layer_ip::PathMtu4; INLINE_IP_LAYOUT.path_mtu_entries.0];
+    type PathMtu6 = [fictionet_layer_ip::Pmtu6; INLINE_IP_LAYOUT.path_mtu_entries.1];
+    type Groups4 = [u32; INLINE_IP_LAYOUT.multicast_groups.0];
+    type Groups6 = [u128; INLINE_IP_LAYOUT.multicast_groups.1];
+    type Peers = [fictionet_layer_ip::Peer; INLINE_IP_LAYOUT.peers];
 }
 
 /// An ephemeral port for an active open that names none (RFC 6056 section
-/// 3.3.1).
-pub const fn ephemeral_port(draw: &mut u64) -> u16 {
-    let sample = next_random(draw);
-    fictionet_layer_tcp::ephemeral_port(sample)
+/// 3.3.1), drawn from the interface's port stream `random`.
+pub fn ephemeral_port(random: &mut fictionet_core::Stream) -> u16 {
+    fictionet_layer_tcp::ephemeral_port(random.random_u32())
 }
 
 /// Selects the IPv4 source address for `destination`: the first configured
@@ -160,54 +150,61 @@ pub const fn config_gen_hash(v4: u32, v6: u128, s4: usize, s6: usize) -> u64 {
 
 /// Mixes every address of `addresses` into one word, so a change of any
 /// address changes the configuration generation stamp.
-const fn addresses_hash(addresses: &UdpAddresses) -> u64 {
-    let v4 = &addresses.v4;
-    let v6 = &addresses.v6;
+fn addresses_hash(v4: &[Cidr4], v6: &[Cidr6]) -> u64 {
     let mut h = 0u64;
     let mut at = 0;
-    while at < UDP_ADDRESSES {
-        h = rotl64(h, 13)
-            ^ (v4[at] as u64)
-            ^ rotl64(v6[at] as u64, 29)
-            ^ rotl64((v6[at] >> 64) as u64, 47);
+    while at < v4.len().max(v6.len()).max(UDP_ADDRESSES) {
+        let a = if at < v4.len() { v4[at].address } else { 0 };
+        let b = if at < v6.len() { v6[at].address } else { 0 };
+        h = rotl64(h, 13) ^ u64::from(a) ^ rotl64(b as u64, 29) ^ rotl64((b >> 64) as u64, 47);
         at += 1;
     }
     h
 }
 
 /// Builds the stack's link layer on arrays of the default sizes.
-fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Option<Link<LinkArrays>> {
-    Link::new(
+fn link_layer(
+    medium: LinkMedium,
+    address: [u8; 6],
+    mtu: u32,
+    sources: fictionet_layer_link::Sources,
+) -> Option<Link<LinkArrays>> {
+    Link::new_with_mtu(
         &LinkConfig::DEFAULT,
         LinkArenas::arrays(),
         medium,
         address,
-        seed,
+        sources,
+        mtu,
     )
 }
 
 /// Builds the stack's IP layer on fixed-size arrays with zero heap allocation.
-fn ip_layer(mtu: usize) -> Option<Ip<IpArena>> {
-    let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+fn ip_layer(mtu: usize, limits: &IpLimits) -> Option<Ip<IpArena>> {
     let arenas = IpArenas {
-        addresses4: [NO_CIDR4; IP_ADDRESSES],
-        addresses6: [NO_CIDR6; IP_ADDRESSES],
-        routes4: [NO_ROUTE4; IP_ROUTES],
-        routes6: [NO_ROUTE6; IP_ROUTES],
-        slots: [FREE; SLOTS],
+        addresses4: [NO_CIDR4; INLINE_IP_LAYOUT.addresses4],
+        addresses6: [NO_CIDR6; INLINE_IP_LAYOUT.addresses6],
+        routes4: [NO_ROUTE4; INLINE_IP_LAYOUT.routes4],
+        routes6: [NO_ROUTE6; INLINE_IP_LAYOUT.routes6],
+        slots: [FREE; REASSEMBLY_SLOTS],
         reassembly: [0; REASSEMBLY_BYTES],
-        messages: [NO_MESSAGE; QUEUE],
+        messages: [NO_MESSAGE; INLINE_IP_LAYOUT.messages],
         message_bytes: [0; MESSAGE_BYTES],
+        path_mtu4: [fictionet_layer_ip::NO_PMTU4; INLINE_IP_LAYOUT.path_mtu_entries.0],
+        path_mtu6: [fictionet_layer_ip::NO_PMTU6; INLINE_IP_LAYOUT.path_mtu_entries.1],
+        groups4: [fictionet_layer_ip::NO_GROUP4; INLINE_IP_LAYOUT.multicast_groups.0],
+        groups6: [fictionet_layer_ip::NO_GROUP6; INLINE_IP_LAYOUT.multicast_groups.1],
+        peers: [fictionet_layer_ip::NO_PEER; INLINE_IP_LAYOUT.peers],
     };
-    Ip::new(IpConfig::new(mtu), &limits, arenas)
+    Ip::new(IpConfig::new(mtu), limits, arenas)
 }
 
 /// Returns whether `address` appears in `addrs6[..len]`.
-const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, address: u128) -> bool {
-    let limit = if len < IFACE_MAX_ADDR_COUNT {
+const fn contains_addr6(addrs6: &[Cidr6], len: usize, address: u128) -> bool {
+    let limit = if len < addrs6.len() {
         len
     } else {
-        IFACE_MAX_ADDR_COUNT
+        addrs6.len()
     };
     let mut found = false;
     let mut at = 0;
@@ -223,7 +220,7 @@ const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, addr
 /// The Aeneas-translatable core of a Fictionet network interface: link, IP,
 /// address/route configuration, fused RX/TX operations, and the single
 /// monotonic millisecond clock watermark.
-pub struct Stack {
+pub struct Stack<A: IpMemory = IpArena, L: LinkMemory = LinkArrays> {
     /// Single monotonic millisecond clock watermark: every time entry clamps
     /// incoming timestamps to `max(raw_now_ms, last_now)`.
     last_now: u64,
@@ -236,16 +233,13 @@ pub struct Stack {
     generation: u64,
     /// The first assigned address of each family.
     sources: (u32, u128),
-    /// Every assigned address of each family UDP may send from, `0` in
-    /// empty places.
-    addresses: UdpAddresses,
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination (RFC 1122 section 3.3.3).
     sizes: (usize, usize),
-    addrs6: [Cidr6; IFACE_MAX_ADDR_COUNT],
+    addrs6: A::Addresses6,
     addrs6_len: usize,
     gateway6: u128,
-    link: Link<LinkArrays>,
-    ip: Ip<IpArena>,
+    link: Link<L>,
+    ip: Ip<A>,
     /// Count of RFC 9293 §3.8.3 (b) / RFC 1122 §3.4 `ADVISE_DELIVPROB` negative
     /// delivery-problem notices consumed from TCP.
     negative_advice_count: u64,
@@ -258,8 +252,8 @@ const fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
 /// directly (`Arrival::Done`).
-fn deliver_link_up_notice(
-    ip: &mut Ip<IpArena>,
+fn deliver_link_up_notice<A: IpMemory>(
+    ip: &mut Ip<A>,
     now: u64,
     record: fictionet_interface_packets::ToIp<&[u8]>,
 ) -> bool {
@@ -270,8 +264,9 @@ fn deliver_link_up_notice(
 }
 
 impl Stack {
-    /// Creates a new stack for `medium`, hardware `address`, IP `mtu`, random
-    /// `seed`, and initial millisecond clock `initial_now_ms`.
+    /// Creates a new stack for `medium`, hardware `address`, IP `mtu`,
+    /// the link's entropy sources `sources`, and initial millisecond
+    /// clock `initial_now_ms`.
     ///
     /// Returns `None` if the underlying link or IP constructor rejects the
     /// parameters.
@@ -280,15 +275,94 @@ impl Stack {
         medium: LinkMedium,
         address: [u8; 6],
         mtu: usize,
-        seed: u64,
+        sources: fictionet_layer_link::Sources,
         initial_now_ms: u64,
     ) -> Option<Self> {
-        let Some(link) = link_layer(medium, address, seed) else {
+        Self::new_with_reassembly_limit(
+            medium,
+            address,
+            mtu,
+            sources,
+            initial_now_ms,
+            REASSEMBLY_DATA,
+        )
+    }
+
+    /// Creates a stack using its inline arena and the requested reassembly
+    /// limit. Returns `None` if the requested limit exceeds the arena.
+    #[must_use]
+    pub fn new_with_reassembly_limit(
+        medium: LinkMedium,
+        address: [u8; 6],
+        mtu: usize,
+        sources: fictionet_layer_link::Sources,
+        initial_now_ms: u64,
+        data_max: usize,
+    ) -> Option<Self> {
+        if data_max > INLINE_IP_LAYOUT.data_max {
             return None;
-        };
-        let Some(ip) = ip_layer(mtu) else {
+        }
+        let limits = IpLimits::new(mtu.min(INLINE_IP_LAYOUT.message_bytes), data_max);
+        Self::new_with_ip_limits(medium, address, mtu, sources, initial_now_ms, &limits)
+    }
+
+    /// Creates a stack with the requested IP limits and inline storage.
+    /// Returns `None` if the settings exceed the inline arenas.
+    #[must_use]
+    pub fn new_with_ip_limits(
+        medium: LinkMedium,
+        address: [u8; 6],
+        mtu: usize,
+        sources: fictionet_layer_link::Sources,
+        initial_now_ms: u64,
+        limits: &IpLimits,
+    ) -> Option<Self> {
+        Self::with_ip(
+            medium,
+            address,
+            sources,
+            initial_now_ms,
+            ip_layer(mtu, limits)?,
+        )
+    }
+}
+
+impl<A: IpMemory> Stack<A> {
+    /// Creates a stack with an already configured IP layer and its arenas.
+    /// The link uses the IP layer's device MTU.
+    #[must_use]
+    pub fn with_ip(
+        medium: LinkMedium,
+        address: [u8; 6],
+        sources: fictionet_layer_link::Sources,
+        initial_now_ms: u64,
+        ip: Ip<A>,
+    ) -> Option<Self>
+    where
+        A::Addresses6: Clone,
+    {
+        let mtu = u32::try_from(ip.host.config.mtu).ok()?;
+        let link = link_layer(medium, address, mtu, sources)?;
+        let addrs6 = ip.host.v6.clone();
+        Self::with_layers(link, ip, addrs6, initial_now_ms)
+    }
+}
+
+impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
+    /// Creates a stack from caller-provisioned link and IP layers.
+    /// The IPv6 configuration arena holds addresses during duplicate address
+    /// detection, before they can enter the IP layer's assigned list.
+    #[must_use]
+    pub fn with_layers(
+        link: Link<L>,
+        ip: Ip<A>,
+        addrs6: A::Addresses6,
+        initial_now_ms: u64,
+    ) -> Option<Self> {
+        let v6_capacity = link.nd.own_capacity().min(ip.host.address_limits().1);
+        if addrs6.as_ref().len() < v6_capacity {
             return None;
-        };
+        }
         let mut stack = Self {
             last_now: initial_now_ms,
             link_due: u64::MAX,
@@ -297,24 +371,34 @@ impl Stack {
             negative_advice_count: 0,
             link_failed: false,
             sources: (0, 0),
-            addresses: UdpAddresses::NONE,
             sizes: (0, 0),
-            addrs6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
+            addrs6,
             addrs6_len: 0,
             gateway6: 0,
             link,
             ip,
         };
         stack.link.advance(initial_now_ms);
-        stack.configure(
-            &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
-            0,
-            &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
-            0,
-            0,
-            0,
-        );
+        stack.configure(&[], 0, &[], 0, 0, 0);
         Some(stack)
+    }
+
+    /// The maximum receive length, including any link header and excluding
+    /// the Ethernet FCS.
+    #[must_use]
+    pub const fn receive_limit(&self) -> usize {
+        self.link.receive_limit()
+    }
+
+    /// Sets the receive limit independently of the device's transmit MTU.
+    pub const fn set_receive_limit(&mut self, limit: usize) {
+        self.link.set_receive_limit(limit);
+    }
+
+    /// Sets the token budget for ICMP errors, separately applied to each
+    /// IP family.
+    pub const fn set_icmp_error_rate(&mut self, rate: fictionet_layer_ip::ErrorRate) {
+        self.ip.host.set_icmp_error_rate(rate);
     }
 
     /// The latest millisecond timestamp accepted by the stack.
@@ -353,6 +437,7 @@ impl Stack {
     pub const fn advance_clock(&mut self, raw_now_ms: u64) -> u64 {
         let now = self.clamped_now(raw_now_ms);
         self.last_now = now;
+        self.ip.host.path_mtu_clock(now);
         now
     }
 
@@ -388,12 +473,37 @@ impl Stack {
         self.sources
     }
 
-    /// Every assigned IPv4 and IPv6 address, as many as UDP holds, `0` in
-    /// empty places.
+    /// The inline UDP address snapshot, with zero in empty places.
+    /// Use `addresses4` and `addresses6` for the complete assigned lists.
     #[must_use]
     #[inline]
-    pub const fn addresses(&self) -> UdpAddresses {
-        self.addresses
+    pub fn addresses(&self) -> UdpAddresses {
+        let mut addresses = UdpAddresses::NONE;
+        let v4 = self.addresses4();
+        let v6 = self.addresses6();
+        let mut at = 0;
+        while at < UDP_ADDRESSES {
+            if at < v4.len() {
+                addresses.v4[at] = v4[at].address;
+            }
+            if at < v6.len() {
+                addresses.v6[at] = v6[at].address;
+            }
+            at += 1;
+        }
+        addresses
+    }
+
+    /// The assigned IPv4 addresses and prefixes.
+    #[must_use]
+    pub fn addresses4(&self) -> &[Cidr4] {
+        &self.ip.host.v4.as_ref()[..self.ip.host.v4_len]
+    }
+
+    /// The assigned IPv6 addresses and prefixes.
+    #[must_use]
+    pub fn addresses6(&self) -> &[Cidr6] {
+        &self.ip.host.v6.as_ref()[..self.ip.host.v6_len]
     }
 
     /// Maximum IPv4 and IPv6 transport payload sizes (`MMS_S`).
@@ -422,7 +532,7 @@ impl Stack {
     #[must_use]
     #[cold]
     #[inline(never)]
-    pub const fn path_mtu(&self, destination: &fictionet_core::Address) -> u32 {
+    pub fn path_mtu(&self, destination: &fictionet_core::Address) -> u32 {
         match destination {
             fictionet_core::Address::V4(d) => {
                 self.ip.host.payload_max4(u32::from_be_bytes(*d))
@@ -452,6 +562,18 @@ impl Stack {
         self.ip.host.config.reassembly_timeout_ms
     }
 
+    /// Gives IP's ICMP error limit its own entropy source
+    /// ([`Ip::set_icmp_source`]).
+    pub fn set_icmp_source(&mut self, source: fictionet_core::IcmpSource) {
+        self.ip.set_icmp_source(source);
+    }
+
+    /// Sets whether the link is a loopback, where alone a datagram from
+    /// one of this host's addresses arrives.
+    pub const fn set_loopback(&mut self, loopback: bool) {
+        self.ip.host.config.loopback = loopback;
+    }
+
     /// Sets the packet reassembly timeout in milliseconds.
     pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) {
         self.ip.host.config.reassembly_timeout_ms = timeout_ms;
@@ -475,25 +597,25 @@ impl Stack {
     #[inline(never)]
     pub fn configure(
         &mut self,
-        addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
+        addrs4: &[Cidr4],
         addrs4_len: usize,
-        addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT],
+        addrs6: &[Cidr6],
         addrs6_len: usize,
         gateway4: u32,
         gateway6: u128,
     ) {
         let now = self.last_now;
-        let len4 = if addrs4_len < IFACE_MAX_ADDR_COUNT {
-            addrs4_len
-        } else {
-            IFACE_MAX_ADDR_COUNT
-        };
-        let len6 = if addrs6_len < IFACE_MAX_ADDR_COUNT {
-            addrs6_len
-        } else {
-            IFACE_MAX_ADDR_COUNT
-        };
-        self.addrs6 = *addrs6;
+        let (limit4, limit6) = self.ip.host.address_limits();
+        let len4 = addrs4_len
+            .min(addrs4.len())
+            .min(limit4)
+            .min(self.link.addresses.as_ref().len());
+        let len6 = addrs6_len
+            .min(addrs6.len())
+            .min(self.link.nd.own_capacity())
+            .min(limit6)
+            .min(self.addrs6.as_ref().len());
+        self.addrs6.as_mut()[..len6].copy_from_slice(&addrs6[..len6]);
         self.addrs6_len = len6;
         self.gateway6 = gateway6;
 
@@ -501,24 +623,23 @@ impl Stack {
         host.v4_len = 0;
         let link = &mut self.link;
         while link.addresses_len > 0 {
-            let held = link.addresses[0];
+            let held = link.addresses.as_ref()[0];
             link.address4(fictionet_interface_packets::Address4Request::Withdraw(held));
         }
-
-        let mut broadcasts = [0; IFACE_MAX_ADDR_COUNT];
+        link.clear_ipv4_broadcasts();
         let mut i = 0;
         while i < len4 {
             let cidr = addrs4[i];
-            let added = host.add4(cidr);
-            if added && cidr.prefix < 31 {
-                broadcasts[i] = cidr.address | !fictionet_layer_ip::mask4(cidr.prefix);
+            if host.add4(cidr) {
+                link.address4(fictionet_interface_packets::Address4Request::Install(
+                    cidr.address,
+                ));
+                if cidr.prefix < 31 {
+                    link.add_ipv4_broadcast(cidr.address | !fictionet_layer_ip::mask4(cidr.prefix));
+                }
             }
-            link.address4(fictionet_interface_packets::Address4Request::Install(
-                cidr.address,
-            ));
             i += 1;
         }
-        link.set_ipv4_broadcasts(broadcasts);
 
         let mut j = 0;
         while j < len6 {
@@ -536,7 +657,7 @@ impl Stack {
 
         let mut at = 0;
         while at < link.nd.own_len {
-            let held = link.nd.own[at].address;
+            let held = link.nd.own.as_ref()[at].address;
             if contains_addr6(addrs6, len6, held) {
                 at += 1;
             } else {
@@ -570,7 +691,7 @@ impl Stack {
         host.v6_len = 0;
         let mut i = 0;
         while i < self.addrs6_len {
-            let cidr = self.addrs6[i];
+            let cidr = self.addrs6.as_ref()[i];
             let assigned = matches!(link.report(cidr.address), Some(AddressReport::Assigned(_)));
             if assigned {
                 let _ = host.add6(cidr);
@@ -589,7 +710,6 @@ impl Stack {
         }
         self.generation = link.nd.generation;
         self.sources = self.first_addresses();
-        self.addresses = self.all_addresses();
         let mtu = self.ip.host.config.mtu;
         self.sizes = (
             mtu.saturating_sub(fictionet_layer_ip::HEADER4),
@@ -604,7 +724,7 @@ impl Stack {
             ^ rotl64(gw6 as u64, 23)
             ^ rotl64((gw6 >> 64) as u64, 41)
             ^ rotl64(self.generation, 7)
-            ^ addresses_hash(&self.addresses);
+            ^ addresses_hash(self.addresses4(), self.addresses6());
         self.config_gen = ((base ^ extra) | 1) & !AUX_GEN_BIT;
     }
 
@@ -705,7 +825,7 @@ impl Stack {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn has_group4(&self, group: u32) -> bool {
+    pub fn has_group4(&self, group: u32) -> bool {
         self.ip.host.has_group4(group)
     }
 
@@ -713,49 +833,31 @@ impl Stack {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn has_group6(&self, group: u128) -> bool {
+    pub fn has_group6(&self, group: u128) -> bool {
         self.ip.host.has_group6(group)
     }
 
     /// The first assigned IPv4 and IPv6 addresses.
-    const fn first_addresses(&self) -> (u32, u128) {
+    fn first_addresses(&self) -> (u32, u128) {
         let host = &self.ip.host;
         let v4 = if host.v4_len > 0 {
-            host.v4[0].address
+            host.v4.as_ref()[0].address
         } else {
             0
         };
         let v6 = if host.v6_len > 0 {
-            host.v6[0].address
+            host.v6.as_ref()[0].address
         } else {
             0
         };
         (v4, v6)
     }
 
-    /// Every assigned IPv4 and IPv6 address, as many as UDP holds.
-    const fn all_addresses(&self) -> UdpAddresses {
-        let host = &self.ip.host;
-        let mut v4 = [0; UDP_ADDRESSES];
-        let mut v6 = [0; UDP_ADDRESSES];
-        let mut at = 0;
-        while at < UDP_ADDRESSES {
-            if at < host.v4_len {
-                v4[at] = host.v4[at].address;
-            }
-            if at < host.v6_len {
-                v6[at] = host.v6[at].address;
-            }
-            at += 1;
-        }
-        UdpAddresses { v4, v6 }
-    }
-
     /// The IP size response for a UDP query. Both counts include the UDP header.
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn udp_max_sizes(
+    pub fn udp_max_sizes(
         &self,
         local: fictionet_core::Address,
         remote: fictionet_core::Address,
@@ -894,12 +996,33 @@ pub trait Upper {
     /// Notifies upper transports that a link-layer frame (such as an ARP reply
     /// or Neighbor Advertisement) may have resolved a previously deferred send.
     fn link_resolved(&mut self) {}
+
+    /// What a transport took of the ICMP error last handed to it: the path
+    /// a Fragmentation Needed or Packet Too Big about a packet it sent
+    /// reports (TCP: quoting a sequence number in SND.UNA up to SND.MAX;
+    /// UDP: from one of its sockets), so IP lowers the path MTU (Linux
+    /// `tcp_v4_err` before `tcp_v4_mtu_reduced`). Asking clears it. Upper
+    /// layers that take no such error answer `None`, and IP learns no path
+    /// from them.
+    fn too_big_taken(&mut self) -> Option<fictionet_interface_datagrams::TooBig> {
+        None
+    }
+}
+
+/// Whether `record` is an ICMP error for a transport.
+const fn is_error(record: &IpAbove<'_>) -> bool {
+    matches!(
+        record,
+        fictionet_interface_datagrams::Up::Upward(
+            fictionet_interface_datagrams::Upward::Error { .. }
+        )
+    )
 }
 
 /// Delivers a held IP reassembly datagram to `upper` and releases the slot.
 #[cold]
 #[inline(never)]
-fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
+fn deliver_ip_held<U: Upper, A: IpMemory>(ip: &mut Ip<A>, upper: &mut U, now: u64) {
     let refused = match ip.held() {
         Some(record) => match upper.arrive(now, record) {
             Some(why) => Some(ip.held_refused(why)),
@@ -907,7 +1030,21 @@ fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
         },
         None => None,
     };
+    if refused.is_none() {
+        error_taken(ip, upper, now);
+    }
     ip.release(now, refused);
+}
+
+/// `upper` took a record IP handed up: if it was an ICMP error reporting a
+/// path that a transport took as about a packet it sent, IP learns that
+/// path. Asking clears what the transport said.
+#[cold]
+#[inline(never)]
+fn error_taken<U: Upper, A: IpMemory>(ip: &mut Ip<A>, upper: &mut U, now: u64) {
+    if let Some(t) = upper.too_big_taken() {
+        ip.path_too_big(now, t);
+    }
 }
 
 /// Delivers one IP packet from the link layer through `ip` and `upper`.
@@ -916,16 +1053,19 @@ fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
     reason = "keeps IP and transport arrival fused into one pass per frame"
 )]
 #[cfg_attr(not(feature = "small"), inline(always))]
-fn deliver_ip_packet<U: Upper>(
-    ip: &mut Ip<IpArena>,
+fn deliver_ip_packet<U: Upper, A: IpMemory>(
+    ip: &mut Ip<A>,
     upper: &mut U,
     now: u64,
     packet: fictionet_interface_packets::ToIp<&[u8]>,
 ) -> Option<fictionet_interface_packets::Taken> {
     match ip.arrive(now, packet) {
         Arrival::Up(handed) => {
+            let error = is_error(&handed);
             if let Some(why) = upper.arrive(now, handed) {
                 ip.refused(now, why);
+            } else if error {
+                error_taken(ip, upper, now);
             }
             None
         }
@@ -940,9 +1080,9 @@ fn deliver_ip_packet<U: Upper>(
 
 /// Reads any packet held by `link`, delivers it through `ip` and `upper`,
 /// and records any refusal before the shared borrow of `link` ends.
-fn take_link_held<U: Upper>(
-    link: &Link<LinkArrays>,
-    ip: &mut Ip<IpArena>,
+fn take_link_held<U: Upper, A: IpMemory, L: LinkMemory>(
+    link: &Link<L>,
+    ip: &mut Ip<A>,
     upper: &mut U,
     now: u64,
 ) -> Option<()> {
@@ -1003,17 +1143,12 @@ const fn is_complete_short_eth(frame: &[u8]) -> bool {
     }
 }
 
-impl Stack {
+impl<A: IpMemory, L: LinkMemory> Stack<A, L> {
     /// Delivers a held link-layer frame out-of-line so the common direct RX
     /// path stays small and inlined.
     #[cold]
     #[inline(never)]
-    fn deliver_held<U: Upper>(
-        link: &mut Link<LinkArrays>,
-        ip: &mut Ip<IpArena>,
-        upper: &mut U,
-        now: u64,
-    ) {
+    fn deliver_held<U: Upper>(link: &mut Link<L>, ip: &mut Ip<A>, upper: &mut U, now: u64) {
         let refused = take_link_held(link, ip, upper, now);
         link.release(now, refused);
     }
@@ -1032,7 +1167,7 @@ impl Stack {
         let now = self.last_now;
         let link = &mut self.link;
         let ip = &mut self.ip;
-        match link.arrive(now, Wire { bytes: &padded[..] }) {
+        match link.arrive_padded_ethernet(now, &padded, frame.len()) {
             Arrival::Up(packet) => {
                 if let Some(why) = deliver_ip_packet(ip, upper, now, packet) {
                     link.refused(now, why);
@@ -1056,6 +1191,9 @@ impl Stack {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
+        if frame.len() > self.receive_limit() {
+            return;
+        }
         if matches!(self.link.medium, LinkMedium::Ethernet) && is_complete_short_eth(frame) {
             self.deliver_short_eth(upper, frame);
             return;
@@ -1096,7 +1234,7 @@ impl Stack {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame_ip<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
         let now = self.last_now;
-        if !frame.is_empty() {
+        if !frame.is_empty() && frame.len() <= self.receive_limit() {
             let ver = frame[0] >> 4;
             if ver == 4 {
                 let packet = fictionet_interface_packets::ToIp::Packet(
@@ -1127,7 +1265,7 @@ impl Stack {
         let now = self.last_now;
         let addr = self.link.address;
         if (frame.len() >= fictionet_layer_link::HEADER)
-            && (frame.len() <= 1996)
+            && (frame.len() <= self.receive_limit())
             && ((frame[12] == 0x08)
                 & (frame[13] == 0x00)
                 & ((frame[0] & 1) == 0)
@@ -1158,8 +1296,71 @@ mod tests {
     use super::*;
 
     #[test]
+    fn inline_stack_honors_address_and_route_limits() {
+        let limits = IpLimits {
+            addresses4: 1,
+            addresses6: 1,
+            routes4: 1,
+            routes6: 0,
+            ..IpLimits::new(1500, REASSEMBLY_DATA)
+        };
+        let mut stack = Stack::new_with_ip_limits(
+            LinkMedium::Ip,
+            [0; 6],
+            1500,
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
+            0,
+            &limits,
+        )
+        .unwrap();
+        let ipv4 = [
+            Cidr4 {
+                address: 0x0a00_0001,
+                prefix: 24,
+            },
+            Cidr4 {
+                address: 0x0a00_0101,
+                prefix: 24,
+            },
+        ];
+        let ipv6 = [
+            Cidr6 {
+                address: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
+                prefix: 64,
+            },
+            Cidr6 {
+                address: 0xfe80_0000_0000_0000_0000_0000_0000_0002,
+                prefix: 64,
+            },
+        ];
+        stack.configure(&ipv4, ipv4.len(), &ipv6, ipv6.len(), 0, 0);
+
+        assert_eq!(stack.addresses4(), &ipv4[..1]);
+        assert_eq!(stack.addresses6(), &ipv6[..1]);
+        assert_eq!(stack.link.nd.owned().len(), 1);
+        assert!(stack.ip.host.add_route4(NO_ROUTE4));
+        assert!(!stack.ip.host.add_route4(NO_ROUTE4));
+        assert!(!stack.ip.host.add_route6(NO_ROUTE6));
+        stack.ip.host.clear_routes4();
+        assert!(stack.ip.host.add_route4(NO_ROUTE4));
+    }
+
+    #[test]
     fn ipv6_sync_preserves_ipv4_redirect() {
-        let mut stack = Stack::new(LinkMedium::Ip, [0; 6], 1500, 1, 0).unwrap();
+        let mut stack = Stack::new(
+            LinkMedium::Ip,
+            [0; 6],
+            1500,
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
+            0,
+        )
+        .unwrap();
         let host = &mut stack.ip.host;
         host.redirect4_set = true;
         host.redirect4_src = 0x0a00_0001;
@@ -1175,14 +1376,7 @@ mod tests {
         assert_eq!(stack.ip.host.last6, (0, 0, None));
         assert_eq!(stack.ip.host.last6_until, u64::MAX);
 
-        stack.configure(
-            &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
-            0,
-            &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
-            0,
-            0,
-            0,
-        );
+        stack.configure(&[], 0, &[], 0, 0, 0);
         assert!(!stack.ip.host.redirect4_set);
     }
 
@@ -1190,7 +1384,17 @@ mod tests {
     fn ipv6_sync_removes_an_owed_packet_from_a_withdrawn_source() {
         let source = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
         let ipv4_group = 0xef00_0001;
-        let mut stack = Stack::new(LinkMedium::Ip, [0; 6], 1500, 1, 0).unwrap();
+        let mut stack = Stack::new(
+            LinkMedium::Ip,
+            [0; 6],
+            1500,
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
+            0,
+        )
+        .unwrap();
         let mut addresses4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
         addresses4[0] = Cidr4 {
             address: 0x0a00_0001,

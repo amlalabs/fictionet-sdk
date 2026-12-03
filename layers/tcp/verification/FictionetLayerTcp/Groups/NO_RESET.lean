@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.SynOptions
+public import FictionetLayerTcp.Groups.SynOptions_NONE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,6 +19,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::NO_RESET]
@@ -39,7 +43,8 @@ def NO_RESET : Owed :=
     hop_limit := none,
     ts_present := false,
     ts_val := 0#u32,
-    ts_ecr := 0#u32
+    ts_ecr := 0#u32,
+    syn := SynOptions.NONE
   }
 
 end fictionet_layer_tcp

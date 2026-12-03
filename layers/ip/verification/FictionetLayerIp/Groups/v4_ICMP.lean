@@ -5,8 +5,9 @@ public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.icmp_kind_and_code
 public import FictionetProtoIp.Groups.icmp_seal4
 public import FictionetProtoIp.Groups.ipv4_put64
-public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.icmp_Icmp_next
+public import FictionetLayerIp.Groups.PathFloor
+public import FictionetLayerIp.Groups.icmp_Icmp_slot
+public import FictionetLayerIp.Groups.icmp_Icmp_push
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
@@ -26,6 +27,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::ICMP]
     Source: 'layers/ip/src/v4.rs' -/
@@ -37,16 +41,22 @@ def v4.send
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} {Clause0_Groups4 : Type _} {Clause0_Groups6 : Type _}
+  {Clause0_Peers : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4 Clause0_Groups6
+  Clause0_Peers)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (ends : (Std.U32 × Std.U32))
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+  Clause0_Groups6 Clause0_Peers) (ends : (Std.U32 × Std.U32))
   (message : fictionet_proto_ip.icmp.Message) (data : Slice Std.U8) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 Clause0_Groups4
+    Clause0_Groups6 Clause0_Peers)
   := do
   let («from», «to») := ends
   let i ← v4.HEADER + 8#usize
@@ -59,14 +69,15 @@ def v4.send
     match o with
     | none => ok host
     | some hop =>
-      let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
+      let (o1, reply_slot_back) ←
+        icmp.Icmp.reply_slot memoryMemoryInst host.icmp
       match o1 with
-      | none => let i2 := slot_back none
+      | none => let i2 := reply_slot_back none
                 ok { host with icmp := i2 }
       | some place =>
         let i2 := Slice.len place
         if length > i2
-        then let i3 := slot_back o1
+        then let i3 := reply_slot_back o1
              ok { host with icmp := i3 }
         else
           let (out, index_mut_back) ←
@@ -117,17 +128,17 @@ def v4.send
             if b1
             then
               let place1 := index_mut_back out4
-              let i3 := slot_back (some place1)
+              let i3 := reply_slot_back (some place1)
               let i4 ← icmp.Icmp.push memoryMemoryInst i3 length hop
               ok { host with icmp := i4 }
             else
               let place1 := index_mut_back out4
-              let i3 := slot_back (some place1)
+              let i3 := reply_slot_back (some place1)
               ok { host with icmp := i3 }
           else
             let out2 := index_mut_back2 s4
             let place1 := index_mut_back out2
-            let i3 := slot_back (some place1)
+            let i3 := reply_slot_back (some place1)
             ok { host with icmp := i3 }
 
 end fictionet_layer_ip
