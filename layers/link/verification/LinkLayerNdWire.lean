@@ -163,28 +163,25 @@ theorem ndwire_fixed_len_spec (header : fictionet_proto_link.ndp.Header) :
     exact ⟨40#usize, rfl, rfl, by decide, (fun h => by cases h), (fun _ h => by cases h),
       (fun _ _ _ _ h => by cases h)⟩
 
-/-- The six octets `ndwire.nonce_octets` gives for a nonce (it always succeeds). -/
-def nonceArr (n : U64) : Std.Array U8 6#usize :=
-  match ndwire.nonce_octets n with
-  | Aeneas.Std.Result.ok a => a
-  | _ => Std.Array.repeat 6#usize 0#u8
-
 theorem shr_ok (n : U64) (k : I32) (h0 : 0 ≤ k.val) (h : k.val < 64) : ∃ z, n >>> k = ok z :=
   (LinkStationSend.ok_of_spec (UScalar.ShiftRight_IScalar_spec n k h0 (by simpa using h))).imp
     fun _ h => h.1
 
-theorem nonce_octets_eq (n : U64) : ndwire.nonce_octets n = ok (nonceArr n) := by
+theorem nonce_octets_ok (n : U64) : ∃ a, ndwire.nonce_octets n = ok a := by
   obtain ⟨z1, h1⟩ := shr_ok n 40#i32 (by decide) (by decide)
   obtain ⟨z2, h2⟩ := shr_ok n 32#i32 (by decide) (by decide)
   obtain ⟨z3, h3⟩ := shr_ok n 24#i32 (by decide) (by decide)
   obtain ⟨z4, h4⟩ := shr_ok n 16#i32 (by decide) (by decide)
   obtain ⟨z5, h5⟩ := shr_ok n 8#i32 (by decide) (by decide)
-  have e : ∃ a, ndwire.nonce_octets n = ok a := by
-    unfold ndwire.nonce_octets
-    simp only [h1, h2, h3, h4, h5, Std.bind_ok, lift]
-    exact ⟨_, rfl⟩
-  obtain ⟨a, ha⟩ := e
-  simp only [nonceArr, ha]
+  unfold ndwire.nonce_octets
+  simp only [h1, h2, h3, h4, h5, Std.bind_ok, lift]
+  exact ⟨_, rfl⟩
+
+/-- The six octets `ndwire.nonce_octets` gives for a nonce (it always succeeds). -/
+noncomputable def nonceArr (n : U64) : Std.Array U8 6#usize := Classical.choose (nonce_octets_ok n)
+
+theorem nonce_octets_eq (n : U64) : ndwire.nonce_octets n = ok (nonceArr n) :=
+  Classical.choose_spec (nonce_octets_ok n)
 
 @[simp] theorem nonceArr_len (n : U64) : (nonceArr n).val.length = 6 := (nonceArr n).property
 
@@ -4533,6 +4530,46 @@ theorem multicastMac_from_be_bytes (a : Std.Array U8 16#usize) :
   interval_cases j <;>
     simp [macOf, _root_.Link.Nd.multicastMac, from_be_bytes_get, _root_.Link.ofWire]
 
+/-- An IPv6 next hop never names an IPv4 neighbour slot: `destination_slot`
+gives `destination`'s answer with slot `usize::MAX`. -/
+theorem destination_slot_v6 (s : ArrayLink) (a : Std.Array U8 16#usize) :
+    ∃ o, Link.destination_slot Mem s (.V6 a) = ok (o, core.num.Usize.MAX) ∧
+      Link.destination Mem s (.V6 a) = ok o := by
+  have ha : a.val.length = 16 := a.property
+  obtain ⟨b0, hb0, -⟩ := LinkStationSend.ok_of_spec
+    (Array.index_usize_spec a 0#usize (by simp [ha]))
+  obtain ⟨o, h⟩ : ∃ o, Link.destination_slot Mem s (.V6 a) = ok (o, core.num.Usize.MAX) := by
+    by_cases hff : b0 = 255#u8
+    · obtain ⟨b12, hb12, -⟩ := LinkStationSend.ok_of_spec
+        (Array.index_usize_spec a 12#usize (by simp [ha]))
+      obtain ⟨b13, hb13, -⟩ := LinkStationSend.ok_of_spec
+        (Array.index_usize_spec a 13#usize (by simp [ha]))
+      obtain ⟨b14, hb14, -⟩ := LinkStationSend.ok_of_spec
+        (Array.index_usize_spec a 14#usize (by simp [ha]))
+      obtain ⟨b15, hb15, -⟩ := LinkStationSend.ok_of_spec
+        (Array.index_usize_spec a 15#usize (by simp [ha]))
+      exact ⟨some (Std.Array.make 6#usize [51#u8, 51#u8, b12, b13, b14, b15]), by
+        unfold Link.destination_slot
+        simp only [hb0, Std.bind_ok, hff, ↓reduceIte, hb12, hb13, hb14, hb15]⟩
+    · obtain ⟨om, hom, -, -⟩ := nd_resolved_spec s.nd (core.num.U128.from_be_bytes a)
+      exact ⟨om, by
+        unfold Link.destination_slot
+        simp only [hb0, Std.bind_ok, hff, ↓reduceIte, lift, hom]⟩
+  refine ⟨o, h, ?_⟩
+  unfold Link.destination
+  rw [h, Std.bind_ok]
+  rfl
+
+/-- On an IPv6 next hop `destination_for_send` leaves the link unchanged. -/
+theorem destination_for_send_v6 (s : ArrayLink) (a : Std.Array U8 16#usize) :
+    ∃ o, Link.destination_for_send Mem s (.V6 a) = ok (o, s) ∧
+      Link.destination Mem s (.V6 a) = ok o := by
+  obtain ⟨o, h, hd⟩ := destination_slot_v6 s a
+  refine ⟨o, ?_, hd⟩
+  unfold Link.destination_for_send
+  rw [h, Std.bind_ok]
+  first | rfl | simp
+
 theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
     let ha : a.val.length = 16 := a.property
     ∃ om, Link.destination Mem s (.V6 a) = ok om ∧
@@ -4555,8 +4592,9 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
       (Array.index_usize_spec a 15#usize (by simp [ha]))
     let macArr := Std.Array.make 6#usize [51#u8, 51#u8, b12, b13, b14, b15]
     refine ⟨some macArr, ?_, ?_, fun h => absurd hff h⟩
-    · unfold Link.destination
+    · unfold Link.destination Link.destination_slot
       simp only [hb0, Std.bind_ok, hb0_ff, ↓reduceIte, hb12, hb13, hb14, hb15, macArr]
+      try rfl
     · intro _
       refine ⟨macArr, rfl, ?_⟩
       simpa [macArr, hb12_eq, hb13_eq, hb14_eq, hb15_eq] using multicastMac_from_be_bytes a
@@ -4565,6 +4603,7 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
     have hrun : Link.destination Mem s (.V6 a) = ok om := by
       unfold Link.destination Link.destination_slot
       simp only [hb0, Std.bind_ok, hb0_ne, ↓reduceIte, lift, hom]
+      try rfl
     refine ⟨om, hrun, fun h => absurd h hff, fun _ => by rw [hrun, hom]⟩
 
 theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
@@ -4654,7 +4693,9 @@ theorem header_v6_read (s : ArrayLink) (rq : fictionet_interface_packets.Frame U
       (do let (u, v, w) ← ok (x, y, z); f u v w) = f x y z := fun _ _ _ _ => by rw [Std.bind_ok]; rfl
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Link.mtu_for
   rw [hhop]
-  simp only [hbind3, hmed, bind_pair_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, Std.bind_ok]
+  simp only [hmed]
+  try simp only [bind_pair_ok]
+  simp only [hbind3, bind_pair_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, Std.bind_ok]
 
 
 /-- A live cooldown causes the native header to refuse an unresolved IPv6
@@ -5074,7 +5115,10 @@ theorem wrap_v6_eth_spec
       simp only [lift, Std.bind_ok, hwrap6]
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved
     rw [hmed]
-    simp [hs_eth, hhop, hdst, lift, hwrap6, ether_type, hs1_addr, hwh]
+    obtain ⟨o', hfs, hd'⟩ := destination_for_send_v6 s a
+    rw [hdst, ok.injEq] at hd'
+    subst hd'
+    simp [hs_eth, hhop, hfs, lift, hwrap6, ether_type, hs1_addr, hwh]
   have hdrop14 : out'.val.drop 14 = out.val.drop 14 := by
     have hto6 : toMac.val.length = 6 := toMac.property
     have hsa6 : s.address.val.length = 6 := s.address.property
