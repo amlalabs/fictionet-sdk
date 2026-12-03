@@ -33,18 +33,33 @@ def resetOwes : conn.Reset → Bool
 
 /-- Pure `conn.ReopenState` value of `conn.ReopenState.NONE`. -/
 def reopenStateNoneVal : conn.ReopenState :=
-  { saved := none, from_tw := false, prev_max := seq.CYCLE }
+  { from_tw := false, prev_max := seq.CYCLE }
 
 theorem reopenState_NONE_eq : conn.ReopenState.NONE = reopenStateNoneVal := by
   unfold conn.ReopenState.NONE reopenStateNoneVal
   rfl
 
-/-- The closed row retains the application's settings and backing storage. -/
+/-- The flight `Flight::clear` leaves: no groups, no packet bytes, no retry. -/
+def clearedFlight (f : flight.Flight E) : flight.Flight E :=
+  { f with
+    len := 0#usize
+    tail.packet_len := 0#u64
+    retry_end := 0#u64
+    pending_packet_end := 0#u64 }
+
+theorem flight_clear_spec (f : flight.Flight E) :
+    flight.Flight.clear f = ok (clearedFlight f) := by
+  unfold flight.Flight.clear flight.Flight.clear_groups flight.Flight.cancel_retry clearedFlight
+  simp only [bind_ok]
+
+/-- The closed row retains the application's settings and backing storage;
+its flight is cleared. -/
 abbrev closedRow (c : conn.Conn B E) : conn.Conn B E :=
   { c with
     owes := resetOwes c.reset,
     changed := true,
     reopen := reopenStateNoneVal,
+    flight := clearedFlight c.flight,
     incarnation := { c.incarnation with
       state := conn.State.Closed,
       ack_owed := false,
@@ -62,7 +77,7 @@ reset still leaves output owed. -/
 theorem close_row_spec (c : conn.Conn B E) :
     arrive.Conn.close_row iR iM eR eM c = ok (closedRow c) := by
   unfold arrive.Conn.close_row
-  rw [reopenState_NONE_eq]
+  rw [reopenState_NONE_eq, flight_clear_spec]
   cases h : c.reset <;> simp [closedRow, lift, h, resetOwes]
 
 /-- The states CLOSE refuses with "connection closing" when no FIN is
@@ -640,7 +655,7 @@ theorem tick_time_wait_due_spec (c : conn.Conn B E) (now : U64)
     unfold seq.reached
     by_cases h1 : c.timers.wake < seq.FAR <;> by_cases h2 : now ≥ c.timers.wake <;> simp [h1, h2]
   rw [hb]
-  cases b <;> simp [close_row_spec]
+  cases b <;> simp [conn.Conn.end_time_wait, close_row_spec]
 
 /-- `Conn::take_report`: only the row's reports change. With no report
 pending nothing changes. With one pending, the first report (`firstReport`)

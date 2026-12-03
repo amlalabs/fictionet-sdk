@@ -56,6 +56,9 @@ def emptyAck : TcpProtoSpec.Segment :=
 Rows for the witnesses and refutations: every field the default of its
 type (CLOSED, no FIN), then the state and FIN each case needs. -/
 
+/-- The empty slice, so the example rows can start from `default`. -/
+instance instInhabitedSlice {α : Type} : Inhabited (Slice α) := ⟨Slice.from [] (by simp)⟩
+
 deriving instance Inhabited for fictionet_core.rtt.Interval, fictionet_core.rtt.Estimate,
   fictionet_core.rtt.TcpConfig, fictionet_core.rtt.Tcp, fictionet_proto_tcp.segment.Network,
   conn.State, conn.Opened, conn.Isn, conn.Ends, conn.Bound, conn.Reset, ring.Ring, conn.Fin,
@@ -65,7 +68,7 @@ deriving instance Inhabited for fictionet_core.rtt.Interval, fictionet_core.rtt.
   conn.FirstHandoff, conn.RetransLimits, conn.KarnRtt, conn.ReportSwitch, conn.CloseReport, conn.IcmpReport,
   conn.Reports, conn.ChallengeLimit, conn.EcnState, conn.PartialAck, conn.SynTimestampOffer, conn.Crossing,
   conn.SendCold, conn.RecvCold, congestion.Algorithm, congestion.Cubic, conn.Cc,
-  conn.Settings, conn.Incarnation, conn.ReopenState, conn.Conn
+  conn.Settings, conn.Incarnation, conn.ReopenState, flight.PacketRun, flight.Flight, conn.Conn
 
 /-- A row in ESTABLISHED, no CLOSE. -/
 def heldRow : conn.Conn Unit Unit :=
@@ -206,7 +209,7 @@ def defCong : congestion.Congestion :=
 def defRtt : fictionet_core.rtt.Tcp :=
   { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
 def defReopen : conn.ReopenState :=
-  { saved := none, from_tw := false, prev_max := 0#u64 }
+  { conn.ReopenState.NONE with from_tw := false, prev_max := 0#u64 }
 /-- The run tables of the example rows: slices of rows, read and written
 in place. -/
 def asRefRuns : core.convert.AsRef (Slice assemble.Run) (Slice assemble.Run) := ⟨fun x => ok x⟩
@@ -230,7 +233,8 @@ def noRuns : assemble.Runs (Slice assemble.Run) :=
   { rows := runRows (List.replicate 4 { start := 0#u64, «end» := 0#u64 }), len := 0#usize,
     dropped := 0#u64 }
 def defRecvCold : conn.RecvCold :=
-  { consumed := 0#u64, urgent_signaled := false, early_fin := 0#u64,
+  { conn.RecvCold.EMPTY with
+    consumed := 0#u64, urgent_signaled := false, early_fin := 0#u64,
     early_last := 0#usize, ts_recent_at := 0#u64,
     sack_recent := Array.repeat 4#usize 0#u64, sack_recent_len := 0#usize }
 def defCubic : congestion.Cubic :=
@@ -239,79 +243,82 @@ def defCubic : congestion.Cubic :=
     cwnd_cnt := 0#u64, est_rem := 0#u64 }
 def defCc : conn.Cc := { cubic := defCubic }
 def defSettings : conn.Settings :=
-  { nagle := .On, r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
+  { conn.Settings.DEFAULT with
+    nagle := .On, r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
     reports := .Off, tos := 0#u8, hop_limit := none, offer_timestamps := false,
     offer_ecn := .Off, ack_delay_ms := 0#u64, algorithm := .Reno,
     challenge_limit := 0#u32, challenge_interval_ms := 1000#u64 }
 
 /-- An established row whose RCV.NXT is the position of sequence number 1
 and whose receive window is closed; nothing else read. -/
-def row : conn.Conn (Slice U8) (Slice assemble.Run) where
-  incarnation :=
-    { state := .Established
-      ack_owed := false
-      idle := .Off
-      resend := .No
-      keep_alive_owed := .No
-      ts_recent := 0#u32
-      cold_mask := 0#u8
-      has_rx_ack_window := false
-      last_rx_ack_window := 0#u16
-      last_ack_sent := 4294967297#u64
-      last_send := 0#u64
-      ends := { network := v4, local_port := 0#u16, remote_port := 0#u16 }
-      tx_base_sum := 6#u64
-      tx_max_len := 65515#usize
-      agreed :=
-        { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
-          stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
-      timers := { retransmit := 0#u64, persist := 0#u64, time_wait := 0#u64, ack := 0#u64, idle := 0#u64, wake := 0#u64 }
-      send :=
-        { iss := 4294967296#u64, una := 4294967296#u64, «next» := 4294967296#u64,
-          «max» := 4294967296#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967296#u64,
-          max_window := 0#u64, fin := .None }
-      recv :=
-        { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
-          urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }
-      congestion :=
-        { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
-          recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
-      rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
-      min_rtt_sample := none
-      rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
-      opened := .Active
-      isn := .Seated
-      probes_unanswered := 0#u8
-      probe_answered := .No
-      last_heard := 0#u64
-      keep_alive_from := 0#u64
-      last_keep_alive := 0#u64
-      outstanding_since := 0#u64
-      keep_alive_at := 0#u64
-      user_timeout_at := 0#u64
-      soft_error := none
-      retrans := defRetrans
-      karn := defKarn
-      challenge := defChallenge
-      ecn := defEcn
-      send_cold := defSendCold
-      recv_cold := defRecvCold
-      cc := defCc
-      tw_at_far := false, isn_chosen_at := 0#u64 }
-  recovery_exit := none
-  settings := defSettings
-  owes := false
-  changed := false
-  now := 0#u64
-  bound := .Any
-  reset := .None
-  generation := 0#u64
-  reports := defReports
-  reopen := defReopen
-  sacked := noRuns
-  send_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  recv_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  early := noRuns
+def row : conn.Conn (Slice U8) (Slice assemble.Run) :=
+  { (default : conn.Conn (Slice U8) (Slice assemble.Run)) with
+    incarnation :=
+      { (default : conn.Incarnation) with
+        state := .Established
+        ack_owed := false
+        idle := .Off
+        resend := .No
+        keep_alive_owed := .No
+        ts_recent := 0#u32
+        cold_mask := 0#u8
+        has_rx_ack_window := false
+        last_rx_ack_window := 0#u16
+        last_ack_sent := 4294967297#u64
+        last_send := 0#u64
+        ends := { network := v4, local_port := 0#u16, remote_port := 0#u16 }
+        tx_base_sum := 6#u64
+        tx_max_len := 65515#usize
+        agreed :=
+          { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
+            stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
+        timers := { retransmit := 0#u64, persist := 0#u64, time_wait := 0#u64, ack := 0#u64, idle := 0#u64, wake := 0#u64 }
+        send :=
+          { iss := 4294967296#u64, una := 4294967296#u64, «next» := 4294967296#u64,
+            «max» := 4294967296#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967296#u64,
+            max_window := 0#u64, fin := .None }
+        recv :=
+          { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
+            urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }
+        congestion :=
+          { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
+            recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
+        rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+        min_rtt_sample := none
+        rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
+        opened := .Active
+        isn := .Seated
+        probes_unanswered := 0#u8
+        probe_answered := .No
+        last_heard := 0#u64
+        keep_alive_from := 0#u64
+        last_keep_alive := 0#u64
+        outstanding_since := 0#u64
+        keep_alive_at := 0#u64
+        user_timeout_at := 0#u64
+        soft_error := none
+        retrans := defRetrans
+        karn := defKarn
+        challenge := defChallenge
+        ecn := defEcn
+        send_cold := defSendCold
+        recv_cold := defRecvCold
+        cc := defCc
+        tw_at_far := false, isn_chosen_at := 0#u64 }
+    recovery_exit := none
+    settings := defSettings
+    owes := false
+    changed := false
+    now := 0#u64
+    bound := .Any
+    reset := .None
+    generation := 0#u64
+    reports := defReports
+    reopen := defReopen
+    sacked := noRuns
+    send_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
+    recv_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
+    early := noRuns }
 
 /-- Outside TIME-WAIT the FIN-again check leaves the row as it is. -/
 theorem time_wait_again_est {B E : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -324,6 +331,29 @@ theorem time_wait_again_est {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   rw [← hst]
 
+/-- On an ESTABLISHED row the crossing check leaves the row as it is. -/
+theorem crossing_established {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (y : conn.Conn B E) (sg : arrive.Seg)
+    (hy : y.incarnation.state = .Established) :
+    arrive.Conn.crossing_syn_ack_arrived iR iM eR eM y sg = ok y := by
+  unfold arrive.Conn.crossing_syn_ack_arrived
+  rw [hy]
+  simp
+  rw [← hy]
+
+/-- On an ESTABLISHED row the crossing check and the FIN-again check leave
+the row as it is. -/
+theorem established_tail {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (y : conn.Conn B E) (sg : arrive.Seg) (g : Prop)
+    [Decidable g] (hy : y.incarnation.state = .Established) :
+    (do
+      let y1 ← if g then arrive.Conn.crossing_syn_ack_arrived iR iM eR eM y sg else ok y
+      let y2 ← arrive.Conn.time_wait_again iR iM eR eM y1 sg.flags sg.seq sg.text
+      ok (arrive.Reply.None, y2)) = ok (.None, y) := by
+  rw [crossing_established iR iM eR eM y sg hy, ite_self, bind_ok, time_wait_again_est iR iM eR eM y sg.flags sg.seq sg.text hy, bind_ok]
+
 theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     (L W : U64) (hL : arrive.segment_length sg = ok L)
@@ -334,42 +364,56 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       p ≠ c.incarnation.recv.next ∧ p ≠ core.num.U64.saturating_add c.incarnation.recv.next 1#u64)
     (hB2 : c.incarnation.recv.next.val < 2 ^ 62)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hurg : (TcpProtoSpec.Flags.ofNat sg.flags.val).urg = false)
     (hstam : c.incarnation.agreed.stamps = .Off)
     (hst : c.incarnation.state = .Established) :
     ∃ r c', arrive.Conn.arrive_open iR iM eR eM c sg bytes = ok (r, c') := by
   have hgen : ∃ r c', arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (r, c') := by
-    unfold arrive.Conn.arrive_open_general arrive.Conn.arrive_open_general_with
-    obtain ⟨p, hp, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.incarnation.recv.next sg.seq hB2)
+    obtain ⟨p, hp, -⟩ := TcpLayerAcceptable.ok_of_spec
+      (TcpLayerAcceptable.lift_seq_spec c.incarnation.recv.next sg.seq hB2)
     obtain ⟨hne0, hne1⟩ := hp_ne p hp
+    have huns : user.Conn.syn_ack_unsent iR iM eR eM c = ok false :=
+      TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (Or.inl (by rw [hst]; intro h; cases h))
+    have hpaws : arrive.Conn.paws_rejects iR iM eR eM c sg = ok false := by
+      rw [TcpLayerArrive.paws_rejects_eq, hrst, hstam]
+      rfl
+    have hsyn : arrive.Conn.syn_again_in_syn_received iR iM eR eM c sg.flags p = ok (false, c) :=
+      TcpLayerArrive.syn_again_false iR iM eR eM c sg.flags p (by rw [hst]; rintro ⟨h, -⟩; cases h)
+    unfold arrive.Conn.arrive_open_general arrive.Conn.arrive_open_general_with
     rw [TcpLayerArrive.has_rst, bind_ok, hrst]
-    have huns : user.Conn.syn_ack_unsent iR iM eR eM c = ok false := by
-      unfold user.Conn.syn_ack_unsent; rw [hst]; simp
-    rw [huns, bind_ok, hstam]
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    have hst_id : { c with incarnation := { c.incarnation with agreed := { c.incarnation.agreed with stamps := .Off } } } = c := by
-      rw [← hstam]
-    rw [hst_id, hL, bind_ok, TcpLayerArrive.paws_rejects_eq, bind_ok, hW, bind_ok, hacc, bind_ok,
-      hp, bind_ok, TcpLayerArrive.has_syn, bind_ok, TcpLayerArrive.has_ack, bind_ok,
-      TcpLayerArrive.has_urg, bind_ok, hurg]
-    simp only [hstam, hrst, lift, bind_ok, hne0, hne1, decide_false, Bool.and_false, Bool.false_and,
-      Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, Bool.false_or, ↓reduceIte]
-    let challenge : conn.Conn B E :=
-      { c with incarnation := { c.incarnation with agreed := { c.incarnation.agreed with stamps := .Off }, ack_owed := true }, owes := true }
-    have same : arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg = ok challenge := by
-      unfold arrive.Conn.crossing_syn_ack_arrived
-      have hchst : challenge.incarnation.state = .Established := hst
-      rw [hchst]
-      simp [challenge, hst]
-    refine ⟨.None, challenge, ?_⟩
-    change (do
-      let crossed ← if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
-        arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
-        else ok challenge
-      let out ← arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text
-      ok (arrive.Reply.None, out)) = ok (.None, challenge)
-    rw [same, ite_self, bind_ok,
-      time_wait_again_est iR iM eR eM challenge sg.flags sg.seq sg.text hst, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [huns, bind_ok, hL, bind_ok, hpaws, bind_ok, hW, bind_ok, hacc, bind_ok, hp, bind_ok,
+      TcpLayerArrive.has_syn, bind_ok, TcpLayerArrive.has_ack, bind_ok, TcpLayerArrive.has_urg, bind_ok]
+    simp only [lift, bind_ok, Bool.false_and, Bool.false_eq_true, decide_false, decide_true,
+      Bool.not_false, Bool.true_and, Bool.not_true, Bool.and_true, Bool.false_or, ↓reduceIte, hsyn,
+      uncurry_apply_pair, hne0, hne1]
+    rw [hst]
+    simp only [uncurry_apply_pair, bind_ok, TcpLayerArrive.invalid_ack_paced_eq, Bool.false_eq_true,
+      ↓reduceIte, not_false_eq_true, decide_true, Bool.true_and, Bool.and_false, Bool.not_false]
+    have hrow : ({ c with incarnation := { c.incarnation with state := .Established } } :
+        conn.Conn B E) = c := by
+      rw [← hst]
+    rw [hrow]
+    have keep : ∀ (x : conn.Conn B E) (Lx : Nat) (pr : Bool × conn.Conn B E),
+        TcpLayerArrive.invalidAckPaced x Lx = pr → x.incarnation.state = .Established →
+        pr.2.incarnation.state = .Established := by
+      intro x Lx pr hpr hx
+      rw [← hpr]
+      unfold TcpLayerArrive.invalidAckPaced
+      split_ifs <;> exact hx
+    split <;>
+    · simp only [bind_ok]
+      generalize hia : TcpLayerArrive.invalidAckPaced c _ = pr
+      obtain ⟨b6, self2⟩ := pr
+      have hs2 : self2.incarnation.state = .Established := keep c _ _ hia hst
+      cases b6
+      · refine ⟨.None,
+          { self2 with incarnation := { self2.incarnation with ack_owed := true }, owes := true }, ?_⟩
+        simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok]
+        exact established_tail iR iM eR eM
+          { self2 with incarnation := { self2.incarnation with ack_owed := true }, owes := true } sg _ hs2
+      · refine ⟨.None, self2, ?_⟩
+        simp only [uncurry_apply_pair, ↓reduceIte, bind_ok]
+        exact established_tail iR iM eR eM self2 sg _ hs2
   unfold arrive.Conn.arrive_open
   rw [hst]
   simp only [lift, bind_ok, uncurry_apply_pair]
@@ -379,12 +423,12 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   have hne : (sg.seq = UScalar.cast .U32 (c.incarnation.recv.next &&& 4294967295#u64)) = False := by
     simp [hseq_ne _ hw]
   simp only [hne, decide_false]
-  cases hc_fin : c.incarnation.send.fin <;> cases hc_idle : c.incarnation.idle <;> cases hc_st : c.incarnation.agreed.stamps <;>
+  cases hc_fin : c.incarnation.send.fin <;> cases hc_idle : c.incarnation.idle <;>
     simp only [bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   all_goals
-    have hrew : { c with incarnation := { c.incarnation with state := .Established, idle := c.incarnation.idle, agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps }, send := { c.incarnation.send with fin := c.incarnation.send.fin } } } = c := by
+    have hrew : { c with incarnation := { c.incarnation with state := .Established, idle := c.incarnation.idle, send := { c.incarnation.send with fin := c.incarnation.send.fin } } } = c := by
       rw [← hst]
-    rw [← hc_fin, ← hc_idle, ← hc_st, hrew, TcpLayerArrive.paws_rejects_fields_eq, bind_ok]
+    rw [← hc_fin, ← hc_idle, hrew, TcpLayerArrive.paws_rejects_fields_eq, bind_ok]
     exact hgen
 
 theorem seg_of_ok (d : fictionet_proto_tcp.segment.Decoded) (len : Usize)
@@ -444,10 +488,13 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     rw [hW0] at hacc
     have hf : TcpProtoSpec.acceptable (UInt32.ofNat row.incarnation.recv.next.val) 0 ackSeg = false := by
       decide +kernel
-    rw [hf] at hacc
+    have hb : TcpLayerAcceptable.beyondTable6 row.incarnation.recv.next.val 0 sg.seq.val L.val = false := by
+      simp [TcpLayerAcceptable.beyondTable6]
+    rw [hf, hb, Bool.false_or] at hacc
     have hseq_ne : ∀ w, seq.wire row.incarnation.recv.next = ok w → sg.seq ≠ w := by
       intro w hw heq
-      have h1 := TcpLayerSegmentOut.wire_val row.incarnation.recv.next w hw
+      obtain ⟨w', hw', h1⟩ := TcpLayerArrive.wire_val row.incarnation.recv.next
+      obtain rfl : w = w' := TcpLayerScoreboard.ok_inj (hw.symm.trans hw')
       have h2 := congrArg UScalar.val heq
       rw [hseq0, h1] at h2
       simp [row] at h2
@@ -467,7 +514,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
       · intro h; have := congrArg UScalar.val h; simp [row] at this; omega
       · intro h; have := congrArg UScalar.val h; omega
     obtain ⟨r, c', ho⟩ := arrive_open_refuses asRef asMut asRefRuns asMutRuns row sg (sl ackBytes) L W hL hW hacc hseq_ne hp_ne
-      (by simp [row]) (by rw [hfl]; decide) (by rw [hfl]; decide) rfl rfl
+      (by simp [row]) (by rw [hfl]; decide) rfl rfl
     exact ⟨d, sg, r, c', hr, hsg, ho⟩
   · exact hm.elim
 
@@ -483,86 +530,93 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     obtain ⟨d, sg, r, c', h1, h2, -⟩ := witness_arrive
     have h := (claim asRef asMut asRefRuns asMutRuns row v4 (sl ackBytes) ackSeg d sg .None row ack_decodes h1 h2
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (fun h => by cases h) rfl).2.1 (by decide +kernel) (by decide) (fun hm => by simp [row] at hm)
+      (fun h => by cases h) rfl).2.2.1 (by decide +kernel) (by decide)
       (fun hz => by rcases hz.2.2.1 with ⟨h0, _⟩ | ⟨h0, _⟩ <;> (revert h0; decide))
-    have h2 := h.2.2 (fun x => by have := x.1; simp [row] at this)
-    have hcr : arrive.Conn.crossing_syn_ack_arrived asRef asMut asRefRuns asMutRuns
-        { row with incarnation := { row.incarnation with ack_owed := true }, owes := true } sg =
-        ok { row with incarnation := { row.incarnation with ack_owed := true }, owes := true } := by
-      unfold arrive.Conn.crossing_syn_ack_arrived; simp [row]
-    simp only [hcr, ite_self] at h2
-    have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
-    simp [row] at this)
-  (pin := 2721782520363473675)
+      (Or.inr (fun hs => by have := hs.1; simp [row] at this))
+    have h2 := h.2.2.2 (fun hp => by obtain ⟨-, v, hv, -⟩ := hp; simp [row] at hv)
+      (fun x => by have := x.1; simp [row] at this)
+    split at h2
+    · rw [if_neg, crossing_established] at h2
+      · have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
+        simp [row] at this
+      · split <;> rfl
+      · simp [row, defRecvCold, conn.RecvCold.EMPTY, seq.FAR, U64.rMax]
+    · rw [if_neg] at h2
+      · have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
+        simp [row] at this
+      · simp [row, defRecvCold, conn.RecvCold.EMPTY, seq.FAR, U64.rMax])
+  (pin := 17542688909446454158)
 
 /-! ## The segment out -/
 
-def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
-  incarnation :=
-    { state := .Established
-      ack_owed := true
-      idle := .Off
-      resend := .No
-      keep_alive_owed := .No
-      ts_recent := 0#u32
-      cold_mask := 0#u8
-      has_rx_ack_window := false
-      last_rx_ack_window := 0#u16
-      last_ack_sent := 4294967297#u64
-      last_send := 0#u64
-      ends := { network := v4, local_port := 0#u16, remote_port := 0#u16 }
-      tx_base_sum := 6#u64
-      tx_max_len := 65515#usize
-      agreed :=
-        { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
-          stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
-      timers := { retransmit := 0#u64, persist := 0#u64, time_wait := 0#u64, ack := 0#u64, idle := 0#u64, wake := 0#u64 }
-      send :=
-        { iss := 4294967296#u64, una := 4294967297#u64, «next» := 4294967297#u64,
-          «max» := 4294967297#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967296#u64,
-          max_window := 0#u64, fin := .None }
-      recv :=
-        { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
-          urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }
-      congestion :=
-        { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
-          recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
-      rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
-      min_rtt_sample := none
-      rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
-      opened := .Active
-      isn := .Seated
-      probes_unanswered := 0#u8
-      probe_answered := .No
-      last_heard := 0#u64
-      keep_alive_from := 0#u64
-      last_keep_alive := 0#u64
-      outstanding_since := 0#u64
-      keep_alive_at := 0#u64
-      user_timeout_at := 0#u64
-      soft_error := none
-      retrans := defRetrans
-      karn := defKarn
-      challenge := defChallenge
-      ecn := defEcn
-      send_cold := defSendCold
-      recv_cold := defRecvCold
-      cc := defCc
-      tw_at_far := false, isn_chosen_at := 0#u64 }
-  recovery_exit := none
-  settings := defSettings
-  owes := true
-  changed := false
-  now := 0#u64
-  bound := .Any
-  reset := .None
-  generation := 0#u64
-  reports := defReports
-  reopen := defReopen
-  sacked := noRuns
-  send_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  recv_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  early := noRuns
+def rowA : conn.Conn (Slice U8) (Slice assemble.Run) :=
+  { (default : conn.Conn (Slice U8) (Slice assemble.Run)) with
+    incarnation :=
+      { (default : conn.Incarnation) with
+        state := .Established
+        ack_owed := true
+        idle := .Off
+        resend := .No
+        keep_alive_owed := .No
+        ts_recent := 0#u32
+        cold_mask := 0#u8
+        has_rx_ack_window := false
+        last_rx_ack_window := 0#u16
+        last_ack_sent := 4294967297#u64
+        last_send := 0#u64
+        ends := { network := v4, local_port := 0#u16, remote_port := 0#u16 }
+        tx_base_sum := 6#u64
+        tx_max_len := 65515#usize
+        agreed :=
+          { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
+            stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
+        timers := { retransmit := 0#u64, persist := 0#u64, time_wait := 0#u64, ack := 0#u64, idle := 0#u64, wake := 0#u64 }
+        send :=
+          { iss := 4294967296#u64, una := 4294967297#u64, «next» := 4294967297#u64,
+            «max» := 4294967297#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967296#u64,
+            max_window := 0#u64, fin := .None }
+        recv :=
+          { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
+            urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }
+        congestion :=
+          { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
+            recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
+        rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+        min_rtt_sample := none
+        rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
+        opened := .Active
+        isn := .Seated
+        probes_unanswered := 0#u8
+        probe_answered := .No
+        last_heard := 0#u64
+        keep_alive_from := 0#u64
+        last_keep_alive := 0#u64
+        outstanding_since := 0#u64
+        keep_alive_at := 0#u64
+        user_timeout_at := 0#u64
+        soft_error := none
+        retrans := defRetrans
+        karn := defKarn
+        challenge := defChallenge
+        ecn := defEcn
+        send_cold := defSendCold
+        recv_cold := defRecvCold
+        cc := defCc
+        tw_at_far := false, isn_chosen_at := 0#u64 }
+    recovery_exit := none
+    settings := defSettings
+    owes := true
+    changed := false
+    now := 0#u64
+    bound := .Any
+    reset := .None
+    generation := 0#u64
+    reports := defReports
+    reopen := defReopen
+    sacked := noRuns
+    send_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
+    recv_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
+    early := noRuns }
 
 def rowT : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { rowA with incarnation := { rowA.incarnation with state := .TimeWait } }
@@ -952,7 +1006,14 @@ def sliceRows : fictionet_core.layer.Rows (Slice (Option (conn.Conn (Slice U8) (
   row := fun rs i => ok (rs.val[i.val]?.join)
   row_mut := fun rs i => ok (rs.val[i.val]?.join, fun _ => rs)
 
-def testMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed) where
+/-- The listener tables of the example hosts: slices, read and written in place. -/
+def asRefListeners : core.convert.AsRef (Slice listener.Listener) (Slice listener.Listener) := ⟨fun x => ok x⟩
+def asMutListeners : core.convert.AsMut (Slice listener.Listener) (Slice listener.Listener) :=
+  ⟨fun x => ok (x, fun y => y)⟩
+def defaultListeners : core.default.Default (Slice listener.Listener) := ⟨ok default⟩
+
+def testMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed)
+    (Slice listener.Listener) where
   coreconvertAsRefSelf_BufferSliceU8Inst := asRef
   coreconvertAsMutSelf_BufferSliceU8Inst := asMut
   coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
@@ -960,17 +1021,24 @@ def testMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) (Slice (Option 
   fictionet_corelayerRowsSelf_RowsConnInst := sliceRows
   coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+  coreconvertAsRefSelf_ListenersSliceListenerInst := asRefListeners
+  coreconvertAsMutSelf_ListenersSliceListenerInst := asMutListeners
+  coredefaultDefaultInst := defaultListeners
 
-def owedRst : Owed where
-  ends := { network := v4, local_port := 2#u16, remote_port := 1#u16 }
-  seq := 0#u32
-  ack := 0#u32
-  flags := arrive.RST
-  tos := 0#u8
-  hop_limit := none
-  ts_present := false
-  ts_val := 0#u32
-  ts_ecr := 0#u32
+deriving instance Inhabited for fictionet_proto_tcp.segment.Permitted, SynOptions, Owed, Cookies, Prepared,
+  output.Plan, output.Built, Tcp
+
+def owedRst : Owed :=
+  { (default : Owed) with
+    ends := { network := v4, local_port := 2#u16, remote_port := 1#u16 }
+    seq := 0#u32
+    ack := 0#u32
+    flags := arrive.RST
+    tos := 0#u8
+    hop_limit := none
+    ts_present := false
+    ts_val := 0#u32
+    ts_ecr := 0#u32 }
 
 def zeroSack : fictionet_proto_tcp.segment.SackBlock := { left := 0#u32, right := 0#u32 }
 
@@ -991,21 +1059,23 @@ def sl1 {α : Type} (x : α) : Slice α := Slice.from [x] (by simp; scalar_tac)
 
 @[simp] theorem sl1_val {α : Type} (x : α) : (sl1 x).val = [x] := Slice.from_val _ _
 
-def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed) where
-  rows := sl1 (some row)
-  owed := sl1 owedRst
-  owed_start := 0#usize
-  owed_len := 1#usize
-  key := Std.Array.repeat 32#usize 0#u8
-  turn := 0#usize
-  prepared := .Nothing
-  built := emptyBuilt
-  reports_owed := false
-  advice_owed := false
-  deferred_mask := 0#u8
-  deferred_at := seq.FAR
-  clock := 0#u64
-  link_mtu := (1500#u32, 1500#u32)
+def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed)
+    (Slice listener.Listener) :=
+  { (default : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed) (Slice listener.Listener)) with
+    rows := sl1 (some row)
+    owed := sl1 owedRst
+    owed_start := 0#usize
+    owed_len := 1#usize
+    key := Std.Array.repeat 32#usize 0#u8
+    turn := 0#usize
+    prepared := .Nothing
+    built := emptyBuilt
+    reports_owed := false
+    advice_owed := false
+    deferred_mask := 0#u8
+    deferred_at := seq.FAR
+    clock := 0#u64
+    link_mtu := (1500#u32, 1500#u32) }
 
 def ackSegR : arrive.Seg where
   seq := 0#u32
@@ -1050,10 +1120,10 @@ theorem ack_reset_for : arrive.reset_for ackSegR = ok (.Reset 0#u32) := by
   rw [h2]
   rfl
 
-theorem listen_ack_reply :
+theorem listen_ack_reply (mtu : U32) :
     fictionet_layer_tcp.listen asRef asMut asRefRuns asMutRuns listenRow (Array.repeat 32#usize 0#u8)
       dummyDecoded.options.mss dummyDecoded.options.window_scale dummyDecoded.options.sack_permitted
-      ackSegR row.ends 0#u64 =
+      ackSegR row.ends 0#u64 mtu =
       ok (.Reset 0#u32, listenRow) := by
   unfold fictionet_layer_tcp.listen
   rw [TcpLayerArrive.has_rst, bind_ok]
@@ -1131,8 +1201,8 @@ private theorem dummy_ack_segment : arrive.seg_of dummyDecoded 20#usize = ok ack
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, listenRow,
     Array.repeat 32#usize 0#u8, dummyDecoded, ackSegR, row.ends, 0#u64,
     plainAckArr, .Reset 0#u32, listenRow, 20#usize, by decide, rfl,
-    ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, listen_ack_reply, trivial⟩)
-  (mutant fictionet_layer_tcp.listen := fun _ _ _ _ r _ _ _ _ _ _ _ => ok (.None, r))
+    ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, listen_ack_reply _, trivial⟩)
+  (mutant fictionet_layer_tcp.listen := fun _ _ _ _ r _ _ _ _ _ _ _ _ => ok (.None, r))
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns listenRow (Array.repeat 32#usize 0#u8)
       dummyDecoded ackSegR row.ends 0#u64 plainAckArr .None listenRow 20#usize (by decide) rfl
@@ -1342,6 +1412,10 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
 
 def missingName : Name := { row := 1#usize, generation := 0#u64 }
 
+/-- The host clock at time 0 is 0. -/
+theorem clockAt_zero : TcpLayerStepClock.clockAt 0#u64 = 0#u64 :=
+  TcpLayerStepClock.clockAt_of_lt _ (by simp)
+
 theorem missing_row :
     testMem.fictionet_corelayerRowsSelf_RowsConnInst.row testHost.rows 1#usize = ok none := by
   simp [testMem, sliceRows, testHost, sl1]
@@ -1355,7 +1429,7 @@ theorem call_missing :
     Tcp.call testMem testHost 0#u64 missingName .Close =
       ok (.Gone .ConnectionDoesNotExist, testHost) := by
   unfold Tcp.call; simp only [TcpLayerStepClock.step_clock_ite]
-  simp only [show ¬ ((0#u64 : U64) > testHost.clock) from by decide, ↓reduceIte, bind_ok,
+  simp only [clockAt_zero, show ¬ ((0#u64 : U64) > testHost.clock) from by decide, ↓reduceIte, bind_ok,
     missingName, missing_row_mut, uncurry_apply_pair]
 
 theorem connect_missing :
@@ -1373,7 +1447,7 @@ theorem listen_missing :
 theorem take_empty_dropped :
     Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Dropped, testHost) := by
   unfold Tcp.take Tcp.take_general fictionet_proto_tcp.segment.decode_received; simp only [TcpLayerStepClock.step_clock_ite]
-  simp [testHost, sl, fictionet_proto_tcp.segment.FIXED_LEN]
+  simp [testHost, sl, fictionet_proto_tcp.segment.FIXED_LEN, clockAt_zero]
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
   simp [syns_of, plainDatagram]
@@ -2157,7 +2231,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 2739017867898481681)
+  (pin := 17287816126667594660)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2299,7 +2373,7 @@ def noAckSegR : arrive.Seg := { ackSegR with flags := 0#u8 }
 
 theorem witness_arrive_open_with :
     ∃ (reply : arrive.Reply) (c' : conn.Conn (Slice U8) (Slice assemble.Run)),
-      arrive.Conn.can_reopen_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false ∧
+      arrive.Conn.may_hand_off_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR false = ok false ∧
       (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).rst = false ∧
       (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).syn = false ∧
       ¬ (ecnAgreedRow.incarnation.agreed.stamps = .On ∧ noAckSegR.stamps = none) ∧
@@ -2312,12 +2386,14 @@ theorem witness_arrive_open_with :
           dummyDecoded.options.sack dummyDecoded.options.sack_len = ok (.Go, c2) ∧
           c2.incarnation.agreed.ecn = .On ∧ c2.reopen.from_tw = false) ∧
       arrive.Conn.arrive_open_with asRef asMut asRefRuns asMutRuns ecnAgreedRow dummyDecoded noAckSegR (sl [])
-        ecnAgreedRow.incarnation.ends true 0#u64 = ok (reply, c') ∧
+        true false = ok (reply, c') ∧
       c'.incarnation.agreed.ecn = .On := by
-  have htwf : arrive.Conn.time_wait_syn_freshness asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok none := by
+  have htwf : arrive.Conn.time_wait_syn_freshness asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR false =
+      ok none := by
     unfold arrive.Conn.time_wait_syn_freshness; simp [ecnAgreedRow, row]
-  have hre : arrive.Conn.can_reopen_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false := by
-    unfold arrive.Conn.can_reopen_time_wait; rw [htwf, bind_ok]
+  have hre : arrive.Conn.may_hand_off_time_wait asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR false =
+      ok false := by
+    unfold arrive.Conn.may_hand_off_time_wait; rw [htwf, bind_ok]
   have hpaws : arrive.Conn.paws_rejects asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false := by
     unfold arrive.Conn.paws_rejects; rw [TcpLayerArrive.paws_rejects_fields_eq]; simp [ecnAgreedRow, row]
   obtain ⟨L, hL, hLv⟩ := TcpLayerAcceptable.ok_of_spec
@@ -2338,7 +2414,7 @@ theorem witness_arrive_open_with :
   have hack : (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).ack = false := by decide
   have hhow : ∃ c'',
       arrive.Conn.arrive_open_with asRef asMut asRefRuns asMutRuns ecnAgreedRow dummyDecoded noAckSegR (sl [])
-        ecnAgreedRow.incarnation.ends true 0#u64 = ok (.None, c'') ∧ c''.incarnation.agreed.ecn = .On := by
+        true false = ok (.None, c'') ∧ c''.incarnation.agreed.ecn = .On := by
     unfold arrive.Conn.arrive_open_with
     rw [htwf, bind_ok]
     dsimp only
@@ -2362,9 +2438,7 @@ theorem witness_arrive_open_with :
       obtain ⟨li, hli, -⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec ecnAgreedRow.incarnation.recv.next noAckSegR.seq (by decide))
       have hurg : (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).urg = false := by decide
-      have hrow2_rw : ({ ecnAgreedRow with incarnation := { ecnAgreedRow.incarnation with agreed := { ecnAgreedRow.incarnation.agreed with stamps := .Off } } } :
-          conn.Conn (Slice U8) (Slice assemble.Run)) = ecnAgreedRow := rfl
-      rw [hrow2_rw, hL, bind_ok, hpaws, bind_ok, hW, bind_ok, hacc, bind_ok, hli, bind_ok,
+      rw [hL, bind_ok, hpaws, bind_ok, hW, bind_ok, hacc, bind_ok, hli, bind_ok,
         TcpLayerArrive.has_syn, bind_ok, hsyn, TcpLayerArrive.has_ack, bind_ok, hack,
         TcpLayerArrive.has_urg, bind_ok, hurg]
       simp only [lift, bind_ok, Bool.false_or,
@@ -2384,18 +2458,18 @@ theorem witness_arrive_open_with :
   (witness := by
     obtain ⟨rep, c', hre, hrst, hsyn, hmts, hpaws, hacc, hack, hhow, -⟩ := witness_arrive_open_with
     exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, ecnAgreedRow, c', dummyDecoded, noAckSegR, sl [],
-      ecnAgreedRow.incarnation.ends, 0#u64, rep, hre, hrst, hsyn, hmts, hpaws, hacc, hack, hhow, rfl, trivial⟩)
-  (mutant arrive.Conn.arrive_open_with := fun _ _ _ _ c _ _ _ _ _ _ =>
+      false, rep, hre, hrst, hsyn, hmts, hpaws, hacc, hack, hhow, rfl, trivial⟩)
+  (mutant arrive.Conn.arrive_open_with := fun _ _ _ _ c _ _ _ _ _ =>
     ok (.None, { c with incarnation := { c.incarnation with ecn := { c.incarnation.ecn with ece_owed := !c.incarnation.ecn.ece_owed } } }))
   (refutes := fun claim => by
     obtain ⟨_, _, hre, hrst, hsyn, hmts, hpaws, hacc, hack, -, -⟩ := witness_arrive_open_with
     have h := (claim asRef asMut asRefRuns asMutRuns ecnAgreedRow
       { ecnAgreedRow with incarnation := { ecnAgreedRow.incarnation with ecn := { ecnAgreedRow.incarnation.ecn with ece_owed := !ecnAgreedRow.incarnation.ecn.ece_owed } } }
-      dummyDecoded noAckSegR (sl []) ecnAgreedRow.incarnation.ends 0#u64 .None hre hrst hsyn hmts hpaws hacc hack rfl rfl).2
+      dummyDecoded noAckSegR (sl []) false .None hre hrst hsyn hmts hpaws hacc hack rfl rfl).2
       (by decide)
     have hece := congrArg (fun c => c.incarnation.ecn.ece_owed) h
     simp [ecnAgreedRow, row, defEcn] at hece)
-  (pin := 13143295707248947088)
+  (pin := 3281339252379913148)
 
 #rfc_acceptance TcpLayerSackEcn.handle_ece_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, eceGuardedRow, eceGuardedRow, handle_ece_guarded_wit, trivial⟩)
@@ -2581,7 +2655,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 15180046721038481347)
+  (pin := 7995273992574773721)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2594,7 +2668,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 6888821698481868248)
+  (pin := 12191563824030645230)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
   (witness := by
@@ -2645,12 +2719,14 @@ theorem sat_add_u8_eq (a b r : U8) (h : min 255 (a.val + b.val) = r.val) :
 theorem retransmit_timeout_abort_wit :
     ∃ c', output.Conn.retransmit_timeout asRef asMut asRefRuns asMutRuns r1r2AbortRow 6000#u64 = ok c' := by
   unfold output.Conn.retransmit_timeout seq.sub0
-    conn.ReopenState.has_saved ring.Ring.clear assemble.Runs.clear
-    arrive.Conn.close_row
-  have hcl : conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns r1r2AbortRow =
-      ok r1r2AbortRow := by
+    ring.Ring.clear assemble.Runs.clear
+    arrive.Conn.close_row flight.Flight.clear flight.Flight.clear_groups flight.Flight.cancel_retry
+  have hcl : ∀ f, conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns
+      { r1r2AbortRow with flight := f } = ok { r1r2AbortRow with flight := f } := by
+    intro f
     unfold conn.Conn.clear_limited_transmit conn.COLD_LIMITED
     simp [r1r2AbortRow, row, lift]
+  simp only [bind_ok]
   rw [hcl, bind_ok]
   simp only [r1r2AbortRow, r1r2AbortRetrans, row, defSendCold, defSettings, defReports, defReopen,
     lift, bind_ok, uncurry_apply_pair,
@@ -2902,13 +2978,10 @@ theorem soft_icmp_reading : icmp.reading softIcmpMsg false = ok .Soft := by
 
 theorem soft_icmp_error_wit :
     ∃ c', icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns icmpWindowRow softIcmpMsg false 0#u32 = ok (.Kept, c') := by
-  unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote
-  rw [soft_icmp_reading, bind_ok]
-  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-  rw [soft_icmp_lift_wit, bind_ok]
-  rw [ite_eq_right (show ¬ (4294967296#u64 < icmpWindowRow.incarnation.send.una) from by decide)]
-  rw [ite_eq_right (show ¬ (4294967296#u64 ≥ icmpWindowRow.incarnation.send.max) from by decide)]
-  simp only [icmpWindowRow, row, defSettings, defReports, bind_ok, ↓reduceIte]
+  unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote icmp.Conn.sent_unacknowledged
+  simp only [soft_icmp_lift_wit, soft_icmp_reading, bind_ok]
+  simp only [icmpWindowRow, row, defSettings, defReports, bind_ok, ↓reduceIte,
+    Bool.false_eq_true]
   exact ⟨_, rfl⟩
 
 #rfc_acceptance TcpLayerTier1.icmp_soft_report_rfc
@@ -2984,18 +3057,22 @@ def chalThrottledRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
         challenge_interval_ms := 1000#u64 } }
 
 theorem owe_challenge_throttled_wit :
-    conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns chalThrottledRow = ok chalThrottledRow := by
+    ∃ c', conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns chalThrottledRow = ok c' := by
   unfold conn.Conn.owe_challenge_ack seq.sub0
+  rw [if_neg (show ¬ (chalThrottledRow.incarnation.recv_cold.invalid_ack_at ≤ chalThrottledRow.now) from
+    by first | decide | simp [chalThrottledRow, row, defRecvCold, conn.RecvCold.EMPTY, seq.FAR, U64.rMax])]
   simp only [bind_ok]
   rw [sat_sub_u64_eq chalThrottledRow.now chalThrottledRow.incarnation.challenge.window_ms 400#u64 (by decide)]
   rw [ite_eq_right (show ¬ ((decide (chalThrottledRow.incarnation.challenge.count = 0#u32) ||
     decide (400#u64 ≥ chalThrottledRow.settings.challenge_interval_ms)) = true) from by decide)]
   simp only [bind_ok, uncurry_apply_pair]
   rw [ite_eq_right (show ¬ (chalThrottledRow.incarnation.challenge.count < chalThrottledRow.settings.challenge_limit) from by decide)]
+  exact ⟨_, rfl⟩
 
 #rfc_acceptance TcpLayerTier1.owe_challenge_ack_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, chalThrottledRow, chalThrottledRow,
-    owe_challenge_throttled_wit, trivial⟩)
+  (witness := by
+    obtain ⟨c', hc'⟩ := owe_challenge_throttled_wit
+    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, chalThrottledRow, c', hc', trivial⟩)
   (mutant conn.Conn.owe_challenge_ack := fun _ _ _ _ c =>
     ok { c with
          incarnation :=
@@ -3011,19 +3088,25 @@ theorem owe_challenge_throttled_wit :
             ack_owed := true,
             challenge := { chalThrottledRow.incarnation.challenge with
               count := core.num.U32.saturating_add chalThrottledRow.incarnation.challenge.count 1#u32 } } }
-    have h := (claim asRef asMut asRefRuns asMutRuns chalThrottledRow cBad rfl).2.2.1 (by simp [chalThrottledRow])
+    have hnl : ¬ (chalThrottledRow.incarnation.recv_cold.invalid_ack_at.val ≤ chalThrottledRow.now.val ∧
+        chalThrottledRow.now.val - chalThrottledRow.incarnation.recv_cold.invalid_ack_at.val <
+          conn.INVALID_RATELIMIT_MS.val) := fun hl => by
+      have := hl.1
+      simp [chalThrottledRow, row, defRecvCold, conn.RecvCold.EMPTY, seq.FAR, U64.rMax] at this
+    have h := ((claim asRef asMut asRefRuns asMutRuns chalThrottledRow cBad rfl).2 hnl).2.2.1
+      (by simp [chalThrottledRow])
     have ha := h.1
     simp [cBad, chalThrottledRow] at ha)
-  (pin := 11456201903403625778)
+  (pin := 13643585232707850479)
 
-#rfc_acceptance TcpLayerTier1.can_reopen_time_wait_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, trivial⟩)
-  (mutant arrive.Conn.can_reopen_time_wait := fun _ _ _ _ c _ =>
+#rfc_acceptance TcpLayerTier1.may_hand_off_time_wait_rfc
+  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, false, trivial⟩)
+  (mutant arrive.Conn.may_hand_off_time_wait := fun _ _ _ _ c _ _ =>
     ok (match c.incarnation.state with | .TimeWait => true | _ => false))
   (refutes := fun claim => by
-    have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR
+    have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR false
     simp [rowT, rowA, ackSegR, seq.LIMIT, seq.FAR] at h)
-  (pin := 11018552741761492705)
+  (pin := 16138343217163728916)
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
 
@@ -3614,112 +3697,35 @@ theorem plan_row_reopen_wit :
     decide)
   (pin := 14847079106353002763)
 
-def twSavedInc : conn.Incarnation :=
-  { row.incarnation with
-    state := .TimeWait,
-    ts_recent := 7#u32,
-    last_ack_sent := 100#u64,
-    timers := { row.incarnation.timers with time_wait := 5000#u64, wake := 5000#u64 },
-    send := { row.incarnation.send with iss := 0#u64, una := 200#u64, «next» := 200#u64, «max» := 200#u64 },
-    recv := { row.incarnation.recv with irs := 0#u64, «next» := 100#u64, edge := 100#u64, urgent := 100#u64 } }
-
-def twSavedRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
-  { row with
-    incarnation := { row.incarnation with state := .SynReceived },
-    reopen := { saved := some twSavedInc, from_tw := true, prev_max := 200#u64 } }
-
-/-- The saved TIME-WAIT deadline (5000 ms) has not passed at the row clock (0). -/
-theorem twSaved_not_expired :
-    ¬ ((twSavedInc.timers.time_wait.val ≤ twSavedRow.now.val ∧
-        twSavedInc.timers.time_wait.val < seq.FAR.val) ∨
-      (twSavedRow.now = seq.FAR ∧ twSavedInc.tw_at_far = true)) := by
-  have hnow : twSavedRow.now.val = 0 := rfl
-  have htw : twSavedInc.timers.time_wait.val = 5000 := rfl
-  have hfar : twSavedInc.tw_at_far = false := rfl
-  rintro (⟨h, _⟩ | ⟨_, h⟩)
-  · rw [hnow, htw] at h
-    exact absurd h (by decide)
-  · rw [hfar] at h
-    cases h
-
-theorem min64_ok (a b : U64) : ∃ m, seq.min64 a b = ok m := by
-  unfold seq.min64; by_cases h : a < b <;> simp [h]
-
-theorem restore_tw_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
-    ∃ c', arrive.Conn.restore_time_wait iR iM eR eM c = ok c' := by
-  unfold arrive.Conn.restore_time_wait ring.Ring.clear assemble.Runs.clear
-    alive.Conn.settle_idle
-  cases c.reopen.saved with
-  | none => exact ⟨c, rfl⟩
-  | some saved =>
-    simp only [lift, bind_ok]
-    split <;>
-      (simp only [bind_ok]
-       split <;>
-         (simp only [bind_ok]
-          obtain ⟨m, hm⟩ := refresh_cold_mask_ok iR iM eR eM _
-          rw [hm, bind_ok]
-          exact ⟨_, rfl⟩))
-
-theorem reset_tw_ok :
-    ∃ c_rst c_res,
-      arrive.Conn.restore_time_wait asRef asMut asRefRuns asMutRuns twSavedRow = ok c_rst ∧
-      arrive.Conn.reset asRef asMut asRefRuns asMutRuns twSavedRow = ok c_res := by
-  obtain ⟨c_rst, hrst⟩ := restore_tw_ok asRef asMut asRefRuns asMutRuns twSavedRow
-  refine ⟨c_rst, c_rst, hrst, ?_⟩
-  unfold arrive.Conn.reset conn.ReopenState.has_saved
-  have ⟨_, _, _, _, _, clock⟩ := TcpLayerTier1.restore_time_wait_fields
-    asRef asMut asRefRuns asMutRuns twSavedRow c_rst hrst rfl
-  obtain ⟨deadline, atFar⟩ := Prod.mk.inj (Option.some.inj clock)
-  obtain ⟨due, run, dueIff⟩ := TcpLayerTier1.time_wait_due_spec
-    asRef asMut asRefRuns asMutRuns c_rst twSavedRow.now
-  have clear : due = false := by
-    cases due with
-    | false => rfl
-    | true =>
-      have expired := (dueIff.mp rfl).2
-      rw [← deadline, ← atFar] at expired
-      exact False.elim (twSaved_not_expired expired)
-  have step : arrive.Conn.restore_time_wait_at asRef asMut asRefRuns asMutRuns
-      twSavedRow twSavedRow.now = ok c_rst := by
-    rw [arrive.Conn.restore_time_wait_at, hrst, bind_ok, run, bind_ok, clear]
-    rfl
-  simpa only [twSavedRow, bind_ok, uncurry_apply_pair, Bool.and_self, ↓reduceIte] using step
-
-theorem owe_chal_tw_ok :
-    ∃ c_chal, conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns twSavedRow = ok c_chal := by
+theorem owe_chal_rowT_ok :
+    ∃ c_chal, conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns rowT = ok c_chal := by
   unfold conn.Conn.owe_challenge_ack seq.sub0
+  rw [if_neg (show ¬ (rowT.incarnation.recv_cold.invalid_ack_at ≤ rowT.now) from
+    by first | decide | simp [rowT, rowA, defRecvCold, conn.RecvCold.EMPTY, seq.FAR, U64.rMax])]
   simp only [bind_ok]
-  rw [sat_sub_u64_eq twSavedRow.now twSavedRow.incarnation.challenge.window_ms 0#u64 (by decide)]
-  rw [ite_eq_left (show (decide (twSavedRow.incarnation.challenge.count = 0#u32) ||
-    decide (0#u64 ≥ twSavedRow.settings.challenge_interval_ms)) = true from by decide)]
+  rw [sat_sub_u64_eq rowT.now rowT.incarnation.challenge.window_ms 0#u64 (by decide)]
+  rw [ite_eq_left (show (decide (rowT.incarnation.challenge.count = 0#u32) ||
+    decide (0#u64 ≥ rowT.settings.challenge_interval_ms)) = true from by decide)]
   simp only [bind_ok, uncurry_apply_pair]
-  rw [ite_eq_right (show ¬ (0#u32 < twSavedRow.settings.challenge_limit) from by decide)]
+  rw [ite_eq_right (show ¬ (0#u32 < rowT.settings.challenge_limit) from by decide)]
   exact ⟨_, rfl⟩
 
 #rfc_acceptance TcpLayerTier1.challenge_ack_and_tw_reopen_rfc
   (witness := by
-    obtain ⟨c_chal, hchal⟩ := owe_chal_tw_ok
-    obtain ⟨c_rst, c_res, hrst, hres⟩ := reset_tw_ok
+    obtain ⟨c_chal, hchal⟩ := owe_chal_rowT_ok
     obtain ⟨okFlag, row', built', hplan⟩ := plan_row_reopen_wit
-    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, twSavedRow, c_chal, c_rst, c_res, reopenRow, row',
-      ackSegR, Array.repeat 32#usize 0#u8, emptyBuilt, built', 0#u64, okFlag,
-      hchal, hrst, hres, syn_unsent_reopen_wit, rfl, hplan, trivial⟩)
-  (mutant arrive.Conn.reset := fun _ _ _ _ c =>
-    ok { c with incarnation := { c.incarnation with state := .Closed } })
+    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, c_chal, reopenRow, row',
+      ackSegR, false, Array.repeat 32#usize 0#u8, emptyBuilt, built', 0#u64, okFlag,
+      hchal, syn_unsent_reopen_wit, rfl, hplan, trivial⟩)
+  (mutant arrive.Conn.may_hand_off_time_wait := fun _ _ _ _ c _ _ =>
+    ok (match c.incarnation.state with | .TimeWait => true | _ => false))
   (refutes := fun claim => by
-    obtain ⟨c_chal, hchal⟩ := owe_chal_tw_ok
-    obtain ⟨c_rst, -, hrst, -⟩ := reset_tw_ok
+    obtain ⟨c_chal, hchal⟩ := owe_chal_rowT_ok
     obtain ⟨okFlag, row', built', hplan⟩ := plan_row_reopen_wit
-    have h := (claim asRef asMut asRefRuns asMutRuns twSavedRow c_chal c_rst
-      { twSavedRow with incarnation := { twSavedRow.incarnation with state := .Closed } }
-      reopenRow row' ackSegR (Array.repeat 32#usize 0#u8) emptyBuilt built' 0#u64 okFlag
-      hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 twSavedInc rfl rfl rfl
-    have hst := h.1
-    rw [ite_eq_right twSaved_not_expired] at hst
-    cases hst)
-  (pin := 13261906093530462880)
+    have h := (claim asRef asMut asRefRuns asMutRuns rowT c_chal reopenRow row' ackSegR false
+      (Array.repeat 32#usize 0#u8) emptyBuilt built' 0#u64 okFlag hchal syn_unsent_reopen_wit rfl hplan).2.1
+    simp [rowT, rowA, ackSegR, seq.LIMIT, seq.FAR] at h)
+  (pin := 2944086844063187806)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 
@@ -3728,7 +3734,7 @@ def emptyRows : fictionet_core.layer.Rows Unit (conn.Conn (Slice U8) (Slice asse
   row := fun _ _ => ok none
   row_mut := fun _ _ => ok (none, fun _ => ())
 
-def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) where
+def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) (Slice listener.Listener) where
   coreconvertAsRefSelf_BufferSliceU8Inst := asRef
   coreconvertAsMutSelf_BufferSliceU8Inst := asMut
   coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
@@ -3736,9 +3742,13 @@ def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed
   fictionet_corelayerRowsSelf_RowsConnInst := emptyRows
   coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+  coreconvertAsRefSelf_ListenersSliceListenerInst := asRefListeners
+  coreconvertAsMutSelf_ListenersSliceListenerInst := asMutListeners
+  coredefaultDefaultInst := defaultListeners
 
-def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
-  { rows := (),
+def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) (Slice listener.Listener) :=
+  { (default : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) (Slice listener.Listener)) with
+    rows := (),
     owed := sl1 owedRst,
     owed_start := 0#usize,
     owed_len := 0#usize,
@@ -3787,7 +3797,7 @@ theorem topHost_prepare_none :
       ok (none, topHost) := by
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     Tcp.choose_len Tcp.choose_len_loop1
-  simp [topHost, topMem, emptyRows, bind_ok]
+  simp [topHost, topMem, emptyRows, bind_ok, TcpLayerStepClock.clock_at_eq, clockAt_zero]
 
 theorem topHost_wake_far :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake topMem topHost =
