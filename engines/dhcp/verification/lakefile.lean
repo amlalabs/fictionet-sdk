@@ -49,6 +49,7 @@ package engineDhcp where
     `DhcpEngineServerTableD,
     `DhcpEngineServerPlacesFrame,
     `DhcpEngineServerPlacesFrameRow,
+    `DhcpEngineServerPlacesFrameTick,
     `DhcpEngineServerOfferD,
     `DhcpEngineServerDiscover,
     `DhcpEngineServerPools,
