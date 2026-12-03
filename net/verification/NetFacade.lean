@@ -348,10 +348,8 @@ theorem path_mtu_clock_ok
   unfold fictionet_layer_ip.Host.path_mtu_clock fictionet_layer_ip.Host.tick
   rw [hl]
   by_cases hb : (b || b1) = true
-  · simp only [hb, ↓reduceIte, hc, bind_ok]
-    split <;> exact ⟨_, rfl⟩
-  · simp only [hb]
-    exact ⟨_, rfl⟩
+  · by_cases hg : c > h.now <;> simp [hb, hc, hg]
+  · simp [hb]
 
 /-- Composing `facade.clamp_micros` with `Stack.advance_clock`: forwarding any
     microsecond timestamp into `Stack` advances `last_now` monotonically to

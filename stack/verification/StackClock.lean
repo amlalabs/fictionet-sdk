@@ -94,10 +94,8 @@ theorem path_mtu_clock_ok
   unfold fictionet_layer_ip.Host.path_mtu_clock fictionet_layer_ip.Host.tick
   rw [hl]
   by_cases hb : (b || b1) = true
-  · simp only [hb, ↓reduceIte, hc, bind_ok]
-    split <;> exact ⟨_, rfl⟩
-  · simp only [hb]
-    exact ⟨_, rfl⟩
+  · by_cases hg : c > h.now <;> simp [hb, hc, hg]
+  · simp [hb]
 
 /-- `Stack.advance_clock` always succeeds, updates `last_now` to
     `max(raw_now_ms, s.last_now)`, never regresses the clock, and changes
