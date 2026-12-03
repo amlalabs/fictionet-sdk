@@ -76,6 +76,8 @@ theorem sample_karn_keeps (x d : conn.Conn B E)
 theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Keeps d x := by
   unfold arrive.Conn.sample_from_ack at h
+  split at h
+  · exact sample_karn_keeps iR iM eR eM _ _ h
   obtain ⟨⟨s, on⟩, hs, h⟩ := bind_ok_inv h
   have hs_eq : s = x.agreed.stamps := by
     cases hx : x.agreed.stamps <;> rw [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
@@ -83,16 +85,19 @@ theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32
   simp only [uncurry_apply_pair] at h
   cases on
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · exact (sample_karn_keeps iR iM eR eM _ _ h :)
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · simp only [↓reduceIte] at h
     cases hs : stamps with
     | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | some p =>
       obtain ⟨v, echo⟩ := p
-      rw [hs] at h; dsimp only at h
-      exact (sample_keeps iR iM eR eM _ _ _ h :)
+      rw [hs] at h; simp only [uncurry_apply_pair] at h
+      split at h
+      · obtain ⟨b1, _, h⟩ := bind_ok_inv h
+        split at h
+        · exact (sample_keeps iR iM eR eM _ _ _ h :)
+        · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem advance_una_cubic_keeps (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) : Keeps d x := by
@@ -138,7 +143,6 @@ theorem advance_una_cold_keeps (x d : conn.Conn B E) (una ack acked : U64)
     split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have sampleKeeps := sample_from_ack_keeps iR iM eR eM _ _ _ _ hx1
   obtain ⟨⟨r1, fast⟩, _, h⟩ := bind_ok_inv h
@@ -206,6 +210,8 @@ theorem advance_una_inner_full_keeps (x d : conn.Conn B E) (ack : U64) (stamps :
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨x0, hx0, h⟩ := bind_ok_inv h
