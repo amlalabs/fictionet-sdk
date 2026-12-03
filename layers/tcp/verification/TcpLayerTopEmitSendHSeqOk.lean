@@ -1,5 +1,6 @@
 import TcpLayerTopEmitSendCtx
 import TcpLayerTopTimersRowEmitStreamSendData
+import TcpLayerTopEmitSendIncTrace
 
 /-! # Row emit: `SendSequenceOk` for the segment a row emits
 
@@ -7,7 +8,7 @@ RFC 9293 sections 3.1, 3.4 and 3.6: a retransmitted octet repeats the octet firs
 sequence number, a new octet extends SND.NXT, every data octet lies before our FIN, and a FIN
 sits at the end of the stream.
 
-* `inc_trace`: the endpoint trace of the row's incarnation (`HostReads`).
+* `inc_trace` (`TcpLayerTopEmitSendIncTrace`): the endpoint trace of the row's incarnation (`HostReads`).
 * `stream_values`: the log's retransmission queue holds octets of `sendStream`
   (`SendStream.seqState` with the value property of `SendDataOk`).
 * `row_data_stream`: the `i`-th data octet `write` copies is the stream's octet
@@ -21,6 +22,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopEmitSendCtx
 open TcpLayerTopTimersRowEmit (rowNet)
+open TcpLayerTopEmitSendIncTrace (inc_trace)
 
 set_option autoImplicit false
 
@@ -61,23 +63,6 @@ theorem add_ofNat_mod (a b : Nat) :
     (UInt32.ofNat a + UInt32.ofNat b).toNat = (a + b) % 4294967296 := by
   rw [TcpProtoSpec.SendStream.u32_add_toNat, ofNat_toNat, ofNat_toNat]
   omega
-
-/-! ## The incarnation's log -/
-
-/-- The endpoint trace of the row's incarnation, as `HostReads` records it. -/
-theorem inc_trace (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
-    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
-      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened := by
-  have hnet_eq : network inc.pair = some (rowNet row.ends.network) := by
-    rw [← C.hrm0.pair_eq C.hft]
-    unfold endsToPair rowNet network
-    cases row.incarnation.ends.network <;> rfl
-  have hrec0 := C.hR.1 _ C.hrm0.in_names
-  rw [C.hcs_nm] at hrec0
-  obtain ⟨net0, hnet0, _, htr⟩ := hrec0.2.2.2.2.2.2.2.2 inc (by simp)
-  obtain rfl : net0 = rowNet row.ends.network := Option.some.inj (hnet0.symm.trans hnet_eq)
-  exact htr
 
 /-- **The retransmission queue holds octets of the stream.** Once ISS is `s`, every octet the
 log's retransmission queue keeps sits at ISS + 1 + m for a stream position m below `sentNew`,
