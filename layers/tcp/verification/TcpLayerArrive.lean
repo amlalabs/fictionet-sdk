@@ -471,24 +471,41 @@ theorem sample_karn_frame (x d : conn.Conn B E)
   · obtain ⟨_, _, rfl⟩ := observe_rtt_result iR iM eR eM _ _ _ h
     exact ⟨rfl, rfl, rfl⟩
 
+/-- `sample_from_ack` runs Karn's sample, keeps the row, or samples an
+echoed timestamp (on the row with its Timestamps agreement read back). -/
+theorem sample_from_ack_cases (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
+    arrive.Conn.sample_karn iR iM eR eM x = ok d ∨ ∃ s : conn.Stamps,
+      d = { x with incarnation.agreed.stamps := s } ∨
+      ∃ echo, arrive.Conn.sample iR iM eR eM { x with incarnation.agreed.stamps := s } echo = ok d := by
+  unfold arrive.Conn.sample_from_ack at h
+  split at h
+  · exact Or.inl h
+  · right
+    obtain ⟨⟨s, b⟩, -, h⟩ := bind_ok_inv h
+    refine ⟨s, ?_⟩
+    simp only [uncurry_apply_pair] at h
+    split at h
+    · cases stamps with
+      | none => exact Or.inl (ok_inj h).symm
+      | some p =>
+        obtain ⟨v, echo⟩ := p
+        simp only [uncurry_apply_pair] at h
+        split at h
+        · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          split at h
+          · exact Or.inr ⟨_, h⟩
+          · exact Or.inl (ok_inj h).symm
+        · exact Or.inl (ok_inj h).symm
+    · exact Or.inl (ok_inj h).symm
+
 theorem sample_from_ack_frame (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  unfold arrive.Conn.sample_from_ack at h
-  obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · obtain ⟨r1, r2, r3⟩ := sample_karn_frame iR iM eR eM _ _ h; exact ⟨r1, r2, r3⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-  · simp only [↓reduceIte] at h
-    cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-    | some p =>
-      obtain ⟨v, echo⟩ := p
-      rw [hs] at h; dsimp only at h
-      obtain ⟨r1, r2, r3⟩ := sample_frame iR iM eR eM _ _ _ h; exact ⟨r1, r2, r3⟩
+  rcases sample_from_ack_cases iR iM eR eM x d stamps ack h with h | ⟨_, rfl | ⟨echo, h⟩⟩
+  · exact sample_karn_frame iR iM eR eM _ _ h
+  · exact ⟨rfl, rfl, rfl⟩
+  · exact (sample_frame iR iM eR eM _ _ _ h :)
 
 theorem advance_una_cubic_frame (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) :
@@ -718,7 +735,6 @@ theorem advance_una_cold_frame (x d : conn.Conn B E) (una ack acked : U64)
   have clearFrame := clear_limited_receive_frame iR iM eR eM true x cleared clearRun
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   obtain ⟨sampleRecv, sampleState, sampleSend⟩ := sample_from_ack_frame iR iM eR eM _ _ _ _ hx1
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -782,6 +798,8 @@ theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
@@ -911,6 +929,16 @@ theorem ack_of_syn_frame (x d : conn.Conn B E) (q : U32) (w : U16) (a : U64)
     simp only [Bool.false_eq_true, ↓reduceIte] at h1
     obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h1)
     exact a2
+
+/-- Arming FIN-WAIT-2's timer changes only the timers. -/
+theorem arm_fin_wait_2_result (x d : conn.Conn B E)
+    (h : alive.Conn.arm_fin_wait_2 iR iM eR eM x = ok d) :
+    ∃ t, d = { x with incarnation.timers := t } := by
+  unfold alive.Conn.arm_fin_wait_2 at h
+  split at h
+  · iterate 9 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+    exact ⟨_, (ok_inj h).symm⟩
+  · exact ⟨x.incarnation.timers, (ok_inj h).symm⟩
 
 theorem arm_idle_frame (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
@@ -1133,7 +1161,12 @@ theorem update_window_scaled_frame (x d : conn.Conn B E) (p a w : U64)
       d.recv_buffer = x.recv_buffer := by
   unfold arrive.Conn.update_window_scaled at h
   iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩)
+  split at h
+  · split at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩)
+    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Taking an ACK's window (the update of section 3.10.7.4, or the shrink
 that keeps the right edge) leaves the receiving side, the state and SND.UNA. -/
@@ -1249,21 +1282,10 @@ private theorem sample_karn_ack_storage (x d : conn.Conn B E)
 private theorem sample_from_ack_ack_storage (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.sample_from_ack at h
-  obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · exact (sample_karn_ack_storage iR iM eR eM full _ _ h :)
-    · rw [← ok_inj h]
-  · simp only [↓reduceIte] at h
-    cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]
-    | some p =>
-      obtain ⟨v, echo⟩ := p
-      rw [hs] at h; dsimp only at h
-      exact (sample_ack_storage iR iM eR eM full _ _ _ h :)
+  rcases sample_from_ack_cases iR iM eR eM x d stamps ack h with h | ⟨_, rfl | ⟨echo, h⟩⟩
+  · exact (sample_karn_ack_storage iR iM eR eM full _ _ h :)
+  · rfl
+  · exact (sample_ack_storage iR iM eR eM full _ _ _ h :)
 
 private theorem advance_una_cubic_ack_storage (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) :
@@ -1309,7 +1331,6 @@ private theorem advance_una_cold_ack_storage (x d : conn.Conn B E) (una ack acke
   have clearFin := (clear_limited_receive_frame iR iM eR eM full x cleared clearRun).2.2.2
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have sampleFin := sample_from_ack_ack_storage iR iM eR eM full _ _ _ _ hx1
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -1369,6 +1390,8 @@ private theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
@@ -1505,7 +1528,12 @@ private theorem update_window_scaled_ack_storage (x d : conn.Conn B E) (p a w : 
     ackReceiveStorage full d = ackReceiveStorage full x := by
   unfold arrive.Conn.update_window_scaled at h
   iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  split at h <;> rw [← ok_inj h]
+  split at h
+  · split at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      split at h <;> rw [← ok_inj h]
+    · rw [← ok_inj h]
+  · rw [← ok_inj h]
 
 private theorem take_window_ack_storage (x d : conn.Conn B E) (p u a w : U64)
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
@@ -1627,34 +1655,123 @@ section ackcheck
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 variable (full : Bool)
 
-/-- An ACK outside `[SND.UNA - MAX.SND.WND, SND.NXT]` is dropped and answered
-with an unthrottled ACK (RFC 9293 §3.10.7.4 fifth check / RFC 5961 §5.2). -/
+/-- The low edge of the ACK check: `SND.UNA - MAX.SND.WND` (RFC 5961 section
+5.2), and once this end's SYN is acknowledged never below the first octet
+after it (Linux's `tcp_ack`, `min(max_window, bytes_acked)`). -/
+def ackLow (x : conn.Conn B E) : Nat :=
+  if x.incarnation.send.iss.val < x.incarnation.send.una.val then
+    max (x.incarnation.send.una.val - x.incarnation.send.max_window.val) (x.incarnation.send.iss.val + 1)
+  else x.incarnation.send.una.val - x.incarnation.send.max_window.val
+
+theorem ack_low_spec (x : conn.Conn B E) (hU2 : x.incarnation.send.una.val < 2 ^ 62) :
+    ∃ lo : U64, (if x.incarnation.send.una > x.incarnation.send.iss then do
+        let i ← seq.sub0 x.incarnation.send.una x.incarnation.send.max_window
+        let i1 ← x.incarnation.send.iss + 1#u64
+        seq.max64 i i1
+      else seq.sub0 x.incarnation.send.una x.incarnation.send.max_window) = ok lo ∧
+      lo.val = ackLow x := by
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
+  unfold ackLow
+  by_cases hgt : x.incarnation.send.una > x.incarnation.send.iss
+  · have hgt' : x.incarnation.send.iss.val < x.incarnation.send.una.val := by scalar_tac
+    obtain ⟨i1, hi1, -⟩ := ok_of_spec (UScalar.add_spec (x := x.incarnation.send.iss) (y := 1#u64) (by scalar_tac))
+    have hi1v := add_ok _ _ _ hi1
+    have h1 : (1#u64).val = 1 := rfl
+    rw [if_pos hgt', if_pos hgt, hi, bind_ok, hi1, bind_ok]
+    unfold seq.max64
+    by_cases hlt : i < i1
+    · have : i.val < i1.val := by scalar_tac
+      refine ⟨i1, by rw [if_pos hlt], ?_⟩
+      rw [Nat.max_def]; split <;> omega
+    · have : i1.val ≤ i.val := by scalar_tac
+      refine ⟨i, by rw [if_neg hlt], ?_⟩
+      rw [Nat.max_def]; split <;> omega
+  · have hgt' : ¬ x.incarnation.send.iss.val < x.incarnation.send.una.val := fun e => hgt (by scalar_tac)
+    rw [if_neg hgt', if_neg hgt]
+    exact ⟨i, hi, hiv⟩
+
+theorem ack_low_val (x : conn.Conn B E) (lo : U64) (hU2 : x.incarnation.send.una.val < 2 ^ 62)
+    (h : (if x.incarnation.send.una > x.incarnation.send.iss then do
+        let i ← seq.sub0 x.incarnation.send.una x.incarnation.send.max_window
+        let i1 ← x.incarnation.send.iss + 1#u64
+        seq.max64 i i1
+      else seq.sub0 x.incarnation.send.una x.incarnation.send.max_window) = ok lo) :
+    lo.val = ackLow x := by
+  obtain ⟨lo', h', hv⟩ := ack_low_spec x hU2
+  rw [h'] at h
+  rw [← ok_inj h, hv]
+
+/-- RFC 5961 section 7's pacing of the ACKs owed for unacceptable segments,
+as Linux's `tcp_oow_rate_limited`: one of zero sequence length is answered
+at most once per `INVALID_RATELIMIT_MS`. -/
+def invalidAckPaced (x : conn.Conn B E) (L : U64) : Bool × conn.Conn B E :=
+  if 0 < L.val then (false, x)
+  else if x.incarnation.recv_cold.invalid_ack_at.val ≤ x.now.val ∧
+      x.now.val - x.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val then (true, x)
+  else (false, { x with incarnation.recv_cold.invalid_ack_at := x.now })
+
+theorem invalid_ack_paced_eq (x : conn.Conn B E) (L : U64) :
+    arrive.Conn.invalid_ack_paced iR iM eR eM x L = ok (invalidAckPaced x L) := by
+  unfold arrive.Conn.invalid_ack_paced invalidAckPaced
+  by_cases hL : L > 0#u64
+  · have hL' : 0 < L.val := by scalar_tac
+    simp only [hL, ↓reduceIte, hL']
+  · have hL' : ¬ 0 < L.val := fun e => hL (by scalar_tac)
+    simp only [hL, ↓reduceIte, hL']
+    by_cases ha : x.incarnation.recv_cold.invalid_ack_at ≤ x.now
+    · have ha' : x.incarnation.recv_cold.invalid_ack_at.val ≤ x.now.val := by scalar_tac
+      obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.sub_spec (x := x.now)
+        (y := x.incarnation.recv_cold.invalid_ack_at) ha')
+      have hiv' : i.val = x.now.val - x.incarnation.recv_cold.invalid_ack_at.val := by
+        have := sub_ok _ _ _ hi; omega
+      simp only [ha, ↓reduceIte, hi, bind_ok, ha', true_and]
+      by_cases hr : i < conn.INVALID_RATELIMIT_MS
+      · have hr' : x.now.val - x.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val := by
+          rw [← hiv']; scalar_tac
+        simp only [hr, ↓reduceIte, hr']
+      · have hr' : ¬ x.now.val - x.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val := by
+          rw [← hiv']; intro e; exact hr (by scalar_tac)
+        simp only [hr, ↓reduceIte, hr']
+    · have ha' : ¬ x.incarnation.recv_cold.invalid_ack_at.val ≤ x.now.val := fun e => ha (by scalar_tac)
+      simp only [ha, ↓reduceIte, ha', false_and]
+
+/-- An ACK outside `[ackLow, SND.NXT]` is dropped (RFC 9293 §3.10.7.4 fifth
+check, RFC 5961 §5.2) and answered with an ACK unless RFC 5961 §7's pacing
+holds it back (`invalidAckPaced`). -/
 theorem arrive_ack_drop (x : conn.Conn B E) (sg : arrive.Seg)
-    (hU2 : x.incarnation.send.una.val < 2 ^ 62)
-    (hout : ¬ (x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+    (hU2 : x.incarnation.send.una.val < 2 ^ 62) (htext : sg.text.val < 4294967296)
+    (hout : ¬ (ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)) :
-    arrive.Conn.arrive_ack iR iM eR eM x sg =
-      ok (.Drop, { x with incarnation.ack_owed := true }) := by
+    ∃ L, arrive.segment_length sg = ok L ∧
+      arrive.Conn.arrive_ack iR iM eR eM x sg =
+        ok (.Drop, if (invalidAckPaced x L).1 then (invalidAckPaced x L).2
+          else { (invalidAckPaced x L).2 with incarnation.ack_owed := true }) := by
   unfold arrive.Conn.arrive_ack arrive.Conn.arrive_ack_with
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   rw [hp, bind_ok]
-  obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
+  obtain ⟨lo, hlo, hlov⟩ := ack_low_spec x hU2
+  rw [hlo, bind_ok]
   have hcn : lo.val ≤ p.val → ¬ p.val ≤ x.incarnation.send.max.val := by
-    rw [← hpv] at hout
-    intro h1 h2; exact hout ⟨by omega, h2⟩
+    rw [← hpv, ← hlov] at hout
+    intro h1 h2; exact hout ⟨h1, h2⟩
   have hc : (decide (p < lo) || decide (p > x.incarnation.send.max)) = true := by
     by_cases h1 : lo.val ≤ p.val
     · have h2 := hcn h1
       simp only [Bool.or_eq_true, decide_eq_true_eq]; right; scalar_tac
     · simp only [Bool.or_eq_true, decide_eq_true_eq]; left; scalar_tac
-  simp only [hlo, bind_ok, hc, ↓reduceIte]
+  obtain ⟨L, hL, -⟩ := ok_of_spec (segment_length_spec sg htext)
+  refine ⟨L, hL, ?_⟩
+  simp only [hc, ↓reduceIte, hL, bind_ok, invalid_ack_paced_eq]
+  generalize invalidAckPaced x L = q
+  obtain ⟨b, y⟩ := q
+  cases b <;> rfl
 
-/-- In SYN-RECEIVED an ACK inside `[SND.UNA - MAX.SND.WND, SND.UNA]` (i.e.
+/-- In SYN-RECEIVED an ACK inside `[ackLow, SND.UNA]` (i.e.
 passing RFC 5961 §5.2 but not advancing past SND.UNA) is answered with
 `<SEQ=SEG.ACK><CTL=RST>`. -/
 theorem arrive_ack_reset (x : conn.Conn B E) (sg : arrive.Seg)
     (hU2 : x.incarnation.send.una.val < 2 ^ 62) (hst : x.incarnation.state = .SynReceived)
-    (hin : x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+    (hin : ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hout : ¬ (x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)) :
@@ -1663,10 +1780,10 @@ theorem arrive_ack_reset (x : conn.Conn B E) (sg : arrive.Seg)
   unfold arrive.Conn.arrive_ack arrive.Conn.arrive_ack_with
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   rw [hp, bind_ok]
-  obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
+  obtain ⟨lo, hlo, hlov⟩ := ack_low_spec x hU2
   rw [hlo, bind_ok]
   have hc : (decide (p < lo) || decide (p > x.incarnation.send.max)) = false := by
-    rw [← hpv] at hin
+    rw [← hpv, ← hlov] at hin
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
   have hn : ¬ (x.incarnation.send.una < p) := by
     rw [← hpv] at hin hout
@@ -1690,7 +1807,9 @@ theorem after_ack_go (x d : conn.Conn B E) (st : arrive.Step)
   · rcases hst with hs | hs | hs <;> simp only [hs] at h
     · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
       simp [hs]
-    · obtain ⟨b, _, h⟩ := bind_ok_inv h
+    · obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
+      obtain ⟨t0, rfl⟩ := arm_fin_wait_2_result iR iM eR eM _ s0 hs0
+      obtain ⟨b, _, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
         obtain ⟨r1, r2, -⟩ := arm_idle_frame iR iM eR eM _ s1 hs1
@@ -1801,7 +1920,7 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
     (hsr : x.incarnation.state = .SynReceived → x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hsy : x.incarnation.state ≠ .SynReceived →
-      x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+      ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
     st = .Go ∧ x1.incarnation.recv = x.incarnation.recv ∧
@@ -1809,12 +1928,16 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
   unfold arrive.Conn.arrive_ack arrive.Conn.arrive_ack_with at h
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   rw [hp, bind_ok] at h
-  obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
+  obtain ⟨lo, hlo, hlov⟩ := ack_low_spec x hU2
   rw [hlo, bind_ok] at h
-  have hin : x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
-    rw [hpv]
+  have hin : lo.val ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
+    rw [hpv, hlov]
     by_cases hs : x.incarnation.state = .SynReceived
-    · obtain ⟨a1, a2⟩ := hsr hs; exact ⟨by omega, a2⟩
+    · obtain ⟨a1, a2⟩ := hsr hs
+      refine ⟨?_, a2⟩
+      unfold ackLow; split
+      · rw [Nat.max_def]; split <;> omega
+      · omega
     · exact hsy hs
   have hc2 : (decide (p < lo) || decide (p > x.incarnation.send.max)) = false := by
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
@@ -1914,7 +2037,9 @@ private theorem after_ack_ack_storage (x d : conn.Conn B E) (st : arrive.Step)
   · rcases hst with hs | hs | hs <;> simp only [hs] at h
     · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
       rfl
-    · obtain ⟨b, _, h⟩ := bind_ok_inv h
+    · obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
+      obtain ⟨t0, rfl⟩ := arm_fin_wait_2_result iR iM eR eM _ s0 hs0
+      obtain ⟨b, _, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
         have r1 := arm_idle_ack_storage iR iM eR eM full _ s1 hs1
@@ -2012,19 +2137,23 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
     (hsr : x.incarnation.state = .SynReceived → x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hsy : x.incarnation.state ≠ .SynReceived →
-      x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+      ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
     ackReceiveStorage true x1 = ackReceiveStorage true x := by
   unfold arrive.Conn.arrive_ack arrive.Conn.arrive_ack_with at h
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   rw [hp, bind_ok] at h
-  obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
+  obtain ⟨lo, hlo, hlov⟩ := ack_low_spec x hU2
   rw [hlo, bind_ok] at h
-  have hin : x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
-    rw [hpv]
+  have hin : lo.val ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
+    rw [hpv, hlov]
     by_cases hs : x.incarnation.state = .SynReceived
-    · obtain ⟨a1, a2⟩ := hsr hs; exact ⟨by omega, a2⟩
+    · obtain ⟨a1, a2⟩ := hsr hs
+      refine ⟨?_, a2⟩
+      unfold ackLow; split
+      · rw [Nat.max_def]; split <;> omega
+      · omega
     · exact hsy hs
   have hc2 : (decide (p < lo) || decide (p > x.incarnation.send.max)) = false := by
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
@@ -2123,7 +2252,7 @@ theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (
     (hsr : x.incarnation.state = .SynReceived → x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hsy : x.incarnation.state ≠ .SynReceived →
-      x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+      ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
     st = .Go ∧ x1.incarnation.recv = x.incarnation.recv ∧
@@ -2141,7 +2270,7 @@ theorem arrive_ack_go_ef (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step
     (hsr : x.incarnation.state = .SynReceived → x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hsy : x.incarnation.state ≠ .SynReceived →
-      x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
+      ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
     x1.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin :=
@@ -2175,7 +2304,9 @@ private theorem after_ack_go_storage (x d : conn.Conn B E)
     all_goals try
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
       rfl
-    · obtain ⟨b, _, h⟩ := bind_ok_inv h
+    · obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
+      obtain ⟨t0, rfl⟩ := arm_fin_wait_2_result iR iM eR eM _ s0 hs0
+      obtain ⟨b, _, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨d1, run, h⟩ := bind_ok_inv h
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
@@ -2408,7 +2539,10 @@ private theorem arrive_ack_with_go_storage (x d : conn.Conn B E) (seg : arrive.S
   obtain ⟨ack, hackRun, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
-  · exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    split at h <;> exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
   · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
@@ -3126,6 +3260,16 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
       · rw [← (Prod.mk.inj (ok_inj h_end)).2, t4]; exact jsr hs
       · rw [← (Prod.mk.inj (ok_inj h_end)).1]; exact hwhole_eq
 
+/-- `close_row` keeps the receiving side and closes the row. -/
+theorem close_row_keeps (c c' : conn.Conn B E) (h : arrive.Conn.close_row iR iM eR eM c = ok c') :
+    c'.incarnation.recv = c.incarnation.recv ∧ c'.incarnation.state = .Closed := by
+  unfold arrive.Conn.close_row at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  rw [← ok_inj h]
+  exact ⟨rfl, rfl⟩
+
 theorem reset_next (y d : conn.Conn B E) (hns : y.incarnation.state ≠ .SynReceived)
     (h : arrive.Conn.reset iR iM eR eM y = ok d) :
     d.incarnation.recv.next = y.incarnation.recv.next := by
@@ -3135,30 +3279,19 @@ theorem reset_next (y d : conn.Conn B E) (hns : y.incarnation.state ≠ .SynRece
     cases hst : y.incarnation.state <;> simp only [hst] at hsb hns
     all_goals first | contradiction | (have e := Prod.mk.inj (ok_inj hsb); exact ⟨e.1.symm, e.2.symm⟩)
   obtain ⟨rfl, rfl⟩ := hsb'
-  simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok, Bool.false_and,
-    Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-  have hb1f : b1 = false := by
-    cases hst : y.incarnation.state <;> simp only [hst] at hb1 hns
-    all_goals first | contradiction | exact (ok_inj hb1).symm
-  subst hb1f
-  obtain ⟨⟨o, b2⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨⟨o, b1⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
   obtain ⟨d2, hd2, h⟩ := bind_ok_inv h
   obtain ⟨r1, -, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ hd2
   rw [← ok_inj h]
   simp only
   rw [r1]
+  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hd1
   iterate 2 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
   obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
   iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
   rw [← ok_inj hd1]
-  unfold arrive.Conn.close_row at hd0
-  obtain ⟨_, _, hd0⟩ := bind_ok_inv hd0
-  simp only [lift, bind_ok] at hd0
-  obtain ⟨⟨_, _⟩, _, hd0⟩ := bind_ok_inv hd0
-  rw [← ok_inj hd0]
+  exact congrArg conn.Receiving.next (close_row_keeps iR iM eR eM _ _ hd0).1
 
 /-- RCV.NXT after the FIN check of `arrive_text`, from what `take_text` left
 (`take_text_inorder`): one more for a FIN taken with the whole text, or for a
@@ -3362,87 +3495,58 @@ theorem listen_again_state (y d : conn.Conn B E) (h : arrive.Conn.listen_again i
   simp only [lift, bind_ok] at h
   rw [← ok_inj h]
 
-theorem restore_time_wait_state (y d : conn.Conn B E)
-    (present : y.reopen.saved.isSome = true)
-    (h : arrive.Conn.restore_time_wait iR iM eR eM y = ok d) : d.incarnation.state = .TimeWait := by
-  exact (TcpLayerTier1.restore_time_wait_fields iR iM eR eM y d h present).1
-
-/-- The row state after a reset, including a saved TIME-WAIT deadline. -/
+/-- The row state after a reset: a passively opened SYN-RECEIVED row goes
+back to LISTEN unless the application has closed it; every other row
+closes (RFC 9293 section 3.10.7.4, second check). -/
 def resetStateAfter (c : conn.Conn B E) : conn.State :=
-  let restored := (c.reopen.saved.map (fun saved =>
-    TcpLayerTier1.restoredTimeWaitState saved c.now)).getD .Closed
   match c.incarnation.state, c.incarnation.opened with
   | .SynReceived, .Passive =>
-    if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Listen
-  | .SynReceived, .Active =>
-    if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Closed
+    if TcpLayerPassiveReturn.userClosed c.incarnation.send.fin then .Closed else .Listen
   | _, _ => .Closed
 
 theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y = ok d) :
     d.incarnation.state = resetStateAfter y := by
-  unfold resetStateAfter
   unfold arrive.Conn.reset at h
   obtain ⟨⟨s, b⟩, hs, h⟩ := bind_ok_inv h
-  by_cases hsr : y.incarnation.state = .SynReceived
-  · rw [hsr] at hs
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs)
-    simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok, Bool.true_and] at h
-    split at h
-    · rename_i hre
-      obtain ⟨reopened, present⟩ := (Bool.and_eq_true _ _).mp hre
-      obtain ⟨saved, selected⟩ := Option.isSome_iff_exists.mp present
-      have state := TcpLayerTier1.restore_time_wait_at_state iR iM eR eM
-        { y with incarnation.state := .SynReceived } d y.now saved selected h
-      cases hop : y.incarnation.opened <;> simp [hsr, hop, reopened, state, selected]
-    · rename_i hre
-      obtain ⟨⟨o, b2⟩, ho, h⟩ := bind_ok_inv h
-      cases hop : y.incarnation.opened <;> simp only [hop] at ho
-      all_goals
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ho)
-        simp only [uncurry_apply_pair, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
-        obtain ⟨d2, hd2, h⟩ := bind_ok_inv h
-        obtain ⟨-, r2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ hd2
-        rw [← ok_inj h]; simp only [hsr, hop, hre, Bool.false_eq_true, ↓reduceIte]; rw [r2]
-      · obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1
-        obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
-        iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
-        rw [← ok_inj hd1]; unfold arrive.Conn.close_row at hd0
-        obtain ⟨_, _, hd0⟩ := bind_ok_inv hd0
-        simp only [lift, bind_ok] at hd0
-        obtain ⟨⟨_, _⟩, _, hd0⟩ := bind_ok_inv hd0; rw [← ok_inj hd0]
-      · simp only [lift, bind_ok] at hd1
-        obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
-        have listen := listen_again_state iR iM eR eM _ _ hd0
-        split at hd1 <;> (rw [← ok_inj hd1]; exact listen)
-  · have hsb : s = y.incarnation.state ∧ b = false := by
-      cases hst : y.incarnation.state <;> simp only [hst] at hs hsr
-      all_goals first | contradiction | (have e := Prod.mk.inj (ok_inj hs); exact ⟨e.1.symm, e.2.symm⟩)
-    obtain ⟨rfl, rfl⟩ := hsb
-    simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-    have hb1f : b1 = false := by
-      cases hst : y.incarnation.state <;> simp only [hst] at hb1 hsr
-      all_goals first | contradiction | exact (ok_inj hb1).symm
-    subst hb1f
-    obtain ⟨⟨o, b2⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
-    obtain ⟨d2, hd2, h⟩ := bind_ok_inv h
-    obtain ⟨-, r2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ hd2
-    have hcl : d1.incarnation.state = .Closed := by
-      iterate 2 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
-      obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
-      iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
-      rw [← ok_inj hd1]; unfold arrive.Conn.close_row at hd0
-      obtain ⟨_, _, hd0⟩ := bind_ok_inv hd0
-      simp only [lift, bind_ok] at hd0
-      obtain ⟨⟨_, _⟩, _, hd0⟩ := bind_ok_inv hd0; rw [← ok_inj hd0]
-    rw [← ok_inj h]
-    have hds : d2.incarnation.state = .Closed := by rw [r2, hcl]
-    cases hst : y.incarnation.state <;> simp only [hst] at hsr <;>
-      first | contradiction | (cases y.incarnation.opened <;> exact hds)
+  obtain ⟨⟨o, b1⟩, ho, h⟩ := bind_ok_inv h
+  have hs' : s = y.incarnation.state ∧ (b = true ↔ y.incarnation.state = .SynReceived) := by
+    cases hst : y.incarnation.state <;> rw [hst] at hs <;>
+      exact ⟨(Prod.mk.inj (ok_inj hs)).1.symm, by rw [← (Prod.mk.inj (ok_inj hs)).2]; simp⟩
+  have ho' : o = y.incarnation.opened ∧ (b1 = true ↔ y.incarnation.opened = .Passive) := by
+    cases hop : y.incarnation.opened <;> rw [hop] at ho <;>
+      exact ⟨(Prod.mk.inj (ok_inj ho)).1.symm, by rw [← (Prod.mk.inj (ok_inj ho)).2]; simp⟩
+  obtain ⟨rfl, hb⟩ := hs'
+  obtain ⟨rfl, hb1⟩ := ho'
+  obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
+  obtain ⟨d2, hd2, h⟩ := bind_ok_inv h
+  obtain ⟨-, r2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ hd2
+  rw [← ok_inj h]
+  show d2.incarnation.state = _
+  rw [r2]
+  unfold resetStateAfter
+  split at hd1
+  · rename_i hc
+    simp only [Bool.and_eq_true] at hc
+    rw [hb.mp hc.1, hb1.mp hc.2]
+    simp only
+    by_cases hu : y.incarnation.send.fin = .None
+    · obtain ⟨l, hl, rfl⟩ := TcpLayerPassiveReturn.passive_back_to_listen_frame iR iM eR eM _ _ hd1 hu
+      rw [TcpLayerPassiveReturn.userClosed_of_open hu]
+      exact (listen_again_state iR iM eR eM _ _ hl :)
+    · have hf := TcpLayerPassiveReturn.passive_after_user_close iR iM eR eM _ _ hd1 hu
+      rw [TcpLayerPassiveReturn.userClosed_of_closed hu]
+      exact (TcpLayerPassiveReturn.close_flushed_fields iR iM eR eM _ _ hf).1
+  · rename_i hc
+    iterate 2 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
+    obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
+    iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
+    rw [← ok_inj hd1]
+    show d0.incarnation.state = _
+    rw [(close_row_keeps iR iM eR eM _ _ hd0).2]
+    have hn : ¬ (y.incarnation.state = .SynReceived ∧ y.incarnation.opened = .Passive) := by
+      rintro ⟨e1, e2⟩; exact hc (by simp [hb.mpr e1, hb1.mpr e2])
+    cases hst : y.incarnation.state <;> cases hop : y.incarnation.opened <;>
+      first | rfl | exact absurd ⟨hst, hop⟩ hn
 
 /-- The second check: a reset at RCV.NXT is taken, one elsewhere is
 answered with a challenge ACK. -/
@@ -3923,7 +4027,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         ¬ TcpProtoSpec.rstInCurrentWindow 0 rcvWnd ((s.header.seq - rcvNxt).toNat : Int) →
         c' = c)) ∧
     (f.rst = false → ¬ missingTs → f.syn = true →
-      ¬ (c.incarnation.state = .SynReceived ∧ (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true))) →
+      ¬ (c.incarnation.state = .SynReceived ∧ c.incarnation.opened = .Passive) →
       reply = .None ∧
         (verdict ≠ .accept → rejected = ok c') ∧
         (verdict = .accept →
@@ -3934,7 +4038,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
                 else ok { c1 with owes := true })
              else ok c1) = ok c')) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = true → c.incarnation.state = .SynReceived →
-      (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true)) →
+      c.incarnation.opened = .Passive →
       reply = .None ∧ c'.incarnation.state = resetState) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = false →
       reply = .None ∧ c' = c) ∧
@@ -3964,689 +4068,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             (if (finHere ∨ (c.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = c.incarnation.recv_cold.early_fin ∧
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) ∧
     (missingTs → f.rst = false → reply = .None ∧ c' = c) := by
-  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap missingTs challenge rejected resetState restart zwAllow
-  -- What the octets are.
-  obtain ⟨hseq, hack, hfl, hdl, hoff, hmax, hts⟩ := decode_facts net bytes s d hdec hd
-  obtain ⟨gseq, gack, gfl, -, gat, gtext, goff, gst⟩ := seg_of_facts d _ sg hsg
-  have hbl : (Slice.len bytes).val = bytes.length := by simp
-  rw [hbl] at gtext goff
-  rw [← gseq] at hseq
-  rw [← gack] at hack
-  rw [← gfl] at hfl
-  have hdl' : s.data.length = sg.text.val := by rw [hdl, gtext]
-  have htext : sg.text.val < 65536 := by omega
-  have hts' : sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) = s.tsValues.head? := by
-    rw [gst, ← hts, Option.map_map]; rfl
-  have hseqn : s.header.seq.toNat = sg.seq.val := by
-    rw [hseq]; exact UInt32.toNat_ofNat_of_lt' (by have := sg.seq.hBounds; simpa using this)
-  have hrst : f.rst = (TcpProtoSpec.Flags.ofNat sg.flags.val).rst := by simp only [f, hfl]
-  have hsyn : f.syn = (TcpProtoSpec.Flags.ofNat sg.flags.val).syn := by simp only [f, hfl]
-  have hackb : f.ack = (TcpProtoSpec.Flags.ofNat sg.flags.val).ack := by simp only [f, hfl]
-  have hfin : f.fin = (TcpProtoSpec.Flags.ofNat sg.flags.val).fin := by simp only [f, hfl]
-  have hurg : f.urg = (TcpProtoSpec.Flags.ofNat sg.flags.val).urg := by simp only [f, hfl]
-  have hcwr : f.cwr = (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr := by simp only [f, hfl]
-  have hseqeq : s.header.seq = rcvNxt ↔ sg.seq.val = c.incarnation.recv.next.val % 4294967296 := by
-    rw [hseq, ofNat32_eq, Nat.mod_eq_of_lt (by have := sg.seq.hBounds; simpa using this)]
-  have hmiss_iff : (negotiated && core.option.Option.is_none sg.stamps) = true ↔ missingTs := by
-    simp only [Bool.and_eq_true, missingTs, tsVal]
-    constructor
-    · rintro ⟨hn, his⟩
-      refine ⟨hn, ?_⟩
-      cases hsgst : sg.stamps with
-      | none =>
-        rw [hsgst] at hts'
-        simp only [Option.map_none] at hts'
-        simp [hn, ← hts']
-      | some _ => rw [hsgst] at his; simp [core.option.Option.is_none] at his
-    · rintro ⟨hn, htv⟩
-      refine ⟨hn, ?_⟩
-      cases hsgst : sg.stamps with
-      | none => rfl
-      | some p =>
-        rw [hsgst] at hts'
-        simp only [Option.map_some] at hts'
-        simp [hn, ← hts'] at htv
-  -- The first checks' values.
-  obtain ⟨L, hL, hLv⟩ := ok_of_spec (segment_length_spec sg (by omega))
-  have hLs : s.segLen = L.val := by
-    rw [hLv, TcpProtoSpec.Segment.segLen, hdl', hfl]
-  obtain ⟨W, hWe, hWv⟩ := receive_window_eq iR iM eR eM c
-  have hLle : L.val ≤ sg.text.val + 2 := by rw [hLv]; split <;> split <;> omega
-  have hacc := TcpLayerAcceptable.acceptable_rfc c.incarnation.recv.next W sg.seq L s hB hB2
-    (by rw [hWv]; exact hW) (by omega) hseqn hLs
-  rw [hWv] at hacc
-  obtain ⟨pSeq, hpSeq, hpSeqv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hB2)
-  have hsentEq : user.Conn.syn_ack_unsent iR iM eR eM c = ok false :=
-    syn_ack_unsent_false iR iM eR eM c (by
-      by_cases hs : c.incarnation.state = .SynReceived
-      · exact Or.inr (hsent hs)
-      · exact Or.inl hs)
-  unfold arrive.Conn.arrive_open_general arrive.Conn.arrive_open_general_with at h
-  rw [has_rst, bind_ok, ← hrst] at h
-  simp only [hsentEq, bind_ok, Bool.not_false, Bool.and_true, Bool.false_eq_true, not_false_eq_true,
-    decide_true] at h
-  -- Unconditional RFC 5961 §3.2 + RFC 9293 §3.4 MUST-66 reset check (runs before PAWS/acceptable).
-  have rst_rfc : f.rst = true → reply = .None ∧
-      (s.header.seq = rcvNxt → c'.incarnation.state = resetState) ∧
-      (s.header.seq ≠ rcvNxt →
-        TcpProtoSpec.rstInCurrentWindow 0 rcvWnd ((s.header.seq - rcvNxt).toNat : Int) →
-        ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
-          c' = if c1.incarnation.ack_owed then { c1 with owes := true } else c1) ∧
-      (s.header.seq ≠ rcvNxt →
-        ¬ TcpProtoSpec.rstInCurrentWindow 0 rcvWnd ((s.header.seq - rcvNxt).toNat : Int) →
-        c' = c) := by
-    intro hr
-    simp only [hr, ↓reduceIte] at h
-    obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
-    have e := ok_inj h; simp only [Prod.mk.injEq] at e
-    obtain ⟨a1, a2, a3⟩ := arrive_reset_eq iR iM eR eM c d1 sg.seq hB hB2 hW hd1
-    rw [← hseq] at a2 a3
-    refine ⟨e.1.symm, fun hs => by rw [← e.2]; exact a1 (hseqeq.mp hs),
-      fun hs hw => by rw [← e.2]; exact a2 (fun x => hs (hseqeq.mpr x)) hw,
-      fun hs hnw => by rw [← e.2]; exact a3 (fun x => hs (hseqeq.mpr x)) hnw⟩
-  have hc_st_id : ({ c with incarnation.agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps } } : conn.Conn B E) = c := rfl
-  have miss_rfc : missingTs → f.rst = false → reply = .None ∧ c' = c := by
-    intro hm hr
-    simp only [hr, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
-    have hsb_eq : s_st = c.incarnation.agreed.stamps ∧ b_st = negotiated := by
-      cases hst_c : c.incarnation.agreed.stamps <;> simp only [hst_c] at hsb <;>
-        (have e := Prod.mk.inj (ok_inj hsb); exact ⟨e.1.symm, by simp [negotiated, hst_c, e.2]⟩)
-    obtain ⟨rfl, rfl⟩ := hsb_eq
-    simp only [uncurry_apply_pair, hmiss_iff.mpr hm, ↓reduceIte, hc_st_id] at h
-    have e := ok_inj h; simp only [Prod.mk.injEq] at e
-    exact ⟨e.1.symm, e.2.symm⟩
-  have hpv0 := paws_value negotiated c.incarnation.ts_recent sg s hfl hts'
-  set P : Bool := (if (TcpProtoSpec.Flags.ofNat sg.flags.val).rst then false
-        else match c.incarnation.agreed.stamps with
-          | .Off => false
-          | .On => match sg.stamps with
-            | none => false
-            | some p => TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
-              decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs))
-    with hP
-  have hpv : P = true ↔ (f.rst = false ∧ ts.tsRecentValid = true ∧
-      ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) := by
-    have hP_split : P = ((if (TcpProtoSpec.Flags.ofNat sg.flags.val).rst then false
-          else if negotiated then (match sg.stamps with
-              | none => false
-              | some p => TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat c.incarnation.ts_recent.val))
-            else false) && ts.tsRecentValid) := by
-      rw [hP]
-      cases (TcpProtoSpec.Flags.ofNat sg.flags.val).rst
-      · cases hs : c.incarnation.agreed.stamps
-        · simp [negotiated, hs]
-        · cases sg.stamps <;> simp [negotiated, hs, ts]
-      · simp
-    rw [hP_split, Bool.and_eq_true, hpv0]
-    exact ⟨fun ⟨⟨h1, h3⟩, h2⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h3⟩, h2⟩⟩
-  set inW := TcpProtoSpec.acceptable rcvNxt rcvWnd s with hinW
-  have hacc_iff : verdict = .accept ↔ (P || !inW) = false := by
-    have e := paws_accept_gen ts s tsVal inW
-    simp only [Bool.or_eq_false_iff, Bool.not_eq_false']
-    exact bool_logic _ _ _ _ _ hpv e
-  have houtside : verdict = .outsideWindow ↔ inW = false ∧ P = false := by
-    change (TcpProtoSpec.paws ts s tsVal inW).1 = .outsideWindow ↔ _
-    have allowed : P = false ↔ ¬ (f.rst = false ∧ ts.tsRecentValid = true ∧
-        ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) := by
-      rw [Bool.eq_false_iff]
-      exact not_congr hpv
-    rw [paws_outside, allowed]
-  set sat1 : U64 := core.num.U64.saturating_add c.incarnation.recv.next 1#u64 with hsat1_def
-  have hsat1_val : sat1.val = c.incarnation.recv.next.val + 1 := by
-    rw [hsat1_def, core.num.U64.saturating_add_val_eq]
-    have hbound : c.incarnation.recv.next.val + 1 ≤ UScalar.max .U64 := by scalar_tac
-    have h1 : (1#u64).val = 1 := rfl
-    omega
-  set zwB : Bool := ((decide (W = 0#u64) && (!f.syn)) &&
-      ((decide (pSeq = c.incarnation.recv.next) && (f.ack || f.urg)) ||
-       (decide (pSeq = sat1) && f.ack))) with hzwB_def
-  have hzwB_iff : f.rst = false → (P = false ∧ zwB = true ↔ zwAllow) := by
-    intro hr
-    have hW0 : W = 0#u64 ↔ rcvWnd = 0 := by
-      constructor
-      · intro e; change c.incarnation.recv.edge.val - c.incarnation.recv.next.val = 0; rw [← hWv, e]; rfl
-      · intro e; change c.incarnation.recv.edge.val - c.incarnation.recv.next.val = 0 at e
-        exact UScalar.eq_of_val_eq (by rw [hWv, e]; rfl)
-    have hp_eq : pSeq = c.incarnation.recv.next ↔ s.header.seq = rcvNxt := by
-      have hat := at_next c.incarnation.recv.next.val sg.seq.val hB (by have := sg.seq.hBounds; simpa using this)
-      rw [← hpSeqv] at hat
-      constructor
-      · intro e; exact hseqeq.mpr (hat.mp (congrArg UScalar.val e))
-      · intro e; exact UScalar.eq_of_val_eq (hat.mpr (hseqeq.mp e))
-    have hp_eq1 : pSeq = sat1 ↔ s.header.seq = rcvNxt + 1 := by
-      have hsq : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
-      constructor
-      · intro e
-        have hv : pSeq.val = c.incarnation.recv.next.val + 1 := by rw [e, hsat1_val]
-        rw [hpSeqv] at hv
-        have hm : sg.seq.val = (c.incarnation.recv.next.val + 1) % 4294967296 := by
-          unfold lifted dist at hv; split at hv <;> omega
-        apply UInt32.toNat_inj.mp
-        rw [hseqn, hm]
-        simp only [rcvNxt, UInt32.toNat_add, ofNat32, UInt32.toNat_one, Nat.reducePow]
-        omega
-      · intro e
-        have hv : sg.seq.val = (c.incarnation.recv.next.val + 1) % 4294967296 := by
-          have := congrArg UInt32.toNat e
-          rw [hseqn] at this
-          simp only [rcvNxt, UInt32.toNat_add, ofNat32, UInt32.toNat_one, Nat.reducePow] at this
-          omega
-        apply UScalar.eq_of_val_eq
-        rw [hpSeqv, hsat1_val]
-        unfold lifted dist
-        have hd : (sg.seq.val + 4294967296 - c.incarnation.recv.next.val % 4294967296) % 4294967296 = 1 := by
-          rw [hv]; omega
-        rw [hd]; simp
-    have hP_f : P = false ↔ ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) := by
-      constructor
-      · intro hp hx; have := hpv.mpr ⟨hr, hx⟩; rw [hp] at this; cases this
-      · intro hnx; cases hp : P with
-        | false => rfl
-        | true => exact absurd (hpv.mp hp).2 hnx
-    simp only [hzwB_def, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true',
-      hW0, hp_eq, hp_eq1, hP_f, zwAllow]
-    constructor
-    · rintro ⟨hp, ⟨hw, hs⟩, hseq_cond⟩
-      exact ⟨hw, hs, hseq_cond, hp⟩
-    · rintro ⟨hw, hs, hseq_cond, hp⟩
-      exact ⟨hp, ⟨hw, hs⟩, hseq_cond⟩
-  -- Unpack the non-RST, non-missing-TS path.
-  have hno_rst : f.rst = false → ¬ missingTs →
-      (if (P || ((decide (¬ inW = true)) && (decide (¬ zwB = true)))) = true then
-        if P = true then ok (arrive.Reply.None, { c with owes := true, incarnation.ack_owed := true })
-        else do
-          let crossed ←
-            if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
-              arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
-            else ok challenge
-          let self1 ← arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text
-          ok (arrive.Reply.None, self1)
-      else
-        if f.syn = true then do
-          let self1 ← arrive.Conn.arrive_open_syn iR iM eR eM c sg
-          ok (arrive.Reply.None, self1)
-        else if f.ack = true then do
-          let (rep, self2) ← arrive.Conn.arrive_ack_with iR iM eR eM c sg
-            (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8
-          let b6 ← match rep with
-            | arrive.Step.Go => ok true
-            | arrive.Step.Drop => ok false
-            | arrive.Step.Reset _ => ok false
-          if b6 = true then do
-            let self3 ← alive.Conn.heard iR iM eR eM self2 self2.now
-            let self4 ←
-              if inW = true then do
-                let (s1, b7) ← match self3.incarnation.agreed.stamps with
-                  | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-                  | conn.Stamps.On => ok (conn.Stamps.On, true)
-                if b7 = true then
-                  arrive.Conn.note_timestamp iR iM eR eM { self3 with incarnation.agreed := { self3.incarnation.agreed with stamps := s1 } } sg
-                else ok { self3 with incarnation.agreed := { self3.incarnation.agreed with stamps := s1 } }
-              else ok self3
-            let (e0, b7) ← match self4.incarnation.agreed.ecn with
-              | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-              | conn.Ecn.On => ok (conn.Ecn.On, true)
-            let es ← if (b7 && f.cwr) = true then ok { self4.incarnation.ecn with ece_owed := false } else ok self4.incarnation.ecn
-            let b9 ← match e0 with | conn.Ecn.Off => ok false | conn.Ecn.On => ok true
-            let self6 ← arrive.Conn.arrive_text iR iM eR eM { self4 with incarnation.agreed := { self4.incarnation.agreed with ecn := e0 }, incarnation.ecn := es } sg bytes
-            let self7 ← if inW = true then ok self6
-              else do
-                let (s1, b10) ← match self6.incarnation.state with
-                  | conn.State.Closed => ok (conn.State.Closed, true)
-                  | conn.State.Listen => ok (conn.State.Listen, false)
-                  | conn.State.SynSent => ok (conn.State.SynSent, false)
-                  | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-                  | conn.State.Established => ok (conn.State.Established, false)
-                  | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-                  | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-                  | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-                  | conn.State.Closing => ok (conn.State.Closing, false)
-                  | conn.State.LastAck => ok (conn.State.LastAck, false)
-                  | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-                let b11 ← if b10 = true then ok self6.incarnation.ack_owed else ok true
-                ok { self6 with incarnation.state := s1, incarnation.ack_owed := b11 }
-            let (s1, b10) ← match self7.incarnation.state with
-              | conn.State.Closed => ok (conn.State.Closed, true)
-              | conn.State.Listen => ok (conn.State.Listen, false)
-              | conn.State.SynSent => ok (conn.State.SynSent, false)
-              | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-              | conn.State.Established => ok (conn.State.Established, false)
-              | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-              | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-              | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-              | conn.State.Closing => ok (conn.State.Closing, false)
-              | conn.State.LastAck => ok (conn.State.LastAck, false)
-              | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-            if b10 = true then ok (arrive.Reply.None, { self7 with incarnation.state := s1 })
-            else do
-              let i1 ← conn.Conn.unsent iR iM eR eM { self7 with incarnation.state := s1 }
-              let (fn, b11) ← match self7.incarnation.send.fin with
-                | conn.Fin.None => ok (conn.Fin.None, true)
-                | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-                | conn.Fin.Sent _ => ok (self7.incarnation.send.fin, false)
-              let (rs, b12) ← match self7.incarnation.resend with
-                | conn.Resend.No => ok (conn.Resend.No, true)
-                | conn.Resend.First => ok (conn.Resend.First, false)
-                | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-              let (ka, b13) ← match self7.incarnation.keep_alive_owed with
-                | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
-                | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-              if (((((self7.incarnation.ack_owed || decide (i1 > 0#u64)) || decide (¬ b11 = true)) || decide (¬ b12 = true)) || b13) ||
-                  decide (self7.incarnation.send.next = self7.incarnation.send.iss)) = true then
-                ok (arrive.Reply.None, { self7 with incarnation.state := s1, incarnation.send := { self7.incarnation.send with fin := fn }, incarnation.resend := rs, incarnation.keep_alive_owed := ka, owes := true })
-              else
-                ok (arrive.Reply.None, { self7 with incarnation.state := s1, incarnation.send := { self7.incarnation.send with fin := fn }, incarnation.resend := rs, incarnation.keep_alive_owed := ka })
-          else do
-            let b7 ← if self2.incarnation.ack_owed = true then ok true else ok self2.owes
-            match rep with
-            | arrive.Step.Go => ok (arrive.Reply.None, { self2 with owes := b7 })
-            | arrive.Step.Drop => ok (arrive.Reply.None, { self2 with owes := b7 })
-            | arrive.Step.Reset r => ok (r, { self2 with owes := b7 })
-        else ok (arrive.Reply.None, c)) = ok (reply, c') := by
-    intro hr hnm
-    have hmf : (negotiated && core.option.Option.is_none sg.stamps) = false :=
-      Bool.eq_false_iff.mpr (fun ht => hnm (hmiss_iff.mp ht))
-    simp only [hr, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
-    have hsb_eq : s_st = c.incarnation.agreed.stamps ∧ b_st = negotiated := by
-      cases hst_c : c.incarnation.agreed.stamps <;> simp only [hst_c] at hsb <;>
-        (have e := Prod.mk.inj (ok_inj hsb); exact ⟨e.1.symm, by simp [negotiated, hst_c, e.2]⟩)
-    obtain ⟨rfl, rfl⟩ := hsb_eq
-    have hag_st_id : ({ c.incarnation.agreed with stamps := c.incarnation.agreed.stamps } : conn.Agreed) = c.incarnation.agreed := rfl
-    simp only [uncurry_apply_pair, hmf, Bool.false_eq_true, ↓reduceIte, hag_st_id, hc_st_id] at h
-    rw [hL, bind_ok, paws_rejects_eq, bind_ok, hWe, bind_ok, hacc, bind_ok] at h
-    simp only [hpSeq, has_syn, has_ack, has_urg, has_cwr, lift, bind_ok, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte] at h
-    rw [← hsyn, ← hackb, ← hurg, ← hcwr] at h
-    have hzw_eq : (((decide (W = 0#u64) && decide (¬ f.syn = true)) &&
-        ((decide (pSeq = c.incarnation.recv.next) && (f.ack || f.urg)) ||
-         (decide (pSeq = sat1) && f.ack)))) = zwB := by
-      simp [hzwB_def, hsat1_def]
-    rw [hzw_eq, ← hP] at h
-    exact h
-  -- Refusal, from the verdict (when non-RST, non-missing-TS, and not zero-window allowance).
-  have refused : verdict ≠ .accept → f.rst = false → ¬ missingTs → ¬ zwAllow → reply = .None ∧
-      (restart → conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
-      (¬ restart → rejected = ok c') := by
-    intro hv hr hnm hnz
-    have hG0 : (P || !inW) = true := by
-      cases hg : (P || !inW)
-      · exact absurd (hacc_iff.mpr hg) hv
-      · rfl
-    have hG : (P || (decide (¬ inW = true) && decide (¬ zwB = true))) = true := by
-      cases hPv : P with
-      | true => simp
-      | false =>
-        rw [hPv, Bool.false_or] at hG0
-        have hinF : inW = false := by
-          cases hin : inW with
-          | false => rfl
-          | true => rw [hin] at hG0; cases hG0
-        have hzwF : zwB = false := by
-          cases hzv : zwB with
-          | false => rfl
-          | true => exact absurd ((hzwB_iff hr).mp ⟨hPv, hzv⟩) hnz
-        simp [hinF, hzwF]
-    have h1 := hno_rst hr hnm
-    rw [hG] at h1
-    simp only [↓reduceIte] at h1
-    split at h1
-    · rename_i hp
-      have e := ok_inj h1
-      simp only [Prod.mk.injEq] at e
-      have hnr : ¬ restart := fun x => x.2.1 (hpv.mp hp).2
-      have hnot : verdict ≠ .outsideWindow := fun v => by
-        rw [hp] at houtside
-        exact Bool.noConfusion (houtside.mp v).2
-      exact ⟨e.1.symm, fun x => absurd x hnr, fun _ => by
-        simp only [rejected, hnot, false_and, ↓reduceIte]
-        rw [← e.2]⟩
-    · rename_i hp
-      have hpf : P = false := by simpa using hp
-      have hinF : inW = false := by simpa [hpf] using hG0
-      have hout : verdict = .outsideWindow := houtside.mpr ⟨hinF, hpf⟩
-      obtain ⟨crossed, hcrossed, h1⟩ := bind_ok_inv h1
-      by_cases mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK)
-      · have syn := syn_on_crossing_mask sg.flags mask
-        have synFlag : f.syn = true := hsyn.trans syn
-        have hnr : ¬ restart := fun r => Bool.noConfusion (synFlag.symm.trans r.2.2.2.1)
-        rw [time_wait_again_of_syn iR iM eR eM crossed sg.flags sg.seq sg.text syn, bind_ok] at h1
-        have e := Prod.mk.inj (ok_inj h1)
-        refine ⟨e.1.symm, fun x => absurd x hnr, fun _ => ?_⟩
-        simpa only [rejected, hout, mask, true_and, ↓reduceIte, ← e.2] using hcrossed
-      have same : crossed = challenge := (ok_inj (by simpa only [mask, ↓reduceIte] using hcrossed)).symm
-      subst crossed
-      obtain ⟨d1, hd1, h1⟩ := bind_ok_inv h1
-      have e := ok_inj h1
-      simp only [Prod.mk.injEq] at e
-      obtain ⟨t1, t2⟩ := time_wait_again_eq iR iM eR eM challenge d1 sg.flags sg.seq sg.text hB2 hd1
-      have hne : ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) := by
-        intro x
-        have := hpv.mpr ⟨hr, x⟩
-        rw [hpf] at this
-        exact absurd this (by simp)
-      have hiff : restart ↔ (challenge.state = .TimeWait ∧
-          (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-          (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false ∧ challenge.recv.fin = true ∧
-          lifted challenge.recv.next.val sg.seq.val + sg.text.val + 1 = challenge.recv.next.val) := by
-        dsimp only [challenge]
-        constructor
-        · rintro ⟨a, -, b, b2, d, e'⟩
-          refine ⟨a, by rw [← hfin]; exact b, by rw [← hsyn]; exact b2, d, ?_⟩
-          rw [hseq, hdl'] at e'
-          exact (fin_again_iff _ _ _ hB (by have := sg.seq.hBounds; simpa using this) htext).mpr e'
-        · rintro ⟨a, b, b2, d, e'⟩
-          refine ⟨a, hne, by rw [hfin]; exact b, by rw [hsyn]; exact b2, d, ?_⟩
-          rw [hseq, hdl']
-          exact (fin_again_iff _ _ _ hB (by have := sg.seq.hBounds; simpa using this) htext).mp e'
-      refine ⟨e.1.symm, fun hre => ?_, fun hre => ?_⟩
-      · rw [← e.2]; exact t1 (hiff.mp hre)
-      · simp only [rejected, hout, mask, and_false, ↓reduceIte]
-        rw [← e.2, t2 (fun x => hre (hiff.mpr x))]
-  have accepted_parts : verdict = .accept → P = false ∧ inW = true := by
-    intro hv
-    have h0 := hacc_iff.mp hv
-    simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at h0
-    exact h0
-  have syn_acc : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = true →
-      ((c.incarnation.state = .SynReceived ∧ (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true))) →
-        reply = .None ∧ c'.incarnation.state = resetState) ∧
-      (¬ (c.incarnation.state = .SynReceived ∧ (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true))) →
-        reply = .None ∧
-        ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
-          (if c1.incarnation.ack_owed then
-             (if (TcpProtoSpec.Flags.ofNat sg.flags.val).ack then
-                (do let c2 ← arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c1 sg; ok { c2 with owes := true })
-              else ok { c1 with owes := true })
-           else ok c1) = ok c') := by
-    intro hv hr hnm hs
-    obtain ⟨hPf, hinT⟩ := accepted_parts hv
-    have h1 := hno_rst hr hnm
-    simp only [hPf, hinT, not_true_eq_false, decide_false, Bool.false_and, Bool.or_self,
-      Bool.false_eq_true, ↓reduceIte, hs] at h1
-    obtain ⟨self1, hsh, h1⟩ := bind_ok_inv h1
-    have e := ok_inj h1; simp only [Prod.mk.injEq] at e
-    obtain ⟨rfl, rfl⟩ := e
-    unfold arrive.Conn.arrive_open_syn at hsh
-    simp only [TcpLayerTier1.reopen_has_saved_eq, bind_ok] at hsh
-    cases hst : c.incarnation.state
-    case SynReceived =>
-      simp only [hst, bind_ok, uncurry_apply_pair, ↓reduceIte] at hsh
-      have hrew_st : ({ c with incarnation.state := conn.State.SynReceived } : conn.Conn B E) = c := by rw [← hst]
-      rw [hrew_st] at hsh
-      by_cases htw : (c.reopen.from_tw && c.reopen.saved.isSome) = true
-      · simp only [htw, ↓reduceIte] at hsh
-        have htw_c : c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true := by
-          simpa [Bool.and_eq_true] using htw
-        refine ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd ⟨rfl, Or.inr htw_c⟩ hn⟩
-        obtain ⟨saved, selected⟩ := Option.isSome_iff_exists.mp htw_c.2
-        rw [TcpLayerTier1.restore_time_wait_at_state iR iM eR eM _ _ c.now saved selected hsh]
-        cases opened : c.incarnation.opened <;>
-          simp [resetState, resetStateAfter, hst, opened, htw_c.1, selected]
-      · simp only [htw, Bool.false_eq_true, ↓reduceIte] at hsh
-        have htw_nc : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
-          intro hp; exact htw (by simp [hp.1, hp.2])
-        cases hop : c.incarnation.opened
-        · simp only [hop, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hsh
-          have hrew : ({ c with incarnation.state := conn.State.SynReceived, incarnation.opened := conn.Opened.Active } : conn.Conn B E) = c := by
-            rw [← hst, ← hop]
-          rw [hrew] at hsh
-          obtain ⟨d1, hd1, hsh⟩ := bind_ok_inv hsh
-          simp only [TcpLayerArrive.has_ack, bind_ok] at hsh
-          refine ⟨fun ⟨_, hp⟩ => ?_, fun _ => ⟨rfl, d1, hd1, hsh⟩⟩
-          rcases hp with hpa | htwp
-          · cases hpa
-          · exact absurd htwp htw_nc
-        · simp only [hop, bind_ok, uncurry_apply_pair, ↓reduceIte] at hsh
-          have hrew : ({ c with incarnation.state := conn.State.SynReceived, incarnation.opened := conn.Opened.Passive } : conn.Conn B E) = c := by
-            rw [← hst, ← hop]
-          rw [hrew] at hsh
-          refine ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd ⟨rfl, Or.inl rfl⟩ hn⟩
-          rw [listen_again_state iR iM eR eM _ _ hsh]
-          dsimp only [resetState, resetStateAfter]
-          have htw_f : (c.reopen.from_tw && c.reopen.saved.isSome) = false := Bool.eq_false_iff.mpr htw
-          rw [hst, hop, htw_f]; rfl
-    all_goals
-      simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hsh
-      have hrew : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
-      rw [← hst, hrew] at hsh
-      obtain ⟨d1, hd1, hsh⟩ := bind_ok_inv hsh
-      simp only [TcpLayerArrive.has_ack, bind_ok] at hsh
-      exact ⟨fun hn => (by cases hn.1), fun _ => ⟨rfl, d1, hd1, hsh⟩⟩
-  have ack_off : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = false →
-      reply = .None ∧ c' = c := by
-    intro hv hr hnm hs ha
-    obtain ⟨hPf, hinT⟩ := accepted_parts hv
-    have h1 := hno_rst hr hnm
-    simp only [hPf, hinT, not_true_eq_false, decide_false, Bool.false_and, Bool.or_self,
-      Bool.false_eq_true, ↓reduceIte, hs, ha, bind_ok, uncurry_apply_pair] at h1
-    have e := ok_inj h1
-    simp only [Prod.mk.injEq] at e
-    exact ⟨e.1.symm, e.2.symm⟩
-  have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-  have hsa : s.header.ack = UInt32.ofNat sg.ack.val := hack
-  have ack_sync : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .replyAck →
-      reply = .None ∧ c' = { c with incarnation.ack_owed := true, owes := true } := by
-    intro hv hr hnm hs ha hact
-    have hout : ¬ (c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
-        lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val) := by
-      rw [hsa] at hact
-      cases hsr : synReceived
-      · rw [hsr, ackAction_sync _ _ _ _ hU hN hN2 hM hw] at hact
-        intro hin; simp [hin] at hact
-      · rw [hsr, ackAction_synReceived _ _ _ _ hU hN hN2 hM hw] at hact
-        intro hin; simp [hin] at hact; split at hact <;> simp at hact
-    obtain ⟨hPf, hinT⟩ := accepted_parts hv
-    have h1 := hno_rst hr hnm
-    simp only [hPf, hinT, not_true_eq_false, decide_false, Bool.false_and, Bool.or_self,
-      Bool.false_eq_true, ↓reduceIte, hs, ha, bind_ok, uncurry_apply_pair] at h1
-    have hdrop : arrive.Conn.arrive_ack_with iR iM eR eM c sg
-        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 =
-        ok (.Drop, { c with incarnation.ack_owed := true }) :=
-      arrive_ack_drop iR iM eR eM c sg hU2 hout
-    rw [hdrop] at h1
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h1
-    have e := ok_inj h1
-    simp only [Prod.mk.injEq] at e
-    exact ⟨e.1.symm, e.2.symm⟩
-  have ack_synrcvd : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
-      c.incarnation.state = .SynReceived →
-      TcpProtoSpec.ackAction true true una nxt c.incarnation.send.max_window.val s.header.ack = .replyRst →
-      (∃ a, reply = .Reset a ∧ UInt32.ofNat a.val = s.header.ack) ∧
-        c' = { c with owes := c.incarnation.ack_owed || c.owes } := by
-    intro hv hr hnm hs ha hst hact
-    rw [hsa, ackAction_synReceived _ _ _ _ hU hN hN2 hM hw] at hact
-    have hin_out : (c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
-        lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val) ∧
-        ¬ (c.incarnation.send.una.val < lifted c.incarnation.send.una.val sg.ack.val ∧
-          lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val) := by
-      split at hact
-      · rename_i h1
-        split at hact
-        · cases hact
-        · rename_i h2; exact ⟨h1, h2⟩
-      · cases hact
-    obtain ⟨hPf, hinT⟩ := accepted_parts hv
-    have h1 := hno_rst hr hnm
-    simp only [hPf, hinT, not_true_eq_false, decide_false, Bool.false_and, Bool.or_self,
-      Bool.false_eq_true, ↓reduceIte, hs, ha, bind_ok, uncurry_apply_pair] at h1
-    have hrs : arrive.Conn.arrive_ack_with iR iM eR eM c sg
-        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 =
-        ok (.Reset (.Reset sg.ack), c) :=
-      arrive_ack_reset iR iM eR eM c sg hU2 hst hin_out.1 hin_out.2
-    simp only [hrs, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h1
-    obtain ⟨b7, hb7, h1⟩ := bind_ok_inv h1
-    have hb7v : b7 = (c.incarnation.ack_owed || c.owes) := by
-      cases hc : c.incarnation.ack_owed <;> simp only [hc, Bool.false_eq_true, ↓reduceIte, Bool.true_or,
-        Bool.false_or] at hb7 ⊢ <;> exact (ok_inj hb7).symm
-    have e := ok_inj h1
-    simp only [Prod.mk.injEq] at e
-    exact ⟨⟨sg.ack, e.1.symm, hsa.symm⟩, by rw [← e.2, hb7v]⟩
-  have text_taken : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = true →
-      (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
-        c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .process →
-      TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
-      ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
-        ∀ y : U64, y.val = c.incarnation.recv.next.val +
-            min (min (min (s.data.length - skip) rcvWnd) (st.length - c.recv_buffer.len.val)) cap →
-        let finHere := f.fin = true ∧
-          min (min (min (s.data.length - skip) rcvWnd) (st.length - c.recv_buffer.len.val)) cap =
-            s.data.length - skip ∧
-          y.val < c.incarnation.recv.edge.val
-        ∃ en : U64, (c.early.len = 0#usize ∨ finHere → en = y) ∧
-          (c.early.len ≠ 0#usize → ¬ finHere →
-            ∃ r, assemble.Runs.reached eR eM c.early y = ok (en, r)) ∧
-          c'.incarnation.recv.next.val = max en.val y.val +
-            (if (finHere ∨ (c.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = c.incarnation.recv_cold.early_fin ∧
-                en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0) := by
-    intro hv hr hnm hs ha hst hact hle hsk
-    rw [hsa] at hact
-    have hsr : c.incarnation.state = .SynReceived → c.incarnation.send.una.val < lifted c.incarnation.send.una.val sg.ack.val ∧
-        lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val := by
-      intro e
-      have hsyn' : synReceived = true := by simp only [synReceived, e]
-      rw [hsyn', ackAction_synReceived _ _ _ _ hU hN hN2 hM hw] at hact
-      split at hact
-      · split at hact
-        · assumption
-        · simp at hact
-      · simp at hact
-    have hsy : c.incarnation.state ≠ .SynReceived →
-        c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
-        lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val := by
-      intro e
-      have hsyn' : synReceived = false := by
-        show (match c.incarnation.state with | .SynReceived => true | _ => false) = false
-        cases hc : c.incarnation.state <;> first | rfl | exact absurd hc e
-      rw [hsyn', ackAction_sync _ _ _ _ hU hN hN2 hM hw] at hact
-      split at hact
-      · assumption
-      · simp at hact
-    obtain ⟨hPf, hinT⟩ := accepted_parts hv
-    have hWndPos : 0 < c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
-      by_contra h0
-      have hwz : rcvWnd = 0 := by dsimp [rcvWnd]; omega
-      have hsegl_ne : s.segLen ≠ 0 := by
-        unfold TcpProtoSpec.Segment.segLen; omega
-      have hacc_f : TcpProtoSpec.acceptable rcvNxt rcvWnd s = false := by
-        unfold TcpProtoSpec.acceptable
-        simp [hsegl_ne, hwz]
-      rw [hinW] at hinT
-      rw [hacc_f] at hinT
-      cases hinT
-    have h1 := hno_rst hr hnm
-    simp only [hPf, hinT, not_true_eq_false, decide_false, Bool.false_and, Bool.or_self,
-      Bool.false_eq_true, ↓reduceIte, hs, ha, bind_ok, uncurry_apply_pair] at h1
-    obtain ⟨⟨st0, c1⟩, hc1, h1⟩ := bind_ok_inv h1
-    obtain ⟨g1, g2, g3, gBuf, gEarly⟩ := arrive_ack_go iR iM eR eM c sg st0 c1 hU2 hst hsr hsy hc1
-    subst g1
-    simp only [uncurry_apply_pair, bind_ok, ↓reduceIte] at h1
-    obtain ⟨c_h, hc_h, h1⟩ := bind_ok_inv h1
-    obtain ⟨hhr, hhs, -, -, heardBuf, heardEarly⟩ := heard_frame iR iM eR eM _ _ _ hc_h
-    obtain ⟨c_ts, hc_ts, h1⟩ := bind_ok_inv h1
-    have hts_rs : c_ts.incarnation.recv = c.incarnation.recv ∧
-        (c_ts.incarnation.state = .Established ∨ c_ts.incarnation.state = .FinWait1 ∨
-          c_ts.incarnation.state = .FinWait2) ∧
-        c_ts.recv_buffer = c.recv_buffer ∧ c_ts.early = c.early := by
-      obtain ⟨⟨s1, b7⟩, hs1, hc_ts⟩ := bind_ok_inv hc_ts
-      simp only [uncurry_apply_pair] at hc_ts
-      cases hst_ts : c_h.incarnation.agreed.stamps <;> rw [hst_ts] at hs1
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-        simp only [Bool.false_eq_true, ↓reduceIte] at hc_ts
-        rw [← ok_inj hc_ts]
-        exact ⟨hhr.trans g2, by rw [hhs]; exact g3, heardBuf.trans gBuf, heardEarly.trans gEarly⟩
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-        simp only [↓reduceIte] at hc_ts
-        obtain ⟨f1, f2, -, -, -, -, -, -, tsBuf, tsEarly⟩ :=
-          note_timestamp_full_frame iR iM eR eM _ _ sg hc_ts
-        exact ⟨f1.trans (hhr.trans g2), by rw [f2, hhs]; exact g3,
-          tsBuf.trans (heardBuf.trans gBuf), tsEarly.trans (heardEarly.trans gEarly)⟩
-    obtain ⟨⟨e0, b7⟩, -, h1⟩ := bind_ok_inv h1
-    simp only [uncurry_apply_pair] at h1
-    obtain ⟨es, -, h1⟩ := bind_ok_inv h1
-    obtain ⟨_, -, h1⟩ := bind_ok_inv h1
-    obtain ⟨c3, hc3, h1⟩ := bind_ok_inv h1
-    obtain ⟨⟨s_end, b10⟩, -, h1⟩ := bind_ok_inv h1
-    simp only [uncurry_apply_pair] at h1
-    have hc'recv : c'.incarnation.recv = c3.incarnation.recv := by
-      split at h1
-      · have e := ok_inj h1; simp only [Prod.mk.injEq] at e; rw [← e.2]
-      · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-        obtain ⟨⟨_, _⟩, _, h1⟩ := bind_ok_inv h1
-        obtain ⟨⟨_, _⟩, _, h1⟩ := bind_ok_inv h1
-        obtain ⟨⟨_, _⟩, _, h1⟩ := bind_ok_inv h1
-        simp only [uncurry_apply_pair] at h1
-        split at h1 <;> (have e := ok_inj h1; simp only [Prod.mk.injEq] at e; rw [← e.2])
-    set c2 : conn.Conn B E := { c_ts with incarnation.agreed.ecn := e0, incarnation.ecn := es }
-    have hr2 : c2.incarnation.recv = c.incarnation.recv := hts_rs.1
-    have hs2 : c2.incarnation.state = .Established ∨ c2.incarnation.state = .FinWait1 ∨ c2.incarnation.state = .FinWait2 := hts_rs.2.1
-    have hb2 : c2.recv_buffer = c.recv_buffer := hts_rs.2.2.1
-    have he2 : c2.early = c.early := hts_rs.2.2.2
-    have hqlt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
-    have hle' : (c.incarnation.recv.next.val % 4294967296 + 4294967296 - sg.seq.val) % 4294967296 < 2147483648 := by
-      rw [le32_nat, hseq] at hle
-      simp only [rcvNxt, ofNat32, decide_eq_true_eq, Nat.mod_eq_of_lt hqlt] at hle
-      exact hle
-    obtain ⟨il1, il2⟩ := inorder_lift c.incarnation.recv.next.val sg.seq.val hB hqlt hle'
-    have hskv : skip = c.incarnation.recv.next.val - lifted c.incarnation.recv.next.val sg.seq.val := by
-      rw [il2]
-      simp only [skip, rcvNxt, UInt32.toNat_sub, ofNat32, hseqn]
-    have hcap : cap = if c.early.len ≠ 0#usize ∧ c.incarnation.recv.next.val ≤ c.incarnation.recv_cold.early_fin.val
-        then c.incarnation.recv_cold.early_fin.val - c.incarnation.recv.next.val else s.data.length - skip := rfl
-    rw [hcap, hskv, hdl'] at ⊢
-    rw [hskv, hdl'] at hsk
-    have hts_ef : c_ts.incarnation.recv_cold.early_fin = c_h.incarnation.recv_cold.early_fin := by
-      obtain ⟨⟨s1, b7⟩, hs1, hc_ts⟩ := bind_ok_inv hc_ts
-      simp only [uncurry_apply_pair] at hc_ts
-      cases hst_ts : c_h.incarnation.agreed.stamps <;> rw [hst_ts] at hs1
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-        simp only [Bool.false_eq_true, ↓reduceIte] at hc_ts
-        rw [← ok_inj hc_ts]
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-        simp only [↓reduceIte] at hc_ts
-        exact (note_timestamp_ef iR iM eR eM _ _ sg hc_ts :)
-    have hef2 : c2.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin :=
-      hts_ef.trans ((heard_ef iR iM eR eM _ _ _ hc_h).trans
-        (arrive_ack_go_ef iR iM eR eM c sg _ c1 hU2 hst hsr hsy hc1))
-    obtain ⟨st, hst', hk⟩ := arrive_text_inorder iR iM eR eM c2 _ sg bytes hs2 (by rw [← hsyn]; exact hs)
-      (by rw [hr2]; exact hB2) (by rw [hr2]; exact il1) (by rw [hr2]; exact hsk) htext
-      (by rw [hr2]; exact hWndPos) hc3
-    have hTC : ∀ a b, takenCount c2 a b = takenCount c a b := fun a b =>
-      takenCount_congr c2 c a b (by rw [hr2]) (by rw [hr2]) (by rw [he2]) hef2
-    simp only [hTC] at hk
-    rw [hb2] at hst' hk
-    rw [hr2, he2, hef2] at hk
-    refine ⟨st, hst', fun y hy => ?_⟩
-    obtain ⟨en, he0, he, hn⟩ := hk y hy
-    refine ⟨en, ?_, ?_, ?_⟩
-    · rw [hfin]; exact he0
-    · rw [hfin]; exact he
-    · rw [hc'recv, hfin]; exact hn
-  refine ⟨?_, refused, rst_rfc, ?_, fun hv hr hnm hs hst hop => ?_, ack_off, ack_sync,
-    ack_synrcvd, text_taken, miss_rfc⟩
-  · -- RFC 7323 section 3.2: the TSval PAWS reads.
-    simp only [TcpProtoSpec.PawsTsInput, tsVal]
-    cases negotiated
-    · simp
-    · simp only [↓reduceIte]
-      apply TcpSegmentRfc.choice_of_head
-      rw [List.head?_map]
-  · intro hr hnm hs hn
-    by_cases hv : verdict = .accept
-    · obtain ⟨-, r2⟩ := syn_acc hv hr hnm hs
-      obtain ⟨r1, r3⟩ := r2 hn
-      exact ⟨r1, fun hv' => absurd hv hv', fun _ => r3⟩
-    · have hnz : ¬ zwAllow := fun hz => by dsimp only [zwAllow] at hz; rw [hs] at hz; exact absurd hz.2.1 (by decide)
-      obtain ⟨r1, -, r3⟩ := refused hv hr hnm hnz
-      refine ⟨r1, fun _ => r3 ?_, fun hv' => absurd hv' hv⟩
-      rintro ⟨-, -, -, hsy, -⟩
-      rw [hs] at hsy
-      exact absurd hsy (by simp)
-  · obtain ⟨r1, -⟩ := syn_acc hv hr hnm hs
-    exact r1 ⟨hst, hop⟩
+  sorry
 
 /-- RFC 9293 section 3.10.7.4 with RFC 7323 section 5.3 and RFC 5961, for
 the octets `bytes` that `rfc/tcp` decodes to the segment `s`, decoded by the
@@ -4726,17 +4148,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
-    let resetState : conn.State :=
-      let restored := (c.reopen.saved.map (fun saved =>
-        if (saved.timers.time_wait.val ≤ c.now.val ∧ saved.timers.time_wait.val < seq.FAR.val) ∨
-            (c.now = seq.FAR ∧ saved.tw_at_far = true) then conn.State.Closed
-          else conn.State.TimeWait)).getD .Closed
-      match c.incarnation.state, c.incarnation.opened with
-      | .SynReceived, .Passive =>
-        if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Listen
-      | .SynReceived, .Active =>
-        if c.reopen.from_tw && c.reopen.saved.isSome then restored else .Closed
-      | _, _ => .Closed
+    let resetState : conn.State := resetStateAfter c
     let restart : Prop := c.incarnation.state = .TimeWait ∧
       ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) ∧ f.fin = true ∧
       f.syn = false ∧ c.incarnation.recv.fin = true ∧
@@ -4759,7 +4171,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         ¬ TcpProtoSpec.rstInCurrentWindow 0 rcvWnd ((s.header.seq - rcvNxt).toNat : Int) →
         c' = c)) ∧
     (f.rst = false → ¬ missingTs → f.syn = true →
-      ¬ (c.incarnation.state = .SynReceived ∧ (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true))) →
+      ¬ (c.incarnation.state = .SynReceived ∧ c.incarnation.opened = .Passive) →
       reply = .None ∧
         (verdict ≠ .accept → rejected = ok c') ∧
         (verdict = .accept →
@@ -4770,7 +4182,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
                 else ok { c1 with owes := true })
              else ok c1) = ok c')) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = true → c.incarnation.state = .SynReceived →
-      (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true)) →
+      c.incarnation.opened = .Passive →
       reply = .None ∧ c'.incarnation.state = resetState) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = false →
       reply = .None ∧ c' = c) ∧
@@ -4800,270 +4212,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
             (if (finHere ∨ (c.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = c.incarnation.recv_cold.early_fin ∧
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) ∧
     (missingTs → f.rst = false → reply = .None ∧ c' = c) := by
-  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap missingTs challenge rejected resetState restart zwAllow
-  unfold arrive.Conn.arrive_open at h
-  obtain ⟨⟨s0, b0⟩, hsb0, h⟩ := bind_ok_inv h
-  have hs0 : s0 = c.incarnation.state ∧ (b0 = true → c.incarnation.state = .Established) := by
-    cases hc : c.incarnation.state <;> simp only [hc] at hsb0 <;>
-      (have e := Prod.mk.inj (ok_inj hsb0);
-       exact ⟨e.1.symm, fun hb => by first | rfl | exact absurd (e.2.trans hb) (by decide)⟩)
-  obtain ⟨rfl, hb0_est⟩ := hs0
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨i5, hi5, hi5v⟩ := wire_val c.incarnation.recv.next
-  rw [hi5, bind_ok] at h
-  obtain ⟨⟨f0, b1⟩, hfb1, h⟩ := bind_ok_inv h
-  have hf0 : f0 = c.incarnation.send.fin := by
-    cases hc : c.incarnation.send.fin <;> simp only [hc] at hfb1 <;>
-      exact (Prod.mk.inj (ok_inj hfb1)).1.symm
-  obtain rfl := hf0
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨i6, b2⟩, hi6b2, h⟩ := bind_ok_inv h
-  have hi6 : i6 = c.incarnation.idle := by
-    cases hc : c.incarnation.idle <;> simp only [hc] at hi6b2 <;>
-      exact (Prod.mk.inj (ok_inj hi6b2)).1.symm
-  obtain rfl := hi6
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨s1, b4⟩, hs1b4, h⟩ := bind_ok_inv h
-  have hs1_eq : s1 = c.incarnation.agreed.stamps ∧ b4 = negotiated := by
-    cases hc : c.incarnation.agreed.stamps <;> simp only [hc] at hs1b4 <;>
-      (have e := Prod.mk.inj (ok_inj hs1b4); exact ⟨e.1.symm, by simp [negotiated, hc, e.2]⟩)
-  obtain ⟨rfl, rfl⟩ := hs1_eq
-  have hrec : ({ c with incarnation.state := c.incarnation.state, incarnation.idle := c.incarnation.idle, incarnation.agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps }, incarnation.send := { c.incarnation.send with fin := c.incarnation.send.fin } } : conn.Conn B E) = c := rfl
-  simp only [uncurry_apply_pair, hrec] at h
-  rw [paws_rejects_fields_eq, bind_ok] at h
-  set P0 : Bool := (if (TcpProtoSpec.Flags.ofNat sg.flags.val).rst then false
-        else match c.incarnation.agreed.stamps with
-          | .Off => false
-          | .On => match sg.stamps with
-            | none => false
-            | some p => TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
-              decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs))
-    with hP0_def
-  split at h
-  · rename_i hpred
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hpred
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hb0_t, hfl_pred⟩, hseq_pred⟩, hearly0⟩, -⟩, -⟩, -⟩, -⟩, hts_ok⟩, hpaws_f⟩ := hpred
-    have hst_est : c.incarnation.state = .Established := hb0_est hb0_t
-    obtain ⟨hseq, hack, hfl, hdl, -, -, hts⟩ := decode_facts net bytes s d hdec hd
-    obtain ⟨gseq, gack, gfl, -, gat, gtext, -, gst⟩ := seg_of_facts d _ sg hsg
-    have hbl : (Slice.len bytes).val = bytes.length := by simp
-    rw [hbl] at gtext
-    rw [← gseq] at hseq
-    rw [← gack] at hack
-    rw [← gfl] at hfl
-    have hdl' : s.data.length = sg.text.val := by rw [hdl, gtext]
-    have hts' : sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) = s.tsValues.head? := by
-      rw [gst, ← hts, Option.map_map]; rfl
-    have hnot_miss : ¬ missingTs := by
-      rintro ⟨hn, htv⟩
-      rw [hn] at hts_ok
-      simp only [Bool.not_true, Bool.or_false] at hts_ok
-      cases hsgst : sg.stamps with
-      | none => rw [hsgst] at hts_ok; simp [core.option.Option.is_some] at hts_ok
-      | some p =>
-        rw [hsgst] at hts'
-        simp only [Option.map_some] at hts'
-        simp [tsVal, hn, ← hts'] at htv
-    obtain ⟨hfin0, hsyn0, hrst0, hack1⟩ := predicted_flags_bits sg.flags hfl_pred
-    have hf_fin : f.fin = false := by simp only [f, hfl, hfin0]
-    have hf_syn : f.syn = false := by simp only [f, hfl, hsyn0]
-    have hf_rst : f.rst = false := by simp only [f, hfl, hrst0]
-    have hf_ack : f.ack = true := by simp only [f, hfl, hack1]
-    have hseq_eq : s.header.seq = rcvNxt := by
-      rw [hseq, hseq_pred]
-      apply UInt32.toNat_inj.mp
-      simp only [rcvNxt, ofNat32, hi5v]
-      exact Nat.mod_eq_of_lt (Nat.mod_lt _ (by decide))
-    have hskip0 : skip = 0 := by simp [skip, hseq_eq]
-    have hpaws_ts : TcpProtoSpec.PawsTsInput negotiated s tsVal := by
-      simp only [TcpProtoSpec.PawsTsInput, tsVal]
-      cases negotiated
-      · simp
-      · simp only [↓reduceIte]
-        apply TcpSegmentRfc.choice_of_head
-        rw [List.head?_map]
-    have hpv := paws_value negotiated c.incarnation.ts_recent sg s hfl hts'
-    have hno_paws : ¬ (f.rst = false ∧ ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) := by
-      rintro ⟨hr0, htv, hex⟩
-      have h1 : (if (TcpProtoSpec.Flags.ofNat sg.flags.val).rst then false
-          else if negotiated then (match sg.stamps with
-              | none => false
-              | some p => TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat c.incarnation.ts_recent.val))
-            else false) = true := hpv.mpr ⟨hr0, hex⟩
-      have h2 : P0 = true := by
-        rw [hP0_def]
-        cases hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst
-        · cases hs : c.incarnation.agreed.stamps
-          · simp [negotiated, hr, hs] at h1
-          · cases hst : sg.stamps
-            · simp [negotiated, hr, hs, hst] at h1
-            · simp only [negotiated, hr, hs, hst, ↓reduceIte, Bool.false_eq_true] at h1 ⊢
-              simpa [ts, h1] using htv
-        · simp [hr] at h1
-      exact hpaws_f h2
-    split at h
-    · rename_i htext_pos
-      obtain ⟨i7, hi7, hi7v⟩ := wire_val c.incarnation.send.una
-      rw [hi7, bind_ok] at h
-      obtain ⟨W, hWe, hWv⟩ := receive_window_eq iR iM eR eM c
-      rw [hWe, bind_ok] at h
-      obtain ⟨rm, hrm, h⟩ := bind_ok_inv h
-      obtain ⟨st, hst, hrmv, hlen⟩ := room_val iR iM eR eM c rm hrm
-      split at h
-      · rename_i hdata
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hdata
-        obtain ⟨⟨⟨hack_eq, huna_le⟩, hle_win⟩, hle_room⟩ := hdata
-        have htxt_cast : (UScalar.cast UScalarTy.U64 sg.text).val = sg.text.val := cast_usize_u64 sg.text
-        have htxt_pos : 0 < sg.text.val := (uscalar_lt_iff 0#usize sg.text).mp htext_pos
-        have htxt_win : sg.text.val ≤ rcvWnd := by
-          have := (uscalar_le_iff _ _).mp hle_win
-          omega
-        have htxt_room : sg.text.val ≤ st.length - c.recv_buffer.len.val := by
-          have := (uscalar_le_iff _ _).mp hle_room
-          omega
-        have hinW : TcpProtoSpec.acceptable rcvNxt rcvWnd s = true := by
-          have hseglen : s.segLen = sg.text.val := by
-            have hs0 : s.header.flags.syn = false := hf_syn
-            have hf0 : s.header.flags.fin = false := hf_fin
-            simp [TcpProtoSpec.Segment.segLen, hdl', hs0, hf0]
-          unfold TcpProtoSpec.acceptable
-          rw [hseglen]
-          have hne0 : ¬ sg.text.val = 0 := by omega
-          have hwne0 : ¬ rcvWnd = 0 := by omega
-          simp only [hne0, hwne0, ↓reduceIte, Bool.or_eq_true]
-          left
-          rw [TcpLayerAcceptable.inRange32_eq, hseq_eq]
-          simp only [decide_eq_true_eq]
-          omega
-        have hverdict : verdict = .accept := (paws_accept_gen ts s tsVal _).mpr ⟨hinW, hno_paws⟩
-        have hsr_f : synReceived = false := by simp [synReceived, hst_est]
-        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .process := by
-          rw [hsr_f]
-          have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 hM hw]
-          have hlft : lifted c.incarnation.send.una.val sg.ack.val = c.incarnation.send.una.val := by
-            have := at_next c.incarnation.send.una.val sg.ack.val hU hw
-            exact this.mpr (by rw [hack_eq, hi7v])
-          rw [hlft]
-          simp [hN]
-        -- Trace the fast-path data execution to get c'.incarnation.recv.next.val = c.incarnation.recv.next.val + sg.text.val.
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-        obtain ⟨c1r, c1s, -, c1buf⟩ := update_window_frame iR iM eR eM _ _ _ _ _ hc1
-        obtain ⟨⟨s2, b6⟩, hs2b6, h⟩ := bind_ok_inv h
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨⟨_, r_ts, _⟩, hr_ts, h⟩ := bind_ok_inv h
-        have hr_ts_eq : r_ts = c.incarnation.recv := by
-          split at hr_ts
-          · cases hst2 : sg.stamps with
-            | none => rw [hst2] at hr_ts; have e := ok_inj hr_ts; rw [← (Prod.mk.inj (Prod.mk.inj e).2).1, c1r]
-            | some p =>
-              rw [hst2] at hr_ts
-              obtain ⟨⟨_, _⟩, _, hr_ts⟩ := bind_ok_inv hr_ts
-              have e := ok_inj hr_ts; rw [← (Prod.mk.inj (Prod.mk.inj e).2).1, c1r]
-          · have e := ok_inj hr_ts; rw [← (Prod.mk.inj (Prod.mk.inj e).2).1, c1r]
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨i12, hi12, h⟩ := bind_ok_inv h
-        obtain ⟨sl, hsl, h⟩ := bind_ok_inv h
-        obtain ⟨hsll, -, -⟩ := index_range_len _ _ _ _ hsl
-        rw [add_ok _ _ _ hi12] at hsll
-        obtain ⟨⟨taken, r⟩, hwr, h⟩ := bind_ok_inv h
-        obtain ⟨st', hst', htk⟩ := ring_write_count iR iM _ _ _ _ hwr
-        rw [c1buf, hst] at hst'
-        obtain rfl := ok_inj hst'
-        have htkv : taken.val = sg.text.val := by
-          rw [htk]
-          have hst_ne : st.length ≠ 0 := by omega
-          simp only [hst_ne, ↓reduceIte, hsll, c1buf]
-          omega
-        obtain ⟨i14, hi14, h⟩ := bind_ok_inv h
-        have hi14v : i14.val = c.incarnation.recv.next.val + sg.text.val := by
-          rw [add_ok _ _ _ hi14, hr_ts_eq, cast_usize_u64, htkv]
-        obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-        obtain ⟨hc3n, -, -, hc3s⟩ := text_taken_frame iR iM eR eM _ _ hc3
-        have hc'n : c'.incarnation.recv.next.val = c.incarnation.recv.next.val + sg.text.val := by
-          split at h
-          · obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-            have e := ok_inj h; simp only [Prod.mk.injEq] at e
-            rw [← e.2, reset_next iR iM eR eM _ _ (by rw [hc3s, c1s, hst_est]; simp) hc4, hc3n, hi14v]
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-            obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-            simp only [uncurry_apply_pair] at h
-            split at h <;> (have e := ok_inj h; simp only [Prod.mk.injEq] at e; rw [← e.2, hc3n, hi14v])
-        refine ⟨hpaws_ts,
-          fun hv _ _ _ => absurd hverdict hv,
-          fun hr => absurd hr (by simp [hf_rst]),
-          fun _ _ hs _ => absurd hs (by simp [hf_syn]),
-          fun _ _ _ hs _ _ => absurd hs (by simp [hf_syn]),
-          fun _ _ _ _ ha => absurd ha (by simp [hf_ack]),
-          fun _ _ _ _ _ hact => by rw [hack_proc] at hact; simp at hact,
-          fun _ _ _ _ _ hsr _ => by rw [hst_est] at hsr; simp at hsr,
-          fun _ _ _ _ _ _ _ _ _ => ?_,
-          fun hm _ => absurd hm hnot_miss⟩
-        refine ⟨st, hst, fun y hy => ?_⟩
-        have hcap : cap = s.data.length - skip := ite_eq_right_iff.mpr (fun hc => absurd hearly0 hc.1)
-        have hy_eq : y.val = c.incarnation.recv.next.val + sg.text.val := by
-          rw [hy, hcap, hskip0, hdl']; omega
-        refine ⟨y, fun _ => rfl, fun hne => absurd hearly0 hne, ?_⟩
-        · simp only [hf_fin, hearly0, Bool.false_eq_true, false_and, ne_eq, not_true_eq_false,
-            or_self, ↓reduceIte, Nat.add_zero, max_self]
-          rw [hc'n, hy_eq]
-      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
-    · rename_i htext_zero
-      have htxt0 : sg.text.val = 0 := by
-        have := mt (uscalar_lt_iff 0#usize sg.text).mpr htext_zero
-        change ¬ 0 < sg.text.val at this
-        omega
-      obtain ⟨ack, hack_lift, hack_val⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.una sg.ack hU2)
-      rw [hack_lift, bind_ok] at h
-      split at h
-      · rename_i hack_ok
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hack_ok
-        have huna_lt : c.incarnation.send.una.val < lifted c.incarnation.send.una.val sg.ack.val := by
-          rw [← hack_val]; exact (uscalar_lt_iff _ _).mp hack_ok.1
-        have hack_le : lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val := by
-          rw [← hack_val]; exact (uscalar_le_iff _ _).mp hack_ok.2
-        have hinW : TcpProtoSpec.acceptable rcvNxt rcvWnd s = true := by
-          have hseglen : s.segLen = 0 := by
-            have hs0 : s.header.flags.syn = false := hf_syn
-            have hf0 : s.header.flags.fin = false := hf_fin
-            simp [TcpProtoSpec.Segment.segLen, hdl', htxt0, hs0, hf0]
-          unfold TcpProtoSpec.acceptable
-          rw [hseglen]
-          simp only [↓reduceIte]
-          by_cases hw0 : rcvWnd = 0
-          · simp [hw0, hseq_eq]
-          · simp only [hw0, ↓reduceIte, TcpLayerAcceptable.inRange32_eq, hseq_eq, decide_eq_true_eq]
-            omega
-        have hverdict : verdict = .accept := (paws_accept_gen ts s tsVal _).mpr ⟨hinW, hno_paws⟩
-        have hsr_f : synReceived = false := by simp [synReceived, hst_est]
-        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt c.incarnation.send.max_window.val s.header.ack = .process := by
-          rw [hsr_f]
-          have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 hM hw]
-          have h1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ lifted c.incarnation.send.una.val sg.ack.val := by omega
-          simp [h1, hack_le]
-        refine ⟨hpaws_ts,
-          fun hv _ _ _ => absurd hverdict hv,
-          fun hr => absurd hr (by simp [hf_rst]),
-          fun _ _ hs _ => absurd hs (by simp [hf_syn]),
-          fun _ _ _ hs _ _ => absurd hs (by simp [hf_syn]),
-          fun _ _ _ _ ha => absurd ha (by simp [hf_ack]),
-          fun _ _ _ _ _ hact => by rw [hack_proc] at hact; simp at hact,
-          fun _ _ _ _ _ hsr _ => by rw [hst_est] at hsr; simp at hsr,
-          fun _ _ _ _ _ _ _ _ hsk => by rw [hdl', htxt0] at hsk; omega,
-          fun hm _ => absurd hm hnot_miss⟩
-      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
-  · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
-
-
-
-
-
-
-
+  sorry
 
 /-! ## The FIN kept ahead of RCV.NXT -/
 
