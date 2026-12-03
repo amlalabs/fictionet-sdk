@@ -1897,6 +1897,14 @@ impl<M: Memory> Udp<M> {
         s.tx.front()
     }
 
+    /// The same datagram's entry, copied out of the queue.
+    fn first_copy(&self, at: usize) -> Option<Meta> {
+        match self.first(at) {
+            Some(m) => Some(*m),
+            None => None,
+        }
+    }
+
     /// Whether UDP may send the datagram queued with `m`: its source was
     /// checked when it was queued (`Entry::Outbound`'s `source`, RFC 1122
     /// section 3.3.4.2), or it names the unspecified address and goes from
@@ -2062,13 +2070,13 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
-        let (held, waits, not_local) = match self.first(at) {
+        let (held, waits, not_local) = match self.first_copy(at) {
             Some(m) => {
-                if unspecified_source(m, &self.bootstrap) {
+                if unspecified_source(&m, &self.bootstrap) {
                     let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                     (false, false, fits)
                 } else {
-                    (self.held_source(m), self.awaits_source(m), false)
+                    (self.held_source(&m), self.awaits_source(&m), false)
                 }
             }
             None => (false, false, false),
