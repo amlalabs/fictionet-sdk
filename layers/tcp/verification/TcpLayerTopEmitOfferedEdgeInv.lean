@@ -150,9 +150,9 @@ theorem inv_offer {st st' : SndState} {m : Option UInt32} (I : Inv st m) (k : UI
       subst he
       rw [huna]
       by_cases hlt : lt32 e0 (k + UInt32.ofNat w) = true
-      · rw [if_pos hlt, hc]
+      · rw [ite_eq_left hlt, hc]
         exact hw
-      · rw [if_neg hlt]
+      · rw [ite_eq_right hlt]
         have hge : ¬ (e0 - st.una).toNat < (k - st.una).toNat + w := fun h => hlt (hiff.2 h)
         rw [sub_base_shift st.una e0 k (by omega)]
         omega
@@ -172,10 +172,10 @@ theorem inv_offer {st st' : SndState} {m : Option UInt32} (I : Inv st m) (k : UI
       subst he
       rw [huna]
       by_cases hlt : lt32 e0 (k + UInt32.ofNat w) = true
-      · rw [if_pos hlt, hc]
+      · rw [ite_eq_left hlt, hc]
         have hl := hiff.1 hlt
         rcases heff with h | h <;> omega
-      · rw [if_neg hlt]
+      · rw [ite_eq_right hlt]
         have hge : ¬ (e0 - st.una).toNat < (k - st.una).toNat + w := fun h => hlt (hiff.2 h)
         rw [sub_base_shift st.una e0 k (by omega)]
         rcases heff with h | h <;> omega
@@ -183,8 +183,8 @@ theorem inv_offer {st st' : SndState} {m : Option UInt32} (I : Inv st m) (k : UI
 theorem ite_or {α : Type} (c : Prop) [Decidable c] (x y : α) :
     (if c then x else y) = x ∨ (if c then x else y) = y := by
   by_cases h : c
-  · exact Or.inl (if_pos h)
-  · exact Or.inr (if_neg h)
+  · exact Or.inl (ite_eq_left h)
+  · exact Or.inr (ite_eq_right h)
 
 /-! ## The send variables after one more event -/
 
@@ -219,7 +219,7 @@ theorem recv_ack_step (a : Agreed) (st : SndState) (p : List Event) (r : Rx)
           st.effWnd - (r.seg.header.ack - st.una).toNat else st.effWnd)) := by
   unfold sndStep
   dsimp only
-  rw [if_pos hA]
+  rw [ite_eq_left hA]
   exact ⟨rfl, rfl, ite_or _ _ _⟩
 
 theorem recv_ack_out (a : Agreed) (st : SndState) (p : List Event) (r : Rx)
@@ -232,7 +232,7 @@ theorem recv_ack_out (a : Agreed) (st : SndState) (p : List Event) (r : Rx)
       simp_all [le32]
   unfold sndStep
   dsimp only
-  rw [if_pos hA]
+  rw [ite_eq_left hA]
   dsimp only
   simp [hR, hadv]
 
@@ -244,7 +244,7 @@ theorem recv_syn_step (a : Agreed) (st : SndState) (p : List Event) (r : Rx)
     (sndStep a st (p, .received r)).effWnd = peerWindow r.seg 0 := by
   unfold sndStep
   dsimp only
-  rw [if_neg hA, if_pos hB]
+  rw [ite_eq_right hA, ite_eq_left hB]
   exact ⟨rfl, rfl, rfl⟩
 
 theorem recv_quiet_step (a : Agreed) (st : SndState) (p : List Event) (r : Rx)
@@ -253,7 +253,7 @@ theorem recv_quiet_step (a : Agreed) (st : SndState) (p : List Event) (r : Rx)
     sndStep a st (p, .received r) = st := by
   unfold sndStep
   dsimp only
-  rw [if_neg hA, if_neg hB]
+  rw [ite_eq_right hA, ite_eq_right hB]
 
 /-- The edge a received segment offers, written out with the send variables before it. -/
 theorem offeredEdge_received (a : Agreed) (p : List Event) (r : Rx) :
@@ -285,10 +285,10 @@ theorem inv_received (a : Agreed) (p : List Event) (r : Rx)
   · have hsel : st.iss.isSome = true := by
       simp only [Bool.and_eq_true] at hA
       exact hA.2
-    rw [if_pos hA]
+    rw [ite_eq_left hA]
     obtain ⟨hiss, huna, heff⟩ := recv_ack_step a st p r hA
     by_cases hR : (le32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true
-    · rw [if_pos hR]
+    · rw [ite_eq_left hR]
       have h12 : le32 st.una r.seg.header.ack = true ∧ le32 r.seg.header.ack st.nxt = true := by
         simpa only [Bool.and_eq_true] using hR
       have hfl := hflight hsel
@@ -304,7 +304,7 @@ theorem inv_received (a : Agreed) (p : List Event) (r : Rx)
             exact h1
           rw [heq]
           split <;> rfl
-        · rw [if_pos (by simp [h12.2])]
+        · rw [ite_eq_left (by simp [h12.2])]
       refine inv_offer I r.seg.header.ack _ hsel hw1 hK hu hiss ?_
       rcases heff with h | h
       · exact Or.inl h
@@ -315,25 +315,25 @@ theorem inv_received (a : Agreed) (p : List Event) (r : Rx)
             have h1 := h12.1
             simp only [le32, hlt, Bool.or_false, beq_iff_eq] at h1
             exact h1
-          rw [if_neg (by simp), heq, sub_self_toNat, Nat.sub_zero]
-        · rw [if_pos (by simp [h12.2])]
-    · rw [if_neg hR, laterEdge_none]
+          rw [ite_eq_right (by simp), heq, sub_self_toNat, Nat.sub_zero]
+        · rw [ite_eq_left (by simp [h12.2])]
+    · rw [ite_eq_right hR, laterEdge_none]
       have hRf : (le32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = false := by
         revert hR
         cases (le32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) <;> simp
       obtain ⟨hu, he⟩ := recv_ack_out a st p r hA hRf
       exact inv_quiet I he (Or.inl hu) (fun h => by rw [hiss] at h; exact h)
-  · rw [if_neg hA]
+  · rw [ite_eq_right hA]
     by_cases hB : (r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome &&
         st.wnd.isNone) = true
-    · rw [if_pos hB]
+    · rw [ite_eq_left hB]
       have hsel : st.iss.isSome = true := by
         simp only [Bool.and_eq_true] at hB
         exact hB.1.2
       obtain ⟨hiss, huna, heff⟩ := recv_syn_step a st p r hA hB
       have hK : (st.una - st.una).toNat < 1073741824 := by rw [sub_self_toNat]; decide
       exact inv_offer I st.una _ hsel hw0 hK huna hiss (Or.inl heff)
-    · rw [if_neg hB, laterEdge_none, recv_quiet_step a st p r hA hB]
+    · rw [ite_eq_right hB, laterEdge_none, recv_quiet_step a st p r hA hB]
       exact I
 
 theorem inv_step (a : Agreed) (p : List Event) (ev : Event)
@@ -366,8 +366,7 @@ theorem inv_of_events {net : Network} {cfg : LocalConfig} {a : Agreed} :
   induction p using List.reverseRecOn with
   | nil =>
     intro _
-    refine ⟨fun _ => rfl, fun _ => rfl, fun _ h => ?_, fun _ h => ?_⟩ <;>
-      first | cases h | simp [maxOfferedEdge, withPrefix] at h
+    exact ⟨fun _ => rfl, fun _ => rfl, fun _ h => by cases h, fun _ h => by cases h⟩
   | append_singleton pre ev ih =>
     intro hevs
     have hpre : ∀ pe ∈ withPrefix pre, EventOk net cfg a pe := fun pe hpe =>
