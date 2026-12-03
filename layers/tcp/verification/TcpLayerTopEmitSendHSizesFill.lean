@@ -95,7 +95,9 @@ theorem maxLen_of_ctx
   rw [emitTx_ipOptionSize, Nat.add_zero]
   exact (encodes_length C.hencs).2
 
-/-- Not proved: needs `bytes.length ≤ pathLimit cfg inc.proto` (see `mmsS_of_ctx`). -/
+/-- Not proved. The bound it needs is the one `mmsS_of_ctx` needs (`bytes ≤ pathLimit`), under
+PAWS with Timestamps in use after the send; the SYN,ACK case and the TIME-WAIT case of
+`mmsS_of_ctx` stay open here for the same reasons. -/
 theorem pathMtu_of_ctx
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     PathMtuSendOk ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
@@ -105,13 +107,17 @@ theorem pathMtu_of_ctx
   rw [emitTx_pathProbeLimit]
   sorry
 
-/-- Not proved. `pathLimit cfg inc.proto` is cut by every `pathMtuReduced` entry of the log;
-nothing in `EmitSendCtx` ties those entries to the row's segment size. The fact that does is
-`RowPathCong row inc` (`RowsInvPlus.path`, the `RecordsInv` the caller of
-`rowEmitStepResidual_of_minimal` holds), not a field of `EmitSendCtx`. With it, the bound
-also needs the native header-plus-text size: text at most `data_mss` (SACK option octets
-taken off `send_mss`) on every plan path, with the SACK blocks `write` puts out equal to the
-ones the plan counted. -/
+/-- Not proved. The octets of a segment with text fit the path limit (the bound inside
+`segSize_of_ctx`). Two kinds of segment have no fact in hand that bounds them:
+
+* a SYN or SYN,ACK (up to 40 octets: MSS, window scale, Timestamps, SACK-permitted) after the
+  row learned a path: `RowPathCong.path_floor` says only `12 < path_mss`, so the log's path
+  limit is known to be above 32 only. Native `path_mtu` never learns a path below 28
+  (`path_mtu_exact_with_floor`: the report is at least the IP header plus 48), so the clause
+  `path_floor` would have to say `28 ≤ path_mss`.
+* a bare ACK carrying SACK blocks (20 + 12 + 8 per block octets) in TIME-WAIT, where
+  `RowPathCong` holds nothing and `path_room` puts the limit only at 32 or above; native
+  `arrive_fin` clears the early runs, so a TIME-WAIT row holds none, but no invariant says so. -/
 theorem mmsS_of_ctx
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     List.length (emitTx s' row inc hd out' seg).bytes + (emitTx s' row inc hd out' seg).loc.ipOptionSize ≤
