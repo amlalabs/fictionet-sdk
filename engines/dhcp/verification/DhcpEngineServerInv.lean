@@ -37,6 +37,28 @@ def declinedOf {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J) (s : se
   (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
     s.declined_len.val
 
+/-! The equation lemmas of `rowsOf`, `offersOf` and `declinedOf` are made
+here, where the definitions are, so two modules that each unfold one can be
+imported together (a lemma made in both is a clash on import). -/
+
+theorem rowsOf_def {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) :
+    rowsOf inst s = (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst
+      s.arenas.bindings).take s.bindings_len.val :=
+  rowsOf.eq_1 inst s
+
+theorem offersOf_def {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) :
+    offersOf inst s = (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst
+      s.arenas.offers).take s.offers_len.val :=
+  offersOf.eq_1 inst s
+
+theorem declinedOf_def {M B O D Pl J : Type} (inst : server.Memory M B O D Pl J)
+    (s : server.Server M B O D Pl J) :
+    declinedOf inst s = (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
+      s.arenas.declined).take s.declined_len.val :=
+  declinedOf.eq_1 inst s
+
 /-- An option 43 value encoded as "Encapsulated vendor-specific options"
 (RFC 2132 §8.4), the reading `Dhcp.VendorEncapsulationShould` asks for:
 it scans as an options field with no option running past its end, and does
