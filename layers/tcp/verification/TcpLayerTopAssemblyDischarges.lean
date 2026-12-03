@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveDuePlusTop
+import TcpLayerStepClock
 import TcpLayerTopRowSackFirstEmit
 import TcpLayerTopPhases
 import TcpLayerTopRowsInvPlus
@@ -109,7 +110,7 @@ open TcpLayerTopRowsInvPlus (ReopenKept RowRecords RecordsInv RowsInvPlus TcpTop
   ArriveOblPlus tcp_new_inv_plus)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
 open TcpLayerTopTimersSendEndpoint (endpointTraceUntimed_and_noPending_snoc_sent)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag emitCallsEvs

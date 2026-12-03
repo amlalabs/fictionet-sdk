@@ -53,7 +53,7 @@ open TcpLayerTopCloseArriveTotal (SyncState arrive_open_general_with_sync_total_
 open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopDataGeneralDefs
 open TcpLayerTopHandshakeSynRecvEndNextDefs (SlotWf slotWf_of_rowsInv)
-open TcpLayerTopTimersChosen (effNow effNow_val)
+open TcpLayerStepClock (effNow effNow_val)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -1014,7 +1014,7 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
     rw [hrow]; exact hopen_with
   -- `Tcp.take_general` clock & lookup setup on `base`
   have hclk_step : Tcp.step_clock mem base effective = ok (now1, { base with clock := now1 }) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     dsimp only [now1, arrivalClock]
     split <;> rfl
   have hfind1 : Tcp.find_for mem { base with clock := now1 } net decoded.fields.source_port

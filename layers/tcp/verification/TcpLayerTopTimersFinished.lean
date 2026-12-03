@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerStepClock
 import TcpLayerTopTimersTickCloseTw
 import TcpLayerTopTimersTickRelOut
 
@@ -20,7 +21,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
 open TcpLayerTopTimersWake (Hot planOf MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
-open TcpLayerTopTimersChosen (earliest_spec effNow effNow_val)
+open TcpLayerTopTimersChosen (earliest_spec)
+open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
 open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec
   earliest_deferred_loop_spec dwalkEnd)
@@ -1169,12 +1171,12 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   have observed : TcpLayerTopDataGeneralDefs.TcpObsEq mem written s := ⟨rfl, sameCount, sameRead⟩
   obtain ⟨writtenRel, writtenRows, writtenBefore, writtenDue⟩ :=
     TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records observed rel reads rows before due
-  let clocked := TcpLayerTopTimersChosen.stepped written now
+  let clocked := TcpLayerStepClock.stepped written now
   obtain ⟨_, sameRows, clockEq, _, clockedRel, clockedReads, clockedRows, clockedBefore,
     clockedDue, atClock, onClock⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now writtenRel reads writtenRows writtenBefore writtenDue
   have clockedEq : clocked = { written with clock := eff } := by
-    unfold clocked TcpLayerTopTimersChosen.stepped eff effNow
+    unfold clocked TcpLayerStepClock.stepped eff effNow
     change (if now > s.clock then { written with clock := now } else written) =
       { written with clock := if now > s.clock then now else s.clock }
     split <;> rfl

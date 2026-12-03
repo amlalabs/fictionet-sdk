@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeArriveBase
+import TcpLayerStepClock
 import TcpLayerTopHandshakeConnOps
 import TcpLayerTopHandshakeStatusSetTimes
 import TcpLayerTopHandshakeStatusSetRowStep
@@ -47,7 +48,7 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok true := by
     simpa [Tcp.listen_conflicts, s1] using hconf

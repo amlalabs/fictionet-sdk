@@ -28,6 +28,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersBurst
+open TcpLayerStepClock
   TcpLayerTopTimersBurstRows TcpLayerTopTimersBurstSent TcpLayerTopTimersProgress
 open TcpLayerTopTimersWake (far_val)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)

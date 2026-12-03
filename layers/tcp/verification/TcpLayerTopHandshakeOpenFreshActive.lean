@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerStepClock
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopHandshakeConnOps
 import TcpLayerTopHandshakeStatusSetTimes
@@ -1076,7 +1077,7 @@ theorem call_open_active_fresh {M Bf Rn Rw Ow : Type}
   have canReuse : reuse = true := reuse_iff.mpr
     ⟨c, ho, hgen, hrep0, fun impossible => False.elim (impossible hrst)⟩
   rw [canReuse] at hreus
-  obtain ⟨eff, hclk, heff, _, _⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by
     simpa [Tcp.connect_conflicts, s1] using hconf

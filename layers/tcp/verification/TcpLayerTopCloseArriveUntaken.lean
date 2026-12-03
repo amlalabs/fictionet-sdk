@@ -911,7 +911,7 @@ theorem take_with_ce_phase3_to_general {M Bf Rn Rw Ow : Type}
         Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 := by
   intro now1 sClk
   have hsc : Tcp.step_clock mem s now = ok (now1, sClk) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     by_cases hgt : now > s.clock
     · simp [now1, sClk, hgt]
     · simp [now1, sClk, hgt]
@@ -919,7 +919,7 @@ theorem take_with_ce_phase3_to_general {M Bf Rn Rw Ow : Type}
       Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 =
       Tcp.take_general mem { s with rows := rows' } net bytes syns ce now := by
     intro rows' _
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_eq]
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
     by_cases hgt : now > s.clock
     · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
       simp [now1, sClk, hgt, hnot]
@@ -1020,13 +1020,13 @@ theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow : Type}
         Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 := by
   intro now1 sClk
   have hsc : Tcp.step_clock mem s now = ok (now1, sClk) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     by_cases hgt : now > s.clock <;> simp [now1, sClk, hgt]
   have htg_idem : ∀ rows', SameRows mem rows' s.rows →
       Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 =
       Tcp.take_general mem { s with rows := rows' } net bytes syns ce now := by
     intro rows' _
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_eq]
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
     by_cases hgt : now > s.clock
     · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
       simp [now1, sClk, hgt, hnot]
@@ -1123,10 +1123,10 @@ theorem take_with_ce_no_match_eq {M Bf Rn Rw Ow : Type}
     let effective := if now > s.clock then now else s.clock
     let clocked : Tcp M Bf Rn Rw Ow := { s with clock := effective }
     have advance : Tcp.step_clock mem s now = ok (effective, clocked) := by
-      rw [TcpLayerStepClock.step_clock_eq]
+      rw [TcpLayerStepClock.step_clock_ite]
       by_cases later : now > s.clock <;> simp [effective, clocked, later]
     have same : Tcp.step_clock mem clocked effective = ok (effective, clocked) := by
-      rw [TcpLayerStepClock.step_clock_eq]
+      rw [TcpLayerStepClock.step_clock_ite]
       simp [clocked]
     have restart : Tcp.take_general mem s net bytes syns false now =
         Tcp.take_general mem clocked net bytes syns false effective := by

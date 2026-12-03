@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvFront
+import TcpLayerStepClock
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerCalls
 
@@ -130,13 +131,13 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hsr]; intro hc; cases hc
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
     decoded seg hRel hnot_est hrec_raw hseg_hdr
-  obtain ⟨eff', hclk', heff, hs_le, hn_le⟩ := step_clock_spec mem s now
+  obtain ⟨eff', hclk', heff, hs_le, hn_le⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
   dsimp only at ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   have heff' : eff.val = max now.val s.clock.val := by rw [heff, Nat.max_comm]
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
-    obtain ⟨e2, h2, he2, -, -⟩ := step_clock_spec mem s0 eff
+    obtain ⟨e2, h2, he2, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s0 eff
     have : e2 = eff := by
       apply UScalar.eq_of_val_eq; rw [he2, hclk0_eq]; exact Nat.max_self _
     subst this; exact h2

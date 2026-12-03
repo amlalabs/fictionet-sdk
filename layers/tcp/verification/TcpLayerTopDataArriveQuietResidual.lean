@@ -1,4 +1,5 @@
 import TcpLayerTopOpenGoSettle
+import TcpLayerStepClock
 import TcpLayerTopTimersRtoRfc
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataGeneralGoTextStay
@@ -127,7 +128,7 @@ open TcpLayerTopDataArriveQuiet
    una_ne_iss_of_not_finWait1 fin_bit_u8_false_of_nat flags_fin_false_of_u8
    arrive_open_with_open_data_reduce_and_total dataQuietEst_live dataQuietOther_live
    dataArrive_of_due_and_go)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)

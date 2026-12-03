@@ -74,7 +74,7 @@ open TcpLayerTopHandshakeSynRecvRstObs (QuietRst quietRst_replyRst quietRst_rstT
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx rstTx)
 open TcpLayerTopHandshakeSynRecvArmRstItem (rstStamp rstMore tx_tos_rst_spec owedItem_replyRst)
 open TcpLayerTopDataGeneralRx (rxRcvNxt rxRcvWnd)
-open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickRelOut (TickFrame)
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec lifted)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
@@ -2187,7 +2187,7 @@ theorem arrive_synSent_quiet_taken_plus
     have unicast' : (x.seg.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false :=
       localAdmitted
     simp only [kept, unicast', Bool.false_or, Bool.false_eq_true, ↓reduceIte]; exact action
-  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+  obtain ⟨nativeClock, _, nativeTime, _, _⟩ := TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by rw [clockAtMax, baseRel.clock_inv.clock_eq]; exact clock
@@ -2671,7 +2671,7 @@ theorem finish_synSent_due_closed_plus
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) := by
-    rw [TcpLayerStepClock.step_clock_eq]; simp [hs0_clk_eq]
+    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
   have sameLen : after.owed_len = s.owed_len := hframe.owed_len.trans hs0_owed_len
   have sameOwed : after.owed = s.owed := hframe.owed.trans hs0_owed
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :
@@ -2720,7 +2720,7 @@ theorem finish_synSent_due_closed_plus
             full (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact same))
           omega
         have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) := by
-          rw [TcpLayerStepClock.step_clock_eq]; simp [hafter_clk]
+          rw [TcpLayerStepClock.step_clock_ite]; simp [hafter_clk]
         have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk stepAfter hdec hseg
           hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)

@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgress
+import TcpLayerStepClock
 
 /-! # Phase 4: `burst` metric and Clauses 5–6 foundations
 
@@ -20,7 +21,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpLayerTopInv
 open TcpLayerTopTimersWake (far_val)
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersProgress (offer_reset_facts)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)

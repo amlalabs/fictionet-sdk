@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentEstTextCompose
+import TcpLayerStepClock
 import TcpLayerTopCloseArrivePeerFinGoRow
 
 /-! # SYN-SENT `<SYN,ACK>` with URG: the arrival
@@ -506,7 +507,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
   have pair := matched.pair_eq fourTuple
   rw [pair] at remoteAddr localAddr pairNetwork
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by
@@ -1184,7 +1185,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
   have pair := matched.pair_eq fourTuple
   rw [pair] at remoteAddr localAddr pairNetwork
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+    TcpLayerStepClock.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by

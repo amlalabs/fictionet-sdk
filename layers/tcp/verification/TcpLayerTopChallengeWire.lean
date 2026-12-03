@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusKit
+import TcpLayerStepClock
 import TcpLayerTopPhases
 import TcpLayerTopCloseTwFacts
 import TcpLayerTopCloseArrivalInputs
@@ -100,7 +101,7 @@ open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 open TcpLayerTopHandshakeSynRecvDispatchProc (SynRecvProcArm)
 open TcpLayerTopHandshakeSynRecvConnected (SynRecvRoute)
 open TcpLayerTopHandshakeSynRecvDue (SynRecvDueInputs SynRecvProcArmTaken)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 open TcpLayerTopTimersTickTake (TickRun)
 
 set_option autoImplicit false

@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeRowSpecs
+import TcpLayerStepClock
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerUser
 import TcpLayerTopHandshakeUserTrace
@@ -37,7 +38,7 @@ theorem call_status_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hRel : TcpTopRel mem laws config key s l h)
 :
     CallObl mem laws config key s l h now (.Status nm, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ans, hans, hcases⟩ := host_status_spec laws.rows s1 nm
   rcases hcases with ⟨row, ho, hgen, hne_cl, st, _, rfl⟩ | ⟨href, _⟩

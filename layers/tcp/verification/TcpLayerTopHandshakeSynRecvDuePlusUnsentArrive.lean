@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvArmListenRestore
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynRecvDue
 import TcpLayerTopHandshakeSynRecvUnsentRoute
 import TcpLayerTopHandshakeSynRecvCrossingStep
@@ -42,7 +43,7 @@ open TcpLayerTopCloseArriveUntaken hiding netSwap
 open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
-open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -196,7 +197,7 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus {M Bf Rn Rw Ow : Type}
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val)) := by
   have clock : (effNow s now).val = max now.val s.clock.val :=
-    TcpLayerTopTimersChosen.effNow_val s now
+    TcpLayerStepClock.effNow_val s now
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
   intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick
     ⟨retry, notPacingOnly, belowR2⟩
@@ -266,7 +267,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
         3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val) := by
   have effVal : (effNow s now).val = max now.val s.clock.val :=
-    TcpLayerTopTimersChosen.effNow_val s now
+    TcpLayerStepClock.effNow_val s now
   have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
       (kept : TcpTopInvPlus mem laws config key after l' h) (positive : 0 < after.owed_len.val) :
       OwesPrepare (tcpTakes mem) after (effNow s now) :=
@@ -359,7 +360,7 @@ theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow : Type}
   intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick
     ⟨retry, hold, handoff, future⟩
   have clock : (effNow s now).val = max now.val s.clock.val :=
-    TcpLayerTopTimersChosen.effNow_val s now
+    TcpLayerStepClock.effNow_val s now
   have release := synRecv_unsent_release_of_due rel rows.1 nb due selected state maxIss wake
     (by rwa [clock]) hold
   obtain ⟨out, events, _, afterInv, _, afterRows, afterNb, _, atTick, onTimeTick, _, _⟩ :=
@@ -393,7 +394,7 @@ theorem arrive_synRecv_unsent_paced_plus {M Bf Rn Rw Ow : Type}
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .None) := by
   have clock : (effNow s now).val = max now.val s.clock.val :=
-    TcpLayerTopTimersChosen.effNow_val s now
+    TcpLayerStepClock.effNow_val s now
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
   intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick
     ⟨retry, hold, handoff⟩

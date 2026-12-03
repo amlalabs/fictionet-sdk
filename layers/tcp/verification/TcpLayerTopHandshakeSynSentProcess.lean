@@ -35,7 +35,7 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopHandshakeSynSentFolded
 open TcpLayerTopHandshakeArriveDispatch (take_eq_take_general_of_phase1)
-open TcpLayerTopHandshakeSpecs (step_clock_spec step_noop_event step_noop_event_with)
+open TcpLayerTopHandshakeSpecs (step_noop_event step_noop_event_with)
 open TcpLayerTopHandshakeRowSpecs (tcpTopRel_of_rowsEquiv tcpTopRel_of_rowsEquiv_with)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
 open TcpLayerTopHandshakeSynSentCrossingArrive (SynSentCrossingGuard CrossingRowOk
@@ -47,7 +47,7 @@ open TcpLayerTopHandshakeSynSentEstArrive (SynSentSynAckBareGuard SynSentFactsOk
 open TcpLayerTopHandshakeSynSentEstText (Textual)
 open TcpLayerTopHandshakeSynSentDue (SynSentDueInputs TakenArriveObl arrive_synSent_due
   synSent_sent_controlOnly)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
@@ -164,7 +164,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem s now
+  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (TcpLayerArrive.ok_inj (actualClock.symm.trans clock))).1
   subst actual
   have equivFields := equiv
@@ -223,7 +223,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     simp [startClock]
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1

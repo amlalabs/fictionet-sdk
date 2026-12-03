@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickRtoOk
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRouteFree
 
@@ -594,7 +595,7 @@ theorem timerTickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (slot : SlotSome mem s i row) :
-    TickRecordInputsCs laws config key cs i row (TcpLayerTopTimersChosen.effNow s now) :=
+    TickRecordInputsCs laws config key cs i row (TcpLayerStepClock.effNow s now) :=
   tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot
 
 #print axioms ecnRelease_no_rto_of_rowsInvPlus

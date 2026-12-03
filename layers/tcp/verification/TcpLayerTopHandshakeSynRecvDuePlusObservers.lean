@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvArmListenRestore
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynRecvDue
 import TcpLayerTopHandshakeSynRecvUnsentRoute
 import TcpLayerTopHandshakeSynRecvCrossingStep
@@ -123,7 +124,7 @@ open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
 
-open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 
 open TcpLayerTopRowRecovery (RowRecovery)
 

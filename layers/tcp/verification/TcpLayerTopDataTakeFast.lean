@@ -1,4 +1,5 @@
 import TcpLayerTopDataTakeFastHost
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveCommon
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakeFast`)
@@ -107,7 +108,7 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧ TcpObsEq mem sf sg := by
   set now1 : U64 := if now > s.clock then now else s.clock with hnow1
   set s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s with hs1
-  have hsc : Tcp.step_clock mem s now = ok (now1, s1) := TcpLayerTopDataTake.tcp_step_clock_spec mem s now
+  have hsc : Tcp.step_clock mem s now = ok (now1, s1) := TcpLayerStepClock.step_clock_eq mem s now
   have hs1rows : s1.rows = s.rows := by rw [hs1]; split <;> rfl
   have hs1clk : s1.clock = now1 := by rw [hs1, hnow1]; split <;> rfl
   have hs1rep : s1.reports_owed = s.reports_owed := by rw [hs1]; split <;> rfl

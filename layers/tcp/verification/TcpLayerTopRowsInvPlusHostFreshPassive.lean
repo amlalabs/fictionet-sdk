@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerStepClock
 import TcpLayerTopRowDeferredOriginNative
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
@@ -806,7 +807,7 @@ theorem call_open_passive_fresh_plus
     rw [show row.incarnation.state = .Closed from hcl] at refused
     exact (ok_inj refused).symm
   rw [noRefusal] at refused
-  obtain ⟨eff, clock, effective, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+  obtain ⟨eff, clock, effective, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have noConflict : Tcp.listen_conflicts mem s1 at_ lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
   have reusable1 : Tcp.row_reusable mem s1 at_ = ok true := by simpa [Tcp.row_reusable, s1] using reusable

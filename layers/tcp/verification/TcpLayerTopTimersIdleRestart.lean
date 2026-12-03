@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerStepClock
 import TcpLayerAckStay
 import TcpLayerTopTimersOfferRow
 import TcpLayerTopTimersQuiet
@@ -2953,14 +2954,14 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s i row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (hclk : s.clock = TcpLayerTopTimersChosen.effNow s now)
+    (hclk : s.clock = TcpLayerStepClock.effNow s now)
     (hplan : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan))
     (hpos : plan.text > 0#u64)
     (hrun : output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow s now) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerStepClock.effNow s now) =
         ok (true, restarted))
     (hcnt : TcpLayerTopRowReads.ClosingNoText row)
     (hsendLe : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
@@ -2973,9 +2974,9 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
       RowsInv mem laws config key s' cs' (l ++ esIdle) ∧
       NotBeforeInv mem laws s' cs' (l ++ esIdle) ∧
       DueInv mem laws s' cs' (l ++ esIdle) ∧
-      r.At (TcpLayerTopTimersChosen.effNow s now).val esIdle ∧
-      OnTime r l esIdle (TcpLayerTopTimersChosen.effNow s now).val
-        (TcpLayerTopTimersChosen.effNow s now).val ∧
+      r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
+      OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
+        (TcpLayerStepClock.effNow s now).val ∧
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
       (∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
         ∃ cv, cs' (slotRecordId i row) = (cs (slotRecordId i row)).dropLast ++
@@ -3135,7 +3136,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
         fun hcl => by rw [hframe.state] at hcl; exact (hlive hcl).elim,
         fun _ => hrm',
         ⟨hcs_ne', hcs_nm'⟩⟩)
-  have hAt : (tcpHostForm config.receive_bytes key).At (TcpLayerTopTimersChosen.effNow s now).val esIdle := by
+  have hAt : (tcpHostForm config.receive_bytes key).At (TcpLayerStepClock.effNow s now).val esIdle := by
     intro ev hev ta hta
     obtain rfl := List.mem_singleton.mp hev
     change some s.clock.val = some ta at hta
@@ -3146,7 +3147,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
   have hlive' : restarted.state ≠ .Closed := fun hc => by rw [hframe.state] at hc; exact hlive hc
   have hrm'' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ esIdle) nm restarted inc' := hrm'
   have hOnTime : OnTime (tcpHostForm config.receive_bytes key) l esIdle
-      (TcpLayerTopTimersChosen.effNow s now).val (TcpLayerTopTimersChosen.effNow s now).val := by
+      (TcpLayerStepClock.effNow s now).val (TcpLayerStepClock.effNow s now).val := by
     rw [← hclk]
     refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step
       hRel.clock_inv hR hRows hRel'.clock_inv hRel'.host_queue hR'' hRows'
@@ -3229,14 +3230,14 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s i row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (hclk : s.clock = TcpLayerTopTimersChosen.effNow s now)
+    (hclk : s.clock = TcpLayerStepClock.effNow s now)
     (hplan : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan))
     (hpos : plan.text > 0#u64)
     (hrun : output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow s now) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerStepClock.effNow s now) =
         ok (true, restarted)) :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key
@@ -3246,9 +3247,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
       TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s' cs' (l ++ esIdle) ∧
       NotBeforeInv mem laws s' cs' (l ++ esIdle) ∧
       DueInv mem laws s' cs' (l ++ esIdle) ∧
-      r.At (TcpLayerTopTimersChosen.effNow s now).val esIdle ∧
-      OnTime r l esIdle (TcpLayerTopTimersChosen.effNow s now).val
-        (TcpLayerTopTimersChosen.effNow s now).val := by
+      r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
+      OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
+        (TcpLayerStepClock.effNow s now).val := by
   dsimp only
   obtain ⟨four, noTw, noSs, noSr⟩ := plan_text_pos_open_state
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

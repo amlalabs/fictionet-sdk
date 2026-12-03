@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerStepClock
 import TcpLayerTopTimersBurstHost
 import TcpLayerTopTimersTickRto
 import TcpLayerTopTimersEmitSent
@@ -39,7 +40,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (effNow stepped effNow_val stepped_clock)
+open TcpLayerStepClock (effNow stepped effNow_val stepped_clock)
 open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 

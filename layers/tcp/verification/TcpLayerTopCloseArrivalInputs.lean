@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArrivalRoute
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveDue
 import TcpLayerTopTimersProgressWrap
 
@@ -64,8 +65,8 @@ def TimeWaitDueListener {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw O
     (now : U64) (i : Usize) : Prop :=
   ∃ rows after events index listener net sourcePort destinationPort,
     let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-    Tcp.tick_row_for_take mem (TcpLayerTopTimersChosen.stepped start now) i
-      (TcpLayerTopTimersChosen.effNow start now) = ok (true, after) ∧
+    Tcp.tick_row_for_take mem (TcpLayerStepClock.stepped start now) i
+      (TcpLayerStepClock.effNow start now) = ok (true, after) ∧
     TcpTopRel mem laws config key after (l ++ events) h ∧
     index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
     Tcp.find_for mem after net sourcePort destinationPort = ok (some index)
@@ -150,7 +151,7 @@ theorem time_wait_due {M Bf Rn Rw Ow : Type}
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
   have deadline : TcpLayerTopCloseSpec.isTimeWaitDue row
-      (TcpLayerTopTimersChosen.effNow s now) = true := due
+      (TcpLayerStepClock.effNow s now) = true := due
   by_cases full : s.owed_len = Slice.len ((owedLaw laws).view s.owed)
   · rcases rst_cases b with noReset | isReset
     · rcases TcpLayerTopCloseArriveDue.arrive_time_wait_due_full_queue now b rel selected.target

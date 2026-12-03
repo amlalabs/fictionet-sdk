@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveUntaken
+import TcpLayerStepClock
 import TcpLayerTopDataArrivePrep
 import TcpLayerTopDataKept
 import TcpLayerTopDataTakeFast
@@ -69,7 +70,7 @@ theorem arrive_selected_of_general_step_unicast {M Bf Rn Rw Ow : Type}
   rw [datagram] at datagram'
   obtain rfl := Result.ok_injective datagram'
   by_cases group : input.facts.broadcastDestination = true
-  · obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+  · obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
     have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
         time ≤ (tcpHostForm config.receive_bytes key).clock l now := by
       intro event member time recorded

@@ -1,4 +1,5 @@
 import TcpLayerTopTimersBurstHost
+import TcpLayerStepClock
 import TcpLayerTopTimersBurstSentSentFacts
 import TcpLayerTopTimersTickRow
 import TcpLayerTopTimersRtoSpecs
@@ -32,7 +33,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
 open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
@@ -100,12 +101,12 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerStepClock.effNow s' now) = ok after ∧
       TcpLayerTopTimersRowEmit.SentCorePreserved row after ∧
       SlotSome mem s'' at_ row' ∧
       TcpLayerTopTimersBurstSent.SentCursor row s'.built.plan after endSeq ∧
       row' = unsentAfterSent (planOccupies s'.built.plan) after ∧
-      s''.clock = TcpLayerTopTimersChosen.effNow s' now ∧
+      s''.clock = TcpLayerStepClock.effNow s' now ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
@@ -156,7 +157,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     _, _, _, _, _, _, _, _, _, hcong, _, _, _, _, _, _, _⟩ := hfour_wf hft
   obtain ⟨after, hsent, hcore⟩ := TcpLayerTopTimersRowEmit.sent_total_and_core
     _ _ _ _ (runsLaw laws) row s'.built hd.len
-    (TcpLayerTopTimersChosen.effNow s' now) hready
+    (TcpLayerStepClock.effNow s' now) hready
     (hRows'.cold_mask_sound at_ row hslot_keep) hsack
     (span_of_room hspan) htext hrsh hedge_lt hle_edge hcong.1
   obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ :=
@@ -171,14 +172,14 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     change mem.fictionet_corelayerRowsSelf_RowsConnInst.row t_ref at_ = ok (some row)
     rw [ht_row]; exact hn_row
   have hslot_ref : SlotSome mem s_ref at_ row := ⟨n_slot, hcnt_ref, hn_lt, hn_row_ref⟩
-  let s1 := TcpLayerTopTimersChosen.stepped s_ref now
-  have hclk_s1 : s1.clock = TcpLayerTopTimersChosen.effNow s' now := TcpLayerTopTimersChosen.stepped_clock s_ref now
+  let s1 := TcpLayerStepClock.stepped s_ref now
+  have hclk_s1 : s1.clock = TcpLayerStepClock.effNow s' now := TcpLayerStepClock.stepped_clock s_ref now
   have hprep_s1 : s1.prepared = Prepared.Row at_ := by
-    unfold s1 TcpLayerTopTimersChosen.stepped; split <;> exact hsel_ref
+    unfold s1 TcpLayerStepClock.stepped; split <;> exact hsel_ref
   have hrows_s1 : s1.rows = t_ref := by
-    unfold s1 TcpLayerTopTimersChosen.stepped; split <;> rfl
+    unfold s1 TcpLayerStepClock.stepped; split <;> rfl
   have hbuilt_s1 : s1.built = s'.built := by
-    unfold s1 TcpLayerTopTimersChosen.stepped; split <;> rfl
+    unfold s1 TcpLayerStepClock.stepped; split <;> rfl
   obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s1.rows at_
   rw [hrows_s1, ht_row, hn_row] at hread_mut
   obtain rfl := ok_inj hread_mut
@@ -200,12 +201,12 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     else { s1 with rows := t_back, turn := 0#usize, prepared := Prepared.Nothing }
   have hunsent_chosen : Tcp.unsent_chosen mem s_ref now = ok s'' := by
     unfold Tcp.unsent_chosen
-    rw [TcpLayerTopTimersChosen.step_clock_eq mem s_ref now, bind_ok]
+    rw [TcpLayerStepClock.step_clock_eq mem s_ref now, bind_ok]
     simp only [uncurry_apply_pair]
-    rw [show TcpLayerTopTimersChosen.stepped s_ref now = s1 from rfl]
+    rw [show TcpLayerStepClock.stepped s_ref now = s1 from rfl]
     change (match s1.prepared with | _ => _) = _
     rw [hprep_s1]
-    have heff_ref : TcpLayerTopTimersChosen.effNow s_ref now = TcpLayerTopTimersChosen.effNow s' now := rfl
+    have heff_ref : TcpLayerStepClock.effNow s_ref now = TcpLayerStepClock.effNow s' now := rfl
     simp only [hmut, bind_ok, uncurry_apply_pair, hbuilt_s1, hclk_s1, heff_ref,
       rowAtClock_result_same sentClock, hsent, hnext_ok]
     have hrow'_eta : unsentAfterSent (planOccupies s'.built.plan) after = row' := rfl
@@ -219,7 +220,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     change Tcp.refused_chosen mem s' now = ok s''
     rw [heq_unsent]
     exact hunsent_chosen
-  have hclk'' : s''.clock = TcpLayerTopTimersChosen.effNow s' now := by
+  have hclk'' : s''.clock = TcpLayerStepClock.effNow s' now := by
     dsimp only [s'']; split <;> exact hclk_s1
   obtain ⟨after3, row3, endSeq, hsent3, hslot', hcursor, hrow3_eq, -⟩ :=
     TcpLayerTopTimersBurstSent.unsent_chosen_row_initial_count mem laws.rows hslot_ref hsel_ref hready.rto_ge hunsent_chosen
@@ -277,7 +278,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         s1.deferred_mask = s'.deferred_mask ∧ s1.deferred_at = s'.deferred_at ∧
         s1.reports_owed = s'.reports_owed ∧ s1.advice_owed = s'.advice_owed ∧
         s1.key = s'.key := by
-      unfold s1 TcpLayerTopTimersChosen.stepped; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      unfold s1 TcpLayerStepClock.stepped; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     dsimp [s'']; split
     · rename_i hlt
       exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2.1, h1.2.2.2.2.2.1, h1.2.2.2.2.2.2.1, rfl,

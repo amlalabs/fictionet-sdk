@@ -1,4 +1,5 @@
 import TcpLayerTopRowDeferredOriginNative
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
@@ -147,17 +148,17 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
   obtain ⟨hRel1, hAt, hOn⟩ := TcpLayerTopTimersReset.step_clock_rel (mem := mem) (laws := laws)
     (config := config) (key := key) now H.toRel
   let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
-  let s1 := TcpLayerTopTimersChosen.stepped s now
+  let s1 := TcpLayerStepClock.stepped s now
   have hdef : (tcpTakes mem).LayerInst.deferred s now = ok s1 := by
     show Tcp.deferred_chosen mem s now = ok s1
     unfold Tcp.deferred_chosen
-    rw [TcpLayerTopTimersChosen.step_clock_eq mem s now]
-    have hp1 : (TcpLayerTopTimersChosen.stepped s now).prepared = .Nothing := by
-      unfold TcpLayerTopTimersChosen.stepped; split <;> exact hp
+    rw [TcpLayerStepClock.step_clock_eq mem s now]
+    have hp1 : (TcpLayerStepClock.stepped s now).prepared = .Nothing := by
+      unfold TcpLayerStepClock.stepped; split <;> exact hp
     simp [hp1, s1]
-  have hs1_rows : s1.rows = s.rows := by unfold s1 TcpLayerTopTimersChosen.stepped; split <;> rfl
+  have hs1_rows : s1.rows = s.rows := by unfold s1 TcpLayerStepClock.stepped; split <;> rfl
   have hclk : s.clock.val ≤ s1.clock.val := by
-    rw [TcpLayerTopTimersChosen.stepped_clock, TcpLayerTopTimersChosen.effNow_val]
+    rw [TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val]
     exact Nat.le_max_right _ _
   have hsame : toHostLog (l ++ es) = toHostLog l := by
     dsimp only [es]; split <;> simp [toHostLog_append, toHostLog]
@@ -180,7 +181,7 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
 theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (hp : s.prepared = .Reset) (howed_pos : 0 < s.owed_len.val)
-    (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = TcpLayerTopTimersChosen.effNow s now) :
+    (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = TcpLayerStepClock.effNow s now) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopInvPlus mem laws config key s'' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
@@ -190,22 +191,22 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
   obtain ⟨hRel1, hAt, hOn⟩ := TcpLayerTopTimersReset.step_clock_rel (mem := mem) (laws := laws)
     (config := config) (key := key) now H.toRel
   let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
-  let s1 := TcpLayerTopTimersChosen.stepped s now
+  let s1 := TcpLayerStepClock.stepped s now
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s1 with
       prepared := .Nothing,
       deferred_mask := s.deferred_mask ||| DEFERRED_OWED,
-      deferred_at := TcpLayerTopTimersChosen.effNow s now }
+      deferred_at := TcpLayerStepClock.effNow s now }
   have hdef_eq : (tcpTakes mem).LayerInst.deferred s now = ok s'' :=
     TcpLayerTopTimersChosen.deferred_chosen_reset mem s now hp
-  have hs1_rows : s1.rows = s.rows := by unfold s1 TcpLayerTopTimersChosen.stepped; split <;> rfl
-  have hs1_dm : s1.deferred_mask = s.deferred_mask := by unfold s1 TcpLayerTopTimersChosen.stepped; split <;> rfl
-  have hs1_da : s1.deferred_at = s.deferred_at := by unfold s1 TcpLayerTopTimersChosen.stepped; split <;> rfl
-  have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 TcpLayerTopTimersChosen.stepped; split <;> rfl
-  have hs1_clk : s1.clock = TcpLayerTopTimersChosen.effNow s now :=
-    TcpLayerTopTimersChosen.stepped_clock s now
+  have hs1_rows : s1.rows = s.rows := by unfold s1 TcpLayerStepClock.stepped; split <;> rfl
+  have hs1_dm : s1.deferred_mask = s.deferred_mask := by unfold s1 TcpLayerStepClock.stepped; split <;> rfl
+  have hs1_da : s1.deferred_at = s.deferred_at := by unfold s1 TcpLayerStepClock.stepped; split <;> rfl
+  have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 TcpLayerStepClock.stepped; split <;> rfl
+  have hs1_clk : s1.clock = TcpLayerStepClock.effNow s now :=
+    TcpLayerStepClock.stepped_clock s now
   have hclk : s.clock.val ≤ s1.clock.val := by
-    rw [hs1_clk, TcpLayerTopTimersChosen.effNow_val]; exact Nat.le_max_right _ _
+    rw [hs1_clk, TcpLayerStepClock.effNow_val]; exact Nat.le_max_right _ _
   have hsame : toHostLog (l ++ es) = toHostLog l := by
     dsimp only [es]; split <;> simp [toHostLog_append, toHostLog]
   have hrecBack : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
@@ -227,7 +228,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
         host_time_le := hci1.host_time_le, owed_cap_pos := hci1.owed_cap_pos,
         owed_cap_ok := hci1.owed_cap_ok, owed_len_le := hci1.owed_len_le,
         owed_start_lt := hci1.owed_start_lt, turn_bound := hci1.turn_bound,
-        deferred_clock := fun _ => by change (TcpLayerTopTimersChosen.effNow s now).val ≤ s1.clock.val; rw [hs1_clk],
+        deferred_clock := fun _ => by change (TcpLayerStepClock.effNow s now).val ≤ s1.clock.val; rw [hs1_clk],
         row_now_le := hci1.row_now_le
         row_ecn_hold_clock := hci1.row_ecn_hold_clock
         row_fresh_isn := hci1.row_fresh_isn },
@@ -281,18 +282,18 @@ theorem deferred_of_same_hostLog
       (tcpHostForm config.receive_bytes key).Recoverable l'
         ((tcpHostForm config.receive_bytes key).latest l')) :
     TcpTopInvPlus mem laws config key s'' (l' ++ es') h := by
-  have hclk_le : s'.clock.val ≤ (TcpLayerTopTimersChosen.stepped s' now).clock.val := by
-    rw [TcpLayerTopTimersChosen.stepped_clock, TcpLayerTopTimersChosen.effNow_val]
+  have hclk_le : s'.clock.val ≤ (TcpLayerStepClock.stepped s' now).clock.val := by
+    rw [TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val]
     exact Nat.le_max_right _ _
-  have hs1_rows : (TcpLayerTopTimersChosen.stepped s' now).rows = s'.rows := by
-    unfold TcpLayerTopTimersChosen.stepped; split <;> rfl
+  have hs1_rows : (TcpLayerStepClock.stepped s' now).rows = s'.rows := by
+    unfold TcpLayerStepClock.stepped; split <;> rfl
   rcases hno_row_arm with hp | hp
-  · have hdef0 : (tcpTakes mem).LayerInst.deferred s' now = ok (TcpLayerTopTimersChosen.stepped s' now) := by
+  · have hdef0 : (tcpTakes mem).LayerInst.deferred s' now = ok (TcpLayerStepClock.stepped s' now) := by
       show Tcp.deferred_chosen mem s' now = _
       unfold Tcp.deferred_chosen
-      rw [TcpLayerTopTimersChosen.step_clock_eq mem s' now, bind_ok]
-      have hp1 : (TcpLayerTopTimersChosen.stepped s' now).prepared = .Nothing := by
-        unfold TcpLayerTopTimersChosen.stepped; split <;> exact hp
+      rw [TcpLayerStepClock.step_clock_eq mem s' now, bind_ok]
+      have hp1 : (TcpLayerStepClock.stepped s' now).prepared = .Nothing := by
+        unfold TcpLayerStepClock.stepped; split <;> exact hp
       simp [hp1]
     rw [hdef0] at hdef; obtain rfl := ok_inj hdef
     exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' (by rw [hs1_rows])

@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickRecordInputs
+import TcpLayerStepClock
 import TcpLayerTopTimersTickDeferredReceiptWaiting
 import TcpLayerTopTimersPrepareCompose
 
@@ -71,7 +72,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus (RowRecords RowsInvPlus RecordsInv)
-open TcpLayerTopTimersChosen (effNow effNow_val)
+open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersOfferRow (DueOfferReceipt IdleRestartReceipt)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 open TcpLayerTopTimersTickRtoShape (TickRtoBackoff RtoR2Hit)

@@ -59,7 +59,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have htg_drop : ∀ s0 : Tcp M Bf Rn Rw Ow, s0.clock = eff →
       Tcp.take_general mem s0 net bytes syns false eff = ok (.Dropped, s0) := fun s0 hcs0 => by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_eq]
+    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
     have hnl : ¬ (eff > s0.clock) := by rw [hcs0]; intro h; exact Nat.lt_irrefl _ h
     simp only [hnl, ↓reduceIte, bind_ok, uncurry_apply_pair, hdec]
   have hspec_err : ∃ e, TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .error e := by
@@ -484,7 +484,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let he : HostEv Msg := .discarded t (tcpToAddr srcA) (tcpToAddr dstA) segIn (decodeErrorOf decErr)

@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickRfc
+import TcpLayerStepClock
 import TcpLayerTopTimersChosen
 import TcpLayerTopTimersRetransmit
 import TcpProtoSpec.SendStream
@@ -99,16 +100,16 @@ theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
     (arm : output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built.plan
-      (TcpLayerTopTimersChosen.effNow s now) = ok armed)
+      (TcpLayerStepClock.effNow s now) = ok armed)
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry Msg)) (reopened : Bool)
     (valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (done : NoPendingEndpointObligations cfg a tr reopened)
-    (times : ∀ entry ∈ tr, entry.time ≤ (TcpLayerTopTimersChosen.effNow s now).val)
+    (times : ∀ entry ∈ tr, entry.time ≤ (TcpLayerStepClock.effNow s now).val)
     (noFlight : earliestOutstanding a (proj tr) = none)
     (noDeferred : deferredRtoOrigin a tr = none) :
-    let tick := TcpLayerTopTimersChosen.effNow s now
+    let tick := TcpLayerStepClock.effNow s now
     let position := UInt32.ofNat s.built.plan.seq.val
     let syn := decide (row.incarnation.send.una = row.incarnation.send.iss)
     let history := tr ++ [.lowerDeferred tick.val position syn]
@@ -124,7 +125,7 @@ theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
       ordinaryRtoStallSince a history position = some marked.incarnation.retrans.retry_since.val ∧
       marked.incarnation.retrans.retransmissions.val =
         min (retransmissionTimeouts a history position) U8.max := by
-  let tick := TcpLayerTopTimersChosen.effNow s now
+  let tick := TcpLayerStepClock.effNow s now
   have sameSend := (TcpLayerTopTimersChosen.arm_deferred_first_send_frame
     _ _ _ _ row armed s.built.plan tick arm).1
   obtain ⟨rows, turn, run, _, _, reads⟩ := TcpLayerTopTimersChosen.deferred_chosen_row

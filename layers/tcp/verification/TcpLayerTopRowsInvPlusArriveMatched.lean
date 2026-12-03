@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusArrive
+import TcpLayerStepClock
 
 /-! # Carried matched arrivals
 
@@ -62,7 +63,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l) :
     ArriveOblRecords mem laws config key s cs l h now (.Upward (.Transport proto dg)) := by
-  obtain ⟨eff, clock, effVal, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, clock, effVal, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let he : HostEv Msg := .discarded t (tcpToAddr src) (tcpToAddr dst) input (decodeErrorOf decErr)
@@ -140,7 +141,7 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   cases ce with
   | true =>
-    obtain ⟨eff, clock, effVal, -, -⟩ := step_clock_spec mem s now
+    obtain ⟨eff, clock, effVal, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
     have took : Tcp.take_with_ce mem s net bytes sy true now = ok (.Dropped, { s with clock := eff }) := by
       unfold Tcp.take_with_ce
       simp only [↓reduceIte]

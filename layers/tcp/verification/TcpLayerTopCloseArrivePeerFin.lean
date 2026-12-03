@@ -1129,7 +1129,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
   dsimp only at hroute
   -- The take setup
   have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     have hng : ¬ (now1 > s1.clock) := Nat.lt_irrefl _
     simp only [hng, ↓reduceIte]
     rfl

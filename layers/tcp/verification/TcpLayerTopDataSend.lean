@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerStepClock
 import TcpLayerTopAssembly
 import TcpLayerTopDataUserHelpers
 import TcpProtoSpec.SendStream
@@ -528,7 +529,11 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
   let q : HostQ := (.Send nm urgent, data, out)
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   -- Step 1: `Tcp.step_clock`
-  have ⟨hstep_clk, hnow1_val, hs1_eq⟩ := tcp_step_clock_spec mem s now
+  have hstep_clk := TcpLayerStepClock.step_clock_eq mem s now
+  have hnow1_val := TcpLayerStepClock.effNow_val s now
+  have hs1_eq := TcpLayerStepClock.stepped_eq s now
+  unfold TcpLayerStepClock.effNow TcpLayerStepClock.stepped at hstep_clk hs1_eq
+  unfold TcpLayerStepClock.effNow at hnow1_val
   set now1 : U64 := if now > s.clock then now else s.clock
   set s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
   have ht_eq : now1.val = t := by

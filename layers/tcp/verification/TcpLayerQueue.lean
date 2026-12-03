@@ -176,7 +176,7 @@ theorem write_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (out out' : Slice U8)
 
 theorem step_clock_queue (s s' : Tcp M Bf Rn Rw Ow) (now t : U64)
     (hq : HostOk lw s) (h : Tcp.step_clock mem s now = ok (t, s')) : HostOk lw s' := by
-  rw [TcpLayerStepClock.step_clock_eq] at h
+  rw [TcpLayerStepClock.step_clock_ite] at h
   split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact hq)
 
 theorem write_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8)

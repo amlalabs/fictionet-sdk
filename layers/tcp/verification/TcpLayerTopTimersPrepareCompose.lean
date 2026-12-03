@@ -1,4 +1,5 @@
 import TcpLayerTopTimersOfferRowInputs
+import TcpLayerStepClock
 import TcpLayerTopTimersTickRecordInputs
 import TcpLayerTopTimersRowEmit
 import TcpLayerTopTimersRowDeferred
@@ -27,7 +28,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (RowsInvPlus RecordsInv)
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickDeferredReceipt offer_due_records)
 open TcpLayerTopTimersRowEmit (RowEmitInputs timer_row_emit)
 open TcpLayerTopTimersRowDeferred (timerRowDeferred_live)

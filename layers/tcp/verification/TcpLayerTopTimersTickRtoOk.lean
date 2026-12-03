@@ -1,4 +1,5 @@
 import TcpLayerTopFrameReads
+import TcpLayerStepClock
 import TcpLayerTopStreamClosed
 import TcpLayerTopStreamClosedTim
 import TcpLayerTopFrameHostDue
@@ -1389,12 +1390,12 @@ theorem timer_resend_deferred_row {s : Tcp M Bf Rn Rw Ow} {i : Usize}
     (prepared : s.prepared = Prepared.Row i) (slot : SlotSome mem s i row)
     (cursor : TimerResendCursor row) (range : TimerResentRange row inc) :
     let es : List (CallsEv Msg) :=
-      [.deferred (TcpLayerTopTimersChosen.effNow s now).val (slotRecordId i row)]
+      [.deferred (TcpLayerStepClock.effNow s now).val (slotRecordId i row)]
     ∃ after armed,
       output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built.plan
-        (TcpLayerTopTimersChosen.effNow s now) = ok armed ∧
+        (TcpLayerStepClock.effNow s now) = ok armed ∧
       (tcpTakes mem).LayerInst.deferred s now = ok after ∧
       SlotSome mem after i (TcpLayerTopTimersChosen.deferRow armed) ∧
       toHostLog (l ++ es) = toHostLog l ∧
@@ -1404,7 +1405,7 @@ theorem timer_resend_deferred_row {s : Tcp M Bf Rn Rw Ow} {i : Usize}
   obtain ⟨armed, arm, fields⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row s.built.plan (TcpLayerTopTimersChosen.effNow s now)
+    row s.built.plan (TcpLayerStepClock.effNow s now)
   obtain ⟨_, _, run, countAfter, _, readsAfter⟩ :=
     TcpLayerTopTimersChosen.deferred_chosen_row mem storage.rows s now i row armed count
       prepared counted bound observed arm
@@ -1560,7 +1561,7 @@ theorem timer_resend_cursor_of_write_chosen
       s s' now out out' i old prepared observed writes run
   obtain ⟨endSeq, cursor, kept⟩ :=
     timer_resend_cursor_of_sent (old := TcpLayerTopTimersBurst.rowAtClock
-      (TcpLayerTopTimersChosen.effNow s now) old) prior sound (planned.at_clock _)
+      (TcpLayerStepClock.effNow s now) old) prior sound (planned.at_clock _)
       (planCursor.at_clock _) permitted sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor.before_clock, kept⟩
@@ -3379,11 +3380,11 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
-    (due : TcpLayerTopTimersTickEarly.TickDue row (TcpLayerTopTimersChosen.effNow s now))
-    (inputs : TickRecordInputs laws config key cs i row (TcpLayerTopTimersChosen.effNow s now))
+    (due : TcpLayerTopTimersTickEarly.TickDue row (TcpLayerStepClock.effNow s now))
+    (inputs : TickRecordInputs laws config key cs i row (TcpLayerStepClock.effNow s now))
     (deferred : TickDeferredReceipt laws config key) :
-    let eff := TcpLayerTopTimersChosen.effNow s now
-    let clocked := TcpLayerTopTimersChosen.stepped s now
+    let eff := TcpLayerStepClock.effNow s now
+    let clocked := TcpLayerStepClock.stepped s now
     let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
     ∃ closed after current events cs',
       Tcp.step_clock mem s now = ok (eff, clocked) ∧
@@ -3405,7 +3406,7 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l
         (clockEvents ++ events) eff.val eff.val := by
   dsimp only
-  let clocked := TcpLayerTopTimersChosen.stepped s now
+  let clocked := TcpLayerStepClock.stepped s now
   obtain ⟨step, rowsSame, clockSame, time, clockedRel, clockedReads, clockedRows,
     clockedNotBefore, clockedDue, atClock, timelyClock⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows notBefore dueBefore
@@ -3535,12 +3536,12 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (wake : row.timers.wake.val ≤ (TcpLayerTopTimersChosen.effNow s now).val ∧
+    (wake : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
       row.timers.wake.val < seq.FAR.val)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (inputs : TickRecordInputsCs laws config key cs i row (TcpLayerTopTimersChosen.effNow s now))
+    (inputs : TickRecordInputsCs laws config key cs i row (TcpLayerStepClock.effNow s now))
     (deferred : TickDeferredReceipt laws config key) :
-    let eff := TcpLayerTopTimersChosen.effNow s now
+    let eff := TcpLayerStepClock.effNow s now
     let t := (tcpHostForm config.receive_bytes key).clock l now
     let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
     ∃ ticked planned planBack,
@@ -3565,12 +3566,12 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
   have observed : TcpLayerTopDataGeneralDefs.TcpObsEq mem written s := ⟨rfl, sameCount, sameRead⟩
   obtain ⟨writtenRel, writtenRows, writtenNotBefore, writtenDue⟩ :=
     TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records observed rel reads rows notBefore dueBefore
-  let clocked := TcpLayerTopTimersChosen.stepped written now
+  let clocked := TcpLayerStepClock.stepped written now
   obtain ⟨_, rowsSame, clockSame, _, clockedRel, clockedReads, clockedRows, clockedNotBefore,
     clockedDue, atClock, timely⟩ := TcpLayerTopTimersReset.step_clock_rel_with_reads now
       writtenRel reads writtenRows writtenNotBefore writtenDue
-  have clockedEq : clocked = { written with clock := TcpLayerTopTimersChosen.effNow s now } := by
-    unfold clocked TcpLayerTopTimersChosen.stepped TcpLayerTopTimersChosen.effNow
+  have clockedEq : clocked = { written with clock := TcpLayerStepClock.effNow s now } := by
+    unfold clocked TcpLayerStepClock.stepped TcpLayerStepClock.effNow
     change (if now > s.clock then { written with clock := now } else written) =
       { written with clock := if now > s.clock then now else s.clock }
     split <;> rfl
@@ -3586,7 +3587,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
   rw [sameRead i, selected] at rowRead
   cases TcpLayerScoreboard.ok_inj rowRead
   have callAtClock : Tcp.offer_after_tick mem clocked i now clocked.clock =
-      Tcp.offer_after_tick mem written i now (TcpLayerTopTimersChosen.effNow s now) := by
+      Tcp.offer_after_tick mem written i now (TcpLayerStepClock.effNow s now) := by
     rw [clockedEq]
     exact TcpLayerTopTimersProgress.offer_after_tick_clock_update mem now _ rowWrite
   have call := (TcpLayerTopTimersProgress.offer_of_due mem now mutable wake).trans
@@ -3594,7 +3595,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
   change TcpLayerTopTimersTickRelOut.TickFrame mem clocked ticked i at frame
   rw [clockedEq] at frame
   have originalFrame : TcpLayerTopTimersTickRelOut.TickFrame mem
-      { s with clock := TcpLayerTopTimersChosen.effNow s now } ticked i :=
+      { s with clock := TcpLayerStepClock.effNow s now } ticked i :=
     { clock := frame.clock, key_eq := frame.key_eq, turn := frame.turn, owed := frame.owed,
       owed_start := frame.owed_start, owed_len := frame.owed_len, deferred_mask := frame.deferred_mask,
       deferred_at := frame.deferred_at, prepared := frame.prepared, built := frame.built,
@@ -3613,12 +3614,12 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (wake : row.timers.wake.val ≤ (TcpLayerTopTimersChosen.effNow s now).val ∧
+    (wake : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
       row.timers.wake.val < seq.FAR.val)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (inputs : TickRecordInputs laws config key cs i row (TcpLayerTopTimersChosen.effNow s now))
+    (inputs : TickRecordInputs laws config key cs i row (TcpLayerStepClock.effNow s now))
     (deferred : TickDeferredReceipt laws config key) :
-    let eff := TcpLayerTopTimersChosen.effNow s now
+    let eff := TcpLayerStepClock.effNow s now
     let t := (tcpHostForm config.receive_bytes key).clock l now
     let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
     ∃ ticked planned planBack,
@@ -3889,7 +3890,7 @@ theorem tick_records {s : Tcp M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (ranges : ∀ i row, SlotSome mem s i row →
-      TickRecordInputs laws config key cs i row (TcpLayerTopTimersChosen.effNow s now))
+      TickRecordInputs laws config key cs i row (TcpLayerStepClock.effNow s now))
     (deferred : TickDeferredReceipt laws config key) :
     let t := (tcpHostForm config.receive_bytes key).clock l now
     let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
@@ -3910,7 +3911,7 @@ theorem tick_records {s : Tcp M Bf Rn Rw Ow}
       TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows notBefore due
   obtain ⟨count, counted, _⟩ := rows.count_ok
   have countClocked : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
-      (TcpLayerTopTimersChosen.stepped s now).rows = ok count := by
+      (TcpLayerStepClock.stepped s now).rows = ok count := by
     rw [sameRows]
     exact counted
   obtain ⟨eq, after, events, cs', run, afterClock, _, related, eventsAt, own, eventsTimed, finalReads,

@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickRtoOk
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTopCloseArrivePeerFin
 
@@ -49,16 +50,16 @@ theorem data_due_tick
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       SlotSome mem s i row →
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
-        (TcpLayerTopTimersChosen.effNow s now))
+        (TcpLayerStepClock.effNow s now))
     (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row) (openRow : IsOpenDataState row.state)
-    (due : row.timers.wake.val ≤ (TcpLayerTopTimersChosen.effNow s now).val ∧
+    (due : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
       row.timers.wake.val < seq.FAR.val) :
-    let eff := TcpLayerTopTimersChosen.effNow s now
-    let clocked := TcpLayerTopTimersChosen.stepped s now
+    let eff := TcpLayerStepClock.effNow s now
+    let clocked := TcpLayerStepClock.stepped s now
     let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
     ∃ closed after current events cs',
       Tcp.step_clock mem s now = ok (eff, clocked) ∧

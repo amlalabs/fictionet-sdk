@@ -38,7 +38,7 @@ open TcpLayerTopHandshakeSynRecvDuePlus
 open TcpLayerTopHandshakeSynSentDuePlus (rowsInvPlus_of_rowsEquiv)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopTimersTickRelOut (TickFrame)
-open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickRtoShape (RtoR2Hit)
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopCloseArriveUntaken hiding netSwap
@@ -177,7 +177,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
   have heff_val : (effNow s now).val = max now.val s.clock.val :=
-    TcpLayerTopTimersChosen.effNow_val s now
+    TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
@@ -422,7 +422,7 @@ theorem synRecv_due_r2_time_wait_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
         (prepareTotal now H)
     have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-      rw [TcpLayerStepClock.step_clock_eq]; simp [hs0_clk_eq]
+      rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
     have hfour_s : HasFourTuple row.state := by rw [hsr]; trivial
     have hfour_tw : HasFourTuple current.state := by rw [htw]; trivial
     obtain ⟨cs1, hR1, rowsPlus1, hNb1, hDue1⟩ := hPlus_after.witness

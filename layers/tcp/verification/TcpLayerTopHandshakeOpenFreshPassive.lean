@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerStepClock
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopHandshakeConnOps
 import TcpLayerTopHandshakeStatusSetTimes
@@ -822,7 +823,7 @@ theorem call_open_passive_fresh {M Bf Rn Rw Ow : Type}
     rw [show row.incarnation.state = .Closed from hcl] at refused
     exact (ok_inj refused).symm
   rw [noRefusal] at refused
-  obtain ⟨eff, clock, effective, _, _⟩ := step_clock_spec mem s now
+  obtain ⟨eff, clock, effective, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have noConflict : Tcp.listen_conflicts mem s1 at_ lp cb = ok false := by
     simpa [Tcp.listen_conflicts, s1] using hconf

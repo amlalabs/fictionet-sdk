@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeArriveBase
+import TcpLayerStepClock
 import TcpLayerTopHandshakeConnOps
 import TcpLayerTopHandshakeStatusSetTimes
 import TcpLayerTopHandshakeOnTime
@@ -71,7 +72,7 @@ theorem call_open_passive_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
             have hnone := laws.rows.2.2.1 s.rows n_cnt row hcnt_s (Nat.le_of_not_lt hge)
             rw [ho] at hnone; cases ok_inj hnone
           have hslot : SlotSome mem s row c := ⟨n_cnt, hcnt_s, hrow_lt, ho⟩
-          obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+          obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
           let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
           have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by
             simpa [Tcp.listen_conflicts, s1] using hconf

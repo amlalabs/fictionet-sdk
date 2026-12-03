@@ -1,4 +1,5 @@
 import TcpLayerTopCloseHelpers
+import TcpLayerStepClock
 import TcpLayerTopRowsInvPlusKit
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseCallSync
@@ -62,7 +63,7 @@ theorem call_close_records
     obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
     have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
     -- Run `step_clock` + `host_close` + `Conn::close`
-    obtain ⟨now1, hsc, hnow1⟩ := step_clock_ex mem s now
+    obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
     have hle : s.clock.val ≤ now1.val := by omega
     obtain ⟨ans, t_rows, b, hcl_host, o, hrow', -, -, hmat⟩ :=
       TcpLayerTopCloseSpec.host_close_spec mem laws.rows { s with clock := now1 } now1 nm

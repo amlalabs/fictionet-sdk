@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSpecs
+import TcpLayerStepClock
 import TcpLayerHost
 import TcpLayerTopTimersTickRow
 import TcpLayerUser
@@ -558,7 +559,7 @@ theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow : Type} {mem : memory.
       Tcp.take mem s net bytes syns now =
         Tcp.take_general mem s0 net bytes syns false eff := by
   obtain ⟨n, hn⟩ := hcnt
-  obtain ⟨eff, hclk, -, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   suffices h : ∃ s0, TcpRowsEquiv mem s0 s1 ∧
       Tcp.take mem s net bytes syns now = Tcp.take_general mem s0 net bytes syns false eff by
@@ -666,7 +667,7 @@ theorem arrive_probe_due_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key s cs) s l h now (.ProbeDue p pn) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let ev : CallsEv Msg := .unmatchedPath t (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
   have harr : (tcpTakes mem).arrive s now (.ProbeDue p pn) = ok (.Done, { s with clock := eff }) := by
@@ -740,7 +741,7 @@ theorem call_status_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
         (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
     CallObl mem laws config key s l h now (.Status nm, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ans, hans, hcases⟩ := host_status_spec laws.rows s1 nm
   have hans_eq : ans = .Refused .ConnectionDoesNotExist := by
@@ -775,7 +776,7 @@ theorem call_set_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
         (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
     CallObl mem laws config key s l h now (.Set nm setting, data, out) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s1.rows nm.row
   cases o with

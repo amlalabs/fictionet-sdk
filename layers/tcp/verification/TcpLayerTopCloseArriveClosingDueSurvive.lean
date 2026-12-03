@@ -1069,7 +1069,7 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
     rw [hkey, hrow, hroute]; exact hrun
   -- the take
   have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    rw [TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.step_clock_ite]
     have hng : ¬ (now1 > s1.clock) := Nat.lt_irrefl _
     simp only [hng, ↓reduceIte]
     rfl
@@ -1152,7 +1152,7 @@ theorem closingDue_tickOut
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       SlotSome mem s i row →
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
-        (TcpLayerTopTimersChosen.effNow s now))
+        (TcpLayerStepClock.effNow s now))
     (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
     (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val) :
     ∀ (s1 : Tcp M Bf Rn Rw Ow) (L : List (CallsEv Msg)) (closed : Bool)
@@ -1163,19 +1163,19 @@ theorem closingDue_tickOut
       TickTimed mem laws config key L h (arrivalClock s now) s' := by
   intro s1 L closed s' rel1 hslot1 hclk1 htk
   obtain ⟨cs1, reads1, rows1, notBefore1, due1⟩ := rel1.witness
-  have heff1 : TcpLayerTopTimersChosen.effNow s1 (arrivalClock s now) = arrivalClock s now := by
-    unfold TcpLayerTopTimersChosen.effNow
+  have heff1 : TcpLayerStepClock.effNow s1 (arrivalClock s now) = arrivalClock s now := by
+    unfold TcpLayerStepClock.effNow
     rw [hclk1]
     simp
-  have hstep1 : TcpLayerTopTimersChosen.stepped s1 (arrivalClock s now) = s1 := by
-    unfold TcpLayerTopTimersChosen.stepped
+  have hstep1 : TcpLayerStepClock.stepped s1 (arrivalClock s now) = s1 := by
+    unfold TcpLayerStepClock.stepped
     rw [hclk1]
     simp
   have hinputs1 : TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs1 i row
-      (TcpLayerTopTimersChosen.effNow s1 (arrivalClock s now)) :=
+      (TcpLayerStepClock.effNow s1 (arrivalClock s now)) :=
     timerTickRecordInputs (arrivalClock s now) rel1 reads1 hslot1
   have hdue1 : TcpLayerTopTimersTickEarly.TickDue row
-      (TcpLayerTopTimersChosen.effNow s1 (arrivalClock s now)) := by
+      (TcpLayerStepClock.effNow s1 (arrivalClock s now)) := by
     rw [heff1]
     exact Or.inl due
   have htk_clk : Tcp.tick_row_for_take mem s1 i s1.clock = ok (closed, s') := by
@@ -1476,12 +1476,12 @@ theorem closingDue_kept
     (hslot : SlotSome mem s i row)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (notCloses : ¬ ClosingTickCloses row
-      (TcpLayerTopTimersChosen.effNow s now)) :
+      (TcpLayerStepClock.effNow s now)) :
     ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →
       row1.state = row.state := by
-  have harr_eq : arrivalClock s now = TcpLayerTopTimersChosen.effNow s now := rfl
+  have harr_eq : arrivalClock s now = TcpLayerStepClock.effNow s now := rfl
   intro row1 hrun1
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows i
   have hmut' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i =
@@ -1491,7 +1491,7 @@ theorem closingDue_kept
     rw [hmut, TcpLayerArrive.ok_inj hr]
   have hback : backToListen row.state row1.state = false := by
     rcases state with h0 | h0 <;> rw [h0] <;> rfl
-  have htk1 := tick_row_for_take_spec mem s i (TcpLayerTopTimersChosen.effNow s now) row row1 back
+  have htk1 := tick_row_for_take_spec mem s i (TcpLayerStepClock.effNow s now) row row1 back
     hmut' (harr_eq ▸ hrun1)
   rw [hback] at htk1
   simp only [Bool.false_eq_true, ↓reduceIte] at htk1

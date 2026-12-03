@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusArriveOpenData
+import TcpLayerStepClock
 
 /-! # `CLOSING` / `LAST-ACK` arrival producers over `TcpTopInvPlus` (`TcpLayerTopRowsInvPlusArriveClosing`)
 
@@ -17,7 +18,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoCond

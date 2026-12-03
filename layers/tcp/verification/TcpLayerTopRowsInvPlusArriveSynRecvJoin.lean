@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusArriveSynRecv
+import TcpLayerStepClock
 import TcpLayerTopHandshakeSynRecvDispatch
 import TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
 import TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
@@ -40,7 +41,7 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopDataGeneralRx TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopTimersChosen (effNow)
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
@@ -458,7 +459,7 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   obtain ⟨⟨_, due, finite⟩, idle, calm⟩ := cond
   obtain ⟨wake, -⟩ := synRecv_selected_wake H selected state
   have fin : row.timers.wake.val < seq.FAR.val := finite
-  have eff := TcpLayerTopTimersChosen.effNow_val s now
+  have eff := TcpLayerStepClock.effNow_val s now
   unfold IdleCloseDue at idle
   unfold RetransmitDue at calm
   rw [eff] at idle calm

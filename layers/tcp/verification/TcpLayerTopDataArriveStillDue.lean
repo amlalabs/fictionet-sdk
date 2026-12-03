@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveDueKeep
+import TcpLayerStepClock
 import TcpLayerTopDataGeneralGoHostAckView
 
 /-! # The open-row take whose tick is a fixed point (`dataStillDue`'s body)
@@ -194,7 +195,7 @@ local macro "write_open_body" : tactic => `(tactic| (
       obtain ⟨-, -, -, h⟩ := hslot; exact h
     -- the host clock is stepped to the row's
     have hsc : Tcp.step_clock mem s now = ok (c.now, { s with clock := c.now }) := by
-      rw [TcpLayerTopDataTake.tcp_step_clock_spec]
+      rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.effNow, TcpLayerStepClock.stepped]
       by_cases h : now > s.clock
       · have hv : s.clock.val < now.val := h
         have he : now = c.now := UScalar.eq_of_val_eq (by rw [hnow]; omega)

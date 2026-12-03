@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerStepClock
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataArriveDueClose
@@ -82,6 +83,7 @@ open TcpLayerTopRowSack
 
 open TcpLayerTopTimersChosen
 
+open TcpLayerStepClock
 open TcpLayerTopTimersTickSlot
 
 open TcpLayerTopTimersTickCalmIdle

@@ -1,4 +1,5 @@
 import TcpLayerTopInv
+import TcpLayerStepClock
 import TcpLayerTopTimersWake
 import TcpLayerTopTimersChosen
 
@@ -24,7 +25,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersWake (planOf far_val)
-open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
 open TcpLayerTopTimersTickRow (seq_sub0_spec)
 
