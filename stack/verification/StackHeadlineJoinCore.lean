@@ -1192,7 +1192,6 @@ theorem iface_reach_joined_of_link_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -1292,8 +1291,7 @@ theorem iface_reach_joined_of_link_open_api
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
-      tcpCfg tcpArenas tcpKey s₀.upper.first startTcp
-      rowEmitMinimal)
+      tcpCfg tcpArenas tcpKey s₀.upper.first startTcp)
     startUdp run
 
 /-- Right-nested stack join specialized to `IpLayerTop.ip_meets_rfc`,
@@ -1339,7 +1337,6 @@ theorem stack_reach_joined_of_link_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -1422,8 +1419,7 @@ theorem stack_reach_joined_of_link_open_api
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
-      tcpCfg tcpArenas tcpKey s₀.upper.upper.first startTcp
-      rowEmitMinimal)
+      tcpCfg tcpArenas tcpKey s₀.upper.upper.first startTcp)
     startUdp run
 
 end ConcreteTcpUdp
