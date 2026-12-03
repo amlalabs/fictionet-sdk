@@ -126,7 +126,7 @@ theorem syn_snoc_sent {p : List Event} {t : Tx}
   dsimp only
   rw [hrst, hka]
   simp only [Bool.or_false, Bool.false_eq_true, ↓reduceIte, hiss, Segment.isSyn, hsyn]
-  refine ⟨rfl, ?_⟩
+  refine ⟨by simp, ?_⟩
   rw [outstanding_iff]
   refine ⟨by simp, ?_⟩
   dsimp only
