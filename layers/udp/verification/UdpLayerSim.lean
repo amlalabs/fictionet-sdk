@@ -969,7 +969,7 @@ theorem udpSlotCount_row_mut {M P R : Type} (rowsI : fictionet_core.layer.Rows R
 /-- Pigeonhole: if every populated socket row is bound (`s.port ≠ 0`), then
 `c.slotCount ≤ q.host.ports.length`. -/
 theorem no_free_row_slotCount_le {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : memory.AddressList AD} {BOOT : Result Bootstrap}
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim refM refP rowsI addrL BOOT c s q ups n)
     (hnofree : ∀ j : Usize, j.val < n.val → ¬ Free rowsI s.rows j) :
@@ -1343,7 +1343,7 @@ theorem bind_loop_generic {M P R : Type} (refM : core.convert.AsRef M (Slice Met
     (hRows : RowsOk rowsI)
     (t : R) (req : fictionet_interface_datagrams_with_ports.BindRequest) (count : Usize)
     (hcnt : rowsI.count t = ok count)
-    (A : Result memory.Addresses) (chk : Socket M P → memory.Addresses → Result (Socket M P))
+    {AA : Type} (A : Result AA) (chk : Socket M P → AA → Result (Socket M P))
     (loop : Usize → Usize →
       Result (fictionet_interface_datagrams_with_ports.BindOutcome × Option Usize × R))
     (hunfold : ∀ free at', loop free at' = do
@@ -1532,7 +1532,7 @@ theorem row_congr {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
 
 /-- An answer that names no handle leaves what every handle names. -/
 theorem sim_ups {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : memory.AddressList AD} {BOOT : Result Bootstrap}
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups ups' : List Up'} {n : Usize}
     (h : Sim refM refP rowsI addrL BOOT c s q ups n) (hu : ∀ hd, handlePort ups' hd = handlePort ups hd) :
     Sim refM refP rowsI addrL BOOT c s q ups' n := by
@@ -1718,7 +1718,7 @@ private theorem sim_bind_free {X M P R AD : Type} (refM : core.convert.AsRef M (
     (hFn : F.val < n.val) (hs0 : rowsI.row s.rows F = ok (some s0)) (hp0 : s0.port = 0#u16)
     (hrm : rowsI.row_mut s.rows F = ok (some s0, back))
     (hnc : ∀ j : Usize, j.val < n.val → ¬ Clash rowsI s.rows chosen j)
-    (eb' : U32) (qeb' : Nat) (heb : eb'.val = qeb' % 2 ^ 32)
+    (eb' : U64) (qeb' : Nat) (heb : eb'.val = qeb' % 2 ^ 64)
     (s1 : Socket M P) (h1p : s1.port = chosen.port) (h1a : s1.address = chosen.address)
     (h1r : s1.remote = chosen.remote) (h1rx : s1.rx = s0.rx) (h1b : s1.bootstrap = .Off)
     (h1tx : ∀ g : List (Udp.Host.SendRequest × Option Udp.Host.Address),
@@ -1898,11 +1898,11 @@ private theorem bind_ephemeral_sim {X M P R AD : Type} (refM : core.convert.AsRe
     have hd_eq : d = { rand := rand.val } :=
       ephemeralDrawOf_eq c.ephemeralKey q.ephemeralBinds q.host.ports (bindOf req)
         s.ephemeral_binds rand hs.ephemeral.2 hrand_c
-    set eb1 : U32 := core.num.U32.wrapping_add s.ephemeral_binds 1#u32 with heb1
-    have heb1_val : eb1.val = (q.ephemeralBinds + 1) % 2 ^ 32 := by
-      have hwrap : eb1.val = (s.ephemeral_binds.val + 1) % 2 ^ 32 := by
-        rw [heb1, core.num.U32.wrapping_add_val_eq]
-        have hsz : UScalar.size UScalarTy.U32 = 2 ^ 32 := by scalar_tac
+    set eb1 : U64 := core.num.U64.wrapping_add s.ephemeral_binds 1#u64 with heb1
+    have heb1_val : eb1.val = (q.ephemeralBinds + 1) % 2 ^ 64 := by
+      have hwrap : eb1.val = (s.ephemeral_binds.val + 1) % 2 ^ 64 := by
+        rw [heb1, core.num.U64.wrapping_add_val_eq]
+        have hsz : UScalar.size UScalarTy.U64 = 2 ^ 64 := by scalar_tac
         rw [hsz]
         rfl
       rw [hwrap, hs.ephemeral.2, Nat.mod_add_mod]
@@ -1935,7 +1935,7 @@ private theorem bind_ephemeral_sim {X M P R AD : Type} (refM : core.convert.AsRe
           checked4 := SourceCheck.Unchecked
           checked6 := SourceCheck.Unchecked
           remote := req.remote
-          bootstrap := Bootstrap.Off } (hg0 F s0 hFn hs0).tx s.source4 s.source6 hs.config.1 hs.config.2.1
+          bootstrap := Bootstrap.Off } (hg0 F s0 hFn hs0).tx s.source4 s.source6 hs.config.1 hs.config.2.1 addrL _ hs.config.2.2.2.2.1
       obtain ⟨hnotin, hsim'⟩ := sim_bind_free refM refP rowsI addrL BOOT hRows hs { req with port := port } out
         hpne0 hFn hs0 hs0p hrm hnc eb1 (q.ephemeralBinds + 1) heb1_val s2 h2p h2a h2r h2rx h2b
         (fun g' htx => by
@@ -1947,7 +1947,7 @@ private theorem bind_ephemeral_sim {X M P R AD : Type} (refM : core.convert.AsRe
               checked4 := SourceCheck.Unchecked
               checked6 := SourceCheck.Unchecked
               remote := req.remote
-              bootstrap := Bootstrap.Off } ⟨es, met, pay, v, hcap, hf⟩ s.source4 s.source6 hs.config.1 hs.config.2.1
+              bootstrap := Bootstrap.Off } ⟨es, met, pay, v, hcap, hf⟩ s.source4 s.source6 hs.config.1 hs.config.2.1 addrL _ hs.config.2.2.2.2.1
           rw [hck, Result.ok.injEq] at hck3
           subst hck3
           exact h3tx)
@@ -2012,8 +2012,8 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
          (∃ F : Usize, F.val < n.val ∧ Free rowsI s.rows F ∧
             (∀ j : Usize, j.val < F.val → ¬ Free rowsI s.rows j) ∧
             ∃ s0 back, rowsI.row_mut s.rows F = ok (some s0, back) ∧ ∃ o s1 a s2,
-              Socket.bind refM mutM refP mutP s0 req = ok (o, s1) ∧ addrL.as_ref s.addresses = ok a ∧
-              Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a = ok s2 ∧
+              Socket.bind refM mutM refP mutP s0 req = ok (o, s1) ∧ (ok s.addresses : Result AD) = ok a ∧
+              Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a = ok s2 ∧
               (bo, oh, rt) = (o, some F, back (some s2)))))) →
       ∃ x s', Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD) s now (.Bind req)
           out = ok (x, s', out) ∧
@@ -2046,7 +2046,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       rw [hrm, Result.ok.injEq, Prod.mk.injEq] at hrm'
       obtain ⟨rfl, -⟩ := hrm'
       rw [hs0, Result.ok.injEq, Option.some.injEq] at hro; subst s0'
-      rw [hs.config.2.2.2.2.1, Result.ok.injEq] at ha
+      rw [Result.ok.injEq] at ha
       subst ha
       have hrow0 := (hs.rows.choose_spec.1 F s0 hFn hs0).tx
       obtain ⟨s3, hck3, h3p, h3a, h3r, h3rx, -, h3b, -⟩ := check_source_row refM mutM refP mutP hM
@@ -2056,7 +2056,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           checked4 := SourceCheck.Unchecked
           checked6 := SourceCheck.Unchecked
           remote := req.remote
-          bootstrap := Bootstrap.Off } hrow0 s.source4 s.source6 hs.config.1 hs.config.2.1
+          bootstrap := Bootstrap.Off } hrow0 s.source4 s.source6 hs.config.1 hs.config.2.1 addrL _ hs.config.2.2.2.2.1
       rw [hck, Result.ok.injEq] at hck3
       subst hck3
       obtain ⟨hnotin, hsim'⟩ := sim_bind_free refM refP rowsI addrL BOOT hRows hs req out h0 hFn hs0 hp0 hrm
@@ -2069,7 +2069,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               checked4 := SourceCheck.Unchecked
               checked6 := SourceCheck.Unchecked
               remote := req.remote
-              bootstrap := Bootstrap.Off } htx s.source4 s.source6 hs.config.1 hs.config.2.1
+              bootstrap := Bootstrap.Off } htx s.source4 s.source6 hs.config.1 hs.config.2.1 addrL _ hs.config.2.2.2.2.1
           rw [hck, Result.ok.injEq] at hck4
           subst hck4
           exact h4tx)
@@ -2081,8 +2081,8 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
   have hchkAll : ∀ (rq : fictionet_interface_datagrams_with_ports.BindRequest), rq.port ≠ 0#u16 →
       ∀ F s0, F.val < n.val → rowsI.row s.rows F = ok (some s0) → s0.port = 0#u16 →
       ∀ o s1, Socket.bind refM mutM refP mutP s0 rq = ok (o, s1) →
-        ∃ a s2, addrL.as_ref s.addresses = ok a ∧
-          Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a = ok s2 := by
+        ∃ a s2, (ok s.addresses : Result AD) = ok a ∧
+          Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a = ok s2 := by
     intro rq hrq F s0 hF hs0 _ o s1 hb
     rw [socket_bind_bound refM mutM refP mutP s0 rq hrq, Result.ok.injEq, Prod.mk.injEq] at hb
     obtain ⟨-, rfl⟩ := hb
@@ -2093,8 +2093,8 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         checked4 := SourceCheck.Unchecked
         checked6 := SourceCheck.Unchecked
         remote := rq.remote
-        bootstrap := Bootstrap.Off } (hs.rows.choose_spec.1 F s0 hF hs0).tx s.source4 s.source6 hs.config.1 hs.config.2.1
-    exact ⟨c.addrs, s2, hs.config.2.2.2.2.1, hck⟩
+        bootstrap := Bootstrap.Off } (hs.rows.choose_spec.1 F s0 hF hs0).tx s.source4 s.source6 hs.config.1 hs.config.2.1 addrL _ hs.config.2.2.2.2.1
+    exact ⟨s.addresses, s2, rfl, hck⟩
   rcases req with ⟨addr, port, rem⟩
   cases rem with
   | none =>
@@ -2108,8 +2108,8 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         exact ⟨some x, s', hcall _ _ (by unfold Udp.bind; simp [hbe]), r, host', hst, hans, hsim'⟩
       · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
           ⟨none, port, none⟩ n hs.count
-          (addrL.as_ref s.addresses)
-          (fun s1 a => Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a)
+          (ok s.addresses : Result AD)
+          (fun s1 a => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a)
           (fun free at' => Udp.bind_loop0 (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
             s.rows s.source4 s.source6 s.addresses port n free at')
           (fun free at' => by rw [Udp.bind_loop0]; rfl)
@@ -2138,8 +2138,8 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           exact ⟨some x, s', hcall _ _ (by unfold Udp.bind; simp [hown, hbe]), r, host', hst, hans, hsim'⟩
         · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
             ⟨some a, port, none⟩ n hs.count
-            (addrL.as_ref s.addresses)
-            (fun s1 a => Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a)
+            (ok s.addresses : Result AD)
+            (fun s1 a => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a)
             (fun free at' => Udp.bind_loop1 (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
               s.rows s.source4 s.source6 s.addresses a port n free at')
             (fun free at' => by rw [Udp.bind_loop1]; rfl)
@@ -2176,8 +2176,8 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             r, host', hst, hans, hsim'⟩
         · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
             ⟨none, port, some (ra, rp)⟩ n hs.count
-            (addrL.as_ref s.addresses)
-            (fun s1 a => Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a)
+            (ok s.addresses : Result AD)
+            (fun s1 a => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a)
             (fun free at' => Udp.bind_loop2 (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
               s.rows s.source4 s.source6 s.addresses port ra rp n free at')
             (fun free at' => by rw [Udp.bind_loop2]; rfl)
@@ -2229,8 +2229,8 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
                 r, host', hst, hans, hsim'⟩
             · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
                 ⟨some a, port, some (ra, rp)⟩ n hs.count
-                (addrL.as_ref s.addresses)
-                (fun s1 a => Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a)
+                (ok s.addresses : Result AD)
+                (fun s1 a => Socket.check_source refM mutM refP mutP addrL s1 s.source4 s.source6 a)
                 (fun free at' => Udp.bind_loop3 (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
                   s.rows s.source4 s.source6 s.addresses a port ra rp n free at')
                 (fun free at' => by rw [Udp.bind_loop3]; rfl)
@@ -2255,7 +2255,7 @@ theorem handle_closed (ups : List Up') (hd : Usize) (out : Slice U8) (j : Usize)
 
 /-- Every receive port is on a port other than zero. -/
 theorem port_ne_zero {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : memory.AddressList AD} {BOOT : Result Bootstrap}
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim refM refP rowsI addrL BOOT c s q ups n) {p : Udp.Host.ReceivePort} (hp : p ∈ q.host.ports) :
     p ≠ nullPort := by
@@ -2266,7 +2266,7 @@ theorem port_ne_zero {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Met
 
 /-- Closing what is no receive port changes nothing of the host. -/
 theorem close_null {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : memory.AddressList AD} {BOOT : Result Bootstrap}
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim refM refP rowsI addrL BOOT c s q ups n) :
     (Udp.Host.State.mk (q.host.ports.erase nullPort)
@@ -2335,7 +2335,7 @@ theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         checked6 := SourceCheck.Unchecked
         remote := none
         bootstrap := Bootstrap.Off
-        rx := { s0.rx with start := 0#usize, len := 0#usize, tail := 0#usize } } with hs1
+        rx := { s0.rx with start := 0#usize, len := 0#usize, tail := 0#usize, fragment := none } } with hs1
     have hclose : Socket.close refM mutM refP mutP s0 = ok s1 := by
       simp [Socket.close, hcl, s1]
     have hcall : Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD) s now
@@ -2500,7 +2500,7 @@ theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
 state now with bootstrap ports `B'` that the new rows hold (`BootOk`). -/
 theorem sim_set_boot {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
     {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
-    {addrL : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+    {addrL : memory.AddressList AD} {BOOT : Result Bootstrap}
     (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim refM refP rowsI addrL BOOT c s q ups n) {at' : Usize} {s0 : Socket M P}
     {back : Option (Socket M P) → R} (hrow : rowsI.row s.rows at' = ok (some s0))
@@ -3558,7 +3558,7 @@ when no port of the host holding the permission is the send's source port. -/
 theorem acquiring_of_spec {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
     {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
     {mutP : core.convert.AsMut P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
-    {addrL : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+    {addrL : memory.AddressList AD} {BOOT : Result Bootstrap}
     (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim refM refP rowsI addrL BOOT c s q ups n)
     (src : Option fictionet_core.addresses.Address) (port : U16)
@@ -6922,12 +6922,13 @@ theorem sim_check_source {X M P R AD : Type} (refM : core.convert.AsRef M (Slice
     {at' : Usize} {sock : Socket M P} {back : Option (Socket M P) → R}
     (hatn : at'.val < n.val) (hrow : rowsI.row s.rows at' = ok (some sock))
     (hrm : rowsI.row_mut s.rows at' = ok (some sock, back)) :
-    ∃ sock', Socket.check_source refM mutM refP mutP sock c.s4 c.s6 c.addrs = ok sock' ∧
+    ∃ sock', Socket.check_source refM mutM refP mutP addrL sock c.s4 c.s6 s.addresses = ok sock' ∧
       Sim refM refP rowsI addrL BOOT c ({ s with rows := back (some sock') } : Udp X M P R AD) q ups n := by
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hr0 := hg at' sock hatn hrow
   obtain ⟨sock', hck, hp, ha, hr, hrx, -, hb, htx⟩ :=
-    check_source_row refM mutM refP mutP hM sock hr0.tx c.s4 c.s6 rfl rfl
+    check_source_row refM mutM refP mutP hM sock hr0.tx c.s4 c.s6 rfl rfl addrL s.addresses
+      hs.config.2.2.2.2.1
   obtain ⟨hcnt, hrows⟩ := hRows.1.2 s.rows at' sock back hrm sock'
   have hpo : portOfSock sock' = portOfSock sock := by simp [portOfSock, hp, ha, hr]
   have hrow' : ∀ j, rowsI.row (back (some sock')) j =
@@ -6995,14 +6996,15 @@ theorem awaits_source_false {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 /-- `held_source` answers `false` for a datagram that does not fit. -/
 theorem held_source_false_of_unfit {X M P R AD : Type} (mem : memory.Memory X M P R AD)
-    (self : Udp X M P R AD) (m : Meta) (ad : memory.Addresses)
-    (hA : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref self.addresses = ok ad)
+    (self : Udp X M P R AD) (m : Meta)
+    (hA : UdpQueue.AddrReads mem.AddressListInst self.addresses)
     (hf : fits_family m.remote m.len self.size4_max self.size6_max = ok false) :
     Udp.held_source mem self m = ok false := by
   obtain ⟨b, hb⟩ := UdpQueue.same_family_total m.local m.remote
-  obtain ⟨sc, hsc⟩ := UdpQueue.check_total self.source4 self.source6 ad m.local
+  obtain ⟨sc, hsc⟩ := UdpQueue.check_total mem.AddressListInst self.source4 self.source6
+    self.addresses hA m.local
   unfold Udp.held_source
-  simp only [hb, hA, hsc, hf, bind_ok]
+  simp only [hb, hsc, hf, bind_ok]
   cases sc <;> simp
 
 theorem runs_of_runSteps {facts : Udp.Host.Facts} {l es : List (Udp.Host.Ev Msg)}
@@ -7729,12 +7731,11 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             rw [hr2', Result.ok.injEq] at hr2; subst hr2
             obtain ⟨sock'', hck, hsim3⟩ :=
               sim_check_source refM mutM refP mutP rowsI addrL BOOT hM hRows hsim2 hatn hr2' hrm2
-            have hck' : Socket.check_source refM mutM refP mutP { sock with tx := q' } s2.source4 s2.source6
-                c.addrs = ok sock'' := by
-              show Socket.check_source refM mutM refP mutP { sock with tx := q' } s1.source4 s1.source6
-                c.addrs = ok sock''
+            have hck' : Socket.check_source refM mutM refP mutP addrL { sock with tx := q' } s2.source4 s2.source6
+                s2.addresses = ok sock'' := by
+              show Socket.check_source refM mutM refP mutP addrL { sock with tx := q' } s1.source4 s1.source6
+                s2.addresses = ok sock''
               rw [hs4, hs6]; exact hck
-            have hA2 : addrL.as_ref s2.addresses = ok c.addrs := hA1
             set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
             obtain ⟨fit, hfit, -⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
             cases fit
@@ -7761,7 +7762,7 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
                   ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
                 unfold Udp.unsendable
                 simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
-                simp [href, hrm2, hA2, hck']
+                simp [href, hrm2, hck']
               have hsim_next : Sim refM refP rowsI addrL BOOT c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
                 sim_ups hsim3 (fun hd => by rw [handlePort_append])
@@ -7806,7 +7807,7 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
                   ok (.Up (.Sent (.Refused .SourceNotLocal)), { s2 with rows := back2 (some sock'') }) := by
                 unfold Udp.unsendable
                 simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
-                simp [href, hrm2, hA2, hck']
+                simp [href, hrm2, hck']
               have hsim_next : Sim refM refP rowsI addrL BOOT c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Sent (.Refused .SourceNotLocal))]) n :=
                 sim_ups hsim3 (fun hd => by rw [handlePort_append])
@@ -7890,20 +7891,19 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           obtain ⟨sock'', hck, hsim3⟩ :=
             sim_check_source refM mutM refP mutP rowsI addrL BOOT hM hRows hsim2 hatn hr2' hrm2
           have hheld : Udp.held_source ⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ s1 m = ok false :=
-            held_source_false_of_unfit _ s1 m c.addrs hA1 hf0
+            held_source_false_of_unfit _ s1 m ⟨⟨_, hA1.1⟩, ⟨_, hA1.2⟩⟩ hf0
           have haw : Udp.awaits_source ⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ s1 m = ok false :=
             awaits_source_false _ s1 m hf0
-          have hck' : Socket.check_source refM mutM refP mutP { sock with tx := q' } s2.source4 s2.source6
-              c.addrs = ok sock'' := by
-            show Socket.check_source refM mutM refP mutP { sock with tx := q' } s1.source4 s1.source6
-              c.addrs = ok sock''
+          have hck' : Socket.check_source refM mutM refP mutP addrL { sock with tx := q' } s2.source4 s2.source6
+              s2.addresses = ok sock'' := by
+            show Socket.check_source refM mutM refP mutP addrL { sock with tx := q' } s1.source4 s1.source6
+              s2.addresses = ok sock''
             rw [hs4, hs6]; exact hck
-          have hA2 : addrL.as_ref s2.addresses = ok c.addrs := hA1
           have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ s1 at' now =
               ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
             unfold Udp.unsendable
             simp only [hfirst, bind_ok, hus, hheld, haw, Bool.false_eq_true, ↓reduceIte, href]
-            simp [href, hrm2, hA2, hck']
+            simp [href, hrm2, hck']
           set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
           have hsim_next : Sim refM refP rowsI addrL BOOT c { s2 with rows := back2 (some sock'') } q_next
               (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
@@ -8004,7 +8004,7 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
 queued send is from (`BootsNow`), its send facts read the permission. -/
 theorem bootstrap_of_bootsNow {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
     {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
-    {addrL : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap} {c : Cfg}
+    {addrL : memory.AddressList AD} {BOOT : Result Bootstrap} {c : Cfg}
     {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim refM refP rowsI addrL BOOT c s q ups n) (hB : BOOT = ok .Acquiring)
     {m : Meta} {pay : List U8} {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address}
@@ -8028,7 +8028,7 @@ theorem boots_false_of {X M P R AD : Type} (mem : memory.Memory X M P R AD) (s :
 
 /-- The state `prepare = ok (some hd, s1)` leaves behind for `emit` or `unsent`. -/
 def Ready {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (_refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+    (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (_refA : memory.AddressList AD) (BOOT : Result Bootstrap)
     (s : Udp X M P R AD) (n : Usize) (hd : fictionet_core.layer.Header Rd) : Prop :=
   s.send_error = none ∧
   ∃ at' sock met pay m rest addrR initializing,
@@ -8155,6 +8155,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
                     memory.Memory X M P R AD) { s0 with chosen := core.num.Usize.MAX } m = ok false := hb
                 obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) refM mutM refP mutP hM
                   { sock with tx := q' } ⟨rest, met, pay, hv', hcap, hrestfa⟩ s0.source4 s0.source6 hs4 hs6
+                  addrL s0.addresses hA0
                 obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 (back (some { sock with tx := q' })) at'
                 have hr2' : rowsI.row (back (some { sock with tx := q' })) at' =
                     ok (some { sock with tx := q' }) := by
@@ -8257,12 +8258,13 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
                   { s0 with chosen := core.num.Usize.MAX } m = ok false := hb
               have hheld : Udp.held_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
                   ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) m = ok false :=
-                held_source_false_of_unfit _ _ m c.addrs hA0 hf0
+                held_source_false_of_unfit _ _ m ⟨⟨_, hA0.1⟩, ⟨_, hA0.2⟩⟩ hf0
               have haw : Udp.awaits_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD)
                   ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) m = ok false :=
                 awaits_source_false _ _ m hf0
               obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) refM mutM refP mutP hM
                 { sock with tx := q' } ⟨rest, met, pay, hv', hcap, hrestfa⟩ s0.source4 s0.source6 hs4 hs6
+                  addrL s0.addresses hA0
               obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 (back (some { sock with tx := q' })) at'
               have hr2' : rowsI.row (back (some { sock with tx := q' })) at' = ok (some { sock with tx := q' }) := by
                 obtain ⟨-, hrows⟩ := hRows.1.2 s0.rows at' sock back hrm { sock with tx := q' }
@@ -8787,7 +8789,7 @@ from any time `t`: every queued send can be drained by `.send` (when it fits
 IP's `MMS_S`) or `.failSend .doesNotFit` (when it no longer fits), and every queued IP SEND error can then be drained by
 `.deliverError` (since `q.errors.length ≤ q.host.sent`). -/
 theorem recoverable_udp {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {addrL : memory.AddressList AD} {BOOT : Result Bootstrap}
     (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {ups : List Up'} {n : Usize}
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     {l : List (Udp.Host.Ev Msg)} {q : Udp.Host.Run}
@@ -9033,8 +9035,8 @@ theorem new_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
           (rowsI.row rows i = ok none → rowsI.row rows' i = ok none) ∧
           (∀ sock, rowsI.row rows i = ok (some sock) → rowsI.row rows' i = ok (some
             (Socket.mk 0#u16 false none SourceCheck.Unchecked SourceCheck.Unchecked none Bootstrap.Off
-              (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize)
-              (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize))))) := by
+              (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize none)
+              (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize none))))) := by
   intro k
   induction k with
   | zero =>
@@ -9061,14 +9063,14 @@ theorem new_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
         exact hpost i (by omega) hi2
     · set sock1 : Socket M P :=
         Socket.mk 0#u16 false none SourceCheck.Unchecked SourceCheck.Unchecked none Bootstrap.Off
-          (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize)
-          (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize) with hsock1
+          (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize none)
+          (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize none) with hsock1
       have hclose : Socket.close refM mutM refP mutP sock =
           ok (Socket.mk 0#u16 sock.deferred none SourceCheck.Unchecked SourceCheck.Unchecked none
-            Bootstrap.Off (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize) sock.tx) := by
+            Bootstrap.Off (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize none) sock.tx) := by
         unfold Socket.close Queue.clear; simp
       have hclear : Queue.clear refM mutM refP mutP sock.tx =
-          ok (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize) := rfl
+          ok (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize none) := rfl
       obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 rows at' sock back hrm sock1
       have hslots1 : Udp.Host.udpSlotCount rowsI (back (some sock1)) =
           Udp.Host.udpSlotCount rowsI rows :=
@@ -9090,110 +9092,131 @@ theorem new_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
           rw [hrow1, ite_eq_right e] at hri
           exact hri
 
-theorem any_group_loop_spec (a : memory.Addresses) :
-    ∀ (k : Nat) (at' : Usize), 4 - at'.val = k →
-      ∃ b, any_group_loop a at' = ok b ∧ (b = false →
-        ∀ j, at'.val ≤ j → (∀ x, a.v4.val[j]? = some x → group4 x = ok false) ∧
-          (∀ x, a.v6.val[j]? = some x → group6 x = ok false)) := by
-  have h4len : a.v4.val.length = 4 := a.v4.property
-  have h6len : a.v6.val.length = 4 := a.v6.property
+/-- `any_group`'s IPv4 loop answers `false` only when no address from `at'`
+on is a group address, nor was one found before. -/
+theorem any_group_loop0_spec (v4 : Slice U32) :
+    ∀ (k : Nat) (at' : Usize) (found : Bool), v4.length - at'.val = k →
+      ∃ b, any_group_loop0 v4 at' found = ok b ∧ (b = false → found = false ∧
+        ∀ j, at'.val ≤ j → ∀ x, v4.val[j]? = some x → group4 x = ok false) := by
+  have hmax : v4.length ≤ Usize.max := v4.property
   intro k
   induction k with
   | zero =>
-    intro at' hk
-    refine ⟨false, ?_, fun _ j hj => ⟨fun x hx => ?_, fun x hx => ?_⟩⟩
-    · rw [any_group_loop]
-      have : ¬ at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-      simp only [this, ↓reduceIte]
-    · have := (List.getElem?_eq_some_iff.1 hx).1; omega
-    · have := (List.getElem?_eq_some_iff.1 hx).1; omega
+    intro at' found hk
+    have : ¬ at' < Slice.len v4 := by
+      intro h; have : at'.val < (Slice.len v4).val := h; rw [slice_len_val] at this; omega
+    refine ⟨found, by rw [any_group_loop0]; simp only [this, ↓reduceIte],
+      fun h => ⟨h, fun j hj x hx => ?_⟩⟩
+    have := (List.getElem?_eq_some_iff.1 hx).1
+    have : v4.length = v4.val.length := rfl
+    omega
   | succ k ih =>
-    intro at' hk
-    have hlt : at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    have hlt4 : at'.val < a.v4.length := by simp [h4len]; scalar_tac
-    have hlt6 : at'.val < a.v6.length := by simp [h6len]; scalar_tac
-    obtain ⟨x4, hx4, hx4v⟩ := ok_of_spec (Std.Array.index_usize_spec a.v4 at' hlt4)
-    obtain ⟨x6, hx6, hx6v⟩ := ok_of_spec (Std.Array.index_usize_spec a.v6 at' hlt6)
-    obtain ⟨g4, hg4, -⟩ := group4_spec x4
-    obtain ⟨g6, hg6, -⟩ := group6_spec x6
-    obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-    obtain ⟨r, hr, hrv⟩ := ih at1 (by simp at hat1v; omega)
-    by_cases hc : (g4 || g6) = true
-    · refine ⟨true, ?_, fun h => by cases h⟩
-      rw [any_group_loop]; simp only [hlt, ↓reduceIte, hx4, hg4, hx6, hg6, bind_ok, hc]
-    · refine ⟨r, ?_, fun hrf j hj => ?_⟩
-      · rw [any_group_loop]
-        simp only [hlt, ↓reduceIte, hx4, hg4, hx6, hg6, bind_ok, hc, Bool.false_eq_true, hat1, hr]
-      · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
-        by_cases e : j = at'.val
-        · subst e
-          refine ⟨fun x hx => ?_, fun x hx => ?_⟩
-          · rw [List.getElem?_eq_getElem (by simpa using hlt4), Option.some.injEq] at hx
-            have : x = x4 := by rw [← hx, hx4v]
-            rw [this, hg4, hc.1]
-          · rw [List.getElem?_eq_getElem (by simpa using hlt6), Option.some.injEq] at hx
-            have : x = x6 := by rw [← hx, hx6v]
-            rw [this, hg6, hc.2]
-        · exact hrv hrf j (by simp at hat1v; omega)
+    intro at' found hk
+    have hlt' : at'.val < v4.length := by omega
+    have hlt : at' < Slice.len v4 := by
+      show at'.val < (Slice.len v4).val; rw [slice_len_val]; exact hlt'
+    cases found
+    · obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec v4 at' hlt')
+      obtain ⟨g, hg, -⟩ := group4_spec x
+      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
+      obtain ⟨r, hr, hrv⟩ := ih at1 g (by simp at hat1v; omega)
+      refine ⟨r, by rw [any_group_loop0]; simp only [hlt, ↓reduceIte, Bool.false_eq_true, hx, hg,
+        bind_ok, hat1, hr], fun hrf => ⟨rfl, fun j hj y hy => ?_⟩⟩
+      obtain ⟨hg0, hrest⟩ := hrv hrf
+      by_cases e : j = at'.val
+      · subst e
+        rw [List.getElem?_eq_getElem (by simpa using hlt'), Option.some.injEq] at hy
+        have : y = x := by rw [← hy, hxv]; rfl
+        rw [this, hg, hg0]
+      · exact hrest j (by simp at hat1v; omega) y hy
+    · exact ⟨true, by rw [any_group_loop0]; simp only [hlt, ↓reduceIte], fun h => by cases h⟩
 
-/-- `any_group` answers `false` on addresses none of which is a group address. -/
-theorem any_group_loop_false (a : memory.Addresses)
-    (h4 : ∀ x ∈ a.v4.val, group4 x = ok false) (h6 : ∀ x ∈ a.v6.val, group6 x = ok false) :
-    ∀ (k : Nat) (at' : Usize), 4 - at'.val = k → any_group_loop a at' = ok false := by
-  have h4len : a.v4.val.length = 4 := a.v4.property
-  have h6len : a.v6.val.length = 4 := a.v6.property
+/-- The same for `any_group`'s IPv6 loop. -/
+theorem any_group_loop1_spec (v6 : Slice U128) :
+    ∀ (k : Nat) (at' : Usize) (found : Bool), v6.length - at'.val = k →
+      ∃ b, any_group_loop1 v6 found at' = ok b ∧ (b = false → found = false ∧
+        ∀ j, at'.val ≤ j → ∀ x, v6.val[j]? = some x → group6 x = ok false) := by
+  have hmax : v6.length ≤ Usize.max := v6.property
   intro k
   induction k with
   | zero =>
-    intro at' hk
-    rw [any_group_loop]
-    have : ¬ at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    simp only [this, ↓reduceIte]
+    intro at' found hk
+    have : ¬ at' < Slice.len v6 := by
+      intro h; have : at'.val < (Slice.len v6).val := h; rw [slice_len_val] at this; omega
+    refine ⟨found, by rw [any_group_loop1]; simp only [this, ↓reduceIte],
+      fun h => ⟨h, fun j hj x hx => ?_⟩⟩
+    have := (List.getElem?_eq_some_iff.1 hx).1
+    have : v6.length = v6.val.length := rfl
+    omega
   | succ k ih =>
-    intro at' hk
-    have hlt : at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    have hlt4 : at'.val < a.v4.length := by simp [h4len]; scalar_tac
-    have hlt6 : at'.val < a.v6.length := by simp [h6len]; scalar_tac
-    obtain ⟨x4, hx4, hx4v⟩ := ok_of_spec (Std.Array.index_usize_spec a.v4 at' hlt4)
-    obtain ⟨x6, hx6, hx6v⟩ := ok_of_spec (Std.Array.index_usize_spec a.v6 at' hlt6)
-    have hg4 : group4 x4 = ok false := h4 x4 (by rw [hx4v]; exact List.getElem_mem _)
-    have hg6 : group6 x6 = ok false := h6 x6 (by rw [hx6v]; exact List.getElem_mem _)
-    obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-    rw [any_group_loop]
-    simp only [hlt, ↓reduceIte, hx4, hg4, hx6, hg6, bind_ok, Bool.or_self, Bool.false_eq_true, hat1]
-    exact ih at1 (by simp at hat1v; omega)
+    intro at' found hk
+    have hlt' : at'.val < v6.length := by omega
+    have hlt : at' < Slice.len v6 := by
+      show at'.val < (Slice.len v6).val; rw [slice_len_val]; exact hlt'
+    cases found
+    · obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec v6 at' hlt')
+      obtain ⟨g, hg, -⟩ := group6_spec x
+      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
+      obtain ⟨r, hr, hrv⟩ := ih at1 g (by simp at hat1v; omega)
+      refine ⟨r, by rw [any_group_loop1]; simp only [hlt, ↓reduceIte, Bool.false_eq_true, hx, hg,
+        bind_ok, hat1, hr], fun hrf => ⟨rfl, fun j hj y hy => ?_⟩⟩
+      obtain ⟨hg0, hrest⟩ := hrv hrf
+      by_cases e : j = at'.val
+      · subst e
+        rw [List.getElem?_eq_getElem (by simpa using hlt'), Option.some.injEq] at hy
+        have : y = x := by rw [← hy, hxv]; rfl
+        rw [this, hg, hg0]
+      · exact hrest j (by simp at hat1v; omega) y hy
+    · exact ⟨true, by rw [any_group_loop1]; simp only [hlt, ↓reduceIte], fun h => by cases h⟩
 
-/-- `any_group` finds no group address among the host's addresses. -/
-theorem any_group_spec (a : memory.Addresses) :
-    ∃ b, any_group a = ok b ∧ (b = false →
-      (∀ x ∈ a.v4.val, group4 x = ok false) ∧ ∀ x ∈ a.v6.val, group6 x = ok false) := by
-  obtain ⟨b, hb, hbv⟩ := any_group_loop_spec a 4 0#usize rfl
-  refine ⟨b, by unfold any_group; exact hb, fun hf => ⟨fun x hx => ?_, fun x hx => ?_⟩⟩
+/-- `any_group` reads the host's addresses and answers `false` only when none
+of them is a group address. -/
+theorem any_group_spec {T : Type} (addrL : memory.AddressList T) (a : T) (b : Bool)
+    (h : any_group addrL a = ok b) :
+    ∃ v4 v6, addrL.ipv4 a = ok v4 ∧ addrL.ipv6 a = ok v6 ∧ (b = false →
+      (∀ x ∈ v4.val, group4 x = ok false) ∧ ∀ x ∈ v6.val, group6 x = ok false) := by
+  unfold any_group at h
+  obtain ⟨v4, h4, h⟩ := bind_eq_ok h
+  obtain ⟨v6, h6, h⟩ := bind_eq_ok h
+  obtain ⟨f, hf, h⟩ := bind_eq_ok h
+  obtain ⟨f0, hf0, hf0v⟩ := any_group_loop0_spec v4 v4.length 0#usize false (by simp)
+  obtain ⟨b1, hb1, hb1v⟩ := any_group_loop1_spec v6 v6.length 0#usize f (by simp)
+  rw [hf0, Result.ok.injEq] at hf
+  subst hf
+  rw [hb1, Result.ok.injEq] at h
+  subst h
+  refine ⟨v4, v6, h4, h6, fun hbf => ?_⟩
+  obtain ⟨hff, h6v⟩ := hb1v hbf
+  obtain ⟨-, h4v⟩ := hf0v hff
+  refine ⟨fun x hx => ?_, fun x hx => ?_⟩
   · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hx
-    exact (hbv hf j (Nat.zero_le _)).1 x hj
+    exact h4v j (Nat.zero_le _) x hj
   · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hx
-    exact (hbv hf j (Nat.zero_le _)).2 x hj
+    exact h6v j (Nat.zero_le _) x hj
 
-theorem source4_of_loop_spec (ad : memory.Addresses) :
-    ∀ (k : Nat) (at' : Usize), 4 - at'.val = k →
-      ∃ i, source4_of_loop ad at' = ok i ∧ (i ≠ 0#u32 → group4 i = ok false) ∧
-        (i = 0#u32 → ∀ j x, at'.val ≤ j → ad.v4.val[j]? = some x → x = 0#u32 ∨ group4 x = ok true) := by
-  have hlen : ad.v4.val.length = 4 := ad.v4.property
+theorem source4_of_loop_spec (v4 : Slice U32) :
+    ∀ (k : Nat) (at' : Usize), v4.length - at'.val = k →
+      ∃ i, source4_of_loop v4 at' = ok i ∧ (i ≠ 0#u32 → group4 i = ok false) ∧
+        (i = 0#u32 → ∀ j x, at'.val ≤ j → v4.val[j]? = some x → x = 0#u32 ∨ group4 x = ok true) := by
+  have hmax : v4.length ≤ Usize.max := v4.property
   intro k
   induction k with
   | zero =>
     intro at' hk
     refine ⟨0#u32, ?_, fun h => absurd rfl h, fun _ j x hj hx => ?_⟩
     · rw [source4_of_loop]
-      have : ¬ at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
+      have : ¬ at' < Slice.len v4 := by
+        intro h; have : at'.val < (Slice.len v4).val := h; rw [slice_len_val] at this; omega
       simp only [this, ↓reduceIte]
     · have := (List.getElem?_eq_some_iff.1 hx).1
+      have : v4.length = v4.val.length := rfl
       omega
   | succ k ih =>
     intro at' hk
-    have hlt : at' < memory.ADDRESSES := by simp only [memory.ADDRESSES]; scalar_tac
-    have hlt' : at'.val < ad.v4.length := by simp [hlen]; scalar_tac
-    obtain ⟨x, hx, hxv⟩ := ok_of_spec (Std.Array.index_usize_spec ad.v4 at' hlt')
+    have hlt' : at'.val < v4.length := by omega
+    have hlt : at' < Slice.len v4 := by
+      show at'.val < (Slice.len v4).val; rw [slice_len_val]; exact hlt'
+    obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec v4 at' hlt')
     obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
     obtain ⟨g, hg, -⟩ := group4_spec x
     obtain ⟨r, hr, hr1, hr2⟩ := ih at1 (by simp at hat1v; omega)
@@ -9215,7 +9238,8 @@ theorem source4_of_loop_spec (ad : memory.Addresses) :
       · by_cases e : j = at'.val
         · subst e
           rw [List.getElem?_eq_getElem (by simpa using hlt'), Option.some.injEq] at hy
-          rw [← hy, ← hxv]
+          have hyx : y = x := by rw [← hy, hxv]; rfl
+          rw [hyx]
           by_cases hx0 : x = 0#u32
           · exact Or.inl hx0
           · right; rw [hg]; cases g
@@ -9223,13 +9247,14 @@ theorem source4_of_loop_spec (ad : memory.Addresses) :
             · rfl
         · exact hr2 h0 j y (by simp at hat1v; omega) hy
 
-theorem source4_of_spec (s4 : U32) (ad : memory.Addresses) :
-    ∃ i, source4_of s4 ad = ok i ∧ (s4 ≠ 0#u32 → i = s4) ∧
+theorem source4_of_spec {T : Type} (addrL : memory.AddressList T) (s4 : U32) (a : T) (v4 : Slice U32)
+    (h4 : addrL.ipv4 a = ok v4) :
+    ∃ i, source4_of addrL s4 a = ok i ∧ (s4 ≠ 0#u32 → i = s4) ∧
       (s4 = 0#u32 → (i ≠ 0#u32 → group4 i = ok false) ∧
-        (i = 0#u32 → ∀ x ∈ ad.v4.val, x = 0#u32 ∨ group4 x = ok true)) := by
+        (i = 0#u32 → ∀ x ∈ v4.val, x = 0#u32 ∨ group4 x = ok true)) := by
   by_cases h0 : s4 = 0#u32
-  · obtain ⟨i, hi, h1, h2⟩ := source4_of_loop_spec ad 4 0#usize rfl
-    refine ⟨i, by unfold source4_of; simp [h0, hi], fun h => absurd h0 h, fun _ => ⟨h1, fun hi0 x hx => ?_⟩⟩
+  · obtain ⟨i, hi, h1, h2⟩ := source4_of_loop_spec v4 v4.length 0#usize (by simp)
+    refine ⟨i, by unfold source4_of; simp [h0, h4, hi], fun h => absurd h0 h, fun _ => ⟨h1, fun hi0 x hx => ?_⟩⟩
     obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hx
     exact h2 hi0 j x (Nat.zero_le _) hj
   · exact ⟨s4, by unfold source4_of; simp [h0], fun _ => rfl, fun h => absurd h h0⟩
@@ -9279,9 +9304,11 @@ theorem new_sim {X M P R AD : Type}
     (s₀ : Udp X M P R AD) {b : Bootstrap} (hBOOT : BOOT = ok b)
     (hnew : Udp.new (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD) config host arenas =
       ok (some s₀)) :
-    let ad := Udp.Host.readOr (addrL.as_ref arenas.addresses) memory.Addresses.NONE
+    let ad : memory.Addresses (Slice U32) (Slice U128) :=
+      ⟨Udp.Host.readOr (addrL.ipv4 arenas.addresses) (Slice.new U32),
+        Udp.Host.readOr (addrL.ipv6 arenas.addresses) (Slice.new U128)⟩
     let c : Cfg :=
-      ⟨Udp.Host.readOr (source4_of host.source4 ad) host.source4, host.source6, host.size4_max, host.size6_max,
+      ⟨Udp.Host.readOr (source4_of addrL host.source4 arenas.addresses) host.source4, host.source6, host.size4_max, host.size6_max,
         config.payload_bytes.val, host.ephemeral_key, Udp.Host.udpSlotCount rowsI arenas.rows, ad, b⟩
     ∃ n, CfgOk c ∧
       Sim refM refP rowsI addrL BOOT c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n := by
@@ -9323,19 +9350,20 @@ theorem new_sim {X M P R AD : Type}
     | true =>
       exfalso; apply hg6_ok
       simp [hne]
-  obtain ⟨ad, had, hnew⟩ := bind_eq_ok hnew
-  have hadOf : Udp.Host.readOr (addrL.as_ref arenas.addresses) memory.Addresses.NONE = ad :=
-    Udp.Host.readOr_ok _ had
-  obtain ⟨i4, hi4, hi4a, hi4b⟩ := source4_of_spec host.source4 ad
-  have hs4Of : Udp.Host.readOr (source4_of host.source4 ad) host.source4 = i4 :=
+  obtain ⟨bg, hbg, hnew⟩ := bind_eq_ok hnew
+  obtain ⟨v4, v6, had4, had6, hbgv⟩ := any_group_spec addrL arenas.addresses bg hbg
+  have hadOf : (⟨Udp.Host.readOr (addrL.ipv4 arenas.addresses) (Slice.new U32),
+      Udp.Host.readOr (addrL.ipv6 arenas.addresses) (Slice.new U128)⟩ :
+      memory.Addresses (Slice U32) (Slice U128)) = ⟨v4, v6⟩ := by
+    rw [Udp.Host.readOr_ok _ had4, Udp.Host.readOr_ok _ had6]
+  obtain ⟨i4, hi4, hi4a, hi4b⟩ := source4_of_spec addrL host.source4 arenas.addresses v4 had4
+  have hs4Of : Udp.Host.readOr (source4_of addrL host.source4 arenas.addresses) host.source4 = i4 :=
     Udp.Host.readOr_ok _ hi4
   rw [hadOf, hs4Of]
   set c : Cfg :=
     ⟨i4, host.source6, host.size4_max, host.size6_max,
-      config.payload_bytes.val, host.ephemeral_key, Udp.Host.udpSlotCount rowsI arenas.rows, ad, b⟩
+      config.payload_bytes.val, host.ephemeral_key, Udp.Host.udpSlotCount rowsI arenas.rows, ⟨v4, v6⟩, b⟩
     with hcdef
-  obtain ⟨bg, hbg, hbgv⟩ := any_group_spec ad
-  rw [hbg, bind_ok] at hnew
   cases bg with
   | true => simp at hnew
   | false =>
@@ -9345,7 +9373,7 @@ theorem new_sim {X M P R AD : Type}
     by_cases hh : host.source4 = 0#u32
     · exact (hi4b hh).1 hne
     · rw [hi4a hh]; exact hs4_ok hh
-  have hv4 : i4 = 0#u32 → ∀ x ∈ ad.v4.val, x = 0#u32 := by
+  have hv4 : i4 = 0#u32 → ∀ x ∈ v4.val, x = 0#u32 := by
     intro h0 x hx
     have hh : host.source4 = 0#u32 := by
       by_contra hh; exact absurd (hi4a hh ▸ h0) hh
@@ -9381,7 +9409,7 @@ theorem new_sim {X M P R AD : Type}
     obtain ⟨rows', hloop, hcnt', hslots', -, hpost⟩ :=
       new_loop_spec (X := X) refM mutM refP mutP rowsI addrL BOOT hRows n n.val 0#usize arenas.rows
         (by simp) (by simp) hcnt
-    rw [hloop, bind_ok, had, bind_ok, hi4, bind_ok] at hnew
+    rw [hloop, bind_ok, hi4, bind_ok] at hnew
     have mode : BootstrapMode.configured
         (⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ : memory.Memory X M P R AD) =
         ok { mode := b, memory := () } := by
@@ -9392,7 +9420,7 @@ theorem new_sim {X M P R AD : Type}
     rw [mode, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
     subst hnew
     refine ⟨n, hcfgok, ?_⟩
-    refine ⟨⟨rfl, rfl, rfl, rfl, had, Or.inl rfl, hcfgok⟩, ⟨rfl, rfl⟩, hcnt', hslots', ?_, List.nodup_nil, ?_,
+    refine ⟨⟨rfl, rfl, rfl, rfl, ⟨had4, had6⟩, Or.inl rfl, hcfgok⟩, ⟨rfl, rfl⟩, hcnt', hslots', ?_, List.nodup_nil, ?_,
       (fun _ h => by cases h), rfl, (by simp), ?_, (fun _ _ => rfl), ⟨hBOOT, ?_, ?_⟩, rfl⟩
     · intro p
       simp only [List.not_mem_nil, false_iff, not_exists, not_and]
