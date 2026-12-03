@@ -77,16 +77,23 @@ theorem clamped_now_bounds (s : StackT) (raw : U64) :
 theorem path_mtu_clock_ok
     (h : fictionet_layer_ip.Host A A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (now : U64) :
     ∃ h', fictionet_layer_ip.Host.path_mtu_clock ipM h now = ok h' := by
+  obtain ⟨c, hc⟩ : ∃ c, fictionet_core.layer.call_time now = ok c := by
+    unfold fictionet_core.layer.call_time
+    split
+    · exact ⟨_, rfl⟩
+    · have h1 : (1#u64).val ≤ core.num.U64.MAX.val := by
+        have : core.num.U64.MAX.val = U64.max := by simp [U64.max, U64.numBits]; rfl
+        rw [this]; simp [U64.max, U64.numBits]
+      have hs := UScalar.sub_spec (x := core.num.U64.MAX) (y := 1#u64) h1
+      cases hm : core.num.U64.MAX - 1#u64 with
+      | ok z => exact ⟨z, rfl⟩
+      | fail _ => rw [hm] at hs; simp at hs
+      | div => rw [hm] at hs; simp at hs
   unfold fictionet_layer_ip.Host.path_mtu_clock fictionet_layer_ip.Host.tick
-    fictionet_core.layer.call_time
-  obtain ⟨b, b1⟩ := h.learned_pmtu
-  by_cases hb : (b || b1) = true
-  · by_cases hm : now < core.num.U64.MAX
-    · by_cases hg : now > h.now <;> simp [hb, hm, hg]
-    · have hsub : core.num.U64.MAX - 1#u64 = ok (18446744073709551614#u64) := by
-        simp [core.num.U64.MAX]; rfl
-      by_cases hg : (18446744073709551614#u64) > h.now <;> simp [hb, hm, hsub, hg]
-  · simp [hb]
+  split
+  · simp only [hc, bind_ok]
+    split <;> exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
 
 /-- `Stack.advance_clock` always succeeds, updates `last_now` to
     `max(raw_now_ms, s.last_now)`, never regresses the clock, and changes
