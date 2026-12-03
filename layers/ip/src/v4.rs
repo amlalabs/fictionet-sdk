@@ -786,9 +786,6 @@ fn fragment<'a, M: Memory>(
     if more & !data.len().is_multiple_of(8) {
         return Arrival::Done;
     }
-    if tiny(&h, data) {
-        return Arrival::Done;
-    }
     let key = Key {
         version: Version::V4,
         source: u128::from(h.source),
@@ -853,46 +850,6 @@ fn fragment<'a, M: Memory>(
         return Arrival::Done;
     }
     reassembled(ip, now, at)
-}
-
-/// Whether the fragment `h` describes, its data `data`, is one RFC 1858
-/// drops: a TCP fragment at offset one, which would rewrite the TCP
-/// header's flags (section 3.3; RFC 3128 section 4), or a first fragment
-/// that does not hold the whole transport header (section 3.2), so no
-/// datagram goes up whose header came in pieces.
-const fn tiny(h: &V4, data: &[u8]) -> bool {
-    if (h.fragment_offset == 1) & (h.protocol == protocol::TCP) {
-        return true;
-    }
-    (h.fragment_offset == 0) & (data.len() < transport_header(h.protocol, data))
-}
-
-/// The length of the header of `protocol` whose first octets are `data`,
-/// as a first fragment must hold it (RFC 1858 section 3.2; measured as
-/// RFC 7112 section 5 and Linux's `ipv6_frag_thdr_truncated` measure one
-/// for IPv6): TCP's Data Offset and at least twenty, eight for UDP, ICMP
-/// and ESP, the IHL and at least twenty for IPv4 in IPv4, forty for IPv6
-/// in IPv4, else one.
-const fn transport_header(protocol: u8, data: &[u8]) -> usize {
-    match protocol {
-        6 => {
-            if data.len() < 13 {
-                return 20;
-            }
-            let offset = 4 * (data[12] >> 4) as usize;
-            if offset > 20 { offset } else { 20 }
-        }
-        1 | 17 | 50 => 8,
-        4 => {
-            if data.is_empty() {
-                return 20;
-            }
-            let ihl = 4 * (data[0] & 0x0f) as usize;
-            if ihl > 20 { ihl } else { 20 }
-        }
-        41 => 40,
-        _ => 1,
-    }
 }
 
 /// The slot gathering `key`'s fragments, opened with a deadline of
