@@ -110,7 +110,8 @@ theorem victim_loop_spec (n : ArrayNd) (listed : U128 → Bool)
     have hrk5 : rank.val ≤ 5 := hrankv ▸ placeRank_le nb
     by_cases hcond : (((¬ listed nb.address) && (rank <= most)) &&
         ((rank < best_rank) || ((rank = best_rank) && (nb.since < best_since)))) = true
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond), Std.bind_ok, hat1, Std.bind_ok]
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
+      simp only [hat1, Std.bind_ok]
       simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, Bool.or_eq_true] at hcond
       obtain ⟨⟨hnl, hrm⟩, hbetter⟩ := hcond
       have hrm' : rank.val ≤ most.val := by scalar_tac
@@ -129,7 +130,8 @@ theorem victim_loop_spec (n : ArrayNd) (listed : U128 → Bool)
           · obtain ⟨-, hr⟩ := hprev j (by omega) nb' hnb' ht'
             omega)
       exact ⟨idx, hidx, h1, h2, h3⟩
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond), Std.bind_ok, hat1, Std.bind_ok]
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
+      simp only [hat1, Std.bind_ok]
       obtain ⟨idx, hidx, h1, h2, h3⟩ := ih best best_rank best_since at1 (by omega) (by omega) hble
         hb8 hbest
         (fun j hj nb' hnb' ht' => by
