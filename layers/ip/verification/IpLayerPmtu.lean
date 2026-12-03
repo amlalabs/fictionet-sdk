@@ -426,6 +426,7 @@ theorem payload_max4_native (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   rcases hl : h.learned_pmtu with ⟨b, b6⟩
   rcases hc : h.path_mtu_entries with ⟨n, n6⟩
   rw [hl, hc] at hcount
+  dsimp only at hcount ⊢
   cases b
   · exact ⟨link, by simp, by simp⟩
   · obtain ⟨hpos, hle⟩ := hcount rfl
@@ -436,6 +437,8 @@ theorem payload_max4_native (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
       rw [pathSlot4_eq s n.val dst (by rw [← hiv]; exact hlt), hev]
       simp only [hiv]
     simp only [hslot, hs, lift, bind_ok, hi, he, ↓reduceIte, Bool.true_and]
+    dsimp only
+    simp only [hs, bind_ok, hi, he]
     by_cases hh : ((e.mtu != 0#u16 && decide (e.destination = dst)) && decide (h.now < e.expires)) = true
     · rw [if_pos hh, if_pos hh]
       let payload := core.num.U32.saturating_sub (UScalar.cast .U32 e.mtu) (UScalar.cast .U32 v4.HEADER)
