@@ -840,8 +840,31 @@ theorem plan_fin_span (c : conn.Conn B E) (pl : output.Plan)
       subst hr
       simp only [uncurry_apply_pair] at hs
       split at hs
-      · have hf := plan_new_fin_span iR iM eR eM _ pl (by simpa using hN) hs
-        simpa using hf
+      · obtain ⟨b1, -, hs⟩ := bind_ok_inv hs
+        split at hs
+        · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+          cases o with
+          | none =>
+            have hf := plan_new_fin_span iR iM eR eM _ pl (by simpa using hN) hs
+            simpa using hf
+          | some p =>
+            obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+            split at hs
+            · obtain ⟨o1, ho1, hs⟩ := bind_ok_inv hs
+              cases o1 with
+              | none => cases ok_inj hs
+              | some a =>
+                have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+                have hf := plan_ack_fin_span iR iM eR eM _ _ ho1
+                simpa using hf
+            · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+              -- Not proved: the path-MTU retry plan (`plan_path_retry`) ends at or below the
+              -- flight's retry end (`TcpLayerPathRetry.plan_path_retry_within`), and nothing
+              -- here bounds that by the last queued octet. Needs an invariant that every flight
+              -- packet ends at or before SND.UNA + the queued length.
+              sorry
+        · have hf := plan_new_fin_span iR iM eR eM _ pl (by simpa using hN) hs
+          simpa using hf
       · unfold output.Conn.plan_owed at hs
         obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
         cases o with
@@ -970,6 +993,7 @@ theorem segment_fin_rfc (c : conn.Conn B E) (pl : output.Plan)
       ∃ lw : PoolProofs.Lawful eR eM,
         TcpProtoSpec.SackRecovery.Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧ ∧
         ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.incarnation.send.max.val)
+    (hretry : c.flight.retry_end.val ≤ c.incarnation.send.max.val)
     (finAt : ∀ at' : U64, c.incarnation.send.fin = conn.Fin.Sent at' → c.incarnation.send.una.val ≤ at'.val →
       c.incarnation.send.una.val + c.send_buffer.len.val ≤ at'.val)
     (hplan : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
@@ -987,12 +1011,12 @@ theorem segment_fin_rfc (c : conn.Conn B E) (pl : output.Plan)
   intro s hs
   obtain ⟨s1, hs1, hseq, -, -, hlen, -⟩ :=
     TcpLayerSegmentOut.segment_out_rfc iR iM eR eM c pl b out out' hN hX hN2 hW hsum hml hbuf hlost
-      hplan hbuild hw
+      hretry hplan hbuild hw
   have e1 : s = s1 := by
     have h' := hs.symm.trans hs1
     injection h'
   subst e1
-  have hpo := TcpLayerSegmentOut.plan_ok iR iM eR eM c pl hplan hlost
+  have hpo := TcpLayerSegmentOut.plan_ok iR iM eR eM c pl hplan hlost hretry
   have hbp := TcpLayerSegmentOut.build_facts iR iM eR eM c pl b hbuild
   have hpow : 4294967296 ≤ 2 ^ System.Platform.numBits := by
     rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
@@ -1078,6 +1102,7 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
       ∃ lw : PoolProofs.Lawful eR eM,
         TcpProtoSpec.SackRecovery.Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧ ∧
         ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.incarnation.send.max.val)
+    (hretry : c.flight.retry_end.val ≤ c.incarnation.send.max.val)
     (finAt : ∀ at' : U64, c.incarnation.send.fin = conn.Fin.Sent at' → c.incarnation.send.una.val ≤ at'.val →
       c.incarnation.send.una.val + c.send_buffer.len.val ≤ at'.val)
     (hplan : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
@@ -1099,10 +1124,10 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
   refine ⟨prior, ?_⟩
   simp only
   intro hfin hrst
-  obtain ⟨-, hrow⟩ := segment_fin_rfc iR iM eR eM c pl b out out' hN hX hN2 hW hsum hml hbuf hlost finAt
+  obtain ⟨-, hrow⟩ := segment_fin_rfc iR iM eR eM c pl b out out' hN hX hN2 hW hsum hml hbuf hlost hretry finAt
     hplan hbuild hw x.seg hx
   obtain ⟨howed, hsyn, hus, hend, htext, hseq, hlen, -⟩ := hrow hfin
-  have hpo := TcpLayerSegmentOut.plan_ok iR iM eR eM c pl hplan hlost
+  have hpo := TcpLayerSegmentOut.plan_ok iR iM eR eM c pl hplan hlost hretry
   have hsq := (TcpLayerSegmentOut.PlanOk.native_bounds c pl hpo hN hX hN2 hW).1
   refine ⟨finR howed, ?_⟩
   have hstream : TcpProtoSpec.streamSend a (TcpProtoSpec.proj tr) x.seg = true := by
