@@ -103,10 +103,9 @@ theorem rto_position_after
       some (UInt32.ofNat row.send.una.val) := by
   have hua := una_after C hmu hlt'
   unfold earliestRtoPosition
-  rw [TcpProtoSpec.deferredRtoOrigin_snoc_sent, ho, TcpLayerTopEmitRetransStallIdle.proj_snoc_sent]
-  change ((earliestOutstanding inc.agreed (inc.proto ++ [.sent (emitTx s' row inc hd out' seg)])).or
-    (some o.seq)) = _
-  rw [hos]
+  have hp : proj (entries inc.log) = inc.proto := rfl
+  rw [TcpProtoSpec.deferredRtoOrigin_snoc_sent, ho, TcpLayerTopEmitRetransStallIdle.proj_snoc_sent,
+    hp, Option.map_some, hos]
   unfold earliestOutstanding
   dsimp only
   split
@@ -200,9 +199,9 @@ theorem fresh_r1
     have switch := C.hrm0.settings_sync.2.2.2.2.2.2.1
     have hon : row.settings.reports = .On := by
       rw [hrep0] at switch
-      cases h : row.settings.reports
-      · rfl
-      · rw [h] at switch; cases switch
+      cases h : row.settings.reports with
+      | On => rfl
+      | Off => rw [h] at switch; cases switch
     obtain ⟨k, t, hst, hreach, hget⟩ :=
       C.hrecRow.r1.advised C.hft (Or.inr hfh) (by rw [← keep]; exact hr1') hon
     obtain ⟨o, ho, hoseq, _, _⟩ := (C.hrecRow.handoff_sync C.hft heq').1 hfh
