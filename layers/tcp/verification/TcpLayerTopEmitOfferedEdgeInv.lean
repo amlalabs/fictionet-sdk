@@ -366,7 +366,7 @@ theorem inv_of_events {net : Network} {cfg : LocalConfig} {a : Agreed} :
   induction p using List.reverseRecOn with
   | nil =>
     intro _
-    exact ⟨fun _ => rfl, fun _ => rfl, fun _ h => by cases h, fun _ h => by cases h⟩
+    exact ⟨fun _ => rfl, fun _ => rfl, (fun _ h => by cases h), (fun _ h => by cases h)⟩
   | append_singleton pre ev ih =>
     intro hevs
     have hpre : ∀ pe ∈ withPrefix pre, EventOk net cfg a pe := fun pe hpe =>
