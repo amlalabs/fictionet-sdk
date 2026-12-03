@@ -6977,6 +6977,15 @@ theorem sim_check_source {X M P R AD : Type} (refM : core.convert.AsRef M (Slice
     · subst e; simp at hsj
     · rw [ite_eq_right e] at hsj; exact hgn j hj hsj
 
+/-- `first_copy` answers what `first` answers. -/
+theorem first_copy_eq {X M P R AD : Type} (mem : memory.Memory X M P R AD) (self : Udp X M P R AD)
+    (at' : Usize) : Udp.first_copy mem self at' = Udp.first mem self at' := by
+  unfold Udp.first_copy
+  cases Udp.first mem self at' with
+  | ok o => cases o <;> rfl
+  | fail e => rfl
+  | div => rfl
+
 /-- `awaits_source` answers `false` for a datagram that does not fit. -/
 theorem awaits_source_false {X M P R AD : Type} (mem : memory.Memory X M P R AD)
     (self : Udp X M P R AD) (m : Meta)
@@ -7753,8 +7762,8 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ s1 at' now =
                   ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
                 unfold Udp.unsendable
+                rw [first_copy_eq]
                 simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
-                trace_state
                 simp [href, hrm2, hck']
               have hsim_next : Sim refM refP rowsI addrL BOOT c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
@@ -7799,6 +7808,7 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ s1 at' now =
                   ok (.Up (.Sent (.Refused .SourceNotLocal)), { s2 with rows := back2 (some sock'') }) := by
                 unfold Udp.unsendable
+                rw [first_copy_eq]
                 simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
                 simp [href, hrm2, hck']
               have hsim_next : Sim refM refP rowsI addrL BOOT c { s2 with rows := back2 (some sock'') } q_next
@@ -7895,6 +7905,7 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, addrL⟩ s1 at' now =
               ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
             unfold Udp.unsendable
+            rw [first_copy_eq]
             simp only [hfirst, bind_ok, hus, hheld, haw, Bool.false_eq_true, ↓reduceIte, href]
             simp [href, hrm2, hck']
           set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
@@ -8163,6 +8174,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
                       ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD).size4_max
                       ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD).size6_max = ok fit := hfit
                   unfold Udp.unsendable
+                  rw [first_copy_eq]
                   cases fit <;>
                     simp only [hfirst', bind_ok, hus, ↓reduceIte, hfit', Bool.false_eq_true, href] <;>
                     exact ⟨_, _, by simp [href, hrm2, hA0, hck]; exact ⟨rfl, rfl⟩⟩
@@ -8268,6 +8280,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
                   ok (.Up (.Sent (.Refused .DoesNotFit)),
                     ({ s0 with chosen := core.num.Usize.MAX, rows := back2 (some sock'') } : Udp X M P R AD)) := by
                 unfold Udp.unsendable
+                rw [first_copy_eq]
                 simp only [hfirst', bind_ok, hus, hheld, haw, Bool.false_eq_true, ↓reduceIte, href]
                 simp [href, hrm2, hA0, hck]
               have hpull' := hpull
