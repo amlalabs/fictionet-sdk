@@ -286,8 +286,10 @@ theorem arrive_update_window_scaled_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pos ack win : U64) :
     ∃ c', arrive.Conn.update_window_scaled bR bM eR eM c pos ack win = ok c' ∧
-      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 } } ∧
-      (c'.send.window = win ∨ c'.send.window = c.send.window) := by
+      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
+                    owes := c'.owes } ∧
+      (c'.send.window = win ∨ c'.send.window = c.send.window) ∧
+      (c'.owes = c.owes ∨ c'.owes = true) := by
   unfold arrive.Conn.update_window_scaled
   obtain ⟨i, hi, -⟩ := seq_wire_spec pos
   obtain ⟨i1, hi1, -⟩ := seq_wire_spec c.send.wl1
@@ -300,19 +302,29 @@ theorem arrive_update_window_scaled_spec {B E : Type}
     obtain ⟨i3, hi3, -⟩ := seq_wire_spec ack
     obtain ⟨b, hb, -⟩ := seq_le32_spec i2 i3
     rw [hi2, bind_ok, hi3, bind_ok, hb, bind_ok]
-    cases b with
-    | true =>
-      exact ⟨{ c with incarnation.send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
-    | false =>
-      exact ⟨c, rfl, rfl, Or.inr rfl⟩
+    by_cases hbt : b = true
+    · simp only [hbt, eq_self_iff_true, ↓reduceIte]
+      split
+      · rw [show flight.Flight.has_retry c.flight = ok (c.flight.retry_end != 0#u64) from rfl, bind_ok]
+        split
+        · exact ⟨_, rfl, rfl, Or.inl rfl, Or.inr rfl⟩
+        · exact ⟨_, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
+      · exact ⟨_, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
+    · simp only [hbt, ↓reduceIte]
+      exact ⟨c, rfl, rfl, Or.inr rfl, Or.inl rfl⟩
   · simp only [hd, ↓reduceIte]
     obtain ⟨b, hb, -⟩ := seq_le32_spec 0#u32 d
     rw [hb, bind_ok]
-    cases b with
-    | true =>
-      exact ⟨{ c with incarnation.send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
-    | false =>
-      exact ⟨c, rfl, rfl, Or.inr rfl⟩
+    by_cases hbt : b = true
+    · simp only [hbt, eq_self_iff_true, ↓reduceIte]
+      split
+      · rw [show flight.Flight.has_retry c.flight = ok (c.flight.retry_end != 0#u64) from rfl, bind_ok]
+        split
+        · exact ⟨_, rfl, rfl, Or.inl rfl, Or.inr rfl⟩
+        · exact ⟨_, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
+      · exact ⟨_, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
+    · simp only [hbt, ↓reduceIte]
+      exact ⟨c, rfl, rfl, Or.inr rfl, Or.inl rfl⟩
 
 theorem arrive_update_window_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -320,10 +332,12 @@ theorem arrive_update_window_spec {B E : Type}
     (c : conn.Conn B E) (pos ack : U64) (field : U16)
     (hshift : c.agreed.send_shift.val ≤ 14) :
     ∃ c', arrive.Conn.update_window bR bM eR eM c pos ack field = ok c' ∧
-      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 } } ∧
+      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
+                    owes := c'.owes } ∧
       (c'.send.window.val = field.val * 2 ^ c.agreed.send_shift.val ∨
         c'.send.window = c.send.window) ∧
-      (c.send.window.val ≤ 1073741824 → c'.send.window.val ≤ 1073741824) := by
+      (c.send.window.val ≤ 1073741824 → c'.send.window.val ≤ 1073741824) ∧
+      (c'.owes = c.owes ∨ c'.owes = true) := by
   unfold arrive.Conn.update_window
   simp only [lift, bind_ok]
   have hf_lt : field.val < 65536 := by have := field.hBounds; simpa using this
@@ -346,8 +360,8 @@ theorem arrive_update_window_spec {B E : Type}
       omega
     rw [hwinv, hsz, hcast, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hlt64]
   rw [hwin, bind_ok]
-  obtain ⟨c', hc', hce, hcase⟩ := arrive_update_window_scaled_spec bR bM eR eM c pos ack win
-  refine ⟨c', hc', hce, ?_, ?_⟩
+  obtain ⟨c', hc', hce, hcase, howes⟩ := arrive_update_window_scaled_spec bR bM eR eM c pos ack win
+  refine ⟨c', hc', hce, ?_, ?_, howes⟩
   · rcases hcase with h1 | h1
     · left; rw [h1, hwin_eq]
     · right; exact h1
