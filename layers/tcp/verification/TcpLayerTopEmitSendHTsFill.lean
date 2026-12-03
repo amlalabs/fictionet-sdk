@@ -765,7 +765,7 @@ theorem tsSynAck_of_ctx
             have hc2 : ¬ (((peerSyns inc.proto).any (fun o => !o.tsValues.isEmpty) &&
                 (ourSyns inc.proto).any (fun o => !o.tsValues.isEmpty)) = true) := by
               rw [hno, Bool.and_false]; exact Bool.false_ne_true
-            rw [if_pos hcross, if_neg hc2, if_pos hset, hts_ok] at h3
+            rw [ite_eq_left hcross, ite_eq_right hc2, ite_eq_left hset, hts_ok] at h3
             cases h3
       right
       refine ⟨hcross, ?_⟩
