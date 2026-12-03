@@ -48,7 +48,7 @@ def endCs (cs : Nat → List (Inc Msg)) (nm : Nat) (init : List (Inc Msg))
 
 /-- `RowsInv.slot_wf` for one slot whose record is `nm` and whose record's
 last log is `last`. -/
-def SlotWf {Bf Rn : Type} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
+def SlotWf {Bf Rn : Type} {M Rw Ow Ls : Type} {mem : memory.Memory M Bf Rn Rw Ow Ls}
     (laws : TcpStorageLaws mem) (config : memory.Config) (last : Option (Inc Msg))
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) : Prop :=
   RowSlotWf laws config last l nm row
