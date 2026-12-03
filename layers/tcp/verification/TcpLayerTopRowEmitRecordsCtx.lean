@@ -181,6 +181,7 @@ theorem emitRecCtx_of
     (hRowsP.reads hslot (by rw [hcs_nm]; simp))
     ((hRowsP.2 at_ row hslot).last inc (by rw [hcs_nm]; simp)).1
     (hRowsP.sack hslot (by rw [hcs_nm]; simp)) htw_live
+    (hRowsP.path hslot (by rw [hcs_nm]; simp))
   have hplan : PlanFlagFacts row s'.built.plan ∧
       HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row s'.built.plan := by
