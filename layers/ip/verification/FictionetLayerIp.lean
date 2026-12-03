@@ -244,7 +244,6 @@ public import FictionetLayerIp.Groups.v6_ALL_NODES_1
 public import FictionetLayerIp.Groups.v6_solicited_node
 public import FictionetLayerIp.Groups.v4_reply_target_forbidden_loop
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
-public import FictionetLayerIp.Groups.v4_transport_header
 public import FictionetLayerIp.Groups.v4_source_routed_loop
 public import FictionetLayerIp.Groups.v4_icmp
 public import FictionetLayerIp.Groups.v4_is_fragment

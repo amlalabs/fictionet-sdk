@@ -19,7 +19,7 @@ public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_datagram
-public import FictionetLayerIp.Groups.v4_transport_header
+public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.v4_source_routed_loop
 public import FictionetLayerIp.Groups.v4_icmp
 public import FictionetLayerIp.Groups.v4_is_fragment
