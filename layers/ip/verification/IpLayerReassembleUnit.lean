@@ -204,8 +204,7 @@ theorem reasm_unit_mut_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       hnotfree ss bs' hss hbs'r
     rw [hu2]
     congr 1
-    apply Subtype.ext
-    rw [hu2v]
+    rw [Slice.eq_iff, hu2v]
     unfold areaBytes
     rw [← hxv, hbs'v, hiv]
     have := slice_setSlice_same bs.val u'.val (128 - x.head.val) (by rw [hu'l']; omega)
