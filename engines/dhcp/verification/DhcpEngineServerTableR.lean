@@ -524,12 +524,12 @@ def live (b : server.Binding) (now : Nat) : Bool :=
 
 theorem active_spec (b : server.Binding) (t : U64) :
     server.table.active b t = ok (live b t.val) := by
-  rcases b with ⟨pool, key, address, expires, state, params⟩
+  rcases b with ⟨pool, key, hardware, address, expires, state, params⟩
   cases state <;> cases expires <;> simp [server.table.active, live]
 
 theorem live_iff (b : server.Binding) (now : Nat) :
     (!(bindingOf b).released && Dhcp.ltT (some now) (bindingOf b).expiry) = live b now := by
-  rcases b with ⟨pool, key, address, expires, state, params⟩
+  rcases b with ⟨pool, key, hardware, address, expires, state, params⟩
   cases state <;> cases expires <;> simp [bindingOf, live, Dhcp.ltT]
 
 theorem active_of (db : Dhcp.ServerDb) (k : Dhcp.ClientKey) (b : server.Binding) (now : Nat)

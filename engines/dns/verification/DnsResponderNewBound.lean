@@ -59,6 +59,9 @@ theorem new_stage_fits (MI : responder.Memory M Z R B O S X) (config : responder
   by_cases hudp : config.udp_payload < 512#u16
   · simp [hudp] at h
   simp only [hudp, ↓reduceIte] at h
+  by_cases hnc : config.nocookie_udp_bytes_max < 512#u16
+  · simp [hnc] at h
+  simp only [hnc, ↓reduceIte] at h
   obtain ⟨octets, -, h⟩ := bind_eq_ok h
   obtain ⟨sections, -, h⟩ := bind_eq_ok h
   split at h
