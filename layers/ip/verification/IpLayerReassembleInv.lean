@@ -6,7 +6,7 @@ import IpLayerReassembleKeys
 * `SlotWf`: one slot's shape: its pages form a list of distinct pages in the
   order of their place in the data, each mark 0 or 1, nothing marked past
   its reach, and no page when it gathers nothing.
-* `ReasmMemOf`: the slots and the arena: every slot's shape, the held slot,
+* `ReasmMemSkip` / `ReasmMemOf`: the slots and the arena: every slot's shape, the held slot,
   distinct keys, slots sharing no page, a free page marking nothing, and
   `free_pages` the count of free pages.
 * `ReasmWf`: the structure, with the bounds the code relies on.
@@ -69,16 +69,17 @@ theorem SlotWfExc.toWf_of_total {x dataMax pages i : Nat} {bs : Slice U8} {sl : 
     SlotWf dataMax bs pages sl :=
   { h.1 with totalBound := ht }
 
-/-- The slots `ss` and the arena `bs` of `r`, each slot `i` meeting `P i`. -/
-structure ReasmMemOf {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    (P : Nat → reasm.Slot → Prop)
+/-- The slots `ss` and the arena `bs` of `r`, each slot `i` meeting `P i`; slot `skip`
+need not be the held slot exactly when it is `Held` (`free` of the slot handed up). -/
+structure ReasmMemSkip {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (P : Nat → reasm.Slot → Prop) (skip : Nat)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
     (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
   countLe : r.count.val ≤ ss.val.length
   arenaLe : arenaNat r.data_max.val r.pages.val ≤ bs.val.length
   slots : ∀ (i : Nat) (hi : i < r.count.val), P i (ss.val[i]'(Nat.lt_of_lt_of_le hi countLe))
-  heldIff : ∀ (i : Nat) (hi : i < r.count.val),
-    (ss.val[i]'(Nat.lt_of_lt_of_le hi countLe)).phase = .Held ↔ i = r.holding.val
+  heldIff : ∀ (i : Nat) (hi : i < r.count.val), i ≠ skip →
+    ((ss.val[i]'(Nat.lt_of_lt_of_le hi countLe)).phase = .Held ↔ i = r.holding.val)
   keysDistinct : ∀ (i j : Nat) (hi : i < r.count.val) (hj : j < r.count.val), i ≠ j →
     (ss.val[i]'(Nat.lt_of_lt_of_le hi countLe)).phase.isActive = true →
     (ss.val[j]'(Nat.lt_of_lt_of_le hj countLe)).phase.isActive = true →
@@ -89,6 +90,13 @@ structure ReasmMemOf {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
   freeClean : ∀ p < r.pages.val, pgIndex bs.val r.data_max.val p = 65534 →
     ∀ j < 64, pgMark bs.val r.data_max.val p j = 0
   freeCount : r.free_pages.val = freeCount bs.val r.data_max.val r.pages.val
+
+/-- The slots `ss` and the arena `bs` of `r`, each slot `i` meeting `P i`. -/
+abbrev ReasmMemOf {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    (P : Nat → reasm.Slot → Prop)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (ss : Slice reasm.Slot) (bs : Slice U8) : Prop :=
+  ReasmMemSkip P r.count.val r ss bs
 
 /-- The structural invariant of `reasm.Reassembly`, kept by every method. -/
 structure ReasmWf {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
@@ -121,13 +129,13 @@ structure ReasmWfExc {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     ReasmMemOf (fun i sl => SlotWfExc x r.data_max.val bs r.pages.val i sl) r ss bs
 
 /-- The same slots and arena, each slot meeting a weaker predicate. -/
-theorem ReasmMemOf.mono {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-    {P Q : Nat → reasm.Slot → Prop}
+theorem ReasmMemSkip.mono {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+    {P Q : Nat → reasm.Slot → Prop} {skip : Nat}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe}
-    {ss : Slice reasm.Slot} {bs : Slice U8} (h : ReasmMemOf P r ss bs)
+    {ss : Slice reasm.Slot} {bs : Slice U8} (h : ReasmMemSkip P skip r ss bs)
     (hPQ : ∀ (i : Nat) (hi : i < r.count.val),
       P i (ss.val[i]'(Nat.lt_of_lt_of_le hi h.countLe)) →
-        Q i (ss.val[i]'(Nat.lt_of_lt_of_le hi h.countLe))) : ReasmMemOf Q r ss bs where
+        Q i (ss.val[i]'(Nat.lt_of_lt_of_le hi h.countLe))) : ReasmMemSkip Q skip r ss bs where
   countLe := h.countLe
   arenaLe := h.arenaLe
   slots := fun i hi => hPQ i hi (h.slots i hi)
