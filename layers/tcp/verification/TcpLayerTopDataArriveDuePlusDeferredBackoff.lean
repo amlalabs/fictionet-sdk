@@ -1159,83 +1159,17 @@ theorem deferred_backoff_step_plus
       slot_wf := by
         have w := hS.slot_wf
         exact
-          { recv_ring := by simpa only [hwf.recv_buffer] using w.recv_ring
-            send_ring := by simpa only [hwf.send_buffer] using w.send_ring
-            recv_storage := by simpa only [hwf.recv_buffer] using w.recv_storage
-            send_storage := by simpa only [hwf.send_buffer] using w.send_storage
-            early_rows := by simpa only [hwf.early] using w.early_rows
-            sacked_rows := by simpa only [hwf.sacked] using w.sacked_rows
-            sack_board := by simpa only [TcpLayerSackInv.SackBoardInv, hwf.send, hwf.sacked] using w.sack_board
-            early_runs := by simpa only [hwf.recv, hwf.recv_buffer, hwf.early] using w.early_runs
-            ack_delay_le := by simpa only [hwf.ack_delay_ms] using w.ack_delay_le
-            challenge_le := by simpa only [hwf.settings, hwf.challenge] using w.challenge_le
-            keep_alive_ms_ok := by simpa only [hwf.keep_alive_ms] using w.keep_alive_ms_ok
-            user_timeout_ms_ok := by simpa only [hwf.user_timeout_ms] using w.user_timeout_ms_ok
-            idle_off_iff := by simpa only [hwf.idle, hwf.keep_alive_ms, hwf.user_timeout_ms] using w.idle_off_iff
-            closed := fun hc => absurd (hwf.state.symm.trans hc) hlive
-            listener := fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft)
-            connected := fun _ => by
-              refine
-                { iss_min := ?_,
-                  iss_le_una := ?_,
-                  una_le_next := ?_,
-                  next_le_max := ?_,
-                  max_lt_limit := ?_,
-                  send_room := ?_,
-                  send_window_limit := ?_,
-                  max_window_limit := ?_,
-                  send_shift_le := ?_,
-                  receive_shift_le := ?_,
-                  irs_min := ?_,
-                  irs_le_next := ?_,
-                  next_le_edge := ?_,
-                  window_limit := ?_,
-                  window_fits_shift := ?_,
-                  edge_lt_limit := ?_,
-                  config_valid := ?_,
-                  estimate_bounded := ?_,
-                  rto_min := ?_,
-                  rto_max := ?_,
-                  keep_alive_from := ?_,
-                  una_since := ?_,
-                  outstanding_since := ?_,
-                  last_heard := ?_,
-                  tx_checksum_mtu := ?_,
-                  congestion_wf := ?_,
-                  fin_sent := ?_,
-                  window_storage := ?_,
-                  probe_since := ?_,
-                  matched := ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩ }
-              all_goals try simp only [hwf.send, hwf.rtt, hwf.rtt_config, hwf.now, hwf.congestion, hwf.cc, hwf.agreed, hwf.recv, hwf.send_buffer, hwf.recv_buffer, hwf.last_heard, hwf.outstanding_since, hunaSinceEq, hprobeSinceEq]
-              exacts [h1,
-                hiss,
-                h3,
-                h4,
-                h5,
-                ⟨h6.1, (slotSpan_of_eqs h6 hwf.send (by rw [hwf.send_buffer]) hisn1).2⟩,
-                h7,
-                h8,
-                h9,
-                h10,
-                h11,
-                h12,
-                h13,
-                h14,
-                h15,
-                h16,
-                h17,
-                hrttBnd,
-                hrtoLo,
-                hrtoHi,
-                hkeepFromNow,
-                hus.trans hle,
-                houtS.trans hle,
-                hlastH.trans hle,
-                (by simpa only [TxChecksumAndMtuOk, hwf.ends, hwf.tx_base_sum, hwf.tx_max_len] using hchk),
-                (by unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩),
-                (by simpa only [textStart, hwf.send, hwf.send_buffer] using hfin),
-                hrecvR,
-                hps.imp id (fun h0 => h0.trans hle)] }
+          w.frame hwf.recv_buffer hwf.send_buffer hwf.early hwf.sacked hwf.recv hwf.send hwf.ack_delay_ms
+            hwf.settings hwf.challenge hwf.keep_alive_ms hwf.user_timeout_ms hwf.idle
+            (fun hc => absurd (hwf.state.symm.trans hc) hlive)
+            (fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft))
+            (fun _ => (w.connected hft).frame hwf.send hwf.recv hwf.agreed hwf.send_buffer
+              hwf.recv_buffer hisn1 hwf.ends hwf.tx_base_sum hwf.tx_max_len hwf.rtt_config hunaSinceEq
+              hprobeSinceEq hwf.outstanding_since hwf.last_heard (by rw [hwf.now]; exact hle)
+              (by rw [hwf.rtt]; exact hrttBnd) (by rw [hwf.rtt]; exact hrtoLo) (by rw [hwf.rtt]; exact hrtoHi)
+              (by rw [hwf.now]; exact hkeepFromNow)
+              (by rw [hwf.congestion, hwf.cc]; unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩)
+              ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩)
       reopen_saved_sync := fun inc1 ha htw' => by
         obtain rfl := hcur inc1 ha
         rw [hwf.reopen] at htw'

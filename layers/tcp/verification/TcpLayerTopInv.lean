@@ -4222,6 +4222,99 @@ structure RowSlotWfWith {M Bf Rn Rw Ow : Type}
   listener : row.state = .Listen → row.timers.wake = seq.FAR ∧ matched
   connected : HasFourTuple row.state → ConnectedRowWfWith laws matched row
 
+/-- Frame lemma: a step that keeps every part of a connected row the
+invariant reads, except the RTT estimate, the congestion state, the clock and
+the keep-alive origin, keeps `ConnectedRowWfWith`; the step states only those
+four, and the incarnation clause for the new row. -/
+theorem ConnectedRowWfWith.frame {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {matched matched' : Prop}
+    {row row' : conn.Conn Bf Rn} (h : ConnectedRowWfWith laws matched row)
+    (send : row'.send = row.send) (recv : row'.recv = row.recv) (agreed : row'.agreed = row.agreed)
+    (send_buffer : row'.send_buffer = row.send_buffer)
+    (recv_buffer : row'.recv_buffer = row.recv_buffer)
+    (isn : row'.incarnation.isn = row.incarnation.isn) (ends : row'.ends = row.ends)
+    (tx_base_sum : row'.tx_base_sum = row.tx_base_sum) (tx_max_len : row'.tx_max_len = row.tx_max_len)
+    (rtt_config : row'.rtt_config = row.rtt_config)
+    (una_since : row'.retrans.una_since = row.retrans.una_since)
+    (probe_since : row'.retrans.probe_since = row.retrans.probe_since)
+    (outstanding_since : row'.outstanding_since = row.outstanding_since)
+    (last_heard : row'.last_heard = row.last_heard)
+    (now : row.now.val ≤ row'.now.val)
+    (estimate_bounded : (RttProofs.tcp row'.rtt).Bounded)
+    (rto_min : 1000 ≤ row'.rtt.rto.val) (rto_max : row'.rtt.rto.val ≤ 60000)
+    (keep_alive_from : row'.keep_alive_from.val ≤ row'.now.val)
+    (congestion_wf : CongestionWf row'.congestion row'.cc.cubic)
+    (hmatched : matched') :
+    ConnectedRowWfWith laws matched' row' where
+  iss_min := by rw [send]; exact h.iss_min
+  iss_le_una := by rw [send]; exact h.iss_le_una
+  una_le_next := by rw [send]; exact h.una_le_next
+  next_le_max := by rw [send]; exact h.next_le_max
+  max_lt_limit := by rw [send]; exact h.max_lt_limit
+  send_room := slotSpan_of_eqs h.send_room send (by rw [send_buffer]) isn
+  send_window_limit := by rw [send]; exact h.send_window_limit
+  max_window_limit := by rw [send]; exact h.max_window_limit
+  send_shift_le := by rw [agreed]; exact h.send_shift_le
+  receive_shift_le := by rw [agreed]; exact h.receive_shift_le
+  irs_min := by rw [recv]; exact h.irs_min
+  irs_le_next := by rw [recv]; exact h.irs_le_next
+  next_le_edge := by rw [recv]; exact h.next_le_edge
+  window_limit := by rw [recv]; exact h.window_limit
+  window_fits_shift := by rw [recv, agreed]; exact h.window_fits_shift
+  edge_lt_limit := by rw [recv]; exact h.edge_lt_limit
+  config_valid := by rw [rtt_config]; exact h.config_valid
+  estimate_bounded := estimate_bounded
+  rto_min := rto_min
+  rto_max := rto_max
+  keep_alive_from := keep_alive_from
+  una_since := by rw [una_since]; exact h.una_since.trans now
+  outstanding_since := by rw [outstanding_since]; exact h.outstanding_since.trans now
+  last_heard := by rw [last_heard]; exact h.last_heard.trans now
+  tx_checksum_mtu := by
+    simpa only [TxChecksumAndMtuOk, ends, tx_base_sum, tx_max_len] using h.tx_checksum_mtu
+  congestion_wf := congestion_wf
+  fin_sent := by simpa only [textStart, send, send_buffer] using h.fin_sent
+  window_storage := by rw [recv, recv_buffer]; exact h.window_storage
+  probe_since := by rw [probe_since]; exact h.probe_since.imp id (fun le => le.trans now)
+  matched := hmatched
+
+/-- Frame lemma: a step that keeps the buffers, run tables, send and receive
+records and the settings a slot's invariant reads keeps `RowSlotWfWith`; the
+step states only the closed, listener and connected clauses of the new row. -/
+theorem RowSlotWfWith.frame {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {matched matched' : Prop} {row row' : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row)
+    (recv_buffer : row'.recv_buffer = row.recv_buffer)
+    (send_buffer : row'.send_buffer = row.send_buffer)
+    (early : row'.early = row.early) (sacked : row'.sacked = row.sacked)
+    (recv : row'.recv = row.recv) (send : row'.send = row.send)
+    (ack_delay_ms : row'.ack_delay_ms = row.ack_delay_ms)
+    (settings : row'.settings = row.settings) (challenge : row'.challenge = row.challenge)
+    (keep_alive_ms : row'.keep_alive_ms = row.keep_alive_ms)
+    (user_timeout_ms : row'.user_timeout_ms = row.user_timeout_ms) (idle : row'.idle = row.idle)
+    (closed : row'.state = .Closed →
+      row'.owes = (match row'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
+      row'.timers.wake = seq.FAR ∧ (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (listener : row'.state = .Listen → row'.timers.wake = seq.FAR ∧ matched')
+    (connected : HasFourTuple row'.state → ConnectedRowWfWith laws matched' row') :
+    RowSlotWfWith laws config matched' row' where
+  recv_ring := by rw [recv_buffer]; exact h.recv_ring
+  send_ring := by rw [send_buffer]; exact h.send_ring
+  recv_storage := by rw [recv_buffer]; exact h.recv_storage
+  send_storage := by rw [send_buffer]; exact h.send_storage
+  early_rows := by rw [early]; exact h.early_rows
+  sacked_rows := by rw [sacked]; exact h.sacked_rows
+  sack_board := by simpa only [TcpLayerSackInv.SackBoardInv, send, sacked] using h.sack_board
+  early_runs := by rw [recv, recv_buffer, early]; exact h.early_runs
+  ack_delay_le := by rw [ack_delay_ms]; exact h.ack_delay_le
+  challenge_le := by rw [settings, challenge]; exact h.challenge_le
+  keep_alive_ms_ok := by rw [keep_alive_ms]; exact h.keep_alive_ms_ok
+  user_timeout_ms_ok := by rw [user_timeout_ms]; exact h.user_timeout_ms_ok
+  idle_off_iff := by rw [idle, keep_alive_ms, user_timeout_ms]; exact h.idle_off_iff
+  closed := closed
+  listener := listener
+  connected := connected
+
 /-- `matched` for a slot whose last record is `last`: it is some `inc` the row
 matches, and the row's generation is positive. -/
 abbrev LastIncMatched {M Bf Rn Rw Ow : Type}
