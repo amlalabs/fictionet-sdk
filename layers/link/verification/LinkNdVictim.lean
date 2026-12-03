@@ -24,7 +24,9 @@ def placeRank (n : nd.Neighbour6) : Nat :=
     match n.entry.reach with
     | .Incomplete => 2
     | .Reachable => 3
-    | .Stale => if n.want_ns = .Nothing then 1 else 4
+    | .Stale => match n.want_ns with
+      | .Nothing => 1
+      | _ => 4
     | .Delay => 4
     | .Probe => 4
 
@@ -36,17 +38,12 @@ def claimMost : nd.Claim → Nat
 
 theorem placeRank_le (n : nd.Neighbour6) : placeRank n ≤ 5 := by
   unfold placeRank
-  split
-  · exact le_refl _
-  · cases n.entry.reach <;> simp <;> split <;> omega
+  cases n.failed <;> cases n.entry.reach <;> cases n.want_ns <;> simp
 
 theorem place_rank_spec (n : nd.Neighbour6) :
     ∃ r, nd.place_rank n = ok r ∧ r.val = placeRank n := by
   unfold nd.place_rank placeRank
-  by_cases hf : n.failed
-  · simp [hf]
-  · simp only [hf, Bool.false_eq_true, ↓reduceIte]
-    cases hw : n.want_ns <;> cases hr : n.entry.reach <;> simp
+  cases n.failed <;> cases n.entry.reach <;> cases n.want_ns <;> simp
 
 theorem claim_most_spec (claim : nd.Claim) :
     ∃ m, nd.claim_most claim = ok m ∧ m.val = claimMost claim := by
@@ -102,14 +99,10 @@ theorem victim_loop_spec (n : ArrayNd) (listed : U128 → Bool)
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnbv; rw [hnbv]
     obtain ⟨rank, hrank, hrankv⟩ := place_rank_spec nb
     rw [hrank, Std.bind_ok]
-    have hself : ({ own := n.own, own_len := n.own_len, cache := n.cache, routers := n.routers,
-        base_reachable_ms := n.base_reachable_ms, reachable_ms := n.reachable_ms,
-        retrans_ms := n.retrans_ms, cur_hop_limit := n.cur_hop_limit, link_mtu := n.link_mtu,
-        dad_transmits := n.dad_transmits, solicitations := n.solicitations,
-        solicit_at := n.solicit_at, random := n.random, nonces := n.nonces,
-        generation := n.generation, dests := n.dests, enabled := n.enabled,
-        enabled_at := n.enabled_at, rs_delay := n.rs_delay, last_rs := n.last_rs,
-        ns_unheld := n.ns_unheld, dest_next := n.dest_next } : ArrayNd) = n := rfl
+    have hself : nd.Nd.mk n.own n.own_len n.cache n.routers n.base_reachable_ms n.reachable_ms
+        n.retrans_ms n.cur_hop_limit n.link_mtu n.dad_transmits n.solicitations n.solicit_at
+        n.random n.nonces n.generation n.dests n.enabled n.enabled_at n.rs_delay n.last_rs
+        n.ns_unheld n.dest_next = n := rfl
     rw [hself, hl nb.address, Std.bind_ok]
     obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
