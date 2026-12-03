@@ -211,8 +211,7 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have four : HasFourTuple row.state := by rw [state]; trivial
   have bounds := (rowsP.1.slot_wf slot row selected).connected
   have hwf := bounds four
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, inc, last, _⟩ := id hwf
+  obtain ⟨inc, last, _⟩ := hwf.matched
   obtain ⟨ack, per, prb⟩ := (rowsP.reads selected last).syn_timers_quiet (Or.inr state)
   have tw := (hNB.time_wait_only slot row selected (by rw [state]; nofun)).1
   have wk := hNB.timers_wake_eq slot row selected
@@ -226,7 +225,7 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   cases hI : row.idle
   · rw [(d.2.2.1 hI).2.1]
   · rw [(d.2.2.2.1 hI).2]
-    have h1 := hwf.2.1; have h2 := hwf.2.2.1; have h3 := hwf.2.2.2.1
+    have h1 := hwf.iss_le_una; have h2 := hwf.una_le_next; have h3 := hwf.next_le_max
     have hu : ¬ row.send.una.val < row.send.max.val := by omega
     unfold userTimeoutDeadline
     simp [state, hu]

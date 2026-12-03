@@ -353,7 +353,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     have wf := (s0Rows.slot_wf slot row hslot_s0).connected hfour_s
     have iss := wf.iss_le_una
     have next := wf.una_le_next
-    have max := wf.2.2.2.1
+    have max := wf.next_le_max
     omega
   have empty : row.send.una = row.send.max :=
     ((s0Rows.syn_una_iss_sync slot row hslot_s0 hfour_s).1 (.inr hsr)).trans maxIss.symm

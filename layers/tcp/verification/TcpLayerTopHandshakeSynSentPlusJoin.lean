@@ -1417,6 +1417,8 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly {M Bf Rn Rw Ow : T
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   have maxLimit := ((hrows.slot_wf slot row selected).connected tuple).max_lt_limit
+  have := ((hrows.slot_wf slot row selected).connected tuple).una_le_next
+  have := ((hrows.slot_wf slot row selected).connected tuple).next_le_max
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have legacyFalse : Tcp.row_would_owe_reset mem next slot sg = ok false := by
@@ -1830,6 +1832,8 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
     simp only [kept, unicastSyn, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     exact action
   have maxLimit := ((rows.slot_wf at_ row slot).connected fourRow).max_lt_limit
+  have := ((rows.slot_wf at_ row slot).connected fourRow).una_le_next
+  have := ((rows.slot_wf at_ row slot).connected fourRow).next_le_max
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have textBound : sg.text.val < 4294967296 := by
@@ -3816,6 +3820,8 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
   have maxLimit := ((rows.slot_wf at_ row slot).connected fourRow).max_lt_limit
+  have := ((rows.slot_wf at_ row slot).connected fourRow).una_le_next
+  have := ((rows.slot_wf at_ row slot).connected fourRow).next_le_max
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
   have shiftBound := ((sb.rows.slot_wf at_ rowSeat sb.slot).connected fourSeat).receive_shift_le

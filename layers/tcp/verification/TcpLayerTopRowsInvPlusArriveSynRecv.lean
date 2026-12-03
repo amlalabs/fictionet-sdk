@@ -1925,6 +1925,12 @@ theorem synRecv_nonProcess_step_plus
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some
     have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
+    have := hwf0.iss_le_una
+    have := hwf0.una_le_next
+    have := hwf0.next_le_max
+    have := hwf0.max_lt_limit
+    have := hwf0.send_room.1
+    have := hwf0.iss_min
     by_cases hlt : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]; simp only [TcpLayerArrive.ofNat32, Nat.reducePow]; omega
@@ -2055,8 +2061,7 @@ theorem synRecv_nonProcess_step_plus
         closed_inc_ended := fun hno =>
           (hno ⟨at_, row', TcpLayerTopFrameHost.slot_at H, hne_cl, rfl, hmatch'⟩).elim
         reopen_saved_sync := ?_ }
-    · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, _, a11, a12, a13, -, _, _⟩ := hwf0
-      have f21 := hfw0.keep_alive_from
+    · have f21 := hfw0.keep_alive_from
       have f22 := hfw0.una_since
       have f23 := hfw0.outstanding_since
       have f24 := hfw0.last_heard

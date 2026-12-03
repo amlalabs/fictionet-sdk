@@ -303,7 +303,7 @@ private theorem emit_resent_span (C : EmitRecCtx mem laws config key s' s'' cs l
   subst htx hmore
   have cr := (hb.post_slot hrm').1
   have w_ft := cr.slot_wf.connected
-  exact (span_of_room (w_ft hf').2.2.2.2.2.1)
+  exact (span_of_room (w_ft hf').send_room)
 
 /-- **`RowRecovery.resent_sync` across the emit.** A send that occupies sequence space marks
 its positions resent by the timer exactly as the native `timer_resent_end` moves

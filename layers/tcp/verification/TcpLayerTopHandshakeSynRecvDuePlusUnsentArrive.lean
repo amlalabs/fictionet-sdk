@@ -296,7 +296,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
     have wf := (rows.1.slot_wf slot row selected).connected four
     have iss := wf.iss_le_una
     have next := wf.una_le_next
-    have max := wf.2.2.2.1
+    have max := wf.next_le_max
     omega
   have empty : row.send.una = row.send.max :=
     ((rows.1.syn_una_iss_sync slot row selected four).1 (.inr state)).trans maxIss.symm

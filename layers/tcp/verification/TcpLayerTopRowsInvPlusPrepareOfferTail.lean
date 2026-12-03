@@ -437,7 +437,7 @@ theorem offer_tail_single_pass_plus
         TcpLayerTopTimersProgress.offer_tail_held_timers_spec mem (stepped s now) i now row row back false
           owes noReset hSynFalse rfl hp hPrevFloor hRtFloor hRtoPos (by
             have bounds := inv.slot_wf.connected
-            exact ⟨(bounds four).2.2.1, (bounds four).2.2.2.1⟩)
+            exact ⟨(bounds four).una_le_next, (bounds four).next_le_max⟩)
       rw [clockSettled] at hHold hFloor hArmed hWake
       let nextRow : conn.Conn Bf Rn :=
         { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
