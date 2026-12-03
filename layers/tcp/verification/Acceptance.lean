@@ -1006,7 +1006,14 @@ def sliceRows : fictionet_core.layer.Rows (Slice (Option (conn.Conn (Slice U8) (
   row := fun rs i => ok (rs.val[i.val]?.join)
   row_mut := fun rs i => ok (rs.val[i.val]?.join, fun _ => rs)
 
-def testMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed) where
+/-- The listener tables of the example hosts: slices, read and written in place. -/
+def asRefListeners : core.convert.AsRef (Slice listener.Listener) (Slice listener.Listener) := ⟨fun x => ok x⟩
+def asMutListeners : core.convert.AsMut (Slice listener.Listener) (Slice listener.Listener) :=
+  ⟨fun x => ok (x, fun y => y)⟩
+def defaultListeners : core.default.Default (Slice listener.Listener) := ⟨ok default⟩
+
+def testMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed)
+    (Slice listener.Listener) where
   coreconvertAsRefSelf_BufferSliceU8Inst := asRef
   coreconvertAsMutSelf_BufferSliceU8Inst := asMut
   coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
@@ -1014,17 +1021,24 @@ def testMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) (Slice (Option 
   fictionet_corelayerRowsSelf_RowsConnInst := sliceRows
   coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+  coreconvertAsRefSelf_ListenersSliceListenerInst := asRefListeners
+  coreconvertAsMutSelf_ListenersSliceListenerInst := asMutListeners
+  coredefaultDefaultInst := defaultListeners
 
-def owedRst : Owed where
-  ends := { network := v4, local_port := 2#u16, remote_port := 1#u16 }
-  seq := 0#u32
-  ack := 0#u32
-  flags := arrive.RST
-  tos := 0#u8
-  hop_limit := none
-  ts_present := false
-  ts_val := 0#u32
-  ts_ecr := 0#u32
+deriving instance Inhabited for fictionet_proto_tcp.segment.Permitted, SynOptions, Owed, Cookies, Prepared,
+  output.Plan, output.Built, Tcp
+
+def owedRst : Owed :=
+  { (default : Owed) with
+    ends := { network := v4, local_port := 2#u16, remote_port := 1#u16 }
+    seq := 0#u32
+    ack := 0#u32
+    flags := arrive.RST
+    tos := 0#u8
+    hop_limit := none
+    ts_present := false
+    ts_val := 0#u32
+    ts_ecr := 0#u32 }
 
 def zeroSack : fictionet_proto_tcp.segment.SackBlock := { left := 0#u32, right := 0#u32 }
 
@@ -1045,21 +1059,23 @@ def sl1 {α : Type} (x : α) : Slice α := Slice.from [x] (by simp; scalar_tac)
 
 @[simp] theorem sl1_val {α : Type} (x : α) : (sl1 x).val = [x] := Slice.from_val _ _
 
-def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed) where
-  rows := sl1 (some row)
-  owed := sl1 owedRst
-  owed_start := 0#usize
-  owed_len := 1#usize
-  key := Std.Array.repeat 32#usize 0#u8
-  turn := 0#usize
-  prepared := .Nothing
-  built := emptyBuilt
-  reports_owed := false
-  advice_owed := false
-  deferred_mask := 0#u8
-  deferred_at := seq.FAR
-  clock := 0#u64
-  link_mtu := (1500#u32, 1500#u32)
+def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed)
+    (Slice listener.Listener) :=
+  { (default : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run)))) (Slice Owed) (Slice listener.Listener)) with
+    rows := sl1 (some row)
+    owed := sl1 owedRst
+    owed_start := 0#usize
+    owed_len := 1#usize
+    key := Std.Array.repeat 32#usize 0#u8
+    turn := 0#usize
+    prepared := .Nothing
+    built := emptyBuilt
+    reports_owed := false
+    advice_owed := false
+    deferred_mask := 0#u8
+    deferred_at := seq.FAR
+    clock := 0#u64
+    link_mtu := (1500#u32, 1500#u32) }
 
 def ackSegR : arrive.Seg where
   seq := 0#u32
@@ -1104,10 +1120,10 @@ theorem ack_reset_for : arrive.reset_for ackSegR = ok (.Reset 0#u32) := by
   rw [h2]
   rfl
 
-theorem listen_ack_reply :
+theorem listen_ack_reply (mtu : U32) :
     fictionet_layer_tcp.listen asRef asMut asRefRuns asMutRuns listenRow (Array.repeat 32#usize 0#u8)
       dummyDecoded.options.mss dummyDecoded.options.window_scale dummyDecoded.options.sack_permitted
-      ackSegR row.ends 0#u64 =
+      ackSegR row.ends 0#u64 mtu =
       ok (.Reset 0#u32, listenRow) := by
   unfold fictionet_layer_tcp.listen
   rw [TcpLayerArrive.has_rst, bind_ok]
@@ -1185,8 +1201,8 @@ private theorem dummy_ack_segment : arrive.seg_of dummyDecoded 20#usize = ok ack
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, listenRow,
     Array.repeat 32#usize 0#u8, dummyDecoded, ackSegR, row.ends, 0#u64,
     plainAckArr, .Reset 0#u32, listenRow, 20#usize, by decide, rfl,
-    ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, listen_ack_reply, trivial⟩)
-  (mutant fictionet_layer_tcp.listen := fun _ _ _ _ r _ _ _ _ _ _ _ => ok (.None, r))
+    ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, listen_ack_reply _, trivial⟩)
+  (mutant fictionet_layer_tcp.listen := fun _ _ _ _ r _ _ _ _ _ _ _ _ => ok (.None, r))
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns listenRow (Array.repeat 32#usize 0#u8)
       dummyDecoded ackSegR row.ends 0#u64 plainAckArr .None listenRow 20#usize (by decide) rfl
@@ -1396,6 +1412,10 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
 
 def missingName : Name := { row := 1#usize, generation := 0#u64 }
 
+/-- The host clock at time 0 is 0. -/
+theorem clockAt_zero : TcpLayerStepClock.clockAt 0#u64 = 0#u64 :=
+  TcpLayerStepClock.clockAt_of_lt _ (by simp)
+
 theorem missing_row :
     testMem.fictionet_corelayerRowsSelf_RowsConnInst.row testHost.rows 1#usize = ok none := by
   simp [testMem, sliceRows, testHost, sl1]
@@ -1409,7 +1429,7 @@ theorem call_missing :
     Tcp.call testMem testHost 0#u64 missingName .Close =
       ok (.Gone .ConnectionDoesNotExist, testHost) := by
   unfold Tcp.call; simp only [TcpLayerStepClock.step_clock_ite]
-  simp only [show ¬ ((0#u64 : U64) > testHost.clock) from by decide, ↓reduceIte, bind_ok,
+  simp only [clockAt_zero, show ¬ ((0#u64 : U64) > testHost.clock) from by decide, ↓reduceIte, bind_ok,
     missingName, missing_row_mut, uncurry_apply_pair]
 
 theorem connect_missing :
@@ -1427,7 +1447,7 @@ theorem listen_missing :
 theorem take_empty_dropped :
     Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Dropped, testHost) := by
   unfold Tcp.take Tcp.take_general fictionet_proto_tcp.segment.decode_received; simp only [TcpLayerStepClock.step_clock_ite]
-  simp [testHost, sl, fictionet_proto_tcp.segment.FIXED_LEN]
+  simp [testHost, sl, fictionet_proto_tcp.segment.FIXED_LEN, clockAt_zero]
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
   simp [syns_of, plainDatagram]
@@ -3714,7 +3734,7 @@ def emptyRows : fictionet_core.layer.Rows Unit (conn.Conn (Slice U8) (Slice asse
   row := fun _ _ => ok none
   row_mut := fun _ _ => ok (none, fun _ => ())
 
-def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) where
+def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) (Slice listener.Listener) where
   coreconvertAsRefSelf_BufferSliceU8Inst := asRef
   coreconvertAsMutSelf_BufferSliceU8Inst := asMut
   coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
@@ -3722,9 +3742,13 @@ def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed
   fictionet_corelayerRowsSelf_RowsConnInst := emptyRows
   coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+  coreconvertAsRefSelf_ListenersSliceListenerInst := asRefListeners
+  coreconvertAsMutSelf_ListenersSliceListenerInst := asMutListeners
+  coredefaultDefaultInst := defaultListeners
 
-def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
-  { rows := (),
+def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) (Slice listener.Listener) :=
+  { (default : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) (Slice listener.Listener)) with
+    rows := (),
     owed := sl1 owedRst,
     owed_start := 0#usize,
     owed_len := 0#usize,
@@ -3773,7 +3797,7 @@ theorem topHost_prepare_none :
       ok (none, topHost) := by
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     Tcp.choose_len Tcp.choose_len_loop1
-  simp [topHost, topMem, emptyRows, bind_ok]
+  simp [topHost, topMem, emptyRows, bind_ok, TcpLayerStepClock.clock_at_eq, clockAt_zero]
 
 theorem topHost_wake_far :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake topMem topHost =
