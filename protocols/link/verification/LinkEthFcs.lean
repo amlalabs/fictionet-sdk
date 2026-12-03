@@ -151,12 +151,13 @@ theorem payload_frame_end (sl : Slice U8) (lt : U16) (tagged : Bool) (f : ethern
 theorem decode_end (sl : Slice U8) (f : ethernet.Frame) (h : ethernet.decode sl = ok (.Ok f)) :
     spanEnd f.payload ≤ sl.val.length := by
   by_cases hs : sl.val.length < 60
-  · simp [ethernet.decode, show Slice.len sl < 60#usize from hs] at h
+  · simp [ethernet.decode, ethernet.decode_with_limit, show Slice.len sl < 60#usize from hs] at h
   by_cases hl : 1996 < sl.val.length
-  · simp [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
-      show Slice.len sl > 1996#usize from hl] at h
+  · simp [ethernet.decode, ethernet.decode_with_limit, ethernet.ENVELOPE_CAPACITY,
+      show ¬Slice.len sl < 60#usize from hs, show Slice.len sl > 1996#usize from hl] at h
   have hh := LinkEthRead.header_spec sl (by omega)
-  simp only [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
+  simp only [ethernet.decode, ethernet.decode_with_limit, ethernet.ENVELOPE_CAPACITY,
+    show ¬Slice.len sl < 60#usize from hs,
     show ¬Slice.len sl > 1996#usize from hl, ↓reduceIte, hh, bind_ok, Pz.u16_get,
     core.result.Result.Insts.CoreOpsTry.branch] at h
   by_cases ht : LinkPz.num16 (LinkEthRead.headerValue sl.val).length_type = 33024#u16

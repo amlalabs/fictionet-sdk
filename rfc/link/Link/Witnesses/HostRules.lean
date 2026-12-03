@@ -70,6 +70,12 @@ example : (dadOnNs false unspecified ⟨0, 0⟩).2 = .duplicate := by decide
 example : (dadOnNs true unspecified ⟨1, 0⟩).2 = .pending := by decide
 example : (dadOnNs true unspecified ⟨1, 1⟩).2 = .duplicate := by decide
 
+/-- RFC 7527 4.2: with Enhanced DAD, the node's own nonce marks its own
+solicitation; another nonce, or none, is another node's test. -/
+example : dadOnNsNonce unspecified (some 7) [7] = .pending := by decide
+example : dadOnNsNonce unspecified (some 8) [7] = .duplicate := by decide
+example : dadOnNsNonce unspecified none [7] = .duplicate := by decide
+
 /-- RFC 4862 5.5.3 e): an unauthenticated short lifetime cannot cut a long
 remaining one below two hours. -/
 example : updatedValid 0 (some 10000000) (.seconds 0) false = some twoHours := by decide

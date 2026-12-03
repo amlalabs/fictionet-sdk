@@ -41,7 +41,8 @@ theorem receive_option_spec (h : ndp.Header) (kind units : U8) :
        else if (headerKind h).uses.contains kind.val then .Err .OptionLength
        else .Ok false) := by
   simp [ndp.receive_option, option_shape_spec, uses_option_spec, UScalar.eq_equiv]
-  split_ifs <;> simp_all
+  split_ifs <;> simp_all [LinkNdFacts.LengthForm, Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr,
+    Link.Nd.optMtu, Link.Nd.optPrefixInfo]
 
 theorem unused_option_retained (h : ndp.Header) (kind units : U8)
     (hn : units.val ≠ 0) (hu : kind.val ∉ (headerKind h).uses) :

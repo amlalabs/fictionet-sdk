@@ -77,8 +77,9 @@ theorem foundOf_5 (h : t.val = 5) :
       (LinkPz.num32 (ndp.option_fixed.MtuBody.ofBytes (LinkNdFixed.pad 6#usize body)).mtu)) := by
   simp [LinkNdOptionRead.FoundOf, h]
 theorem foundOf_other (h1 : t.val ≠ 1) (h2 : t.val ≠ 2) (h3 : t.val ≠ 3) (h4 : t.val ≠ 4)
-    (h5 : t.val ≠ 5) (sp : parse.Span) : LinkNdOptionRead.FoundOf D t body (.Unknown t sp) := by
-  simp [LinkNdOptionRead.FoundOf, h1, h2, h3, h4, h5]
+    (h5 : t.val ≠ 5) (sp : parse.Span) (hsp : LinkNdOptionRead.spanBytes D sp = body.map Link.ofWire) :
+    LinkNdOptionRead.FoundOf D t body (.Unknown t sp) := by
+  simp [LinkNdOptionRead.FoundOf, h1, h2, h3, h4, h5, hsp]
 
 end
 
@@ -163,11 +164,14 @@ theorem found_lf (D : List U8) (pos : Usize) (t u : U8) (rest : List U8)
     have hfb : fields.val = body := by rw [hf]; exact take_all _ (by simp; omega)
     rw [LinkNdOptionRead.whole_mtu _ fields (by rw [hfb]; omega), hfb]
   · rw [started_other t k1 k2 k3 k4 k5] at hsp
-    obtain ⟨sp, hsp1⟩ : ∃ sp, sized = .Unknown t sp := by
+    obtain ⟨sp, hsp1, hsp2⟩ : ∃ sp, sized = .Unknown t sp ∧
+        (sp.start.val = pos.val + 2 ∧ sp.end.val = pos.val + size.val) := by
       cases sized <;> simp_all [LinkNdOptionRead.Spanned]
     subst hsp1
-    exact ⟨0#usize, .Unknown t sp, rfl, by simp, fun fields _ => LinkNdRun.whole_unknown t sp _ _,
-      foundOf_other D t body k1 k2 k3 k4 k5 sp⟩
+    refine ⟨0#usize, .Unknown t sp, rfl, by simp, fun fields _ => LinkNdRun.whole_unknown t sp _ _,
+      foundOf_other D t body k1 k2 k3 k4 k5 sp ?_⟩
+    rw [spanBytes_eq D pos.val t u rest hD sp 0 (8 * u.val - 2) (by omega) (by omega)
+      (by omega), List.drop_zero, hbody]
 
 /-- A whole option kept as unknown: its fixed fields give it as it is. -/
 theorem found_unknown (pos : Usize) (t : U8) (sized : ndp.NdOption) (size : Usize)

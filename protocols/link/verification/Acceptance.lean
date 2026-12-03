@@ -293,13 +293,13 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
 
 #rfc_acceptance LinkRfc.nd_receive_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
+    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, fun _ h => by simp [rxU] at h, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
     by decide, trivial⟩)
   (mutant ndp.Message.Insts.Fictionet_codecParseParseEventError.end := endSkips)
   (refutes := by
     intro h
     obtain ⟨r, hr, hm⟩ := h viewU () rxU rxU_wf rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ envU ipU rfl rfl rfl rfl rfl [] (by decide)
+      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ (fun _ h => by simp [rxU] at h) envU ipU rfl rfl rfl rfl rfl [] (by decide)
     obtain ⟨sum, -, hrecv⟩ := LinkNdDriveHeader.receiving_spec viewU envU ()
     rw [hrecv] at hr
     simp [envU, LinkNdDriveHeader.init, endSkips,
@@ -308,17 +308,17 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     obtain ⟨H, os, he, -⟩ := hm
     simp at he)
-  (pin := 14088715068269998251)
+  (pin := 17039423847948170052)
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
+    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, fun _ h => by simp [rxU] at h, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
     by decide, trivial⟩)
   (mutant ndp.Message.Insts.Fictionet_codecParseParseEventError.end := endSkips)
   (refutes := by
     intro h
     obtain ⟨r, hr, hm⟩ := h viewU () rxU rxU_wf rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ envU ipU rfl rfl rfl rfl rfl [133#u8]
+      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ (fun _ h => by simp [rxU] at h) envU ipU rfl rfl rfl rfl rfl [133#u8]
       (by decide)
     obtain ⟨sum, -, hrecv⟩ := LinkNdDriveHeader.receiving_spec viewU envU ()
     obtain ⟨t, hb, hd, ho⟩ := byte133 sum
@@ -329,7 +329,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
       core.option.Option.take] at hr
     subst hr
     exact hm .hostReceivedRs ⟨rxU_wf, .routerSolicitation, rfl, by simp [Link.Nd.broken, rxU]⟩)
-  (pin := 13928871860642948505)
+  (pin := 5235952601149023100)
 
 #rfc_acceptance LinkRfc.nd_put_message_rfc
   (witness := ⟨envRs, .RouterSolicitation, sl [], Link.Examples.rsIp, by decide, rs_dst_eq,

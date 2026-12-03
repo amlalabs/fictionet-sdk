@@ -18,7 +18,7 @@ theorem uses_option_spec (h : ndp.Header) (kind : U8) :
   cases h <;>
     simp [ndp.uses_option, headerKind, Link.Nd.Kind.uses,
       Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr, Link.Nd.optPrefixInfo,
-      Link.Nd.optRedirectedHeader, Link.Nd.optMtu, UScalar.eq_equiv] <;>
+      Link.Nd.optRedirectedHeader, Link.Nd.optMtu, Link.Nd.optNonce, UScalar.eq_equiv] <;>
     split <;> simp_all [UScalar.eq_equiv, uscalar_mk_val]
 
 end LinkNdOptions
