@@ -44,6 +44,7 @@ lean_lib LayerTcp where
     `TcpLayerSegmentFin,
     `TcpLayerSegmentOut,
     `TcpLayerSynSent,
+    `TcpLayerPassiveReturn,
     `TcpLayerTier1,
     `TcpLayerTop,
     `TcpLayerTopAdoptedWidth,
