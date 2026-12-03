@@ -63,3 +63,35 @@ fn zero_window_probe_at_far() {
     assert!(r2.send.una < r2.send.max, "data outstanding");
     assert_eq!(r2.retrans.probe_since, FAR, "the clock started at now = FAR reads as off");
 }
+
+/// Nothing outstanding: B acknowledges A's 100 octets and closes its window;
+/// A queues 100 more; the persist timer, armed below `FAR`, is reached at
+/// `now = FAR` and the one-octet probe goes from nothing outstanding.
+#[test]
+fn persist_probe_at_far() {
+    let (mut a, b) = pair(Opts::PLAIN, 717);
+    let bseq = b.rows[0].incarnation.send.next;
+    drop(b);
+    assert_eq!(a.rows[0].send(&[1; 100]).unwrap(), 100);
+    assert_eq!(drain(&mut a, 10).len(), 1);
+    let end = a.rows[0].incarnation.send.max;
+    b_ack(&mut a, bseq, end, 0, 20);
+    assert_eq!(a.rows[0].incarnation.send.window, 0);
+    assert_eq!(a.rows[0].send(&[2; 100]).unwrap(), 100);
+    assert!(drain(&mut a, 20).is_empty(), "the window is closed");
+    let r = a.rows[0].incarnation;
+    assert_eq!(r.send.una, r.send.max, "nothing outstanding");
+    assert_eq!(r.retrans.probe_since, FAR);
+    let out = drain(&mut a, FAR);
+    let r2 = a.rows[0].incarnation;
+    eprintln!(
+        "WITNESS persist at FAR: sent {} segments, una {} max {} window {} probe_since {}",
+        out.len(),
+        r2.send.una,
+        r2.send.max,
+        r2.send.window,
+        r2.retrans.probe_since
+    );
+    assert_eq!(r2.send.max - r2.send.una, 1, "the one-octet probe is outstanding");
+    assert_eq!(r2.retrans.probe_since, FAR, "the clock started at now = FAR reads as off");
+}
