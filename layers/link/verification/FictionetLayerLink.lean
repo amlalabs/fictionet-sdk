@@ -2,8 +2,6 @@
 module
 public import FictionetLayerLink.Groups.core_num_U64_wrapping_neg
 public import FictionetLayerLink.Groups.core_option_Option_or_else
-public import FictionetLayerLink.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetLayerLink.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.ndwire_nonce_at_loop
 public import FictionetLayerLink.Groups.ndwire_Gathered

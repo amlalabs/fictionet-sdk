@@ -888,8 +888,15 @@ impl<M: Memory> Link<M> {
     #[must_use]
     #[inline]
     pub fn lookup(&self, address: u32, now: u64) -> Option<[u8; 6]> {
-        self.cached_link(address, now)
-            .or_else(|| self.lookup_slot(address, now).map(|(_, link)| link))
+        // Matches, not `Option::or_else`: Aeneas has no definition of it,
+        // and would make it an axiom.
+        if let Some(link) = self.cached_link(address, now) {
+            return Some(link);
+        }
+        match self.lookup_slot(address, now) {
+            Some((_, link)) => Some(link),
+            None => None,
+        }
     }
 
     #[inline]
