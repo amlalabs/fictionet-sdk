@@ -118,7 +118,8 @@ theorem reasm_assemble_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Typ
           areaBytes bs'.val (ss.val[idx.val]'h).head.val (unitLen (ss.val[idx.val]'h)) =
             headBytes (ss.val[idx.val]'h) ++
               slotData bs.val r.data_max.val (ss.val[idx.val]'h) (unitLen (ss.val[idx.val]'h)) := by
-  obtain ⟨r1, hrel, hinv1, hcnt1, hdm1, hhold1, _⟩ := reasm_release_spec mem cfg r qr heldAt heldKey hheld
+  obtain ⟨r1, hrel, hinv1, hcnt1, hdm1, hhold1, hsl1, _⟩ :=
+    reasm_release_spec mem cfg r qr heldAt heldKey hheld
   have hne : r.holding ≠ idx := by
     intro e
     obtain ⟨ss, bs, hss, hbs, hm⟩ := hheld.wf.memSlices
@@ -128,7 +129,15 @@ theorem reasm_assemble_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Typ
     rw [hh] at ha; cases ha
   have hact1 : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss →
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase.isActive = true := by
-    sorry
+    intro ss1 h1 h
+    obtain ⟨ss, bs, hss, hbs, hm⟩ := hheld.wf.memSlices
+    have hil := Nat.lt_of_lt_of_le hidx hm.countLe
+    have hhl := Nat.lt_of_lt_of_le hheld.heldLt hm.countLe
+    have hv := hsl1 ss ss1 hss h1 hhl
+    have hne' : heldAt.val ≠ idx.val := by
+      intro e; apply hne; rw [hheld.holdingEq]; exact UScalar.eq_of_val_eq e
+    simp only [hv, List.getElem_set_ne hne']
+    exact hact ss hss hil
   obtain ⟨r', hok, hinv', hsl', hcnt', hdm', hhold', hasm', hrel'⟩ :=
     reasm_assemble_spec mem cfg r1 qr idx hinv1 (by rw [hcnt1]; exact hidx) hhold1 hact1
   refine ⟨r1, r', hrel, ?_, hinv1, hinv', hsl', by rw [hcnt', hcnt1], by rw [hdm', hdm1],

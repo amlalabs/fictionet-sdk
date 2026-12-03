@@ -341,6 +341,10 @@ theorem reasm_release_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     ∃ r', reasm.Reassembly.release mem r = ok r' ∧
       ReasmInv mem cfg r' qr ∧
       r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r'.count ∧
+      (∀ ss ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        ∀ (h : heldAt.val < ss.val.length),
+          ss'.val = ss.val.set heldAt.val (freedSlot (ss.val[heldAt.val]'h))) ∧
       ∀ bs bs',
         mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
         mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
@@ -373,7 +377,7 @@ theorem reasm_release_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
           pagesDisjoint := hm.pagesDisjoint
           freeClean := hm.freeClean
           freeCount := hm.freeCount }⟩ }
-  obtain ⟨r', hok, hinv', hcnt', hdm', hhold', _, harea⟩ :=
+  obtain ⟨r', hok, hinv', hcnt', hdm', hhold', _, hslots, harea⟩ :=
     reasm_free_other_spec mem cfg r0 qr heldAt hpre hheld.pairwise
       (fun ss1 bs1 h1 hb1 => by
         rw [hss, Result.ok.injEq] at h1; subst h1
@@ -385,7 +389,7 @@ theorem reasm_release_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
           have hh := (hm.heldIff heldAt.val hlt (by omega)).mpr hholdv.symm
           rw [hh] at hact; cases hact
         exact ⟨i, hicnt, hilen, hine, hact, hmq⟩)
-  refine ⟨r', ?_, hinv', hcnt', hdm', by rw [hhold', hcnt'], harea⟩
+  refine ⟨r', ?_, hinv', hcnt', hdm', by rw [hhold', hcnt'], hslots, harea⟩
   unfold reasm.Reassembly.release
   have hnotge : ¬ (r.holding >= r.count) := by
     show ¬ (r.holding.val ≥ r.count.val); omega

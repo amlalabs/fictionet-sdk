@@ -273,12 +273,15 @@ theorem reasm_free_other_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       ReasmInv mem cfg r' qrRest ∧
       r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧
       r'.assembled = (if r.assembled = idx then r.count else r.assembled) ∧
+      (∀ ss ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        ∀ (h : idx.val < ss.val.length), ss'.val = ss.val.set idx.val (freedSlot (ss.val[idx.val]'h))) ∧
       ∀ bs bs',
         mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
         mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
         ∀ k < 128 + r.data_max.val, bs'.val[k]? = bs.val[k]? := by
   obtain ⟨r', hok, hwf', hcnt', hdm', hhold', _, hasm', hrel⟩ := reasm_free_wf_spec mem r idx hpre
-  refine ⟨r', hok, ?_, hcnt', hdm', hhold', hasm', fun bs bs' hbs hbs' => ?_⟩
+  refine ⟨r', hok, ?_, hcnt', hdm', hhold', hasm', fun ss1 ss1' h1 h1' => ?_, fun bs bs' hbs hbs' => ?_⟩
   · obtain ⟨ss, bs, hss, hbs, hm⟩ := hpre.memSlices
     obtain ⟨ss', bs', hss', hbs', _⟩ := hwf'.memSlices
     obtain ⟨hearl, hss'l, _, hset, _, hag⟩ := hrel ss bs ss' bs' hss hbs hss' hbs'
@@ -316,6 +319,11 @@ theorem reasm_free_other_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
       refine ⟨i, by rw [hcnt']; exact hi, hilen, ?_, ?_⟩
       · rw [hget i hilen hi0 hne]; exact hact
       · rw [hget i hilen hi0 hne, hdm']; exact hmatch i hi0 hi hne _ _ hmq
+  · obtain ⟨ss, bs, hss, hbs, _⟩ := hpre.memSlices
+    obtain ⟨ss', bs', hss', hbs', _⟩ := hwf'.memSlices
+    rw [hss, Result.ok.injEq] at h1; subst h1
+    rw [hss', Result.ok.injEq] at h1'; subst h1'
+    exact (hrel ss1 bs ss1' bs' hss hbs hss' hbs').2.2.2.1
   · obtain ⟨ss, bs0, hss, hbs0, _⟩ := hpre.memSlices
     obtain ⟨ss', bs1, hss', hbs1, _⟩ := hwf'.memSlices
     rw [hbs, Result.ok.injEq] at hbs0; subst hbs0
@@ -349,7 +357,7 @@ theorem reasm_free_spec {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
     dsimp only [qr']; split_ifs
     · exact pairwise_filter hinv.pairwise _
     · exact hinv.pairwise
-  obtain ⟨r', hok, hinv', hcnt', hdm', hhold', _, _⟩ :=
+  obtain ⟨r', hok, hinv', hcnt', hdm', hhold', _, _, _⟩ :=
     reasm_free_other_spec mem cfg r qr' idx (hinv.wf.freePre hidx hhold_ne) hpw'
       (fun ss1 bs1 hss1 hbs1 => by
         rw [hss, Result.ok.injEq] at hss1; subst hss1
