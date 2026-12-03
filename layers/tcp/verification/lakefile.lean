@@ -964,6 +964,7 @@ lean_lib LayerTcp where
     `TcpLayerTopEmitRetransOutstanding,
     `TcpLayerTopEmitRetransFresh,
     `TcpLayerTopEmitRetransStallIdle,
+    `TcpLayerTopEmitRetransFreshR1,
     `TcpLayerTopEmitRetransSync,
     `TcpLayerTopEmitSendSynAck,
     `TcpLayerTopEmitSendWindowField,

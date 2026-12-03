@@ -5,6 +5,7 @@ import TcpLayerTopEmitSentClocksNative
 import TcpLayerTopEmitRetransOutstanding
 import TcpLayerTopEmitRetransFresh
 import TcpLayerTopEmitRetransStallIdle
+import TcpLayerTopEmitRetransFreshR1
 
 /-! # Row emit: `RowMatchesInc.retrans_sync` for the row after the segment goes out
 
@@ -339,7 +340,7 @@ theorem fresh_r1
         (entries (Inc.appendOwn inc
           [.entry (.sent (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair))]).log)[k]? =
           some (.report t .excessiveRetransmission) := by
-  sorry
+  exact TcpLayerTopEmitRetransFreshR1.fresh_r1 C hmu hlt'
 
 /-- **`retrans_sync` after the emit, nothing outstanding before it.** -/
 theorem fresh
