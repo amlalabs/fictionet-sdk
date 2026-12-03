@@ -83,10 +83,12 @@ def IsClosingState : conn.State → Prop
   | _ => False
 
 /-- Whether `b` is a decoded, non-ignored `Transport` segment targeting slot `i`
-holding `row`, with header `FIN` bit `hasFin`. -/
+holding `row`, with header `FIN` bit `hasFin`. `Tcp.find_for` returns the host it
+leaves (it rebuilds the flow index when the connection was missing from its
+chain); `row` is the slot's row in that host, the one the arrival reads. -/
 def TargetsRow {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     (s : Tcp M Bf Rn Rw Ow Ls) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool) : Prop :=
-  ∃ proto dg src dst net bytes decoded sy,
+  ∃ proto dg src dst net bytes decoded sy host,
     b = .Upward (.Transport proto dg) ∧
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
     network_of src dst = ok (some net) ∧
@@ -94,8 +96,9 @@ def TargetsRow {M Bf Rn Rw Ow Ls : Type} (mem : memory.Memory M Bf Rn Rw Ow Ls)
     fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
     syns_of dg = ok sy ∧
     syn_ignored decoded.fields.flags sy net = ok false ∧
-    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i) ∧
-    SlotSome mem s i row ∧
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some i, host) ∧
+    SlotSome mem host i row ∧
     hasFin = ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
 
 /-- Phase 2 arrivals: decoded, non-ignored `Transport` segments targeting a row
