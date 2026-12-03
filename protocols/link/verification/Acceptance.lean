@@ -293,13 +293,13 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
 
 #rfc_acceptance LinkRfc.nd_receive_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, fun _ h => by simp [rxU] at h, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
+    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
     by decide, trivial⟩)
   (mutant ndp.Message.Insts.Fictionet_codecParseParseEventError.end := endSkips)
   (refutes := by
     intro h
     obtain ⟨r, hr, hm⟩ := h viewU () rxU rxU_wf rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ (fun _ h => by simp [rxU] at h) envU ipU rfl rfl rfl rfl rfl [] (by decide)
+      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ envU ipU rfl rfl rfl rfl rfl [] (by decide)
     obtain ⟨sum, -, hrecv⟩ := LinkNdDriveHeader.receiving_spec viewU envU ()
     rw [hrecv] at hr
     simp [envU, LinkNdDriveHeader.init, endSkips,
@@ -312,13 +312,13 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, fun _ h => by simp [rxU] at h, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
+    fun _ => ⟨none, rfl, rfl⟩, ⟨none, rfl, rfl⟩, envU, ipU, rfl, rfl, rfl, rfl, rfl, [],
     by decide, trivial⟩)
   (mutant ndp.Message.Insts.Fictionet_codecParseParseEventError.end := endSkips)
   (refutes := by
     intro h
     obtain ⟨r, hr, hm⟩ := h viewU () rxU rxU_wf rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ (fun _ h => by simp [rxU] at h) envU ipU rfl rfl rfl rfl rfl [133#u8]
+      (fun _ => ⟨none, rfl, rfl⟩) ⟨none, rfl, rfl⟩ envU ipU rfl rfl rfl rfl rfl [133#u8]
       (by decide)
     obtain ⟨sum, -, hrecv⟩ := LinkNdDriveHeader.receiving_spec viewU envU ()
     obtain ⟨t, hb, hd, ho⟩ := byte133 sum

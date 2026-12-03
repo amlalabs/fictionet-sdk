@@ -3248,13 +3248,11 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hmtu_pair : ∃ m, ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu v = ok m ∧
       m.map (fun x => x.val) = rx'.configuredMtu :=
     ⟨some nd.MAX_ETHERNET_MTU, hmtu_v, by simp [rx', nd.MAX_ETHERNET_MTU]⟩
-  have hstd : ∀ c, rx'.configuredMtu = some c → c ≤ 1500 := by
-    intro c h; simp only [rx', Option.some.injEq] at h; omega
   have hwf' : rx'.WellFormed := hwf
   have hcalls' : LinkNdHeader.ReceiverCalls ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView v rx' :=
     ⟨hcalls.role, hcalls.valid, hcalls.proxied, hcalls.tentative, hcalls.firstHop⟩
   obtain ⟨r, hr_drive, hrec⟩ := LinkNdReceive.received_receives
-    ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView rx' hwf' v hcalls' hmtu_pair hstd
+    ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView rx' hwf' v hcalls' hmtu_pair
     codec ip hsrc hdst rfl hsource hdestination icmpU8 hmax_len
   replace hrec : match r with
       | .ok evs => ∃ (H : fictionet_proto_link.ndp.Header) (os : List fictionet_proto_link.ndp.NdOption),

@@ -323,13 +323,11 @@ theorem roleEq_host (r : Link.Nd.Role) :
 
 /-- `deliver_option` delivers exactly the options the message uses that
 the receiver must not ignore (RFC 4861 section 6.3.4, RFC 4862 section
-5.5.3 b, RFC 2464 section 2: `Link.Nd.mustIgnore`), for a configured
-MTU of at most 1500. With a larger one the codec delivers an MTU option up
-to it, where RFC 2464 section 2 ignores one larger than 1500. -/
+5.5.3 b, RFC 2464 section 2 as `rfc/link/DEVIATIONS.md` reads it:
+`Link.Nd.mustIgnore`). -/
 theorem deliver_spec (rx : Link.Nd.Receiver) (h : ndp.Header) (o : ndp.NdOption)
     (mtu : Option U32) (hmtu : mtu.map (fun x => x.val) = rx.configuredMtu)
-    -- RULING calls.md #13 (2026-12-03): Linux. This `≤ 1500` premise narrows the statement and must come out: the spec's `mustIgnore` (rfc/link/Link/Spec/Wire.lean) reads the limit as the configured MTU when one is set, else 1500; rfc/link/DEVIATIONS.md entry, kind Departs.
-    (hstd : ∀ c, mtu = some c → c.val ≤ 1500) (D : List U8) :
+    (D : List U8) :
     ndp.deliver_option h o (LinkNdHeader.roleView rx.role) mtu =
       ok ((LinkNdOptions.headerKind h).uses.contains (LinkNdOptions.optionNumber o) &&
         !Link.Nd.mustIgnore rx (meaning D o)) := by
@@ -394,7 +392,6 @@ theorem deliver_spec (rx : Link.Nd.Receiver) (h : ndp.Header) (o : ndp.NdOption)
         rcases c1 with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;> rcases c2 with ⟨b1, b2⟩ | ⟨b1, b2⟩ <;>
           cases hr : rx.role <;> simp [a1, a2, b1, b2]
       | some l =>
-        have hl := hstd l rfl
         simp only [Option.map_some] at hmtu
         rw [← hmtu]
         have h3 : (m > l) ↔ m.val > l.val := by constructor <;> intro hh <;> scalar_tac
@@ -402,9 +399,9 @@ theorem deliver_spec (rx : Link.Nd.Receiver) (h : ndp.Header) (o : ndp.NdOption)
           by_cases ha : m > l
           · exact Or.inl ⟨ha, h3.mp ha⟩
           · exact Or.inr ⟨ha, fun x => ha (h3.mpr x)⟩
-        rcases c1 with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;> rcases c2 with ⟨b1, b2⟩ | ⟨b1, b2⟩ <;>
+        rcases c1 with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
           rcases c3 with ⟨d1, d2⟩ | ⟨d1, d2⟩ <;>
-          cases hr : rx.role <;> simp [a1, a2, b2, d1, d2] <;> omega
+          cases hr : rx.role <;> simp [a1, a2, d1, d2]
 
 /-- The option a body's fixed fields give on receipt, by the option's
 type, when its Length is the type's: the address, the Prefix Information
@@ -427,8 +424,6 @@ structure Answers {R : Type} (inst : ndp.ReceiverView R) (rcv : R) (rx : Link.Nd
     Prop where
   role : inst.role rcv = ok (LinkNdHeader.roleView rx.role)
   mtu : ∃ m, inst.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu
-  /-- The configured MTU is at most Ethernet's 1500 (see `deliver_spec`). -/
-  standard : ∀ c, rx.configuredMtu = some c → c ≤ 1500
 
 theorem uses_small (kd : Link.Nd.Kind) (t : Nat) (h : kd.uses.contains t = true) :
     1 ≤ t ∧ (t ≤ 5 ∨ t = 14) := by
@@ -468,9 +463,7 @@ theorem delivered_kept {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
         !Link.Nd.mustIgnore rx (meaning D o2))) := by
   obtain ⟨m, hmv, hdel⟩ := delivered_some inst rcv rx hans h found
   rw [hdel, hrec, bind_ok]
-  have hstd : ∀ c, m = some c → c.val ≤ 1500 := fun c hc =>
-    hans.standard c.val (by rw [← hmv, hc]; rfl)
-  simp only [deliver_spec rx h o2 m hmv hstd D, bind_ok]
+  simp only [deliver_spec rx h o2 m hmv D, bind_ok]
 
 /-- A used option's meaning on receipt: an option whose Length is its
 type's is refused exactly when the message uses it and it is unusable

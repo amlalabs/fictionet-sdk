@@ -48,7 +48,7 @@ outside this wire specification, as described under Scope below.
 | RFC 894, Frame Format | IPv4 EtherType 0x0800; pad with octets of zero to the minimum frame size; an IP datagram of at most 1500 octets | `Eth.etherTypeIPv4`, `Eth.ZeroPadded`, `Eth.Ipv4Encodes` |
 | RFC 1122 2.3.3; RFC 1042, Header Format | Receive RFC 1042 packets intermixed with RFC 894 packets: a length frame whose LLC data starts with DSAP 170, SSAP 170, Control 3, Organization Code 0 and an EtherType | `Eth.snapHeader`, `Eth.snapClient`, `Eth.Frame.client`, `Arp.ofFrame` |
 | RFC 826, Packet format, Generalization | ARP EtherType; fields and addresses in order, with high octets first and no inter-address padding | `Arp.bytes`, `Arp.decode`, `Arp.WellFormed`, `Arp.EthFrameFor` |
-| RFC 2464 2 | Ignore MTU values above Ethernet's maximum or a smaller configured MTU | `Nd.mustIgnore`, `Nd.Receives` |
+| RFC 2464 2 | Ignore MTU values above the configured MTU, else above Ethernet's maximum (deviation: Linux) | `Nd.mustIgnore`, `Nd.Receives` |
 | RFC 2464 2 | An IPv6 packet sent on Ethernet is no longer than the link MTU, 1500 octets unless reduced | `Nd.maxEthernetMtu`, `Nd.Ipv6Encodes` |
 | RFC 2464 4, 5 | The interface identifier is the EUI-64 of the built-in address with the U/L bit complemented; the link-local address appends it to FE80::/64 | `Nd.interfaceIdentifier`, `Nd.linkLocalOf` |
 | RFC 4861 6.3.4; RFC 4862 5.5.3 b) | A host ignores a Prefix Information option for the link-local prefix, for on-link determination and for address autoconfiguration | `Nd.mustIgnore`, `Nd.Receives` |
@@ -4188,13 +4188,16 @@ def PrefixInfo.isLinkLocal (p : PrefixInfo) : Bool :=
   than 1500, or larger than a manually configured value, ... must be
   otherwise ignored" (RFC 2464 section 2). The upper limit holds for any
   receiver of the Router Advertisement; the lower one is 6.3.4's, a host
-  rule. -/
+  rule. Deviation (rfc/link/DEVIATIONS.md, Departs; owner's rule 2026-12-03,
+  Linux `ndisc_router_discovery`, which refuses only an MTU above the
+  device's): with a configured MTU the upper limit is that MTU alone, so a
+  link configured above 1500 (a 9000-octet link) takes an MTU option up to
+  it; with none it is 1500. -/
 def mustIgnore (rx : Receiver) : Option' → Bool
   | .prefixInfo p => rx.role == .host && (p.onLink || p.autonomous) && p.isLinkLocal
   | .mtu v =>
     (rx.role == .host && decide (v < minLinkMtu))
-    || decide (v > maxEthernetMtu)
-    || (match rx.configuredMtu with | some c => decide (v > c) | none => false)
+    || (match rx.configuredMtu with | some c => decide (v > c) | none => decide (v > maxEthernetMtu))
   | _ => false
 
 /-- Used options a host may choose not to act on: "a host SHOULD ignore such

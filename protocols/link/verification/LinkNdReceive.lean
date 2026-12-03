@@ -69,7 +69,6 @@ when it refuses. -/
 theorem received_model (rx : Link.Nd.Receiver) (rcv : R)
     (hcalls : LinkNdHeader.ReceiverCalls inst rcv rx)
     (hmtu : ∃ m, inst.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
-    (hstd : ∀ c, rx.configuredMtu = some c → c ≤ 1500)
     (env : ndp.Envelope) (ip : Link.Nd.IpFields)
     (hsrc : ip.src = LinkWire.ip6 env.source.val) (hdst : ip.dst = LinkWire.ip6 env.destination.val)
     (hhop : ip.hopLimit = env.hop_limit.val)
@@ -84,7 +83,7 @@ theorem received_model (rx : Link.Nd.Receiver) (rcv : R)
           LinkNdModel.ndModel rx ip (icmp.map Link.ofWire) =
             some (LinkNdValidate.bodyView H, os.map (LinkNdOptionRead.meaning icmp))
       | .error _ => LinkNdModel.ndModel rx ip (icmp.map Link.ofWire) = none := by
-  have hans : LinkNdOptionRead.Answers inst rcv rx := ⟨hcalls.role, hmtu, hstd⟩
+  have hans : LinkNdOptionRead.Answers inst rcv rx := ⟨hcalls.role, hmtu⟩
   obtain ⟨sum0, hsum0, hrecv⟩ := LinkNdDriveHeader.receiving_spec inst env rcv
   unfold LinkNdDrive.received
   rw [hrecv, bind_ok]
@@ -143,7 +142,6 @@ meaning what `Link.Nd.interpret` reads, or a discard. -/
 theorem received_receives (rx : Link.Nd.Receiver) (hwf : rx.WellFormed) (rcv : R)
     (hcalls : LinkNdHeader.ReceiverCalls inst rcv rx)
     (hmtu : ∃ m, inst.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
-    (hstd : ∀ c, rx.configuredMtu = some c → c ≤ 1500)
     (env : ndp.Envelope) (ip : Link.Nd.IpFields)
     (hsrc : ip.src = LinkWire.ip6 env.source.val) (hdst : ip.dst = LinkWire.ip6 env.destination.val)
     (hhop : ip.hopLimit = env.hop_limit.val)
@@ -158,7 +156,7 @@ theorem received_receives (rx : Link.Nd.Receiver) (hwf : rx.WellFormed) (rcv : R
           Link.Nd.Receives rx ip (icmp.map Link.ofWire)
             (.accept (LinkNdValidate.bodyView H) (os.map (LinkNdOptionRead.meaning icmp)))
       | .error _ => Link.Nd.Receives rx ip (icmp.map Link.ofWire) .discard := by
-  obtain ⟨r, hr, hm⟩ := received_model inst rx rcv hcalls hmtu hstd env ip hsrc hdst hhop hsource
+  obtain ⟨r, hr, hm⟩ := received_model inst rx rcv hcalls hmtu env ip hsrc hdst hhop hsource
     hdestination icmp hlen
   refine ⟨r, hr, ?_⟩
   have hrec := LinkNdModel.model_receives rx hwf ip (icmp.map Link.ofWire)
@@ -179,7 +177,6 @@ one exception. -/
 theorem received_rejects (rx : Link.Nd.Receiver) (hwf : rx.WellFormed) (rcv : R)
     (hcalls : LinkNdHeader.ReceiverCalls inst rcv rx)
     (hmtu : ∃ m, inst.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
-    (hstd : ∀ c, rx.configuredMtu = some c → c ≤ 1500)
     (env : ndp.Envelope) (ip : Link.Nd.IpFields)
     (hsrc : ip.src = LinkWire.ip6 env.source.val) (hdst : ip.dst = LinkWire.ip6 env.destination.val)
     (hhop : ip.hopLimit = env.hop_limit.val)
@@ -195,7 +192,7 @@ theorem received_rejects (rx : Link.Nd.Receiver) (hwf : rx.WellFormed) (rcv : R)
           (∃ e, Link.Nd.Rejects rx ip (icmp.map Link.ofWire) e) ∨
             ∃ m, Link.Nd.Valid rx ip (icmp.map Link.ofWire) m ∧
               (Link.Nd.usedOptions m).any Link.Nd.unusableOnEthernet = true := by
-  obtain ⟨r, hr, hm⟩ := received_model inst rx rcv hcalls hmtu hstd env ip hsrc hdst hhop hsource
+  obtain ⟨r, hr, hm⟩ := received_model inst rx rcv hcalls hmtu env ip hsrc hdst hhop hsource
     hdestination icmp hlen
   refine ⟨r, hr, ?_⟩
   cases r with
