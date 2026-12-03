@@ -3,6 +3,7 @@ import DhcpEngineServerShouldR
 import DhcpEngineServerTable
 import DhcpEngineServerCount
 import DhcpEngineServerCommitR
+import DhcpEngineServerPlacesFrameRow
 
 /-! # DHCPDECLINE and DHCPRELEASE against the RFC
 
@@ -203,6 +204,9 @@ theorem release_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl 
         exact fun he => ha (ip_inj.mp he)
       have hne : (sb.val[j.val].address != r.header.ciaddr) = false := by simpa using ha
       simp only [hne, Bool.false_eq_true, ↓reduceIte] at h
+      -- the row's place is unmarked: only the places arena changes
+      obtain ⟨s0, hs0, h⟩ := bind_eq_ok h
+      obtain ⟨p, rfl⟩ := DhcpServerPlacesFrameRow.unmark_live_frame inst s s0 j hs0
       obtain ⟨⟨d, ib⟩, hidx, hd, hib⟩ := ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
       simp only [hmut, hidx, bind_ok, uncurry_apply_pair] at h
       obtain ⟨s1, hf, h⟩ := bind_eq_ok h
@@ -210,17 +214,23 @@ theorem release_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl 
       obtain ⟨rfl, rfl⟩ := h
       subst hd; subst hib
       obtain ⟨hr, hvlen, hK, hother⟩ := release_row (s' := { s with arenas :=
-        { s.arenas with bindings := back (sb.set j { sb.val[j.val] with state := .Released }) } })
+        { s.arenas with
+          bindings := back (sb.set j { sb.val[j.val] with state := .Released })
+          places := p } })
         hinv hview hback hrows hj hsc hfirst rfl rfl rfl
       have hinv' : Inv inst config { s with arenas :=
-          { s.arenas with bindings := back (sb.set j { sb.val[j.val] with state := .Released }) } } :=
+          { s.arenas with
+            bindings := back (sb.set j { sb.val[j.val] with state := .Released })
+            places := p } } :=
         inv_update hinv rfl rfl (Or.inr ⟨j.val, hj, .Released, hr⟩)
           (by rw [hvlen]; exact hinv.blen) rfl hinv.olen (Or.inl rfl) hinv.dlen rfl rfl rfl
           hinv.outsideRows
       -- The client's held offers go (`forget_offer`): no lease changes, the
       -- invariant holds, and every offer left was held before.
       have hI : Inv inst s.config { s with arenas :=
-          { s.arenas with bindings := back (sb.set j { sb.val[j.val] with state := .Released }) } } := by
+          { s.arenas with
+            bindings := back (sb.set j { sb.val[j.val] with state := .Released })
+            places := p } } := by
         have h0 := hinv'
         rw [← hinv.cfg] at h0
         exact h0
@@ -429,6 +439,9 @@ theorem decline_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl 
       | some n =>
         obtain ⟨hnl, hm⟩ := hcase
         rw [← hdecl] at hm
+        -- the address's place is marked declined: only the places arena changes
+        obtain ⟨sm, hsm, h⟩ := bind_eq_ok h
+        obtain ⟨p, rfl⟩ := DhcpServerPlacesFrame.mark_frame inst _ sm a _ hsm
         -- the declined arena after the mark, whatever happens to the bindings
         have hdw : ∀ (x : server.Server M B O D Pl J), x.arenas.declined = backd s1 →
             x.declined_len = n →
@@ -455,7 +468,7 @@ theorem decline_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl 
           simp only [Result.ok.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
           obtain ⟨hd', hdl'⟩ := hdw { s with declined_len := n, arenas :=
-            { s.arenas with declined := backd s1 } } rfl rfl
+            { s.arenas with declined := backd s1, places := p } } rfl rfl
           obtain ⟨hun, hat⟩ := hdb _ hd'
           refine ⟨⟨inv_update hinv rfl rfl (Or.inl rfl) hinv.blen rfl hinv.olen
               (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩) (by rw [hdl']; exact hnl) rfl rfl
@@ -481,7 +494,7 @@ theorem decline_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl 
             simp only [ha, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, rfl⟩ := h
             obtain ⟨hd', hdl'⟩ := hdw { s with declined_len := n, arenas :=
-              { s.arenas with declined := backd s1 } } rfl rfl
+              { s.arenas with declined := backd s1, places := p } } rfl rfl
             obtain ⟨hun, hat⟩ := hdb _ hd'
             refine ⟨⟨inv_update hinv rfl rfl (Or.inl rfl) hinv.blen rfl hinv.olen
                 (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩) (by rw [hdl']; exact hnl) rfl rfl
@@ -504,6 +517,9 @@ theorem decline_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl 
             · exact hdbj
           -- the client's binding is of the declined address: it is released
           simp only [ha, ↓reduceIte] at h
+          -- the row's place is unmarked: only the places arena changes
+          obtain ⟨s2, hs2, h⟩ := bind_eq_ok h
+          obtain ⟨p2, rfl⟩ := DhcpServerPlacesFrameRow.unmark_live_frame inst _ s2 j hs2
           obtain ⟨⟨d, ib⟩, hidx, hd, hib⟩ := ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
           simp only [hmut, hidx, bind_ok, uncurry_apply_pair] at h
           simp only [Result.ok.injEq, Prod.mk.injEq] at h
@@ -513,13 +529,15 @@ theorem decline_contract {M B O D Pl J : Type} (inst : server.Memory M B O D Pl 
               declined_len := n
               arenas := { s.arenas with
                 bindings := back (sb.set j { sb.val[j.val] with state := .Released })
-                declined := backd s1 } })
+                declined := backd s1
+                places := p2 } })
             hinv hview hback hrows hj hsc hfirst rfl rfl rfl
           obtain ⟨hd', hdl'⟩ := hdw { s with
               declined_len := n
               arenas := { s.arenas with
                 bindings := back (sb.set j { sb.val[j.val] with state := .Released })
-                declined := backd s1 } } rfl rfl
+                declined := backd s1
+                places := p2 } } rfl rfl
           obtain ⟨hun, hat⟩ := hdb _ hd'
           refine ⟨⟨inv_update hinv rfl rfl (Or.inr ⟨j.val, hj, .Released, hr⟩)
               (by rw [hvlen]; exact hinv.blen) rfl hinv.olen (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩)
