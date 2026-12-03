@@ -330,6 +330,34 @@ theorem u32_sat_sub_val (a b : U32) :
   scalar_tac
 
 
+section Probe
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
+example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
+    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
+  unfold Host.payload_max4; simp only [hl]
+example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
+    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
+  unfold Host.payload_max4; rw [hl]; dsimp only
+example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
+    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
+  unfold Host.payload_max4; simp [hl]
+example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
+    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
+  unfold Host.payload_max4; rw [hl]; split; simp_all; simp_all
+example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
+    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
+  unfold Host.payload_max4; simp only [hl, Bool.false_eq_true, ↓reduceIte]
+example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
+    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
+  simp only [Host.payload_max4, hl, Bool.false_eq_true, ↓reduceIte]
+end Probe
+
 theorem u64_sat_sub_val (a b : U64) :
     (core.num.U64.saturating_sub a b).val = a.val - b.val := by
   change (max 0 (a.val - b.val)) % 2 ^ UScalarTy.U64.numBits = _
