@@ -382,6 +382,17 @@ private theorem callNow_idem (now : U64) : callNow (callNow now) = callNow now :
   rw [callNow_val, callNow_val]
   omega
 
+/-- On an Ethernet link whose receive limit is `usize::MAX`, `arrive` is `arrive_ethernet`
+at that limit. -/
+private theorem arrive_ethernet_at_max (s : ArrayLink) (now : U64)
+    (below : fictionet_interface_frames.Wire (Slice U8))
+    (hmed : s.medium = .Ethernet) (hlim : s.receive_limit = core.num.Usize.MAX) :
+    fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below =
+      Link.arrive_ethernet Mem s now below.bytes core.num.Usize.MAX := by
+  cases s
+  subst hmed hlim
+  rfl
+
 private theorem runs_append_local {S E : Type} {Init : S → Prop} {Step : S → E → S → Prop}
     {l₁ l₂ : List E} {q₁ q₂ : S}
     (h1 : Machines.Rfc.Runs Init Step l₁ q₁)
@@ -538,10 +549,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | .Err _ => ok (.Done, s1)) := by
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-    have hmed : s.medium = .Ethernet := inv.medium
-    have hlim : s.receive_limit = core.num.Usize.MAX := inv.receive_limit_eq
-    simp only [hmed, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth,
-      Link.impl.receive_limit, hlim]
+    rw [arrive_ethernet_at_max s now below inv.medium inv.receive_limit_eq]
     unfold Link.arrive_ethernet
     simp only [Std.bind_ok, call_time_eq, advance_spec, callNow_idem, s1, now1]
     rfl
