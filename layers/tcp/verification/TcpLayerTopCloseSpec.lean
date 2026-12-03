@@ -50,7 +50,7 @@ def clearedFlight (f : flight.Flight E) : flight.Flight E :=
 theorem flight_clear_spec (f : flight.Flight E) :
     flight.Flight.clear f = ok (clearedFlight f) := by
   unfold flight.Flight.clear flight.Flight.clear_groups flight.Flight.cancel_retry clearedFlight
-  rfl
+  simp only [bind_ok]
 
 /-- The closed row retains the application's settings and backing storage;
 its flight is cleared. -/
