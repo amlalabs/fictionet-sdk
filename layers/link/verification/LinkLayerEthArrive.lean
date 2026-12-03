@@ -539,21 +539,12 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     have hmed : s.medium = .Ethernet := inv.medium
-    simp only [hmed, Std.bind_ok]
-    split
-    rename_i m b hmb
-    simp only [Prod.mk.injEq] at hmb
-    obtain ⟨rfl, rfl⟩ := hmb
-    simp only [hs_eth, Bool.false_eq_true, ↓reduceIte]
-    unfold Link.impl.receive_limit
-    simp only [Std.bind_ok]
-    sorry
-    have key : ∀ L : Usize, L = core.num.Usize.MAX → Link.arrive_ethernet Mem s now below.bytes L = _ := by
-      rintro L rfl
-      unfold Link.arrive_ethernet
-      simp only [Std.bind_ok, call_time_eq, advance_spec, callNow_idem]
-      sorry
-    exact key _ inv.receive_limit_eq
+    have hlim : s.receive_limit = core.num.Usize.MAX := inv.receive_limit_eq
+    simp only [hmed, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth,
+      Link.impl.receive_limit, hlim]
+    unfold Link.arrive_ethernet
+    simp only [Std.bind_ok, call_time_eq, advance_spec, callNow_idem, s1, now1]
+    rfl
   rw [harrive_unfold]
   obtain ⟨dec_out, hdec, hreceives⟩ := LinkLayerEthDecodeMax.eth_receives_max below.bytes
   rw [hdec, Std.bind_ok]
