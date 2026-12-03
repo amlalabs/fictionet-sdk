@@ -1075,18 +1075,11 @@ private def requestHeaderAfterScan (s : ArrayLink) :
   let count ← fictionet_layer_link.Link.neighbours_len Mem s
   if index = count then
     let due ← fictionet_layer_link.Link.next_arp Mem s
-    let live ← fictionet_layer_link.Link.unheld_live Mem s s.now
-    let next ← if (s.addresses_len = 0#usize) && live then
-      let unheld ← when_ready_at s.unheld_since s.keep_ms
-      let ready ← if unheld = core.num.U64.MAX then core.num.U64.MAX - 1#u64 else ok unheld
-      if ready < due then ok ready else ok due
-    else ok due
     let last ← core.num.U64.MAX - 1#u64
     let place ← fictionet_layer_link.Link.free_place Mem s s.now
-    let capacity ← fictionet_layer_link.Link.neighbours_len Mem s
-    if ((next = core.num.U64.MAX) && (s.now >= last)) && (place = capacity)
+    if ((due = core.num.U64.MAX) && (s.now >= last)) && (place = count)
     then ok (none, { s with arp_due := last })
-    else ok (none, { s with arp_due := next })
+    else ok (none, { s with arp_due := due })
   else ok (some ⟨MIN_FRAME, (), 0#usize⟩, s)
 
 private theorem request_header_after_scan_spec
@@ -1106,126 +1099,60 @@ private theorem request_header_after_scan_spec
   by_cases h8 : idx = 8#usize
   · rw [ite_eq_left_of_eq_true _ _ (eq_true h8)]
     obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec s
-    rw [hdue, Std.bind_ok, unheld_live_spec, Std.bind_ok]
-    obtain ⟨due1, hdue1_eq, hdue1_bound, hdue1_gt, hdue1_max⟩ :
-        ∃ due1 : U64,
-          (if (s.addresses_len = 0#usize) &&
-              (match s.unheld_since with | .Never => false | .At u => decide (s.now.val < u.val + s.keep_ms.val))
-           then do
-             let unheld ← when_ready_at s.unheld_since s.keep_ms
-             let unheld1 ← if unheld = core.num.U64.MAX then core.num.U64.MAX - 1#u64 else ok unheld
-             if unheld1 < due then ok unheld1 else ok due
-           else ok due) = ok due1 ∧
-          (s.addresses_len.val > 0 → ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
-            due1.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))) ∧
-          (s.now.val < U64.max / 2 → s.now.val < due1.val ∨ ExhaustedArpRow s) ∧
-          (due1.val = U64.max →
-            (s.addresses_len.val = 0 ∧ (match s.unheld_since with | .Never => True | .At u => u.val + s.keep_ms.val ≤ s.now.val)) ∨
-            (s.addresses_len.val > 0 ∧ ∀ n ∈ s.neighbours.val, ¬ (n.kept = .Unresolved ∧ n.want = .Yes))) := by
-      have hnow_gt_due :
-          s.now.val < U64.max / 2 → s.now.val < due.val ∨ ExhaustedArpRow s := by
-        intro hhalf
-        by_cases exhausted : ExhaustedArpRow s
-        · exact Or.inr exhausted
-        left
-        by_cases h0 : s.addresses_len.val = 0
-        · rw [hdue0 h0]; have := u64_max_nat; omega
-        · rcases (hduepos (by omega)).2 with hmax | ⟨n, hn, hku, hwy, heq⟩
-          · rw [hmax]; have := u64_max_nat; omega
-          · have tries : n.sent.val < 3 := by
-              by_contra h
-              exact exhausted ⟨n, hn, hku, hwy, by omega⟩
-            have notSpent : n.sent ≠ ARP_ATTEMPTS := by
-              intro spent
-              rw [spent] at tries
-              have count : ARP_ATTEMPTS.val = 3 := by unfold ARP_ATTEMPTS; rfl
-              omega
-            rw [heq, arpRetryAt, ite_eq_right notSpent]
-            rcases hno (by rw [h8]; rfl) with h0' | ⟨u, hu, hlive⟩ | hall
-            · omega
-            · have h1 : s.now.val < whenReady s.unheld_since s.keep_ms.val := by
-                rw [hu]; unfold whenReady; dsimp only
-                have hkm : s.keep_ms.val = 60000 := by rw [inv.keep_ms_eq]; simp [KEEP_MS]
-                have hule := inv.unheld_le.1 u hu
-                have := u64_max_nat; omega
-              unfold activeAt; have := u64_max_nat; omega
-            · obtain ⟨t, ht, htl⟩ := hall n hn hku hwy tries
-              have h1 : s.now.val < whenReady n.asked 1000 := by
-                rw [ht]; unfold whenReady; dsimp only
-                have htle := inv.nb_asked_le n hn t ht
-                have := u64_max_nat; omega
-              unfold activeAt; have := u64_max_nat; omega
-      by_cases h0u : (s.addresses_len = 0#usize) &&
-          (match s.unheld_since with | .Never => false | .At u => decide (s.now.val < u.val + s.keep_ms.val))
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true h0u)]
-        have ⟨h0, hul⟩ : s.addresses_len = 0#usize ∧
-            ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at h0u
-          refine ⟨h0u.1, ?_⟩
-          cases hu : s.unheld_since with
-          | Never => simp [hu] at h0u
-          | At u => rw [hu] at h0u; exact ⟨u, rfl, of_decide_eq_true h0u.2⟩
-        obtain ⟨u, hu, hlive⟩ := hul
-        obtain ⟨unh, hunh, hunhv⟩ := when_ready_at_spec s.unheld_since s.keep_ms
-        rw [hunh, Std.bind_ok]
-        have hmax := u64_max_val; have hnat := u64_max_nat
-        obtain ⟨unh1, hunh1, hunh1v⟩ : ∃ unh1 : U64,
-            (if unh = core.num.U64.MAX then core.num.U64.MAX - 1#u64 else ok unh) = ok unh1 ∧
-            unh1.val = activeAt unh.val := by
-          by_cases hm : unh = core.num.U64.MAX
-          · rw [ite_eq_left_of_eq_true _ _ (eq_true hm)]
-            obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-              (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by rw [hmax]; have : (1#u64).val = 1 := rfl; omega))
-            exact ⟨r, hr, by unfold activeAt; rw [hm, hmax]; scalar_tac⟩
-          · rw [ite_eq_right_of_eq_false _ _ (eq_false hm)]
-            have hne : unh.val ≠ U64.max := fun e => hm (UScalar.eq_of_val_eq (by rw [e, hmax]))
-            have hlt' : unh.val < U64.max := by have := unh.hBounds; simp [UScalarTy.numBits] at *; omega
-            exact ⟨unh, rfl, by unfold activeAt; omega⟩
-        rw [hunh1, Std.bind_ok]
-        have hdue_max : due.val = U64.max := hdue0 (by rw [h0]; rfl)
-        have hunh1_lt : unh1 < due := by
-          have : unh1.val < U64.max := by unfold activeAt at hunh1v; omega
-          scalar_tac
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hunh1_lt)]
-        refine ⟨unh1, rfl, fun hp => by rw [h0] at hp; simp at hp, fun hhalf => ?_, fun hmx => ?_⟩
-        · rw [hu] at hunhv; dsimp only at hunhv
-          have hkm : s.keep_ms.val = 60000 := by rw [inv.keep_ms_eq]; simp [KEEP_MS]
-          have hule := inv.unheld_le.1 u hu
-          left; rw [hunh1v]; unfold activeAt; omega
-        · unfold activeAt at hunh1v; omega
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false h0u)]
-        refine ⟨due, rfl, fun hp n hn hku hwy => ((hduepos hp).1 n hn hku hwy).trans (active_arpRetryAt_le s n), hnow_gt_due, fun hmax => ?_⟩
-        by_cases h0 : s.addresses_len.val = 0
-        · left; refine ⟨h0, ?_⟩
-          have h0u' : s.addresses_len = 0#usize := UScalar.eq_of_val_eq h0
-          cases hu : s.unheld_since with
-          | Never => trivial
-          | At u =>
-            simp only [h0u', hu, decide_true, Bool.true_and, decide_eq_true_eq] at h0u
-            omega
-        · right; refine ⟨by omega, fun n hn ⟨hku, hwy⟩ => ?_⟩
-          have hb := (hduepos (by omega)).1 n hn hku hwy
-          unfold activeAt at hb; have := u64_max_nat; omega
-    rw [hdue1_eq, Std.bind_ok]
+    rw [hdue, Std.bind_ok]
+    have hdue_bound : s.addresses_len.val > 0 → ∀ n ∈ s.neighbours.val, n.kept = .Unresolved →
+        n.want = .Yes → due.val ≤ activeAt (whenReady n.asked 1000) :=
+      fun hp n hn hku hwy => ((hduepos hp).1 n hn hku hwy).trans (active_arpRetryAt_le s n)
+    have hdue_gt : s.now.val < U64.max / 2 → s.now.val < due.val ∨ ExhaustedArpRow s := by
+      intro hhalf
+      by_cases exhausted : ExhaustedArpRow s
+      · exact Or.inr exhausted
+      left
+      by_cases h0 : s.addresses_len.val = 0
+      · rw [hdue0 h0]; have := u64_max_nat; omega
+      · rcases (hduepos (by omega)).2 with hmax | ⟨n, hn, hku, hwy, heq⟩
+        · rw [hmax]; have := u64_max_nat; omega
+        · have tries : n.sent.val < 3 := by
+            by_contra h
+            exact exhausted ⟨n, hn, hku, hwy, by omega⟩
+          rw [heq, arpRetryAt]
+          rcases hno (by rw [h8]; rfl) with h0' | hall
+          · omega
+          · obtain ⟨t, ht, htl⟩ := hall n hn hku hwy tries
+            have h1 : s.now.val < whenReady n.asked 1000 := by
+              rw [ht]; unfold whenReady; dsimp only
+              have htle := inv.nb_asked_le n hn t ht
+              have := u64_max_nat; omega
+            unfold activeAt; have := u64_max_nat; omega
+    have hdue_max : due.val = U64.max → s.addresses_len.val = 0 ∨
+        ∀ n ∈ s.neighbours.val, ¬ (n.kept = .Unresolved ∧ n.want = .Yes) := by
+      intro hmax
+      by_cases h0 : s.addresses_len.val = 0
+      · exact Or.inl h0
+      · right; intro n hn ⟨hku, hwy⟩
+        have hb := (hduepos (by omega)).1 n hn hku hwy
+        unfold activeAt at hb; have := u64_max_nat; omega
     obtain ⟨m1, hm1, hm1v⟩ := LinkStationSend.ok_of_spec
       (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by have := u64_max_val; have := u64_max_nat; scalar_tac))
     rw [hm1, Std.bind_ok]
     obtain ⟨fp, hfp, hfp_le, -, -⟩ := free_place_spec s s.now
     rw [hfp, Std.bind_ok]
-    simp only [Std.bind_ok]
-    by_cases hcond : ((due1 = core.num.U64.MAX) && (s.now >= m1)) && (fp = 8#usize)
+    by_cases hcond : ((due = core.num.U64.MAX) && (s.now >= m1)) && (fp = 8#usize)
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
       have hm1_nat : m1.val = U64.max - 1 := by
         have := u64_max_val; have := u64_max_nat; scalar_tac
-      have hdue_max : due1.val = U64.max := by
+      have hdue_is_max : due.val = U64.max := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
         rw [hcond.1.1, u64_max_val]
       refine ⟨none, { s with arp_due := m1 }, rfl, rfl, ?_, (fun _ h => by cases h), fun _ => ⟨?_, ?_⟩⟩
       · exact
           { inv with
             arp_due_bound := fun hpos n hn hku hwy => by
-              have hb := hdue1_bound hpos n hn hku hwy
-              unfold activeAt at hb; have := u64_max_nat; omega }
+              have hb := hdue_bound hpos n hn hku hwy
+              rw [hdue_is_max] at hb
+              unfold activeAt at hb
+              have := u64_max_nat
+              omega }
       · intro hhalf
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
         have hge : s.now.val ≥ m1.val := by scalar_tac
@@ -1233,11 +1160,8 @@ private theorem request_header_after_scan_spec
         have := u64_max_nat; omega
       · intro hne; simp only [hm1_nat] at hne; have := u64_max_nat; omega
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
-      refine ⟨none, { s with arp_due := due1 }, rfl, rfl, ?_, (fun _ h => by cases h), fun _ => ⟨hdue1_gt, fun hm => ?_⟩⟩
-      · exact { inv with arp_due_bound := hdue1_bound }
-      · rcases hdue1_max hm with ⟨h0, -⟩ | ⟨-, hall⟩
-        · exact Or.inl h0
-        · exact Or.inr hall
+      exact ⟨none, { s with arp_due := due }, rfl, rfl, { inv with arp_due_bound := hdue_bound },
+        (fun _ h => by cases h), fun _ => ⟨hdue_gt, hdue_max⟩⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false h8)]
     have hlt8 : idx.val < 8 := by
       have : idx.val ≠ 8 := fun e => h8 (UScalar.eq_of_val_eq e)
@@ -1674,7 +1598,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         ∀ t a opts ip icmp r w, e ≠ .dadNs t a opts ip icmp r w) := by
   obtain ⟨idx', hidx', -, hok, -⟩ := wanted_spec s s.now
   rw [hwanted, ok.injEq] at hidx'; subst hidx'
-  obtain ⟨hpos, hunh, n, hn_get, hku, hwy, htries, hspaced⟩ := hok hidx_lt
+  obtain ⟨hpos, n, hn_get, hku, hwy, htries, hspaced⟩ := hok hidx_lt
   unfold fictionet_layer_link.Link.write_request
   rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok]
   have hne8 : idx ≠ 8#usize := fun e => by rw [e] at hidx_lt; simp at hidx_lt
@@ -1768,9 +1692,19 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       rw [hmj, hku] at hmk; cases hmk
     · exact inv.nb_nodup j idx.val hj8 hidx_lt hji _ _ (List.getElem?_eq_getElem hj) hn_get
         (by rw [hmk]; decide) (by rw [hku]; decide) haddr
-  have hover : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
-    intro u hu; rw [hu] at hunh; exact hunh
   obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, hfresh0, ndFlush⟩ := inv.flush_expired_with_nd
+  have hover : ∀ u, q0.arp.heldBack = some u → u + s.keep_ms.val ≤ s.now.val := by
+    -- Not proved, and false as typed. The native batch (2b1eef25ed) removed the ARP
+    -- hold-back: a peer's place gives way at once and this host's request for the address
+    -- it held goes as soon as its one-second spacing allows. The station spec
+    -- (RfcFormLinkStation: `Station.Step` `.forget` needs `HoldBackOver`, and `.request`
+    -- needs RFC 826's table without the target) still refuses that request until one
+    -- timeout after the hold-back started. Run: in `layers/link/tests/link.rs`, eight peers
+    -- learned at 10..17, a ninth at 20 takes the place of the first (YOU), and
+    -- `want(30, hop(YOU))` sends a broadcast request for YOU at 30 (one request, broadcast),
+    -- while RFC 826's table holds YOU's pair (added at 10) until 60010 and no hold-back
+    -- started at 10 or later is over before 60010.
+    sorry
   obtain ⟨esU, q1, hrunsU, hsilU, hclkU, -, ndForget, inv1, hfresh1, hnone⟩ :=
     inv0.forget_unkept n0.address hover hnot_cached hfresh0
   let es1 := es0 ++ esU
@@ -1919,6 +1853,28 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   have hinv' : StateInv c s' q' :=
     { inv1 with
       clock_eq := rfl
+      beyond_used := fun i hi row hrow => by
+        change s.neighbours_used.val ≤ i at hi
+        change s'.neighbours.val[i]? = some row at hrow
+        rw [hs1_nb_val] at hrow
+        by_cases hii : i = idx.val
+        · subst hii
+          have hempty := (inv1.beyond_used idx.val hi n0 hn_get).1
+          rw [hku] at hempty; cases hempty
+        · rw [List.getElem?_set_ne (Ne.symm hii)] at hrow
+          exact inv1.beyond_used i hi row hrow
+      hint_agrees := fun hu => by
+        obtain ⟨m, hm, hres, rest⟩ := inv1.hint_agrees hu
+        simp only [Array.val_to_slice] at hm ⊢
+        have hne : s.neighbour_hint.at.val ≠ idx.val := by
+          intro h
+          rw [h, hn_get, Option.some.injEq] at hm
+          subst hm
+          rw [hku] at hres; cases hres
+        refine ⟨m, ?_, hres, rest⟩
+        change (s'.neighbours.val)[s.neighbour_hint.at.val]? = some m
+        rw [hs1_nb_val, List.getElem?_set_ne (Ne.symm hne)]
+        exact hm
       owed_nd_rel := by
         obtain ⟨d, lv, h1, h2, h3⟩ := inv1.owed_nd_rel
         refine ⟨d, lv, h1, fun x hx => ?_,
