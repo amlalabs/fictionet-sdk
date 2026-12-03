@@ -172,7 +172,7 @@ theorem params_loop_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m 
       ∃ b d', server.select.parameters_loop d c.pools c.values c.explicit c.clients c.classes
           c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
           c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items p k r j prm code = ok (b, d') ∧ DraftOk d' ∧
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max p k r j prm code = ok (b, d') ∧ DraftOk d' ∧
         (b = true → itemsOf d' = itemsOf d ++ paramList ⟨c, p, k, r, j, prm⟩ code.val) ∧
         (d.count.val + (paramList ⟨c, p, k, r, j, prm⟩ code.val).length ≤ 160 →
           d.used.val + usedOf (paramList ⟨c, p, k, r, j, prm⟩ code.val) ≤ 548 → b = true) := by
