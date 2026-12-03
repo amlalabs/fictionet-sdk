@@ -330,34 +330,6 @@ theorem u32_sat_sub_val (a b : U32) :
   scalar_tac
 
 
-section Probe
-variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe : Type}
-example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
-    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
-  unfold Host.payload_max4; simp only [hl]
-example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
-    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
-  unfold Host.payload_max4; rw [hl]; dsimp only
-example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
-    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
-  unfold Host.payload_max4; simp [hl]
-example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
-    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
-  unfold Host.payload_max4; rw [hl]; split; simp_all; simp_all
-example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
-    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
-  unfold Host.payload_max4; simp only [hl, Bool.false_eq_true, ↓reduceIte]
-example (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) (dst : U32) (b6 : Bool)
-    (hl : h.learned_pmtu = (false, b6)) : Host.payload_max4 mem h dst = ok h.payload_max.1 := by
-  simp only [Host.payload_max4, hl, Bool.false_eq_true, ↓reduceIte]
-end Probe
-
 theorem u64_sat_sub_val (a b : U64) :
     (core.num.U64.saturating_sub a b).val = a.val - b.val := by
   change (max 0 (a.val - b.val)) % 2 ^ UScalarTy.U64.numBits = _
@@ -464,11 +436,10 @@ theorem payload_max4_native (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
     have hslot : pathSlot4 s n.val dst = e := by
       rw [pathSlot4_eq s n.val dst (by rw [← hiv]; exact hlt), hev]
       simp only [hiv]
-    simp only [hslot, hs, lift, bind_ok, hi, he, ↓reduceIte, Bool.true_and]
-    dsimp only
-    simp only [hs, bind_ok, hi, he]
-    by_cases hh : ((e.mtu != 0#u16 && decide (e.destination = dst)) && decide (h.now < e.expires)) = true
-    · rw [if_pos hh, if_pos hh]
+    have hconv : core.convert.num.FromU32U16.from e.mtu = UScalar.cast .U32 e.mtu := rfl
+    rw [hslot]
+    by_cases hh : (e.mtu ≠ 0#u16 ∧ e.destination = dst) ∧ h.now < e.expires
+    · obtain ⟨⟨hz, hd⟩, ht⟩ := hh
       let payload := core.num.U32.saturating_sub (UScalar.cast .U32 e.mtu) (UScalar.cast .U32 v4.HEADER)
       have hval : payload.val = e.mtu.val - 20 := by
         unfold payload
@@ -478,13 +449,30 @@ theorem payload_max4_native (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
           scalar_tac
         rw [Nat.mod_eq_of_lt h1, v4_header_val]
         rfl
-      change ∃ r, (if payload < link then ok payload else ok link) = ok r ∧
-        r.val = min link.val (e.mtu.val - 20)
       by_cases hb : payload < link
-      · exact ⟨payload, by simp [hb], by rw [← hval, min_eq_right (Nat.le_of_lt hb)]⟩
-      · exact ⟨link, by simp [hb], by rw [← hval, min_eq_left (Nat.le_of_not_gt hb)]⟩
-    · rw [if_neg hh, if_neg hh]
-      exact ⟨link, rfl, rfl⟩
+      · refine ⟨payload, by simp [hs, lift, hi, he, hz, hd, ht, hconv, hb, payload], ?_⟩
+        simp only [hz, hd, ht, bne_iff_ne, ne_eq, not_false_eq_true, decide_true, Bool.and_self,
+          Bool.true_and, ↓reduceIte]
+        rw [← hval, min_eq_right (Nat.le_of_lt hb)]
+      · refine ⟨link, by simp [hs, lift, hi, he, hz, hd, ht, hconv, hb, payload], ?_⟩
+        simp only [hz, hd, ht, bne_iff_ne, ne_eq, not_false_eq_true, decide_true, Bool.and_self,
+          Bool.true_and, ↓reduceIte]
+        rw [← hval, min_eq_left (Nat.le_of_not_gt hb)]
+    · refine ⟨link, ?_, ?_⟩
+      · by_cases hz : e.mtu = 0#u16
+        · simp [hs, lift, hi, he, hz]
+        · by_cases hd : e.destination = dst
+          · have ht : ¬ h.now < e.expires := fun ht => hh ⟨⟨hz, hd⟩, ht⟩
+            simp [hs, lift, hi, he, hz, hd, ht]
+          · simp [hs, lift, hi, he, hz, hd]
+      · have : ((e.mtu != 0#u16 && decide (e.destination = dst)) && decide (h.now < e.expires)) = false := by
+          by_cases hz : e.mtu = 0#u16
+          · simp [hz]
+          · by_cases hd : e.destination = dst
+            · have ht : ¬ h.now < e.expires := fun ht => hh ⟨⟨hz, hd⟩, ht⟩
+              simp [hz, hd, ht]
+            · simp [hd]
+        simp [this]
 
 /-- The configured IPv4 path MTU floor, at least 68 (`Host::lower_pmtu4`). -/
 def floorU4 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4 G6 Pe) : U16 :=
@@ -545,14 +533,111 @@ theorem lower_pmtu4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 G4
   have hconv : ∀ x : U16, core.convert.num.FromU32U16.from x = UScalar.cast .U32 x := fun _ => rfl
   have hhdr : (UScalar.cast .U32 v4.HEADER).val = 20 := by
     rw [UScalar.cast_val_eq, v4_header_val]; rfl
-  unfold Host.lower_pmtu4
-  simp only [lift, bind_ok, hconv]
+  have hFdef : core.cmp.impls.OrdU16.max h.config.ipv4_path_mtu_floor
+      fictionet_proto_ip.ipv4.MIN_FORWARD_MTU = floorU4 h := rfl
+  unfold Host.lower_pmtu4 lowerKeeps4
+  simp only [lift, bind_ok, hconv, hFdef]
   rcases hc : h.path_mtu_entries with ⟨n, n6⟩
   rcases hl : h.learned_pmtu with ⟨b, b6⟩
   rcases hx : h.config.path_mtu_expiry_ms with ⟨ex, ex6⟩
-  unfold lowerKeeps4
-  simp only [hc, hl, hx]
-  done
+  rw [hc] at hcount
+  have hrow : rowOf4 h dst mtu = { destination := dst, mtu := core.cmp.impls.OrdU16.max mtu (floorU4 h),
+      expires := core.num.U64.saturating_add h.now ex,
+      floor := if mtu < floorU4 h then PathFloor.Held else PathFloor.Above } := by
+    simp only [rowOf4, hx]
+  by_cases hn0 : n = 0#usize
+  · have hn0v : n.val = 0 := by rw [hn0]; rfl
+    refine ⟨h, by simp [hn0], fun _ => rfl, fun hk => absurd (Or.inl (by simpa using hn0v)) hk⟩
+  have hpos : 0 < n.val := by
+    rcases Nat.eq_zero_or_pos n.val with h0 | h0
+    · exact absurd (UScalar.eq_of_val_eq (by simpa using h0)) hn0
+    · exact h0
+  simp only at hcount
+  obtain ⟨r, hr, hrv⟩ := payload_max4_native mem h hs (fun _ => by rw [hc]; exact ⟨hpos, hcount⟩) dst
+  have hrle : r.val ≤ h.payload_max.1.val := hrv ▸ payload4_le h s dst
+  obtain ⟨cur, hcur, hcurv⟩ := ok_of_spec
+    (UScalar.add_spec (x := r) (y := UScalar.cast .U32 v4.HEADER) (by rw [hhdr]; omega))
+  have hcurN : cur.val = payload4 h s dst + 20 := by rw [hcurv, hhdr, hrv]
+  obtain ⟨i, hi, hiv⟩ := slot4_spec dst n hpos
+  have hlt : i.val < s.length := by rw [hiv]; exact lt_of_lt_of_le (Nat.mod_lt _ hpos) hcount
+  obtain ⟨e, he, hev⟩ := ok_of_spec (Slice.index_usize_spec s i hlt)
+  have hslot : pathSlot4 s n.val dst = e := by
+    rw [pathSlot4_eq s n.val dst (by rw [← hiv]; exact hlt), hev]
+    simp only [hiv]
+  obtain ⟨s2, hupd, hs2⟩ := ok_of_spec (Slice.update_spec s i (rowOf4 h dst mtu) hlt)
+  have hlen2 : s2.length = s.length := by rw [hs2]; simp
+  have hwrite : ∃ s', mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref (back s2) = ok s' ∧
+      s'.val = s.val.set (dst.val % n.val) (rowOf4 h dst mtu) :=
+    ⟨s2, hwb s2 hlen2, by rw [hs2, Slice.set_val_eq, hiv]⟩
+  rw [hrow] at hupd
+  simp only [hslot]
+  rcases Nat.lt_trichotomy cur.val (max mtu.val (floorU4 h).val) with hA | hC | hB
+  · have hgt : UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) > cur := by
+      show cur.val < (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val
+      rw [hcastm]; exact hA
+    refine ⟨h, by simp [hn0, hr, hcur, hgt], fun _ => rfl, fun hk => absurd (Or.inr (Or.inl (by omega))) hk⟩
+  · have hgt : ¬ UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) > cur := by
+      show ¬ cur.val < (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val
+      rw [hcastm]; omega
+    have heqc : UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) = cur :=
+      UScalar.eq_of_val_eq (by rw [hcastm]; exact hC.symm)
+    by_cases hheld : mtu < floorU4 h
+    · simp only [hheld, ↓reduceIte] at hupd
+      have hheldN : mtu.val < (floorU4 h).val := hheld
+      refine ⟨{ h with learned_pmtu := (true, b6), pmtu4 := back s2 }, ?_, fun hk => ?_,
+        fun _ => ⟨by simp [hl], hwrite⟩⟩
+      · simp [hn0, hr, hcur, hgt, heqc, hheld, hi, hmut, hupd, hc, hl]
+      · exfalso
+        rcases hk with h0 | h1 | ⟨_, h2, _⟩ <;> omega
+    · have hheldN : ¬ mtu.val < (floorU4 h).val := hheld
+      obtain ⟨half, hhalf, hhalfv⟩ := UScalar.div_spec ex (y := 2#u64) (by decide)
+      have hhalfN : half.val = ex.val / 2 := hhalfv
+      have hsub : (h.now < core.num.U64.saturating_sub e.expires half) ↔
+          h.now.val < e.expires.val - ex.val / 2 := by
+        show h.now.val < (core.num.U64.saturating_sub e.expires half).val ↔ _
+        rw [u64_sat_sub_val, hhalfN]
+      by_cases hkeep : ¬ (e.mtu ≠ 0#u16 ∧ e.destination = dst) ∨
+          h.now.val < e.expires.val - ex.val / 2
+      · refine ⟨h, ?_, fun _ => rfl, fun hk => absurd (Or.inr (Or.inr ⟨by omega, by omega, hkeep⟩)) hk⟩
+        rcases hkeep with hsame | hnow
+        · by_cases hz : e.mtu = 0#u16
+          · simp [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hz, hx]
+          · have hd : ¬ e.destination = dst := fun hd => hsame ⟨hz, hd⟩
+            simp [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hd, hx]
+        · have ht : h.now < core.num.U64.saturating_sub e.expires half := hsub.mpr hnow
+          simp [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, ht, hx]
+      · simp only [hheld, ↓reduceIte] at hupd
+        have hz : e.mtu ≠ 0#u16 := fun hz => hkeep (Or.inl (fun hh => hh.1 hz))
+        have hd : e.destination = dst := Classical.byContradiction fun hd =>
+          hkeep (Or.inl (fun hh => hd hh.2))
+        have ht : ¬ h.now < core.num.U64.saturating_sub e.expires half := fun ht =>
+          hkeep (Or.inr (hsub.mp ht))
+        refine ⟨{ h with learned_pmtu := (true, b6), pmtu4 := back s2 }, ?_, fun hk => ?_,
+          fun _ => ⟨by simp [hl], hwrite⟩⟩
+        · simp [hn0, hr, hcur, hgt, heqc, hheld, hi, hs, he, hhalf, hz, hd, ht, hmut, hupd, hc, hl, hx]
+        · exfalso
+          rcases hk with h0 | h1 | ⟨_, _, h3⟩
+          · omega
+          · omega
+          · exact hkeep (Or.inr (by
+              rcases h3 with h3 | h3
+              · exact absurd ⟨hz, hd⟩ h3
+              · exact h3))
+  · have hgt : ¬ UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) > cur := by
+      show ¬ cur.val < (UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h))).val
+      rw [hcastm]; omega
+    have hne : ¬ UScalar.cast .U32 (core.cmp.impls.OrdU16.max mtu (floorU4 h)) = cur := fun h' => by
+      have := congrArg UScalar.val h'
+      rw [hcastm] at this; omega
+    refine ⟨{ h with learned_pmtu := (true, b6), pmtu4 := back s2 }, ?_, fun hk => ?_,
+      fun _ => ⟨by simp [hl], hwrite⟩⟩
+    · by_cases hheld : mtu < floorU4 h
+      · simp only [hheld, ↓reduceIte] at hupd
+        simp [hn0, hr, hcur, hgt, hne, hheld, hi, hmut, hupd, hc, hl]
+      · simp only [hheld, ↓reduceIte] at hupd
+        simp [hn0, hr, hcur, hgt, hne, hheld, hi, hmut, hupd, hc, hl]
+    · exfalso
+      rcases hk with h0 | h1 | ⟨h2, _, _⟩ <;> omega
 
 end Native4
 
