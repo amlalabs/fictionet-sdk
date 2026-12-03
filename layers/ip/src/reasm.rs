@@ -37,6 +37,9 @@ pub const PAGE_BYTES: usize = 4 + PAGE + PAGE / 8;
 const UNKNOWN: usize = usize::MAX;
 /// No page: a list's end, or a slot with no page.
 const NO_PAGE: u16 = u16::MAX;
+/// The most pages the memory has: a page is named by a `u16` below
+/// `NO_PAGE` (`Layout` caps the pages at this).
+pub const PAGES_MAX: usize = NO_PAGE as usize;
 /// The index a free page carries.
 const FREE_PAGE: u16 = u16::MAX - 1;
 
@@ -52,8 +55,13 @@ pub const fn pages_for(data_max: usize) -> usize {
 /// pages.
 #[must_use]
 pub const fn arena_bytes(data_max: usize, pages: usize) -> usize {
-    HEAD.saturating_add(data_max)
-        .saturating_add(pages.saturating_mul(PAGE_BYTES))
+    // Not `saturating_mul`: Aeneas has no model of it.
+    let octets = if pages > usize::MAX / PAGE_BYTES {
+        usize::MAX
+    } else {
+        pages * PAGE_BYTES
+    };
+    HEAD.saturating_add(data_max).saturating_add(octets)
 }
 
 /// The memory the layer needs to reassemble datagrams of up to `data_max`
@@ -569,10 +577,12 @@ impl<M: Memory> Reassembly<M> {
             let next = self.next_page(page as usize);
             if index * PAGE < length {
                 let (_, to) = span(index, 0, length);
-                let base = self.page_base(page as usize) + 4;
-                self.memory
-                    .as_mut()
-                    .copy_within(base..base + to, HEAD + index * PAGE);
+                // The page's data, from the pages after the assembly area
+                // (not `copy_within`: Aeneas has no model of it).
+                let from = (page as usize) * PAGE_BYTES + 4;
+                let into = HEAD + index * PAGE;
+                let (area, pages) = self.memory.as_mut().split_at_mut(HEAD + self.data_max);
+                area[into..into + to].copy_from_slice(&pages[from..from + to]);
             }
             page = next;
         }

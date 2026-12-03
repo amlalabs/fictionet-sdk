@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_call_time
-public import FictionetLayerIp.Groups.core_ops_range_Bound
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.PathFloor
@@ -121,29 +120,29 @@ def reasm.Reassembly.assemble_loop
     then
       let (_, «to») ← reasm.span index 0#usize length
       let i11 ← lift (UScalar.cast .Usize page)
-      let i12 ←
-        reasm.Reassembly.page_base memoryMemoryInst
-          {
-            memory := t,
-            slots := t1,
-            count := i,
-            data_max := i1,
-            pages := i2,
-            free_pages := i3,
-            holding := i4,
-            assembled := i5,
-            earliest := i6
-          } i11
-      let base ← i12 + 4#usize
+      let i12 ← reasm.PAGE_BYTES
+      let i13 ← i11 * i12
+      let «from» ← i13 + 4#usize
+      let into ← reasm.HEAD + i10
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut t
-      let i13 ← base + «to»
-      let i14 ← reasm.HEAD + i10
-      let s1 ←
-        core.slice.Slice.copy_within
-          (core.ops.range.Range.Insts.CoreOpsRangeRangeBounds Std.Usize)
-          core.marker.CopyU8 s { start := base, «end» := i13 } i14
-      let t2 := as_mut_back s1
+      let i14 ← reasm.HEAD + i1
+      let ((area, pages), split_at_mut_back) ←
+        core.slice.Slice.split_at_mut s i14
+      let i15 ← into + «to»
+      let (s1, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) area
+          { start := into, «end» := i15 }
+      let i16 ← «from» + «to»
+      let s2 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) pages
+          { start := «from», «end» := i16 }
+      let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
+      let area1 := index_mut_back s3
+      let s4 := split_at_mut_back (area1, pages)
+      let t2 := as_mut_back s4
       reasm.Reassembly.assemble_loop memoryMemoryInst t2 t1 i i1 i2 i3 i4 i5 i6
         length next
     else
