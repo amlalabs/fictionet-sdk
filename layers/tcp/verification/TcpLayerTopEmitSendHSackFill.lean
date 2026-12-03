@@ -5,9 +5,13 @@ import TcpLayerTopEmitSendCtx
 `held_of_ctx` is the held-octet clause of `TcpProtoSpec.SendRules` for the emitted
 transmission: `emitSendLocal` reads `held` off the receive queue, so it holds with no premise.
 
-`sackBlocks_of_ctx` is the SACK-option clause (RFC 2018 §4, §8). Not proved: `EmitSendCtx`
-has no fact tying the native first block (`recv_cold.early_last`, `fill_sack`) to the newest
-segment received (`sackTrigger`), which the first-block rule of `SackOptionOk` reads. -/
+`sackBlocks_of_ctx` is the SACK-option clause (RFC 2018 §4, §8). Not proved: false as typed.
+Run `layers/tcp/tests/falsify_sack_first_block.rs`: five octets with FIN at RCV.NXT+10 are held
+and the FIN kept at RCV.NXT+15; then five octets at RCV.NXT+20 (window 65535, taken) are the
+newest segment (`sackTrigger`: firstSeq RCV.NXT+20, len 5, advancedAck false). `hold_early`
+drops them (`fin_room`) without moving `recv_cold.early_last`, and the ACK goes out with the one
+block [RCV.NXT+10, RCV.NXT+15). `SackOptionOk` needs RCV.NXT+20 in the first block (first-block
+rule), and the D-SACK arm needs the block inside RCV.NXT+20..+25: neither holds. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

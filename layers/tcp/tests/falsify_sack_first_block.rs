@@ -153,7 +153,7 @@ const F_ACK: u8 = 0x10;
 
 #[test]
 fn sack_first_block_misses_newest_segment_past_kept_fin() {
-    let (mut a, mut b) = pair_at(false, 1);
+    let (a, mut b) = pair_at(false, 1);
     assert_eq!(b.rows[0].incarnation.agreed.sack, fictionet_layer_tcp::Sack::On);
     let _ = a;
     let now = 1u64;
