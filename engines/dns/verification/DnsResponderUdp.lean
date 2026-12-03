@@ -111,7 +111,8 @@ private theorem multicast_bits (x : BitVec 8) :
 private theorem broadcast_bits (x0 x1 x2 x3 : BitVec 8) :
     x0 &&& x1 &&& x2 &&& x3 = 255#8 ↔
       (⟨x0⟩ : UInt8) = 255 ∧ (⟨x1⟩ : UInt8) = 255 ∧ (⟨x2⟩ : UInt8) = 255 ∧ (⟨x3⟩ : UInt8) = 255 := by
-  simp only [byte_eq_255]; bv_decide
+  have h : (255#8 : BitVec 8) = BitVec.allOnes 8 := rfl
+  simp only [byte_eq_255, h, BitVec.and_eq_allOnes_iff, and_assoc]
 
 /-- `group` holds exactly for a group address. -/
 theorem group_spec (e : Endpoint) :
