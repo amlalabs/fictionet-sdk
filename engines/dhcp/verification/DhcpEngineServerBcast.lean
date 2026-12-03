@@ -187,14 +187,14 @@ theorem nth_explicit_spec (c : server.config.Config) (code : U8) :
         server.budget.nth_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items code k j = ok r.value) ∧
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j = ok r.value) ∧
       (((c.explicit.val.drop j.val).filter (fun r => r.code == code)).length ≤ k.val →
         ∃ k' : Usize, k'.val = k.val - ((c.explicit.val.drop j.val).filter
             (fun r => r.code == code)).length ∧
           server.budget.nth_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
             c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
             c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-            c.client_id_bytes_max c.vendor_items code k j = server.budget.nth_client_span { c with } code k') := by
+            c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j = server.budget.nth_client_span { c with } code k') := by
   intro n
   induction n with
   | zero =>
@@ -232,11 +232,11 @@ theorem nth_explicit_spec (c : server.config.Config) (code : U8) :
         have hrun : server.budget.nth_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
             c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
             c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-            c.client_id_bytes_max c.vendor_items code k j =
+            c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j =
             server.budget.nth_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
             c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
             c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-            c.client_id_bytes_max c.vendor_items code k1 j1 := by
+            c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k1 j1 := by
           rw [server.budget.nth_span_loop]
           simp only [lt_len j c.explicit hj, ↓reduceIte, DhcpEncode.slice_idx _ j hj, bind_ok, hc, hk,
             hk1, hj1]
@@ -253,11 +253,11 @@ theorem nth_explicit_spec (c : server.config.Config) (code : U8) :
       have hrun : server.budget.nth_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items code k j =
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j =
           server.budget.nth_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items code k j1 := by
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j1 := by
         rw [server.budget.nth_span_loop]
         simp only [lt_len j c.explicit hj, ↓reduceIte, DhcpEncode.slice_idx _ j hj, bind_ok, hc, hj1]
       rw [hrun]
@@ -269,14 +269,14 @@ theorem nth_clients_spec (c : server.config.Config) (code : U8) :
         server.budget.nth_client_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items code k j = ok r.value) ∧
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j = ok r.value) ∧
       (((c.clients.val.drop j.val).filter (fun r => r.code == code)).length ≤ k.val →
         ∃ k' : Usize, k'.val = k.val - ((c.clients.val.drop j.val).filter
             (fun r => r.code == code)).length ∧
           server.budget.nth_client_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
             c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
             c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-            c.client_id_bytes_max c.vendor_items code k j = server.budget.nth_class_span { c with } code k') := by
+            c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j = server.budget.nth_class_span { c with } code k') := by
   intro n
   induction n with
   | zero =>
@@ -314,11 +314,11 @@ theorem nth_clients_spec (c : server.config.Config) (code : U8) :
         have hrun : server.budget.nth_client_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
             c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
             c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-            c.client_id_bytes_max c.vendor_items code k j =
+            c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j =
             server.budget.nth_client_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
             c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
             c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-            c.client_id_bytes_max c.vendor_items code k1 j1 := by
+            c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k1 j1 := by
           rw [server.budget.nth_client_span_loop]
           simp only [lt_len j c.clients hj, ↓reduceIte, DhcpEncode.slice_idx _ j hj, bind_ok, hc, hk,
             hk1, hj1]
@@ -335,11 +335,11 @@ theorem nth_clients_spec (c : server.config.Config) (code : U8) :
       have hrun : server.budget.nth_client_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items code k j =
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j =
           server.budget.nth_client_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items code k j1 := by
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j1 := by
         rw [server.budget.nth_client_span_loop]
         simp only [lt_len j c.clients hj, ↓reduceIte, DhcpEncode.slice_idx _ j hj, bind_ok, hc, hj1]
       rw [hrun]
@@ -351,14 +351,14 @@ theorem nth_classes_spec (c : server.config.Config) (code : U8) :
         server.budget.nth_class_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items code k j = ok r.value) ∧
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j = ok r.value) ∧
       (((c.classes.val.drop j.val).filter (fun r => r.code == code)).length ≤ k.val →
         ∃ k' : Usize, k'.val = k.val - ((c.classes.val.drop j.val).filter
             (fun r => r.code == code)).length ∧
           server.budget.nth_class_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
             c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
             c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-            c.client_id_bytes_max c.vendor_items code k j = server.budget.nth_subnet_span { c with } code k') := by
+            c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j = server.budget.nth_subnet_span { c with } code k') := by
   intro n
   induction n with
   | zero =>
@@ -396,11 +396,11 @@ theorem nth_classes_spec (c : server.config.Config) (code : U8) :
         have hrun : server.budget.nth_class_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
             c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
             c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-            c.client_id_bytes_max c.vendor_items code k j =
+            c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j =
             server.budget.nth_class_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
             c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
             c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-            c.client_id_bytes_max c.vendor_items code k1 j1 := by
+            c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k1 j1 := by
           rw [server.budget.nth_class_span_loop]
           simp only [lt_len j c.classes hj, ↓reduceIte, DhcpEncode.slice_idx _ j hj, bind_ok, hc, hk,
             hk1, hj1]
@@ -417,11 +417,11 @@ theorem nth_classes_spec (c : server.config.Config) (code : U8) :
       have hrun : server.budget.nth_class_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items code k j =
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j =
           server.budget.nth_class_span_loop c.pools c.values c.explicit c.clients c.classes c.subnets
           c.recognized c.host c.default_lease c.maximum_lease c.lease_requests c.offer_hold_ms
           c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items code k j1 := by
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j1 := by
         rw [server.budget.nth_class_span_loop]
         simp only [lt_len j c.classes hj, ↓reduceIte, DhcpEncode.slice_idx _ j hj, bind_ok, hc, hj1]
       rw [hrun]
@@ -643,7 +643,7 @@ theorem bl_loop (c : server.config.Config) (hc : CfgOk c) (b : U32) (n : Usize)
       ∀ res, server.budget.broadcast_legal_loop c.pools c.values c.explicit c.clients c.classes
           c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
           c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items b n ok1 i = ok res → res = true →
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max b n ok1 i = ok res → res = true →
         ok1 = true ∧ ∀ j (hj : j < (allSpans c 1#u8).length), i.val ≤ j →
           Dhcp.legalBroadcast (some (Dhcp.word32 (spanOf c.values.val
             ((allSpans c 1#u8)[j]'hj)) 0)) (ip b) = true := by
@@ -707,7 +707,7 @@ theorem cbl_loop (c : server.config.Config) (hc : CfgOk c) (n : Usize)
       ∀ res, server.budget.configured_broadcasts_legal_loop c.pools c.values c.explicit c.clients
           c.classes c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
           c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items n i ok1 = ok res → res = true →
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max n i ok1 = ok res → res = true →
         ok1 = true ∧ ∀ j (hj : j < (allSpans c 28#u8).length), i.val ≤ j →
           LegalB c (Dhcp.word32 (spanOf c.values.val ((allSpans c 28#u8)[j]'hj)) 0) := by
   intro k
@@ -754,7 +754,7 @@ theorem dbl_loop (c : server.config.Config) (hc : CfgOk c) :
       ∀ res, server.budget.default_broadcasts_legal_loop c.pools c.values c.explicit c.clients
           c.classes c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
           c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max c.vendor_items i ok1 = ok res → res = true →
+          c.client_id_bytes_max c.vendor_items c.hardware_clients_max i ok1 = ok res → res = true →
         ok1 = true ∧ ∀ j (hj : j < c.pools.val.length), i.val ≤ j →
           LegalB c (ip (c.pools.val[j].network ||| ~~~ c.pools.val[j].mask)) := by
   intro k
