@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Host_path_mtu_clock
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.Stack
 @[expose] public section

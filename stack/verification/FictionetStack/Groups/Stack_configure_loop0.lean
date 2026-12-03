@@ -12,7 +12,7 @@ public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Host_add4
 public import FictionetLayerIp.Groups.Host_impl_address_limits
 public import FictionetLayerIp.Groups.Ip_configured
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.mask4
@@ -562,8 +562,7 @@ def Stack.with_layers
           link := l,
           ip,
           negative_advice_count := 0#u64,
-          link_failed := false,
-          udp_fragment_id := 0#u32
+          link_failed := false
         } s1 0#usize s2 0#usize 0#u32 0#u128
     ok (some stack)
 

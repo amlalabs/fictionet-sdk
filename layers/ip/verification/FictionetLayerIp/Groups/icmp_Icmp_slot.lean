@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Icmp
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.icmp_Icmp_reply_room
 @[expose] public section

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetLayerIp.Groups.routes_Route6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_next_hop6_v6
 @[expose] public section

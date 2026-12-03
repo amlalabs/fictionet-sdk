@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.core_num_Usize_saturating_mul
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.multicast_NO_GROUP4
@@ -52,14 +52,12 @@ structure memory.Limits where
     Source: 'layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.layout (limits : memory.Limits) : Result memory.Layout := do
-  let capped ←
+  let data_max ←
     if limits.data_max > reasm.DATA_MAX
     then ok reasm.DATA_MAX
     else ok limits.data_max
-  let i ← capped / 8#usize
-  let data_max ← i * 8#usize
-  let i1 ← reasm.arena_bytes data_max limits.pages
-  let i2 ← core.num.Usize.saturating_mul limits.messages limits.message_bytes
+  let i ← reasm.arena_bytes data_max limits.pages
+  let i1 ← core.num.Usize.saturating_mul limits.messages limits.message_bytes
   ok
     {
       addresses4 := limits.addresses4,
@@ -71,10 +69,10 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
       slots := limits.slots,
       pages := limits.pages,
       data_max,
-      reassembly_bytes := i1,
+      reassembly_bytes := i,
       messages := limits.messages,
       message_bytes := limits.message_bytes,
-      messages_bytes := i2,
+      messages_bytes := i1,
       peers := limits.peers
     }
 

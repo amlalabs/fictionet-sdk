@@ -6,7 +6,7 @@ public import FictionetProtoIp.Groups.icmp_quads
 public import FictionetProtoIp.Groups.ipv6_HEADER
 public import FictionetProtoIp.Groups.ipv6_ICMPV6
 public import FictionetProtoIp.Groups.ipv6_Outgoing
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_slot
 public import FictionetLayerIp.Groups.icmp_Icmp_push
 public import FictionetLayerIp.Groups.Acquiring

@@ -7,7 +7,7 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.initialization4

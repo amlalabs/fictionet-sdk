@@ -7,8 +7,9 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetProtoIp.Groups.ipv4_put64
 public import FictionetProtoIp.Groups.ipv6_FRAGMENT
 public import FictionetProtoIp.Groups.ipv6_fragment_octets
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.v6_HEADER
+public import FictionetLayerIp.Groups.Host_dont_fragment4
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
@@ -88,13 +89,25 @@ def Ip.wrap_packet
             { self.host with config := c, now := i } source destination
             request.tos
         else ok { self.host with config := c, now := i }
-      let (identification, dont_fragment, more, offset) ←
+      let (host1, identification, dont_fragment, more, offset) ←
         match fragment with
-        | none => ok (0#u16, true, false, 0#u16)
+        | none =>
+          do
+          let b ← Host.dont_fragment4 memoryMemoryInst host destination
+          let (h, i2) ←
+            if b
+            then ok (host, 0#u16)
+            else
+              do
+              let i3 ←
+                lift (core.num.U32.wrapping_add host.identification 1#u32)
+              let i4 ← lift (UScalar.cast .U16 host.identification)
+              ok ({ host with identification := i3 }, i4)
+          ok (h, i2, b, false, 0#u16)
         | some part =>
           do
           let i2 ← lift (UScalar.cast .U16 part.identification)
-          ok (i2, false, part.more, part.offset)
+          ok (host, i2, false, part.more, part.offset)
       match fragment with
       | none =>
         let (_, out1) ←
@@ -108,7 +121,7 @@ def Ip.wrap_packet
               source,
               destination
             }
-        ok ({ self with host }, out1)
+        ok ({ self with host := host1 }, out1)
       | some _ =>
         let (_, out1) ←
           fictionet_proto_ip.ipv4.write_fragment out
@@ -121,7 +134,7 @@ def Ip.wrap_packet
               source,
               destination
             } more offset
-        ok ({ self with host }, out1)
+        ok ({ self with host := host1 }, out1)
     | fictionet_core.addresses.Address.V6 _ =>
       ok ({ self with host := { self.host with config := c, now := i } }, out)
   | fictionet_core.addresses.Address.V6 s =>

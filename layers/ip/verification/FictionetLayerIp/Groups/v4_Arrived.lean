@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ip_protocol_TCP
 public import FictionetProtoIp.Groups.ipv4_Header
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4

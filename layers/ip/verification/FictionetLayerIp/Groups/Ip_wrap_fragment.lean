@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.SourceFragment
 @[expose] public section

@@ -8,7 +8,7 @@ public import FictionetProtoIp.Groups.ip_Direction
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetProtoIp.Groups.ipv4_options_checked
 public import FictionetLayerIp.Groups.reasm_Version
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick

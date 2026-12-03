@@ -10,7 +10,7 @@ public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.owed_outgoing
 public import FictionetLayerTcp.Groups.after
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.output_Conn_resend_waits
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn

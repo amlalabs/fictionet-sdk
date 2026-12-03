@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Version
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_peer_allows
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Acquiring

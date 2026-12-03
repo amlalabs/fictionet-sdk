@@ -9,7 +9,7 @@ public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.ipv4_rejoin
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Acquiring

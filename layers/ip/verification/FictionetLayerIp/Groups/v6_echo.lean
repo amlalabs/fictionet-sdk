@@ -5,7 +5,7 @@ public import FictionetProtoIp.Groups.icmp_Echo
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetLayerIp.Groups.reasm_Version
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_reply_room
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_reply_allowed

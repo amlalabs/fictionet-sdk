@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetProtoIp.Groups.ipv4_HEADER_MIN
 public import FictionetProtoIp.Groups.ipv4_put64
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_slot
 public import FictionetLayerIp.Groups.icmp_Icmp_push
 public import FictionetLayerIp.Groups.igmp_PROTOCOL

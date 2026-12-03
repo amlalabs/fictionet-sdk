@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.SynOptions
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.owed_outgoing
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

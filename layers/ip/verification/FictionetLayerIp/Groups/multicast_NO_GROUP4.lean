@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Icmp
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.NO_CIDR4
@@ -150,6 +150,7 @@ def Host.new
       address_limits := (i, i1),
       last4 := (0#u32, none),
       last4_source := 0#u32,
+      identification := 0#u32,
       last6 := (0#u128, 0#u128, none),
       limit := l,
       limit4 := l,

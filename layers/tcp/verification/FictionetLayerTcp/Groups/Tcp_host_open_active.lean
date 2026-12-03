@@ -12,7 +12,7 @@ public import FictionetLayerTcp.Groups.Tcp_link_mtu_for
 public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.flow_of
 public import FictionetLayerTcp.Groups.network_of
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcp.Groups.Tcp_row_reusable

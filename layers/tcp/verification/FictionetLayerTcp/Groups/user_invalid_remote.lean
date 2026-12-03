@@ -26,7 +26,7 @@ public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.flow_of
 public import FictionetLayerTcp.Groups.Name
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.user_Conn_reset_settings

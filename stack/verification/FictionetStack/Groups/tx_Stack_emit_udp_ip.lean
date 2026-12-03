@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Ip_wrap_fragment
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.SourceFragment
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.Udp
@@ -126,9 +126,15 @@ def tx.Stack.emit_udp_ip
         if part.offset = 0#usize
         then
           let i4 ←
-            lift (core.num.U32.wrapping_add self.udp_fragment_id 1#u32)
+            lift (core.num.U32.wrapping_add i3.host.identification 1#u32)
           let out2 := index_mut_back1 s3
-          ok ({ self with ip := i3, udp_fragment_id := i4 }, udp1, out2)
+          ok
+            ({
+               self
+                 with
+                 ip :=
+                   { i3 with host := { i3.host with identification := i4 } }
+             }, udp1, out2)
         else
           let out2 := index_mut_back1 s3
           ok ({ self with ip := i3 }, udp1, out2)

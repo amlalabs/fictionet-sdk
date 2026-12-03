@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_call_time
 public import FictionetLayerIp.Groups.Pmtu6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.holds6
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_mtu6

@@ -5,7 +5,7 @@ public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.icmp_kind_and_code
 public import FictionetProtoIp.Groups.icmp_seal4
 public import FictionetProtoIp.Groups.ipv4_put64
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_slot
 public import FictionetLayerIp.Groups.icmp_Icmp_push
 public import FictionetLayerIp.Groups.v4_HEADER

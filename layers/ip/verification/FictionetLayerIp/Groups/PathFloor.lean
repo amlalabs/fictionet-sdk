@@ -29,6 +29,14 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
+/-- [fictionet_layer_ip::PathFloor]
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive PathFloor where
+| Above : PathFloor
+| Held : PathFloor
+
 /-- [fictionet_layer_ip::PathMtu4]
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
@@ -36,6 +44,7 @@ structure PathMtu4 where
   destination : Std.U32
   mtu : Std.U16
   expires : Std.U64
+  floor : PathFloor
 
 /-- Trait declaration: [fictionet_layer_ip::memory::Memory]
     Source: 'layers/ip/src/memory.rs'

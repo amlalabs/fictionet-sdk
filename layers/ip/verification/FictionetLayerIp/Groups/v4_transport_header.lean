@@ -11,7 +11,7 @@ public import FictionetProtoIp.Groups.ip_protocol_TCP
 public import FictionetProtoIp.Groups.ipv4_FRAGMENT_OFFSET_UNIT
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.reasm_Version
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_next_page
 public import FictionetLayerIp.Groups.reasm_same_key

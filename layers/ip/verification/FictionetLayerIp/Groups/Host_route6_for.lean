@@ -6,7 +6,7 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.ALL_ROUTERS6
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_pmtu6_entries

@@ -479,8 +479,6 @@ public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public import FictionetLayerTcp.Groups.memory_Layout
 public import FictionetLayerTcp.Groups.memory_sat_mul_usize
 public import FictionetLayerTcp.Groups.listener_Listener_Insts_CoreCloneClone_clone
-public import FictionetLayerTcp.Groups.Tcp_step_clock
-public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.bound_to
 public import FictionetLayerTcp.Groups.Match

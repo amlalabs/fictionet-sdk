@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_IcmpSource
 public import FictionetLayerIp.Groups.Ip_set_icmp_source
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.Stack
 @[expose] public section

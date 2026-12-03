@@ -5,7 +5,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_Icmp_reply_room
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Acquiring

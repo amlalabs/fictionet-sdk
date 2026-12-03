@@ -9,7 +9,7 @@ public import FictionetLayerTcp.Groups.SynOptions
 public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.SendParams
 public import FictionetLayerTcp.Groups.Name
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 public import FictionetLayerTcp.Groups.user_Conn_close_refusal

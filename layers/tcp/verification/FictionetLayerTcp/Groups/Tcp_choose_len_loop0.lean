@@ -7,7 +7,7 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Cookies
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.owed_outgoing
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.tick_if_not_deferred
 public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
 public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
@@ -97,9 +97,10 @@ def Tcp.choose_len
   Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed Clause0_Listeners))
   := do
+  let now1 ← seq.clock_at now
   if (self.owed_len > 0#usize) || (self.deferred_mask != 0#u8)
   then
-    let (eff, self1) ← Tcp.step_clock memoryMemoryInst self now
+    let (eff, self1) ← Tcp.step_clock memoryMemoryInst self now1
     let self2 ←
       if self1.deferred_mask != 0#u8
       then Tcp.maybe_clear_deferred memoryMemoryInst self1 eff
@@ -137,7 +138,7 @@ def Tcp.choose_len
         let start ← if self2.turn < count
                       then ok self2.turn
                       else ok 0#usize
-        Tcp.choose_len_loop0 memoryMemoryInst now self2 count start start
+        Tcp.choose_len_loop0 memoryMemoryInst now1 self2 count start start
       else ok (none, { self2 with prepared := Prepared.Nothing })
   else
     let count ←
@@ -147,7 +148,7 @@ def Tcp.choose_len
       let start ← if self.turn < count
                     then ok self.turn
                     else ok 0#usize
-      Tcp.choose_len_loop1 memoryMemoryInst now self count start start
+      Tcp.choose_len_loop1 memoryMemoryInst now1 self count start start
     else ok (none, { self with prepared := Prepared.Nothing })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause0_Listeners>}::choose]:

@@ -51,7 +51,7 @@ public import FictionetLayerTcp.Groups.flow_of
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.syn_source_unspecified
 public import FictionetLayerTcp.Groups.be32
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Tcp_find_after_loop0
 public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts

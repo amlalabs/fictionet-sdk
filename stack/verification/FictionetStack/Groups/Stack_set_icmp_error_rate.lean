@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Host_set_icmp_error_rate
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.icmp_ErrorRate
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.Stack

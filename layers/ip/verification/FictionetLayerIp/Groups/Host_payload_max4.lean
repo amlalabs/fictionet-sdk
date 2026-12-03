@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv4_MIN_FORWARD_MTU
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.PathFloor
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
@@ -109,7 +109,7 @@ def Host.lower_pmtu4
       let «at» ← i3 % count
       let (expiry, _) := self.config.path_mtu_expiry_ms
       let i4 ← lift (core.convert.num.FromU32U16.from mtu1)
-      if i4 = current
+      if (i4 = current) && (¬ (mtu < floor))
       then
         let s ←
           memoryMemoryInst.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref
@@ -122,22 +122,32 @@ def Host.lower_pmtu4
         then ok self
         else
           let i7 ← lift (core.num.U64.saturating_add self.now expiry)
+          let pf ←
+            if mtu < floor
+            then ok PathFloor.Held
+            else ok PathFloor.Above
           let (s1, as_mut_back) ←
             memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
               self.pmtu4
           let s2 ←
-            Slice.update s1 «at» ({ destination, mtu := mtu1, expires := i7 }
-              : PathMtu4)
+            Slice.update s1 «at»
+              ({ destination, mtu := mtu1, expires := i7, floor := pf } :
+              PathMtu4)
           let (_, b) := self.learned_pmtu
           let t := as_mut_back s2
           ok { self with learned_pmtu := (true, b), pmtu4 := t }
       else
         let i5 ← lift (core.num.U64.saturating_add self.now expiry)
+        let pf ←
+          if mtu < floor
+          then ok PathFloor.Held
+          else ok PathFloor.Above
         let (s, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
             self.pmtu4
         let s1 ←
-          Slice.update s «at» ({ destination, mtu := mtu1, expires := i5 } :
+          Slice.update s «at»
+            ({ destination, mtu := mtu1, expires := i5, floor := pf } :
             PathMtu4)
         let (_, b) := self.learned_pmtu
         let t := as_mut_back s1
