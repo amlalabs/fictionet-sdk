@@ -74,7 +74,7 @@ theorem restart_ok (entropy : E) (d c' : Client B M V D W S OFFERS OUT) (delay :
     next_at := some i2, phase := Phase.Init, entropy_index := i3,
     lease := none, candidate := none, chosen := none, remembered := none }
   rw [ha, bind_ok] at h
-  refine ⟨x, i2, i3, a, hx, ?_, by simpa using hi3v, (ok_inj h).symm⟩
+  refine ⟨x, i2, i3, ⟨a, hx, ?_, ⟨by simpa using hi3v, (ok_inj h).symm⟩⟩⟩
   rw [hjv, h9000] at hi2v
   rw [hi2v, hi1v, hiv, h1000]
 
@@ -118,11 +118,18 @@ theorem may_fall_back_true (d : Client B M V D W S OFFERS OUT)
     revert h
     cases Dhcp.ltT (some d.now.val) (l.expires.map (·.val)) <;> simp
 
+/-- Cloned lease equality on every RFC-visible field. -/
+structure LeaseCloneOk (l l1 : Lease B) : Prop where
+  lease_of : leaseOf l1 = leaseOf l
+  server : l1.server = l.server
+  t1 : l1.t1 = l.t1
+  t2 : l1.t2 = l.t2
+  expires : l1.expires = l.expires
+
 /-- A cloned lease is the same lease to the RFC. -/
 theorem lease_clone_ok (l l1 : Lease B)
     (h : Lease.Insts.CoreCloneClone.clone cl l = ok l1) :
-    leaseOf l1 = leaseOf l ∧ l1.server = l.server ∧ l1.t1 = l.t1 ∧ l1.t2 = l.t2 ∧
-      l1.expires = l.expires := by
+    LeaseCloneOk l l1 := by
   unfold Lease.Insts.CoreCloneClone.clone at h
   obtain ⟨cfg, hcfg, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
   have h1 := ok_inj h
@@ -135,17 +142,35 @@ theorem lease_clone_ok (l l1 : Lease B)
       rw [hs] at hcfg
       obtain ⟨r, -, hcfg⟩ := DhcpClientView.bind_eq_ok _ _ _ hcfg
       rw [← ok_inj hcfg]
-  refine ⟨?_, rfl, rfl, rfl, rfl⟩
-  simp only [leaseOf, haddr]
+  exact {
+    lease_of := by simp only [leaseOf, haddr]
+    server := rfl
+    t1 := rfl
+    t2 := rfl
+    expires := rfl
+  }
+
+/-- Result of `Client.fall_back`: restores `Bound` with a clone of the
+remembered lease and queues its notice. -/
+structure FallBackResult (d c' : Client B M V D W S OFFERS OUT) (l : Lease B)
+    (xs : List (Output B)) where
+  outputs : fictionet_core.queue.Queue (Output B) OUT
+  notice : Notice B
+  lease' : Lease B
+  queue_holds : QueueProofs.Holds outputs (xs ++ [.Notice notice])
+  lease_of : leaseOf lease' = leaseOf l
+  server : lease'.server = l.server
+  t1 : lease'.t1 = l.t1
+  t2 : lease'.t2 = l.t2
+  expires : lease'.expires = l.expires
+  client_eq : c' = { d with next_at := none, phase := .Bound, outputs := outputs, lease := some lease' }
 
 /-- `Client.fall_back` from a remembered lease `l`: BOUND with a copy of
 `l` as the lease, nothing to retransmit, the configuration noticed. -/
 theorem fall_back_ok (d c' : Client B M V D W S OFFERS OUT) (l : Lease B)
     (h : Client.fall_back asRef cl inst d = ok c') (hl : d.remembered = some l)
     (xs : List (Output B)) (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q n l1, QueueProofs.Holds q (xs ++ [.Notice n]) ∧ leaseOf l1 = leaseOf l ∧
-      l1.server = l.server ∧ l1.t1 = l.t1 ∧ l1.t2 = l.t2 ∧ l1.expires = l.expires ∧
-      c' = { d with next_at := none, phase := .Bound, outputs := q, lease := some l1 } := by
+    Nonempty (FallBackResult d c' l xs) := by
   unfold Client.fall_back at h
   obtain ⟨o, ho, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
   unfold Client.remembered_copy at ho
@@ -156,8 +181,19 @@ theorem fall_back_ok (d c' : Client B M V D W S OFFERS OUT) (l : Lease B)
   obtain ⟨cfg, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
   obtain ⟨d1, hd1, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
   obtain ⟨q, hq', rfl⟩ := notice_ok asRef cl inst _ d1 _ hd1 xs hq hroom
-  obtain ⟨he, hs, h1, h2, h3⟩ := lease_clone_ok cl l l1 hl1
-  exact ⟨q, _, l1, hq', he, hs, h1, h2, h3, (ok_inj h).symm⟩
+  have hlc := lease_clone_ok cl l l1 hl1
+  exact ⟨{
+    outputs := q
+    notice := _
+    lease' := l1
+    queue_holds := hq'
+    lease_of := hlc.lease_of
+    server := hlc.server
+    t1 := hlc.t1
+    t2 := hlc.t2
+    expires := hlc.expires
+    client_eq := (ok_inj h).symm
+  }⟩
 
 end Code
 

@@ -35,25 +35,36 @@ theorem valuesOf_length (P : List (UInt8 × Dhcp.Bytes)) :
       List.sum_cons] at ih ⊢
     omega
 
+/-- Properties of the option rows `entriesFrom st P` over buffer `V`. -/
+structure EntriesFromFacts (V : Slice U8) (P : List (UInt8 × Dhcp.Bytes)) (st : Nat) : Prop where
+  entry_mem : ∀ e ∈ entriesFrom st P, e.start.val + e.len.val ≤ V.val.length ∧
+    ∃ p ∈ P, e.code = toW p.1 ∧ entryBytes e V = p.2
+  pair_mem : ∀ p ∈ P, ∃ e ∈ entriesFrom st P, e.code = toW p.1 ∧ entryBytes e V = p.2
+  codes : (entriesFrom st P).map (·.code) = P.map (fun p => toW p.1)
+  direct_insts : directInsts (entriesFrom st P) V = P.flatMap (fun p => chunksInsts p.1 p.2)
+  cost_sum : ((entriesFrom st P).map (fun e => minTlvCost e.len.val)).sum =
+    (P.map (fun p => minTlvCost p.2.length)).sum
+  find_bytes : ∀ c, ((entriesFrom st P).find? (fun e => ofW e.code == c)).map
+    (fun e => entryBytes e V) = (P.find? (fun p => p.1 == c)).map (·.2)
+
 /-- What the rows from `st` on say, when the buffer `V` holds their values
 there. -/
 theorem entriesFrom_facts (V : Slice U8) :
     ∀ (P : List (UInt8 × Dhcp.Bytes)) (st : Nat),
       V.val.drop st = valuesOf P → st ≤ V.val.length → st + (valuesOf P).length < 2 ^ 16 →
-      (∀ e ∈ entriesFrom st P, e.start.val + e.len.val ≤ V.val.length ∧
-        ∃ p ∈ P, e.code = toW p.1 ∧ entryBytes e V = p.2) ∧
-      (∀ p ∈ P, ∃ e ∈ entriesFrom st P, e.code = toW p.1 ∧ entryBytes e V = p.2) ∧
-      (entriesFrom st P).map (·.code) = P.map (fun p => toW p.1) ∧
-      directInsts (entriesFrom st P) V = P.flatMap (fun p => chunksInsts p.1 p.2) ∧
-      ((entriesFrom st P).map (fun e => minTlvCost e.len.val)).sum =
-        (P.map (fun p => minTlvCost p.2.length)).sum ∧
-      (∀ c, ((entriesFrom st P).find? (fun e => ofW e.code == c)).map (fun e => entryBytes e V) =
-        (P.find? (fun p => p.1 == c)).map (·.2)) := by
+      EntriesFromFacts V P st := by
   intro P
   induction P with
   | nil =>
     intro st _ _ _
-    simp [entriesFrom, directInsts]
+    exact {
+      entry_mem := by simp [entriesFrom]
+      pair_mem := by simp
+      codes := rfl
+      direct_insts := rfl
+      cost_sum := rfl
+      find_bytes := fun _ => rfl
+    }
   | cons p r ih =>
     intro st hd hst hb
     have hvl : (valuesOf (p :: r)).length = p.2.length + (valuesOf r).length := by
@@ -65,7 +76,7 @@ theorem entriesFrom_facts (V : Slice U8) :
       have := congrArg List.length hd
       simp only [List.length_drop] at this
       omega
-    obtain ⟨ih1, ih2, ih3, ih4, ih5, ih6⟩ := ih (st + p.2.length) hd' (by omega) (by omega)
+    have hih := ih (st + p.2.length) hd' (by omega) (by omega)
     have hs : (DhcpArea.Usn st).val = st := DhcpArea.Usn_val_lt st (by omega)
     have hl : (DhcpArea.Usn p.2.length).val = p.2.length := DhcpArea.Usn_val_lt _ (by omega)
     set e0 : dhcp.OptionEntry :=
@@ -77,32 +88,40 @@ theorem entriesFrom_facts (V : Slice U8) :
     have hbound : e0.start.val + e0.len.val ≤ V.val.length := by
       simp only [he0, hs, hl]; omega
     have hcons : entriesFrom st (p :: r) = e0 :: entriesFrom (st + p.2.length) r := rfl
-    rw [hcons]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro e he
-      rcases List.mem_cons.mp he with rfl | he
-      · exact ⟨hbound, p, List.mem_cons_self, rfl, hbytes⟩
-      · obtain ⟨hb1, q, hq, hq1, hq2⟩ := ih1 e he
-        exact ⟨hb1, q, List.mem_cons_of_mem _ hq, hq1, hq2⟩
-    · intro q hq
-      rcases List.mem_cons.mp hq with rfl | hq
-      · exact ⟨e0, List.mem_cons_self, rfl, hbytes⟩
-      · obtain ⟨e, he, h1, h2⟩ := ih2 q hq
-        exact ⟨e, List.mem_cons_of_mem _ he, h1, h2⟩
-    · simp [ih3, he0]
-    · have : directInsts (e0 :: entriesFrom (st + p.2.length) r) V =
-          chunksInsts (ofW e0.code) (entryBytes e0 V) ++
-            directInsts (entriesFrom (st + p.2.length) r) V := rfl
-      rw [this, ih4, hbytes]
-      simp [he0]
-    · simp [ih5, he0, hl]
-    · intro c
-      rw [List.find?_cons, List.find?_cons]
-      have hc : ofW e0.code = p.1 := by simp [he0]
-      rw [hc]
-      split
-      · simp [hbytes]
-      · exact ih6 c
+    refine {
+      entry_mem := by
+        rw [hcons]
+        intro e he
+        rcases List.mem_cons.mp he with rfl | he
+        · exact ⟨hbound, p, List.mem_cons_self, ⟨rfl, hbytes⟩⟩
+        · obtain ⟨hb1, q, hq, ⟨hq1, hq2⟩⟩ := hih.entry_mem e he
+          exact ⟨hb1, q, List.mem_cons_of_mem _ hq, ⟨hq1, hq2⟩⟩
+      pair_mem := by
+        rw [hcons]
+        intro q hq
+        rcases List.mem_cons.mp hq with rfl | hq
+        · exact ⟨e0, List.mem_cons_self, rfl, hbytes⟩
+        · obtain ⟨e, he, h1, h2⟩ := hih.pair_mem q hq
+          exact ⟨e, List.mem_cons_of_mem _ he, h1, h2⟩
+      codes := by rw [hcons]; simp [hih.codes, he0]
+      direct_insts := by
+        rw [hcons]
+        have : directInsts (e0 :: entriesFrom (st + p.2.length) r) V =
+            chunksInsts (ofW e0.code) (entryBytes e0 V) ++
+              directInsts (entriesFrom (st + p.2.length) r) V := rfl
+        rw [this, hih.direct_insts, hbytes]
+        simp [he0]
+      cost_sum := by rw [hcons]; simp [hih.cost_sum, he0, hl]
+      find_bytes := by
+        rw [hcons]
+        intro c
+        rw [List.find?_cons, List.find?_cons]
+        have hc : ofW e0.code = p.1 := by simp [he0]
+        rw [hc]
+        split
+        · simp [hbytes]
+        · exact hih.find_bytes c
+    }
 
 theorem entriesFrom_length : ∀ (P : List (UInt8 × Dhcp.Bytes)) (st : Nat),
     (entriesFrom st P).length = P.length
@@ -153,37 +172,37 @@ theorem target_eq (s : Send) (cfg : ClientConfig) (vals : List U8) (fx : dhcp.Fi
     (hopts : ∀ c, (O.val.find? (fun e => ofW e.code == c)).map (fun e => entryBytes e V) =
       (DhcpEngineSend.sendToMessage cfg vals s).opts c) :
     targetMessage fx noSlice noSlice O V = DhcpEngineSend.sendToMessage cfg vals s := by
-  obtain ⟨fx', hfx', hov, hop, hht, hhlen, hhops, hxid, hsecs, hflags, hci, hyi, hsi, hgi, hch⟩ :=
-    fixed_spec s cfg
+  obtain ⟨rfx⟩ := fixed_spec s cfg
+  have hfx' := rfx.result
   rw [hfx] at hfx'
-  have hEq : fx = fx' := by simpa using hfx'
+  have hEq : fx = rfx.fixed := by simpa using hfx'
   subst hEq
   have hhw := DhcpEngineSend.hwOf_length_le cfg
   apply message_ext
-  · simp [targetMessage, DhcpEngineSend.sendToMessage, hop]
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hht]; rfl
+  · simp [targetMessage, DhcpEngineSend.sendToMessage, rfx.op]
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.htype]; rfl
   · simp only [targetMessage, DhcpEngineSend.sendToMessage]
     apply UInt8.toNat_inj.mp
-    rw [ofW_toNat]; simp only [UInt8.toNat_ofNat', Nat.reducePow]; rw [hhlen]
+    rw [ofW_toNat]; simp only [UInt8.toNat_ofNat', Nat.reducePow]; rw [rfx.hlen]
     omega
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hhops]; rfl
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hxid]; rfl
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hsecs]; rfl
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hflags]
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.hops]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.xid]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.secs]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.flags]
     cases s.broadcast <;> decide
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hflags]
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.flags]
     cases s.broadcast <;> decide
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hci]; rfl
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hyi]; rfl
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hsi]; rfl
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hgi]; rfl
-  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hch, List.map_append,
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.ciaddr]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.yiaddr]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.siaddr]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.giaddr]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, rfx.chaddr, List.map_append,
       List.map_replicate, DhcpEngineSend.chaddrOf, DhcpEngineSend.specBytes]
     rw [List.take_of_length_le (by simp only [List.length_map]; exact hhw)]
     rfl
-  · simp [targetMessage, DhcpEngineSend.sendToMessage, hov, ovOf, Dhcp.usesSname, wire,
+  · simp [targetMessage, DhcpEngineSend.sendToMessage, rfx.overload, ovOf, Dhcp.usesSname, wire,
       Std.Array.empty]
-  · simp [targetMessage, DhcpEngineSend.sendToMessage, hov, ovOf, Dhcp.usesFile, wire,
+  · simp [targetMessage, DhcpEngineSend.sendToMessage, rfx.overload, ovOf, Dhcp.usesFile, wire,
       Std.Array.empty]
   · funext c
     exact hopts c
@@ -201,12 +220,23 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
   have hfilt : s.prl = .Filtered → ∀ sp, cfg.prl = some sp →
       (DhcpEngineSend.spanOctets values.val sp).filter DhcpEngineSend.keptBeforeDiscover ≠ [] :=
     fun _ sp hsp => (hacc.prl sp hsp).2.2
-  obtain ⟨fx, n, out', hfx, henc, hn, hnl, hn65, hhdr, harea⟩ :=
-    encode_spec s cfg values out hout hfilt hroom
-  obtain ⟨fx', hfx', hov, hop, -⟩ := fixed_spec s cfg
+  obtain ⟨re⟩ := encode_spec s cfg values out hout hfilt hroom
+  let fx := re.fixed
+  let n := re.len
+  let out' := re.out'
+  have hfx := re.fixed_ok
+  have henc := re.result
+  have hn : n.val = max (241 + (encBytes s cfg values.val).length) 300 := re.len_eq
+  have hnl : n.val ≤ out'.val.length := re.len_le_out
+  have hn65 : n.val ≤ 65507 := re.len_le_max
+  have hhdr := re.header
+  have harea := re.area
+  obtain ⟨rfx⟩ := fixed_spec s cfg
+  have hfx' := rfx.result
   rw [hfx] at hfx'
-  have hEq : fx = fx' := by simpa using hfx'
-  subst hEq
+  have hEq : fx = rfx.fixed := by simpa using hfx'
+  have hov : fx.overload = .None := hEq ▸ rfx.overload
+  have hop : fx.header.op = 1#u8 := hEq ▸ rfx.op
   set P := pairsOf s cfg values.val with hPdef
   have hE := encBytes_eq s cfg values.val
   have hcost : (P.map (fun p => minTlvCost p.2.length)).sum ≤ 65507 := by
@@ -222,8 +252,12 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
     rw [entriesFrom_length]; exact pairsOf_length s cfg values.val
   obtain ⟨O, hO⟩ : ∃ O : Slice dhcp.OptionEntry, O.val = entriesFrom 0 P :=
     ⟨Slice.from (entriesFrom 0 P) (by have := hOl; scalar_tac), Slice.from_val _ _⟩
-  obtain ⟨f1, -, f3, f4, f5, f6⟩ := entriesFrom_facts V P 0 (by rw [List.drop_zero, hV])
-    (Nat.zero_le _) (by omega)
+  have hef := entriesFrom_facts V P 0 (by rw [List.drop_zero, hV]) (Nat.zero_le _) (by omega)
+  have f1 := hef.entry_mem
+  have f3 := hef.codes
+  have f4 := hef.direct_insts
+  have f5 := hef.cost_sum
+  have f6 := hef.find_bytes
   rw [← hO] at f1 f3 f4 f5 f6
   have hnd : (O.val.map (·.code)).Nodup := by
     rw [f3]
@@ -265,7 +299,7 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
       rw [hb]
       exact hd
     has_53 := by
-      refine ⟨i53, hi53, DhcpEngineSend.sendTypeToMessageType s.kind, ?_, ?_, ?_⟩
+      refine ⟨i53, hi53, DhcpEngineSend.sendTypeToMessageType s.kind, ⟨?_, ?_, ?_⟩⟩
       · rw [hie, (ofW_eq _ _).mp hc53]; rfl
       · rw [hie, he53]
         cases s.kind <;> rfl
@@ -312,12 +346,12 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
     rfl
   have hnofile : Dhcp.usesFile (ovOf fx.overload) = false := by rw [hov]; rfl
   have hnosname : Dhcp.usesSname (ovOf fx.overload) = false := by rw [hov]; rfl
-  obtain ⟨rd, hdec, hmsg, -, hdev, -, -⟩ := conforms_of_encoded_areas fx noSlice noSlice O V out'
+  obtain ⟨rd, hdec, hmsg, ⟨-, hdev, -, -⟩⟩ := conforms_of_encoded_areas fx noSlice noSlice O V out'
     n.val hnl hpos hn65 (fixed_inputs_ok s cfg fx out' hfx (by omega)) hhdr hval
     (P.flatMap (fun p => chunksInsts p.1 p.2)) [] [] _ harea' hopt_ok
     (fun h => absurd h (by rw [hnofile]; simp)) (fun _ => rfl)
     (fun h => absurd h (by rw [hnosname]; simp)) (fun _ => rfl) h52 hcollect
   have htarget := target_eq s cfg values.val fx O V hfx (fun c => by rw [f6, pairs_opts])
-  exact ⟨n, out', henc, hn65, rd, hdec, hmsg.trans htarget, hdev⟩
+  exact ⟨n, out', henc, ⟨hn65, rd, hdec, ⟨hmsg.trans htarget, hdev⟩⟩⟩
 
 end DhcpClientEncode

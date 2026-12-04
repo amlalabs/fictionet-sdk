@@ -57,20 +57,35 @@ theorem notice_frame {c c' : Client B M V D W S OFFERS OUT} {n : Notice B}
   unfold Client.notice at hp
   exact push_frame asRef cl inst hp hq hroom
 
+/-- Frame result for `Client.vendor_notices`: updates only scratch and queues at
+most one non-send notice while preserving message indexing. -/
+structure VendorNoticesFrame (c c' : Client B M V D W S OFFERS OUT) (m : Received B)
+    (sl : Slice U8) (xs : List (Output B)) where
+  scratch : S
+  outputs : fictionet_core.queue.Queue (Output B) OUT
+  added : List (Output B)
+  client_eq : c' = { withScratch c scratch with outputs := outputs }
+  queue_holds : QueueProofs.Holds outputs (xs ++ added)
+  added_len : added.length ≤ 1
+  not_send : ∀ o ∈ added, NotSend o
+  indexed : Indexed asRef inst (withScratch c scratch) m sl
+
 /-- `Client.vendor_notices`: at most one notice queued, only the scratch
 arena changed besides. -/
 theorem vendor_notices_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS OUT}
     {m : Received B} (hv : Client.vendor_notices asRef cl inst c m = ok c') {sl : Slice U8}
     (h : Indexed asRef inst c m sl) {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ scr q ns, c' = { withScratch c scr with outputs := q } ∧
-      QueueProofs.Holds q (xs ++ ns) ∧ ns.length ≤ 1 ∧ (∀ o ∈ ns, NotSend o) ∧
-      Indexed asRef inst (withScratch c scr) m sl := by
+    Nonempty (VendorNoticesFrame asRef inst c c' m sl xs) := by
   unfold Client.vendor_notices at hv
   split at hv
   · rw [Result.ok.injEq] at hv
     subst hv
-    exact ⟨c.arenas.scratch, c.outputs, [], rfl, by simpa using hq, by simp, by simp, h⟩
+    exact ⟨{
+      scratch := c.arenas.scratch, outputs := c.outputs, added := []
+      client_eq := rfl, queue_holds := by simpa using hq, added_len := by simp
+      not_send := by simp, indexed := h
+    }⟩
   · obtain ⟨⟨b, c1⟩, hp, hv⟩ := bind_eq_ok _ _ _ hv
     rw [uncurry_apply_pair] at hv
     obtain ⟨scr1, rfl, hix1⟩ := parameter_frame asRef cl inst hlaw h hp
@@ -92,12 +107,19 @@ theorem vendor_notices_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D 
     | true =>
       simp only [↓reduceIte, Result.ok.injEq] at hv
       subst hv
-      exact ⟨scr2, c.outputs, [], rfl, by simpa using hq, by simp, by simp, hix2⟩
+      exact ⟨{
+        scratch := scr2, outputs := c.outputs, added := []
+        client_eq := rfl, queue_holds := by simpa using hq, added_len := by simp
+        not_send := by simp, indexed := hix2
+      }⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hv
       obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hv hq hroom
-      exact ⟨scr2, q, [.Notice .VendorUnavailable], rfl, hq', by simp, by simp [NotSend],
-        hix2⟩
+      exact ⟨{
+        scratch := scr2, outputs := q, added := [.Notice .VendorUnavailable]
+        client_eq := rfl, queue_holds := hq', added_len := by simp
+        not_send := by simp [NotSend], indexed := hix2
+      }⟩
 
 /-- `Client.hold_candidate`: the lease held for its address check, and the
 check queued. -/
@@ -140,7 +162,7 @@ theorem restart_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {dela
   subst hc1
   rw [Result.ok.injEq] at hr
   subst hr
-  exact ⟨i2, i3, a, rfl, by simpa using hkv⟩
+  exact ⟨i2, i3, a, ⟨rfl, by simpa using hkv⟩⟩
 
 /-- `Client.expire`: the address's stop notice queued, then a restart. -/
 theorem expire_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {address : U32}
@@ -178,7 +200,7 @@ theorem nak_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
     obtain ⟨c1, hc1, hn⟩ := bind_eq_ok _ _ _ hn
     rw [Result.ok.injEq] at hc1
     subst hc1
-    refine ⟨c.outputs, [], by simpa using hq, by simp, by simp, ?_⟩
+    refine ⟨c.outputs, [], by simpa using hq, ⟨by simp, by simp, ?_⟩⟩
     exact hn
   | some l =>
     rw [hlease, Result.ok.injEq, Prod.mk.injEq] at hl
@@ -186,8 +208,21 @@ theorem nak_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
     obtain ⟨c1, hc1, hn⟩ := bind_eq_ok _ _ _ hn
     dsimp only at hc1
     obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hc1 hq hroom
-    refine ⟨q, [.Notice (.StopAddress l.configuration.address)], hq', by simp, by simp [NotSend], ?_⟩
+    refine ⟨q, [.Notice (.StopAddress l.configuration.address)], hq', ⟨by simp, by simp [NotSend], ?_⟩⟩
     exact hn
+
+/-- Frame result for `Client.inform_ack`: moves to `Informed`, queues at most
+two non-send notices, and preserves message indexing. -/
+structure InformAckFrame (c c' : Client B M V D W S OFFERS OUT) (m : Received B)
+    (sl : Slice U8) (xs : List (Output B)) where
+  scratch : S
+  outputs : fictionet_core.queue.Queue (Output B) OUT
+  added : List (Output B)
+  client_eq : c' = { withScratch c scratch with next_at := none, phase := .Informed, outputs := outputs }
+  queue_holds : QueueProofs.Holds outputs (xs ++ added)
+  added_len : added.length ≤ 2
+  not_send : ∀ o ∈ added, NotSend o
+  indexed : Indexed asRef inst (withScratch c scratch) m sl
 
 /-- `Client.inform_ack`: INFORMED, with at most one vendor notice and the
 configuration notice queued. -/
@@ -195,13 +230,17 @@ theorem inform_ack_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S 
     {m : Received B} (hi : Client.inform_ack asRef cl inst c m = ok c') {sl : Slice U8}
     (h : Indexed asRef inst c m sl) {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length + 2 ≤ OUT.val) :
-    ∃ scr q ns, c' = { withScratch c scr with next_at := none, phase := .Informed, outputs := q } ∧
-      QueueProofs.Holds q (xs ++ ns) ∧ ns.length ≤ 2 ∧ (∀ o ∈ ns, NotSend o) ∧
-      Indexed asRef inst (withScratch c scr) m sl := by
+    Nonempty (InformAckFrame asRef inst c c' m sl xs) := by
   unfold Client.inform_ack at hi
   obtain ⟨c1, hv, hi⟩ := bind_eq_ok _ _ _ hi
-  obtain ⟨scr1, q1, ns1, rfl, hq1, hn1, hs1, hix1⟩ :=
+  obtain ⟨rv⟩ :=
     vendor_notices_frame asRef cl inst hlaw hv (h.congr asRef inst rfl rfl) hq (by omega)
+  have hc1 := rv.client_eq
+  rw [hc1] at hi
+  have hq1 := rv.queue_holds
+  have hn1 := rv.added_len
+  have hs1 := rv.not_send
+  have hix1 := rv.indexed
   obtain ⟨⟨o, address⟩, ha, hi⟩ := bind_eq_ok _ _ _ hi
   rw [uncurry_apply_pair] at hi
   have ho : o = c.inform_address := by
@@ -220,13 +259,20 @@ theorem inform_ack_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S 
   obtain ⟨-, scr2, rfl, hix2⟩ := configure_frame asRef cl inst hlaw hcf
     (hix1.congr asRef inst rfl rfl)
   obtain ⟨q2, rfl, hq2⟩ := notice_frame asRef cl inst hi hq1 (by simp at hn1 ⊢; omega)
-  refine ⟨scr2, q2, ns1 ++ [.Notice (.Initialized conf)], rfl, by simpa using hq2,
-    by simp; omega, ?_, hix2.congr asRef inst rfl rfl⟩
-  intro x hx
-  simp only [List.mem_append, List.mem_singleton] at hx
-  rcases hx with hx | rfl
-  · exact hs1 x hx
-  · trivial
+  exact ⟨{
+    scratch := scr2
+    outputs := q2
+    added := rv.added ++ [.Notice (.Initialized conf)]
+    client_eq := rfl
+    queue_holds := by simpa using hq2
+    added_len := by simp; omega
+    not_send := fun x hx => by
+      simp only [List.mem_append, List.mem_singleton] at hx
+      rcases hx with hx | rfl
+      · exact hs1 x hx
+      · trivial
+    indexed := hix2.congr asRef inst rfl rfl
+  }⟩
 
 end Ack
 

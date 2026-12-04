@@ -40,13 +40,16 @@ theorem retry_renewing_ok
     | none => have := hinv.shape.renewing_lease (Or.inl hp); rw [h] at this; cases this
     | some l => exact ⟨l, rfl⟩
   obtain ⟨hexp, ht2⟩ := hst.lease l hl
-  obtain ⟨c₃, r, hc₃, -, hr, -, hren, -⟩ := retry_send_split asRef cl inst EInst entropy
+  obtain ⟨rsp⟩ := retry_send_split asRef cl inst EInst entropy
     (retryClient c x i ei2) c₁ c.xid hst.send
-  obtain rfl := hc₃ (by show c.phase ≠ _; rw [hp]; nofun)
-  rw [resend_renewing asRef cl inst (retryClient c x i ei2) l hp hl] at hr
-  obtain ⟨c₄, he4, hsr⟩ := hren _ _ (ok_inj hr).symm
+  have hc₃ : rsp.prepared = retryClient c x i ei2 :=
+    rsp.non_selecting (by show c.phase ≠ _; rw [hp]; nofun)
+  have hr := rsp.resend_ok
+  rw [hc₃, resend_renewing asRef cl inst (retryClient c x i ei2) l hp hl] at hr
+  obtain ⟨c₄, he4, hsr⟩ := rsp.renewal_branch _ _ (ok_inj hr).symm
+  rw [hc₃] at he4
   have hroom : (itemsOf c.outputs).length < OUT.val := by have := hst.room; omega
-  obtain ⟨send, q', hm, rfl, hq'⟩ := emit_inv asRef cl inst (retryClient c x i ei2) c₄
+  obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst (retryClient c x i ei2) c₄
     (.Renew l.configuration.address l.server) (itemsOf c.outputs) hinv.queue hroom nofun he4
   obtain ⟨n, hc₁'⟩ := schedule_renewal_inv asRef cl inst { retryClient c x i ei2 with outputs := q' }
     c₁ l.t2 hsr
@@ -166,7 +169,7 @@ theorem retry_renewing_ok
   case step =>
     intro hi
     refine stepOk_last EInst c.config vals entropy T _ _ ?_ ?_ ?_ ?_ ?_ ?_ hi
-    · refine ⟨?_, ⟨rfl, rfl⟩, expiry_must_of _ _ l c.now hsl hexp rfl, ⟨?_, ?_⟩, ?_⟩
+    · refine ⟨?_, ⟨rfl, rfl⟩, expiry_must_of _ _ l c.now hsl hexp rfl, ⟨⟨?_, ?_⟩, ?_⟩⟩
       · show Dhcp.ClientStep (stateOf asRef inst c g) (.retransmit c.now.val)
           (stateOf asRef inst c₁ g)
           [(labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send,
@@ -191,8 +194,8 @@ theorem retry_renewing_ok
       · intro y hy
         simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
         subst hy
-        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
-          ?_, ?_, ?_⟩
+        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, ⟨(sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
+          ?_, ?_, ?_⟩⟩
         · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send) _
           rw [hlbl]
           exact DhcpEngineSend.message_client_send_must asRef cl inst _ _ Dhcp.Examples.discoverMessage

@@ -27,12 +27,12 @@ def leaseOf (yiaddr : U32) (t : Times) : Dhcp.Lease where
   expiry := t.expires.map UScalar.val
 
 /-- The engine's `Facts` match the corresponding decoded options of `ack`. -/
-def FactsMatch (facts : Facts) (ack : Dhcp.Message) : Prop :=
-  facts.server_id.map (fun s => UInt32.ofNat s.val) = ack.serverId ∧
-  facts.lease_time.map specDuration = ack.durationOpt 51 ∧
-  facts.renewal.map specDuration = ack.durationOpt 58 ∧
-  facts.rebinding.map specDuration = ack.durationOpt 59 ∧
-  facts.mask.map (fun m => UInt32.ofNat m.val) = ack.addrOpt 1
+structure FactsMatch (facts : Facts) (ack : Dhcp.Message) : Prop where
+  server_id : facts.server_id.map (fun s => UInt32.ofNat s.val) = ack.serverId
+  lease_time : facts.lease_time.map specDuration = ack.durationOpt 51
+  renewal : facts.renewal.map specDuration = ack.durationOpt 58
+  rebinding : facts.rebinding.map specDuration = ack.durationOpt 59
+  mask : facts.mask.map (fun m => UInt32.ofNat m.val) = ack.addrOpt 1
 
 theorem usize_big32 : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := by
   rcases System.Platform.numBits_eq with h | h <;> simp [h]
@@ -127,16 +127,16 @@ theorem received_new_spec {B : Type _}
     refine ⟨none, rfl, Or.inl ⟨_, hdec⟩⟩
   | Ok m =>
     dsimp only
-    obtain ⟨rd, hrd, hov, hmt, hop, hht, hhl, hho, hxid, hsecs, hbc, hrf, hci, hyi, hsi, hgi⟩ := hdec
-    obtain ⟨rd', ok?, hrd', hdir, hdirIff⟩ := DhcpRfc.direction_rfc sl m hr
+    obtain ⟨rd, hrd, hov, ⟨hmt, hop, hht, ⟨hhl, hho, hxid, ⟨hsecs, hbc, hrf, ⟨hci, hyi, hsi, hgi⟩⟩⟩⟩⟩ := hdec
+    obtain ⟨rd', ok?, hrd', ⟨hdir, hdirIff⟩⟩ := DhcpRfc.direction_rfc sl m hr
     rw [hrd, Except.ok.injEq] at hrd'
     subst hrd'
     rw [hdir, bind_ok]
     cases ok? with
     | true =>
       simp only [↓reduceIte]
-      refine ⟨some { payload, reading := m }, rfl, rfl, rfl, rd, hrd, hdirIff.mp rfl,
-        hov, hmt, hop, hht, hhl, hho, hxid, hsecs, hbc, hrf, hci, hyi, hsi, hgi⟩
+      refine ⟨some { payload, reading := m }, rfl, rfl, ⟨rfl, rd, hrd, ⟨hdirIff.mp rfl,
+        hov, hmt, ⟨hop, hht, hhl, ⟨hho, hxid, hsecs, ⟨hbc, hrf, hci, ⟨hyi, hsi, hgi⟩⟩⟩⟩⟩⟩⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
       refine ⟨none, rfl, Or.inr ⟨rd, hrd, ?_⟩⟩

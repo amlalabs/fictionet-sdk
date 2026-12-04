@@ -202,20 +202,20 @@ theorem callSpec_stagesOf (entropy : E) (c : Client B M V D W S OFFERS OUT) (a :
   · right
     cases a with
     | Tick ms =>
-      obtain ⟨ho, -, n, rest, hn, -, hp, hss⟩ := h
-      exact ⟨ho, n, rest, hn, hp, hss⟩
+      obtain ⟨ho, -, n, ⟨rest, hn, -, ⟨hp, hss⟩⟩⟩ := h
+      exact ⟨ho, n, rest, ⟨hn, hp, hss⟩⟩
     | Receive m =>
-      obtain ⟨ho, -, -, c₁, rest, hi, hp, hss⟩ := h
-      exact ⟨ho, c₁, rest, hi, hp, hss⟩
+      obtain ⟨ho, -, -, ⟨c₁, rest, hi, ⟨hp, hss⟩⟩⟩ := h
+      exact ⟨ho, c₁, rest, ⟨hi, hp, hss⟩⟩
     | Probe addr r =>
-      obtain ⟨ho, -, -, hl, c₁, rest, hr, hp, hss⟩ := h
-      exact ⟨ho, hl, c₁, rest, hr, hp, hss⟩
+      obtain ⟨ho, -, -, ⟨hl, c₁, rest, ⟨hr, hp, hss⟩⟩⟩ := h
+      exact ⟨ho, hl, c₁, ⟨rest, hr, hp, hss⟩⟩
     | Command cmd =>
-      obtain ⟨ho, -, -, c₁, rest, happ, hp, hss⟩ := h
-      exact ⟨ho, c₁, rest, happ, hp, hss⟩
+      obtain ⟨ho, -, -, ⟨c₁, rest, happ, ⟨hp, hss⟩⟩⟩ := h
+      exact ⟨ho, c₁, rest, ⟨happ, hp, hss⟩⟩
     | Drain =>
-      obtain ⟨ho, -, q, x, ra, rest, hpop, -, hp, hss⟩ := h
-      exact ⟨ho, q, x, ra, rest, hpop, hp, hss⟩
+      obtain ⟨ho, -, q, ⟨x, ra, rest, ⟨hpop, -, hp, hss⟩⟩⟩ := h
+      exact ⟨ho, q, x, ⟨ra, rest, hpop, ⟨hp, hss⟩⟩⟩
 
 /-- `Client.tick`: refused with the client unchanged, or the clock moved
 within `LIMIT` and the pump run. -/
@@ -257,7 +257,7 @@ theorem tick_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (ms : U64
       obtain ⟨c₁, hp, h⟩ := bind_eq_ok _ _ _ h
       simp only [Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact Or.inr ⟨rfl, hw, n, hnv, by omega, hp⟩
+      exact Or.inr ⟨rfl, hw, n, ⟨hnv, by omega, hp⟩⟩
 
 end Call
 
@@ -307,7 +307,7 @@ theorem receive_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (m : R
       obtain ⟨c₂, hp, h⟩ := bind_eq_ok _ _ _ h
       simp only [Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact Or.inr ⟨rfl, hw, hr, c₁, hi, hp⟩
+      exact Or.inr ⟨rfl, hw, hr, ⟨c₁, hi, hp⟩⟩
 
 /-- `Client.probe`: refused or busy with the client unchanged, a result not
 for the address under check taken with the client unchanged, or the checks
@@ -372,7 +372,7 @@ theorem probe_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (addr : 
         obtain ⟨c₂, hp, h⟩ := bind_eq_ok _ _ _ h
         simp only [Result.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        refine Or.inr (Or.inr ⟨rfl, hw, hb1, hchk.1 rfl, c₁, ?_, hp⟩)
+        refine Or.inr (Or.inr ⟨rfl, hw, hb1, ⟨hchk.1 rfl, c₁, ?_, hp⟩⟩)
         cases r <;> exact hc₁
 
 /-- `Client.apply` answers anything but `Consumed` only with the client
@@ -456,7 +456,7 @@ theorem command_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (cmd :
         obtain ⟨c₂, hp, h⟩ := bind_eq_ok _ _ _ h
         simp only [Result.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        exact Or.inr ⟨rfl, hw, hb1, c₁, happ, hp⟩
+        exact Or.inr ⟨rfl, hw, hb1, ⟨c₁, happ, hp⟩⟩
       | Busy =>
         simp only [Result.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
@@ -521,7 +521,7 @@ theorem drain_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
       obtain ⟨c₁, hp, h⟩ := bind_eq_ok _ _ _ h
       simp only [Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact Or.inr ⟨x, q, ra, rfl, hpop, hra, hp⟩
+      exact Or.inr ⟨x, q, ra, ⟨rfl, hpop, hra, hp⟩⟩
 
 /-- Every call of `Client.step` from a client whose queue holds its items
 has a `CallSpec` cut. -/
@@ -535,7 +535,7 @@ theorem step_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (a : Acti
     obtain ⟨⟨b, c₁⟩, ht, h⟩ := bind_eq_ok _ _ _ h
     rw [uncurry_apply_pair] at h
     rcases tick_spec asRef cl inst EInst entropy c c₁ ms b ht with
-      ⟨hb, hc₁⟩ | ⟨hb, hw, n, hn, hle, hp⟩
+      ⟨hb, hc₁⟩ | ⟨hb, hw, n, ⟨hn, hle, hp⟩⟩
     · subst hb
       subst c₁
       simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
@@ -549,7 +549,7 @@ theorem step_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (a : Acti
       subst o
       subst c'
       obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
-      exact ⟨_, Or.inr ⟨rfl, hw, n, rest, hn, hle, hpump, rfl⟩⟩
+      exact ⟨_, Or.inr ⟨rfl, hw, n, ⟨rest, hn, hle, ⟨hpump, rfl⟩⟩⟩⟩
   | Receive m =>
     simp only [Client.step] at h
     unfold Client.receive_step at h
@@ -566,7 +566,7 @@ theorem step_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (a : Acti
       obtain ⟨⟨back, c₁⟩, hr, h⟩ := bind_eq_ok _ _ _ h
       rw [uncurry_apply_pair] at h
       rcases receive_spec asRef cl inst EInst entropy c c₁ m back hr with
-        ⟨hb, hc₁⟩ | ⟨hb, hw, hroom, c₂, hi, hp⟩
+        ⟨hb, hc₁⟩ | ⟨hb, hw, hroom, ⟨c₂, hi, hp⟩⟩
       · subst c₁
         cases back with
         | none => simp at hb
@@ -582,13 +582,13 @@ theorem step_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (a : Acti
         subst o
         subst c'
         obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
-        exact ⟨_, Or.inr ⟨rfl, hw, hroom, c₂, rest, hi, hpump, rfl⟩⟩
+        exact ⟨_, Or.inr ⟨rfl, hw, hroom, ⟨c₂, rest, hi, ⟨hpump, rfl⟩⟩⟩⟩
   | Probe addr r =>
     simp only [Client.step] at h
     obtain ⟨⟨ans, c₁⟩, hp, h⟩ := bind_eq_ok _ _ _ h
     rw [uncurry_apply_pair] at h
     rcases probe_spec asRef cl inst EInst entropy c c₁ addr r ans hp with
-      ⟨hne, hc₁⟩ | ⟨hnot, hc₁⟩ | ⟨hans, hw, hroom, hl, c₂, hr, hpump⟩
+      ⟨hne, hc₁⟩ | ⟨hnot, hc₁⟩ | ⟨hans, hw, hroom, ⟨hl, c₂, hr, hpump⟩⟩
     · subst c₁
       cases ans with
       | Consumed => exact absurd rfl hne
@@ -614,13 +614,13 @@ theorem step_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (a : Acti
       subst o
       subst c'
       obtain ⟨rest, hpp⟩ := pump_spec asRef cl inst EInst entropy _ _ hpump
-      exact ⟨_, Or.inr ⟨rfl, hw, hroom, hl, c₂, rest, hr, hpp, rfl⟩⟩
+      exact ⟨_, Or.inr ⟨rfl, hw, hroom, ⟨hl, c₂, rest, ⟨hr, hpp, rfl⟩⟩⟩⟩
   | Command cmd =>
     simp only [Client.step] at h
     obtain ⟨⟨ans, c₁⟩, hc, h⟩ := bind_eq_ok _ _ _ h
     rw [uncurry_apply_pair] at h
     rcases command_spec asRef cl inst EInst entropy c c₁ cmd ans hc with
-      ⟨hne, hc₁⟩ | ⟨hans, hw, hroom, c₂, happ, hp⟩
+      ⟨hne, hc₁⟩ | ⟨hans, hw, hroom, ⟨c₂, happ, hp⟩⟩
     · subst c₁
       cases ans with
       | Consumed => exact absurd rfl hne
@@ -642,7 +642,7 @@ theorem step_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (a : Acti
       subst o
       subst c'
       obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
-      exact ⟨_, Or.inr ⟨rfl, hw, hroom, c₂, rest, happ, hpump, rfl⟩⟩
+      exact ⟨_, Or.inr ⟨rfl, hw, hroom, ⟨c₂, rest, happ, ⟨hpump, rfl⟩⟩⟩⟩
   | Drain =>
     simp only [Client.step] at h
     unfold Client.drain_step at h
@@ -663,13 +663,13 @@ theorem step_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (a : Acti
       subst o
       subst c'
       rcases drain_spec asRef cl inst EInst entropy c c₁ out hq hd with
-        ⟨hout, hc₁⟩ | ⟨x, q, ra, hout, hpop, hra, hp⟩
+        ⟨hout, hc₁⟩ | ⟨x, q, ra, ⟨hout, hpop, hra, hp⟩⟩
       · subst hout
         subst c₁
         exact ⟨[], Or.inl ⟨Or.inl rfl, rfl, rfl⟩⟩
       · subst hout
         obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
-        exact ⟨_, Or.inr ⟨⟨x, rfl⟩, hw, q, x, ra, rest, hpop, hra, hpump, rfl⟩⟩
+        exact ⟨_, Or.inr ⟨⟨x, rfl⟩, hw, q, ⟨x, ra, rest, ⟨hpop, hra, hpump, rfl⟩⟩⟩⟩
 
 end Step
 

@@ -30,7 +30,7 @@ theorem encode_message_len (fixed : dhcp.Fixed) (sname file : Slice U8)
     (h : dhcp.encode_message fixed sname file options values out = ok (r, out')) :
     out'.val.length = out.val.length := by
   unfold dhcp.encode_message dhcp.encode_message_padded at h
-  obtain ⟨r0, out1, hwf, hl1, -⟩ := write_fixed_spec fixed sname file out
+  obtain ⟨r0, out1, hwf, ⟨hl1, -⟩⟩ := write_fixed_spec fixed sname file out
   rw [hwf, DhcpEncodeTotal.bind_ok₂] at h
   cases r0 with
   | Err e =>
@@ -77,7 +77,7 @@ theorem encode_message_len (fixed : dhcp.Fixed) (sname file : Slice U8)
       split at h
       · rename_i hdir
         have hdir' : tc.val ≤ opt_cap.val := (UScalar.le_equiv _ _).1 hdir
-        obtain ⟨dlen, out2, hdirect, hdlenv, hl2, -⟩ :=
+        obtain ⟨dlen, out2, hdirect, ⟨hdlenv, hl2, -⟩⟩ :=
           emit_direct_spec fixed.overload options values out1 hval.bounds (by omega)
         rw [hdirect, DhcpEncodeTotal.bind_ok₂] at h
         have hng : ¬ (0#usize > dlen) := by
@@ -184,7 +184,7 @@ theorem grant_len {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Par
     (hstored : ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308)
     (answer : server.reply.Answer) (address : U32) (lease : Duration)
     (hl0 : lease ≠ .Seconds 0#u32) (x)
-    (hx : server.receive.grant ⟨c, p, k, r, j, prm⟩ answer address lease out = ok x) :
+    (hx : server.receive.grant { config := c, pool := p, key := k, request := r, joined := j, binding := prm } answer address lease out = ok x) :
     x.2.val.length = out.val.length := by
   have hsel := sel_of h prm hcount hstored
   have hpool := h.pool
@@ -202,7 +202,7 @@ theorem grant_len {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Par
   unfold server.receive.grant at hx
   obtain ⟨d0, hd0, hok0, -⟩ := new_spec
   rw [hd0, bind_ok] at hx
-  obtain ⟨bg, d4, hgo, hd4, -⟩ := DhcpServerGrantItems.grant_options_spec hsel d0 hok0 answer
+  obtain ⟨bg, d4, hgo, ⟨hd4, -⟩⟩ := DhcpServerGrantItems.grant_options_spec hsel d0 hok0 answer
     ⟨address, lease⟩ hl0 hp1 hp2
   rw [bind_pair _ bg d4 _ hgo] at hx
   cases bg
@@ -219,10 +219,10 @@ theorem grant_len {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Par
     rfl
   | some P =>
   try dsimp only at hx
-  obtain ⟨fx, hfx, hfxs, -⟩ := fixed_spec c r answer address
+  obtain ⟨fx, hfx, hfxs⟩ := fixed_spec c r answer address
   rw [hfx, bind_ok] at hx
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j answer fx d4 out hd4 h.room h.req.prlIn hfxs
-  have hl := encode_len c r j answer fx d4 out hd4 h.room h.req.prlIn hfxs o1 d5 out1 henc
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j answer fx d4 out hd4 h.room h.req.prlIn hfxs.overload
+  have hl := encode_len c r j answer fx d4 out hd4 h.room h.req.prlIn hfxs.overload o1 d5 out1 henc
   simp only [henc, bind_ok, uncurry_apply_pair] at hx
   cases o1 with
   | none =>

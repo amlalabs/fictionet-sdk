@@ -152,7 +152,7 @@ theorem give_up_inform_step (vals : Slice U8) (entropy : E)
       exact Nat.lt_succ_iff.1 hi
     obtain rfl : i = T.length := Nat.le_antisymm hile hge
     refine stepOk_snoc EInst c.config vals entropy T r st hi ?_ ?_ ?_ ?_ ?_ ?_
-    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
+    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
       · show Dhcp.ClientStep (stateOf asRef inst c g) (.giveUp c.now.val)
           (stateOf asRef inst c₁ g) []
         rw [hstate]

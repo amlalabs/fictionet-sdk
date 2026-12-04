@@ -73,7 +73,7 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
         rw [ha]
         by_cases hjc : j = c.offer_count.val
         · subst hjc
-          refine ⟨{ message := m, server, acceptable := acc }, ?_, ⟨hpre.built, ?_, ?_, ?_⟩, hsel, hxid⟩
+          refine ⟨{ message := m, server, acceptable := acc }, ?_, ⟨hpre.built, ?_, ?_, ?_⟩, ⟨hsel, hxid⟩⟩
           · simp [List.getElem?_set_self hlen]
           · exact hmx
           · exact hmy

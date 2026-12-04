@@ -403,7 +403,7 @@ theorem poolAt_of_on {c : server.config.Config} (h : server.config.sound c = ok 
     (hon : (a &&& c.pools.val[p].mask) = c.pools.val[p].network) :
     poolAt c.pools.val (ip a) = some c.pools.val[p] := by
   rw [poolAt_eq, List.find?_eq_some_iff_getElem]
-  refine ⟨by simpa using hon, p, hp, rfl, fun j hj => ?_⟩
+  refine ⟨by simpa using hon, p, hp, ⟨rfl, fun j hj => ?_⟩⟩
   have hne : (a &&& c.pools.val[j].mask) ≠ c.pools.val[j].network := by
     intro hj'
     have := on_one_pool h j p (by omega) hp a hj' hon

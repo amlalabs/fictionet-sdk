@@ -218,12 +218,12 @@ def ghostNext (g : Ghost) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent)
     (out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest)) : Ghost :=
   let sent := (out.filter fun x => initSend x.1).getLast?
   let lastDst := match sent with
-    | some x => x.2.2.2.dstIp
+    | some x => (x.2.2).2.dstIp
     | none => g.lastDst
   let broadcastTried := match sent with
     | some x =>
-      if e.isRetransmit then g.broadcastTried || x.2.2.2.dstIp == Dhcp.limitedBroadcast
-      else x.2.2.2.dstIp == Dhcp.limitedBroadcast
+      if e.isRetransmit then g.broadcastTried || (x.2.2).2.dstIp == Dhcp.limitedBroadcast
+      else (x.2.2).2.dstIp == Dhcp.limitedBroadcast
     | none => g.broadcastTried
   let noReuse :=
     match e with

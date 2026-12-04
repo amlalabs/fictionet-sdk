@@ -48,7 +48,7 @@ theorem message_eq (c : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Sen
     (h : Client.message asRef cl inst c kind = ok send) :
     ∃ secs : U16, send = DhcpEngineSend.expectedSend c secs kind ∧
       (secs.val = 0 ∨ secs.val = (c.now.val - c.started_at.val) / 1000) := by
-  obtain ⟨secs, send', -, hm, hs, he⟩ := DhcpEngineSend.message_spec asRef cl inst c kind
+  obtain ⟨secs, send', -, ⟨hm, hs, he⟩⟩ := DhcpEngineSend.message_spec asRef cl inst c kind
   rw [hm] at h
   obtain rfl := ok_inj h
   exact ⟨secs, he, hs⟩

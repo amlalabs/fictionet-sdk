@@ -115,11 +115,7 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
     (hp : ReplyPremises c p k r j m rx out) (htype : m.msgType = some .inform) (hci : m.ciaddr ≠ 0)
     (h : server.receive.parameters_only c r j p k server.Params.EMPTY out =
       ok (some (len, dest), out')) :
-    ReplyFacts c rx db m (.ackInform m) len dest out' ∧
-      (msgOf (octs (out'.val.take len.val))).has 56 = true ∧
-      (msgOf (octs (out'.val.take len.val))).has 58 = false ∧
-      (msgOf (octs (out'.val.take len.val))).has 59 = false ∧
-      (msgOf (octs (out'.val.take len.val))).yiaddr = 0 := by
+    InformReplyFacts c rx db m len dest out' := by
   have hpool := hp.pool
   have hreq := hp.req
   have hsel := sel_of_premises hp
@@ -128,27 +124,28 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   rw [DhcpEncode.slice_idx _ _ hpool, bind_ok] at h
   obtain ⟨d0, hd0, hok0, hi0⟩ := new_spec
   rw [hd0, bind_ok] at h
-  obtain ⟨b1, d1, hc1, hok1, hi1, -⟩ :=
+  obtain ⟨b1, d1, hc1, ⟨hok1, hi1, -⟩⟩ :=
     controls_spec d0 .Inform (c.pools.val[p.val]'hpool).server_address hok0
   rw [hc1, bind_ok₂] at h
   cases b1
   · simp at h
   simp only [↓reduceIte] at h
   obtain ⟨w, hw, hi1⟩ := hi1 rfl
-  obtain ⟨b2, d2, hc2, hok2, hi2, -⟩ := closing_spec d1 r j .Inform hok1 hreq.clientIdIn
+  obtain ⟨b2, d2, hc2, ⟨hok2, hi2, -⟩⟩ := closing_spec d1 r j .Inform hok1 hreq.clientIdIn
   rw [hc2, bind_ok₂] at h
   cases b2
   · simp at h
   simp only [↓reduceIte] at h
   have hi2 := hi2 rfl
-  obtain ⟨b3, d3, hc3, hok3, hi3, -⟩ := parameters_spec hsel d2 hok2
+  obtain ⟨b3, d3, hc3, ⟨hok3, hi3, -⟩⟩ := parameters_spec hsel d2 hok2
   rw [hc3, bind_ok₂] at h
   cases b3
   · simp at h
   simp only [↓reduceIte] at h
   have hi3 := hi3 rfl
   have hitems : itemsOf d3 =
-      ctrlItems r j.val w ++ paramList ⟨c, p, k, r, j, server.Params.EMPTY⟩ 1 := by
+      ctrlItems r j.val w ++
+        paramList { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } 1 := by
     rw [hi3, hi2, hi1, hi0]; rfl
   obtain ⟨fx, hfx, hfxs⟩ := fixed_spec c r .Inform 0#u32
   rw [hfx, bind_ok] at h
@@ -171,7 +168,8 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   have hmem : pl ∈ c.pools.val := List.getElem_mem hpool
   have hpoolOf : poolAt c.pools.val (Dhcp.netOf m rx) = some pl := by
     rw [hp.poolOf, List.getElem?_eq_getElem hpool]
-  set ctx : server.select.Context := ⟨c, p, k, r, j, server.Params.EMPTY⟩ with hctx
+  set ctx : server.select.Context :=
+    { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } with hctx
   -- the encoding
   have hnd : ((itemsOf d3).map Prod.fst).Nodup := by
     rw [hitems, List.map_append, List.nodup_append]
@@ -184,8 +182,12 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
     rw [hyx] at hr
     rcases ctrl_codes r j.val w x hx with h | h | ⟨h, _⟩ | h <;> rw [h] at hr <;>
       simp at hr
-  obtain ⟨hn548, hnle, hconf, hbo, -⟩ :=
-    encode_spec c r j .Inform fx d3 out n d4 out1 hok3 hnd hp.room hreq.prlIn hfxs.1 henc
+  have henc_spec :=
+    encode_spec c r j .Inform fx d3 out n d4 out1 hok3 hnd hp.room hreq.prlIn hfxs.overload henc
+  have hn548 := henc_spec.len_le_548
+  have hnle := henc_spec.len_le_out
+  have hconf := henc_spec.conforms
+  have hbo := henc_spec.bytes_order
   set b := octs (out1.val.take n.val) with hb
   set mm := replyMsg fx (snameOf c .Inform) (fileOf c .Inform) (itemsOf d3) with hmm
   have hmsg : msgOf b = mm := msgOf_of_conforms b mm hconf
@@ -224,10 +226,10 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
     have := selected_range _ ht
     have hv : (DhcpRead.toW t).val = t.toNat := rfl
     rw [hv] at this
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro he <;> subst he <;> simp at this
+    refine ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩⟩ <;> intro he <;> subst he <;> simp at this
   have hcarried : ∀ t, (want t).isSome = true → mm.opts t = want t := by
     intro t ht
-    obtain ⟨h1, h2, h3, h4, -⟩ := hsel_range t (hwant_sel t ht)
+    obtain ⟨h1, h2, h3, ⟨h4, -⟩⟩ := hsel_range t (hwant_sel t ht)
     exact hrest t h1 h2 h3 h4
   have hwant_none : ∀ t : UInt8, selected (DhcpRead.toW t) = false → mm.opts t = none →
       want t = none := by
@@ -243,20 +245,40 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
       rcases ht with rfl | rfl | rfl <;> simp_all
     have hne : t ≠ 53 ∧ t ≠ 54 ∧ t ≠ 56 ∧ t ≠ 61 := by
       rcases ht with rfl | rfl | rfl <;> decide
-    rw [hrest t hne.1 hne.2.1 hne.2.2.1 hne.2.2.2]
+    obtain ⟨h53, h54, h56, h61⟩ := hne
+    rw [hrest t h53 h54 h56 h61]
     cases hwt : want t with
     | none => rfl
     | some v => exact absurd (hwant_sel t (by rw [hwt]; rfl)) (by simp [hs])
   have hdur : ∀ t : UInt8, mm.opts t = none → mm.durationOpt t = none := by
     intro t ht; simp [Dhcp.Message.durationOpt, Dhcp.Message.value, ht]
-  obtain ⟨hop, hht, hhl, hho, hxid, hse, hgi, hch, hres, hyi, hci', -, hbr⟩ :=
-    header_facts c r .Inform 0#u32 fx m hreq _ _ (itemsOf d3) hfxs
+  have hhf :=
+    header_facts c r .Inform 0#u32 fx m hreq (snameOf c .Inform) (fileOf c .Inform)
+      (itemsOf d3) hfxs
+  have hop := hhf.op
+  have hht := hhf.htype
+  have hhl := hhf.hlen
+  have hho := hhf.hops
+  have hxid := hhf.xid
+  have hse := hhf.secs
+  have hgi := hhf.giaddr
+  have hch := hhf.chaddr
+  have hres := hhf.reserved_flags
+  have hyi := hhf.yiaddr
+  have hci' := hhf.ciaddr
+  have hbr := hhf.broadcast
   change mm.ciaddr = _ at hci'
   change mm.broadcast = _ at hbr
   simp only [isAck, isNak, Bool.false_eq_true, ↓reduceIte, false_and, false_or] at hci' hbr
   obtain ⟨hdsize, hsize, hsrc, hreach⟩ :=
     common_facts c pl hmem m rx hpoolOf hreq.maxSize dst rfl b (by omega) mm hsid
-  refine ⟨⟨hnle, by rw [hmsg, hmt]; rfl, ?_⟩, ?h56, ?h58, ?h59, ?hyi⟩
+  refine {
+    facts := ⟨hnle, by rw [hmsg, hmt]; rfl, ?_⟩
+    has_56 := ?h56
+    no_58 := ?h58
+    no_59 := ?h59
+    yiaddr_zero := ?hyi
+  }
   case h56 =>
     have h56 : mm.opts 56 = some (octs (msgText .Inform)) := by
       rw [hopts, ← oct56]
@@ -276,12 +298,12 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   unfold Dhcp.ServerReplyOk
   dsimp only
   rw [hmsg]
-  refine ⟨⟨want, fun t => wantOf_choices c none _ m t, ?_⟩, ?_, hdsize, hsize, hsrc, hreach⟩
-  · refine ⟨hconf, ?_, ?_, ?_, (hbo (.ackInform m) (prl_of hreq) hreq.maxSize).1,
-      (hbo (.ackInform m) (prl_of hreq) hreq.maxSize).2, trivial⟩
+  refine ⟨⟨want, fun t => wantOf_choices c none _ m t, ?_⟩, ?_, hdsize, ⟨hsize, hsrc, hreach⟩⟩
+  · refine ⟨hconf, ?_, ?_, ⟨?_, (hbo (.ackInform m) (prl_of hreq) hreq.maxSize).1,
+      (hbo (.ackInform m) (prl_of hreq) hreq.maxSize).2, trivial⟩⟩
     · -- ServerSendMust
-      refine ⟨htype, hop, hht, hhl, hho, hxid, hse, Or.inr hci', trivial, Or.inl hres, ?_, hgi, hch,
-        hmt, ?_, ?_, ⟨_, hsid, pl, hmem, rfl⟩, trivial⟩
+      refine ⟨htype, hop, hht, ⟨hhl, hho, hxid, ⟨hse, Or.inr hci', trivial, ⟨Or.inl hres, ?_, hgi, ⟨hch,
+        hmt, ?_, ⟨?_, ⟨_, hsid, pl, ⟨hmem, rfl⟩⟩, trivial⟩⟩⟩⟩⟩⟩
       · simp only [Dhcp.ServerSend.req, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         rw [hbr]; simp
       · apply mustHold_all _ mm ((ctrlItems r j.val w ++ paramList ctx 1).map (fun q => oct q.1))
@@ -340,7 +362,8 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
       · intro t hct hwn _
         have hne : t ≠ 53 ∧ t ≠ 54 ∧ t ≠ 56 ∧ t ≠ 61 := by
           refine ⟨?_, ?_, ?_, ?_⟩ <;> intro he <;> subst he <;> simp [Dhcp.isConfigParam] at hct
-        simp [Dhcp.Message.has, hrest t hne.1 hne.2.1 hne.2.2.1 hne.2.2.2, hwn]
+        obtain ⟨h53, h54, h56, h61⟩ := hne
+        simp [Dhcp.Message.has, hrest t h53 h54 h56 h61, hwn]
       · intro t v _ hwv
         left
         rw [hcarried t (by rw [hwv]; rfl), hwv]

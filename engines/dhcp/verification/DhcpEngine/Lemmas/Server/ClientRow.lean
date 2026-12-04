@@ -115,11 +115,11 @@ theorem client_row_spec {inst : server.Memory M B O D J}
       simp [octs, valueOf]
       omega
     · simp only [hlong, ↓reduceIte]
-      obtain ⟨jsl, back, hjsl, -, -⟩ := laws.joined s.arenas.joined
+      obtain ⟨jsl, back, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
       have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
       obtain ⟨k, hk, hkm, hkl⟩ := hkf jsl hjv (by have : ¬ 255 < r.client_id.length.val := hlong; omega)
       rw [hjsl, bind_ok, hk, bind_ok, ← hkm]
-      obtain ⟨sb, back, hsb, -, -, -⟩ := lawful_view laws.bindings s.arenas.bindings
+      obtain ⟨sb, back, hsb, ⟨-, -, -⟩⟩ := lawful_view laws.bindings s.arenas.bindings
       obtain ⟨o', ho', hdb⟩ := binding_for_db hinv hsb hp k hkl
       simp only [hsb, ho', bind_ok]
       exact ⟨o', rfl, hdb⟩
@@ -134,21 +134,30 @@ theorem row_eq {inst : server.Memory M B O D J} {sb : Slice server.Binding}
   unfold server.receive.Server.row
   rw [hx, bind_ok, index_ok sb j hj]
 
+/-- Slice view and write-back handle for a server's bindings arena. -/
+structure BindingsView (inst : server.Memory M B O D J) (s : server.Server M B O D J) where
+  slice : Slice server.Binding
+  back : Slice server.Binding → B
+  as_ref : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
+    s.arenas.bindings = ok slice
+  as_mut : core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_BindingsSliceBindingInst
+    s.arenas.bindings = ok (slice, back)
+  view : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = slice.val
+  back_view : ∀ t : Slice server.Binding, t.val.length = slice.val.length →
+    viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst (back t) = t.val
+  rows : rowsOf inst s = slice.val.take s.bindings_len.val
+  len_le : s.bindings_len.val ≤ slice.val.length
+
 /-- The bindings arena of a state the invariant holds in. -/
 theorem bindings_view {inst : server.Memory M B O D J}
     {config : server.config.Config} {s : server.Server M B O D J} (laws : Laws inst)
     (hinv : Inv inst config s) :
-    ∃ sb back,
-      core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
-        s.arenas.bindings = ok sb ∧
-      core.convert.AsMut.as_mut inst.coreconvertAsMutSelf_BindingsSliceBindingInst
-        s.arenas.bindings = ok (sb, back) ∧
-      viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = sb.val ∧
-      (∀ t : Slice server.Binding, t.val.length = sb.val.length →
-        viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst (back t) = t.val) ∧
-      rowsOf inst s = sb.val.take s.bindings_len.val ∧ s.bindings_len.val ≤ sb.val.length := by
-  obtain ⟨sb, back, h1, h2, h3, h4⟩ := lawful_view laws.bindings s.arenas.bindings
-  refine ⟨sb, back, h1, h2, h3, h4, by simp only [rowsOf, h3], ?_⟩
+    Nonempty (BindingsView inst s) := by
+  obtain ⟨sb, back, h1, ⟨h2, h3, h4⟩⟩ := lawful_view laws.bindings s.arenas.bindings
+  refine ⟨{
+    slice := sb, back := back, as_ref := h1, as_mut := h2, view := h3, back_view := h4,
+    rows := by simp only [rowsOf, h3], len_le := ?_
+  }⟩
   have := hinv.blen; rwa [h3] at this
 
 theorem now_s_spec (inst : server.Memory M B O D J) (s : server.Server M B O D J) :

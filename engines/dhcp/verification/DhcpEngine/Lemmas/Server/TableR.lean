@@ -72,7 +72,7 @@ theorem search_loop {α : Type _} (p : α → Bool) (l : List α) (len : Usize)
         refine ⟨some i, by rw [hfi, hp]; rfl, ⟨?_, ?_⟩⟩
         · intro j hj
           cases hj
-          exact ⟨le_refl _, by omega, x, hx, hp⟩
+          exact ⟨le_refl _, by omega, x, ⟨hx, hp⟩⟩
         · intro k y hk _ _ _
           exact ⟨i, rfl, hk⟩
       | false =>
@@ -117,7 +117,7 @@ theorem any_loop {α : Type _} (p : α → Bool) (l : List α) (len : Usize)
       cases hp : p x with
       | true =>
         exact ⟨true, by rw [hfi, hp]; rfl, fun h => (by cases h),
-          fun _ => ⟨i.val, x, le_refl _, by omega, hx, hp⟩⟩
+          fun _ => ⟨i.val, x, le_refl _, ⟨by omega, hx, hp⟩⟩⟩
       | false =>
         obtain ⟨i1, hi1, hv⟩ := succ_of i len (by omega)
         obtain ⟨b, hb, hno, hyes⟩ := ih i1 (by omega) (by omega)
@@ -131,8 +131,8 @@ theorem any_loop {α : Type _} (p : α → Bool) (l : List α) (len : Usize)
             exact hp
           · exact hno hbf k y (by omega) hk' hy
         · intro hbt
-          obtain ⟨k, y, hk, hk', hy, hpy⟩ := hyes hbt
-          exact ⟨k, y, by omega, hk', hy, hpy⟩
+          obtain ⟨k, y, hk, ⟨hk', hy, hpy⟩⟩ := hyes hbt
+          exact ⟨k, y, by omega, ⟨hk', hy, hpy⟩⟩
   intro i hi
   exact key _ i rfl hi
 
@@ -144,7 +144,7 @@ theorem find_eq_of {α : Type _} (p : α → Bool) (l : List α) (j : Nat) (x : 
     l.find? p = some x := by
   rw [List.find?_eq_some_iff_getElem]
   obtain ⟨hj, hjx⟩ := List.getElem?_eq_some_iff.1 hx
-  refine ⟨hp, j, hj, hjx, ?_⟩
+  refine ⟨hp, j, hj, ⟨hjx, ?_⟩⟩
   intro i hi
   have := hfirst i l[i] hi (List.getElem?_eq_getElem (by omega))
   simp [this]
@@ -179,7 +179,7 @@ theorem find_agree {α : Type _} (p : α → Bool) (l l' : List α)
   | some x =>
     symm
     rw [List.find?_eq_some_iff_getElem] at hf
-    obtain ⟨hpx, j, hj, hjx, hbefore⟩ := hf
+    obtain ⟨hpx, j, hj, ⟨hjx, hbefore⟩⟩ := hf
     apply find_eq_of p l' j x (h j x (by rw [List.getElem?_eq_getElem hj, hjx]) hpx) hpx
     intro i y hi hy
     cases hpy : p y with
@@ -213,7 +213,7 @@ theorem found_find {α : Type _} (p : α → Bool) (l : List α) (len : Nat) (r 
         cases hj
     · cases hy
   | some j =>
-    obtain ⟨_, hj, x, hx, hpx⟩ := h.hit j rfl
+    obtain ⟨_, hj, x, ⟨hx, hpx⟩⟩ := h.hit j rfl
     simp only [Option.bind_some, hx]
     apply find_eq_of p _ j.val x (by rw [List.getElem?_take]; simp [hj, hx]) hpx
     intro i y hi hy
@@ -524,13 +524,11 @@ def live (b : server.Binding) (now : Nat) : Bool :=
 
 theorem active_spec (b : server.Binding) (t : U64) :
     server.table.active b t = ok (live b t.val) := by
-  rcases b with ⟨pool, key, address, expires, state, params⟩
-  cases state <;> cases expires <;> simp [server.table.active, live]
+  cases hst : b.state <;> cases hex : b.expires_s <;> simp [server.table.active, live, hst, hex]
 
 theorem live_iff (b : server.Binding) (now : Nat) :
     (!(bindingOf b).released && Dhcp.ltT (some now) (bindingOf b).expiry) = live b now := by
-  rcases b with ⟨pool, key, address, expires, state, params⟩
-  cases state <;> cases expires <;> simp [bindingOf, live, Dhcp.ltT]
+  cases hst : b.state <;> cases hex : b.expires_s <;> simp [bindingOf, live, Dhcp.ltT, hst, hex]
 
 theorem active_of (db : Dhcp.ServerDb) (k : Dhcp.ClientKey) (b : server.Binding) (now : Nat)
     (h : db.binding k = some (bindingOf b)) :

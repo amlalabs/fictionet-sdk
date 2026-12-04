@@ -247,7 +247,7 @@ theorem grant_total {c p k r j m out} (h : Prem c p k r j m out) (prm : server.P
     (hstored : ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308)
     (answer : server.reply.Answer) (address : U32) (lease : Duration)
     (hl0 : lease ≠ .Seconds 0#u32) :
-    ∃ x, server.receive.grant ⟨c, p, k, r, j, prm⟩ answer address lease out = ok x := by
+    ∃ x, server.receive.grant { config := c, pool := p, key := k, request := r, joined := j, binding := prm } answer address lease out = ok x := by
   have hsel := sel_of h prm hcount hstored
   have hpool := h.pool
   have hpo := (DhcpServerSound.sound_pools c h.sound).1 p.val hpool
@@ -264,7 +264,7 @@ theorem grant_total {c p k r j m out} (h : Prem c p k r j m out) (prm : server.P
   unfold server.receive.grant
   obtain ⟨d0, hd0, hok0, -⟩ := new_spec
   rw [hd0, bind_ok]
-  obtain ⟨bg, d4, hgo, hd4, -⟩ := DhcpServerGrantItems.grant_options_spec hsel d0 hok0 answer
+  obtain ⟨bg, d4, hgo, ⟨hd4, -⟩⟩ := DhcpServerGrantItems.grant_options_spec hsel d0 hok0 answer
     ⟨address, lease⟩ hl0 hp1 hp2
   rw [bind_pair _ bg d4 _ hgo]
   cases bg
@@ -276,9 +276,9 @@ theorem grant_total {c p k r j m out} (h : Prem c p k r j m out) (prm : server.P
   | none => exact ⟨_, rfl⟩
   | some P =>
   try dsimp only
-  obtain ⟨fx, hfx, hfxs, -⟩ := fixed_spec c r answer address
+  obtain ⟨fx, hfx, hfxs⟩ := fixed_spec c r answer address
   rw [hfx, bind_ok]
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j answer fx d4 out hd4 h.room h.req.prlIn hfxs
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j answer fx d4 out hd4 h.room h.req.prlIn hfxs.overload
   simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
   | none => exact ⟨_, rfl⟩
@@ -296,21 +296,21 @@ theorem nak_total (inst : server.Memory M B O D J) (s : server.Server M B O D J)
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
   obtain ⟨d0, hd0, hok0, -⟩ := new_spec
   rw [hd0, bind_ok]
-  obtain ⟨b, d1, hc, hd1, -⟩ := controls_spec d0 .Nak _ hok0
+  obtain ⟨b, d1, hc, ⟨hd1, -⟩⟩ := controls_spec d0 .Nak _ hok0
   rw [bind_pair _ b d1 _ hc]
   cases b
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
   rw [hj, bind_ok]
-  obtain ⟨b2, d2, hcl, hd2, -⟩ := closing_spec d1 r j .Nak hd1 h.req.clientIdIn
+  obtain ⟨b2, d2, hcl, ⟨hd2, -⟩⟩ := closing_spec d1 r j .Nak hd1 h.req.clientIdIn
   rw [bind_pair _ b2 d2 _ hcl]
   cases b2
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
-  obtain ⟨fx, hfx, hfxs, -⟩ := fixed_spec s.config r .Nak 0#u32
+  obtain ⟨fx, hfx, hfxs⟩ := fixed_spec s.config r .Nak 0#u32
   rw [hfx, bind_ok]
   obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total s.config r j .Nak fx d2 out hd2 h.room
-    h.req.prlIn hfxs
+    h.req.prlIn hfxs.overload
   simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
   | none => exact ⟨_, rfl⟩
@@ -327,25 +327,25 @@ theorem parameters_only_total {c p k r j m out} (h : Prem c p k r j m out) :
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
   obtain ⟨d0, hd0, hok0, -⟩ := new_spec
   rw [hd0, bind_ok]
-  obtain ⟨b, d1, hc, hd1, -⟩ := controls_spec d0 .Inform _ hok0
+  obtain ⟨b, d1, hc, ⟨hd1, -⟩⟩ := controls_spec d0 .Inform _ hok0
   rw [bind_pair _ b d1 _ hc]
   cases b
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
-  obtain ⟨b2, d2, hcl, hd2, -⟩ := closing_spec d1 r j .Inform hd1 h.req.clientIdIn
+  obtain ⟨b2, d2, hcl, ⟨hd2, -⟩⟩ := closing_spec d1 r j .Inform hd1 h.req.clientIdIn
   rw [bind_pair _ b2 d2 _ hcl]
   cases b2
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
-  obtain ⟨b3, d3, hpa, hd3, -⟩ := DhcpServerParams.parameters_spec hsel d2 hd2
+  obtain ⟨b3, d3, hpa, ⟨hd3, -⟩⟩ := DhcpServerParams.parameters_spec hsel d2 hd2
   rw [bind_pair _ b3 d3 _ hpa]
   cases b3
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
-  obtain ⟨fx, hfx, hfxs, -⟩ := fixed_spec c r .Inform 0#u32
+  obtain ⟨fx, hfx, hfxs⟩ := fixed_spec c r .Inform 0#u32
   rw [hfx, bind_ok]
   obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j .Inform fx d3 out hd3 h.room
-    h.req.prlIn hfxs
+    h.req.prlIn hfxs.overload
   simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
   | none => exact ⟨_, rfl⟩

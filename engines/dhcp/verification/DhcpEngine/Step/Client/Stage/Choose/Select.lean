@@ -62,11 +62,24 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
     (h : Client.choose asRef cl inst EInst c entropy row = ok c₁) :
     StageConcl asRef inst EInst c.config vals entropy g T
       ⟨c, some (.select (msgOf asRef o.message) c.now.val), c₁⟩ ∧ Grow c c₁ := by
-  obtain ⟨o', send, q, x, t, ei, hcl, hmsg, hq, hx, ht, hei, hc₁⟩ :=
+  obtain ⟨rc⟩ :=
     choose_ok asRef cl inst EInst entropy c c₁ row o h hrow (itemsOf c.outputs) hI.queue
       (room_lt _ _ hroom) hF.1 hF.2.1
+  have hcl := rc.clone_ok
+  have hmsg := rc.message
+  have hq := rc.queue_holds
+  have hx := rc.bounded_ok
+  have ht := rc.next_at_val
+  have hei := rc.entropy_index_val
+  have hc₁ := rc.client_eq
+  set o' := rc.offer'
+  set send := rc.send
+  set q := rc.outputs
+  set x := rc.draw
+  set t := rc.next_at
+  set ei := rc.entropy_index
   obtain ⟨hsrv', hread', hmsg', hbuilt'⟩ := offer_clone_ok asRef cl hlaw o o' hcl
-  obtain ⟨o2, ho2, hok2, hsel2, hx2⟩ := hI.shape.offer_rows hp row.val hlt
+  obtain ⟨o2, ho2, hok2, ⟨hsel2, hx2⟩⟩ := hI.shape.offer_rows hp row.val hlt
   rw [hrow, Option.some.injEq, Option.some.injEq] at ho2
   subst ho2
   obtain ⟨hbuilt, hmx, hmy, hms⟩ := hok2
@@ -87,53 +100,53 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
   let O := msgOf asRef o.message
   let X := o'.message.reading.header.xid
   -- the message
-  obtain ⟨secs, send', -, hmsg2, -, hsend⟩ := DhcpEngineSend.message_spec asRef cl inst
+  obtain ⟨secs, send', -, ⟨hmsg2, -, hsend⟩⟩ := DhcpEngineSend.message_spec asRef cl inst
     (chooseFrom c o') (.Select X o'.server o'.message.reading.header.yiaddr)
   rw [hmsg] at hmsg2
   have hss : send' = send := (ok_inj hmsg2).symm
   subst hss
-  have hdest : send'.destination = c.discover_destination := by
+  have hdest : send.destination = c.discover_destination := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, DhcpEngineSend.selectDest, chooseFrom]
-  have hsx : send'.xid = X := by
+  have hsx : send.xid = X := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, chooseFrom, X]
-  have hprl : send'.prl = .Configured := by rw [hsend]; rfl
+  have hprl : send.prl = .Configured := by rw [hsend]; rfl
   have hXc : X = c.xid := by
     show o'.message.reading.header.xid = c.xid
     rw [hread']; exact hx2
   -- the client after
-  have f_phase : c₁.phase = .Requesting := by subst hc₁; rfl
-  have f_xid : c₁.xid = X := by subst hc₁; rfl
-  have f_tries : c₁.tries = 1#u64 := by subst hc₁; rfl
-  have f_ei : c₁.entropy_index = ei := by subst hc₁; rfl
-  have f_out : c₁.outputs = q := by subst hc₁; rfl
-  have f_next : c₁.next_at = some t := by subst hc₁; rfl
-  have f_chosen : c₁.chosen = some o' := by subst hc₁; rfl
-  have f_dd : c₁.discover_destination = c.discover_destination := by subst hc₁; rfl
-  have f_kt : c₁.known_tried = c.known_tried := by subst hc₁; rfl
-  have hsends : sendsIn c c₁ = [send'] := by
+  have f_phase : c₁.phase = .Requesting := by rw [hc₁]; rfl
+  have f_xid : c₁.xid = X := by rw [hc₁]; rfl
+  have f_tries : c₁.tries = 1#u64 := by rw [hc₁]; rfl
+  have f_ei : c₁.entropy_index = ei := by rw [hc₁]
+  have f_out : c₁.outputs = q := by rw [hc₁]
+  have f_next : c₁.next_at = some t := by rw [hc₁]
+  have f_chosen : c₁.chosen = some o' := by rw [hc₁]; rfl
+  have f_dd : c₁.discover_destination = c.discover_destination := by rw [hc₁]; rfl
+  have f_kt : c₁.known_tried = c.known_tried := by rw [hc₁]; rfl
+  have hsends : sendsIn c c₁ = [send] := by
     unfold sendsIn
     rw [f_out, itemsOf_of_holds q _ hq]
     simp
   let dst : Dhcp.IPv4 := ofU32 c.discover_destination
-  let m := DhcpEngineSend.sendToMessage c.config vals.val send'
+  let m := DhcpEngineSend.sendToMessage c.config vals.val send
   let lab : Dhcp.ClientSend := .requestSelecting O (ofU16 c.discover_secs) dst false
   let out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
-    [(lab, m, bytesOf c.config vals send', DhcpEngineSend.sendToDest send')]
+    [(lab, m, bytesOf c.config vals send, DhcpEngineSend.sendToDest send)]
   let g' : Ghost := ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse⟩
   have hout : outsOf c.config (valsOf inst c) (stateOf asRef inst c g) (.select O c.now.val)
       (sendsIn c c₁) = out := by
     rw [hsends, hvals]; rfl
   have hg' : ghostNext g (stateOf asRef inst c g) (.select O c.now.val) c₁ out = g' := by
-    show (⟨ofU32 send'.destination, ofU32 send'.destination == Dhcp.limitedBroadcast, g.noReuse⟩
+    show (⟨ofU32 send.destination, ofU32 send.destination == Dhcp.limitedBroadcast, g.noReuse⟩
       : Ghost) = g'
     rw [hdest]
   have hmx' : m.xid = ofU32 X := by
-    show UInt32.ofNat send'.xid.val = UInt32.ofNat X.val
+    show UInt32.ofNat send.xid.val = UInt32.ofNat X.val
     rw [hsx]
   have hstate := select_state asRef inst c c₁ g O o' m hp f_phase (by rw [f_xid, hmx'])
-    (by subst hc₁; rfl) (by subst hc₁; rfl) (by subst hc₁; rfl) (by subst hc₁; rfl)
-    (by subst hc₁; rfl) (by subst hc₁; rfl) f_chosen hmsg' (by subst hc₁; rfl) (by subst hc₁; rfl)
-    (by subst hc₁; rfl) (by subst hc₁; rfl) (by subst hc₁; rfl) (by subst hc₁; rfl)
+    (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl)
+    (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) f_chosen hmsg' (by rw [hc₁]; rfl) (by rw [hc₁]; rfl)
+    (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl)
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .select O c.now.val,
     stateOf asRef inst c₁ g', out⟩
   let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some (.select O c.now.val), c₁⟩
@@ -185,15 +198,15 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
     · show (msgOf asRef o.message).xid = DhcpEngineSend.u32Of o'.message.reading.header.xid
       rw [hmx, hread']; rfl
   have hsm := DhcpEngineSend.message_client_send_must asRef cl inst (chooseFrom c o')
-    (.Select X o'.server o'.message.reading.header.yiaddr) O send' vals.val hoffer hmsg
+    (.Select X o'.server o'.message.reading.header.yiaddr) O send vals.val hoffer hmsg
   rw [hlab] at hsm
   have hdo := DhcpEngineSend.message_client_dest_ok asRef cl inst (chooseFrom c o')
-    (.Select X o'.server o'.message.reading.header.yiaddr) O send' (fun a ha => hknown a ha)
+    (.Select X o'.server o'.message.reading.header.yiaddr) O send (fun a ha => hknown a ha)
     (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
   rw [hlab] at hdo
   have hwire := wire_ok asRef cl inst (chooseFrom c o')
-    (.Select X o'.server o'.message.reading.header.yiaddr) send' vals hI.accepted hmsg
-  refine ⟨?_, ⟨by subst hc₁; rfl, by rw [f_ei]; exact grow_one _ _ hei,
+    (.Select X o'.server o'.message.reading.header.yiaddr) send vals hI.accepted hmsg
+  refine ⟨?_, ⟨by rw [hc₁]; rfl, by rw [f_ei]; exact grow_one _ _ hei,
     by rw [f_tries]; exact Nat.le_add_left _ _⟩⟩
   unfold StageConcl
   rw [stepsOf_mk, hout, hg']
@@ -202,24 +215,24 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
       StepOk EInst c.config vals entropy (T ++ [(r, st)]) i hi
   refine ⟨?_, ?_⟩
   · refine
-      { config_eq := by subst hc₁; rfl
-        values := by subst hc₁; exact hI.values
+      { config_eq := by rw [hc₁]; rfl
+        values := by rw [hc₁]; exact hI.values
         sound := hI.sound
         offers_pos := hI.offers_pos
         queue := by rw [f_out, itemsOf_of_holds q _ hq]; exact hq
         queue_room := by
-          have hu : unchecked c₁ = 0 := by unfold unchecked; subst hc₁; simp [chooseFrom, hl]
+          have hu : unchecked c₁ = 0 := by unfold unchecked; rw [hc₁]; simp [chooseFrom, hl]
           rw [f_out, itemsOf_of_holds q _ hq, List.length_append, List.length_singleton, hu]
           exact room_one _ _ hroom
         shape :=
-          { lease_phase := fun h => by subst hc₁; simp [chooseFrom, hl] at h
-            candidate_phase := fun h => by subst hc₁; simp [chooseFrom, hcand] at h
-            offer_count_le := by subst hc₁; exact hI.shape.offer_count_le
-            lease_times := fun _ h => by subst hc₁; simp [chooseFrom, hl] at h
-            candidate_times := fun _ h => by subst hc₁; simp [chooseFrom, hcand] at h
-            remembered_times := fun l h => by subst hc₁; exact hI.shape.remembered_times l h
-            started_le := by subst hc₁; exact hI.shape.started_le
-            request_le := by subst hc₁; exact le_refl _
+          { lease_phase := fun h => by rw [hc₁] at h; simp [chooseFrom, hl] at h
+            candidate_phase := fun h => by rw [hc₁] at h; simp [chooseFrom, hcand] at h
+            offer_count_le := by rw [hc₁]; exact hI.shape.offer_count_le
+            lease_times := fun _ h => by rw [hc₁] at h; simp [chooseFrom, hl] at h
+            candidate_times := fun _ h => by rw [hc₁] at h; simp [chooseFrom, hcand] at h
+            remembered_times := fun l h => by rw [hc₁] at h; exact hI.shape.remembered_times l h
+            started_le := by rw [hc₁]; exact hI.shape.started_le
+            request_le := by rw [hc₁]; exact le_refl _
             init_clean := fun h => by rw [f_phase] at h; rcases h with h | h <;> cases h
             reboot_offers := fun h => by rw [f_phase] at h; cases h
             lease_clean := fun h => by rw [f_phase] at h; cases h
@@ -228,16 +241,16 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
             rebooting_remembered := fun h => by rw [f_phase] at h; cases h
             renewing_lease := fun h => by rw [f_phase] at h; rcases h with h | h <;> cases h
             informing_address := fun h => by rw [f_phase] at h; cases h
-            inform_phase := fun h => by subst hc₁; simp [chooseFrom, hinf] at h
+            inform_phase := fun h => by rw [hc₁] at h; simp [chooseFrom, hinf] at h
             reboot_ok := fun h => by rw [f_phase] at h; rcases h with h | h <;> cases h
             known_dst := fun h => by rw [f_phase] at h; cases h
             server_host := fun l h => by
-              subst hc₁
+              rw [hc₁] at h
               simp only [chooseFrom] at h
               exact hI.shape.server_host l h
             xid_last := fun _ => by
               rw [f_xid, hXc]
-              subst hc₁
+              rw [hc₁]
               exact hI.shape.xid_last (Or.inl hp)
             offer_rows := fun h => by rw [f_phase] at h; cases h
             chosen_ok := fun o3 h => by
@@ -254,31 +267,31 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
           intro r' hr'
           rw [hlast, Option.mem_def, Option.some.injEq] at hr'
           subst hr'
-          exact ⟨rfl, by subst hc₁; exact le_refl _⟩
+          exact ⟨rfl, by rw [hc₁]; exact le_refl _⟩
         last_xid := by
           rw [List.map_append, List.map_cons, List.map_nil, lastXid_append]
           show Dhcp.lastXid (T.map (·.1)) = _
           rw [hI.last_xid]
-          subst hc₁; rfl
+          rw [hc₁]; rfl
         retry := by
           intro start count sent h
           rw [hctx, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
-          exact ⟨by rw [f_tries]; rfl, by subst hc₁; exact hcand, t, f_next, hpol⟩
+          exact ⟨by rw [f_tries]; rfl, by rw [hc₁]; exact hcand, t, ⟨f_next, hpol⟩⟩
         due := by
           intro r' hr'
           rw [hlast, Option.mem_def, Option.some.injEq] at hr'
           subst hr'
           refine ⟨fun l hl' => ?_, fun l _ hc' => ?_, fun _ start count sent hc' => ?_⟩
           · change c₁.lease.map leaseOf = some l at hl'
-            subst hc₁; simp [chooseFrom, hl] at hl'
+            rw [hc₁] at hl'; simp [chooseFrom, hl] at hl'
           · change c₁.candidate.map leaseOf = some l at hc'
-            subst hc₁; simp [chooseFrom, hcand] at hc'
+            rw [hc₁] at hc'; simp [chooseFrom, hcand] at hc'
           · rw [hctx, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at hc'
             obtain ⟨rfl, rfl, rfl⟩ := hc'
-            subst hc₁
+            rw [hc₁]
             exact Nat.le_add_right _ _
-        no_reuse := by subst hc₁; exact hI.no_reuse
+        no_reuse := by rw [hc₁]; exact hI.no_reuse
         tried := fun _ => by
           show (ofU32 c.discover_destination == Dhcp.limitedBroadcast) = triedOf c₁
           unfold triedOf
@@ -287,15 +300,15 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
           | true => simp [hI.shape.known_dst hp hkt]
           | false => simp
         ctx_some := fun _ => by rw [hctx]; rfl
-        scratch_room := by subst hc₁; exact hI.scratch_room
-        now_le := by subst hc₁; exact hI.now_le }
+        scratch_room := by rw [hc₁]; exact hI.scratch_room
+        now_le := by rw [hc₁]; exact hI.now_le }
   · intro i hi hge
     have hile : i ≤ T.length := by
       rw [List.length_append, List.length_singleton] at hi
       exact Nat.lt_succ_iff.1 hi
     obtain rfl : i = T.length := Nat.le_antisymm hile hge
     refine stepOk_snoc EInst c.config vals entropy T r st hi ?_ ?_ ?_ ?_ ?_ ?_
-    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
+    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
       · show Dhcp.ClientStep (stateOf asRef inst c g) (.select O c.now.val)
           (stateOf asRef inst c₁ g') [(lab, m)]
         rw [hstate]
@@ -309,9 +322,9 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
       · intro x hx
         have hx' := List.mem_singleton.1 hx
         subst hx'
-        refine ⟨hsm, hwire.1, hdo, hwire.2, ?_, fun _ => ?_, trivial⟩
+        refine ⟨hsm, hwire.1, hdo, ⟨hwire.2, ?_, fun _ => ?_, trivial⟩⟩
         swap
-        · show DhcpEngineSend.u32Of send'.destination = ofU32 c.discover_destination
+        · show DhcpEngineSend.u32Of send.destination = ofU32 c.discover_destination
           rw [hdest]; rfl
         show (DhcpEngineSend.clientIdOf c.config vals.val).map DhcpEngineSend.specBytes =
           (DhcpEngineSend.clientIdOf c.config (valsOf inst c).val).map ofBytes
@@ -320,7 +333,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
       have hx' := List.mem_singleton.1 hx
       subst hx'
       refine ⟨rfl, fun _ => ?_⟩
-      show (match send'.prl with
+      show (match send.prl with
         | .Omitted => none
         | .Configured => c.config.prl.map (fun sp => DhcpEngineSend.specBytes
             (DhcpEngineSend.spanOctets vals.val sp))

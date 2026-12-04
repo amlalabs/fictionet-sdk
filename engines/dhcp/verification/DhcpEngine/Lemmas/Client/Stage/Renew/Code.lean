@@ -79,7 +79,7 @@ theorem new_transaction_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
   obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_eq_ok _ _ _ h
   obtain ⟨ei', rfl, hei, hx⟩ := select_xid_inv asRef cl inst EInst entropy c c1 x he h1
   simp only [uncurry_apply_pair, Result.ok.injEq] at h
-  exact ⟨x, ei', h.symm, hei, hx⟩
+  exact ⟨x, ei', h.symm, ⟨hei, hx⟩⟩
 
 /-- `Client.schedule_renewal` changes only the retransmission moment. -/
 theorem schedule_renewal_inv (c c' : Client B M V D W S OFFERS OUT) (t : Option U64)
@@ -102,36 +102,46 @@ theorem emit_inv (c c' : Client B M V D W S OFFERS OUT) (kind : Kind) (xs : List
     (h : Client.emit asRef cl inst c kind = ok c') :
     ∃ send q', Client.message asRef cl inst c kind = ok send ∧ c' = { c with outputs := q' } ∧
       QueueProofs.Holds q' (xs ++ [.Send send]) := by
-  obtain ⟨send, q', hm, he, hq'⟩ := DhcpEngineClient.emit_spec asRef cl inst c kind xs hq hroom
+  obtain ⟨send, q', hm, ⟨he, hq'⟩⟩ := DhcpEngineClient.emit_spec asRef cl inst c kind xs hq hroom
   rw [he] at h
-  refine ⟨send, q', hm, ?_, hq'⟩
+  refine ⟨send, q', hm, ⟨?_, hq'⟩⟩
   rw [← ok_inj h]
   cases kind with
   | Discover => exact absurd rfl hk
   | _ => rfl
+
+/-- Result of `Client.begin_renewal` at T1 in `Bound` read back from its answer. -/
+structure BeginRenewInv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+    (l : Lease B) (xs : List (Output B)) where
+  xid : U32
+  ei' : U64
+  send : Send
+  outputs : fictionet_core.queue.Queue (Output B) OUT
+  next_at : Option U64
+  client_eq : c₁ = { c with
+    phase := .Renewing, started_at := c.now, lease := some l, xid := xid,
+    last_xid := some xid, entropy_index := ei', tries := 1#u64, request_at := c.now,
+    outputs := outputs, next_at := next_at }
+  ei'_val : ei'.val = c.entropy_index.val + 1
+  xid_pick : XidPick EInst entropy c xid
+  message : Client.message asRef cl inst
+    { c with
+      phase := .Renewing, started_at := c.now, lease := some l, xid := xid,
+      last_xid := some xid, entropy_index := ei', tries := 1#u64, request_at := c.now }
+    (.Renew l.configuration.address l.server) = ok send
+  queue_holds : QueueProofs.Holds outputs (xs ++ [.Send send])
 
 /-- `Client.begin_renewal` at T1 in BOUND read back from its answer. -/
 theorem begin_renew_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
     (xs : List (Output B)) (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
     (hl : c.lease = some l) (hp : c.phase = .Bound) (he : c.entropy_index.val < 2 ^ 63)
     (h : Client.begin_renewal asRef cl inst EInst c entropy false = ok c₁) :
-    ∃ x ei' send q' n,
-      c₁ = { c with
-        phase := .Renewing, started_at := c.now, lease := some l, xid := x,
-        last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now,
-        outputs := q', next_at := n } ∧
-      ei'.val = c.entropy_index.val + 1 ∧ XidPick EInst entropy c x ∧
-      Client.message asRef cl inst
-        { c with
-          phase := .Renewing, started_at := c.now, lease := some l, xid := x,
-          last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
-        (.Renew l.configuration.address l.server) = ok send ∧
-      QueueProofs.Holds q' (xs ++ [.Send send]) := by
+    Nonempty (BeginRenewInv asRef cl inst EInst entropy c c₁ l xs) := by
   unfold Client.begin_renewal at h
-  obtain ⟨⟨o, address, server, t2, expires⟩, h1, h⟩ := bind_eq_ok _ _ _ h
+  obtain ⟨⟨o, address, server, ⟨t2, expires⟩⟩, h1, h⟩ := bind_eq_ok _ _ _ h
   rw [hl] at h1
   simp only [Result.ok.injEq, Prod.mk.injEq] at h1
-  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h1
+  obtain ⟨rfl, rfl, rfl, ⟨rfl, rfl⟩⟩ := h1
   simp only [uncurry_apply_pair] at h
   obtain ⟨ks, h2, h⟩ := bind_eq_ok _ _ _ h
   rw [hp] at h2
@@ -141,11 +151,11 @@ theorem begin_renew_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (
   obtain ⟨p, h4, h⟩ := bind_eq_ok _ _ _ h
   obtain rfl : Phase.Renewing = p := ok_inj h4
   obtain ⟨c1, h5, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨x, ei', rfl, hei, hx⟩ := new_transaction_inv asRef cl inst EInst entropy
+  obtain ⟨x, ei', rfl, ⟨hei, hx⟩⟩ := new_transaction_inv asRef cl inst EInst entropy
     { c with phase := .Renewing, started_at := c.now, lease := some l } c1 he h5
   simp only [Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨c2, h6, h7⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨send, q', hm, rfl, hq'⟩ := emit_inv asRef cl inst
+  obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst
     { c with
       phase := .Renewing, started_at := c.now, lease := some l, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
@@ -155,30 +165,43 @@ theorem begin_renew_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (
       phase := .Renewing, started_at := c.now, lease := some l, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now,
       outputs := q' } c₁ l.t2 h7
-  exact ⟨x, ei', send, q', n, rfl, hei, hx, hm, hq'⟩
+  exact ⟨{
+    xid := x, ei' := ei', send := send, outputs := q', next_at := n
+    client_eq := rfl, ei'_val := hei, xid_pick := hx, message := hm, queue_holds := hq'
+  }⟩
+
+/-- Result of `Client.begin_renewal` at T2 in `Renewing` read back from its answer. -/
+structure BeginRebindInv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+    (l : Lease B) (xs : List (Output B)) where
+  xid : U32
+  ei' : U64
+  send : Send
+  outputs : fictionet_core.queue.Queue (Output B) OUT
+  next_at : Option U64
+  client_eq : c₁ = { c with
+    phase := .Rebinding, lease := some l, xid := xid,
+    last_xid := some xid, entropy_index := ei', tries := 1#u64, request_at := c.now,
+    outputs := outputs, next_at := next_at }
+  ei'_val : ei'.val = c.entropy_index.val + 1
+  xid_pick : XidPick EInst entropy c xid
+  message : Client.message asRef cl inst
+    { c with
+      phase := .Rebinding, lease := some l, xid := xid,
+      last_xid := some xid, entropy_index := ei', tries := 1#u64, request_at := c.now }
+    (.Rebind l.configuration.address) = ok send
+  queue_holds : QueueProofs.Holds outputs (xs ++ [.Send send])
 
 /-- `Client.begin_renewal` at T2 in RENEWING read back from its answer. -/
 theorem begin_rebind_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
     (xs : List (Output B)) (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
     (hl : c.lease = some l) (hp : c.phase = .Renewing) (he : c.entropy_index.val < 2 ^ 63)
     (h : Client.begin_renewal asRef cl inst EInst c entropy true = ok c₁) :
-    ∃ x ei' send q' n,
-      c₁ = { c with
-        phase := .Rebinding, lease := some l, xid := x,
-        last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now,
-        outputs := q', next_at := n } ∧
-      ei'.val = c.entropy_index.val + 1 ∧ XidPick EInst entropy c x ∧
-      Client.message asRef cl inst
-        { c with
-          phase := .Rebinding, lease := some l, xid := x,
-          last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
-        (.Rebind l.configuration.address) = ok send ∧
-      QueueProofs.Holds q' (xs ++ [.Send send]) := by
+    Nonempty (BeginRebindInv asRef cl inst EInst entropy c c₁ l xs) := by
   unfold Client.begin_renewal at h
-  obtain ⟨⟨o, address, server, t2, expires⟩, h1, h⟩ := bind_eq_ok _ _ _ h
+  obtain ⟨⟨o, address, server, ⟨t2, expires⟩⟩, h1, h⟩ := bind_eq_ok _ _ _ h
   rw [hl] at h1
   simp only [Result.ok.injEq, Prod.mk.injEq] at h1
-  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h1
+  obtain ⟨rfl, rfl, rfl, ⟨rfl, rfl⟩⟩ := h1
   simp only [uncurry_apply_pair] at h
   obtain ⟨ks, h2, h⟩ := bind_eq_ok _ _ _ h
   rw [hp] at h2
@@ -188,11 +211,11 @@ theorem begin_rebind_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) 
   obtain ⟨p, h4, h⟩ := bind_eq_ok _ _ _ h
   obtain rfl : Phase.Rebinding = p := ok_inj h4
   obtain ⟨c1, h5, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨x, ei', rfl, hei, hx⟩ := new_transaction_inv asRef cl inst EInst entropy
+  obtain ⟨x, ei', rfl, ⟨hei, hx⟩⟩ := new_transaction_inv asRef cl inst EInst entropy
     { c with phase := .Rebinding, lease := some l } c1 he h5
   simp only [↓reduceIte] at h
   obtain ⟨c2, h6, h7⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨send, q', hm, rfl, hq'⟩ := emit_inv asRef cl inst
+  obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst
     { c with
       phase := .Rebinding, lease := some l, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
@@ -202,7 +225,10 @@ theorem begin_rebind_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) 
       phase := .Rebinding, lease := some l, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now,
       outputs := q' } c₁ l.expires h7
-  exact ⟨x, ei', send, q', n, rfl, hei, hx, hm, hq'⟩
+  exact ⟨{
+    xid := x, ei' := ei', send := send, outputs := q', next_at := n
+    client_eq := rfl, ei'_val := hei, xid_pick := hx, message := hm, queue_holds := hq'
+  }⟩
 
 end Code
 

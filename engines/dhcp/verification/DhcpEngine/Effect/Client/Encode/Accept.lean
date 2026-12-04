@@ -435,8 +435,11 @@ theorem accepted_of_checks (cfg : ClientConfig) (out : Usize) (values : Slice U8
   obtain ⟨hl16, hidm, -⟩ := hiff.mp hb.symm
   obtain ⟨b1, hb1, hiff1⟩ := sends_fit_spec cfg
   rw [hfit, Result.ok.injEq] at hb1
-  refine ⟨hl16, ?_, ?_, fun sp hsp => ⟨hprlin sp hsp, hprl sp hsp⟩,
-    fun sp hsp => ⟨hvin sp hsp, hven sp hsp⟩, hmax, hiff1.mp hb1.symm⟩
+  refine {
+    hlen := hl16, id_octets := ?_, id_hardware := ?_,
+    prl := fun sp hsp => ⟨hprlin sp hsp, hprl sp hsp⟩,
+    vendor := fun sp hsp => ⟨hvin sp hsp, hven sp hsp⟩,
+    maximum_size := hmax, fits := hiff1.mp hb1.symm }
   · intro sp hsp
     rw [hsp] at hidm
     exact ⟨hidm, hidin sp hsp⟩

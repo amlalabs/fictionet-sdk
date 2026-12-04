@@ -89,7 +89,7 @@ def mem : server.Memory Unit (Slice server.Binding) (Slice server.Offer) (Slice 
 theorem lawful (T : Type) :
     Machines.Storage.SliceLawful (⟨fun s => ok s⟩ : core.convert.AsRef (Slice T) (Slice T))
       ⟨fun s => ok (s, fun s' => s')⟩ :=
-  fun x => ⟨x, fun s' => s', rfl, rfl, fun _ _ => rfl⟩
+  fun x => ⟨x, fun s' => s', rfl, ⟨rfl, fun _ _ => rfl⟩⟩
 
 /-! ## The configuration -/
 
@@ -438,7 +438,8 @@ theorem refutes_forget : ¬ (srvRunsRfc @mutTick) := by
     (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8) (fun _ => 0#u32)
     (fun _ => Slice.new U8) (fun _ => .Silent) (fun _ => Slice.new U8) rfl
     (by intro i hi; obtain rfl : i = 0 := (by omega); rfl)
-  have hmem := hrun.2.2.2 _ (List.mem_filterMap.2 ⟨0, by simp, rfl⟩)
+  obtain ⟨_, _, _, hticks⟩ := hrun
+  have hmem := hticks _ (List.mem_filterMap.2 ⟨0, by simp, rfl⟩)
   have hkeep := hmem.1 (srvScoped cfg.pools.val row0.pool row0.key) (srvBinding row0)
   simp [Dhcp.ServerDb.active, mem, s0, arenas0, rows0_val, Dhcp.ltT, row0] at hkeep
 
@@ -464,10 +465,10 @@ theorem witness :
       (_ : ∀ i < n, if ticks i then server.Server.tick inst (st i) (ms i) = ok (done i, st (i + 1))
           else server.Server.receive inst (st i) (payload i) (iface i) (out i) =
             ok (outcome i, st (i + 1), out' i)), True :=
-  ⟨Unit, Slice server.Binding, Slice server.Offer, Slice server.Declined, Slice U8, mem, lawful _,
-    lawful _, lawful _, lawful _, cfg, arenas0, 1000#u64, restored0, s0, new_ok, 1, fun _ => s0, fun _ => true,
-    fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8, fun _ => 0#u32, fun _ => Slice.new U8,
-    fun _ => .Silent, fun _ => Slice.new U8, rfl,
-    (fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), trivial⟩
+  ⟨Unit, Slice server.Binding, Slice server.Offer, ⟨Slice server.Declined, Slice U8, mem, ⟨lawful _,
+    lawful _, lawful _, ⟨lawful _, cfg, arenas0, ⟨1000#u64, restored0, s0, ⟨new_ok, 1, fun _ => s0, ⟨fun _ => true,
+    fun _ => 18446744073709551615#u64, fun _ => false, ⟨fun _ => Slice.new U8, fun _ => 0#u32, fun _ => Slice.new U8,
+    ⟨fun _ => .Silent, fun _ => Slice.new U8, rfl,
+    ⟨(fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 end DhcpServerCheck

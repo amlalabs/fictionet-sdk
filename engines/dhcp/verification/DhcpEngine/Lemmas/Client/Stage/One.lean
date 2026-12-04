@@ -28,13 +28,14 @@ theorem filterMap_range_take {T : Type} (ys : List T) :
 /-- The items of a queue holding `ys` are `ys`. -/
 theorem itemsOf_of_holds {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N)
     (ys : List T) (h : QueueProofs.Holds q ys) : itemsOf q = ys := by
+  obtain ⟨hlen, _, _, hslot⟩ := h
   unfold itemsOf
-  rw [h.1]
+  rw [hlen]
   have hc : ∀ k ∈ List.range ys.length,
       (q.slots.val[QueueProofs.pos N.val q.head.val k]?).join = ys[k]? := by
     intro k hk
     have hk' := List.mem_range.1 hk
-    rw [h.2.2.2 k hk', List.getElem?_eq_getElem hk']
+    rw [hslot k hk', List.getElem?_eq_getElem hk']
     rfl
   rw [List.filterMap_congr hc, filterMap_range_take ys ys.length le_rfl, List.take_length]
 
@@ -190,7 +191,7 @@ theorem stepOk_snoc (config : ClientConfig) (vals : Slice U8) (entropy : E)
       T[j].1.s' = r.s ∧ Dhcp.ClientDeadlineMust T[j].1.e.time r ∧ T[j].1.e.time ≤ r.e.time) :
     StepOk EInst config vals entropy (T ++ [(r, st)]) T.length hi := by
   have hget : (T ++ [(r, st)])[T.length]'hi = (r, st) := by simp
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine { step := ?_, session := ?_, xid := ?_, retry := ?_, head := ?_, link := ?_ }
   · rw [hget]; exact hstep
   · rw [hget]; exact hses
   · rw [hget, take_map_snoc]; exact hxid

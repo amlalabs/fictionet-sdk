@@ -253,13 +253,13 @@ scoped notation "clInit " x:max =>
 scoped notation "clGhostNext " g:max s:max e:max c':max out:max =>
   ((match ((out).filter fun x : Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest =>
         clInit x.1).getLast? with
-      | some x => x.2.2.2.dstIp
+      | some x => (x.2.2).2.dstIp
       | none => (g).1,
     match ((out).filter fun x : Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest =>
         clInit x.1).getLast? with
       | some x =>
-        if (e).isRetransmit then (g).2.1 || x.2.2.2.dstIp == Dhcp.limitedBroadcast
-        else x.2.2.2.dstIp == Dhcp.limitedBroadcast
+        if (e).isRetransmit then (g).2.1 || (x.2.2).2.dstIp == Dhcp.limitedBroadcast
+        else (x.2.2).2.dstIp == Dhcp.limitedBroadcast
       | none => (g).2.1,
     match e with
       | .recv m _ _ =>
@@ -569,7 +569,7 @@ theorem pumped_eq (entropy : E) {fuel : Nat} {c c' : Client B M V D W S OFFERS O
   | spent c => exact ⟨rfl, rfl⟩
   | idle fuel c hf => exact Or.inl ⟨hf, rfl, rfl⟩
   | fired fuel c c₁ c' rest t ht hf _ ih =>
-    exact Or.inr ⟨t, c₁, rest.map sT, ht, hf, ih, rfl⟩
+    exact Or.inr ⟨t, c₁, rest.map sT, ⟨ht, hf, ih, rfl⟩⟩
 
 end Views
 
@@ -601,25 +601,25 @@ theorem client_rfc_of_meets
     · right
       cases a with
       | Tick ms =>
-        obtain ⟨ho, n, rest, hn, hp, h3⟩ := h
-        exact ⟨{ st i with now := n }, none, rest.map sT, ⟨ho, rfl, hn, rfl⟩,
-          pumped_eq asRef cl inst EInst entropy hp, by rw [h3]; rfl⟩
+        obtain ⟨ho, n, rest, ⟨hn, hp, h3⟩⟩ := h
+        exact ⟨{ st i with now := n }, none, rest.map sT, ⟨⟨ho, rfl, hn, rfl⟩,
+          pumped_eq asRef cl inst EInst entropy hp, by rw [h3]; rfl⟩⟩
       | Receive m =>
-        obtain ⟨ho, c₁, rest, hi', hp, h3⟩ := h
-        exact ⟨c₁, _, rest.map sT, ⟨ho, hi', rfl⟩, pumped_eq asRef cl inst EInst entropy hp,
-          by rw [h3]; rfl⟩
+        obtain ⟨ho, c₁, rest, ⟨hi', hp, h3⟩⟩ := h
+        exact ⟨c₁, _, rest.map sT, ⟨⟨ho, hi', rfl⟩, pumped_eq asRef cl inst EInst entropy hp,
+          by rw [h3]; rfl⟩⟩
       | Probe addr r =>
-        obtain ⟨ho, hl, c₁, rest, hb, hp, h3⟩ := h
-        exact ⟨c₁, _, rest.map sT, ⟨ho, hl, hb, rfl⟩, pumped_eq asRef cl inst EInst entropy hp,
-          by rw [h3]; rfl⟩
+        obtain ⟨ho, hl, c₁, ⟨rest, hb, hp, h3⟩⟩ := h
+        exact ⟨c₁, _, rest.map sT, ⟨⟨ho, hl, hb, rfl⟩, pumped_eq asRef cl inst EInst entropy hp,
+          by rw [h3]; rfl⟩⟩
       | Command cmd =>
-        obtain ⟨ho, c₁, rest, hc, hp, h3⟩ := h
-        exact ⟨c₁, _, rest.map sT, ⟨ho, hc, rfl⟩, pumped_eq asRef cl inst EInst entropy hp,
-          by rw [h3]; rfl⟩
+        obtain ⟨ho, c₁, rest, ⟨hc, hp, h3⟩⟩ := h
+        exact ⟨c₁, _, rest.map sT, ⟨⟨ho, hc, rfl⟩, pumped_eq asRef cl inst EInst entropy hp,
+          by rw [h3]; rfl⟩⟩
       | Drain =>
-        obtain ⟨ho, q, x, ra, rest, hq, hp, h3⟩ := h
+        obtain ⟨ho, q, x, ⟨ra, rest, hq, ⟨hp, h3⟩⟩⟩ := h
         exact ⟨{ st i with outputs := q, release_ahead := ra }, none, rest.map sT,
-          ⟨ho, rfl, x, hq, rfl⟩, pumped_eq asRef cl inst EInst entropy hp, by rw [h3]; rfl⟩
+          ⟨⟨ho, rfl, x, ⟨hq, rfl⟩⟩, pumped_eq asRef cl inst EInst entropy hp, by rw [h3]; rfl⟩⟩
   · dsimp only
     have hmap : ∀ k, ((traceOf asRef inst stages k).1.map pT).map (·.1) =
         (traceOf asRef inst stages k).1.map (·.1) := fun k => by rw [List.map_map]; rfl

@@ -34,7 +34,7 @@ theorem start_ok :
   by_cases hrb : c.phase = .InitReboot ∧ c.remembered.isSome = true
   · obtain ⟨hp, hs⟩ := hrb
     obtain ⟨L, hL⟩ := Option.isSome_iff_exists.1 hs
-    obtain ⟨a, w, ei, send, hd⟩ := start_reboot_spec asRef cl inst EInst entropy c c₁ L hst
+    obtain ⟨a, w, ei, ⟨send, hd⟩⟩ := start_reboot_spec asRef cl inst EInst entropy c c₁ L hst
       (itemsOf c.outputs) hI.queue (room_lt _ _ hroom) hF.1 hF.2.1 hp hL
     have hev : eventOf asRef cl inst c .Start = some (.boot (some (leaseOf L)) c.now.val) := by
       unfold eventOf; rw [hp, hL]; rfl
@@ -46,7 +46,7 @@ theorem start_ok :
       cases hrm : c.remembered with
       | none => rfl
       | some _ => exact absurd ⟨hp, by rw [hrm]; rfl⟩ hrb
-    obtain ⟨a, w, ei, send, hd⟩ := start_discover_spec asRef cl inst EInst entropy c c₁ hst
+    obtain ⟨a, w, ei, ⟨send, hd⟩⟩ := start_discover_spec asRef cl inst EInst entropy c c₁ hst
       (itemsOf c.outputs) hI.queue (room_lt _ _ hroom) hF.1 hF.2.1 hr
     have hev : eventOf asRef cl inst c .Start = some (.boot none c.now.val) := by
       unfold eventOf

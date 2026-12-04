@@ -36,13 +36,14 @@ theorem filterMap_range_getElem? {T : Type} (xs : List T) :
 /-- The items a queue holds are the ones `Holds` names. -/
 theorem items_of_holds {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N) (xs : List T)
     (h : QueueProofs.Holds q xs) : itemsOf q = xs := by
+  obtain ⟨hlen, _, _, hslot⟩ := h
   unfold itemsOf
-  rw [h.1]
+  rw [hlen]
   conv_rhs => rw [← filterMap_range_getElem? xs]
   apply List.filterMap_congr
   intro k hk
   rw [List.mem_range] at hk
-  rw [h.2.2.2 k hk]
+  rw [hslot k hk]
   simp [hk]
 
 /-! ## A trace extended by one step -/
@@ -102,7 +103,7 @@ theorem restart_eq (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (d : U
   have h4 := add_ok hi3
   have h1000 : (1000#u64).val = 1000 := rfl
   have h1' : (1#u64).val = 1 := rfl
-  exact ⟨i2, i3, a, rfl, by omega, by omega⟩
+  exact ⟨i2, i3, a, ⟨rfl, by omega, by omega⟩⟩
 
 /-- An expiry is the notice that the address stops, then a restart. -/
 theorem expire_parts (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (a : U32)
@@ -221,12 +222,22 @@ start and the lease origin, which stay at or before it. -/
 theorem shape_now (c : Client B M V D W S OFFERS OUT) (n : U64) (h : Shape asRef c)
     (hle : c.started_at.val ≤ n.val) (hreq : c.request_at.val ≤ n.val) :
     Shape asRef { c with now := n } :=
-  { h with started_le := hle, request_le := hreq }
+  { h with
+    started_le := hle, request_le := hreq,
+    stopped_clean := fun hp =>
+      let hs := h.stopped_clean hp
+      { lease := hs.lease, remembered := hs.remembered, candidate := hs.candidate,
+        offer_count := hs.offer_count, chosen := hs.chosen } }
 
 /-- The fields `Shape` reads do not include the output queue. -/
 theorem shape_outputs (c : Client B M V D W S OFFERS OUT) (q : fictionet_core.queue.Queue (Output B) OUT)
     (ra : Usize) (h : Shape asRef c) : Shape asRef { c with outputs := q, release_ahead := ra } :=
-  { h with started_le := h.started_le }
+  { h with
+    started_le := h.started_le,
+    stopped_clean := fun hp =>
+      let hs := h.stopped_clean hp
+      { lease := hs.lease, remembered := hs.remembered, candidate := hs.candidate,
+        offer_count := hs.offer_count, chosen := hs.chosen } }
 
 /-- The lease read through `stateOf`. -/
 theorem state_lease (c : Client B M V D W S OFFERS OUT) (g : Ghost) (l : Dhcp.Lease)

@@ -121,15 +121,15 @@ theorem pol_spread (k d : Nat) :
 up to 64 s and jitter within one second (`BackoffMust`), and a one-to-one
 'xid' map (`XidMapMust`). -/
 theorem pol_random_must : Dhcp.ClientRandomMust DhcpClientView.pol id := by
-  refine ⟨⟨some 64000, 4000, 2, 1, 1000, ?_⟩, fun _ _ h => h⟩
+  refine ⟨⟨some 64000, 4000, 2, ⟨1, 1000, ?_⟩⟩, fun _ _ h => h⟩
   dsimp only
   have hmean : ∀ k, min (4000 * 2 ^ k / 1 ^ k) ((some 64000).getD (4000 * 2 ^ k / 1 ^ k)) =
       retryCenter k := by
     intro k
     simp only [Nat.one_pow, Nat.div_one, Option.getD_some]
     rfl
-  refine ⟨by decide, fun c hc => by cases hc; decide, Nat.one_pos, Nat.one_lt_two,
-    by decide, by decide, fun k w => ?_, fun k => ?_, fun k hk => ?_, pol_spread⟩
+  refine ⟨by decide, fun c hc => by cases hc; decide, Nat.one_pos, ⟨Nat.one_lt_two,
+    by decide, by decide, ⟨fun k w => ?_, fun k => ?_, fun k hk => ?_, pol_spread⟩⟩⟩
   · rw [hmean k]
     have hc := retryCenter_ge k
     have hr : w.toNat % 2001 < 2001 := Nat.mod_lt _ (by decide)

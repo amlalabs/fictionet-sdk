@@ -159,7 +159,7 @@ theorem order_of_reply {self : Dhcp.IPv4 → Prop} {cfg : Dhcp.ServerConfig} {rx
     {x : Dhcp.ServerSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest}
     (h : Dhcp.ServerReplyOk self cfg rx db req x) : OrderOk cfg rx db req x := by
   obtain ⟨⟨want, hsel, henc⟩, -⟩ := h
-  obtain ⟨-, hs, -, hp, -⟩ := henc
+  obtain ⟨-, hs, -, ⟨hp, -⟩⟩ := henc
   exact ⟨want, hsel, orders_of_must hp hs⟩
 
 /-! ## Offers let go at a tick -/
@@ -177,14 +177,14 @@ theorem tick_offers {inst : server.Memory M B O D J}
     {s' : server.Server M B O D J} (laws : Laws inst) (hinv : Inv inst config s)
     (h : server.Server.tick inst s ms = ok (true, s')) :
     offersOf inst s' = (offersOf inst s).filter (DhcpServerDrop.offerHeld s'.now_ms) := by
-  rcases DhcpServerTick.tick_inv inst s ms true s' h with ⟨hb, -⟩ | ⟨-, now, offs, back, offs',
-      k2, decl, back1, decl', i3, k4, -, -, -, hof, hdo, -, -, rfl⟩
+  rcases DhcpServerTick.tick_inv inst s ms true s' h with ⟨hb, -⟩ | ⟨-, now, offs, ⟨back, offs',
+      k2, ⟨decl, back1, decl', ⟨i3, k4, -, ⟨-, -, hof, ⟨hdo, -, -, rfl⟩⟩⟩⟩⟩⟩
   · cases hb
-  obtain ⟨so, bo, hro, hmo, hbo⟩ := laws.offers s.arenas.offers
+  obtain ⟨so, bo, hro, ⟨hmo, hbo⟩⟩ := laws.offers s.arenas.offers
   rw [hmo, Result.ok.injEq, Prod.mk.injEq] at hof
   obtain ⟨rfl, rfl⟩ := hof
   have hvo := DhcpServerSound.viewOf_of _ _ _ hro
-  obtain ⟨k', rows', hspec, hl', -, htake⟩ :=
+  obtain ⟨k', rows', hspec, ⟨hl', -, htake⟩⟩ :=
     DhcpServerDrop.drop_offers_spec so s.offers_len now (by rw [← hvo]; exact hinv.olen)
   rw [hspec, Result.ok.injEq, Prod.mk.injEq] at hdo
   obtain ⟨rfl, rfl⟩ := hdo
@@ -260,7 +260,7 @@ theorem server_meets_shoulds (inst : server.Memory M B O D J) :
   refine ⟨fun ms hci hai => ?_, fun payload iface out o out' hci hai x hx => ?_⟩
   · rw [hci, hai] at hcall
     exact reclaim_of_tick laws hinv hcall
-  · have hok := (hc _ _ _ _ hinv hcall).2.2.2
+  · obtain ⟨_, _, _, hok⟩ := hc _ _ _ _ hinv hcall
     rw [hci, hai] at hok
     cases o with
     | Reply len dest =>

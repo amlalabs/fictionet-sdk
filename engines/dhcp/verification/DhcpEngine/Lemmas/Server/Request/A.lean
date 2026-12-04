@@ -32,7 +32,7 @@ theorem view_of {X T : Type} (r : core.convert.AsRef X (Slice T)) (x : X) (s : S
 theorem bindings_ref (laws : Laws inst) (s : server.Server M B O D J) :
     ∃ sl, inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.arenas.bindings = ok sl ∧
       sl.val = viewB inst s := by
-  obtain ⟨sl, _, h1, _, _⟩ := laws.bindings s.arenas.bindings
+  obtain ⟨sl, _, h1, ⟨_, _⟩⟩ := laws.bindings s.arenas.bindings
   exact ⟨sl, h1, (view_of _ _ _ h1).symm⟩
 
 /-! ## Facts from the invariant -/
@@ -64,8 +64,8 @@ theorem db_binding_found (s : server.Server M B O D J) (hI : Inv inst s.config s
     rfl
   · intro j hj
     subst hj
-    obtain ⟨_, hjl, b, hb, hpb⟩ := h.hit j rfl
-    refine ⟨hjl, b, hb, by simpa using hpb, ?_⟩
+    obtain ⟨_, hjl, b, ⟨hb, hpb⟩⟩ := h.hit j rfl
+    refine ⟨hjl, b, hb, ⟨by simpa using hpb, ?_⟩⟩
     rw [db_binding]
     unfold rowsOf
     rw [hf]
@@ -108,7 +108,7 @@ theorem db_active_some (s : server.Server M B O D J) (k : Dhcp.ClientKey) (b : D
     | true =>
       rw [hl] at h
       simp only [↓reduceIte, Option.some.injEq] at h
-      exact ⟨row, hrow, hk, h, hl⟩
+      exact ⟨row, hrow, hk, ⟨h, hl⟩⟩
 
 /-! ## Reading the tables -/
 
@@ -151,56 +151,65 @@ theorem prefix_of {T : Type} (sl : Slice T) (len : Usize) (h : len.val ≤ sl.va
     { «end» := len } sl h)
   exact ⟨s1, hs1, by simpa using hv⟩
 
+/-- Result of `Server::tables`: the table views and server clock. -/
+structure TablesResult (s : server.Server M B O D J) where
+  tables : server.receive.Tables
+  result : server.receive.Server.tables inst s = ok tables
+  bindings : tables.bindings.val = rowsOf inst s
+  offers : tables.offers.val = offersOf inst s
+  declined : tables.declined.val = declinedOf inst s
+  now_ms : tables.now_ms = s.now_ms
+
 theorem tables_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv inst s.config s) :
-    ∃ t, server.receive.Server.tables inst s = ok t ∧ t.bindings.val = rowsOf inst s ∧
-      t.offers.val = offersOf inst s ∧ t.declined.val = declinedOf inst s ∧
-      t.now_ms = s.now_ms := by
-  obtain ⟨sb, _, hb, _, _⟩ := laws.bindings s.arenas.bindings
-  obtain ⟨so, _, ho, _, _⟩ := laws.offers s.arenas.offers
-  obtain ⟨sd, _, hd, _, _⟩ := laws.declined s.arenas.declined
+    Nonempty (TablesResult inst s) := by
+  obtain ⟨sb, _, hb, ⟨_, _⟩⟩ := laws.bindings s.arenas.bindings
+  obtain ⟨so, _, ho, ⟨_, _⟩⟩ := laws.offers s.arenas.offers
+  obtain ⟨sd, _, hd, ⟨_, _⟩⟩ := laws.declined s.arenas.declined
   have vb := view_of _ _ _ hb
   have vo := view_of _ _ _ ho
   have vd := view_of _ _ _ hd
   obtain ⟨b1, hb1, vb1⟩ := prefix_of sb s.bindings_len (by rw [← vb]; exact hI.blen)
   obtain ⟨o1, ho1, vo1⟩ := prefix_of so s.offers_len (by rw [← vo]; exact hI.olen)
   obtain ⟨d1, hd1, vd1⟩ := prefix_of sd s.declined_len (by rw [← vd]; exact hI.dlen)
-  unfold server.receive.Server.tables
-  simp only [hb, hb1, ho, ho1, hd, hd1, bind_ok]
-  refine ⟨_, rfl, ?_, ?_, ?_, rfl⟩
-  · simp only [vb1, rowsOf, vb]
-  · simp only [vo1, offersOf, vo]
-  · simp only [vd1, declinedOf, vd]
+  refine ⟨{
+    tables := { bindings := b1, offers := o1, declined := d1, now_ms := s.now_ms }
+    result := by unfold server.receive.Server.tables; simp only [hb, hb1, ho, ho1, hd, hd1, bind_ok]
+    bindings := by simp only [vb1, rowsOf, vb]
+    offers := by simp only [vo1, offersOf, vo]
+    declined := by simp only [vd1, declinedOf, vd]
+    now_ms := rfl
+  }⟩
 
 theorem may_give_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv inst s.config s)
     (pool : Usize) (key : server.Key) (a : U32)
     (hp : pool.val < s.config.pools.val.length) (hk : key.length.val ≤ 255)
     (h : server.receive.Server.may_give inst s pool key a = ok true) :
     (dbOf inst s).mayGive (nowOf s) (scopedOf s.config.pools.val pool key) (ip a) := by
-  obtain ⟨t, ht, htb, _, htd, htn⟩ := tables_spec inst laws s hI
+  obtain ⟨rt⟩ := tables_spec inst laws s hI
   unfold server.receive.Server.may_give at h
-  rw [ht, bind_ok] at h
+  rw [rt.result, bind_ok] at h
   unfold server.receive.may_give at h; dsimp only at h
-  obtain ⟨r, hr, hfound⟩ := declined_row_spec t.declined (Slice.len t.declined) a
+  obtain ⟨r, hr, hfound⟩ := declined_row_spec rt.tables.declined (Slice.len rt.tables.declined) a
     (le_of_eq (len_eq _))
   rw [hr, bind_ok] at h
   cases r with
   | some _ => simp at h
   | none =>
     simp only at h
-    obtain ⟨t1000, ht1000, hv1000⟩ := UScalar.div_spec t.now_ms (y := 1000#u64) (by decide)
+    obtain ⟨t1000, ht1000, hv1000⟩ := UScalar.div_spec rt.tables.now_ms (y := 1000#u64) (by decide)
     rw [ht1000, bind_ok] at h
     obtain ⟨e, he, hno⟩ := bound_elsewhere_spec s.config.pools.val (sound_of inst s hI).distinct
-      t.bindings (Slice.len t.bindings) pool key a t1000 (le_of_eq (len_eq _))
-      (by simp only [len_eq, List.take_length, htb]; exact rows_ok inst s hI)
+      rt.tables.bindings (Slice.len rt.tables.bindings) pool key a t1000 (le_of_eq (len_eq _))
+      (by simp only [len_eq, List.take_length, rt.bindings]; exact rows_ok inst s hI)
       hp hk
     rw [he, bind_ok] at h
     cases e with
     | true => simp at h
     | false =>
-      have hnow : t1000.val = nowOf s := by rw [hv1000, htn]; rfl
+      have hnow : t1000.val = nowOf s := by rw [hv1000, rt.now_ms]; rfl
       constructor
       · intro ⟨d, hd0, hda⟩
-        have hd : d ∈ t.declined.val := by rw [htd]; exact hd0
+        have hd : d ∈ rt.tables.declined.val := by rw [rt.declined]; exact hd0
         obtain ⟨k, hk', hkd⟩ := List.getElem_of_mem hd
         have := hfound.first k d (Nat.zero_le _) (by rw [len_eq]; exact hk')
           (by rw [List.getElem?_eq_getElem hk', hkd])
@@ -208,8 +217,8 @@ theorem may_give_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv
         obtain ⟨_, hj, _⟩ := this
         cases hj
       · intro k' hk' b hb hba
-        obtain ⟨row, hrow, hkrow, hrb, hlive⟩ := db_active_some inst s k' b (nowOf s) hb
-        simp only [len_eq, List.take_length, htb] at hno
+        obtain ⟨row, hrow, hkrow, ⟨hrb, hlive⟩⟩ := db_active_some inst s k' b (nowOf s) hb
+        simp only [len_eq, List.take_length, rt.bindings] at hno
         subst hrb
         have := hno trivial row hrow (by rw [hnow]; exact hlive)
           ((ip_inj _ _).1 hba)
@@ -258,7 +267,7 @@ theorem grantable_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : In
         simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at hc
         rcases hc with hc | ⟨hl, ha⟩
         · exact Or.inl hc
-        · exact Or.inr ⟨j, _, rfl, List.getElem?_eq_getElem hj, hl, ha⟩
+        · exact Or.inr ⟨j, _, rfl, ⟨List.getElem?_eq_getElem hj, hl, ha⟩⟩
       · rw [ite_eq_right hc] at h
         simp at h
   · rw [ite_eq_right (by simp [hon])] at h

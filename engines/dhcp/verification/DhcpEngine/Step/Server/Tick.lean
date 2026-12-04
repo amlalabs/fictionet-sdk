@@ -111,8 +111,8 @@ theorem tick_inv (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     obtain ⟨⟨k4, decl'⟩, hdd, h⟩ := bind_ok_inv h
     have h := Result.ok_injective h
     simp only [Prod.mk.injEq] at h
-    refine ⟨h.1.symm, z, offs, back, offs', k2, decl, back1, decl', y, k4, hzv, by omega,
-      by simpa using hyv, hof, hdo, hde, hdd, h.2.symm⟩
+    refine ⟨h.1.symm, z, offs, ⟨back, offs', k2, ⟨decl, back1, decl', ⟨y, k4, hzv, ⟨by omega,
+      by simpa using hyv, hof, ⟨hdo, hde, hdd, h.2.symm⟩⟩⟩⟩⟩⟩
 
 /-- A refused tick changes nothing. -/
 theorem tick_false (inst : server.Memory M B O D J) (s : server.Server M B O D J)
@@ -162,21 +162,21 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
   intro config s ms s' laws hinv h
   have hcfg := hinv.cfg
   subst hcfg
-  rcases tick_inv inst s ms true s' h with ⟨hb, -⟩ | ⟨-, now, offs, back, offs', k2, decl, back1,
-      decl', i3, k4, hnow, hlim, hi3, hof, hdo, hde, hdd, rfl⟩
+  rcases tick_inv inst s ms true s' h with ⟨hb, -⟩ | ⟨-, now, offs, ⟨back, offs', k2, ⟨decl, back1,
+      decl', ⟨i3, k4, hnow, ⟨hlim, hi3, hof, ⟨hdo, hde, hdd, rfl⟩⟩⟩⟩⟩⟩
   · cases hb
   -- the offers, before and after
-  obtain ⟨so, bo, hro, hmo, hbo⟩ := laws.offers s.arenas.offers
+  obtain ⟨so, bo, hro, ⟨hmo, hbo⟩⟩ := laws.offers s.arenas.offers
   rw [hmo, Result.ok.injEq, Prod.mk.injEq] at hof
   obtain ⟨rfl, rfl⟩ := hof
   have hvo := viewOf_of _ _ _ hro
-  obtain ⟨k', rows', hspec, hl', hk', htake⟩ :=
+  obtain ⟨k', rows', hspec, ⟨hl', hk', htake⟩⟩ :=
     drop_offers_spec so s.offers_len now (by rw [← hvo]; exact hinv.olen)
   rw [hspec, Result.ok.injEq, Prod.mk.injEq] at hdo
   obtain ⟨rfl, rfl⟩ := hdo
   have hvo' := viewOf_of _ _ _ (hbo rows' hl')
   -- the declined rows, before and after
-  obtain ⟨sd, bd, hrd, hmd, hbd⟩ := laws.declined s.arenas.declined
+  obtain ⟨sd, bd, hrd, ⟨hmd, hbd⟩⟩ := laws.declined s.arenas.declined
   rw [hmd, Result.ok.injEq, Prod.mk.injEq] at hde
   obtain ⟨rfl, rfl⟩ := hde
   have hvd := viewOf_of _ _ _ hrd
@@ -206,9 +206,12 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
   have hopair : (offersOf inst s).Pairwise (fun a b => a.address ≠ b.address) := hinv.offerAddrs
   have hopair' : (offersOf inst s').Pairwise (fun a b => a.address ≠ b.address) := by
     rw [hoff]; exact hopair.sublist List.filter_sublist
-  refine ⟨⟨hinv.cfg, hinv.sound, by simp only [hs']; omega, hinv.blen, ?olen, ?dlen, ?rows,
-    ?offers, hinv.keys, hopair', hdpair', ?dtimes, hinv.joined, ?omax, ?orows⟩, hmono, ?step,
-    ?sub⟩
+  refine ⟨{
+    cfg := hinv.cfg, sound := hinv.sound, now := by simp only [hs']; omega,
+    blen := hinv.blen, olen := ?olen, dlen := ?dlen,
+    rows := ?rows, offers := ?offers, keys := hinv.keys,
+    offerAddrs := hopair', declAddrs := hdpair', declTimes := ?dtimes,
+    joined := hinv.joined, outsideMax := ?omax, outsideRows := ?orows }, hmono, ?step, ?sub⟩
   case olen => simp only [hs', hvo']; rw [hl', ← hvo]; have := hinv.olen; omega
   case dlen => simp only [hs', hvd']; rw [hdl', ← hvd]; have := hinv.dlen; omega
   case omax => simp only [hs', hvd']; rw [hdl', ← hvd]; exact hinv.outsideMax
@@ -231,7 +234,7 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
     rw [hoff] at ho
     exact List.mem_of_mem_filter ho
   unfold Dhcp.ServerTickStep
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
   -- `ServerTickStep`: live bindings kept
   · intro k b hb
     rw [hbind]
@@ -263,7 +266,7 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
     | some q =>
       rw [hp] at hkept
       simp only [Bool.not_eq_false', decide_eq_true_eq] at hkept
-      refine ⟨q.val, d.at_s.val, by simp [specCfg, hp], ?_, by rw [hnow']; omega⟩
+      refine ⟨q.val, d.at_s.val, by simp [specCfg, hp], ⟨?_, by rw [hnow']; omega⟩⟩
       rw [dbOf_declinedAt, ← hda, find?_address (fun d => d.address) hdpair hd]
       rfl
   -- a kept mark keeps its moment

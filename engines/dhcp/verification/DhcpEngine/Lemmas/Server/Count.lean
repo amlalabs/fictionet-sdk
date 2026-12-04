@@ -438,7 +438,7 @@ theorem room_to_decline_spec (inst : server.Memory M B O D J)
       · rw [← hrv]
         simpa using h
     | some p =>
-      obtain ⟨-, hpn, hpl, hpa, -⟩ := hf
+      obtain ⟨-, hpn, hpl, ⟨hpa, -⟩⟩ := hf
       refine ⟨true, rfl, fun h => Bool.noConfusion h, fun _ => Or.inr (Or.inl ⟨sd.val[p.val], ?_, hpa⟩)⟩
       rw [List.mem_iff_getElem]
       exact ⟨p.val, by simp; omega, by simp⟩

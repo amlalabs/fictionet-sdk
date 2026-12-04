@@ -167,13 +167,13 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
 /-- The parameters of a DHCPACK to a DHCPINFORM fit `sumCost`. -/
 theorem paramList_cost {c p k r j m net} (h : Sel c p k r j server.Params.EMPTY m net none) :
     ∀ n lo, 255 - lo = n →
-      usedOf (paramList ⟨c, p, k, r, j, server.Params.EMPTY⟩ lo) +
-        2 * (paramList ⟨c, p, k, r, j, server.Params.EMPTY⟩ lo).length ≤ sumCost c lo := by
+      usedOf (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } lo) +
+        2 * (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } lo).length ≤ sumCost c lo := by
   intro n
   induction n with
   | zero =>
     intro lo hn
-    rw [show paramList ⟨c, p, k, r, j, server.Params.EMPTY⟩ lo = [] by simp [paramList]; omega]
+    rw [show paramList { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } lo = [] by simp [paramList]; omega]
     simp [usedOf]
   | succ n ih =>
     intro lo hn
@@ -181,7 +181,7 @@ theorem paramList_cost {c p k r j m net} (h : Sel c p k r j server.Params.EMPTY 
     rw [paramList_ge _ lo hlo, sumCost_step c lo hlo, usedOf_append, List.length_append]
     have hrest := ih (lo + 1) (by omega)
     split
-    · cases hp : pickBytes c server.Params.EMPTY (pickOf ⟨c, p, k, r, j, server.Params.EMPTY⟩ (u8of lo)) with
+    · cases hp : pickBytes c server.Params.EMPTY (pickOf { config := c, pool := p, key := k, request := r, joined := j, binding := server.Params.EMPTY } (u8of lo)) with
       | none =>
         simp only [Option.map_none, Option.toList_none]
         simp [usedOf] at hrest ⊢; omega

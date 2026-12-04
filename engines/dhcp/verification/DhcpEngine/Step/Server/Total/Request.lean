@@ -229,7 +229,7 @@ theorem commit_total (laws : Laws inst) (s : server.Server M B O D J) (sl : Usiz
     (nb : server.Binding) :
     ∃ s', server.acknowledge.Server.commit inst s sl nb = ok s' := by
   unfold server.acknowledge.Server.commit
-  obtain ⟨sb, back, href, hmut, -⟩ := laws.bindings s.arenas.bindings
+  obtain ⟨sb, back, href, ⟨hmut, -⟩⟩ := laws.bindings s.arenas.bindings
   have hview : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings =
       sb.val := by simp [viewOf, href]
   rw [hview] at hsl
@@ -283,7 +283,7 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
       have hks := DhcpServerRequestB.request_kind_spec r kind hkind
       have hoffok : ∀ o, offer = some o → OfferOk s.config o ∧ r.header.ciaddr = 0#u32 := by
         intro o ho
-        obtain ⟨hmem, -, -, -, q, a', hq, -⟩ := hofferv o ho
+        obtain ⟨hmem, -, -, ⟨-, q, a', ⟨hq, -⟩⟩⟩ := hofferv o ho
         subst hq
         exact ⟨inv.offers o hmem, hks.2.2⟩
       obtain ⟨al, hal⟩ := ack_lease_total inst laws s.config s inv r row hrowl offer a
@@ -303,16 +303,15 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
         | some sl =>
           obtain ⟨hsj, hsn⟩ := DhcpServerRequestB.slot_spec inst laws s inv row sl hsl
           simp only
-          obtain ⟨prm, hprm, -, hprmc, hprme, hprmk⟩ :=
-            params_of_spec inst s.config s laws inv row hrowl
-          rw [hprm, bind_ok, hj, bind_ok]
-          obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total h prm hprmc hprme .Ack a lease
+          obtain ⟨rprm⟩ := params_of_spec inst s.config s laws inv row hrowl
+          rw [rprm.result, bind_ok, hj, bind_ok]
+          obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total h rprm.params rprm.count_le rprm.entries_ok .Ack a lease
             (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
           simp only [server.acknowledge.acked, hgr, bind_ok]
           cases o3 with
           | none =>
-            exact ⟨_, rfl, fun _ => ⟨rfl, DhcpServerOutLen.grant_len h prm hprmc hprme .Ack a lease
-              (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine) _ hgr⟩⟩
+            exact ⟨_, rfl, fun _ => ⟨rfl, DhcpServerOutLen.grant_len h rprm.params rprm.count_le
+              rprm.entries_ok .Ack a lease (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine) _ hgr⟩⟩
           | some res =>
             obtain ⟨len, dest, recorded⟩ := res
             simp only [uncurry_apply_pair]
@@ -333,29 +332,35 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
             | none =>
               simp only
               rw [hs1, bind_ok]
-              obtain ⟨-, -, hol, -, hoa, -⟩ :=
-                DhcpServerRequestB.commit_spec inst laws s sl _ s1 hs1
+              have hc1 := DhcpServerRequestB.commit_spec inst laws s sl _ s1 hs1
               have hoff : offersOf inst s1 = offersOf inst s := by
-                unfold offersOf; rw [hoa, hol]
+                unfold offersOf; rw [hc1.offers, hc1.offers_len]
               obtain ⟨s2, hs2⟩ := forget_offer_total inst laws s1
-                (by rw [hoa, hol]; exact inv.olen)
+                (by rw [hc1.offers, hc1.offers_len]; exact inv.olen)
                 (by rw [hoff]; intro o ho; exact (inv.offers o ho).key) key h.keyLen
               rw [hs2, bind_ok]
               ack_done
             | some ofr =>
               -- the parameters `grant` returns, through its contract
-              let db : Dhcp.ServerDb := ⟨fun _ => some ⟨0, none, none, none, paramsOf prm, false⟩,
-                fun _ => False, fun _ => none, fun _ => none⟩
+              let db : Dhcp.ServerDb :=
+                ⟨fun _ => some { addr := 0, expiry := none, t1 := none, t2 := none,
+                                 params := paramsOf rprm.params, released := false },
+                 fun _ => False, fun _ => none, fun _ => none⟩
               have hidle : r.client_id.length.val ≤ 255 :=
                 le_trans hid (DhcpServerSound.sound_settings _ inv.sound).clientIdMax
               have hRP : ReplyPremises s.config p key r j m rx out :=
-                ⟨h.sound, h.pool, hpo, h.req, hid, hidle, h.key, h.keyLen, h.requests, h.room⟩
-              obtain ⟨-, -, -, -, -, hrc, hre, -, -, -, hglen⟩ := DhcpServerGrantReply.grant_contract
-                s.config p key r j prm m rx db .Ack a lease out len dest recorded out1 hRP
-                (fun _ => rfl) hprmc hprme hprmk (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
+                { sound := h.sound, pool := h.pool, poolOf := hpo, req := h.req, idLen := hid,
+                  idLe := hidle, key := h.key, keyLen := h.keyLen, requests := h.requests, room := h.room }
+              have hgf := DhcpServerGrantReply.grant_contract
+                s.config p key r j rprm.params m rx db .Ack a lease out len dest recorded out1 hRP
+                (fun _ => rfl) rprm.count_le rprm.entries_ok rprm.codes_ok
+                (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
                 (DhcpServerConfigR.LeaseOk.ne_max hlf.fine)
                 (Or.inr ⟨rfl, by rw [h.req.type, hkr]; rfl,
                   DhcpServerAckR.request_address_spec r m h.req _ hra a rfl⟩) hgr
+              have hrc := hgf.count_le
+              have hre := hgf.entries_ok
+              have hglen := hgf.out_len
               obtain ⟨hmem, -⟩ := hofferv ofr rfl
               have hok := inv.offers ofr hmem
               obtain ⟨cf, hcf, -⟩ := DhcpServerAnswered.conflicts_spec ofr.params recorded
@@ -379,7 +384,12 @@ theorem request_total (config : server.config.Config) (s : server.Server M B O D
     (r : server.request.Request) (m : Dhcp.Message) (iface : U32) (out : Slice U8)
     (hpre : Premises inst config s r m out) (hkr : r.kind = .Request) :
     ∃ x, server.acknowledge.Server.request inst s r iface out = ok x := by
-  obtain ⟨laws, inv, hreq, hroom, hkf, hrf⟩ := hpre
+  have laws := hpre.laws
+  have inv := hpre.inv
+  have hreq := hpre.req
+  have hroom := hpre.out_len
+  have hkf := hpre.key_facts
+  have hrf := hpre.reqs_facts
   have hcfg := inv.cfg
   subst hcfg
   unfold server.acknowledge.Server.request
@@ -391,7 +401,7 @@ theorem request_total (config : server.config.Config) (s : server.Server M B O D
     omega
   have hidle : r.client_id.length.val ≤ 255 :=
     le_trans hid (DhcpServerSound.sound_settings _ inv.sound).clientIdMax
-  obtain ⟨jsl, jback, hjsl, -, -⟩ := laws.joined s.arenas.joined
+  obtain ⟨jsl, jback, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
   have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
   obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
   have hreqs := hrf jsl hjv
@@ -438,7 +448,8 @@ theorem request_total (config : server.config.Config) (s : server.Server M B O D
         rw [← hnetv, ← hpov]
         rfl
       have hprem : Prem s.config p key r jsl m out :=
-        ⟨inv.sound, hp, hjv ▸ hreq, hkeyOf, hklen, hreqs, hroom⟩
+        { sound := inv.sound, pool := hp, req := hjv ▸ hreq, key := hkeyOf,
+          keyLen := hklen, requests := hreqs, room := hroom }
       obtain ⟨rk, hrk⟩ : ∃ o, server.receive.request_kind r = ok o := by
         unfold server.receive.request_kind; ok_tac
       simp only

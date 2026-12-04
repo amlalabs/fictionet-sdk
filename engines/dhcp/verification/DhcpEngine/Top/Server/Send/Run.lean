@@ -146,8 +146,9 @@ theorem should_prior (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.B
           mm.has c = true → mm.opts c = o.opts c
       | _, _ => True)
     (hn : Dhcp.ServerSendShould self want s none mm) :
-    Dhcp.ServerSendShould self want s prior mm :=
-  ⟨hn.1, hn.2.1, h3, hn.2.2.2⟩
+    Dhcp.ServerSendShould self want s prior mm := by
+  obtain ⟨h1, h2, _, h4⟩ := hn
+  exact ⟨h1, h2, h3, h4⟩
 
 /-- What the first `n` calls of a run keep: the invariant, the held offer
 rows' history, and `ServerRunSendShould` of the trace. -/
@@ -222,7 +223,7 @@ theorem send_prefix (inst : server.Memory M B O D J) (laws : Laws inst)
         · intro h hmem
           by_cases hof : ∃ x, replyOf m o out' = some x ∧ x.1 = .offer m
           · obtain ⟨x, hx, hx1⟩ := hof
-            obtain ⟨nw, hnw, hnk, hnx, hnp, hrest⟩ := hoffer x hx hx1
+            obtain ⟨nw, hnw, hnk, ⟨hnx, hnp, hrest⟩⟩ := hoffer x hx hx1
             rcases hrest h hmem with rfl | ⟨hold, hk⟩
             · obtain ⟨q, mm, b, d⟩ := x
               simp only at hx1 hnx hnp
@@ -267,7 +268,7 @@ theorem send_prefix (inst : server.Memory M B O D J) (laws : Laws inst)
               simp only [Dhcp.ServerSend.req] at hreq
               subst hreq
               by_cases h54 : q.has 54 = true
-              · obtain ⟨h, hmem, hk, hxid, hpar⟩ := hack rfl h54
+              · obtain ⟨h, hmem, hk, ⟨hxid, hpar⟩⟩ := hack rfl h54
                 obtain ⟨o', ho', hop⟩ := hheld h hmem
                 simp only [h54, ↓reduceIte]
                 rw [← hk, ← hxid, ho']

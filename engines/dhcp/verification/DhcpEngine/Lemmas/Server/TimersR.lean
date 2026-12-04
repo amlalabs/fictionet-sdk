@@ -153,7 +153,7 @@ theorem timers_returned (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhc
     cases hq : s.req.requests code with
     | true =>
       have he := hreq code hc hq
-      refine ⟨u, hu, ?_, ?_, fun _ => rfl⟩
+      refine ⟨u, hu, ?_, ⟨?_, fun _ => rfl⟩⟩
       · rw [← hmd]; simp [Dhcp.Message.durationOpt, Dhcp.Message.value, he]
       · simp [Dhcp.Message.has, he, hmo]
     | false =>
@@ -161,9 +161,9 @@ theorem timers_returned (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhc
       obtain ⟨v, hv, hvd, hvh⟩ := alt_timer want m' code hk x t hx htx
         (conf_timer b' m' hconf code hc)
         (fun w hw => hcl2 code w (by rcases hc with rfl | rfl <;> decide) hw)
-      exact ⟨v, hv, hvd, hvh, fun h => by cases h⟩
-  obtain ⟨v1, hv1, hvd1, hvh1, hvr1⟩ := alt 58 a t1 u1 (Or.inl rfl) rfl hta ht1 hu1 h58 hd58
-  obtain ⟨v2, hv2, hvd2, hvh2, hvr2⟩ := alt 59 b t2 u2 (Or.inr rfl) rfl htb ht2 hu2 h59 hd59
+      exact ⟨v, hv, hvd, ⟨hvh, fun h => by cases h⟩⟩
+  obtain ⟨v1, hv1, hvd1, ⟨hvh1, hvr1⟩⟩ := alt 58 a t1 u1 (Or.inl rfl) rfl hta ht1 hu1 h58 hd58
+  obtain ⟨v2, hv2, hvd2, ⟨hvh2, hvr2⟩⟩ := alt 59 b t2 u2 (Or.inr rfl) rfl htb ht2 hu2 h59 hd59
   have hfit := (times_iff m' lease v1 v2 hd51 hvd1 hvd2).1 htimes
   have hle := hbest v1 v2 hv1 hv2 hfit
   -- one more unrequested timer would rank higher

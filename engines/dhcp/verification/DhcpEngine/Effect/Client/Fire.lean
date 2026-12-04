@@ -1,5 +1,4 @@
-import DhcpEngine.Effect.Client.Base
-import DhcpEngine.Effect.Send.Message
+import DhcpEngine.Effect.Client.FireSpecs
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -44,7 +43,7 @@ theorem timer_expiry_must_spec {OFFERS OUT : Usize}
         | Timer.Retry => .retransmit self.now.val
         | Timer.GiveUp => .giveUp self.now.val) t) := by
   intro l x _ hsl hlexp hle
-  have hselfLease := href.2.2.2.2.2.1
+  have hselfLease := href.lease
   rw [hsl] at hselfLease
   cases hls : self.lease with
   | none => rw [hls] at hselfLease; cases hselfLease
@@ -232,51 +231,75 @@ theorem fire_expire_spec {OFFERS OUT : Usize}
     (s : Dhcp.ClientState)
     (href : ClientRefines inst self s)
     (huse : s.phase = .bound ∨ s.phase = .renewing ∨ s.phase = .rebinding) :
-    ∃ self' q' t s',
-      Client.fire asRef cl inst EInst self entropy = ok (true, self') ∧
-      ClientRefines inst self' s' ∧
-      self'.now = self.now ∧
-      self'.phase = Phase.Init ∧
-      self'.lease = none ∧
-      self'.candidate = none ∧
-      self'.chosen = none ∧
-      self'.next_at = some t ∧
-      self.now.val + 1000 ≤ t.val ∧
-      t.val ≤ self.now.val + 10000 ∧
-      self'.outputs = q' ∧
-      QueueProofs.Holds q' (xs ++ [.Notice (.StopAddress l.configuration.address)]) ∧
-      Client.timer asRef cl inst self' = ok none ∧
-      Dhcp.ClientStep s (.expire self.now.val) s' [] := by
+    Nonempty (FireExpireResult asRef cl inst EInst self entropy l xs s) := by
   have ht := timer_expire_priority asRef cl inst self l exp hl hexp hdue
   have hself : { self with lease := some l } = self := by cases self; cases hl; rfl
-  unfold Client.fire
-  simp only [ht, bind_ok, uncurry, hl, hself]
-  unfold Client.expire
   obtain ⟨q', hnot, hq'⟩ := notice_spec asRef cl inst
     ({ self with previous_address := some l.configuration.address }) xs hq
     (.StopAddress l.configuration.address) hroom
-  rw [hnot, bind_ok]
-  obtain ⟨t, ei', a, hres, -, hlo, hhi⟩ := restart_spec asRef cl inst EInst
+  obtain ⟨t, ei', a, ⟨hres, -, hlo, hhi⟩⟩ := restart_spec asRef cl inst EInst
     ({ self with previous_address := some l.configuration.address, outputs := q' })
     entropy 0#u64 hn he (by decide) x hb
-  rw [hres, bind_ok]
   dsimp only at hlo hhi
   have hltFalse : Dhcp.ltT (some self.now.val) (leaseOf l).expiry = false := by
     simp only [leaseOf, hexp, Option.map_some, Dhcp.ltT]
     have : ¬ (self.now.val < exp.val) := by omega
     simp [this]
   have hslease : s.lease = some (leaseOf l) := by
-    rw [href.2.2.2.2.2.1, hl]; rfl
+    rw [href.lease, hl]; rfl
   have h0 : (0#u64).val = 0 := rfl
   let s' : Dhcp.ClientState :=
     { s with phase := .init, lease := none, remembered := none, chosen := none }
   have hstep : Dhcp.ClientStep s (.expire self.now.val) s' [] :=
     Dhcp.ClientStep.expire s (leaseOf l) self.now.val huse hslease hltFalse
-  refine ⟨_, q', t, s', rfl,
-    ⟨rfl, href.2.1, href.2.2.1, href.2.2.2.1, href.2.2.2.2.1, rfl, fun h => by cases h⟩,
-    rfl, rfl, rfl, rfl, rfl, rfl, by omega, by omega,
-    rfl, hq', ?_, hstep⟩
-  · exact timer_none_after_init asRef cl inst _ t rfl rfl rfl rfl (by dsimp only; omega)
+  let self' : Client B M V D W S OFFERS OUT := {
+    self with
+      previous_address := some l.configuration.address,
+      outputs := q',
+      next_at := some t,
+      choose_at := none,
+      phase := Phase.Init,
+      entropy_index := ei',
+      tries := 0#u64,
+      known_tried := false,
+      inform_address := none,
+      offer_count := 0#usize,
+      lease := none,
+      candidate := none,
+      chosen := none,
+      remembered := none,
+      offers := a }
+  exact ⟨{
+    client' := self'
+    outputs := q'
+    next_at := t
+    state' := s'
+    result := by
+      unfold Client.fire
+      simp only [ht, bind_ok, uncurry, hl, hself]
+      unfold Client.expire
+      rw [hnot, bind_ok, hres, bind_ok]
+    refines := {
+      phase := rfl
+      htype := href.htype
+      hw := href.hw
+      client_id := href.client_id
+      xid := href.xid
+      lease := rfl
+      inform_addr := fun h => by cases h }
+    now := rfl
+    phase := rfl
+    lease := rfl
+    candidate := rfl
+    chosen := rfl
+    next_at_eq := rfl
+    delay_lo := by omega
+    delay_hi := by omega
+    outputs_eq := rfl
+    queue_holds := hq'
+    timer_none := timer_none_after_init asRef cl inst self' t rfl rfl rfl rfl (by dsimp only [self']; omega)
+    step := hstep
+  }⟩
 
 /-- `Client.tick` on an expiring lease immediately fires `Expire`, drops the lease,
 moves to `Phase.Init`, emits `Notice.StopAddress`, preserves `ClientRefines`, and
@@ -294,33 +317,39 @@ theorem tick_expire_spec {OFFERS OUT : Usize}
     (s : Dhcp.ClientState)
     (href : ClientRefines inst self s)
     (huse : s.phase = .bound ∨ s.phase = .renewing ∨ s.phase = .rebinding) :
-    ∃ self' q' s',
-      Client.tick asRef cl inst EInst self entropy elapsed = ok (true, self') ∧
-      ClientRefines inst self' s' ∧
-      self'.phase = Phase.Init ∧
-      self'.lease = none ∧
-      self'.now.val = self.now.val + elapsed.val ∧
-      self'.outputs = q' ∧
-      QueueProofs.Holds q' (xs ++ [.Notice (.StopAddress l.configuration.address)]) ∧
-      Dhcp.ClientStep s (.expire self'.now.val) s' [] := by
-  unfold Client.tick
-  rw [within_true asRef cl inst self (by omega) he htries, bind_ok, limit_eq, bind_ok]
+    Nonempty (TickExpireResult asRef cl inst EInst self entropy elapsed l xs s) := by
   obtain ⟨rem, hrem, hremv⟩ := Library.ok_of_spec
     (U64.sub_spec (x := 4611686018427387904#u64) (y := self.now) (by rw [limit_val]; omega))
-  rw [hrem, bind_ok]
   have hngt : ¬ (elapsed > rem) := fun h => by
     have := (UScalar.lt_equiv _ _).1 h; rw [limit_val] at hremv; omega
-  simp only [hngt, ↓reduceIte]
   obtain ⟨now1, hnow1, hnow1v⟩ := Library.ok_of_spec
     (U64.add_spec (x := self.now) (y := elapsed) (by scalar_tac))
-  rw [hnow1, bind_ok]
-  obtain ⟨self', q', t, s', hfire, href', hnow', hp', hl', -, -, -, -, -, ho', hq', ht', hstep⟩ :=
+  have href1 : ClientRefines inst { self with now := now1 } s :=
+    { phase := href.phase, htype := href.htype, hw := href.hw,
+      client_id := href.client_id, xid := href.xid, lease := href.lease,
+      inform_addr := href.inform_addr }
+  obtain ⟨rf⟩ :=
     fire_expire_spec asRef cl inst EInst { self with now := now1 } entropy l exp xs hq hroom hl hexp
-      (by rw [hnow1v]; omega) he (by rw [hnow1v]; omega) x hb s href huse
-  have hpump := pump_one asRef cl inst EInst { self with now := now1 } self' entropy hfire ht'
-  rw [hpump, bind_ok]
-  exact ⟨self', q', s', rfl, href', hp', hl', by rw [hnow', hnow1v], ho', hq',
-    by rw [hnow']; exact hstep⟩
+      (by rw [hnow1v]; omega) he (by rw [hnow1v]; omega) x hb s href1 huse
+  have hpump := pump_one asRef cl inst EInst { self with now := now1 } rf.client' entropy rf.result rf.timer_none
+  exact ⟨{
+    client' := rf.client'
+    outputs := rf.outputs
+    state' := rf.state'
+    result := by
+      unfold Client.tick
+      rw [within_true asRef cl inst self (by omega) he htries, bind_ok, limit_eq, bind_ok,
+        hrem, bind_ok]
+      simp only [hngt, ↓reduceIte]
+      rw [hnow1, bind_ok, hpump, bind_ok]
+    refines := rf.refines
+    phase := rf.phase
+    lease := rf.lease
+    now := by rw [rf.now, hnow1v]
+    outputs_eq := rf.outputs_eq
+    queue_holds := rf.queue_holds
+    step := by rw [rf.now]; exact rf.step
+  }⟩
 
 /-- `Client.select_xid` selects an 'xid' (RFC 2131 §4.1): the entropy word, or, when
 identifiers are sequential and the client selected one since it started, the next after
@@ -345,16 +374,16 @@ theorem select_xid_spec {OFFERS OUT : Usize}
   cases hpol : self.config.transaction_identifiers with
   | Random | Reuse =>
     simp only [bind_ok, uncurry, hw, hi1]
-    exact ⟨w, i1, rfl, by omega, Or.inl rfl⟩
+    exact ⟨w, i1, rfl, ⟨by omega, Or.inl rfl⟩⟩
   | Sequential =>
     cases hlast : self.last_xid with
     | none =>
       simp only [hw, bind_ok, uncurry, hi1]
-      exact ⟨w, i1, rfl, by omega, Or.inl rfl⟩
+      exact ⟨w, i1, rfl, ⟨by omega, Or.inl rfl⟩⟩
     | some prev =>
       have hlift : lift (core.num.U32.wrapping_add prev 1#u32) = ok (U32.wrapping_add prev 1#u32) := rfl
       simp only [hlift, bind_ok, uncurry, hi1]
-      exact ⟨U32.wrapping_add prev 1#u32, i1, rfl, by omega, Or.inr ⟨trivial, prev, rfl, rfl⟩⟩
+      exact ⟨U32.wrapping_add prev 1#u32, i1, rfl, ⟨by omega, Or.inr ⟨trivial, prev, rfl, rfl⟩⟩⟩
 
 /-- `Client.new_transaction` picks a fresh `xid`, records `request_at := now`, `tries := 1`. -/
 theorem new_transaction_spec {OFFERS OUT : Usize}
@@ -374,8 +403,8 @@ theorem new_transaction_spec {OFFERS OUT : Usize}
       (xid = w ∨
         (self.config.transaction_identifiers = .Sequential ∧
           ∃ prev, self.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)) := by
-  obtain ⟨xid, ei', hsel, hei, hx⟩ := select_xid_spec asRef cl inst EInst self entropy he w hw
-  refine ⟨xid, ei', ?_, hei, hx⟩
+  obtain ⟨xid, ei', hsel, ⟨hei, hx⟩⟩ := select_xid_spec asRef cl inst EInst self entropy he w hw
+  refine ⟨xid, ei', ?_, ⟨hei, hx⟩⟩
   unfold Client.new_transaction
   rw [hsel]
   simp only [bind_ok, uncurry_apply_pair]
@@ -501,12 +530,12 @@ theorem emit_spec {OFFERS OUT : Usize}
   cases kind with
   | Discover =>
     obtain ⟨q', hp, hq'⟩ := push_spec asRef cl inst ({ self with discover_sent := true }) xs hq (.Send send) hroom
-    refine ⟨send, q', hsend, ?_, hq'⟩
+    refine ⟨send, q', hsend, ⟨?_, hq'⟩⟩
     unfold Client.emit
     rw [hsend, bind_ok]; dsimp only; rw [bind_ok]; exact hp
   | Select _ _ _ | Reboot _ | Renew _ _ | Rebind _ | Inform _ | Decline _ _ | Release _ _ =>
     obtain ⟨q', hp, hq'⟩ := push_spec asRef cl inst self xs hq (.Send send) hroom
-    refine ⟨send, q', hsend, ?_, hq'⟩
+    refine ⟨send, q', hsend, ⟨?_, hq'⟩⟩
     unfold Client.emit
     rw [hsend, bind_ok]; dsimp only; rw [bind_ok]; exact hp
 
@@ -521,7 +550,7 @@ theorem emit_selected_spec {OFFERS OUT : Usize}
       QueueProofs.Holds q' (xs ++ [.Send { send with xid := xid }]) := by
   obtain ⟨send, hsend⟩ := message_ok asRef cl inst self kind
   obtain ⟨q', hp, hq'⟩ := push_spec asRef cl inst self xs hq (.Send { send with xid := xid }) hroom
-  refine ⟨send, q', hsend, ?_, hq'⟩
+  refine ⟨send, q', hsend, ⟨?_, hq'⟩⟩
   unfold Client.emit_selected
   rw [hsend, bind_ok]
   exact hp
@@ -549,34 +578,10 @@ theorem begin_renewal_spec {OFFERS OUT : Usize}
     (ht2b : ∀ t, l.t2 = some t → t.val ≤ self.now.val + 2 ^ 61)
     (hexpb : ∀ t, l.expires = some t → t.val ≤ self.now.val + 2 ^ 61)
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w) :
-    ∃ self' send q' xid, ∃ selfMsg : Client B M V D W S OFFERS OUT,
-      Client.begin_renewal asRef cl inst EInst self entropy rebinding = ok self' ∧
-      self'.phase = (if rebinding then Phase.Rebinding else Phase.Renewing) ∧
-      self'.config = self.config ∧
-      self'.arenas = self.arenas ∧
-      self'.xid = xid ∧
-      self'.request_at = self.now ∧
-      self'.lease = some l ∧
-      self'.outputs = q' ∧
-      QueueProofs.Holds q' (xs ++ [.Send send]) ∧
-      selfMsg.config = self.config ∧
-      selfMsg.arenas = self.arenas ∧
-      selfMsg.xid = xid ∧
-      Client.message asRef cl inst selfMsg
-        (if rebinding then Kind.Rebind l.configuration.address
-         else Kind.Renew l.configuration.address l.server) = ok send ∧
-      send.xid = xid ∧
-      send.kind = SendType.Request ∧
-      send.ciaddr = l.configuration.address ∧
-      send.server_id = none ∧
-      send.requested_ip = none ∧
-      send.destination = (if rebinding then BROADCAST else l.server) ∧
-      send.source = l.configuration.address := by
-  unfold Client.begin_renewal
-  simp only [hl, bind_ok, uncurry]
-  suffices hbody : ∀ ks : Bool,
-      ∃ self' send q' xid, ∃ selfMsg : Client B M V D W S OFFERS OUT,
-        (do
+    Nonempty (BeginRenewalResult asRef cl inst EInst self entropy rebinding l xs) := by
+  have hbody : ∀ (ks : Bool),
+      (Client.begin_renewal asRef cl inst EInst self entropy rebinding =
+        do
           let i ← if ks then ok self.started_at else ok self.now
           let p ← if rebinding then ok Phase.Rebinding else ok Phase.Renewing
           let self1 ← Client.new_transaction asRef cl inst EInst
@@ -586,108 +591,164 @@ theorem begin_renewal_spec {OFFERS OUT : Usize}
             Client.schedule_renewal asRef cl inst self2 l.expires
           else
             let self2 ← Client.emit asRef cl inst self1 (Kind.Renew l.configuration.address l.server)
-            Client.schedule_renewal asRef cl inst self2 l.t2) = ok self' ∧
-        self'.phase = (if rebinding then Phase.Rebinding else Phase.Renewing) ∧
-        self'.config = self.config ∧
-        self'.arenas = self.arenas ∧
-        self'.xid = xid ∧
-        self'.request_at = self.now ∧
-        self'.lease = some l ∧
-        self'.outputs = q' ∧
-        QueueProofs.Holds q' (xs ++ [.Send send]) ∧
-        selfMsg.config = self.config ∧
-        selfMsg.arenas = self.arenas ∧
-        selfMsg.xid = xid ∧
-        Client.message asRef cl inst selfMsg
-          (if rebinding then Kind.Rebind l.configuration.address
-           else Kind.Renew l.configuration.address l.server) = ok send ∧
-        send.xid = xid ∧
-        send.kind = SendType.Request ∧
-        send.ciaddr = l.configuration.address ∧
-        send.server_id = none ∧
-        send.requested_ip = none ∧
-        send.destination = (if rebinding then BROADCAST else l.server) ∧
-        send.source = l.configuration.address by
-    cases self.phase <;> simp only [bind_ok] <;> exact hbody _
-  intro ks
-  set st := if ks then self.started_at else self.now
-  set ph := if rebinding then Phase.Rebinding else Phase.Renewing
-  have hst : (if ks then ok self.started_at else ok self.now) = ok st := by
-    cases ks <;> rfl
-  have hph : (if rebinding then ok Phase.Rebinding else ok Phase.Renewing) = ok ph := by
-    cases rebinding <;> rfl
-  rw [hst, bind_ok, hph, bind_ok]
-  obtain ⟨xid, ei', hnt, -, -⟩ := new_transaction_spec asRef cl inst EInst
-    { self with phase := ph, started_at := st, lease := some l } entropy he w hw
-  rw [hnt, bind_ok]
-  let self1 : Client B M V D W S OFFERS OUT := {
-    self with
-      phase := ph, started_at := st, lease := some l,
-      xid := xid, last_xid := some xid, entropy_index := ei',
-      tries := 1#u64, request_at := self.now }
-  cases rebinding with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨send, q', hmsg, hemit, hq'⟩ := emit_spec asRef cl inst self1 (Kind.Renew l.configuration.address l.server) xs hq hroom
-    rw [hemit, bind_ok]
-    have hfields : send.xid = xid ∧ send.kind = SendType.Request ∧ send.ciaddr = l.configuration.address ∧
-        send.server_id = none ∧ send.requested_ip = none ∧ send.destination = l.server ∧
-        send.source = l.configuration.address := by
-      unfold Client.message at hmsg
-      dsimp only [self1] at hmsg
-      by_cases ht : self.known_tried
-      · simp only [ht, ↓reduceIte, bind_ok, uncurry] at hmsg
-        obtain ⟨el, hel⟩ := elapsed_ok asRef cl inst _
-        rw [hel, bind_ok, Result.ok.injEq] at hmsg
-        rw [← hmsg]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · cases hk : self.config.known_server <;> (
-          simp only [ht, hk, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry] at hmsg
+            Client.schedule_renewal asRef cl inst self2 l.t2) →
+      Nonempty (BeginRenewalResult asRef cl inst EInst self entropy rebinding l xs) := by
+    intro ks hbr_eq
+    set st := if ks then self.started_at else self.now
+    set ph := if rebinding then Phase.Rebinding else Phase.Renewing
+    have hst : (if ks then ok self.started_at else ok self.now) = ok st := by
+      cases ks <;> rfl
+    have hph : (if rebinding then ok Phase.Rebinding else ok Phase.Renewing) = ok ph := by
+      cases rebinding <;> rfl
+    obtain ⟨xid, ei', hnt, ⟨-, -⟩⟩ := new_transaction_spec asRef cl inst EInst
+      { self with phase := ph, started_at := st, lease := some l } entropy he w hw
+    let self1 : Client B M V D W S OFFERS OUT := {
+      self with
+        phase := ph, started_at := st, lease := some l,
+        xid := xid, last_xid := some xid, entropy_index := ei',
+        tries := 1#u64, request_at := self.now }
+    cases rebinding with
+    | false =>
+      obtain ⟨send, q', hmsg, ⟨hemit, hq'⟩⟩ := emit_spec asRef cl inst self1
+        (Kind.Renew l.configuration.address l.server) xs hq hroom
+      have ⟨hfa, hfb⟩ :
+          (send.xid = xid ∧ send.kind = SendType.Request ∧ send.ciaddr = l.configuration.address ∧
+            send.server_id = none) ∧
+          (send.requested_ip = none ∧ send.destination = l.server ∧
+            send.source = l.configuration.address) := by
+        unfold Client.message at hmsg
+        dsimp only [self1] at hmsg
+        by_cases ht : self.known_tried
+        · simp only [ht, ↓reduceIte, bind_ok, uncurry] at hmsg
           obtain ⟨el, hel⟩ := elapsed_ok asRef cl inst _
           rw [hel, bind_ok, Result.ok.injEq] at hmsg
-          rw [← hmsg]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
-    cases ht2 : l.t2 with
-    | none =>
-      rw [schedule_renewal_none_spec]
-      exact ⟨_, send, q', xid, self1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hq', rfl, rfl, rfl,
-        hmsg, hfields.1, hfields.2.1, hfields.2.2.1, hfields.2.2.2.1, hfields.2.2.2.2.1,
-        hfields.2.2.2.2.2.1, hfields.2.2.2.2.2.2⟩
-    | some tg =>
-      obtain ⟨t, hsr, -⟩ := schedule_renewal_some_spec asRef cl inst { self1 with outputs := q' } tg hn (ht2b tg ht2)
-      rw [hsr]
-      exact ⟨_, send, q', xid, self1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hq', rfl, rfl, rfl,
-        hmsg, hfields.1, hfields.2.1, hfields.2.2.1, hfields.2.2.2.1, hfields.2.2.2.2.1,
-        hfields.2.2.2.2.2.1, hfields.2.2.2.2.2.2⟩
-  | true =>
-    simp only [↓reduceIte]
-    obtain ⟨send, q', hmsg, hemit, hq'⟩ := emit_spec asRef cl inst self1 (Kind.Rebind l.configuration.address) xs hq hroom
-    rw [hemit, bind_ok]
-    have hfields : send.xid = xid ∧ send.kind = SendType.Request ∧ send.ciaddr = l.configuration.address ∧
-        send.server_id = none ∧ send.requested_ip = none ∧ send.destination = BROADCAST ∧
-        send.source = l.configuration.address := by
-      unfold Client.message at hmsg
-      dsimp only [self1] at hmsg
-      by_cases ht : self.known_tried
-      · simp only [ht, ↓reduceIte, bind_ok, uncurry] at hmsg
-        obtain ⟨el, hel⟩ := elapsed_ok asRef cl inst _
-        rw [hel, bind_ok, Result.ok.injEq] at hmsg
-        rw [← hmsg]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · cases hk : self.config.known_server <;> (
-          simp only [ht, hk, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry] at hmsg
+          rw [← hmsg]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩⟩
+        · cases hk : self.config.known_server <;> (
+            simp only [ht, hk, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry] at hmsg
+            obtain ⟨el, hel⟩ := elapsed_ok asRef cl inst _
+            rw [hel, bind_ok, Result.ok.injEq] at hmsg
+            rw [← hmsg]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩⟩)
+      obtain ⟨hxid, hkind, hciaddr, hsid⟩ := hfa
+      obtain ⟨hreq, hdest, hsrc⟩ := hfb
+      have hmk : ∀ (c' : Client B M V D W S OFFERS OUT),
+          Client.schedule_renewal asRef cl inst { self1 with outputs := q' } l.t2 = ok c' →
+          c'.phase = ph → c'.config = self.config → c'.arenas = self.arenas →
+          c'.xid = xid → c'.request_at = self.now → c'.lease = some l → c'.outputs = q' →
+          Nonempty (BeginRenewalResult asRef cl inst EInst self entropy false l xs) := by
+        intro c' hsr hp' hcfg' har' hx' hreq' hl' hout'
+        exact ⟨{
+          client' := c'
+          send := send
+          outputs := q'
+          xid := xid
+          msg_client := self1
+          result := by
+            rw [hbr_eq, hst, bind_ok, hph, bind_ok, hnt, bind_ok]
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            rw [hemit, bind_ok, hsr]
+          phase := hp'
+          config := hcfg'
+          arenas := har'
+          xid_eq := hx'
+          request_at := hreq'
+          lease := hl'
+          outputs_eq := hout'
+          queue_holds := hq'
+          msg_config := rfl
+          msg_arenas := rfl
+          msg_xid := rfl
+          message := hmsg
+          send_xid := hxid
+          send_kind := hkind
+          send_ciaddr := hciaddr
+          send_server_id := hsid
+          send_requested_ip := hreq
+          send_destination := hdest
+          send_source := hsrc
+        }⟩
+      cases ht2 : l.t2 with
+      | none =>
+        exact hmk { self1 with outputs := q', next_at := none }
+          (by rw [ht2]; exact schedule_renewal_none_spec asRef cl inst { self1 with outputs := q' })
+          rfl rfl rfl rfl rfl rfl rfl
+      | some tg =>
+        obtain ⟨t, hsr, -⟩ :=
+          schedule_renewal_some_spec asRef cl inst { self1 with outputs := q' } tg hn (ht2b tg ht2)
+        exact hmk { self1 with outputs := q', next_at := some t }
+          (by rw [ht2]; exact hsr) rfl rfl rfl rfl rfl rfl rfl
+    | true =>
+      obtain ⟨send, q', hmsg, ⟨hemit, hq'⟩⟩ := emit_spec asRef cl inst self1
+        (Kind.Rebind l.configuration.address) xs hq hroom
+      have ⟨hfa, hfb⟩ :
+          (send.xid = xid ∧ send.kind = SendType.Request ∧ send.ciaddr = l.configuration.address ∧
+            send.server_id = none) ∧
+          (send.requested_ip = none ∧ send.destination = BROADCAST ∧
+            send.source = l.configuration.address) := by
+        unfold Client.message at hmsg
+        dsimp only [self1] at hmsg
+        by_cases ht : self.known_tried
+        · simp only [ht, ↓reduceIte, bind_ok, uncurry] at hmsg
           obtain ⟨el, hel⟩ := elapsed_ok asRef cl inst _
           rw [hel, bind_ok, Result.ok.injEq] at hmsg
-          rw [← hmsg]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
-    cases hex : l.expires with
-    | none =>
-      rw [schedule_renewal_none_spec]
-      exact ⟨_, send, q', xid, self1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hq', rfl, rfl, rfl,
-        hmsg, hfields.1, hfields.2.1, hfields.2.2.1, hfields.2.2.2.1, hfields.2.2.2.2.1,
-        hfields.2.2.2.2.2.1, hfields.2.2.2.2.2.2⟩
-    | some tg =>
-      obtain ⟨t, hsr, -⟩ := schedule_renewal_some_spec asRef cl inst { self1 with outputs := q' } tg hn (hexpb tg hex)
-      rw [hsr]
-      exact ⟨_, send, q', xid, self1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hq', rfl, rfl, rfl,
-        hmsg, hfields.1, hfields.2.1, hfields.2.2.1, hfields.2.2.2.1, hfields.2.2.2.2.1,
-        hfields.2.2.2.2.2.1, hfields.2.2.2.2.2.2⟩
+          rw [← hmsg]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩⟩
+        · cases hk : self.config.known_server <;> (
+            simp only [ht, hk, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry] at hmsg
+            obtain ⟨el, hel⟩ := elapsed_ok asRef cl inst _
+            rw [hel, bind_ok, Result.ok.injEq] at hmsg
+            rw [← hmsg]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩⟩)
+      obtain ⟨hxid, hkind, hciaddr, hsid⟩ := hfa
+      obtain ⟨hreq, hdest, hsrc⟩ := hfb
+      have hmk : ∀ (c' : Client B M V D W S OFFERS OUT),
+          Client.schedule_renewal asRef cl inst { self1 with outputs := q' } l.expires = ok c' →
+          c'.phase = ph → c'.config = self.config → c'.arenas = self.arenas →
+          c'.xid = xid → c'.request_at = self.now → c'.lease = some l → c'.outputs = q' →
+          Nonempty (BeginRenewalResult asRef cl inst EInst self entropy true l xs) := by
+        intro c' hsr hp' hcfg' har' hx' hreq' hl' hout'
+        exact ⟨{
+          client' := c'
+          send := send
+          outputs := q'
+          xid := xid
+          msg_client := self1
+          result := by
+            rw [hbr_eq, hst, bind_ok, hph, bind_ok, hnt, bind_ok]
+            simp only [↓reduceIte]
+            rw [hemit, bind_ok, hsr]
+          phase := hp'
+          config := hcfg'
+          arenas := har'
+          xid_eq := hx'
+          request_at := hreq'
+          lease := hl'
+          outputs_eq := hout'
+          queue_holds := hq'
+          msg_config := rfl
+          msg_arenas := rfl
+          msg_xid := rfl
+          message := hmsg
+          send_xid := hxid
+          send_kind := hkind
+          send_ciaddr := hciaddr
+          send_server_id := hsid
+          send_requested_ip := hreq
+          send_destination := hdest
+          send_source := hsrc
+        }⟩
+      cases hex : l.expires with
+      | none =>
+        exact hmk { self1 with outputs := q', next_at := none }
+          (by rw [hex]; exact schedule_renewal_none_spec asRef cl inst { self1 with outputs := q' })
+          rfl rfl rfl rfl rfl rfl rfl
+      | some tg =>
+        obtain ⟨t, hsr, -⟩ :=
+          schedule_renewal_some_spec asRef cl inst { self1 with outputs := q' } tg hn (hexpb tg hex)
+        exact hmk { self1 with outputs := q', next_at := some t }
+          (by rw [hex]; exact hsr) rfl rfl rfl rfl rfl rfl rfl
+  cases hph : self.phase
+  case Renewing =>
+    exact hbody rebinding (by unfold Client.begin_renewal; simp only [hl, hph, bind_ok, uncurry])
+  all_goals
+    exact hbody false (by unfold Client.begin_renewal; simp only [hl, hph, bind_ok, uncurry])
 
 /-- `Client.fire` in `Bound` at T1 (before T2 and expiry) transitions to `Renewing`,
 unicasts a `DHCPREQUEST` to `l.server`, preserves `ClientRefines`, and satisfies
@@ -709,58 +770,58 @@ theorem fire_renew_spec {OFFERS OUT : Usize}
     (hexpb : ∀ t, l.expires = some t → t.val ≤ self.now.val + 2 ^ 61)
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
     (s : Dhcp.ClientState) (href : ClientRefines inst self s) :
-    ∃ self' send q' s',
-      Client.fire asRef cl inst EInst self entropy = ok (true, self') ∧
-      ClientRefines inst self' s' ∧
-      self'.phase = Phase.Renewing ∧
-      self'.outputs = q' ∧
-      QueueProofs.Holds q' (xs ++ [.Send send]) ∧
-      send.destination = l.server ∧
-      send.ciaddr = l.configuration.address ∧
-      Dhcp.ClientStep s (.timeT1 self.now.val) s'
-        [(.requestRenewing (leaseOf l).addr (leaseOf l).server,
-          DhcpEngineSend.sendToMessage self.config vals.val send)] ∧
-      Dhcp.ClientTimersMust s (.timeT1 self.now.val) s' ∧
-      Dhcp.ClientSendMust (ofU8 self.config.htype) (ofBytes (DhcpEngineSend.hwOf self.config))
-        (.requestRenewing (leaseOf l).addr (leaseOf l).server)
-        (DhcpEngineSend.sendToMessage self.config vals.val send) ∧
-      Dhcp.ClientDestOk (.requestRenewing (leaseOf l).addr (leaseOf l).server)
-        (self.config.known_server.map ofU32)
-        (DhcpEngineSend.sendToDest send) := by
+    Nonempty (FireRenewResult asRef cl inst EInst self entropy l xs vals s) := by
   have ht := timer_renew_spec asRef cl inst self l t1 hp hl hc hnotexp ht1 hdue
   have hself : { self with lease := some l } = self := by cases self; cases hl; rfl
-  unfold Client.fire
-  simp only [ht, bind_ok, uncurry, hl, hself]
-  obtain ⟨self', send, q', xid, selfMsg, hbr, hp', hcfg', hprl', hx', -, hl', ho', hq',
-      hcfgM, hprlM, -, hmsg, hsxid, -, hci, -, -, hdst, -⟩ :=
+  obtain ⟨rb⟩ :=
     begin_renewal_spec asRef cl inst EInst self entropy false l xs hq hroom
       hl hn he ht2b hexpb w hw
-  rw [hbr, bind_ok]
-  have hsph : s.phase = .bound := by rw [href.1, hp]; rfl
-  have hslease : s.lease = some (leaseOf l) := by rw [href.2.2.2.2.2.1, hl]; rfl
-  let m : Dhcp.Message := DhcpEngineSend.sendToMessage self.config vals.val send
+  have hsph : s.phase = .bound := by rw [href.phase, hp]; rfl
+  have hslease : s.lease = some (leaseOf l) := by rw [href.lease, hl]; rfl
+  let m : Dhcp.Message := DhcpEngineSend.sendToMessage self.config vals.val rb.send
   let s' : Dhcp.ClientState :=
     { s with phase := .renewing, xid := m.xid, sentAt := self.now.val,
              processStartedAt := self.now.val }
-  have hmust := DhcpEngineSend.message_client_send_must asRef cl inst selfMsg
-    (.Renew l.configuration.address l.server) m send vals.val
-    (fun _ _ _ hc => by cases hc) hmsg
-  rw [hcfgM] at hmust
-  have hdest := DhcpEngineSend.message_client_dest_ok asRef cl inst selfMsg
-    (.Renew l.configuration.address l.server) m send
-    (by rw [hcfgM]; exact hknown)
-    (fun _ _ h => by rcases h with h | h <;> cases h; exact hsrv) hmsg
-  rw [hcfgM] at hdest
-  have href' : ClientRefines inst self' s' := by
-    refine ⟨by rw [hp']; rfl, by rw [hcfg']; exact href.2.1, by rw [hcfg']; exact href.2.2.1,
-      by rw [hcfg', hprl']; exact href.2.2.2.1, ?_, by rw [hl']; exact hslease, fun h => by rw [hp'] at h; cases h⟩
-    change m.xid = ofU32 self'.xid
-    rw [hx', ← hsxid]; rfl
-  refine ⟨self', send, q', s', rfl, href', hp', ho', hq', hdst, hci,
-    Dhcp.ClientStep.renew s (leaseOf l) self.now.val m hsph hslease, ?_, hmust, hdest⟩
-  constructor
-  · intro _ _ _ _ _ _ _ h; cases h
-  · intro _ _ h _ _ _ _; rw [hsph] at h; cases h
+  have hmust := DhcpEngineSend.message_client_send_must asRef cl inst rb.msg_client
+    (.Renew l.configuration.address l.server) m rb.send vals.val
+    (fun _ _ _ hc => by cases hc) rb.message
+  rw [rb.msg_config] at hmust
+  have hdest := DhcpEngineSend.message_client_dest_ok asRef cl inst rb.msg_client
+    (.Renew l.configuration.address l.server) m rb.send
+    (by rw [rb.msg_config]; exact hknown)
+    (fun _ _ h => by rcases h with h | h <;> cases h; exact hsrv) rb.message
+  rw [rb.msg_config] at hdest
+  have href' : ClientRefines inst rb.client' s' :=
+    { phase := by rw [rb.phase]; rfl
+      htype := by rw [rb.config]; exact href.htype
+      hw := by rw [rb.config]; exact href.hw
+      client_id := by rw [rb.config, rb.arenas]; exact href.client_id
+      xid := by change m.xid = ofU32 rb.client'.xid; rw [rb.xid_eq, ← rb.send_xid]; rfl
+      lease := by rw [rb.lease]; exact hslease
+      inform_addr := fun h => by rw [rb.phase] at h; cases h }
+  exact ⟨{
+    client' := rb.client'
+    send := rb.send
+    outputs := rb.outputs
+    state' := s'
+    result := by
+      unfold Client.fire
+      simp only [ht, bind_ok, uncurry, hl, hself]
+      rw [rb.result, bind_ok]
+    refines := href'
+    phase := rb.phase
+    outputs_eq := rb.outputs_eq
+    queue_holds := rb.queue_holds
+    send_destination := rb.send_destination
+    send_ciaddr := rb.send_ciaddr
+    step := Dhcp.ClientStep.renew s (leaseOf l) self.now.val m hsph hslease
+    timers_must := by
+      constructor
+      · intro _ _ _ _ _ _ _ h; cases h
+      · intro _ _ h _ _ _ _; rw [hsph] at h; cases h
+    send_must := hmust
+    dest_ok := hdest
+  }⟩
 
 /-- `Client.fire` in `Renewing` at T2 (before expiry) transitions to `Rebinding`,
 broadcasts a `DHCPREQUEST` to `BROADCAST`, preserves `ClientRefines`, and satisfies
@@ -781,58 +842,58 @@ theorem fire_rebind_spec {OFFERS OUT : Usize}
     (hexpb : ∀ t, l.expires = some t → t.val ≤ self.now.val + 2 ^ 61)
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
     (s : Dhcp.ClientState) (href : ClientRefines inst self s) :
-    ∃ self' send q' s',
-      Client.fire asRef cl inst EInst self entropy = ok (true, self') ∧
-      ClientRefines inst self' s' ∧
-      self'.phase = Phase.Rebinding ∧
-      self'.outputs = q' ∧
-      QueueProofs.Holds q' (xs ++ [.Send send]) ∧
-      send.destination = BROADCAST ∧
-      send.ciaddr = l.configuration.address ∧
-      Dhcp.ClientStep s (.timeT2 self.now.val) s'
-        [(.requestRebinding (leaseOf l).addr,
-          DhcpEngineSend.sendToMessage self.config vals.val send)] ∧
-      Dhcp.ClientTimersMust s (.timeT2 self.now.val) s' ∧
-      Dhcp.ClientSendMust (ofU8 self.config.htype) (ofBytes (DhcpEngineSend.hwOf self.config))
-        (.requestRebinding (leaseOf l).addr)
-        (DhcpEngineSend.sendToMessage self.config vals.val send) ∧
-      Dhcp.ClientDestOk (.requestRebinding (leaseOf l).addr)
-        (self.config.known_server.map ofU32)
-        (DhcpEngineSend.sendToDest send) := by
+    Nonempty (FireRebindResult asRef cl inst EInst self entropy l xs vals s) := by
   have ht := timer_rebind_spec asRef cl inst self l t2 hp hl hc hnotexp ht2 hdue
   have hself : { self with lease := some l } = self := by cases self; cases hl; rfl
-  unfold Client.fire
-  simp only [ht, bind_ok, uncurry, hl, hself]
-  obtain ⟨self', send, q', xid, selfMsg, hbr, hp', hcfg', hprl', hx', -, hl', ho', hq',
-      hcfgM, hprlM, -, hmsg, hsxid, -, hci, -, -, hdst, -⟩ :=
+  obtain ⟨rb⟩ :=
     begin_renewal_spec asRef cl inst EInst self entropy true l xs hq hroom
       hl hn he ht2b hexpb w hw
-  rw [hbr, bind_ok]
-  have hsph : s.phase = .renewing := by rw [href.1, hp]; rfl
-  have hslease : s.lease = some (leaseOf l) := by rw [href.2.2.2.2.2.1, hl]; rfl
-  let m : Dhcp.Message := DhcpEngineSend.sendToMessage self.config vals.val send
+  have hsph : s.phase = .renewing := by rw [href.phase, hp]; rfl
+  have hslease : s.lease = some (leaseOf l) := by rw [href.lease, hl]; rfl
+  let m : Dhcp.Message := DhcpEngineSend.sendToMessage self.config vals.val rb.send
   let s' : Dhcp.ClientState :=
     { s with phase := .rebinding, xid := m.xid, sentAt := self.now.val }
-  have hmust := DhcpEngineSend.message_client_send_must asRef cl inst selfMsg
-    (.Rebind l.configuration.address) m send vals.val
-    (fun _ _ _ hc => by cases hc) hmsg
-  rw [hcfgM] at hmust
-  have hdest := DhcpEngineSend.message_client_dest_ok asRef cl inst selfMsg
-    (.Rebind l.configuration.address) m send
-    (by rw [hcfgM]; exact hknown)
-    (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
-  rw [hcfgM] at hdest
-  have href' : ClientRefines inst self' s' := by
-    refine ⟨by rw [hp']; rfl, by rw [hcfg']; exact href.2.1, by rw [hcfg']; exact href.2.2.1,
-      by rw [hcfg', hprl']; exact href.2.2.2.1, ?_, by rw [hl']; exact hslease, fun h => by rw [hp'] at h; cases h⟩
-    change m.xid = ofU32 self'.xid
-    rw [hx', ← hsxid]; rfl
-  refine ⟨self', send, q', s', rfl, href', hp', ho', hq', hdst, hci,
-    Dhcp.ClientStep.rebind s (leaseOf l) self.now.val m hsph hslease
-      ⟨t2.val, by simp [leaseOf, ht2], hdue⟩, ?_, hmust, hdest⟩
-  constructor
-  · intro _ _ h _ _ _ _; rw [hsph] at h; cases h
-  · intro _ _ _ _ _ _ _ h; cases h
+  have hmust := DhcpEngineSend.message_client_send_must asRef cl inst rb.msg_client
+    (.Rebind l.configuration.address) m rb.send vals.val
+    (fun _ _ _ hc => by cases hc) rb.message
+  rw [rb.msg_config] at hmust
+  have hdest := DhcpEngineSend.message_client_dest_ok asRef cl inst rb.msg_client
+    (.Rebind l.configuration.address) m rb.send
+    (by rw [rb.msg_config]; exact hknown)
+    (fun _ _ h => by rcases h with h | h <;> cases h) rb.message
+  rw [rb.msg_config] at hdest
+  have href' : ClientRefines inst rb.client' s' :=
+    { phase := by rw [rb.phase]; rfl
+      htype := by rw [rb.config]; exact href.htype
+      hw := by rw [rb.config]; exact href.hw
+      client_id := by rw [rb.config, rb.arenas]; exact href.client_id
+      xid := by change m.xid = ofU32 rb.client'.xid; rw [rb.xid_eq, ← rb.send_xid]; rfl
+      lease := by rw [rb.lease]; exact hslease
+      inform_addr := fun h => by rw [rb.phase] at h; cases h }
+  exact ⟨{
+    client' := rb.client'
+    send := rb.send
+    outputs := rb.outputs
+    state' := s'
+    result := by
+      unfold Client.fire
+      simp only [ht, bind_ok, uncurry, hl, hself]
+      rw [rb.result, bind_ok]
+    refines := href'
+    phase := rb.phase
+    outputs_eq := rb.outputs_eq
+    queue_holds := rb.queue_holds
+    send_destination := rb.send_destination
+    send_ciaddr := rb.send_ciaddr
+    step := Dhcp.ClientStep.rebind s (leaseOf l) self.now.val m hsph hslease
+      ⟨t2.val, by simp [leaseOf, ht2], hdue⟩
+    timers_must := by
+      constructor
+      · intro _ _ h _ _ _ _; rw [hsph] at h; cases h
+      · intro _ _ _ _ _ _ _ h; cases h
+    send_must := hmust
+    dest_ok := hdest
+  }⟩
 
 
 end DhcpEngineClient

@@ -68,7 +68,7 @@ theorem forget_offer_total (laws : Laws inst) (s : server.Server M B O D J)
     (hk : key.length.val ≤ 255) :
     ∃ s', server.acknowledge.Server.forget_offer inst s key = ok s' := by
   unfold server.acknowledge.Server.forget_offer
-  obtain ⟨so, back, href, hmut, -⟩ := laws.offers s.arenas.offers
+  obtain ⟨so, back, href, ⟨hmut, -⟩⟩ := laws.offers s.arenas.offers
   rw [hmut, DhcpServerDraft.bind_ok₂]
   have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
     simp [viewOf, href]

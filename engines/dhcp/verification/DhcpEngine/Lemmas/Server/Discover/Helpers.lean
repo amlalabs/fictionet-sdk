@@ -90,24 +90,33 @@ theorem binding_of_spec (inst : server.Memory M B O D J)
     have := hrowl j rfl
     simp [List.getElem?_take, this]
 
+/-- Result of `Server::params_of`: the binding's parameter table and its bounds. -/
+structure ParamsOfResult (inst : server.Memory M B O D J)
+    (s : server.Server M B O D J) (row : Option Usize) where
+  params : server.Params
+  result : server.receive.Server.params_of inst s row = ok params
+  lookup : ∀ code, (((row.bind fun j => (rowsOf inst s)[j.val]?).map bindingOf).bind
+    fun b => b.params code) = paramsOf params code
+  count_le : params.count.val ≤ 154
+  entries_ok : ∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308
+  codes_ok : ∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true
+
 /-- `Server::params_of`: the parameters of the client's binding row, none
 without one. -/
 theorem params_of_spec (inst : server.Memory M B O D J)
     (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
     (inv : Inv inst config s) (row : Option Usize)
     (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val) :
-    ∃ prm, server.receive.Server.params_of inst s row = ok prm ∧
-      (∀ code, (((row.bind fun j => (rowsOf inst s)[j.val]?).map bindingOf).bind
-        fun b => b.params code) = paramsOf prm code) ∧
-      prm.count.val ≤ 154 ∧
-      (∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) ∧
-      ∀ e ∈ prm.entries.val.take prm.count.val, Dhcp.isConfigParam (oct e.code) = true := by
+    Nonempty (ParamsOfResult inst s row) := by
   cases row with
   | none =>
     have hc : server.Params.EMPTY.count.val = 0 := by
       unfold server.Params.EMPTY
       rfl
-    refine ⟨server.Params.EMPTY, rfl, fun code => ?_, by omega, fun e he => ?_, fun e he => ?_⟩
+    refine ⟨{
+      params := server.Params.EMPTY, result := rfl, lookup := fun code => ?_,
+      count_le := by omega, entries_ok := fun e he => ?_, codes_ok := fun e he => ?_
+    }⟩
     · simp [paramsOf, hc]
     · rw [hc] at he
       simp at he
@@ -116,8 +125,11 @@ theorem params_of_spec (inst : server.Memory M B O D J)
   | some j =>
     obtain ⟨b, hb, hbv⟩ := row_spec inst config s laws inv j (hrowl j rfl)
     have hok := inv.rows b (List.mem_of_getElem? hbv)
-    refine ⟨b.params, by simp [server.receive.Server.params_of, hb], fun code => ?_, hok.count,
-      hok.entries, hok.codes⟩
+    refine ⟨{
+      params := b.params, result := by simp [server.receive.Server.params_of, hb],
+      lookup := fun code => ?_, count_le := hok.count, entries_ok := hok.entries,
+      codes_ok := hok.codes
+    }⟩
     simp [hbv, bindingOf]
 
 /-- `in_range`: the address is one pool `p` leases. -/

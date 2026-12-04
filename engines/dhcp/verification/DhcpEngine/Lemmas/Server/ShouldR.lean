@@ -73,7 +73,7 @@ theorem must_of_facts {c : server.config.Config} {rx : Dhcp.IPv4} {db : Dhcp.Ser
     (∀ t, (Dhcp.serverOptionRule send t).mustHold
       ((msgOf (octs (out'.val.take len.val))).has t)) ∧
     (msgOf (octs (out'.val.take len.val))).xid = send.req.xid := by
-  obtain ⟨want, _, _, hsend, _⟩ := h.2.2.1
+  obtain ⟨want, _, _, ⟨hsend, _⟩⟩ := h.2.2.1
   exact ⟨hsend.option_rules, hsend.transaction_id⟩
 
 /-- `ServerSendShould` with no earlier offer, from the MUSTs, the 'message'

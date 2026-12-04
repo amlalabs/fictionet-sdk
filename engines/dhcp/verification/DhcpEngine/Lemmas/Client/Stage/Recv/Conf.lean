@@ -43,11 +43,11 @@ theorem locate_len {m : Received B} {sl : Slice U8} {idx : dhcp.Index} {sc : Sli
     (hl : dhcp.locate sl m.reading.overload idx code sc = ok (l, sc')) :
     sc'.val.length = sc.val.length := by
   obtain ⟨idx0, hidx⟩ := h.build
-  obtain ⟨-, -, -, h240, hmax⟩ := DhcpRfc.accepted sl m.reading h.decode
+  obtain ⟨-, -, -, ⟨h240, hmax⟩⟩ := DhcpRfc.accepted sl m.reading h.decode
   obtain ⟨idx2, hb2, hix2⟩ := DhcpIndex.build_spec idx0 sl m.reading.overload h240 hmax
   rw [hidx, Result.ok.injEq] at hb2
   subst hb2
-  obtain ⟨r2, out2, hlo2, hlen2, -⟩ :=
+  obtain ⟨r2, out2, hlo2, ⟨hlen2, -⟩⟩ :=
     DhcpIndex.locate_spec sl m.reading.overload idx code sc h240 h.room hix2
   have hu := ok_unique hl hlo2
   rw [Prod.mk.injEq] at hu
@@ -219,7 +219,7 @@ theorem locate_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFE
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) {code : U8}
     {l : dhcp.Located} (hl : Client.locate asRef cl inst c m code = ok (l, c')) :
     ∃ scr, c' = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
-  obtain ⟨l', scr, -, hl', -, hix, -⟩ := locate_spec' asRef cl inst hlaw h code
+  obtain ⟨l', scr, -, ⟨hl', -, hix, -⟩⟩ := locate_spec' asRef cl inst hlaw h code
   have hu := ok_unique hl hl'
   rw [Prod.mk.injEq] at hu
   exact ⟨scr, hu.2, hix⟩
@@ -229,7 +229,7 @@ theorem word_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) {code : U8}
     {r : Option U32} (hw : Client.word asRef cl inst c m code = ok (r, c')) :
     ∃ scr, c' = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
-  obtain ⟨r', scr, hw', hix, -⟩ := word_spec asRef cl inst hlaw h code
+  obtain ⟨r', scr, hw', ⟨hix, -⟩⟩ := word_spec asRef cl inst hlaw h code
   have hu := ok_unique hw hw'
   rw [Prod.mk.injEq] at hu
   exact ⟨scr, hu.2, hix⟩
@@ -300,7 +300,7 @@ theorem configure_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S O
   obtain ⟨defs, -, hc⟩ := bind_eq_ok _ _ _ hc
   obtain ⟨⟨s1, back⟩, hmut, hc⟩ := bind_eq_ok _ _ _ hc
   rw [uncurry_apply_pair] at hc
-  obtain ⟨sc, back', href, hmut', hback⟩ := hlaw (withScratch c scr1).arenas.scratch
+  obtain ⟨sc, back', href, ⟨hmut', hback⟩⟩ := hlaw (withScratch c scr1).arenas.scratch
   have hu := ok_unique hmut hmut'
   rw [Prod.mk.injEq] at hu
   obtain ⟨rfl, rfl⟩ := hu

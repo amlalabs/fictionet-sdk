@@ -115,23 +115,32 @@ theorem retry_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
          simp only at this
          by_cases hxe : x = c.xid <;> simp [hxe] at this ⊢ <;> exact this)
   subst horig
-  refine ⟨x, i, ei2, retransmission_xid_inv asRef cl inst EInst entropy c x hx, ?_, ?_, h⟩
+  refine ⟨x, i, ei2, ⟨retransmission_xid_inv asRef cl inst EInst entropy c x hx, ?_, ?_, h⟩⟩
   · have : (1#u64).val = 1 := rfl
     omega
   · rw [hei2v, hd]
+
+/-- Decomposition of `Client.retry_send`: optional `prepare_discover` in
+`Selecting`, followed by `Client.resend` and its scheduling branch. -/
+structure RetrySendSplit (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (old : U32) where
+  prepared : Client B M V D W S OFFERS OUT
+  resend : Resend
+  non_selecting : c.phase ≠ .Selecting → prepared = c
+  selecting_prep : c.phase = .Selecting → Client.prepare_discover asRef cl inst c old = ok prepared
+  resend_ok : Client.resend asRef cl inst prepared = ok resend
+  backoff_branch : ∀ kind, resend = .Backoff kind → ∃ c₄,
+    Client.emit asRef cl inst prepared kind = ok c₄ ∧
+    Client.schedule_retry asRef cl inst EInst c₄ entropy = ok c₁
+  renewal_branch : ∀ kind t, resend = .Renewal kind t → ∃ c₄,
+    Client.emit asRef cl inst prepared kind = ok c₄ ∧
+    Client.schedule_renewal asRef cl inst c₄ t = ok c₁
+  nothing_branch : resend = .Nothing → c₁ = { prepared with next_at := none }
 
 /-- What `Client.retry_send` does: SELECTING first runs
 `Client.prepare_discover`, then the phase's resend. -/
 theorem retry_send_split (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (old : U32)
     (h : Client.retry_send asRef cl inst EInst c entropy old = ok c₁) :
-    ∃ c₃ r, (c.phase ≠ .Selecting → c₃ = c) ∧
-      (c.phase = .Selecting → Client.prepare_discover asRef cl inst c old = ok c₃) ∧
-      Client.resend asRef cl inst c₃ = ok r ∧
-      (∀ kind, r = .Backoff kind → ∃ c₄, Client.emit asRef cl inst c₃ kind = ok c₄ ∧
-        Client.schedule_retry asRef cl inst EInst c₄ entropy = ok c₁) ∧
-      (∀ kind t, r = .Renewal kind t → ∃ c₄, Client.emit asRef cl inst c₃ kind = ok c₄ ∧
-        Client.schedule_renewal asRef cl inst c₄ t = ok c₁) ∧
-      (r = .Nothing → c₁ = { c₃ with next_at := none }) := by
+    Nonempty (RetrySendSplit asRef cl inst EInst entropy c c₁ old) := by
   unfold Client.retry_send at h
   obtain ⟨c₃, h3, h⟩ := bind_eq_ok _ _ _ h
   obtain ⟨r, hr, h⟩ := bind_eq_ok _ _ _ h
@@ -140,16 +149,16 @@ theorem retry_send_split (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) 
     cases hp : c.phase <;> simp only [hp] at h3
     case Selecting => exact ⟨fun h' => absurd rfl h', fun _ => h3⟩
     all_goals exact ⟨fun _ => (ok_inj h3).symm, fun h' => by cases h'⟩
-  refine ⟨c₃, r, hpre.1, hpre.2, hr, ?_, ?_, ?_⟩
-  · intro kind hk
-    subst hk
-    exact bind_eq_ok _ _ _ h
-  · intro kind t hk
-    subst hk
-    exact bind_eq_ok _ _ _ h
-  · intro hk
-    subst hk
-    exact (ok_inj h).symm
+  exact ⟨{
+    prepared := c₃
+    resend := r
+    non_selecting := hpre.1
+    selecting_prep := hpre.2
+    resend_ok := hr
+    backoff_branch := fun kind hk => by subst hk; exact bind_eq_ok _ _ _ h
+    renewal_branch := fun kind t hk => by subst hk; exact bind_eq_ok _ _ _ h
+    nothing_branch := fun hk => by subst hk; exact (ok_inj h).symm
+  }⟩
 
 /-- `Client.prepare_discover` read back from its answer. -/
 theorem prepare_discover_inv (c c' : Client B M V D W S OFFERS OUT) (old : U32)
@@ -221,7 +230,7 @@ theorem schedule_retry_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
       obtain rfl := ok_inj hj
       have : ¬ 2000 < x.val := by simpa [gt_iff_lt, UScalar.lt_equiv, h2000] using hgt
       omega
-  obtain ⟨i, hi, hiv, hi4, hi64⟩ := DhcpEngineSend.retry_center_spec attempt
+  obtain ⟨i, hi, hiv, ⟨hi4, hi64⟩⟩ := DhcpEngineSend.retry_center_spec attempt
   rw [hi, bind_ok] at h
   obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (U64.add_spec (x := c.now) (y := i) (by scalar_tac))
   rw [hi1, bind_ok] at h
@@ -234,7 +243,7 @@ theorem schedule_retry_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
   obtain ⟨i4, hi4', hi4v⟩ := Library.ok_of_spec (U64.add_spec (x := c.entropy_index) (y := 1#u64)
     (by scalar_tac))
   rw [hi4', bind_ok] at h
-  refine ⟨i3, i4, x, (ok_inj h).symm, by rw [hi4v]; rfl, hx, ?_⟩
+  refine ⟨i3, i4, x, ⟨(ok_inj h).symm, by rw [hi4v]; rfl, hx, ?_⟩⟩
   have h1000 : (1000#u64).val = 1000 := rfl
   rw [hi3v, hi2v.1, hi1v, hjv, hiv, hav, h1000]
   unfold retryCenter

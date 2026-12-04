@@ -118,7 +118,7 @@ theorem timer_after_expiry_spec (c : Client B M V D W S OFFERS OUT) (cand b2 b1 
         subst h
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
         obtain ⟨x, hx, hxv⟩ := reachedB_true c.now c.choose_at hc.2
-        exact ⟨rfl, Or.inl ⟨rfl, rfl, (UScalar.lt_equiv _ _).1 hc.1, x, hx, hxv⟩⟩
+        exact ⟨rfl, Or.inl ⟨rfl, rfl, (UScalar.lt_equiv _ _).1 hc.1, ⟨x, hx, hxv⟩⟩⟩
       · split at h
         · rename_i _ hn
           rcases ht with rfl | rfl | rfl

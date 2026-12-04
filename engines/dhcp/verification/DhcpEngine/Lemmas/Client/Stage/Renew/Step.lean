@@ -62,7 +62,7 @@ theorem stepOk_last (config : ClientConfig) (vals : Slice U8) (entropy : E)
     StepOk EInst config vals entropy (T ++ [(r, st)]) T.length hi := by
   have hget : (T ++ [(r, st)])[T.length] = (r, st) := by simp
   have htake : ((T ++ [(r, st)]).map (·.1)).take T.length = T.map (·.1) := by simp
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine { step := ?_, session := ?_, xid := ?_, retry := ?_, head := ?_, link := ?_ }
   · rw [hget]; exact hstep
   · rw [hget]; exact hsess
   · rw [hget, htake]

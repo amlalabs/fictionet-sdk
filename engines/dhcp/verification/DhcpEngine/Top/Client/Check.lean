@@ -210,7 +210,7 @@ theorem refutes_drain : ¬ (clRunsRfc @mutStep) := by
     (slice_lawful U8) (slice_lawful U8) clone_law sampleConfig bigArenas c0 hnew () 1
     (fun _ => c0) (fun _ => .Drain) (fun _ => .Consumed) rfl
     (fun _ _ => rfl) (fun _ _ => trivial) (fun _ _ m hm => by cases hm)
-  rcases hst 0 (by decide) with ⟨hu, -, -⟩ | ⟨c₁, e, rest, hown, -, -⟩
+  rcases hst 0 (by decide) with ⟨hu, -, -⟩ | ⟨c₁, e, rest, ⟨hown, -, -⟩⟩
   · simp at hu
   · obtain ⟨⟨x, hx⟩, -⟩ := hown
     cases hx
@@ -235,11 +235,11 @@ theorem witness :
       (_ : ∀ i < n, clTimely asRef cl inst (st i) (act i))
       (_ : ∀ i < n, ∀ m, act i = Action.Receive m → clBuilt asRef m), True := by
   obtain ⟨c0, hnew⟩ := new_ok
-  exact ⟨Slice U8, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, Unit,
-    4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
-    slice_lawful U8, slice_lawful U8, clone_law, sampleConfig, bigArenas, c0, hnew, (), 0,
-    fun _ => c0, fun _ => .Drain, fun _ => .Consumed, rfl,
-    fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _),
-    fun _ h => absurd h (Nat.not_lt_zero _), trivial⟩
+  exact ⟨Slice U8, Unit, Slice U8, ⟨Slice Parameter, Slice server.config.Span, Slice U8, ⟨Unit,
+    4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+    slice_lawful U8, slice_lawful U8, ⟨clone_law, sampleConfig, bigArenas, ⟨c0, hnew, (), ⟨0,
+    fun _ => c0, fun _ => .Drain, ⟨fun _ => .Consumed, rfl,
+    fun _ h => absurd h (Nat.not_lt_zero _), ⟨fun _ h => absurd h (Nat.not_lt_zero _),
+    fun _ h => absurd h (Nat.not_lt_zero _), trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 end DhcpClientCheck

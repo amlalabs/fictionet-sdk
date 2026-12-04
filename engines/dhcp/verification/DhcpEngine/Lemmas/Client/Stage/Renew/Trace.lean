@@ -20,7 +20,7 @@ open DhcpClientView
 /-- A queue that holds `xs` has `xs` as its items. -/
 theorem itemsOf_of_holds {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N)
     (xs : List T) (h : QueueProofs.Holds q xs) : itemsOf q = xs := by
-  have hlen : q.len.val = xs.length := h.1
+  obtain ⟨hlen, _, _, hslot⟩ := h
   have hall : ∀ m, m ≤ xs.length →
       (List.range m).filterMap (fun k => (q.slots.val[QueueProofs.pos N.val q.head.val k]?).join) =
         xs.take m := by
@@ -30,7 +30,7 @@ theorem itemsOf_of_holds {T : Type} {N : Usize} (q : fictionet_core.queue.Queue 
     | succ m ih =>
       intro hm
       rw [List.range_succ, List.filterMap_append, ih (by omega), List.take_add_one]
-      have hk := h.2.2.2 m (by omega)
+      have hk := hslot m (by omega)
       simp [hk, List.getElem?_eq_getElem (show m < xs.length by omega)]
   unfold itemsOf
   rw [hlen, hall xs.length (Nat.le_refl _), List.take_length]

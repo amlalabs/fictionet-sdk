@@ -29,7 +29,12 @@ theorem reread_self (c : Client B M V D W S OFFERS OUT) : reread c c.index c.are
 arena. -/
 theorem shape_reread (c : Client B M V D W S OFFERS OUT) (i : dhcp.Index) (scr : S)
     (h : Shape asRef c) : Shape asRef (reread c i scr) :=
-  { h with started_le := h.started_le }
+  { h with
+    started_le := h.started_le,
+    stopped_clean := fun hp =>
+      let hs := h.stopped_clean hp
+      { lease := hs.lease, remembered := hs.remembered, candidate := hs.candidate,
+        offer_count := hs.offer_count, chosen := hs.chosen } }
 
 /-- A new index and scratch arena that holds a whole message keep the
 invariant. -/

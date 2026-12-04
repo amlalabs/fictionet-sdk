@@ -35,19 +35,25 @@ theorem draw_le {entropy : E} {index upper f : U64} (h : draw EInst entropy inde
     have : ¬ upper.val < x.val := hx
     omega
 
+/-- Frame facts for `Client.fuzz`: preserves `server`, `expires`, `LeaseTimesOk`,
+explicit T1/T2 timers, and monotonicity of T1. -/
+structure FuzzFrame (facts : Facts) (times fuzzed : Times) : Prop where
+  server : fuzzed.server = times.server
+  expires : fuzzed.expires = times.expires
+  times_ok : Dhcp.LeaseTimesOk (fuzzed.t1.map UScalar.val) (fuzzed.t2.map UScalar.val)
+    (fuzzed.expires.map UScalar.val)
+  keep_t1 : facts.renewal ≠ none → fuzzed.t1 = times.t1
+  keep_t2 : facts.rebinding ≠ none → fuzzed.t2 = times.t2
+  t1_ge : ∀ x, fuzzed.t1 = some x → ∃ a, times.t1 = some a ∧ a.val ≤ x.val
+  none_same : times.t1 = none ∨ times.t2 = none → fuzzed = times
+
 /-- `Client.fuzz` from an `ok` result (see the module comment). -/
 theorem fuzz_frame {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Facts}
     {times fuzzed : Times}
     (hok : Dhcp.LeaseTimesOk (times.t1.map UScalar.val) (times.t2.map UScalar.val)
       (times.expires.map UScalar.val))
     (hf : Client.fuzz asRef cl inst EInst c entropy facts times = ok fuzzed) :
-    fuzzed.server = times.server ∧ fuzzed.expires = times.expires ∧
-      Dhcp.LeaseTimesOk (fuzzed.t1.map UScalar.val) (fuzzed.t2.map UScalar.val)
-        (fuzzed.expires.map UScalar.val) ∧
-      (facts.renewal ≠ none → fuzzed.t1 = times.t1) ∧
-      (facts.rebinding ≠ none → fuzzed.t2 = times.t2) ∧
-      (∀ x, fuzzed.t1 = some x → ∃ a, times.t1 = some a ∧ a.val ≤ x.val) ∧
-      (times.t1 = none ∨ times.t2 = none → fuzzed = times) := by
+    FuzzFrame facts times fuzzed := by
   obtain ⟨srv, t1, t2, ex⟩ := times
   unfold Client.fuzz at hf
   dsimp only at hf hok
@@ -55,28 +61,36 @@ theorem fuzz_frame {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Fa
   | none =>
     rw [Result.ok.injEq] at hf
     subst hf
-    refine ⟨rfl, rfl, hok, fun _ => rfl, fun _ => rfl, ?_, fun _ => rfl⟩
-    intro x hx
-    simp at hx
+    exact {
+      server := rfl, expires := rfl, times_ok := hok,
+      keep_t1 := fun _ => rfl, keep_t2 := fun _ => rfl,
+      t1_ge := fun x hx => by simp at hx,
+      none_same := fun _ => rfl
+    }
   | some a =>
     dsimp only at hf
     cases t2 with
     | none =>
       rw [Result.ok.injEq] at hf
       subst hf
-      refine ⟨rfl, rfl, hok, fun _ => rfl, fun _ => rfl, fun x hx => ?_, fun _ => rfl⟩
-      simp only [Option.some.injEq] at hx
-      exact ⟨a, rfl, by rw [hx]⟩
+      exact {
+        server := rfl, expires := rfl, times_ok := hok,
+        keep_t1 := fun _ => rfl, keep_t2 := fun _ => rfl,
+        t1_ge := fun x hx => by simp only [Option.some.injEq] at hx; exact ⟨a, rfl, by rw [hx]⟩,
+        none_same := fun _ => rfl
+      }
     | some b =>
       dsimp only at hf
       cases ex with
       | none =>
         rw [Result.ok.injEq] at hf
         subst hf
-        refine ⟨rfl, rfl, hok, fun _ => rfl, fun _ => rfl, fun x hx => ?_, fun h => ?_⟩
-        · simp only [Option.some.injEq] at hx
-          exact ⟨a, rfl, by rw [hx]⟩
-        · simp at h
+        exact {
+          server := rfl, expires := rfl, times_ok := hok,
+          keep_t1 := fun _ => rfl, keep_t2 := fun _ => rfl,
+          t1_ge := fun x hx => by simp only [Option.some.injEq] at hx; exact ⟨a, rfl, by rw [hx]⟩,
+          none_same := fun h => by simp at h
+        }
       | some e =>
         dsimp only at hf
         have habc : a.val < b.val ∧ b.val < e.val := by
@@ -156,26 +170,25 @@ theorem fuzz_frame {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Fa
           have ht2v := add_val ht2'
           rw [Result.ok.injEq] at hf
           subst hf
-          refine ⟨rfl, rfl, ?_, fun h => by simp [hren1 h], fun h => absurd rfl h, ?_,
-            fun h => by simp at h⟩
-          · left
-            simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq]
-            omega
-          · intro x hx
-            simp only [Option.some.injEq] at hx
-            subst hx
-            exact ⟨a, rfl, hlo1⟩
+          exact {
+            server := rfl, expires := rfl
+            times_ok := by left; simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq]; omega
+            keep_t1 := fun h => by simp [hren1 h]
+            keep_t2 := fun h => absurd hreb h
+            t1_ge := fun x hx => by simp only [Option.some.injEq] at hx; subst hx; exact ⟨a, rfl, hlo1⟩
+            none_same := fun h => by simp at h
+          }
         | some _ =>
           rw [hreb, Result.ok.injEq] at hf
           subst hf
-          refine ⟨rfl, rfl, ?_, fun h => by simp [hren1 h], fun _ => rfl, ?_, fun h => by simp at h⟩
-          · left
-            simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq]
-            omega
-          · intro x hx
-            simp only [Option.some.injEq] at hx
-            subst hx
-            exact ⟨a, rfl, hlo1⟩
+          exact {
+            server := rfl, expires := rfl
+            times_ok := by left; simp only [Option.map_some, Dhcp.ltT, decide_eq_true_eq]; omega
+            keep_t1 := fun h => by simp [hren1 h]
+            keep_t2 := fun _ => rfl
+            t1_ge := fun x hx => by simp only [Option.some.injEq] at hx; subst hx; exact ⟨a, rfl, hlo1⟩
+            none_same := fun h => by simp at h
+          }
 
 /-- The fuzzed times of a lease that meets `Dhcp.LeaseFrom` still do. -/
 theorem fuzz_from {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Facts}
@@ -186,12 +199,21 @@ theorem fuzz_from {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Fac
       (times.expires.map UScalar.val))
     (hf : Client.fuzz asRef cl inst EInst c entropy facts times = ok fuzzed) :
     Dhcp.LeaseFrom sentAt ack (DhcpEngineValues.leaseOf yiaddr fuzzed) := by
-  obtain ⟨-, -, hren58, hreb59, -⟩ := hfacts
-  obtain ⟨haddr, hsid, hus, hexp, ⟨d, hd, hA, hB, -⟩, hhost⟩ := hfrom
-  obtain ⟨hsrv, hfexp, hfok, hft1, hft2, -, hsame⟩ := fuzz_frame asRef cl inst EInst hok hf
-  refine ⟨haddr, by simpa [DhcpEngineValues.leaseOf, hsrv] using hsid, hus, ?_,
-    ⟨d, hd, ?_, ?_, Or.inl (by simpa [DhcpEngineValues.leaseOf] using hfok)⟩,
-    by simpa [DhcpEngineValues.leaseOf, hsrv] using hhost⟩
+  have hren58 := hfacts.renewal
+  have hreb59 := hfacts.rebinding
+  obtain ⟨haddr, hsid, hus, hrest⟩ := hfrom
+  obtain ⟨hexp, hdur, hhost⟩ := hrest
+  obtain ⟨d, hd, hA, ⟨hB, -⟩⟩ := hdur
+  have hff := fuzz_frame asRef cl inst EInst hok hf
+  have hsrv := hff.server
+  have hfexp := hff.expires
+  have hfok := hff.times_ok
+  have hft1 := hff.keep_t1
+  have hft2 := hff.keep_t2
+  have hsame := hff.none_same
+  refine ⟨haddr, by simpa [DhcpEngineValues.leaseOf, hsrv] using hsid, hus, ⟨?_,
+    ⟨d, hd, ?_, ⟨?_, Or.inl (by simpa [DhcpEngineValues.leaseOf] using hfok)⟩⟩,
+    by simpa [DhcpEngineValues.leaseOf, hsrv] using hhost⟩⟩
   · simpa [DhcpEngineValues.leaseOf, hfexp] using hexp
   · intro hin
     have hin' : Dhcp.LeaseTimesOk

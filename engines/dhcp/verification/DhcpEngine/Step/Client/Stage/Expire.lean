@@ -188,7 +188,7 @@ theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g
       head := ?_
       link := ?_ }
     · rw [hx]
-      refine ⟨?_, ⟨?_, ?_⟩, hexp, ⟨?_, ?_⟩, fun x hx => by cases hx⟩
+      refine ⟨?_, ⟨?_, ?_⟩, hexp, ⟨⟨?_, ?_⟩, fun x hx => by cases hx⟩⟩
       · show Dhcp.ClientStep _ _ (stateOf asRef inst c₂ g) _
         rw [hs']; exact hstep
       · show ofU8 c.config.htype = _; rw [hinv.config_eq]
@@ -266,7 +266,7 @@ theorem expire_ok : ExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
   rw [hq'eq] at hn3
   simp only [Result.ok.injEq] at hn3
   subst hn3
-  obtain ⟨t, ei, a, rfl, htlt, hei⟩ := restart_eq asRef cl inst EInst _ c₂ entropy 0#u64 hr3
+  obtain ⟨t, ei, a, ⟨rfl, htlt, hei⟩⟩ := restart_eq asRef cl inst EInst _ c₂ entropy 0#u64 hr3
   have hev : eventOf asRef cl inst c .Expire = some (.expire c.now.val) := rfl
   rw [hev]
   have hswait : (stateOf asRef inst c g).retryWaiting = false := by
@@ -318,7 +318,7 @@ theorem candidate_expire_ok : CandidateExpireOk (OFFERS := OFFERS) (OUT := OUT) 
   obtain ⟨c₂, hc₂, hf⟩ := bind_ok_inv _ _ _ hf
   simp only [Result.ok.injEq, Prod.mk.injEq, true_and] at hf
   subst hf
-  obtain ⟨t, ei, a, rfl, htlt, hei⟩ := restart_eq asRef cl inst EInst c c₂ entropy 0#u64 hc₂
+  obtain ⟨t, ei, a, ⟨rfl, htlt, hei⟩⟩ := restart_eq asRef cl inst EInst c c₂ entropy 0#u64 hc₂
   have hev : eventOf asRef cl inst c .CandidateExpire = some (.expire c.now.val) := rfl
   rw [hev]
   have hswait : (stateOf asRef inst c g).retryWaiting = false := by

@@ -625,7 +625,7 @@ theorem word_spec (vals : Slice U8) (sp : server.config.Span) (hin : SpanIn vals
   have hsl : s.val.length = 4 := by
     rw [hsv]; unfold SpanIn at hin; simp [spanList, List.length_take, List.length_drop]; omega
   obtain ⟨w, hw, hwv⟩ := DhcpEngineValues.values_be32_spec s 0#usize (by simp; omega)
-  refine ⟨s, w, hs, hw, ?_⟩
+  refine ⟨s, w, hs, ⟨hw, ?_⟩⟩
   have hwire : spanOf vals.val sp = DhcpDecode.wire s := by
     rw [DhcpDecode.wire, hsv]; rfl
   rw [hwire, DhcpDecode.word32_wire s 0 (by omega)]
@@ -669,7 +669,7 @@ theorem bl_loop (c : server.config.Config) (hc : CfgOk c) (b : U32) (n : Usize)
     rw [hsp, bind_ok] at h
     have hmem : (allSpans c 1#u8)[i.val]'hi' ∈ allSpans c 1#u8 := List.getElem_mem hi'
     have hpo := allSpans_ok c hc _ _ hmem
-    obtain ⟨sl, w, hsl, hw, hwv⟩ := word_spec c.values _ hpo.inside (span4 _ _ _ hpo (Or.inr rfl))
+    obtain ⟨sl, w, hsl, ⟨hw, hwv⟩⟩ := word_spec c.values _ hpo.inside (span4 _ _ _ hpo (Or.inr rfl))
     rw [hsl, bind_ok, hw, bind_ok, DhcpOptionKind.legal_broadcast_spec, bind_ok] at h
     obtain ⟨i4, hi4, hi4v⟩ := succ_ok i n.val hi (by
       have := DhcpEncode.usize_max_ge_2_32; have := n.hBounds; scalar_tac)
@@ -732,7 +732,7 @@ theorem cbl_loop (c : server.config.Config) (hc : CfgOk c) (n : Usize)
     rw [hsp, bind_ok] at h
     have hmem : (allSpans c 28#u8)[i.val]'hi' ∈ allSpans c 28#u8 := List.getElem_mem hi'
     have hpo := allSpans_ok c hc _ _ hmem
-    obtain ⟨sl, w, hsl, hw, hwv⟩ := word_spec c.values _ hpo.inside (span4 _ _ _ hpo (Or.inl rfl))
+    obtain ⟨sl, w, hsl, ⟨hw, hwv⟩⟩ := word_spec c.values _ hpo.inside (span4 _ _ _ hpo (Or.inl rfl))
     rw [hsl, bind_ok, hw, bind_ok] at h
     obtain ⟨b1, hb1, h⟩ := DhcpEncode.bind_eq_ok h
     obtain ⟨i4, hi4, hi4v⟩ := succ_ok i n.val hi (by

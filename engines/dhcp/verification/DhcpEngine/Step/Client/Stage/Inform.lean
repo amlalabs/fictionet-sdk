@@ -84,12 +84,32 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hlen := room_of_ok asRef cl inst c _ hq hroom
   have hcfg := hinv.config_eq
   subst hcfg
-  obtain ⟨hl0, hrem0, hcand0, hoff0, hcho0⟩ := hinv.shape.stopped_clean hp
+  have hsc := hinv.shape.stopped_clean hp
+  have hl0 := hsc.lease
+  have hrem0 := hsc.remembered
+  have hcand0 := hsc.candidate
+  have hoff0 := hsc.offer_count
+  have hcho0 := hsc.chosen
   have hvals := valsOf_of inst c vals hinv.values
   have hknown := sound_known c.config OUT hinv.sound
-  obtain ⟨x, ei, send, q, t, ei2, j, hmsg, hq', hc₁, hei, hei2, hxw, hj, ht⟩ :=
+  obtain ⟨ri⟩ :=
     start_inform_of_ok asRef cl inst EInst entropy c c₁ addr _ hq (by omega) he h
-  subst hc₁
+  have hmsg := ri.message
+  have hq' := ri.queue_holds
+  have hc₁ := ri.client_eq
+  have hei := ri.ei_val
+  have hei2 := ri.ei2_val
+  have hxw := ri.word_ok
+  have hj := ri.bounded_ok
+  have ht := ri.next_at_val
+  set x := ri.xid
+  set ei := ri.ei
+  set send := ri.send
+  set q := ri.outputs
+  set t := ri.next_at
+  set ei2 := ri.ei2
+  set j := ri.draw
+  rw [hc₁]
   let cM : Client B M V D W S OFFERS OUT := { c with
     phase := Phase.Informing, last_xid := some x, started_at := c.now, known_tried := false,
     inform_address := some addr, xid := x, entropy_index := ei, tries := 1#u64,
@@ -101,7 +121,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   let msg := DhcpEngineSend.sendToMessage c.config vals.val send
   let dst := DhcpEngineSend.sendToDest send
   -- The send.
-  obtain ⟨secs, send', -, hmsg', hsecs, hsend⟩ :=
+  obtain ⟨secs, send', -, ⟨hmsg', hsecs, hsend⟩⟩ :=
     DhcpEngineSend.message_spec asRef cl inst cM (.Inform addr)
   rw [hmsg, Result.ok.injEq] at hmsg'
   subst hmsg'
@@ -165,7 +185,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hdest : Dhcp.ClientDestOk (.inform (ofU32 addr)) (c.config.known_server.map ofU32) dst :=
     DhcpEngineSend.message_client_dest_ok asRef cl inst cM (.Inform addr) noMessage send hknown
       (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, hmt, -, -⟩ := id hmust
+  obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hmt, -, -⟩⟩⟩⟩ := id hmust
   have hconf : Dhcp.Conforms (bytesOf c.config vals send) msg ∧
       Dhcp.DatagramSizeOk (bytesOf c.config vals send) dst :=
     hsends cM (.Inform addr) send none rfl hmsg
@@ -176,7 +196,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     rw [hsecs0]; rfl
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
       (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
-    refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
+    refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' _ _ hl'
       change (stateOf asRef inst c g).lease = some l' at hl'
       simp [stateOf, hl0] at hl'
@@ -187,7 +207,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       rw [hout] at hy
       have hy' := List.mem_singleton.1 hy
       subst hy'
-      refine ⟨hmust, hconf.1, hdest, hconf.2, ?_, ?_, Or.inl hmsecs⟩
+      refine ⟨hmust, hconf.1, hdest, ⟨hconf.2, ?_, ?_, Or.inl hmsecs⟩⟩
       · show msg.opts 61 = (stateOf asRef inst c g).clientId
         simp [stateOf, hvals, msg, sendToMessage_opts61]
       · intro _
@@ -297,7 +317,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       intro start count sent hc
       rw [hctx, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at hc
       obtain ⟨rfl, rfl, rfl⟩ := hc
-      refine ⟨rfl, by simp [R, cM, hcand0], t, rfl, ?_⟩
+      refine ⟨rfl, by simp [R, cM, hcand0], t, ⟨rfl, ?_⟩⟩
       rw [hjit, hpol, ht]
       omega
     due := by

@@ -78,9 +78,19 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     | some l' =>
       obtain ⟨h1, -⟩ := hinv.shape.candidate_phase (by simp [hcc])
       rcases h1 with h1 | h1 <;> rw [hp] at h1 <;> cases h1
-  obtain ⟨x, ei, send, q, nt, hmsg, hq', hc₁, hei, hx⟩ :=
+  obtain ⟨rr⟩ :=
     renew_of_ok asRef cl inst EInst entropy c c₁ l hp hl _ hq (by omega) he h
-  subst hc₁
+  have hmsg := rr.message
+  have hq' := rr.queue_holds
+  have hc₁ := rr.client_eq
+  have hei := rr.ei_val
+  have hx := rr.xid_rule
+  set x := rr.xid
+  set ei := rr.ei
+  set send := rr.send
+  set q := rr.outputs
+  set nt := rr.next_at
+  rw [hc₁]
   let cM : Client B M V D W S OFFERS OUT := { c with
     phase := Phase.Renewing, started_at := c.now, lease := some l, xid := x, last_xid := some x,
     entropy_index := ei, tries := 1#u64, request_at := c.now }
@@ -90,7 +100,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   let msg := DhcpEngineSend.sendToMessage c.config vals.val send
   let dst := DhcpEngineSend.sendToDest send
   let lab : Dhcp.ClientSend := .requestRenewing (leaseOf l).addr (leaseOf l).server
-  obtain ⟨secs, send', -, hmsg', hsecs, hsend⟩ :=
+  obtain ⟨secs, send', -, ⟨hmsg', hsecs, hsend⟩⟩ :=
     DhcpEngineSend.message_spec asRef cl inst cM (.Renew l.configuration.address l.server)
   rw [hmsg, Result.ok.injEq] at hmsg'
   subst hmsg'
@@ -138,7 +148,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       (fun _ s' h => by
         rcases h with h | h <;> cases h
         exact server_not_broadcast l hsrvh) hmsg
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, hmt, -, -⟩ := id hmust
+  obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hmt, -, -⟩⟩⟩⟩ := id hmust
   have hconf : Dhcp.Conforms (bytesOf c.config vals send) msg ∧
       Dhcp.DatagramSizeOk (bytesOf c.config vals send) dst :=
     hsends cM (.Renew l.configuration.address l.server) send none rfl hmsg
@@ -149,7 +159,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     rw [hsecs0]; rfl
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
       (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
-    refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
+    refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' x' _ hl' hx' hle
       change (stateOf asRef inst c g).lease = some l' at hl'
       rw [hsl, Option.some.injEq] at hl'
@@ -168,7 +178,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       rw [hout] at hy
       have hy' := List.mem_singleton.1 hy
       subst hy'
-      refine ⟨hmust, hconf.1, hdest, hconf.2, ?_, ?_, Or.inl hmsecs⟩
+      refine ⟨hmust, hconf.1, hdest, ⟨hconf.2, ?_, ?_, Or.inl hmsecs⟩⟩
       · show msg.opts 61 = (stateOf asRef inst c g).clientId
         simp [stateOf, hvals, msg, sendToMessage_opts61]
       · intro h1

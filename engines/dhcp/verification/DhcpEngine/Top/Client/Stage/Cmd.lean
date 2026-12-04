@@ -68,9 +68,19 @@ theorem release_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     | some a =>
       rcases hinv.shape.inform_phase (by simp [hia]) with h1 | h1 <;>
         rcases hph with h2 | h2 | h2 <;> rw [h2] at h1 <;> cases h1
-  obtain ⟨x, ei, send, q, i, hmsg, hq', hc₁, hei, hx⟩ :=
+  obtain ⟨rr⟩ :=
     release_of_ok asRef cl inst EInst entropy c c₁ l hl _ hq (by omega) he h
-  subst hc₁
+  have hmsg := rr.message
+  have hq' := rr.queue_holds
+  have hc₁ := rr.client_eq
+  have hei := rr.ei_val
+  have hx := rr.xid_rule
+  set x := rr.xid
+  set ei := rr.ei
+  set send := rr.send
+  set q := rr.outputs
+  set i := rr.release_ahead
+  rw [hc₁]
   let cM : Client B M V D W S OFFERS OUT :=
     { c with lease := none, last_xid := some x, entropy_index := ei }
   let R : Client B M V D W S OFFERS OUT := { cM with
@@ -124,13 +134,13 @@ theorem release_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       (fun _ s' h => by
         rcases h with h | h <;> cases h
         exact server_not_broadcast l hsrvh) hmsg
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, hmt, -, -, hsecs, -⟩ := id hmust
+  obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hmt, -, ⟨-, hsecs, -⟩⟩⟩⟩⟩ := id hmust
   have hconf : Dhcp.Conforms (bytesOf c.config vals send') msg ∧
       Dhcp.DatagramSizeOk (bytesOf c.config vals send') dst :=
     hsends cM (.Release l.configuration.address l.server) send (some x) rfl hmsg
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
       (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
-    refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
+    refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' x' _ hl' hx' hle
       change (stateOf asRef inst c g).lease = some l' at hl'
       rw [hsl, Option.some.injEq] at hl'
@@ -146,7 +156,7 @@ theorem release_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       rw [hout] at hy
       have hy' := List.mem_singleton.1 hy
       subst hy'
-      refine ⟨hmust, hconf.1, hdest, hconf.2, ?_, ?_, Or.inl hsecs⟩
+      refine ⟨hmust, hconf.1, hdest, ⟨hconf.2, ?_, ?_, Or.inl hsecs⟩⟩
       · show msg.opts 61 = (stateOf asRef inst c g).clientId
         simp [stateOf, hvals, msg, sendToMessage_opts61]
       · intro h1
@@ -214,7 +224,8 @@ theorem release_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       init_clean := fun h' => by rcases h' with h' | h' <;> simp [R] at h'
       reboot_offers := fun h' => by simp [R] at h'
       lease_clean := fun h' => by simp [R, usesLease] at h'
-      stopped_clean := fun _ => ⟨rfl, rfl, rfl, hoff0, hcho0⟩
+      stopped_clean := fun _ =>
+        { lease := rfl, remembered := rfl, candidate := rfl, offer_count := hoff0, chosen := hcho0 }
       requesting_chosen := fun h' => by simp [R] at h'
       rebooting_remembered := fun h' => by simp [R] at h'
       renewing_lease := fun h' => by rcases h' with h' | h' <;> simp [R] at h'
@@ -324,33 +335,33 @@ theorem command_ok : CommandOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EIn
   cases cmd with
   | Boot saved =>
     obtain ⟨hp, hb⟩ := apply_boot_of_ok asRef cl inst EInst entropy c c₁ saved happly
-    obtain ⟨hl0, -⟩ := hinv.shape.stopped_clean hp
+    have hl0 := (hinv.shape.stopped_clean hp).lease
     have hself : ({ c with lease := none, outputs := c.outputs } : Client B M V D W S OFFERS OUT) =
         c := by rw [← hl0]
     rw [← hself] at hb
-    obtain ⟨rs, h1, h2, hst, hg, hs⟩ := boot_stage asRef cl inst EInst config vals entropy c c₁ g T
+    obtain ⟨rb⟩ := boot_stage asRef cl inst EInst config vals entropy c c₁ g T
       saved c.outputs [] hinv hw hroom hquiet (by rw [List.append_nil]; exact hq) (by simp)
       (by simp) hb
-    rw [boot_event (.Boot saved) c c₁ (Or.inr ⟨saved, rfl⟩) rs h1 h2]
-    exact ⟨hst, hg, hs⟩
+    rw [boot_event (.Boot saved) c c₁ (Or.inr ⟨saved, rfl⟩) rb.remembered rb.init_reboot rb.not_init_reboot]
+    exact ⟨rb.stage_concl, rb.grow, rb.settles⟩
   | NetworkChanged =>
     rcases apply_network_of_ok asRef cl inst EInst entropy c c₁ happly with
-      ⟨hl0, hb⟩ | ⟨l, c', hl, hn, hb⟩
+      ⟨hl0, hb⟩ | ⟨l, c', hl, ⟨hn, hb⟩⟩
     · have hself : ({ c with lease := none, outputs := c.outputs } :
           Client B M V D W S OFFERS OUT) = c := by rw [← hl0]
       rw [← hself] at hb
-      obtain ⟨rs, h1, h2, hst, hg, hs⟩ := boot_stage asRef cl inst EInst config vals entropy c c₁ g
+      obtain ⟨rb⟩ := boot_stage asRef cl inst EInst config vals entropy c c₁ g
         T none c.outputs [] hinv hw hroom hquiet (by rw [List.append_nil]; exact hq) (by simp)
         (by simp) hb
-      rw [boot_event .NetworkChanged c c₁ (Or.inl rfl) rs h1 h2]
-      exact ⟨hst, hg, hs⟩
+      rw [boot_event .NetworkChanged c c₁ (Or.inl rfl) rb.remembered rb.init_reboot rb.not_init_reboot]
+      exact ⟨rb.stage_concl, rb.grow, rb.settles⟩
     · obtain ⟨q, rfl, hq'⟩ := notice_of_ok asRef cl inst _ c' _ (itemsOf c.outputs)
         (by exact hq) (by omega) hn
-      obtain ⟨rs, h1, h2, hst, hg, hs⟩ := boot_stage asRef cl inst EInst config vals entropy c c₁ g
+      obtain ⟨rb⟩ := boot_stage asRef cl inst EInst config vals entropy c c₁ g
         T (some l) q [.Notice (.StopAddress l.configuration.address)] hinv hw hroom hquiet hq'
         (by simp) (by simp) hb
-      rw [boot_event .NetworkChanged c c₁ (Or.inl rfl) rs h1 h2]
-      exact ⟨hst, hg, hs⟩
+      rw [boot_event .NetworkChanged c c₁ (Or.inl rfl) rb.remembered rb.init_reboot rb.not_init_reboot]
+      exact ⟨rb.stage_concl, rb.grow, rb.settles⟩
   | Inform addr =>
     obtain ⟨hp, hhost, hi⟩ := apply_inform_of_ok asRef cl inst EInst entropy c c₁ addr happly
     exact inform_stage asRef cl inst EInst config vals entropy c c₁ g T addr hinv

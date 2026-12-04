@@ -131,7 +131,7 @@ theorem restart_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (de
   have e1 : i3.val = c.entropy_index.val + 1 := by rw [hi3v, h1]
   have e2 : c.now.val + delay.val + 1000 ≤ i2.val := by rw [hi2v, hi1v, hiv, h1000]; omega
   have e3 : i2.val ≤ c.now.val + delay.val + 10000 := by rw [hi2v, hi1v, hiv, h1000]; omega
-  exact ⟨i2, i3, a, h.symm, e1, e2, e3⟩
+  exact ⟨i2, i3, a, ⟨h.symm, e1, e2, e3⟩⟩
 
 /-- `Client.notice` that returned `ok`, with room in the queue. -/
 theorem notice_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (n : Notice B) (xs : List (Output B))
@@ -147,6 +147,43 @@ theorem with_candidate_self (c : Client B M V D W S OFFERS OUT) (o : Option (Lea
     (h : o = c.candidate) : { c with candidate := o } = c := by
   subst h; rfl
 
+/-- Result of `Client.decline` on a candidate lease: queues `DHCPDECLINE` with
+a selected `xid` and restarts after at least ten seconds. -/
+structure DeclineResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+    (l : Lease B) (xs : List (Output B)) where
+  xid : U32
+  ei1 : U64
+  send : Send
+  outputs : fictionet_core.queue.Queue (Output B) OUT
+  next_at : U64
+  ei' : U64
+  offers : Array (Option (Offer B)) OFFERS
+  ei1_val : ei1.val = c.entropy_index.val + 1
+  message : Client.message asRef cl inst { c with last_xid := some xid, entropy_index := ei1 }
+    (.Decline l.configuration.address l.server) = ok send
+  queue_holds : QueueProofs.Holds outputs (xs ++ [.Send { send with xid := xid }])
+  client_eq : c₁ = { ({ ({ c with last_xid := some xid, entropy_index := ei1 } :
+          Client B M V D W S OFFERS OUT) with outputs := outputs } : Client B M V D W S OFFERS OUT) with
+    next_at := some next_at,
+    choose_at := none,
+    phase := Phase.Init,
+    entropy_index := ei',
+    tries := 0#u64,
+    known_tried := false,
+    inform_address := none,
+    offer_count := 0#usize,
+    lease := none,
+    candidate := none,
+    chosen := none,
+    remembered := none,
+    offers := offers }
+  ei'_val : ei'.val = c.entropy_index.val + 2
+  delay_lo : c.now.val + 11000 ≤ next_at.val
+  delay_hi : next_at.val ≤ c.now.val + 20000
+  xid_rule : EInst.word entropy c.entropy_index = ok xid ∨
+    (c.config.transaction_identifiers = .Sequential ∧
+      ∃ prev, c.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)
+
 /-- `Client.decline` on the lease under check: the DHCPDECLINE of its
 address to its server, with an identifier the client selects, queued after
 `xs`, then a restart after ten seconds. -/
@@ -155,43 +192,19 @@ theorem decline_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.decline asRef cl inst EInst c entropy = ok c₁) :
-    ∃ xid ei1 send q' t ei' a,
-      ei1.val = c.entropy_index.val + 1 ∧
-      Client.message asRef cl inst { c with last_xid := some xid, entropy_index := ei1 }
-        (.Decline l.configuration.address l.server) = ok send ∧
-      QueueProofs.Holds q' (xs ++ [.Send { send with xid := xid }]) ∧
-      c₁ = { ({ ({ c with last_xid := some xid, entropy_index := ei1 } :
-              Client B M V D W S OFFERS OUT) with outputs := q' } : Client B M V D W S OFFERS OUT) with
-        next_at := some t,
-        choose_at := none,
-        phase := Phase.Init,
-        entropy_index := ei',
-        tries := 0#u64,
-        known_tried := false,
-        inform_address := none,
-        offer_count := 0#usize,
-        lease := none,
-        candidate := none,
-        chosen := none,
-        remembered := none,
-        offers := a } ∧
-      ei'.val = c.entropy_index.val + 2 ∧
-      c.now.val + 11000 ≤ t.val ∧ t.val ≤ c.now.val + 20000 ∧
-      (EInst.word entropy c.entropy_index = ok xid ∨
-        (c.config.transaction_identifiers = .Sequential ∧
-          ∃ prev, c.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)) := by
+    Nonempty (DeclineResult asRef cl inst EInst entropy c c₁ l xs) := by
   unfold Client.decline at h
   simp only [hc, bind_ok, uncurry_apply_pair] at h
   rw [with_candidate_self c (some l) hc.symm] at h
   obtain ⟨⟨xid, c'⟩, hsel, h⟩ := bind_eq_ok _ _ _ h
   simp only [uncurry_apply_pair] at h
   obtain ⟨ei1, rfl, hei1, hx⟩ := select_xid_of_ok asRef cl inst EInst entropy c c' xid (by omega) hsel
-  obtain ⟨send, q', hmsg, hemit, hq'⟩ :=
+  obtain ⟨send, q', hmsg, ⟨hemit, hq'⟩⟩ :=
     DhcpEngineClient.emit_selected_spec asRef cl inst
       { c with last_xid := some xid, entropy_index := ei1 }
       (.Decline l.configuration.address l.server) xid xs hq hroom
   rw [hemit, bind_ok] at h
-  obtain ⟨t, ei', a, rfl, hei', ht1, ht2⟩ := restart_of_ok asRef cl inst EInst entropy _ c₁ 10000#u64
+  obtain ⟨t, ei', a, ⟨rfl, hei', ht1, ht2⟩⟩ := restart_of_ok asRef cl inst EInst entropy _ c₁ 10000#u64
     (by exact hn) (by rw [hei1]; omega) (le_of_eq rfl) h
   have h10 : (10000#u64).val = 10000 := rfl
   dsimp only at ht1 ht2 hei'
@@ -202,8 +215,23 @@ theorem decline_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
   have hB : t.val ≤ c.now.val + 20000 := by
     have e : c.now.val + 10000 + 10000 = c.now.val + 20000 := Nat.add_assoc _ _ _
     exact e ▸ ht2
-  refine ⟨xid, ei1, send, q', t, ei', a, hei1, hmsg, hq', rfl, ?_, hA, hB, hx⟩
-  rw [hei', hei1]
+  exact ⟨{
+    xid := xid
+    ei1 := ei1
+    send := send
+    outputs := q'
+    next_at := t
+    ei' := ei'
+    offers := a
+    ei1_val := hei1
+    message := hmsg
+    queue_holds := hq'
+    client_eq := rfl
+    ei'_val := by rw [hei', hei1]
+    delay_lo := hA
+    delay_hi := hB
+    xid_rule := hx
+  }⟩
 
 /-- `Client.bind` on the lease under check: BOUND with that lease, nothing
 retransmitted, the exchange's offers dropped; it queues after `xs` at most
@@ -244,13 +272,13 @@ theorem bind_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
   | none =>
     simp only [c3, c2, c1, hprev, Result.ok.injEq] at h
     subst h
-    exact ⟨a, q2, _, rfl, by simpa [List.append_assoc] using hq2, by simp, hnew2⟩
+    exact ⟨a, q2, _, ⟨rfl, by simpa [List.append_assoc] using hq2, by simp, hnew2⟩⟩
   | some old =>
     simp only [c3, c2, c1, hprev] at h
     by_cases hne : old = l.configuration.address
     · simp only [hne, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
       subst h
-      refine ⟨a, q2, _, ?_, by simpa [List.append_assoc] using hq2, by simp, hnew2⟩
+      refine ⟨a, q2, _, ⟨?_, by simpa [List.append_assoc] using hq2, by simp, hnew2⟩⟩
       rw [hne]
     · have hb : (old != l.configuration.address) = true := by simp [hne]
       simp only [hb, ↓reduceIte] at h
@@ -258,8 +286,8 @@ theorem bind_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
         (xs ++ [.Notice (.Initialized conf)] ++ [.AnnounceAddress l.configuration.address]) hq2
         (by simp; omega) h
       refine ⟨a, q3, [.Notice (.Initialized conf), .AnnounceAddress l.configuration.address,
-        .Notice (.AddressChanged old l.configuration.address)], rfl,
-        by simpa [List.append_assoc] using hq3, by simp, ?_⟩
+        .Notice (.AddressChanged old l.configuration.address)], ⟨rfl,
+        by simpa [List.append_assoc] using hq3, by simp, ?_⟩⟩
       intro o ho s
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
       rcases ho with rfl | rfl | rfl <;> simp

@@ -118,8 +118,8 @@ theorem self_cfg : (srvSelf cfg) 0xC0A80001 :=
 theorem full_send_must :
     Dhcp.ServerSendMust (srvSelf cfg) (.offer Dhcp.Examples.discoverMessage) fullMsg := by
   have hsid : fullMsg.serverId = some 0xC0A80001 := by decide +kernel
-  refine ⟨by decide +kernel, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial, Or.inl rfl, rfl, rfl,
-    rfl, by decide +kernel, ?_, ?_, ⟨0xC0A80001, hsid, self_cfg⟩, by decide +kernel⟩
+  refine ⟨by decide +kernel, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, rfl, trivial, ⟨Or.inl rfl, rfl, rfl,
+    ⟨rfl, by decide +kernel, ?_, ⟨?_, ⟨0xC0A80001, hsid, self_cfg⟩, by decide +kernel⟩⟩⟩⟩⟩⟩
   · intro c
     unfold Dhcp.serverOptionRule Dhcp.Req.mustHold
     split <;> decide +revert +kernel
@@ -147,7 +147,8 @@ theorem full_musts :
     rw [hm] at h1
     exact absurd h1 (by decide +kernel)
   · have hl : fullBytes.length = 272 := by decide +kernel
-    simp only [Dhcp.ServerSend.req, Dhcp.Run.discover_opts.2.2.2, hl, Dhcp.ipUdpHeaders]
+    obtain ⟨_, _, _, h57⟩ := Dhcp.Run.discover_opts
+    simp only [Dhcp.ServerSend.req, h57, hl, Dhcp.ipUdpHeaders]
     decide
   · intro l hl
     change Dhcp.Examples.discoverMessage.opts 55 = some l at hl
@@ -163,8 +164,8 @@ theorem both_possible (want : UInt8 → Option Dhcp.Bytes) (hw : ∀ c, want c =
   have hw' : want = fun _ => none := funext hw
   subst hw'
   obtain ⟨ht, hb, ho, ha⟩ := full_musts
-  refine ⟨fullMsg, fullBytes, rfl, Or.inl rfl, Or.inl rfl, ?_, ?_, ?_, full_conforms,
-    full_send_must, ht, full_params _, hb, ho, ha⟩
+  refine ⟨fullMsg, fullBytes, rfl, ⟨Or.inl rfl, Or.inl rfl, ?_, ⟨?_, ?_, full_conforms,
+    ⟨full_send_must, ht, full_params _, ⟨hb, ho, ha⟩⟩⟩⟩⟩
   · intro c _ hr
     rw [show (Dhcp.ServerSend.offer Dhcp.Examples.discoverMessage).req =
       Dhcp.Examples.discoverMessage from rfl, discover_requests] at hr

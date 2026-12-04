@@ -176,7 +176,7 @@ theorem push_spec (d : server.select.Draft) (code : U8) (v : Slice U8) (hd : Dra
             (d.values.val.drop (d.used.val + v.val.length))
           rw [List.length_take, Nat.min_eq_left (by omega)] at hmid
           rw [hmid]
-      refine ⟨_, by rw [decide_eq_true hcond], ⟨?_, ?_, ?_, ?_⟩, ?_, fun _ => ⟨hi7', hi3'⟩⟩
+      refine ⟨_, by rw [decide_eq_true hcond], ⟨?_, ?_, ?_, ?_⟩, ⟨?_, fun _ => ⟨hi7', hi3'⟩⟩⟩
       · change i7.val ≤ 160; omega
       · change i3.val ≤ 548; omega
       · change i3.val = usedOf (itemsOf { count := i7, entries := a, used := i3, values := back v })
@@ -194,12 +194,12 @@ theorem push_spec (d : server.select.Draft) (code : U8) (v : Slice U8) (hd : Dra
         change i1.val < (Slice.len v).val; omega
       simp only [h2, ↓reduceIte]
       have hcond : ¬ (d.count.val < 160 ∧ v.val.length + d.used.val ≤ 548) := fun h => hr h.2
-      exact ⟨d, by rw [decide_eq_false hcond], hd, by rw [ite_f _ _ hcond], fun h => absurd h hcond⟩
+      exact ⟨d, by rw [decide_eq_false hcond], hd, ⟨by rw [ite_f _ _ hcond], fun h => absurd h hcond⟩⟩
   · have h1 : d.count >= server.select.ENTRIES_MAX := by
       change server.select.ENTRIES_MAX.val ≤ d.count.val; omega
     simp only [h1, ↓reduceIte]
     have hcond : ¬ (d.count.val < 160 ∧ v.val.length + d.used.val ≤ 548) := fun h => hc h.1
-    exact ⟨d, by rw [decide_eq_false hcond], hd, by rw [ite_f _ _ hcond], fun h => absurd h hcond⟩
+    exact ⟨d, by rw [decide_eq_false hcond], hd, ⟨by rw [ite_f _ _ hcond], fun h => absurd h hcond⟩⟩
 
 /-! ## Octets of words -/
 
@@ -284,7 +284,7 @@ theorem controls_spec (d : server.select.Draft) (answer : server.reply.Answer) (
         b = true ∧ d'.count.val = d.count.val + 2 ∧ d'.used.val = d.used.val + 5) := by
   unfold server.reply.controls
   simp only [type_octet_spec, bind_ok, lift]
-  obtain ⟨d1, hp1, hd1, hi1, hn1⟩ := push_spec d 53#u8
+  obtain ⟨d1, hp1, hd1, ⟨hi1, hn1⟩⟩ := push_spec d 53#u8
     (Array.to_slice (Array.make 1#usize [typeOctet answer])) hd
   rw [hp1, bind_ok₂]
   have hl1 : (Array.to_slice (Array.make 1#usize [typeOctet answer])).val = [typeOctet answer] := by
@@ -298,11 +298,11 @@ theorem controls_spec (d : server.select.Draft) (answer : server.reply.Answer) (
     obtain ⟨w, hw, hwv⟩ := word_octets_spec own
     rw [hw]
     simp only [bind_ok]
-    obtain ⟨d2, hp2, hd2, hi2, hn2⟩ := push_spec d1 54#u8 (Array.to_slice w) hd1
+    obtain ⟨d2, hp2, hd2, ⟨hi2, hn2⟩⟩ := push_spec d1 54#u8 (Array.to_slice w) hd1
     have hw4 : (Array.to_slice w).val = w.val := by simp [Array.to_slice]
     have hwl : w.val.length = 4 := by simp
     rw [hw4, hwl] at hi2 hn2
-    refine ⟨_, d2, hp2, hd2, fun hb => ?_, fun hc hu => ?_⟩
+    refine ⟨_, d2, hp2, ⟨hd2, fun hb => ?_, fun hc hu => ?_⟩⟩
     · refine ⟨w.val, hwv, ?_⟩
       have hc2 := of_decide_eq_true hb
       rw [hw4, hwl] at hc2
@@ -312,7 +312,7 @@ theorem controls_spec (d : server.select.Draft) (answer : server.reply.Answer) (
       exact ⟨decide_eq_true (by rw [hw4, hwl]; exact hc2), by omega, by omega⟩
   · rw [decide_eq_false c1]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    refine ⟨false, d1, rfl, hd1, fun h => absurd h (by simp), fun hc hu => absurd ⟨by omega, by omega⟩ c1⟩
+    refine ⟨false, d1, rfl, ⟨hd1, fun h => absurd h (by simp), fun hc hu => absurd ⟨by omega, by omega⟩ c1⟩⟩
 
 /-- The 'message' option's text: "NAK" in a DHCPNAK, "OK" otherwise (RFC 2131
 Table 3). -/
@@ -355,9 +355,9 @@ theorem closing_spec (d : server.select.Draft) (r : server.request.Request) (j :
   have hml : (msgText answer).length ≤ 3 := by cases answer <;> simp [msgText]
   cases hpr : r.client_id.present
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨d1, hp1, hd1, hi1, -⟩ := push_spec d 56#u8 (msgSlice answer) hd
+    obtain ⟨d1, hp1, hd1, ⟨hi1, -⟩⟩ := push_spec d 56#u8 (msgSlice answer) hd
     rw [hms] at hi1
-    refine ⟨_, d1, hp1, hd1, fun hb => ?_, fun h1 h2 => ?_⟩
+    refine ⟨_, d1, hp1, ⟨hd1, fun hb => ?_, fun h1 h2 => ?_⟩⟩
     · have c : d.count.val < 160 ∧ (msgText answer).length + d.used.val ≤ 548 := by
         rw [hms] at hb; simpa using hb
       rw [hi1, ite_t _ _ c]; simp [closingItems, hpr]
@@ -365,7 +365,7 @@ theorem closing_spec (d : server.select.Draft) (r : server.request.Request) (j :
   · simp only [↓reduceIte]
     obtain ⟨cs, hcs, hcsv⟩ := value_spec r.client_id j hin
     rw [hcs, bind_ok]
-    obtain ⟨d1, hp1, hd1, hi1, hn1⟩ := push_spec d 61#u8 cs hd
+    obtain ⟨d1, hp1, hd1, ⟨hi1, hn1⟩⟩ := push_spec d 61#u8 cs hd
     rw [hp1, bind_ok₂]
     have hcl' : cs.val.length = r.client_id.length.val := by
       rw [hcsv]; exact valueOf_length _ _ hin
@@ -373,9 +373,9 @@ theorem closing_spec (d : server.select.Draft) (r : server.request.Request) (j :
     · rw [decide_eq_true c1]
       simp only [↓reduceIte]
       obtain ⟨hc1, hu1⟩ := hn1 c1
-      obtain ⟨d2, hp2, hd2, hi2, -⟩ := push_spec d1 56#u8 (msgSlice answer) hd1
+      obtain ⟨d2, hp2, hd2, ⟨hi2, -⟩⟩ := push_spec d1 56#u8 (msgSlice answer) hd1
       rw [hms] at hi2
-      refine ⟨_, d2, hp2, hd2, fun hb => ?_, fun h1 h2 => ?_⟩
+      refine ⟨_, d2, hp2, ⟨hd2, fun hb => ?_, fun h1 h2 => ?_⟩⟩
       · have c2 : d1.count.val < 160 ∧ (msgText answer).length + d1.used.val ≤ 548 := by
           rw [hms] at hb; simpa using hb
         rw [hi2, ite_t _ _ c2, hi1, ite_t _ _ c1, hcsv]
@@ -383,7 +383,7 @@ theorem closing_spec (d : server.select.Draft) (r : server.request.Request) (j :
       · rw [hms]; simp only [decide_eq_true_eq]; omega
     · rw [decide_eq_false c1]
       simp only [Bool.false_eq_true, ↓reduceIte]
-      exact ⟨false, d1, rfl, hd1, fun h => absurd h (by simp),
-        fun h1 h2 => absurd ⟨by omega, by omega⟩ c1⟩
+      exact ⟨false, d1, rfl, ⟨hd1, fun h => absurd h (by simp),
+        fun h1 h2 => absurd ⟨by omega, by omega⟩ c1⟩⟩
 
 end DhcpServerDraft

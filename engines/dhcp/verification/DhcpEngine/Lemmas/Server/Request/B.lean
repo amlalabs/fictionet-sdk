@@ -127,7 +127,7 @@ theorem live_binding_spec (laws : Laws inst) (s : server.Server M B O D J)
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       refine ⟨some _, rfl, fun b hb => ?_, fun j' b hj' hb _ _ => ?_⟩
       · cases hb
-        exact ⟨j, rfl, List.getElem?_eq_getElem hjv, by rw [← htv]; exact hc.1, hc.2⟩
+        exact ⟨j, rfl, List.getElem?_eq_getElem hjv, ⟨by rw [← htv]; exact hc.1, hc.2⟩⟩
       · cases hj'
         rw [List.getElem?_eq_getElem hjv] at hb
         cases hb
@@ -257,14 +257,14 @@ theorem ack_lease_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : In
         ok (some (d, b1.expires_s)) : Result (Option (Duration × Option U64))) =
         ok (some (lease, exp)) → LeaseFacts inst s row a offer lease exp := by
     intro b1 hk1 hk
-    obtain ⟨j1, hj1, hb1, hl1, ha1⟩ := hkv1 b1 hk1
+    obtain ⟨j1, hj1, hb1, ⟨hl1, ha1⟩⟩ := hkv1 b1 hk1
     rw [ht, bind_ok] at hk
     obtain ⟨d, hd, hk⟩ := bind_eq_ok.1 hk
     simp only [ok.injEq, Option.some.injEq, Prod.mk.injEq] at hk
     obtain ⟨hk1, hk2⟩ := hk
     subst hk1 hk2
     refine ⟨kept_core inst s hI j1 (hrow j1 hj1) b1 hb1 hl1 t htv _ hd, fun _ j' b hj' hb hl ha => ?_,
-      fun _ => Or.inl ⟨j1, b1, hj1, hb1, hl1, ha1⟩⟩
+      fun _ => Or.inl ⟨j1, b1, hj1, ⟨hb1, hl1, ha1⟩⟩⟩
     have := hkv2 j' b hj' hb hl ha
     rw [hk1] at this
     cases this
@@ -327,7 +327,7 @@ theorem slot_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv ins
       simp only [ok.injEq] at h
       subst h
       right
-      obtain ⟨_, hsl, b, hb, hpb⟩ := hfound.hit sl rfl
+      obtain ⟨_, hsl, b, ⟨hb, hpb⟩⟩ := hfound.hit sl rfl
       rw [hv] at hb
       refine ⟨hsl, b, hb, ?_⟩
       rw [← htv]
@@ -351,17 +351,28 @@ theorem params_of_spec (laws : Laws inst) (s : server.Server M B O D J) (row : O
 
 /-! ## Writing the tables -/
 
+/-- Postconditions of `Server::commit`: unchanged fields, updated binding row,
+and updated binding count. -/
+structure CommitSpec (s : server.Server M B O D J) (sl : Usize)
+    (nb : server.Binding) (s1 : server.Server M B O D J) : Prop where
+  now_ms : s1.now_ms = s.now_ms
+  config : s1.config = s.config
+  offers_len : s1.offers_len = s.offers_len
+  declined_len : s1.declined_len = s.declined_len
+  offers : s1.arenas.offers = s.arenas.offers
+  declined : s1.arenas.declined = s.arenas.declined
+  joined : s1.arenas.joined = s.arenas.joined
+  outside_max : s1.declined_outside_max = s.declined_outside_max
+  slot_lt : sl.val < (viewB inst s).length
+  view_eq : viewB inst s1 = (viewB inst s).set sl.val nb
+  bindings_len : s1.bindings_len.val =
+    (if sl.val = s.bindings_len.val then s.bindings_len.val + 1 else s.bindings_len.val)
+
 theorem commit_spec (laws : Laws inst) (s : server.Server M B O D J) (sl : Usize)
     (nb : server.Binding) (s1 : server.Server M B O D J)
     (h : server.acknowledge.Server.commit inst s sl nb = ok s1) :
-    s1.now_ms = s.now_ms ∧ s1.config = s.config ∧ s1.offers_len = s.offers_len ∧
-    s1.declined_len = s.declined_len ∧ s1.arenas.offers = s.arenas.offers ∧
-    s1.arenas.declined = s.arenas.declined ∧
-    s1.arenas.joined = s.arenas.joined ∧ s1.declined_outside_max = s.declined_outside_max ∧
-    sl.val < (viewB inst s).length ∧ viewB inst s1 = (viewB inst s).set sl.val nb ∧
-    s1.bindings_len.val =
-      (if sl.val = s.bindings_len.val then s.bindings_len.val + 1 else s.bindings_len.val) := by
-  obtain ⟨sb, back, href, hmut, hback⟩ := laws.bindings s.arenas.bindings
+    CommitSpec inst s sl nb s1 := by
+  obtain ⟨sb, back, href, ⟨hmut, hback⟩⟩ := laws.bindings s.arenas.bindings
   have hv := view_of _ _ _ href
   unfold server.acknowledge.Server.commit at h
   rw [hmut, bind_ok] at h
@@ -399,7 +410,12 @@ theorem commit_spec (laws : Laws inst) (s : server.Server M B O D J) (sl : Usize
         exact (UScalar.lt_equiv _ _).2 (by rw [len_eq]; exact hsl)))
     simp only [hi, bind_tc_ok, ok.injEq] at h
     subst h
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp only [viewB, hv]; exact hsl, ?_, ?_⟩
+    refine {
+      now_ms := rfl, config := rfl, offers_len := rfl, declined_len := rfl,
+      offers := rfl, declined := rfl, joined := rfl, outside_max := rfl,
+      slot_lt := by simp only [viewB, hv]; exact hsl,
+      view_eq := ?_, bindings_len := ?_
+    }
     · show viewOf _ (back (Slice.set sb sl nb)) = _
       rw [hview]
       simp only [viewB, hv]
@@ -409,22 +425,37 @@ theorem commit_spec (laws : Laws inst) (s : server.Server M B O D J) (sl : Usize
     simp only [ok.injEq] at h
     subst h
     have hne : sl.val ≠ s.bindings_len.val := fun h' => he ((UScalar.eq_equiv _ _).2 h')
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp only [viewB, hv]; exact hsl, ?_, ?_⟩
+    refine {
+      now_ms := rfl, config := rfl, offers_len := rfl, declined_len := rfl,
+      offers := rfl, declined := rfl, joined := rfl, outside_max := rfl,
+      slot_lt := by simp only [viewB, hv]; exact hsl,
+      view_eq := ?_, bindings_len := ?_
+    }
     · show viewOf _ (back (Slice.set sb sl nb)) = _
       rw [hview]
       simp only [viewB, hv]
     · simp [hne]
 
+/-- Postconditions of `Server::forget_offer`: unchanged fields, offer-length
+bound, and filtered held offers. -/
+structure ForgetOfferSpec (s : server.Server M B O D J) (key : server.Key)
+    (s1 : server.Server M B O D J) : Prop where
+  now_ms : s1.now_ms = s.now_ms
+  config : s1.config = s.config
+  bindings_len : s1.bindings_len = s.bindings_len
+  declined_len : s1.declined_len = s.declined_len
+  bindings : s1.arenas.bindings = s.arenas.bindings
+  declined : s1.arenas.declined = s.arenas.declined
+  joined : s1.arenas.joined = s.arenas.joined
+  outside_max : s1.declined_outside_max = s.declined_outside_max
+  offers_len_le : s1.offers_len.val ≤ (viewO inst s1).length
+  offers_eq : offersOf inst s1 = (offersOf inst s).filter (keepOffer key)
+
 theorem forget_offer_spec (laws : Laws inst) (s : server.Server M B O D J)
     (holen0 : s.offers_len.val ≤ (viewO inst s).length) (key : server.Key) (s1 : server.Server M B O D J)
     (h : server.acknowledge.Server.forget_offer inst s key = ok s1) :
-    s1.now_ms = s.now_ms ∧ s1.config = s.config ∧ s1.bindings_len = s.bindings_len ∧
-    s1.declined_len = s.declined_len ∧ s1.arenas.bindings = s.arenas.bindings ∧
-    s1.arenas.declined = s.arenas.declined ∧
-    s1.arenas.joined = s.arenas.joined ∧ s1.declined_outside_max = s.declined_outside_max ∧
-    s1.offers_len.val ≤ (viewO inst s1).length ∧
-    offersOf inst s1 = (offersOf inst s).filter (keepOffer key) := by
-  obtain ⟨so, back, href, hmut, hback⟩ := laws.offers s.arenas.offers
+    ForgetOfferSpec inst s key s1 := by
+  obtain ⟨so, back, href, ⟨hmut, hback⟩⟩ := laws.offers s.arenas.offers
   have hv := view_of _ _ _ href
   unfold server.acknowledge.Server.forget_offer at h
   rw [hmut, bind_ok] at h
@@ -438,7 +469,11 @@ theorem forget_offer_spec (laws : Laws inst) (s : server.Server M B O D J)
   obtain ⟨hl', hk, ht⟩ := drop_key_offers_spec so s.offers_len key hlen kept so' hd
   have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back so') = so'.val :=
     view_of _ _ _ (hback so' hl')
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  refine {
+    now_ms := rfl, config := rfl, bindings_len := rfl, declined_len := rfl,
+    bindings := rfl, declined := rfl, joined := rfl, outside_max := rfl,
+    offers_len_le := ?_, offers_eq := ?_
+  }
   · show kept.val ≤ (viewOf _ (back so')).length
     rw [hview, hl']
     omega

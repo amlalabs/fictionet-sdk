@@ -113,7 +113,7 @@ theorem tick_ok : TickOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := 
     · intro hw start count sent hctx
       rw [hs'] at hw
       obtain ⟨hcn, hp⟩ := state_waiting asRef inst c g hw
-      obtain ⟨-, -, t, ht, htv⟩ := hinv.retry start count sent hctx
+      obtain ⟨-, -, t, ⟨ht, htv⟩⟩ := hinv.retry start count sent hctx
       rw [← htv]
       exact tick_le asRef cl inst c ms n hn hti _ (wake_le_next c t hcn ht hp)
   have hinv' : Inv asRef inst EInst config vals entropy { c with now := n } g T :=

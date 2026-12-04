@@ -104,8 +104,8 @@ theorem tick_total (inst : server.Memory M B O D J) (laws : Laws inst)
   · have hms : ms.val ≤ i1.val := DhcpServerSound.val_le_of_not_lt hgt
     obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec
       (U64.add_spec (x := s.now_ms) (y := ms) (by scalar_tac))
-    obtain ⟨offs, back, hor, hom, -⟩ := laws.offers s.arenas.offers
-    obtain ⟨decl, back1, hdr, hdm, -⟩ := laws.declined s.arenas.declined
+    obtain ⟨offs, back, hor, ⟨hom, -⟩⟩ := laws.offers s.arenas.offers
+    obtain ⟨decl, back1, hdr, ⟨hdm, -⟩⟩ := laws.declined s.arenas.declined
     have hvo : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers =
         offs.val := by simp [viewOf, hor]
     have hvd : viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined =

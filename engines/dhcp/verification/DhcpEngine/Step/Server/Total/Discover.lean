@@ -67,7 +67,7 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
     (hk : offer.key.length.val ≤ 255) :
     ∃ r, server.receive.Server.hold inst s offer = ok r := by
   unfold server.receive.Server.hold
-  obtain ⟨so, back, href, hmut, -⟩ := laws.offers s.arenas.offers
+  obtain ⟨so, back, href, ⟨hmut, -⟩⟩ := laws.offers s.arenas.offers
   have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
     simp [viewOf, href]
   have hrows : ∀ o ∈ so.val.take s.offers_len.val, o.key.length.val ≤ 255 := by
@@ -84,7 +84,12 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
     (r : server.request.Request) (m : Dhcp.Message) (iface : U32) (out : Slice U8)
     (hpre : Premises inst config s r m out) :
     ∃ x, server.receive.Server.discover inst s r iface out = ok x := by
-  obtain ⟨laws, inv, hreq, hroom, hkf, hrf⟩ := hpre
+  have laws := hpre.laws
+  have inv := hpre.inv
+  have hreq := hpre.req
+  have hroom := hpre.out_len
+  have hkf := hpre.key_facts
+  have hrf := hpre.reqs_facts
   have hcfg := inv.cfg
   unfold server.receive.Server.discover
   obtain ⟨net, hnet⟩ : ∃ n, server.receive.net_of r iface = ok n := by
@@ -110,7 +115,7 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
       omega
     have hidle : r.client_id.length.val ≤ 255 :=
       le_trans hid (hcfg ▸ (DhcpServerSound.sound_settings _ inv.sound).clientIdMax)
-    obtain ⟨jsl, jback, hjsl, -, -⟩ := laws.joined s.arenas.joined
+    obtain ⟨jsl, jback, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
     have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
     obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
     have hreqs := hrf jsl hjv
@@ -140,11 +145,15 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
         obtain ⟨lease, hlease, hleaseok, -⟩ :=
           offer_duration_spec inst config s laws inv r row hrowl
             (DhcpServerRequestA.req_lease_lt r m hreq)
-        obtain ⟨prm, hprm, -, hprmc, hprme, -⟩ :=
-          params_of_spec inst config s laws inv row hrowl
+        obtain ⟨rprm⟩ := params_of_spec inst config s laws inv row hrowl
+        let prm := rprm.params
+        have hprm := rprm.result
+        have hprmc := rprm.count_le
+        have hprme := rprm.entries_ok
         rw [hlease, bind_ok, hprm, bind_ok]
         have hprem : Prem s.config p key r jsl m out :=
-          ⟨by rw [hcfg]; exact inv.sound, hp, hjv ▸ hreq, hkeyOf, hklen, hreqs, hroom⟩
+          { sound := by rw [hcfg]; exact inv.sound, pool := hp, req := hjv ▸ hreq,
+            key := hkeyOf, keyLen := hklen, requests := hreqs, room := hroom }
         obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total hprem prm hprmc hprme .Offer a lease
           hleaseok.ne_zero
         rw [hgr, bind_ok]

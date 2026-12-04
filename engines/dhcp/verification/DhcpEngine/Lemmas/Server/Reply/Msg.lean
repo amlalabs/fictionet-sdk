@@ -173,58 +173,59 @@ theorem has_iff (mm : Dhcp.Message) (l : List (U8 × List U8)) (h : mm.opts = op
 
 /-! ## Header fields (RFC 2131 Table 3) -/
 
+/-- Header facts of a reply message built from `fixed` against the request `m`. -/
+structure HeaderFacts (c : server.config.Config) (answer : server.reply.Answer)
+    (y : U32) (fx : dhcp.Fixed) (m : Dhcp.Message) (sn fl : Slice U8)
+    (l : List (U8 × List U8)) : Prop where
+  op : (replyMsg fx sn fl l).op = .bootReply
+  htype : (replyMsg fx sn fl l).htype = m.htype
+  hlen : (replyMsg fx sn fl l).hlen = m.hlen
+  hops : (replyMsg fx sn fl l).hops = 0
+  xid : (replyMsg fx sn fl l).xid = m.xid
+  secs : (replyMsg fx sn fl l).secs = 0
+  giaddr : (replyMsg fx sn fl l).giaddr = m.giaddr
+  chaddr : (replyMsg fx sn fl l).chaddr = m.chaddr
+  reserved_flags : (replyMsg fx sn fl l).reservedFlags = 0
+  yiaddr : (replyMsg fx sn fl l).yiaddr = ip y
+  ciaddr : (replyMsg fx sn fl l).ciaddr = (if isAck answer = true then m.ciaddr else 0)
+  siaddr : (replyMsg fx sn fl l).siaddr = (if isNak answer = true then 0 else ip c.boot_server)
+  broadcast : (replyMsg fx sn fl l).broadcast =
+    decide ((isNak answer = true ∧ m.giaddr ≠ 0) ∨ m.broadcast = true)
+
 /-- The header of a reply `fixed` made, against the request it answers. -/
 theorem header_facts (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y : U32) (fx : dhcp.Fixed) (m : Dhcp.Message)
     {j : List U8} (hreq : ReqOf r m j) (sn fl : Slice U8) (l : List (U8 × List U8))
-    (hfx : fx.overload = .None ∧ fx.chaddr = r.chaddr ∧
-      fx.header.op = 2#u8 ∧ fx.header.htype = r.header.htype ∧ fx.header.hlen = r.header.hlen ∧
-      fx.header.hops = 0#u8 ∧ fx.header.xid = r.header.xid ∧ fx.header.secs = 0#u16 ∧
-      fx.header.flags.val =
-        (if (isNak answer = true ∧ r.header.giaddr ≠ 0#u32) ∨ 32768 ≤ r.header.flags.val
-          then 32768 else 0) ∧
-      fx.header.ciaddr = (if isAck answer = true then r.header.ciaddr else 0#u32) ∧
-      fx.header.yiaddr = y ∧
-      fx.header.siaddr = (if isNak answer = true then 0#u32 else c.boot_server) ∧
-      fx.header.giaddr = r.header.giaddr) :
-    let mm := replyMsg fx sn fl l
-    mm.op = .bootReply ∧ mm.htype = m.htype ∧ mm.hlen = m.hlen ∧ mm.hops = 0 ∧
-    mm.xid = m.xid ∧ mm.secs = 0 ∧ mm.giaddr = m.giaddr ∧ mm.chaddr = m.chaddr ∧
-    mm.reservedFlags = 0 ∧ mm.yiaddr = ip y ∧
-    mm.ciaddr = (if isAck answer = true then m.ciaddr else 0) ∧
-    mm.siaddr = (if isNak answer = true then 0 else ip c.boot_server) ∧
-    mm.broadcast = decide ((isNak answer = true ∧ m.giaddr ≠ 0) ∨ m.broadcast = true) := by
-  intro mm
-  obtain ⟨-, hch, hop, hht, hhl, hho, hxid, hse, hfl, hci, hyi, hsi, hgi⟩ := hfx
+    (hfx : FixedFields c r answer y fx) :
+    HeaderFacts c answer y fx m sn fl l := by
   have hgz : (m.giaddr ≠ 0) ↔ r.header.giaddr ≠ 0#u32 := by
     rw [hreq.giaddr, ne_eq, ip_eq_zero]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [mm, replyMsg, DhcpEncode.targetMessage, hop]
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hht, hreq.htype]; rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hhl, hreq.hlen]; rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hho]; rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hxid, hreq.xid]
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hse]; rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hgi, hreq.giaddr]; rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hch, hreq.chaddr]; rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hfl]
-    split <;> rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hyi]; rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hci, hreq.ciaddr]
-    split <;> rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hsi]
-    split <;> rfl
-  · simp only [mm, replyMsg, DhcpEncode.targetMessage, hfl, hreq.broadcast, hgz]
-    by_cases h1 : (isNak answer = true ∧ r.header.giaddr ≠ 0#u32) ∨ 32768 ≤ r.header.flags.val
-    · rw [ite_t _ _ h1]
-      rcases h1 with h1 | h1 <;> simp [h1]
-    · rw [ite_f _ _ h1]
-      simp only [not_or, not_and, not_not] at h1
-      have h0 : ¬ (32768 ≤ (0 : Nat)) := by omega
-      simp only [h0, decide_false, h1.2]
-      rw [eq_comm, decide_eq_false_iff_not]
-      intro hc
-      simp_all
+  refine {
+    op := by simp [replyMsg, DhcpEncode.targetMessage, hfx.op]
+    htype := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.htype, hreq.htype]; rfl
+    hlen := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.hlen, hreq.hlen]; rfl
+    hops := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.hops]; rfl
+    xid := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.xid, hreq.xid]
+    secs := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.secs]; rfl
+    giaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.giaddr, hreq.giaddr]; rfl
+    chaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.chaddr, hreq.chaddr]; rfl
+    reserved_flags := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.flags]; split <;> rfl
+    yiaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.yiaddr]; rfl
+    ciaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.ciaddr, hreq.ciaddr]; split <;> rfl
+    siaddr := by simp only [replyMsg, DhcpEncode.targetMessage, hfx.siaddr]; split <;> rfl
+    broadcast := ?_
+  }
+  simp only [replyMsg, DhcpEncode.targetMessage, hfx.flags, hreq.broadcast, hgz]
+  by_cases h1 : (isNak answer = true ∧ r.header.giaddr ≠ 0#u32) ∨ 32768 ≤ r.header.flags.val
+  · rw [ite_t _ _ h1]
+    rcases h1 with h1 | h1 <;> simp [h1]
+  · rw [ite_f _ _ h1]
+    simp only [not_or, not_and, not_not] at h1
+    have h0 : ¬ (32768 ≤ (0 : Nat)) := by omega
+    simp only [h0, decide_false, h1.2]
+    rw [eq_comm, decide_eq_false_iff_not]
+    intro hc
+    simp_all
 
 /-! ## Route, size, source and server identifier -/
 
@@ -243,8 +244,8 @@ theorem common_facts (c : server.config.Config) (pl : server.config.Pool)
     (∃ a, mm.serverId = some a ∧
       (specCfg c).reachable ((specCfg c).subnetOf (Dhcp.netOf m rx)) a) := by
   have hih : (destOf dst).ipHeaderLength = 20 := rfl
-  refine ⟨⟨by omega, by omega, by omega, by omega⟩, ?_, ⟨ip pl.server_address, ?_, pl, hmem, rfl⟩,
-    ⟨ip pl.server_address, hsid, pl, hmem, ?_, rfl⟩⟩
+  refine ⟨⟨by omega, by omega, by omega, by omega⟩, ?_, ⟨ip pl.server_address, ?_, pl, ⟨hmem, rfl⟩⟩,
+    ⟨ip pl.server_address, hsid, pl, ⟨hmem, ?_, rfl⟩⟩⟩
   · rw [hih]
     cases h57 : m.u16Opt 57 with
     | none => simp; omega

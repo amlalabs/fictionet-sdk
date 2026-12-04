@@ -140,7 +140,7 @@ theorem drop_offers_spec (rows : Slice server.Offer) (len : Usize) (now : U64)
       rows'.val.take k'.val = (rows.val.take len.val).filter (offerHeld now) := by
   obtain ⟨k', rows', h, hc⟩ := drop_offers_loop_spec rows.val len now hlen len.val rows
     0#usize 0#usize (by simp) (by simp) (Compacted.start _ _)
-  refine ⟨k', rows', h, hc.len, ?_, hc.take⟩
+  refine ⟨k', rows', h, ⟨hc.len, ?_, hc.take⟩⟩
   rw [hc.count hlen]
   exact (List.length_filter_le _ _).trans (by simp)
 

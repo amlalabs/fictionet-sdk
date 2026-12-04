@@ -321,7 +321,7 @@ theorem binding_for_db {inst : server.Memory M B O D J}
   | none => rfl
   | some j =>
     have hbefore := FirstFrom.before hf
-    obtain ⟨-, hjn, hjl, hjP, -⟩ := hf
+    obtain ⟨-, hjn, hjl, ⟨hjP, -⟩⟩ := hf
     have hjr : j.val < (rowsOf inst s).length := by rw [hrows]; simp; omega
     have hget : (rowsOf inst s)[j.val] = sb.val[j.val] := by simp [hrows]
     have hbp := (hinv.rows _ (List.getElem_mem hjr)).pool
@@ -438,7 +438,7 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
         ({ address := a, at_s := t } : server.Declined) hl)
       obtain ⟨n, hn, hnv⟩ := usize_succ len (by scalar_tac)
       rw [hr1, bind_ok, hn, bind_ok]
-      refine ⟨some n, r1, rfl, by rw [hr1v]; simp, by omega, Or.inr ⟨?_, ?_⟩⟩
+      refine ⟨some n, r1, rfl, ⟨by rw [hr1v]; simp, by omega, Or.inr ⟨?_, ?_⟩⟩⟩
       · intro x hx hxa
         obtain ⟨j, hj, hjx⟩ := List.mem_iff_getElem.mp hx
         rw [List.getElem_take] at hjx
@@ -448,7 +448,7 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
           List.take_set_of_le (Nat.le_refl _)]
         simp
     · simp only [hlt, ↓reduceIte]
-      refine ⟨none, rows, rfl, rfl, rfl, ?_, ?_⟩
+      refine ⟨none, rows, rfl, ⟨rfl, rfl, ?_, ?_⟩⟩
       · have : ¬ len.val < rows.val.length := by
           intro hl; exact hlt ((UScalar.lt_equiv _ _).2 (by rwa [len_val]))
         omega
@@ -458,13 +458,13 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
         simp only [List.length_take] at hj
         exact hf j (by omega) (Nat.zero_le _) (by omega) (hjx ▸ hxa)
   | some i =>
-    obtain ⟨-, hin, hil, hiP, hib⟩ := hf
+    obtain ⟨-, hin, hil, ⟨hiP, hib⟩⟩ := hf
     obtain ⟨⟨d, back⟩, hm, hd, hback⟩ := ok_of_spec (Slice.index_mut_usize_spec rows i hil)
     dsimp only
     rw [hm, bind_ok]
-    refine ⟨some len, back { d with at_s := t }, rfl, by rw [hback]; simp, hlen, Or.inl ?_⟩
+    refine ⟨some len, back { d with at_s := t }, rfl, ⟨by rw [hback]; simp, hlen, Or.inl ?_⟩⟩
     have hit : i.val < (rows.val.take len.val).length := by simp; omega
-    refine ⟨i.val, hit, by simpa using hiP, ?_, ?_⟩
+    refine ⟨i.val, hit, by simpa using hiP, ⟨?_, ?_⟩⟩
     · intro x hx hxa
       rw [List.take_take, Nat.min_eq_left (Nat.le_of_lt hin)] at hx
       obtain ⟨j, hj, hjx⟩ := List.mem_iff_getElem.mp hx
@@ -482,7 +482,7 @@ theorem marked_unavailable {old new : List server.Declined} {a : U32} {t : U64}
     (hm : Marked old new a t) (x : Dhcp.IPv4) :
     unavailableIn new x ↔ unavailableIn old x ∨ ip a = x := by
   rw [unavailableIn_iff, unavailableIn_iff]
-  rcases hm with ⟨i, hi, hia, -, hn⟩ | ⟨-, hn⟩
+  rcases hm with ⟨i, hi, hia, ⟨-, hn⟩⟩ | ⟨-, hn⟩
   · have hmap : new.map (fun d => ip d.address) = old.map (fun d => ip d.address) := by
       rw [hn, List.map_set]
       have : ip ({ old[i] with at_s := t } : server.Declined).address =
@@ -500,7 +500,7 @@ theorem marked_declinedAt {old new : List server.Declined} {a : U32} {t : U64}
     (hm : Marked old new a t) (x : Dhcp.IPv4) :
     declinedAtIn new x = if ip a = x then some t.val else declinedAtIn old x := by
   unfold declinedAtIn
-  rcases hm with ⟨i, hi, hia, hib, hn⟩ | ⟨hall, hn⟩
+  rcases hm with ⟨i, hi, hia, ⟨hib, hn⟩⟩ | ⟨hall, hn⟩
   · rw [hn, find?_set hi (by simp)]
     by_cases hx : ip a = x
     · have hc : (ip old[i].address == x) = true ∧
@@ -525,7 +525,7 @@ theorem marked_declinedAt {old new : List server.Declined} {a : U32} {t : U64}
 theorem marked_pairwise {old new : List server.Declined} {a : U32} {t : U64}
     (hm : Marked old new a t) (hp : old.Pairwise (fun x y => x.address ≠ y.address)) :
     new.Pairwise (fun x y => x.address ≠ y.address) := by
-  rcases hm with ⟨i, hi, -, -, hn⟩ | ⟨hall, hn⟩
+  rcases hm with ⟨i, hi, -, ⟨-, hn⟩⟩ | ⟨hall, hn⟩
   · have hmap : new.map (fun d => d.address) = old.map (fun d => d.address) := by
       rw [hn, List.map_set]
       have : ({ old[i] with at_s := t } : server.Declined).address =
@@ -546,7 +546,7 @@ theorem marked_pairwise {old new : List server.Declined} {a : U32} {t : U64}
 theorem marked_times {old new : List server.Declined} {a : U32} {t : U64} {n : Nat}
     (hm : Marked old new a t) (hp : ∀ x ∈ old, x.at_s.val ≤ n) (ht : t.val ≤ n) :
     ∀ x ∈ new, x.at_s.val ≤ n := by
-  rcases hm with ⟨i, hi, -, -, hn⟩ | ⟨-, hn⟩
+  rcases hm with ⟨i, hi, -, ⟨-, hn⟩⟩ | ⟨-, hn⟩
   · rw [hn]
     intro x hx
     rcases List.mem_or_eq_of_mem_set hx with hx | hx
@@ -587,8 +587,13 @@ theorem inv_update {inst : server.Memory M B O D J} {config : server.config.Conf
     Inv inst config s' := by
   have hn : nowOf s' = nowOf s := by simp [nowOf, hnow]
   have hkeys := hinv.keys
-  refine ⟨hcfg.trans hinv.cfg, hinv.sound, hnow ▸ hinv.now, hblen, holen, hdlen, ?_, ?_, ?_, ?_, ?_,
-    ?_, by rw [hjoined]; exact hinv.joined, by rw [hmax, harena]; exact hinv.outsideMax, hout⟩
+  refine {
+    cfg := hcfg.trans hinv.cfg, sound := hinv.sound, now := hnow ▸ hinv.now,
+    blen := hblen, olen := holen, dlen := hdlen,
+    rows := ?_, offers := ?_, keys := ?_, offerAddrs := ?_, declAddrs := ?_, declTimes := ?_,
+    joined := by rw [hjoined]; exact hinv.joined,
+    outsideMax := by rw [hmax, harena]; exact hinv.outsideMax,
+    outsideRows := hout }
   · intro b hb
     rw [hn]
     rcases hrows with hr | ⟨j, hj, st, hr⟩

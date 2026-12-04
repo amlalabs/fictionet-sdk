@@ -64,13 +64,13 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
     StageConcl asRef inst EInst c.config vals entropy g T
       ⟨c, some (.boot (some (leaseOf L)) c.now.val), c₁⟩ ∧ Grow c c₁ := by
   have hph : c.phase = .Init ∨ c.phase = .InitReboot := Or.inr hp
-  obtain ⟨hw, hei, hmsg, x, t, ei2, hx, ht, hei2, q, hq, hc₁⟩ := hd
+  obtain ⟨hw, hei, hmsg, ⟨x, t, ei2, ⟨hx, ht, hei2, ⟨q, hq, hc₁⟩⟩⟩⟩ := hd
   have hl := lease_none_init asRef c hI.shape hph
   obtain ⟨hch, hinf, hkt, -⟩ := hI.shape.init_clean hph
   have hvals := valsOf_eq inst c vals hI.values
   have hknown := known_host c.config OUT hI.sound
   -- the message
-  obtain ⟨secs, send', -, hmsg', hsecs, hsend⟩ := DhcpEngineSend.message_spec asRef cl inst
+  obtain ⟨secs, send', -, ⟨hmsg', hsecs, hsend⟩⟩ := DhcpEngineSend.message_spec asRef cl inst
     (rebootFrom c a w ei) (.Reboot L.configuration.address)
   rw [hmsg] at hmsg'
   have hss : send' = send := (ok_inj hmsg').symm
@@ -239,7 +239,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
           intro start count sent h
           rw [hctx, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
-          exact ⟨by rw [f_tries]; rfl, by rw [f_cand, hcand], t, f_next, hpol⟩
+          exact ⟨by rw [f_tries]; rfl, by rw [f_cand, hcand], t, ⟨f_next, hpol⟩⟩
         due := by
           intro r' hr'
           rw [hlast, Option.mem_def, Option.some.injEq] at hr'
@@ -269,7 +269,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
       exact Nat.lt_succ_iff.1 hi
     obtain rfl : i = T.length := Nat.le_antisymm hile hge
     refine stepOk_snoc EInst c.config vals entropy T r st hi ?_ ?_ ?_ ?_ ?_ ?_
-    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
+    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
       · show Dhcp.ClientStep (stateOf asRef inst c g) (.boot (some (leaseOf L)) c.now.val)
           (stateOf asRef inst c₁ g') [(.requestInitReboot (leaseOf L).addr, m)]
         rw [hstate]
@@ -285,7 +285,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
       · intro x hx
         have hx' := List.mem_singleton.1 hx
         subst hx'
-        refine ⟨hsm, hwire.1, hdo, hwire.2, ?_, fun _ => rfl, Or.inl hms⟩
+        refine ⟨hsm, hwire.1, hdo, ⟨hwire.2, ?_, fun _ => rfl, Or.inl hms⟩⟩
         show (DhcpEngineSend.clientIdOf c.config vals.val).map DhcpEngineSend.specBytes =
           (DhcpEngineSend.clientIdOf c.config (valsOf inst c).val).map ofBytes
         rw [hvals]; rfl

@@ -289,7 +289,7 @@ theorem own_address_spec (pools : Slice server.config.Pool) (a : U32) :
   refine ⟨b, hb, ?_⟩
   constructor
   · intro hbt
-    obtain ⟨k, x, _, _, hx, hpx⟩ := hyes hbt
+    obtain ⟨k, x, _, ⟨_, hx, hpx⟩⟩ := hyes hbt
     refine ⟨x, List.mem_of_getElem? hx, ?_⟩
     simp only [beq_iff_eq] at hpx
     rw [hpx]
@@ -397,7 +397,7 @@ theorem off_subnet (c : server.config.Config) (hf : SoundFacts c) (pool : Usize)
     have hqn : p.network = q.network := (ip_inj _ _).1 heq
     unfold poolAt at hq
     rw [List.find?_eq_some_iff_getElem] at hq
-    obtain ⟨hpq, j, hj, hjq, _⟩ := hq
+    obtain ⟨hpq, j, hj, ⟨hjq, _⟩⟩ := hq
     rw [on_pool_ip, decide_eq_true_eq] at hpq
     have := hf.distinct pool.val j p q hpp (by rw [List.getElem?_eq_getElem hj, hjq]) hqn
     subst this

@@ -57,7 +57,7 @@ theorem subnetMask_eq (c : server.config.Config) (hc : CfgOk c) (p : Usize)
   have hf : c.pools.val.find? (fun q => ip q.network == ip (c.pools.val[p.val]'hp).network) =
       some (c.pools.val[p.val]'hp) := by
     rw [List.find?_eq_some_iff_getElem]
-    refine ⟨by simp, p.val, hp, rfl, fun k hk => ?_⟩
+    refine ⟨by simp, p.val, hp, ⟨rfl, fun k hk => ?_⟩⟩
     have hne : ¬ (ip (c.pools.val[k]'(by omega)).network = ip (c.pools.val[p.val]'hp).network) := by
       intro he
       have := networks_distinct c hc k p.val (by omega) hp he
@@ -140,7 +140,7 @@ theorem host_req_bytes_spec (h : HostContext) (hk : 7200 ≤ h.keepalive_interva
       (by scalar_tac)
     have ha := DhcpEngineValues.u32_lt h.keepalive_interval_seconds
     simp only [host_requirement_bytes, h24, h16, h8, bind_ok, lift]
-    refine ⟨_, _, rfl, by simp, ?_⟩
+    refine ⟨_, _, rfl, ⟨by simp, ?_⟩⟩
     simp only [show (4#usize : Usize).val = 4 from rfl, Nat.reduceEqDiff, ↓reduceIte,
       DhcpHostDefaults.hostRequirement, show (38#u8 : U8).val = 38 from rfl, Option.map_some,
       DhcpHostDefaults.Value.bytes, hkv]
@@ -158,21 +158,21 @@ theorem host_req_bytes_spec (h : HostContext) (hk : 7200 ≤ h.keepalive_interva
     intro n hn hcv
     rcases hn with rfl | rfl | rfl | rfl | rfl
     · have hc : code = 19#u8 := UScalar.eq_of_val_eq (by rw [hcv]; rfl)
-      subst hc; exact ⟨_, _, rfl, by simp, rfl⟩
+      subst hc; exact ⟨_, _, rfl, ⟨by simp, rfl⟩⟩
     · have hc : code = 20#u8 := UScalar.eq_of_val_eq (by rw [hcv]; rfl)
-      subst hc; exact ⟨_, _, rfl, by simp, rfl⟩
+      subst hc; exact ⟨_, _, rfl, ⟨by simp, rfl⟩⟩
     · have hc : code = 30#u8 := UScalar.eq_of_val_eq (by rw [hcv]; rfl)
-      subst hc; exact ⟨_, _, rfl, by simp, rfl⟩
+      subst hc; exact ⟨_, _, rfl, ⟨by simp, rfl⟩⟩
     · have hc : code = 36#u8 := UScalar.eq_of_val_eq (by rw [hcv]; rfl)
-      subst hc; exact ⟨_, _, rfl, by simp, rfl⟩
+      subst hc; exact ⟨_, _, rfl, ⟨by simp, rfl⟩⟩
     · have hc : code = 39#u8 := UScalar.eq_of_val_eq (by rw [hcv]; rfl)
-      subst hc; exact ⟨_, _, rfl, by simp, rfl⟩
+      subst hc; exact ⟨_, _, rfl, ⟨by simp, rfl⟩⟩
   by_cases hf : code.val = 19 ∨ code.val = 20 ∨ code.val = 30 ∨ code.val = 36 ∨ code.val = 39
   · exact hflag code.val hf rfl
   have hnone : DhcpHostDefaults.hostRequirement (ctxOf h) code.val = none := by
     unfold DhcpHostDefaults.hostRequirement
     split <;> simp_all
-  refine ⟨0#usize, Array.repeat 4#usize 0#u8, ?_, by simp, by simp [hnone]⟩
+  refine ⟨0#usize, Array.repeat 4#usize 0#u8, ?_, ⟨by simp, by simp [hnone]⟩⟩
   unfold host_requirement_bytes
   split
   all_goals first
@@ -220,7 +220,7 @@ theorem default_pick_spec (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     rw [← ip_or_not, ← hav, show (4#usize : Usize).val = 4 from rfl, List.take_of_length_le (by omega)]
   · have h28' : ¬ (code = 28#u8) := h28
     simp only [h28', ↓reduceIte]
-    obtain ⟨len, a, hl, hl4, hlv⟩ := host_req_bytes_spec c.host hc.keepalive code
+    obtain ⟨len, a, hl, ⟨hl4, hlv⟩⟩ := host_req_bytes_spec c.host hc.keepalive code
     rw [hl, bind_ok₂]
     have hne : ((oct code).toNat == 28) = false := by
       have : (oct code).toNat ≠ 28 := fun h => h28 (UScalar.eq_of_val_eq (by

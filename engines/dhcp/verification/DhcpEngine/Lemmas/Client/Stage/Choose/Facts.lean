@@ -97,7 +97,10 @@ theorem inv_choose_at {config : ClientConfig} {vals : Slice U8} {entropy : E}
         init_clean := hI.shape.init_clean
         reboot_offers := hI.shape.reboot_offers
         lease_clean := hI.shape.lease_clean
-        stopped_clean := hI.shape.stopped_clean
+        stopped_clean := fun hp =>
+          let hs := hI.shape.stopped_clean hp
+          { lease := hs.lease, remembered := hs.remembered, candidate := hs.candidate,
+            offer_count := hs.offer_count, chosen := hs.chosen }
         requesting_chosen := hI.shape.requesting_chosen
         rebooting_remembered := hI.shape.rebooting_remembered
         renewing_lease := hI.shape.renewing_lease

@@ -155,24 +155,21 @@ theorem timer_eq (c : Client B M V D W S OFFERS OUT)
       c'.started_at.val + 60000 < 2 ^ 64 →
       Client.timer_after_expiry asRef cl inst c' cand t2 t1 = ok (afterOf c' cand t2 t1) :=
     fun c' cand t2 t1 h => timer_after_expiry_eq asRef cl inst c' cand t2 t1 h
-  rcases c with ⟨now, next_at, choose_at, phase, xid, last_xid, entropy_index, tries, started_at,
-    request_at, discover_secs, discover_destination, known_tried, discover_sent, reboot_rejected,
-    inform_address, previous_address, offer_count, lease, candidate, chosen, remembered, releasing,
-    release_ahead, offers, outputs, config, host_rows, fallback_broadcast, fallback_mask, index,
-    arenas⟩
+  have hlc : ∀ l ca, c.lease = l → c.candidate = ca → { c with lease := l, candidate := ca } = c := by
+    rintro l ca rfl rfl; rfl
   unfold Client.timer timerOf candOf
-  cases lease with
+  cases hle : c.lease with
   | none =>
-    cases candidate with
-    | none => simp [ha _ _ _ _ hs]
+    cases hca : c.candidate with
+    | none => simp [hlc _ _ hle hca, ha _ _ _ _ hs]
     | some l =>
-      cases hx : rch now l.expires <;> simp [reached_eq, hx, ha _ _ _ _ hs]
+      cases hx : rch c.now l.expires <;> simp [hlc _ _ hle hca, reached_eq, hx, ha _ _ _ _ hs]
   | some l =>
-    cases hx : rch now l.expires
-    · cases candidate with
-      | none => simp [reached_eq, hx, ha _ _ _ _ hs]
+    cases hx : rch c.now l.expires
+    · cases hca : c.candidate with
+      | none => simp [hlc _ _ hle hca, reached_eq, hx, ha _ _ _ _ hs]
       | some l' =>
-        cases hy : rch now l'.expires <;> simp [reached_eq, hx, hy, ha _ _ _ _ hs]
+        cases hy : rch c.now l'.expires <;> simp [hlc _ _ hle hca, reached_eq, hx, hy, ha _ _ _ _ hs]
     · simp [reached_eq, hx]
 
 /-- The address `Client.fire` hands to an expiry. -/
@@ -212,13 +209,8 @@ theorem fire_eq_some (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Time
   rw [ht] at htm
   unfold Client.fire
   rw [htm, bind_ok]
-  rcases c with ⟨now, next_at, choose_at, phase, xid, last_xid, entropy_index, tries, started_at,
-    request_at, discover_secs, discover_destination, known_tried, discover_sent, reboot_rejected,
-    inform_address, previous_address, offer_count, lease, candidate, chosen, remembered, releasing,
-    release_ahead, offers, outputs, config, host_rows, fallback_broadcast, fallback_mask, index,
-    arenas⟩
   unfold fireBody addrOf
-  cases lease <;> simp only [bind_ok] <;> cases t <;> rfl
+  cases hle : c.lease <;> (simp only [bind_ok]; cases t <;> simp [with_lease_self' c _ hle])
 
 /-- `Client.fire_ordinary` with no room for an output fires nothing. -/
 theorem fire_ordinary_full (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Timer)

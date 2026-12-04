@@ -89,7 +89,7 @@ theorem answered_spec (inst : server.Memory M B O D J)
   | Rebooting a => exact ⟨none, rfl, fun o ho => by cases ho⟩
   | Extending a => exact ⟨none, rfl, fun o ho => by cases ho⟩
   | Selecting q a =>
-    obtain ⟨so, back, href, _, _⟩ := laws.offers s.arenas.offers
+    obtain ⟨so, back, href, ⟨_, _⟩⟩ := laws.offers s.arenas.offers
     have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
       simp [viewOf, href]
     have hlen : s.offers_len.val ≤ so.val.length := by rw [← hview]; exact hI.olen
@@ -113,7 +113,7 @@ theorem answered_spec (inst : server.Memory M B O D J)
       have hb' : offerB pool key a xid o1 = true := by rw [ho1v]; exact hb
       simp only [offerB, Bool.and_eq_true, decide_eq_true_eq] at hb'
       obtain ⟨⟨⟨hp, ha⟩, hx⟩, hkey⟩ := hb'
-      refine ⟨?_, hp, hkey, hx, q, a, rfl, ha⟩
+      refine ⟨?_, hp, hkey, ⟨hx, q, a, ⟨rfl, ha⟩⟩⟩
       simp only [offersOf, hview]
       rw [ho1v]
       exact getElem_mem_take _ _ _ hjl hj

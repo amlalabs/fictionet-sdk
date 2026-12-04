@@ -442,7 +442,7 @@ theorem address_must (b : Dhcp.Bytes) (mm : Dhcp.Message) (hconf : Dhcp.Conforms
       rw [hnone ho]
       simp [Dhcp.Message.addrOpt, Dhcp.Message.value, ho]
     | some v =>
-      obtain ⟨_, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hk, -⟩ :=
+      obtain ⟨_, _, _, ⟨_, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hk, -⟩⟩⟩⟩⟩⟩⟩⟩ :=
         DhcpEncode.conforms_extract b mm hconf
       have hdec := hk 1 (by decide) v .subnetMask ho rfl
       have hl : v.length = 4 := by

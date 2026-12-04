@@ -62,8 +62,8 @@ theorem lawful_view {X T : Type} {r : core.convert.AsRef X (Slice T)}
     {m : core.convert.AsMut X (Slice T)} (hl : Machines.Storage.SliceLawful r m) (x : X) :
     ∃ s back, core.convert.AsRef.as_ref r x = ok s ∧ core.convert.AsMut.as_mut m x = ok (s, back) ∧
       viewOf r x = s.val ∧ ∀ s' : Slice T, s'.val.length = s.val.length → viewOf r (back s') = s'.val := by
-  obtain ⟨s, back, h1, h2, h3⟩ := hl x
-  exact ⟨s, back, h1, h2, viewOf_ok h1, fun s' hs' => viewOf_ok (h3 s' hs')⟩
+  obtain ⟨s, back, h1, ⟨h2, h3⟩⟩ := hl x
+  exact ⟨s, back, h1, ⟨h2, viewOf_ok h1, fun s' hs' => viewOf_ok (h3 s' hs')⟩⟩
 
 /-! ## Addresses and octets -/
 
@@ -111,7 +111,7 @@ theorem FirstFrom.stop {α : Type} {l : List α} {n i : Nat} {P : α → Prop} (
 
 theorem FirstFrom.here {α : Type} {l : List α} {n : Nat} {P : α → Prop} {i : Usize}
     (hn : i.val < n) (hl : i.val < l.length) (hp : P l[i.val]) : FirstFrom l n i.val P (some i) :=
-  ⟨Nat.le_refl _, hn, hl, hp, fun _ _ h1 h2 => absurd h1 (by omega)⟩
+  ⟨Nat.le_refl _, hn, hl, ⟨hp, fun _ _ h1 h2 => absurd h1 (by omega)⟩⟩
 
 theorem FirstFrom.next {α : Type} {l : List α} {n i : Nat} {P : α → Prop} {o : Option Usize}
     (hnp : ∀ h : i < l.length, ¬ P l[i]) (hf : FirstFrom l n (i + 1) P o) : FirstFrom l n i P o := by
@@ -122,8 +122,8 @@ theorem FirstFrom.next {α : Type} {l : List α} {n i : Nat} {P : α → Prop} {
     · subst he; exact hnp hj
     · exact hf j hj (by omega) hjn
   | some p =>
-    obtain ⟨h1, h2, h3, h4, h5⟩ := hf
-    refine ⟨by omega, h2, h3, h4, fun j hj hij hjp => ?_⟩
+    obtain ⟨h1, h2, h3, ⟨h4, h5⟩⟩ := hf
+    refine ⟨by omega, h2, h3, ⟨h4, fun j hj hij hjp => ?_⟩⟩
     by_cases he : j = i
     · subst he; exact hnp hj
     · exact h5 j hj (by omega) hjp
@@ -182,7 +182,7 @@ theorem find?_of_firstFrom {α : Type} {l : List α} {n : Nat} {P : α → Prop}
     simp only [List.length_take] at hj
     exact hf j (by omega) (Nat.zero_le _) (by omega)
   | some p =>
-    obtain ⟨-, hpn, hpl, hp, hb⟩ := hf
+    obtain ⟨-, hpn, hpl, ⟨hp, hb⟩⟩ := hf
     have hpt : p.val < (l.take n).length := by simp; omega
     have h := find?_first (p := fun a => decide (P a)) hpt (by simpa using hp) (by
       intro x hx
@@ -198,7 +198,7 @@ theorem find?_of_firstFrom {α : Type} {l : List α} {n : Nat} {P : α → Prop}
 /-- No element before a first index meets `P`. -/
 theorem FirstFrom.before {α : Type} {l : List α} {n : Nat} {P : α → Prop} {p : Usize}
     (hf : FirstFrom l n 0 (P) (some p)) : ∀ x ∈ l.take p.val, ¬ P x := by
-  obtain ⟨-, -, hpl, -, hb⟩ := hf
+  obtain ⟨-, -, hpl, ⟨-, hb⟩⟩ := hf
   intro x hx
   obtain ⟨j, hj, hjx⟩ := List.mem_iff_getElem.mp hx
   rw [List.getElem_take] at hjx

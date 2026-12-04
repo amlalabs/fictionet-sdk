@@ -108,7 +108,7 @@ def sampleMemory :
 theorem slice_lawful (T : Type) :
     Machines.Storage.SliceLawful (⟨fun s => ok s⟩ : core.convert.AsRef (Slice T) (Slice T))
       ⟨fun s => ok (s, fun s' => s')⟩ :=
-  fun x => ⟨x, fun s' => s', rfl, rfl, fun _ _ => rfl⟩
+  fun x => ⟨x, fun s' => s', rfl, ⟨rfl, fun _ _ => rfl⟩⟩
 
 /-- An empty slice. -/
 def emptySlice (T : Type) : Slice T := Slice.from [] (by simp)
@@ -258,19 +258,27 @@ def sampleClientState (ph : Dhcp.ClientPhase) (ls : Option Dhcp.Lease := none)
     lastDst := Dhcp.limitedBroadcast
     broadcastTried := true }
 
-theorem sampleFacts_match :
-    sampleFacts.server_id.map (fun s => UInt32.ofNat s.val) = sampleAckMsg.serverId ∧
-    sampleFacts.lease_time.map (fun d => match d with
-      | Duration.Seconds n => Dhcp.Duration.seconds n.val
-      | Duration.Infinity => Dhcp.Duration.infinity) = sampleAckMsg.durationOpt 51 ∧
-    sampleFacts.renewal.map (fun d => match d with
-      | Duration.Seconds n => Dhcp.Duration.seconds n.val
-      | Duration.Infinity => Dhcp.Duration.infinity) = sampleAckMsg.durationOpt 58 ∧
-    sampleFacts.rebinding.map (fun d => match d with
-      | Duration.Seconds n => Dhcp.Duration.seconds n.val
-      | Duration.Infinity => Dhcp.Duration.infinity) = sampleAckMsg.durationOpt 59 ∧
-    sampleFacts.mask.map (fun m => UInt32.ofNat m.val) = sampleAckMsg.addrOpt 1 := by
-  decide +kernel
+/-- Field-by-field agreement of `sampleFacts` with `sampleAckMsg`. -/
+structure SampleFactsMatch : Prop where
+  server_id : sampleFacts.server_id.map (fun s => UInt32.ofNat s.val) = sampleAckMsg.serverId
+  lease_time : sampleFacts.lease_time.map (fun d => match d with
+    | Duration.Seconds n => Dhcp.Duration.seconds n.val
+    | Duration.Infinity => Dhcp.Duration.infinity) = sampleAckMsg.durationOpt 51
+  renewal : sampleFacts.renewal.map (fun d => match d with
+    | Duration.Seconds n => Dhcp.Duration.seconds n.val
+    | Duration.Infinity => Dhcp.Duration.infinity) = sampleAckMsg.durationOpt 58
+  rebinding : sampleFacts.rebinding.map (fun d => match d with
+    | Duration.Seconds n => Dhcp.Duration.seconds n.val
+    | Duration.Infinity => Dhcp.Duration.infinity) = sampleAckMsg.durationOpt 59
+  mask : sampleFacts.mask.map (fun m => UInt32.ofNat m.val) = sampleAckMsg.addrOpt 1
+
+theorem sampleFacts_match : SampleFactsMatch := {
+  server_id := by decide +kernel
+  lease_time := by decide +kernel
+  renewal := by decide +kernel
+  rebinding := by decide +kernel
+  mask := by decide +kernel
+}
 
 theorem sampleAck_d51 : sampleAckMsg.durationOpt 51 = some (.seconds 3600) := by decide +kernel
 theorem sampleAck_d58 : sampleAckMsg.durationOpt 58 = none := by decide +kernel
@@ -278,9 +286,9 @@ theorem sampleAck_d59 : sampleAckMsg.durationOpt 59 = none := by decide +kernel
 
 theorem sampleAck_leaseFrom :
     Dhcp.LeaseFrom 1000 sampleAckMsg sampleSpecLease := by
-  refine ⟨rfl, by decide +kernel, by decide +kernel, ?_,
+  refine ⟨rfl, by decide +kernel, by decide +kernel, ⟨?_,
     Dhcp.leaseTimers_of_ordered sampleAck_d51 sampleAck_d58 sampleAck_d59 (fun h => by cases h)
-      (by unfold Dhcp.LeaseTimesOk; decide), by decide +kernel⟩
+      (by unfold Dhcp.LeaseTimesOk; decide), by decide +kernel⟩⟩
   rw [sampleAck_d51]; rfl
 
 theorem sampleAck_leaseShould0 :
@@ -352,15 +360,19 @@ theorem nak_reading :
      | .error _ => false) = true := by
   decide +kernel
 
-theorem nak_read :
-    ∃ rd, Dhcp.decode nakSpecBytes = .ok rd ∧
-      rd.deviations = [] ∧
-      rd.msg.op = .bootReply ∧
-      rd.msg.msgType = some .nak ∧
-      rd.msg.xid = 0x12345678 ∧
-      rd.msg.htype = 1 ∧
-      rd.msg.hwAddr = sampleHwBytes ∧
-      rd.msg.opts 61 = none := by
+/-- Decoded properties of the concrete `nakSpecBytes` wire frame. -/
+structure NakRead where
+  decoded : Dhcp.Reading
+  decode_ok : Dhcp.decode nakSpecBytes = .ok decoded
+  deviations : decoded.deviations = []
+  op : decoded.msg.op = .bootReply
+  msg_type : decoded.msg.msgType = some .nak
+  xid : decoded.msg.xid = 0x12345678
+  htype : decoded.msg.htype = 1
+  hw_addr : decoded.msg.hwAddr = sampleHwBytes
+  client_id : decoded.msg.opts 61 = none
+
+theorem nak_read : Nonempty NakRead := by
   have e := nak_reading
   cases hd : Dhcp.decode nakSpecBytes with
   | error err => rw [hd] at e; cases e
@@ -378,8 +390,17 @@ theorem nak_read :
       | some mt => cases mt <;> simp [h] at hmtb; rfl
     have hcid : rd.msg.opts 61 = none := by
       cases h : rd.msg.opts 61 <;> simp [h] at hcidb; rfl
-    exact ⟨rd, rfl, hdev', hop, hmt,
-      beq_iff_eq.mp hxidb, beq_iff_eq.mp hhtb, beq_iff_eq.mp hhwb, hcid⟩
+    exact ⟨{
+      decoded := rd
+      decode_ok := hd
+      deviations := hdev'
+      op := hop
+      msg_type := hmt
+      xid := beq_iff_eq.mp hxidb
+      htype := beq_iff_eq.mp hhtb
+      hw_addr := beq_iff_eq.mp hhwb
+      client_id := hcid
+    }⟩
 
 theorem nak_decoded :
     ∃ m, dhcp.decode nakWire = ok (.Ok m) ∧
@@ -389,16 +410,16 @@ theorem nak_decoded :
   cases r with
   | Err e =>
     rw [nakWire_bytes] at hv
-    obtain ⟨rd, hd, -⟩ := nak_read
-    rw [hd] at hv
+    obtain ⟨rn⟩ := nak_read
+    rw [rn.decode_ok] at hv
     cases hv
   | Ok m =>
     rw [nakWire_bytes] at hv
-    obtain ⟨rd, hd, -, hmt, -, -, -, -, hxid, -⟩ := hv
-    obtain ⟨rd0, hd0, -, -, hmt0, hxid0, -⟩ := nak_read
-    rw [hd0, Except.ok.injEq] at hd
+    obtain ⟨rd, hd, -, ⟨hmt, -, -, ⟨-, -, hxid, -⟩⟩⟩ := hv
+    obtain ⟨rn⟩ := nak_read
+    rw [rn.decode_ok, Except.ok.injEq] at hd
     subst hd
-    rw [hmt0] at hmt
+    rw [rn.msg_type] at hmt
     have hkind : m.kind = dhcp.MessageType.Nak := by
       cases hk : m.kind with
       | Nak => rfl
@@ -406,7 +427,7 @@ theorem nak_decoded :
         rw [hk] at hmt; cases hmt
     have hxid' : m.header.xid = 0x12345678#u32 := by
       apply UScalar.eq_of_val_eq
-      rw [hxid0] at hxid
+      rw [rn.xid] at hxid
       have hlt : m.header.xid.val < 2 ^ 32 := DhcpEngineValues.u32_lt m.header.xid
       have htn := congrArg UInt32.toNat hxid
       simp only [UInt32.toNat_ofNat', Nat.mod_eq_of_lt hlt] at htn

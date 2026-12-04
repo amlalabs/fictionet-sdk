@@ -145,7 +145,7 @@ theorem stepOk_append (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have he : (T ++ U)[i]'(by rw [List.length_append]; omega) = T[i] :=
     List.getElem_append_left hi
   have htake := take_map_append T U i (Nat.le_of_lt hi)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine { step := ?_, session := ?_, xid := ?_, retry := ?_, head := ?_, link := ?_ }
   · rw [he]; exact h.step
   · rw [he]; exact h.session
   · rw [he, htake, srcOf_xid_append EInst entropy T U i hi]; exact h.xid
@@ -169,7 +169,7 @@ theorem runOk_of_stepOk (config : ClientConfig) (vals : Slice U8) (entropy : E)
     obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hr
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ha
     exact ⟨i, hi, rfl⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
   · intro r hr
     cases F with
     | nil => cases hr
@@ -325,20 +325,37 @@ theorem pumped_ok (hc : StageContracts (OFFERS := OFFERS) (OUT := OUT) asRef cl 
     rw [stepsOf_cons asRef inst g, ← List.append_assoc]
     exact this
 
+/-- Initial state invariants of a freshly constructed client from `Client.new`. -/
+structure NewSpec (config : ClientConfig) (arenas : Arenas M V D W S)
+    (c0 : Client B M V D W S OFFERS OUT) : Prop where
+  offers_pos : 0 < OFFERS.val
+  sound : sound config OUT = ok true
+  config_eq : c0.config = config
+  arenas_eq : c0.arenas = arenas
+  phase : c0.phase = .Stopped
+  lease : c0.lease = none
+  candidate : c0.candidate = none
+  remembered : c0.remembered = none
+  offer_count : c0.offer_count = 0#usize
+  last_xid : c0.last_xid = none
+  queue : QueueProofs.Holds c0.outputs []
+  next_at : c0.next_at = none
+  chosen : c0.chosen = none
+  inform_address : c0.inform_address = none
+  known_tried : c0.known_tried = false
+  reboot_rejected : c0.reboot_rejected = false
+  now : c0.now = 0#u64
+  started_at : c0.started_at = 0#u64
+  request_at : c0.request_at = 0#u64
+  scratch_room : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c0.arenas.scratch = ok sc →
+    65507 ≤ sc.val.length
+
 /-- `Client.new` gives a stopped client with an empty queue, the
 configuration it checked and the memory it was given. -/
 theorem new_spec (config : ClientConfig) (arenas : Arenas M V D W S)
     (c0 : Client B M V D W S OFFERS OUT)
     (h : Client.new OFFERS OUT asRef cl inst config arenas = ok (some c0)) :
-    0 < OFFERS.val ∧ sound config OUT = ok true ∧ c0.config = config ∧ c0.arenas = arenas ∧
-      c0.phase = .Stopped ∧ c0.lease = none ∧ c0.candidate = none ∧ c0.remembered = none ∧
-      c0.offer_count = 0#usize ∧ c0.last_xid = none ∧
-      QueueProofs.Holds c0.outputs [] ∧
-      c0.next_at = none ∧ c0.chosen = none ∧ c0.inform_address = none ∧
-      c0.known_tried = false ∧ c0.reboot_rejected = false ∧ c0.now = 0#u64 ∧
-      c0.started_at = 0#u64 ∧ c0.request_at = 0#u64 ∧
-      (∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c0.arenas.scratch = ok sc →
-        65507 ≤ sc.val.length) := by
+    NewSpec inst config arenas c0 := by
   unfold Client.new at h
   split at h
   · simp [Result.ok.injEq] at h
@@ -400,8 +417,28 @@ theorem new_spec (config : ClientConfig) (arenas : Arenas M V D W S)
   obtain ⟨q', hq', hholds⟩ := QueueProofs.new_spec (Output B) OUT
   rw [hq'] at hq
   rw [Result.ok.injEq] at hq; subst hq
-  exact ⟨hpos, hb, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hholds, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, hroom⟩
+  exact {
+    offers_pos := hpos
+    sound := hb
+    config_eq := rfl
+    arenas_eq := rfl
+    phase := rfl
+    lease := rfl
+    candidate := rfl
+    remembered := rfl
+    offer_count := rfl
+    last_xid := rfl
+    queue := hholds
+    next_at := rfl
+    chosen := rfl
+    inform_address := rfl
+    known_tried := rfl
+    reboot_rejected := rfl
+    now := rfl
+    started_at := rfl
+    request_at := rfl
+    scratch_room := hroom
+  }
 
 
 /-- A stopped client with no lease, no lease under check and nothing to
@@ -429,61 +466,66 @@ theorem new_contract (config : ClientConfig) (arenas : Arenas M V D W S)
     (hnew : Client.new OFFERS OUT asRef cl inst config arenas = ok (some c0)) (entropy : E) :
     ∃ vals, Inv asRef inst EInst config vals entropy c0 ghost0 [] ∧
       Quiet asRef cl inst EInst entropy c0 := by
-  obtain ⟨hpos, hsound, hcfg, harena, hph, hl, hcand, hrem, hoc, hlx, hq, hnext, hch, hia, hkt,
-    hrr, hnow, hst, hreq, hscr⟩ := new_spec asRef cl inst config arenas c0 hnew
-  obtain ⟨vals, hv, hacc, -, -⟩ := DhcpClientEncode.new_accepted asRef cl inst config arenas c0 hnew
-  have hit : itemsOf c0.outputs = [] := itemsOf_empty _ hq
+  have hn := new_spec asRef cl inst config arenas c0 hnew
+  obtain ⟨vals, hv, hacc, ⟨-, -⟩⟩ := DhcpClientEncode.new_accepted asRef cl inst config arenas c0 hnew
+  have hit : itemsOf c0.outputs = [] := itemsOf_empty _ hn.queue
   have hquiet : Quiet asRef cl inst EInst entropy c0 :=
     DhcpEngineClient.fire_none asRef cl inst EInst c0 entropy
-      (stopped_timer_none asRef cl inst c0 hph hl hcand hnext)
+      (stopped_timer_none asRef cl inst c0 hn.phase hn.lease hn.candidate hn.next_at)
   refine ⟨vals, {
-    config_eq := hcfg
-    values := by rw [harena]; exact hv
-    sound := hsound
-    offers_pos := hpos
-    queue := by rw [hit]; exact hq
-    queue_room := by rw [hit]; simp [unchecked, hl]
+    config_eq := hn.config_eq
+    values := by rw [hn.arenas_eq]; exact hv
+    sound := hn.sound
+    offers_pos := hn.offers_pos
+    queue := by rw [hit]; exact hn.queue
+    queue_room := by rw [hit]; simp [unchecked, hn.lease]
     shape := {
-      lease_phase := by simp [hl]
-      candidate_phase := by simp [hcand]
-      offer_count_le := by rw [hoc]; simp
-      lease_times := by simp [hl]
-      candidate_times := by simp [hcand]
-      remembered_times := by simp [hrem]
-      started_le := by rw [hst]; simp
-      request_le := by rw [hreq]; simp
-      init_clean := by intro h; rw [hph] at h; rcases h with h | h <;> cases h
-      reboot_offers := by intro h; rw [hph] at h; cases h
-      lease_clean := by intro h; rw [hph] at h; simp [usesLease] at h
-      stopped_clean := fun _ => ⟨hl, hrem, hcand, hoc, hch⟩
-      requesting_chosen := by intro h; rw [hph] at h; cases h
-      rebooting_remembered := by intro h; rw [hph] at h; cases h
-      renewing_lease := by intro h; rw [hph] at h; rcases h with h | h <;> cases h
-      informing_address := by intro h; rw [hph] at h; cases h
-      inform_phase := by simp [hia]
-      reboot_ok := fun _ => hrr
-      known_dst := by intro h; rw [hph] at h; cases h
-      server_host := by intro l h; rw [hl, hrem, hcand] at h; simp at h
+      lease_phase := by simp [hn.lease]
+      candidate_phase := by simp [hn.candidate]
+      offer_count_le := by rw [hn.offer_count]; simp
+      lease_times := by simp [hn.lease]
+      candidate_times := by simp [hn.candidate]
+      remembered_times := by simp [hn.remembered]
+      started_le := by rw [hn.started_at]; simp
+      request_le := by rw [hn.request_at]; simp
+      init_clean := by intro h; rw [hn.phase] at h; rcases h with h | h <;> cases h
+      reboot_offers := by intro h; rw [hn.phase] at h; cases h
+      lease_clean := by intro h; rw [hn.phase] at h; simp [usesLease] at h
+      stopped_clean := fun _ => {
+        lease := hn.lease
+        remembered := hn.remembered
+        candidate := hn.candidate
+        offer_count := hn.offer_count
+        chosen := hn.chosen
+      }
+      requesting_chosen := by intro h; rw [hn.phase] at h; cases h
+      rebooting_remembered := by intro h; rw [hn.phase] at h; cases h
+      renewing_lease := by intro h; rw [hn.phase] at h; rcases h with h | h <;> cases h
+      informing_address := by intro h; rw [hn.phase] at h; cases h
+      inform_phase := by simp [hn.inform_address]
+      reboot_ok := fun _ => hn.reboot_rejected
+      known_dst := by intro h; rw [hn.phase] at h; cases h
+      server_host := by intro l h; rw [hn.lease, hn.remembered, hn.candidate] at h; simp at h
       xid_last := by
-        intro h; rw [hph] at h
+        intro h; rw [hn.phase] at h
         rcases h with h | h | h | h | h | h <;> cases h
-      offer_rows := by intro h; rw [hph] at h; cases h
-      chosen_ok := by intro o h; rw [hch] at h; cases h }
+      offer_rows := by intro h; rw [hn.phase] at h; cases h
+      chosen_ok := by intro o h; rw [hn.chosen] at h; cases h }
     accepted := hacc
-    start := fun _ => ⟨hph, hl, hcand, rfl⟩
+    start := fun _ => ⟨hn.phase, hn.lease, hn.candidate, rfl⟩
     last_state := by intro r hr; simp at hr
-    last_xid := by rw [hlx]; rfl
+    last_xid := by rw [hn.last_xid]; rfl
     retry := by intro _ _ _ h; simp [Dhcp.clientRetryContext] at h
     due := by intro r hr; simp at hr
     no_reuse := fun _ => rfl
-    scratch_room := hscr
+    scratch_room := hn.scratch_room
     tried := by
-      intro h; rw [hph] at h
+      intro h; rw [hn.phase] at h
       rcases h with h | h | h | h <;> cases h
     ctx_some := by
       intro h
-      simp [stateOf, hph, phaseOf, Dhcp.ClientState.retryWaiting] at h
-    now_le := by rw [hnow]; simp }, hquiet⟩
+      simp [stateOf, hn.phase, phaseOf, Dhcp.ClientState.retryWaiting] at h
+    now_le := by rw [hn.now]; simp }, hquiet⟩
 
 /-- A stage that is no step adds nothing to the run. -/
 theorem stepsOf_cons_none (g : Ghost) (st : Stage (Client B M V D W S OFFERS OUT))
@@ -518,7 +560,7 @@ theorem call_ok (hc : StageContracts (OFFERS := OFFERS) (OUT := OUT) asRef cl in
     · simpa only [stepsOf, List.append_nil] using hT
   cases a with
   | Tick ms =>
-    obtain ⟨-, hw, n, rest, hn, hle, hp, rfl⟩ := hcall
+    obtain ⟨-, hw, n, ⟨rest, hn, hle, ⟨hp, rfl⟩⟩⟩ := hcall
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨hinv₁, hs⟩ := hc.tick hlaw config vals entropy c g T ms n hinv
       ⟨hn0, by omega, by omega⟩ hn hle htime
@@ -528,7 +570,7 @@ theorem call_ok (hc : StageContracts (OFFERS := OFFERS) (OUT := OUT) asRef cl in
     rw [stepsOf_cons_none asRef inst g _ rest rfl]
     exact ⟨this.1, this.2.1, Or.inr this.2.2⟩
   | Receive m =>
-    obtain ⟨-, hw, hroom, c₁, rest, hi, hp, rfl⟩ := hcall
+    obtain ⟨-, hw, hroom, ⟨c₁, rest, hi, ⟨hp, rfl⟩⟩⟩ := hcall
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨⟨hinv₁, hnew⟩, ⟨hn1, he1, ht1⟩, hs⟩ := hc.receive hlaw config vals entropy c c₁ g T m
       hinv ⟨hn0, by omega, by omega⟩ hw hroom hquiet (hbuilt m rfl) hi
@@ -538,7 +580,7 @@ theorem call_ok (hc : StageContracts (OFFERS := OFFERS) (OUT := OUT) asRef cl in
     rw [stepsOf_cons asRef inst g, ← List.append_assoc]
     exact ⟨this.1, this.2.1, Or.inr this.2.2⟩
   | Probe addr r =>
-    obtain ⟨-, hw, hroom, ⟨l, hl, -⟩, c₁, rest, hr, hp, rfl⟩ := hcall
+    obtain ⟨-, hw, hroom, ⟨⟨l, hl, -⟩, c₁, rest, ⟨hr, hp, rfl⟩⟩⟩ := hcall
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨⟨hinv₁, hnew⟩, ⟨hn1, he1, ht1⟩, hs⟩ := hc.probe hlaw config vals entropy c c₁ g T l r
       hinv ⟨hn0, by omega, by omega⟩ hw hroom hquiet hl hr
@@ -548,7 +590,7 @@ theorem call_ok (hc : StageContracts (OFFERS := OFFERS) (OUT := OUT) asRef cl in
     rw [stepsOf_cons asRef inst g, ← List.append_assoc]
     exact ⟨this.1, this.2.1, Or.inr this.2.2⟩
   | Command cmd =>
-    obtain ⟨-, hw, hroom, c₁, rest, happ, hp, rfl⟩ := hcall
+    obtain ⟨-, hw, hroom, ⟨c₁, rest, happ, ⟨hp, rfl⟩⟩⟩ := hcall
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨⟨hinv₁, hnew⟩, ⟨hn1, he1, ht1⟩, hs⟩ := hc.command hlaw config vals entropy c c₁ g T cmd
       hinv ⟨hn0, by omega, by omega⟩ hw hroom hquiet happ
@@ -558,7 +600,7 @@ theorem call_ok (hc : StageContracts (OFFERS := OFFERS) (OUT := OUT) asRef cl in
     rw [stepsOf_cons asRef inst g, ← List.append_assoc]
     exact ⟨this.1, this.2.1, Or.inr this.2.2⟩
   | Drain =>
-    obtain ⟨-, hw, q, x, ra, rest, hpop, hra, hp, rfl⟩ := hcall
+    obtain ⟨-, hw, q, ⟨x, ra, rest, ⟨hpop, hra, hp, rfl⟩⟩⟩ := hcall
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨hinv₁, hs⟩ := hc.drain hlaw config vals entropy c g T x q ra hinv
       ⟨hn0, by omega, by omega⟩ hw hpop hra
@@ -602,6 +644,25 @@ theorem traceOf_prefix (stages : Nat → List (Stage (Client B M V D W S OFFERS 
     · subst h
       exact ⟨[], (List.append_nil _).symm⟩
 
+/-- Prefix invariant over the first `m` calls of a client run. -/
+structure RunOk (config : ClientConfig) (vals : Slice U8) (entropy : E)
+    (st : Nat → Client B M V D W S OFFERS OUT) (act : Nat → Action B) (obs : Nat → Observation B)
+    (m : Nat) : Prop where
+  call_spec : ∀ i < m, CallSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1))
+    (chosenStages asRef cl inst EInst entropy st act obs i)
+  inv : Inv asRef inst EInst config vals entropy (st m)
+    (traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) m).2
+    (traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) m).1
+  quiet : Quiet asRef cl inst EInst entropy (st m)
+  step_ok : ∀ i (hi : i < (traceOf asRef inst
+      (chosenStages asRef cl inst EInst entropy st act obs) m).1.length),
+    StepOk EInst config vals entropy
+      (traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) m).1 i hi
+  due_by : ∀ k ≤ m, DueBy (srcOf EInst entropy
+      (traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) m).1)
+    ((traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) k).1.map (·.1))
+    (st k).now.val
+
 /-- The first `m` calls of a run: each has its chosen `CallSpec` cut, `Inv`
 holds after them, every step meets `StepOk`, and no deadline was overdue
 after any of them. -/
@@ -614,68 +675,63 @@ theorem run_ok (hc : StageContracts (OFFERS := OFFERS) (OUT := OUT) asRef cl ins
     (hstep : ∀ i < n, Client.step asRef cl inst EInst (st i) entropy (act i) = ok (obs i, st (i + 1)))
     (htime : ∀ i < n, Timely asRef cl inst (st i) (act i))
     (hbuilt : ∀ i < n, ∀ m, act i = .Receive m → Built asRef m) :
-    ∀ m ≤ n,
-      (∀ i < m, CallSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1))
-        (chosenStages asRef cl inst EInst entropy st act obs i)) ∧
-      Inv asRef inst EInst config vals entropy (st m)
-        (traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) m).2
-        (traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) m).1 ∧
-      Quiet asRef cl inst EInst entropy (st m) ∧
-      (∀ i (hi : i < (traceOf asRef inst
-          (chosenStages asRef cl inst EInst entropy st act obs) m).1.length),
-        StepOk EInst config vals entropy
-          (traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) m).1 i hi) ∧
-      ∀ k ≤ m, DueBy (srcOf EInst entropy
-          (traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) m).1)
-        ((traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) k).1.map (·.1))
-        (st k).now.val := by
+    ∀ m ≤ n, RunOk asRef cl inst EInst config vals entropy st act obs m := by
   intro m
   induction m with
   | zero =>
     intro _
-    refine ⟨fun i hi => absurd hi (Nat.not_lt_zero i), hinv0, hquiet0, fun i hi => absurd hi (by simp [traceOf]),
-      fun k hk => ?_⟩
-    have hk0 : k = 0 := by omega
-    subst hk0
-    intro r hr
-    simp [traceOf] at hr
+    exact {
+      call_spec := fun i hi => absurd hi (Nat.not_lt_zero i)
+      inv := hinv0
+      quiet := hquiet0
+      step_ok := fun i hi => absurd hi (by simp [traceOf])
+      due_by := fun k hk => by
+        have hk0 : k = 0 := by omega
+        subst hk0
+        intro r hr
+        simp [traceOf] at hr
+    }
   | succ m ih =>
     intro hm
-    obtain ⟨hcs, hinv, hqm, hT, hdue⟩ := ih (by omega)
+    have hr := ih (by omega)
     have hex := step_spec asRef cl inst EInst entropy (st m) (st (m + 1)) (act m) (obs m)
-      hinv.queue (hstep m (by omega))
+      hr.inv.queue (hstep m (by omega))
     have hcm : CallSpec asRef cl inst EInst entropy (st m) (act m) (obs m) (st (m + 1))
         (chosenStages asRef cl inst EInst entropy st act obs m) := by
       unfold chosenStages
       rw [dite_eq_left_of_eq_true (eq_true hex)]
       exact Classical.choose_spec hex
     obtain ⟨hinv', hT', hq⟩ := call_ok asRef cl inst EInst hc hclone hlaw config vals entropy
-      (st m) (st (m + 1)) (act m) (obs m) _ _ _ hinv hT (htime m (by omega)) hqm
+      (st m) (st (m + 1)) (act m) (obs m) _ _ _ hr.inv hr.step_ok (htime m (by omega)) hr.quiet
       (hbuilt m (by omega)) hcm
-    rw [traceOf_succ asRef inst _ m]
-    refine ⟨?_, hinv', ?_, hT', ?_⟩
-    · intro i hi
-      rcases Nat.lt_or_ge i m with h | h
-      · exact hcs i h
-      · have : i = m := by omega
-        subst this
-        exact hcm
-    · rcases hq with ⟨-, hc'⟩ | hq
-      · rw [hc']; exact hqm
-      · exact hq
-    · intro k hk
-      rcases Nat.lt_or_eq_of_le hk with hlt | rfl
-      · obtain ⟨U, hU⟩ := traceOf_prefix asRef inst
-          (chosenStages asRef cl inst EInst entropy st act obs) k m (by omega)
-        have h' := hdue k (by omega)
-        rw [hU] at h' ⊢
-        exact dueBy_prefix EInst entropy _ U _ _ h'
-      · rw [traceOf_succ asRef inst _ m]
-        rcases hq with ⟨hss, hc'⟩ | hquiet
-        · rw [hss, hc']
-          simp only [stepsOf, List.append_nil]
-          exact hdue m le_rfl
-        · exact hc.idle hlaw config vals entropy _ _ _ hinv' hquiet
+    exact {
+      call_spec := fun i hi => by
+        rcases Nat.lt_or_ge i m with h | h
+        · exact hr.call_spec i h
+        · have : i = m := by omega
+          subst this
+          exact hcm
+      inv := by rw [traceOf_succ asRef inst _ m]; exact hinv'
+      quiet := by
+        rcases hq with ⟨-, hc'⟩ | hq
+        · rw [hc']; exact hr.quiet
+        · exact hq
+      step_ok := by rw [traceOf_succ asRef inst _ m]; exact hT'
+      due_by := fun k hk => by
+        rw [traceOf_succ asRef inst _ m]
+        rcases Nat.lt_or_eq_of_le hk with hlt | rfl
+        · obtain ⟨U, hU⟩ := traceOf_prefix asRef inst
+            (chosenStages asRef cl inst EInst entropy st act obs) k m (by omega)
+          have h' := hr.due_by k (by omega)
+          rw [hU] at h' ⊢
+          exact dueBy_prefix EInst entropy _ U _ _ h'
+        · rw [traceOf_succ asRef inst _ m]
+          rcases hq with ⟨hss, hc'⟩ | hquiet
+          · rw [hss, hc']
+            simp only [stepsOf, List.append_nil]
+            exact hr.due_by m le_rfl
+          · exact hc.idle hlaw config vals entropy _ _ _ hinv' hquiet
+    }
 
 /-- The top theorem of the DHCP client from its stage contracts. -/
 theorem meets_rfc_of (hc : StageContracts (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst) :
@@ -685,12 +741,12 @@ theorem meets_rfc_of (hc : StageContracts (OFFERS := OFFERS) (OUT := OUT) asRef 
   refine ⟨pol_random_must, ?_⟩
   intro config arenas c0 hnew entropy n st act obs h0 hstep htime hbuilt
   obtain ⟨vals, hinv0, hquiet0⟩ := new_contract asRef cl inst EInst config arenas c0 hnew entropy
-  obtain ⟨hcs, -, -, hT, hdue⟩ := run_ok asRef cl inst EInst hc hclone hlaw config vals entropy n st
+  have hrun := run_ok asRef cl inst EInst hc hclone hlaw config vals entropy n st
     act obs (by rw [h0]; exact hinv0) (by rw [h0]; exact hquiet0) hstep htime hbuilt n le_rfl
   refine ⟨chosenStages asRef cl inst EInst entropy st act obs,
-    fun i hi => callSpec_stagesOf asRef cl inst EInst entropy _ _ _ _ _ (hcs i hi), ?_⟩
+    fun i hi => callSpec_stagesOf asRef cl inst EInst entropy _ _ _ _ _ (hrun.call_spec i hi), ?_⟩
   dsimp only
-  exact ⟨runOk_of_stepOk EInst config vals entropy _ hT, hdue⟩
+  exact ⟨runOk_of_stepOk EInst config vals entropy _ hrun.step_ok, hrun.due_by⟩
 
 end Top
 

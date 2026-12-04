@@ -335,6 +335,24 @@ theorem usable_address_rfc (a : U32) (mask : Option U32) :
 
 /-! ## 2. Outgoing client messages (`Client.message`) -/
 
+local macro "factsMatch_of " h:term : term =>
+  `(by
+     obtain ⟨h1, h2, h3, hr⟩ := $h
+     obtain ⟨h4, h5⟩ := hr
+     exact ({ server_id := h1, lease_time := h2, renewal := h3, rebinding := h4, mask := h5 } :
+       DhcpEngineValues.FactsMatch _ _))
+
+local macro "clientRefines_of " h:term : term =>
+  `(by
+     obtain ⟨h1, h2, h3, hr⟩ := $h
+     obtain ⟨h4, h5, h6, h7⟩ := hr
+     exact ({ phase := h1, htype := h2, hw := h3, client_id := h4,
+              xid := h5, lease := h6, inform_addr := h7 } :
+       DhcpEngineClient.ClientRefines _ _ _))
+
+local notation "clientRefines_to " h:max =>
+  ⟨(h).phase, (h).htype, (h).hw, ⟨(h).client_id, (h).xid, (h).lease, (h).inform_addr⟩⟩
+
 section ClientRfc
 
 variable (B E M V D W S : Type)
@@ -404,12 +422,12 @@ theorem client_times_rfc (OFFERS OUT : Usize)
         Dhcp.LeaseTimesShould 0 self.request_at.val ack (specTimesLease yiaddr t)
       | none => ¬ ∃ l, Dhcp.LeaseFrom self.request_at.val ack l := by
   obtain ⟨r, hr, hpost⟩ :=
-    DhcpEngineValues.times_spec asRef cl inst self yiaddr facts ack hreq hyi hfacts
+    DhcpEngineValues.times_spec asRef cl inst self yiaddr facts ack hreq hyi (factsMatch_of hfacts)
   refine ⟨r, hr, ?_⟩
   cases r with
   | none =>
     rintro ⟨l, hl⟩
-    obtain ⟨-, hsid, hus, hexp, -, hhost⟩ := hl
+    obtain ⟨-, hsid, hus, ⟨hexp, -, hhost⟩⟩ := hl
     apply hpost
     refine ⟨fun h => ?_, ⟨l.server, hsid, hhost⟩, hus⟩
     rw [h] at hexp
@@ -438,7 +456,7 @@ theorem client_fuzz_rfc (OFFERS OUT : Usize)
         (fuzzed.expires.map UScalar.val) ∧
       Dhcp.LeaseTimesShould radius sentAt ack (specTimesLease yiaddr fuzzed) :=
   DhcpEngineValues.fuzz_lease_spec asRef cl inst entInst self entropy yiaddr facts times
-    sentAt ack hbounded hfacts hfrom hok hshould0
+    sentAt ack hbounded (factsMatch_of hfacts) hfrom hok hshould0
 
 /-- `Client.schedule_retry` obeys RFC 2131 §4.1 `Dhcp.BackoffShould`. -/
 theorem client_backoff_rfc (OFFERS OUT : Usize)
@@ -452,9 +470,9 @@ theorem client_backoff_rfc (OFFERS OUT : Usize)
       self'.next_at = some t ∧
       Dhcp.BackoffShould (if self.tries.val = 0 then 0 else self.tries.val - 1)
         (t.val - self.now.val) := by
-  obtain ⟨self', t, h, hnext, -, -, hbo⟩ :=
+  obtain ⟨r⟩ :=
     DhcpEngineSend.schedule_retry_backoff asRef cl inst entInst self entropy hnow hent hdraw
-  exact ⟨self', t, h, hnext, hbo⟩
+  exact ⟨r.client', r.next_at, r.result, ⟨r.next_at_eq, r.backoff_should⟩⟩
 
 /-- `Client.schedule_retry` and `Client.new_transaction` (under `XidPolicy.Random`)
 jointly satisfy RFC 2131 §4.1 `Dhcp.ClientRandomMust` (`Dhcp.BackoffMust` and
@@ -491,9 +509,9 @@ theorem client_renewal_wait_rfc (OFFERS OUT : Usize)
       Client.schedule_renewal asRef cl inst self (some tg) = ok self' ∧
       self'.next_at = some t ∧
       Dhcp.RenewWaitShould self.now.val tg.val (t.val - self.now.val) := by
-  obtain ⟨self', t, h, -, hnext, hrw⟩ :=
+  obtain ⟨self', t, h, ⟨-, hnext, hrw⟩⟩ :=
     DhcpEngineSend.schedule_renewal_wait asRef cl inst self tg hbound
-  exact ⟨self', t, h, hnext, hrw⟩
+  exact ⟨self', t, h, ⟨hnext, hrw⟩⟩
 
 /-- `Client.restart` obeys `Dhcp.StartDelayShould` (`delay = 0`) and
 `Dhcp.DeclineRestartShould` (`delay = 10000`). -/
@@ -535,7 +553,7 @@ theorem client_expiry_must_rfc (OFFERS OUT : Usize)
         | Timer.Start => .boot none self.now.val
         | Timer.Retry => .retransmit self.now.val
         | Timer.GiveUp => .giveUp self.now.val) t) :=
-  DhcpEngineClient.timer_expiry_must_spec asRef cl inst self s offer t href ht
+  DhcpEngineClient.timer_expiry_must_spec asRef cl inst self s offer t (clientRefines_of href) ht
 
 /-- `Client.tick` on an expiring lease transitions to `Init`, clears `lease`, emits
 `StopAddress`, preserves `clientRefines`, and witnesses `Dhcp.ClientStep` (`.expire`). -/
@@ -561,8 +579,12 @@ theorem client_tick_expire_rfc (OFFERS OUT : Usize)
       self'.outputs = q' ∧
       QueueProofs.Holds q' (xs ++ [.Notice (.StopAddress l.configuration.address)]) ∧
       Dhcp.ClientStep s (.expire self'.now.val) s' [] :=
-  DhcpEngineClient.tick_expire_spec asRef cl inst EInst self entropy elapsed l exp xs
-    hq hroom hl hexp hn he htries hdue x hb s href huse
+  by
+    obtain ⟨r⟩ := DhcpEngineClient.tick_expire_spec asRef cl inst EInst self entropy elapsed l exp xs
+      hq hroom hl hexp hn he htries hdue x hb s (clientRefines_of href) huse
+    exact ⟨r.client', r.outputs, r.state',
+      ⟨r.result, clientRefines_to r.refines, r.phase,
+        ⟨r.lease, r.now, r.outputs_eq, ⟨r.queue_holds, r.step⟩⟩⟩⟩
 
 /-- `Client.fire` in `Bound` at T1 transitions to `Renewing`, unicasts a renewal
 request to `l.server`, preserves `clientRefines`, and satisfies `Dhcp.ClientStep`
@@ -602,8 +624,14 @@ theorem client_fire_renew_rfc (OFFERS OUT : Usize)
       Dhcp.ClientDestOk (.requestRenewing (specLease l).addr (specLease l).server)
         (self.config.known_server.map (fun x => u32Of x))
         (specSendDest send) :=
-  DhcpEngineClient.fire_renew_spec asRef cl inst EInst self entropy l t1 xs
-    hq hroom hp hl hc vals hknown hsrv hn he hnotexp ht1 hdue ht2b hexpb w hw s href
+  by
+    obtain ⟨r⟩ := DhcpEngineClient.fire_renew_spec asRef cl inst EInst self entropy l t1 xs
+      hq hroom hp hl hc vals hknown hsrv hn he hnotexp ht1 hdue ht2b hexpb w hw s (clientRefines_of href)
+    exact ⟨r.client', r.send, r.outputs,
+      ⟨r.state', r.result, clientRefines_to r.refines,
+        ⟨r.phase, r.outputs_eq, r.queue_holds,
+          ⟨r.send_destination, r.send_ciaddr, r.step,
+            ⟨r.timers_must, r.send_must, r.dest_ok⟩⟩⟩⟩⟩
 
 /-- `Client.fire` in `Renewing` at T2 transitions to `Rebinding`, broadcasts a rebind
 request, preserves `clientRefines`, and satisfies `Dhcp.ClientStep` (`.timeT2`),
@@ -642,8 +670,14 @@ theorem client_fire_rebind_rfc (OFFERS OUT : Usize)
       Dhcp.ClientDestOk (.requestRebinding (specLease l).addr)
         (self.config.known_server.map (fun x => u32Of x))
         (specSendDest send) :=
-  DhcpEngineClient.fire_rebind_spec asRef cl inst EInst self entropy l t2 xs
-    hq hroom hp hl hc vals hknown hn he hnotexp ht2 hdue ht2b hexpb w hw s href
+  by
+    obtain ⟨r⟩ := DhcpEngineClient.fire_rebind_spec asRef cl inst EInst self entropy l t2 xs
+      hq hroom hp hl hc vals hknown hn he hnotexp ht2 hdue ht2b hexpb w hw s (clientRefines_of href)
+    exact ⟨r.client', r.send, r.outputs,
+      ⟨r.state', r.result, clientRefines_to r.refines,
+        ⟨r.phase, r.outputs_eq, r.queue_holds,
+          ⟨r.send_destination, r.send_ciaddr, r.step,
+            ⟨r.timers_must, r.send_must, r.dest_ok⟩⟩⟩⟩⟩
 
 /-- `Client.input` on a matching `DHCPNAK` transitions to `Init`, drops `lease`/
 `chosen`/`remembered`, preserves `clientRefines`, and witnesses `Dhcp.ClientStep`
@@ -681,10 +715,12 @@ theorem client_input_nak_rfc (OFFERS OUT : Usize)
       self'.next_at = some t ∧
       self.now.val + 1000 ≤ t.val ∧
       Dhcp.ClientStep s (.recv rd.msg false self.now.val) s' [] := by
-  obtain ⟨rd, self', t, s', hrd, hin, href', hp', hl', hc', hr', hn', hlo, -, -, hstep⟩ :=
-    DhcpEngineClient.input_nak_spec asRef cl inst EInst self entropy message sl xs
-      hq hroom hasRef hdec hlaw hscr hvlaw hp hkind hxid hn he x hb s href hmatchIn
-  exact ⟨rd, self', t, s', hrd, hin, href', hp', hl', hc', hr', hn', hlo, hstep⟩
+  obtain ⟨r⟩ := DhcpEngineClient.input_nak_spec asRef cl inst EInst self entropy message sl xs
+    hq hroom hasRef hdec hlaw hscr hvlaw hp hkind hxid hn he x hb s (clientRefines_of href) hmatchIn
+  exact ⟨r.decoded, r.client', r.next_at,
+    ⟨r.state', r.decode_ok, r.result,
+      ⟨clientRefines_to r.refines, r.phase, r.lease,
+        ⟨r.chosen, r.remembered, r.next_at_eq, ⟨r.delay_lo, r.step⟩⟩⟩⟩⟩
 
 /-- `Client.probe` with `ProbeResult.Clear` binds the candidate lease to `Bound`,
 queues `Initialized` + `AnnounceAddress`, preserves `clientRefines`, and witnesses
@@ -725,8 +761,13 @@ theorem client_probe_clear_rfc (OFFERS OUT : Usize)
       Dhcp.ClientStep s (.recv ack false self.now.val) s' [] ∧
       Dhcp.ClientAnnounceShould (fun a => a = u32Of cand.configuration.address) s
         (.recv ack false self.now.val) s' :=
-  DhcpEngineClient.probe_clear_spec asRef cl inst EInst self entropy cand xs
-    hcl hq hOUT hlen hn he htries hcand hnotexp hnott2 hnott1 s ack href hsp hsm hmt hlo hnoReuse
+  by
+    obtain ⟨r⟩ := DhcpEngineClient.probe_clear_spec asRef cl inst EInst self entropy cand xs
+      hcl hq hOUT hlen hn he htries hcand hnotexp hnott2 hnott1 s ack (clientRefines_of href) hsp hsm hmt hlo hnoReuse
+    exact ⟨r.client', r.outputs, r.state',
+      ⟨r.result, clientRefines_to r.refines, r.phase,
+        ⟨r.lease, r.candidate, r.outputs_eq,
+          ⟨r.queue_holds, r.step, r.announce_should⟩⟩⟩⟩
 
 /-- `Client.probe` with `ProbeResult.InUse` sends `DHCPDECLINE`, restarts after at least
 10 s (`Dhcp.DeclineRestartShould`), preserves `clientRefines`, and satisfies
@@ -778,8 +819,16 @@ theorem client_probe_in_use_rfc (OFFERS OUT : Usize)
       (send.xid = w ∨
         (self.config.transaction_identifiers = .Sequential ∧
           ∃ prev, self.last_xid = some prev ∧ send.xid = U32.wrapping_add prev 1#u32)) :=
-  DhcpEngineClient.probe_in_use_spec asRef cl inst EInst self entropy cand xs
-    hq hOUT hlen vals hknown hn he htries hcand w hw x hb s ack href hsp hsm hmt hleaseOf hsrv
+  by
+    obtain ⟨r⟩ := DhcpEngineClient.probe_in_use_spec asRef cl inst EInst self entropy cand xs
+      hq hOUT hlen vals hknown hn he htries hcand w hw x hb s ack (clientRefines_of href) hsp hsm hmt hleaseOf hsrv
+    exact ⟨r.client', r.send, r.outputs,
+      ⟨r.next_at, r.state', r.result,
+        ⟨clientRefines_to r.refines, r.phase, r.lease,
+          ⟨r.candidate, r.next_at_eq, r.decline_restart,
+            ⟨r.outputs_eq, r.queue_holds, r.send_kind,
+              ⟨r.send_requested_ip, r.send_server_id, r.step,
+                ⟨r.send_must, r.dest_ok, r.xid_rule⟩⟩⟩⟩⟩⟩⟩
 
 /-- `Client.command` with `Command.Release` sends `DHCPRELEASE` to the server, drops the
 lease, emits `StopAddress`, preserves `clientRefines`, and satisfies `Dhcp.ClientStep`
@@ -823,8 +872,15 @@ theorem client_command_release_rfc (OFFERS OUT : Usize)
       (send.xid = w ∨
         (self.config.transaction_identifiers = .Sequential ∧
           ∃ prev, self.last_xid = some prev ∧ send.xid = U32.wrapping_add prev 1#u32)) :=
-  DhcpEngineClient.command_release_spec asRef cl inst EInst self entropy l xs
-    hq hOUT hlen vals hknown hsrv hn he htries hl w hw s href hsp
+  by
+    obtain ⟨r⟩ := DhcpEngineClient.command_release_spec asRef cl inst EInst self entropy l xs
+      hq hOUT hlen vals hknown hsrv hn he htries hl w hw s (clientRefines_of href) hsp
+    exact ⟨r.client', r.send, r.outputs,
+      ⟨r.state', r.result, clientRefines_to r.refines,
+        ⟨r.phase, r.lease, r.outputs_eq,
+          ⟨r.queue_holds, r.send_kind, r.send_ciaddr,
+            ⟨r.send_server_id, r.send_destination, r.step,
+              ⟨r.send_must, r.dest_ok, r.xid_rule⟩⟩⟩⟩⟩⟩
 
 /-- `Client.command` with `Command.Inform addr` on a valid `Dhcp.hostAddress` transitions
 `Stopped` to `Informing`, sends `DHCPINFORM`, preserves `clientRefines`, and satisfies
@@ -867,8 +923,15 @@ theorem client_command_inform_rfc (OFFERS OUT : Usize)
       Dhcp.ClientDestOk (.inform (u32Of addr))
         (self.config.known_server.map (fun x => u32Of x))
         (specSendDest send) :=
-  DhcpEngineClient.command_inform_spec asRef cl inst EInst self entropy addr xs
-    hq hOUT hlen vals hknown hn he htries hp hl hc hhost w hw hbj s href
+  by
+    obtain ⟨r⟩ := DhcpEngineClient.command_inform_spec asRef cl inst EInst self entropy addr xs
+      hq hOUT hlen vals hknown hn he htries hp hl hc hhost w hw hbj s (clientRefines_of href)
+    exact ⟨r.client', r.send, r.outputs,
+      ⟨r.next_at, r.state', r.result,
+        ⟨clientRefines_to r.refines, r.phase, r.inform_address,
+          ⟨r.next_at_eq, r.delay_lo, r.outputs_eq,
+            ⟨r.queue_holds, r.send_kind, r.send_ciaddr,
+              ⟨r.send_source, r.step, r.send_must, r.dest_ok⟩⟩⟩⟩⟩⟩
 
 end ClientRfc
 

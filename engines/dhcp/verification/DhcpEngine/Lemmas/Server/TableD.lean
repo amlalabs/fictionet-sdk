@@ -28,7 +28,7 @@ variable {M B O D J : Type}
 theorem as_ref_view {X T : Type} {r : core.convert.AsRef X (Slice T)}
     {m : core.convert.AsMut X (Slice T)} (hl : Machines.Storage.SliceLawful r m) (x : X) :
     ∃ s, core.convert.AsRef.as_ref r x = ok s ∧ viewOf r x = s.val := by
-  obtain ⟨s, back, hs, _, _⟩ := hl x
+  obtain ⟨s, back, hs, ⟨_, _⟩⟩ := hl x
   exact ⟨s, hs, by simp [viewOf, hs]⟩
 
 /-- The first `n` rows of a slice. -/
@@ -414,25 +414,33 @@ theorem bound_elsewhere_loop_spec (rows : Slice server.Binding) (len : Usize) (p
 
 /-! ## The tables of a server -/
 
+/-- Result of `Server::tables`: the slice views of rows in use and the clock. -/
+structure TablesResult (inst : server.Memory M B O D J) (s : server.Server M B O D J) where
+  tables : server.receive.Tables
+  result : server.receive.Server.tables inst s = ok tables
+  bindings : tables.bindings.val = rowsOf inst s
+  offers : tables.offers.val = offersOf inst s
+  declined : tables.declined.val = declinedOf inst s
+  now_ms : tables.now_ms = s.now_ms
+
 /-- `tables`: the rows in use and the clock. -/
 theorem tables_spec (inst : server.Memory M B O D J) (config : server.config.Config)
     (s : server.Server M B O D J) (laws : Laws inst) (inv : Inv inst config s) :
-    ∃ t, server.receive.Server.tables inst s = ok t ∧ t.bindings.val = rowsOf inst s ∧
-      t.offers.val = offersOf inst s ∧ t.declined.val = declinedOf inst s ∧
-      t.now_ms = s.now_ms := by
+    Nonempty (TablesResult inst s) := by
   obtain ⟨sb, hsb, hvb⟩ := as_ref_view laws.bindings s.arenas.bindings
   obtain ⟨so, hso, hvo⟩ := as_ref_view laws.offers s.arenas.offers
   obtain ⟨sd, hsd, hvd⟩ := as_ref_view laws.declined s.arenas.declined
   obtain ⟨tb, htb, htbv⟩ := index_to sb s.bindings_len (by rw [← hvb]; exact inv.blen)
   obtain ⟨tof, hto, htov⟩ := index_to so s.offers_len (by rw [← hvo]; exact inv.olen)
   obtain ⟨td, htd, htdv⟩ := index_to sd s.declined_len (by rw [← hvd]; exact inv.dlen)
-  refine ⟨{ bindings := tb, offers := tof, declined := td, now_ms := s.now_ms }, ?_,
-    ?_, ?_, ?_, rfl⟩
-  · unfold server.receive.Server.tables
-    simp only [hsb, bind_ok, htb, hso, hto, hsd, htd]
-  · simp [rowsOf, htbv, hvb]
-  · simp [offersOf, htov, hvo]
-  · simp [declinedOf, htdv, hvd]
+  exact ⟨{
+    tables := { bindings := tb, offers := tof, declined := td, now_ms := s.now_ms }
+    result := by unfold server.receive.Server.tables; simp only [hsb, bind_ok, htb, hso, hto, hsd, htd]
+    bindings := by simp [rowsOf, htbv, hvb]
+    offers := by simp [offersOf, htov, hvo]
+    declined := by simp [declinedOf, htdv, hvd]
+    now_ms := rfl
+  }⟩
 
 /-- `may_give` on a table accepts `a`: no declined row holds it, and every
 row holding a live lease of it is the binding of `key` on pool row `p`. -/
@@ -475,12 +483,13 @@ theorem may_give_spec (inst : server.Memory M B O D J)
     ∃ v, server.receive.Server.may_give inst s p key a = ok v ∧
       (v = true → (∀ d ∈ declinedOf inst s, d.address ≠ a) ∧
         ∀ b ∈ rowsOf inst s, boundToOther p key a (nowOf s) b = false) := by
-  obtain ⟨t, ht, htb, _, htd, htn⟩ := tables_spec inst config s laws inv
-  obtain ⟨v, hv, hvv⟩ := may_give_tables_spec t p key hk
-    (fun b hb => (inv.rows b (by rw [← htb]; exact hb)).key) a
-  refine ⟨v, by rw [server.receive.Server.may_give, ht, bind_ok, hv], fun h => ?_⟩
+  obtain ⟨rt⟩ := tables_spec inst config s laws inv
+  obtain ⟨v, hv, hvv⟩ := may_give_tables_spec rt.tables p key hk
+    (fun b hb => (inv.rows b (by rw [← rt.bindings]; exact hb)).key) a
+  refine ⟨v, by rw [server.receive.Server.may_give, rt.result, bind_ok, hv], fun h => ?_⟩
   obtain ⟨h1, h2⟩ := hvv h
-  rw [htd, htb, htn] at *
+  rw [rt.declined] at h1
+  rw [rt.bindings, rt.now_ms] at h2
   exact ⟨h1, h2⟩
 
 /-! ## The spec's database -/
@@ -522,7 +531,7 @@ theorem dbOf_active (inst : server.Memory M B O D J)
       have hm := List.mem_of_find?_eq_some hf
       have hp := List.find?_some hf
       simp only [beq_iff_eq] at hp
-      refine ⟨b, hm, rfl, by rw [← inv.cfg]; exact hp, ?_⟩
+      refine ⟨b, hm, rfl, ⟨by rw [← inv.cfg]; exact hp, ?_⟩⟩
       rw [activeB_iff]
       simpa using hc
     · simp at h
@@ -538,7 +547,7 @@ theorem mayGive_of (inst : server.Memory M B O D J)
   · rintro ⟨d, hdm, hda⟩
     exact hd d hdm (ip_inj hda)
   · intro k' hk' bb hbb hba
-    obtain ⟨b, hbm, rfl, hsk, hact⟩ := dbOf_active inst config s inv k' bb (nowOf s) hbb
+    obtain ⟨b, hbm, rfl, ⟨hsk, hact⟩⟩ := dbOf_active inst config s inv k' bb (nowOf s) hbb
     have hb' := hb b hbm
     have hba' : b.address = a := ip_inj hba
     simp only [boundToOther, hact, hba', decide_true, Bool.true_and, Bool.not_eq_false'] at hb'

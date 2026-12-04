@@ -36,17 +36,19 @@ theorem read_total (payload arena : Slice U8) (hroom : 196521 ≤ arena.val.leng
   cases dr with
   | Err e => exact ⟨_, rfl⟩
   | Ok m =>
-  obtain ⟨rd0, okq, -, hdir, -⟩ := DhcpRfc.direction_rfc payload m hdr
+  obtain ⟨rd0, okq, -, ⟨hdir, -⟩⟩ := DhcpRfc.direction_rfc payload m hdr
   simp only [hdir, bind_ok]
   cases okq with
   | false => exact ⟨_, rfl⟩
   | true =>
-  obtain ⟨s2, a1, hs, hl1, -⟩ := DhcpServerRead.scalars_spec payload m arena hdr hroom
-  simp only [↓reduceIte, hs, bind_ok, uncurry]
-  obtain ⟨l, a2, hlo, -⟩ := DhcpServerRead.lists_spec payload m a1 hdr (by omega)
-  obtain ⟨-, -, -, -, -, hl⟩ := DhcpServerRead.msg_spec payload m hdr
+  obtain ⟨rs⟩ := DhcpServerRead.scalars_spec payload m arena hdr hroom
+  have hl1 := rs.arena_len
+  simp only [↓reduceIte, rs.result, bind_ok, uncurry]
+  obtain ⟨rl⟩ := DhcpServerRead.lists_spec payload m rs.arena' hdr (by omega)
+  obtain ⟨rm⟩ := DhcpServerRead.msg_spec payload m hdr
+  have hl := rm.len_ge
   obtain ⟨a, ha, -⟩ := DhcpServerRead.chaddr_spec payload (by omega)
-  simp only [hlo, bind_ok, uncurry, ha]
+  simp only [rl.result, bind_ok, uncurry, ha]
   exact ⟨_, rfl⟩
 
 /-- `receive` returns from every invariant state. -/
@@ -61,7 +63,7 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
   have hroom : 548 ≤ out.val.length := by
     simp only [server.budget.REPLY_BYTES_MAX, Slice.len] at hlen
     scalar_tac
-  obtain ⟨sl, back, hsl, hmut, hback⟩ := laws.joined s.arenas.joined
+  obtain ⟨sl, back, hsl, ⟨hmut, hback⟩⟩ := laws.joined s.arenas.joined
   have hsll : 196521 ≤ sl.val.length := by
     have := hinv.joined
     simp only [viewOf, hsl, Result.match.ok] at this
@@ -79,7 +81,8 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
     have hj1 : joinedOf inst (DhcpServerCall.withJoined s (back a')) = a'.val := hview
     have prem : Premises inst config (DhcpServerCall.withJoined s (back a')) r
         (msgOf (octs payload.val)) out :=
-      ⟨laws, hinv1, hj1 ▸ hreq, hroom, hj1 ▸ hkey, hj1 ▸ hreqs⟩
+      { laws := laws, inv := hinv1, req := hj1 ▸ hreq, out_len := hroom,
+        key_facts := hj1 ▸ hkey, reqs_facts := hj1 ▸ hreqs }
     simp only
     cases hk : r.kind with
     | Discover =>
@@ -88,12 +91,12 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
       exact DhcpServerTotalRequest.request_total inst config _ r _ iface out prem hk
     | Decline =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.decline_total inst laws config _ hinv1 r _
-        iface prem.2.2.1 prem.2.2.2.2.1
+        iface prem.req prem.key_facts
       rw [hc, DhcpServerDraft.bind_ok₂]
       exact ⟨_, rfl⟩
     | Release =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.release_total inst laws config _ hinv1 r _
-        iface prem.2.2.1 prem.2.2.2.2.1
+        iface prem.req prem.key_facts
       rw [hc, DhcpServerDraft.bind_ok₂]
       exact ⟨_, rfl⟩
     | Inform =>

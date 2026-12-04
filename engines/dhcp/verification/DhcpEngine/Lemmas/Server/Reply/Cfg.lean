@@ -108,7 +108,9 @@ theorem param_sound_spec (values : Slice U8) (code : U8) (sp : server.config.Spa
         have hl : sp.length.val ≤ 255 := by
           have : ¬ (255 < sp.length.val) := h255
           omega
-        refine ⟨hcfg, h58, h59, by unfold SpanIn; omega, hl, fun s hs => ?_⟩
+        refine {
+          config := hcfg, not58 := h58, not59 := h59,
+          inside := by unfold SpanIn; omega, len := hl, valid := fun s hs => ?_ }
         simp only [↓reduceIte, hs, bind_ok] at h
         exact h
     · simp [hin] at h
@@ -440,8 +442,11 @@ theorem cfg_of_sound (c : server.config.Config) (h : server.config.sound c = ok 
   have hp := pools_loop_spec c.pools _ 0#usize rfl hb
   obtain ⟨hid, hka⟩ := settings_spec c hb1
   obtain ⟨hsn, hfl⟩ := boot_spec c hb2
-  refine ⟨fun i hi => (hp i hi (by simp)).1, fun i j hi hj hij => (hp i hi (by simp)).2 j hj hij,
-    ?_, ?_, ?_, ?_, hid, hka, hsn, hfl, hb7, h⟩
+  refine {
+    network := fun i hi => (hp i hi (by simp)).1,
+    disjoint := fun i j hi hj hij => (hp i hi (by simp)).2 j hj hij,
+    explicit := ?_, clients := ?_, classes := ?_, subnets := ?_,
+    idmax := hid, keepalive := hka, sname := hsn, file := hfl, vendor := hb7, fits := h }
   · intro r hr
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
     exact explicit_loop_spec c.values c.explicit _ 0#usize rfl hb3 j hj (by simp)

@@ -100,9 +100,11 @@ theorem retry_start (config : ClientConfig) (vals : Slice U8) (entropy : E)
   obtain ⟨hroom, hretry⟩ := fire_retry asRef cl inst EInst entropy c c₁ ht hf
   have he : c.entropy_index.val < 2 ^ 63 := by have := hfresh.2.1; omega
   have htr : c.tries.val < 2 ^ 63 := by have := hfresh.2.2; omega
-  obtain ⟨x, i, ei2, hx, hi, hei, hs⟩ := retry_inv asRef cl inst EInst entropy c c₁ he htr hretry
-  exact ⟨x, i, ei2, hcand, hnext, hlease, hph,
-    output_room_inv asRef cl inst c _ hinv.queue hroom, hx, hi, hei, hs⟩
+  obtain ⟨x, i, ei2, ⟨hx, hi, hei, hs⟩⟩ := retry_inv asRef cl inst EInst entropy c c₁ he htr hretry
+  exact ⟨x, i, ei2, {
+    cand := hcand, next := hnext, lease := hlease, phase := hph,
+    room := output_room_inv asRef cl inst c _ hinv.queue hroom,
+    pick := hx, tries := hi, draws := hei, send := hs }⟩
 
 end RetryStart
 

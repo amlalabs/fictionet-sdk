@@ -43,7 +43,7 @@ theorem optBytes_length (c : UInt8) (o : Option Dhcp.Bytes) :
 theorem wrote_nil {fx : dhcp.Fixed} {sn fl : Slice U8} {w : dhcp.Writer} {out : Slice U8}
     {E : Dhcp.Bytes} (he : Emitted fx sn fl w out E) :
     Wrote fx sn fl w out E [] (ok (true, w, out)) :=
-  ⟨w, out, rfl, rfl, rfl, by rw [List.append_nil]; exact he⟩
+  ⟨w, out, rfl, ⟨rfl, rfl, by rw [List.append_nil]; exact he⟩⟩
 
 /-- Two calls in a row, the second only when the first succeeds. -/
 theorem wrote_seq {fx : dhcp.Fixed} {sn fl : Slice U8} {w : dhcp.Writer} {out : Slice U8}
@@ -56,9 +56,9 @@ theorem wrote_seq {fx : dhcp.Fixed} {sn fl : Slice U8} {w : dhcp.Writer} {out : 
       (do
         let (b, w1, out1) ← r1
         if b then k w1 out1 else ok (false, w1, out1)) := by
-  obtain ⟨w1, out1, hr1, hl1, hn1, he1⟩ := h1
-  obtain ⟨w2, out2, hr2, hl2, hn2, he2⟩ := h2 w1 out1 he1 hl1 hn1
-  refine ⟨w2, out2, ?_, by rw [hl2, hl1], by rw [hn2, hn1], by rw [← List.append_assoc]; exact he2⟩
+  obtain ⟨w1, out1, hr1, ⟨hl1, hn1, he1⟩⟩ := h1
+  obtain ⟨w2, out2, hr2, ⟨hl2, hn2, he2⟩⟩ := h2 w1 out1 he1 hl1 hn1
+  refine ⟨w2, out2, ?_, ⟨by rw [hl2, hl1], by rw [hn2, hn1], by rw [← List.append_assoc]; exact he2⟩⟩
   rw [hr1, bind_ok₃]
   simp only [↓reduceIte]
   exact hr2
@@ -69,9 +69,9 @@ theorem put_spec {fx : dhcp.Fixed} {sn fl : Slice U8} {w : dhcp.Writer} {out : S
     (h0 : code ≠ 0#u8) (h52 : code ≠ 52#u8) (h255 : code ≠ 255#u8)
     (hroom : 240 + E.length + minTlvCost value.val.length < w.limit.val) :
     Wrote fx sn fl w out E (chunksBytes (ofW code) (wire value)) (put w code value out) := by
-  obtain ⟨w', out', hopt, hlim, hl, he'⟩ :=
+  obtain ⟨w', out', hopt, ⟨hlim, hl, he'⟩⟩ :=
     emitted_option fx sn fl w out E he code value h0 h52 h255 (by rw [he.pos]; omega)
-  refine ⟨w', out', ?_, hlim, hl, he'⟩
+  refine ⟨w', out', ?_, ⟨hlim, hl, he'⟩⟩
   unfold put
   rw [hopt, bind_ok₃]
 
@@ -268,8 +268,8 @@ theorem wrote_trans {fx : dhcp.Fixed} {sn fl : Slice U8} {w w1 : dhcp.Writer}
     {out out1 : Slice U8} {E B1 B2 : Dhcp.Bytes} {r : Result (Bool × dhcp.Writer × Slice U8)}
     (hl : w1.limit = w.limit) (hn : out1.val.length = out.val.length)
     (h : Wrote fx sn fl w1 out1 (E ++ B1) B2 r) : Wrote fx sn fl w out E (B1 ++ B2) r := by
-  obtain ⟨w2, out2, hr, hl2, hn2, he2⟩ := h
-  exact ⟨w2, out2, hr, by rw [hl2, hl], by rw [hn2, hn], by rw [← List.append_assoc]; exact he2⟩
+  obtain ⟨w2, out2, hr, ⟨hl2, hn2, he2⟩⟩ := h
+  exact ⟨w2, out2, hr, ⟨by rw [hl2, hl], by rw [hn2, hn], by rw [← List.append_assoc]; exact he2⟩⟩
 
 /-- The length of the instances: two octets more per instance. -/
 theorem fbytes_length_ge (a b : List U8) (ha : a.length = 255) :
@@ -314,7 +314,7 @@ theorem filtered_loop_spec (prl : Slice U8) {fx : dhcp.Fixed} {sn fl : Slice U8}
         simp only [hkeep', ↓reduceIte]
         simp only [hkeep, ↓reduceIte] at hrest
         rw [hrest] at hroom ⊢
-        obtain ⟨x, back, hmut, -, hback⟩ := DhcpEncode.array_index_mut_ok chunk n (by
+        obtain ⟨x, back, hmut, ⟨-, hback⟩⟩ := DhcpEncode.array_index_mut_ok chunk n (by
           change n.val < 255; omega)
         rw [hmut, bind_ok₂]
         obtain ⟨n1, hn1, hn1v⟩ := Library.ok_of_spec
@@ -335,7 +335,7 @@ theorem filtered_loop_spec (prl : Slice U8) {fx : dhcp.Fixed} {sn fl : Slice U8}
             rw [to_slice_wire, hall]
           have hs_len : (Std.Array.to_slice (back c)).val.length = 255 := to_slice_length _
           have hge := fbytes_length_ge (pend ++ [c]) rest hplen
-          obtain ⟨w1, out1, hput, hl1, hn1', he1⟩ :=
+          obtain ⟨w1, out1, hput, ⟨hl1, hn1', he1⟩⟩ :=
             put_spec he 55#u8 (Std.Array.to_slice (back c)) (by decide) (by decide) (by decide)
               (by rw [hs_len]; change 240 + E.length + 257 < w.limit.val; omega)
           rw [hput, bind_ok₃]

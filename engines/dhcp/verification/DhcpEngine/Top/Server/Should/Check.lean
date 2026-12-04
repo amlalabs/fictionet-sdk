@@ -98,10 +98,10 @@ theorem witness :
           else server.Server.receive inst (st i) (payload i) (iface i) (out i) =
             ok (outcome i, st (i + 1), out' i))
       (i : Nat) (_ : i < n), True :=
-  ⟨Unit, Slice server.Binding, Slice server.Offer, Slice server.Declined, Slice U8, mem, lawful _,
-    lawful _, lawful _, lawful _, cfg, arenas0, 1000#u64, restored0, s0, new_ok, 1, fun _ => s0, fun _ => true,
-    fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8, fun _ => 0#u32,
-    fun _ => Slice.new U8, fun _ => .Silent, fun _ => Slice.new U8, rfl,
-    (fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), 0, by omega, trivial⟩
+  ⟨Unit, Slice server.Binding, Slice server.Offer, ⟨Slice server.Declined, Slice U8, mem, ⟨lawful _,
+    lawful _, lawful _, ⟨lawful _, cfg, arenas0, ⟨1000#u64, restored0, s0, ⟨new_ok, 1, fun _ => s0, ⟨fun _ => true,
+    fun _ => 18446744073709551615#u64, fun _ => false, ⟨fun _ => Slice.new U8, fun _ => 0#u32,
+    fun _ => Slice.new U8, ⟨fun _ => .Silent, fun _ => Slice.new U8, rfl,
+    ⟨(fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), 0, by omega, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 end DhcpServerShouldCheck

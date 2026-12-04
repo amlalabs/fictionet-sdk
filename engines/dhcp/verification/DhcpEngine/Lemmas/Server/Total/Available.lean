@@ -71,9 +71,9 @@ structure TablesOk (t : server.receive.Tables) : Prop where
 theorem tables_ok (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D J) (inv : Inv inst config s) :
     ∃ t, server.receive.Server.tables inst s = ok t ∧ TablesOk t := by
-  obtain ⟨t, ht, htb, hto, -, -⟩ := tables_spec inst config s laws inv
-  refine ⟨t, ht, ⟨fun b hb => (inv.rows b (by rw [← htb]; exact hb)).key,
-    fun o ho => (inv.offers o (by rw [← hto]; exact ho)).key⟩⟩
+  obtain ⟨rt⟩ := tables_spec inst config s laws inv
+  refine ⟨rt.tables, rt.result, ⟨fun b hb => (inv.rows b (by rw [← rt.bindings]; exact hb)).key,
+    fun o ho => (inv.offers o (by rw [← rt.offers]; exact ho)).key⟩⟩
 
 theorem available_tables_total (t : server.receive.Tables) (ht : TablesOk t) (p : Usize)
     (key : server.Key) (hk : key.length.val ≤ 255) (a : U32) :
@@ -191,7 +191,7 @@ theorem slot_total (laws : Laws inst) (config : server.config.Config)
   cases row with
   | some j => exact ⟨_, rfl⟩
   | none =>
-    obtain ⟨sb, back, href, -, -⟩ := laws.bindings s.arenas.bindings
+    obtain ⟨sb, back, href, ⟨-, -⟩⟩ := laws.bindings s.arenas.bindings
     simp only [href, bind_ok]
     split
     · exact ⟨_, rfl⟩

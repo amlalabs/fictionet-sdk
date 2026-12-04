@@ -69,7 +69,7 @@ theorem new_transaction_fresh_spec (entropy : E) (c c' : Client B M V D W S OFFE
   obtain ⟨ei, hw, hei, rfl⟩ := select_xid_fresh_spec asRef cl inst EInst entropy c c2 x hs hl he
   simp only [uncurry_apply_pair] at h
   simp only [Result.ok.injEq] at h
-  exact ⟨x, ei, hw, hei, h.symm⟩
+  exact ⟨x, ei, hw, ⟨hei, h.symm⟩⟩
 
 /-- `draw` answering `ok` read a bounded word, clamped to the bound. -/
 theorem draw_ok_spec (entropy : E) (index upper j : U64)
@@ -120,7 +120,7 @@ theorem schedule_retry_first_spec (entropy : E) (c c' : Client B M V D W S OFFER
   obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec
     (U64.add_spec (x := c.entropy_index) (y := 1#u64) (by scalar_tac))
   rw [hi4, bind_ok, Result.ok.injEq] at h
-  refine ⟨x, i3, i4, hx, ?_, by simpa using hi4v, h.symm⟩
+  refine ⟨x, i3, i4, ⟨hx, ?_, by simpa using hi4v, h.symm⟩⟩
   rw [h2000] at hjv
   omega
 
@@ -172,9 +172,9 @@ theorem emit_ok_spec (d c3 : Client B M V D W S OFFERS OUT) (k : Kind)
       c3 = { d with
         discover_sent := (match k with | .Discover => true | _ => d.discover_sent),
         outputs := q } := by
-  obtain ⟨send, q, hmsg, hem, hq'⟩ := DhcpEngineClient.emit_spec asRef cl inst d k xs hq hroom
+  obtain ⟨send, q, hmsg, ⟨hem, hq'⟩⟩ := DhcpEngineClient.emit_spec asRef cl inst d k xs hq hroom
   rw [hem, Result.ok.injEq] at h
-  exact ⟨send, q, hmsg, hq', h.symm⟩
+  exact ⟨send, q, hmsg, ⟨hq', h.symm⟩⟩
 
 /-- `Client.reboot_address` outside INIT-REBOOT, or with no remembered
 lease. -/
@@ -207,7 +207,7 @@ theorem start_discover_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
   obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with started_at := c.now }
   rw [ha, bind_ok] at h
   obtain ⟨c2, hnt, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨w, ei, hw, hei, rfl⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ c2
+  obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ c2
     hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
   have hei' : ei.val = c.entropy_index.val + 1 := hei
   obtain ⟨o, ho, h⟩ := bind_eq_ok _ _ _ h
@@ -218,11 +218,11 @@ theorem start_discover_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
   rw [DhcpEngineSend.known_or_broadcast_spec] at hi
   have hi' := ok_inj hi
   subst hi'
-  obtain ⟨send, q, hmsg, hq', rfl⟩ := emit_ok_spec asRef cl inst _ c3 _ hem xs hq hroom
-  obtain ⟨x, t, ei2, hx, ht, hei2, rfl⟩ := schedule_retry_first_spec asRef cl inst EInst entropy
+  obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ c3 _ hem xs hq hroom
+  obtain ⟨x, t, ei2, ⟨hx, ht, hei2, rfl⟩⟩ := schedule_retry_first_spec asRef cl inst EInst entropy
     _ c₁ h (show c.now.val ≤ 2 ^ 62 from hn) (show ei.val < 2 ^ 63 by omega) rfl
   have hei2' : ei2.val = ei.val + 1 := hei2
-  exact ⟨a, w, ei, send, ⟨hw, hei, hmsg, x, t, ei2, hx, ht, by rw [hei2', hei', Nat.add_assoc], q, hq', rfl⟩⟩
+  exact ⟨a, w, ei, ⟨send, ⟨hw, hei, hmsg, ⟨x, t, ei2, ⟨hx, ht, by rw [hei2', hei', Nat.add_assoc], ⟨q, hq', rfl⟩⟩⟩⟩⟩⟩
 
 /-- `Client.start` from INIT-REBOOT with a remembered lease `l` sends a
 DHCPREQUEST for its address. -/
@@ -237,18 +237,18 @@ theorem start_reboot_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with started_at := c.now }
   rw [ha, bind_ok] at h
   obtain ⟨c2, hnt, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨w, ei, hw, hei, rfl⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ c2
+  obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ c2
     hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
   have hei' : ei.val = c.entropy_index.val + 1 := hei
   obtain ⟨o, ho, h⟩ := bind_eq_ok _ _ _ h
   have hon := reboot_address_some asRef cl inst _ o l ho hp hl
   subst hon
   obtain ⟨c3, hem, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨send, q, hmsg, hq', rfl⟩ := emit_ok_spec asRef cl inst _ c3 _ hem xs hq hroom
-  obtain ⟨x, t, ei2, hx, ht, hei2, rfl⟩ := schedule_retry_first_spec asRef cl inst EInst entropy
+  obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ c3 _ hem xs hq hroom
+  obtain ⟨x, t, ei2, ⟨hx, ht, hei2, rfl⟩⟩ := schedule_retry_first_spec asRef cl inst EInst entropy
     _ c₁ h (show c.now.val ≤ 2 ^ 62 from hn) (show ei.val < 2 ^ 63 by omega) rfl
   have hei2' : ei2.val = ei.val + 1 := hei2
-  exact ⟨a, w, ei, send, ⟨hw, hei, hmsg, x, t, ei2, hx, ht, by rw [hei2', hei', Nat.add_assoc], q, hq', rfl⟩⟩
+  exact ⟨a, w, ei, ⟨send, ⟨hw, hei, hmsg, ⟨x, t, ei2, ⟨hx, ht, by rw [hei2', hei', Nat.add_assoc], ⟨q, hq', rfl⟩⟩⟩⟩⟩⟩
 
 end Code
 

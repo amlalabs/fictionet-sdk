@@ -95,64 +95,78 @@ theorem config_param_sel (code : U8) :
 
 /-! ## Pushing a pick -/
 
+/-- Result of `select::push_pick`: updates the draft if the pick carries bytes
+and room permits, preserving `DraftOk`. -/
+structure PushPickResult (d : server.select.Draft) (ctx : server.select.Context)
+    (code : U8) (pk : server.select.Pick) where
+  ok_flag : Bool
+  draft' : server.select.Draft
+  result : server.select.push_pick d ctx code pk = ok (ok_flag, draft')
+  draft_ok : DraftOk draft'
+  items_eq : ok_flag = true → itemsOf draft' = itemsOf d ++
+    ((pickBytes ctx.config ctx.binding pk).map (fun v => (code, v))).toList
+  when_some : ∀ v, pickBytes ctx.config ctx.binding pk = some v →
+    d.count.val < 160 → v.length + d.used.val ≤ 548 → ok_flag = true ∧
+      draft'.count.val = d.count.val + 1 ∧ draft'.used.val = d.used.val + v.length
+  when_none : pickBytes ctx.config ctx.binding pk = none → ok_flag = true ∧ draft' = d
+
 theorem push_pick_spec (d : server.select.Draft) (ctx : server.select.Context) (code : U8)
     (pk : server.select.Pick) (hd : DraftOk d) (hok : PickOk ctx.config pk) :
-    ∃ b d', server.select.push_pick d ctx code pk = ok (b, d') ∧ DraftOk d' ∧
-      (b = true → itemsOf d' = itemsOf d ++
-        ((pickBytes ctx.config ctx.binding pk).map (fun v => (code, v))).toList) ∧
-      (∀ v, pickBytes ctx.config ctx.binding pk = some v →
-        d.count.val < 160 → v.length + d.used.val ≤ 548 → b = true ∧
-          d'.count.val = d.count.val + 1 ∧ d'.used.val = d.used.val + v.length) ∧
-      (pickBytes ctx.config ctx.binding pk = none → b = true ∧ d' = d) := by
-  unfold server.select.push_pick
-  have generic : ∀ (v : Slice U8), pickBytes ctx.config ctx.binding pk = some v.val →
-      ∃ b d', server.select.Draft.push d code v = ok (b, d') ∧ DraftOk d' ∧
-      (b = true → itemsOf d' = itemsOf d ++
-        ((pickBytes ctx.config ctx.binding pk).map (fun v => (code, v))).toList) ∧
-      (∀ w, pickBytes ctx.config ctx.binding pk = some w →
-        d.count.val < 160 → w.length + d.used.val ≤ 548 → b = true ∧
-          d'.count.val = d.count.val + 1 ∧ d'.used.val = d.used.val + w.length) ∧
-      (pickBytes ctx.config ctx.binding pk = none → b = true ∧ d' = d) := by
-    intro v hv
-    obtain ⟨d', hp, hd', hi, hn⟩ := push_spec d code v hd
-    refine ⟨_, d', hp, hd', fun hb => ?_, fun w hw h1 h2 => ?_, fun hn' => by simp [hv] at hn'⟩
-    · have c := of_decide_eq_true hb
-      rw [hi, ite_t _ _ c, hv]; rfl
-    · rw [hv, Option.some.injEq] at hw
-      subst hw
-      exact ⟨decide_eq_true ⟨h1, h2⟩, (hn ⟨h1, h2⟩).1, (hn ⟨h1, h2⟩).2⟩
+    Nonempty (PushPickResult d ctx code pk) := by
+  have generic : ∀ (v : Slice U8),
+      server.select.push_pick d ctx code pk = server.select.Draft.push d code v →
+      pickBytes ctx.config ctx.binding pk = some v.val →
+      Nonempty (PushPickResult d ctx code pk) := by
+    intro v hpush hv
+    obtain ⟨d', hp, hd', ⟨hi, hn⟩⟩ := push_spec d code v hd
+    exact ⟨{
+      ok_flag := _
+      draft' := d'
+      result := hpush.trans hp
+      draft_ok := hd'
+      items_eq := fun hb => by
+        have c := of_decide_eq_true hb
+        rw [hi, ite_t _ _ c, hv]; rfl
+      when_some := fun w hw h1 h2 => by
+        rw [hv, Option.some.injEq] at hw
+        subst hw
+        exact ⟨decide_eq_true ⟨h1, h2⟩, (hn ⟨h1, h2⟩).1, (hn ⟨h1, h2⟩).2⟩
+      when_none := fun hn' => by simp [hv] at hn'
+    }⟩
   cases pk with
-  | Nothing => exact ⟨true, d, rfl, hd, fun _ => by simp [pickBytes], fun v hv => by simp [pickBytes] at hv,
-      fun _ => ⟨rfl, rfl⟩⟩
+  | Nothing =>
+    exact ⟨{
+      ok_flag := true, draft' := d, result := rfl, draft_ok := hd
+      items_eq := fun _ => by simp [pickBytes]
+      when_some := fun v hv => by simp [pickBytes] at hv
+      when_none := fun _ => ⟨rfl, rfl⟩
+    }⟩
   | Configured sp =>
     obtain ⟨s, hs, hsv⟩ := octets_spec ctx.config.values sp hok
-    dsimp only
-    rw [hs, bind_ok]
-    exact generic s (by rw [hsv]; rfl)
+    exact generic s (by unfold server.select.push_pick; dsimp only; rw [hs, bind_ok])
+      (by rw [hsv]; rfl)
   | Stored st ln =>
     have hok' : st.val + ln.val ≤ 308 := hok
-    dsimp only
     obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec (Usize.add_spec (x := st) (y := ln) (by
       have := DhcpEncode.usize_max_ge_2_32; omega))
-    rw [hi, bind_ok]
     obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec
       (Array.index_SliceIndexRangeUsizeSlice.step ctx.binding.octets { start := st, «end» := i }
         (by change st.val ≤ i.val; omega) (by change i.val ≤ (308#usize).val; simp; omega))
-    rw [hs, bind_ok]
-    refine generic s ?_
+    refine generic s (by unfold server.select.push_pick; dsimp only; rw [hi, bind_ok, hs, bind_ok]) ?_
     rw [hsv.1]
     simp only [pickBytes, List.slice, Option.some.injEq]
     congr 1
     rw [hiv]; simp
   | Default ln b =>
     have hok' : ln.val ≤ 4 := hok
-    dsimp only
-    simp only [Array.index_SliceIndexRangeToUsizeSlice]
     obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := ln } b.to_slice
         (by change ln.val ≤ b.to_slice.val.length; simp; omega))
-    rw [hs, bind_ok]
-    refine generic s ?_
+    refine generic s (by
+      unfold server.select.push_pick
+      dsimp only
+      simp only [Array.index_SliceIndexRangeToUsizeSlice]
+      rw [hs, bind_ok]) ?_
     rw [hsv.1]
     simp [pickBytes, List.slice, Array.to_slice]
 
@@ -173,9 +187,9 @@ theorem params_loop_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m 
           c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
           c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
           c.client_id_bytes_max c.vendor_items p k r j prm code = ok (b, d') ∧ DraftOk d' ∧
-        (b = true → itemsOf d' = itemsOf d ++ paramList ⟨c, p, k, r, j, prm⟩ code.val) ∧
-        (d.count.val + (paramList ⟨c, p, k, r, j, prm⟩ code.val).length ≤ 160 →
-          d.used.val + usedOf (paramList ⟨c, p, k, r, j, prm⟩ code.val) ≤ 548 → b = true) := by
+        (b = true → itemsOf d' = itemsOf d ++ paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code.val) ∧
+        (d.count.val + (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code.val).length ≤ 160 →
+          d.used.val + usedOf (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code.val) ≤ 548 → b = true) := by
   intro n
   induction n with
   | zero =>
@@ -184,7 +198,7 @@ theorem params_loop_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m 
     rw [server.select.parameters_loop]
     have hlt : ¬ (code < 255#u32) := by change ¬ (code.val < 255); omega
     simp only [hlt, ↓reduceIte]
-    refine ⟨true, d, rfl, hd, fun _ => ?_, fun _ _ => rfl⟩
+    refine ⟨true, d, rfl, ⟨hd, fun _ => ?_, fun _ _ => rfl⟩⟩
     rw [h255, paramList_end]; simp
   | succ n ih =>
     intro code d hn hle hd
@@ -198,55 +212,62 @@ theorem params_loop_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m 
       (by scalar_tac))
     have hc1' : code1.val = code.val + 1 := by rw [hc1v]; simp
     have hrest := ih code1
-    rw [paramList_ge ⟨c, p, k, r, j, prm⟩ code.val hlt']
+    rw [paramList_ge { config := c, pool := p, key := k, request := r, joined := j, binding := prm } code.val hlt']
     by_cases hs : selected (u8of code.val) = true
     · simp only [hs, ↓reduceIte]
       obtain ⟨pk, hpk, hok, _⟩ := choice_spec h (u8of code.val)
-      have hpk' : server.select.choice ⟨{ c with }, p, k, r, j, prm⟩ (u8of code.val) = ok pk := hpk
+      have hpk' : server.select.choice
+          { config := { c with }, pool := p, key := k, request := r, joined := j, binding := prm }
+          (u8of code.val) = ok pk := hpk
       rw [hpk', bind_ok, pickOf_eq _ _ pk hpk]
-      obtain ⟨b1, d1, hp1, hd1, hi1, hsome, hnone⟩ :=
-        push_pick_spec d ⟨c, p, k, r, j, prm⟩ (u8of code.val) pk hd hok
-      have hp1' : server.select.push_pick d ⟨{ c with }, p, k, r, j, prm⟩ (u8of code.val) pk =
-          ok (b1, d1) := hp1
+      obtain ⟨rpp⟩ :=
+        push_pick_spec d { config := c, pool := p, key := k, request := r, joined := j, binding := prm } (u8of code.val) pk hd hok
+      have hp1' : server.select.push_pick d
+          { config := { c with }, pool := p, key := k, request := r, joined := j, binding := prm }
+          (u8of code.val) pk =
+          ok (rpp.ok_flag, rpp.draft') := rpp.result
       rw [hp1', bind_ok₂]
-      cases b1
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        refine ⟨false, d1, rfl, hd1, fun hb => absurd hb (by simp), fun hfc hfu => ?_⟩
+      cases hb1 : rpp.ok_flag with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        refine ⟨false, rpp.draft', rfl, ⟨rpp.draft_ok, fun hb => absurd hb (by simp), fun hfc hfu => ?_⟩⟩
         exfalso
         cases hv : pickBytes c prm pk with
-        | none => exact absurd (hnone hv).1 (by simp)
+        | none => exact absurd (hb1 ▸ (rpp.when_none hv).1) (by simp)
         | some v =>
           simp only [hv, Option.map_some, Option.toList_some, List.cons_append,
             List.nil_append, List.length_cons, usedOf_cons] at hfc hfu
-          exact absurd (hsome v hv (by omega) (by omega)).1 (by simp)
-      · simp only [↓reduceIte]
+          exact absurd (hb1 ▸ (rpp.when_some v hv (by omega) (by omega)).1) (by simp)
+      | true =>
+        simp only [↓reduceIte]
         rw [hc1, bind_ok]
-        obtain ⟨b, d', hl, hd', hi, hf⟩ := hrest d1 (by omega) (by omega) hd1
+        obtain ⟨b, d', hl, ⟨hd', hi, hf⟩⟩ := hrest rpp.draft' (by omega) (by omega) rpp.draft_ok
         rw [hc1'] at hi hf
-        refine ⟨b, d', hl, hd', fun hb => by rw [hi hb, hi1 rfl, List.append_assoc], fun hfc hfu => ?_⟩
+        refine ⟨b, d', hl, ⟨hd', fun hb => by rw [hi hb, rpp.items_eq hb1, List.append_assoc], fun hfc hfu => ?_⟩⟩
         cases hv : pickBytes c prm pk with
         | none =>
-          obtain ⟨-, rfl⟩ := hnone hv
+          have hd_eq := (rpp.when_none hv).2
+          rw [hd_eq] at hf
           simp only [hv, Option.map_none, Option.toList_none, List.nil_append] at hfc hfu
           exact hf hfc hfu
         | some v =>
           simp only [hv, Option.map_some, Option.toList_some, List.cons_append,
             List.nil_append, List.length_cons, usedOf_cons] at hfc hfu
-          obtain ⟨-, hc', hu'⟩ := hsome v hv (by omega) (by omega)
+          obtain ⟨-, hc', hu'⟩ := rpp.when_some v hv (by omega) (by omega)
           exact hf (by omega) (by omega)
     · simp only [hs, Bool.false_eq_true, ↓reduceIte, List.nil_append]
       rw [hc1, bind_ok]
-      obtain ⟨b, d', hl, hd', hi, hf⟩ := hrest d (by omega) (by omega) hd
+      obtain ⟨b, d', hl, ⟨hd', hi, hf⟩⟩ := hrest d (by omega) (by omega) hd
       rw [hc1'] at hi hf
-      exact ⟨b, d', hl, hd', hi, hf⟩
+      exact ⟨b, d', hl, ⟨hd', hi, hf⟩⟩
 
 /-- `parameters`: the draft gains `paramList` from code 1. -/
 theorem parameters_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding)
     (d : server.select.Draft) (hd : DraftOk d) :
-    ∃ b d', server.select.parameters d ⟨c, p, k, r, j, prm⟩ = ok (b, d') ∧ DraftOk d' ∧
-      (b = true → itemsOf d' = itemsOf d ++ paramList ⟨c, p, k, r, j, prm⟩ 1) ∧
-      (d.count.val + (paramList ⟨c, p, k, r, j, prm⟩ 1).length ≤ 160 →
-        d.used.val + usedOf (paramList ⟨c, p, k, r, j, prm⟩ 1) ≤ 548 → b = true) :=
+    ∃ b d', server.select.parameters d { config := c, pool := p, key := k, request := r, joined := j, binding := prm } = ok (b, d') ∧ DraftOk d' ∧
+      (b = true → itemsOf d' = itemsOf d ++ paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } 1) ∧
+      (d.count.val + (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } 1).length ≤ 160 →
+        d.used.val + usedOf (paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } 1) ≤ 548 → b = true) :=
   params_loop_spec h _ 1#u32 d rfl (by simp) hd
 
 theorem u8of_self (code : U8) : u8of code.val = code :=
@@ -278,8 +299,8 @@ theorem paramList_mem (ctx : server.select.Context) :
           subst hx
           refine ⟨?_, ?_, hs, hp⟩ <;> rw [u8of_val] <;> omega
       · cases hx
-    · have := ih (lo + 1) (by omega) x hx
-      exact ⟨by omega, this.2.1, this.2.2.1, this.2.2.2⟩
+    · obtain ⟨h1, h2, h3, h4⟩ := ih (lo + 1) (by omega) x hx
+      exact ⟨by omega, h2, h3, h4⟩
 
 theorem paramList_nodup (ctx : server.select.Context) :
     ∀ n lo, 255 - lo = n → ((paramList ctx lo).map Prod.fst).Nodup := by
@@ -326,9 +347,9 @@ theorem paramList_opts (ctx : server.select.Context) (code : U8) (hc : 1 ≤ cod
     | none =>
       apply optsOf_none
       intro x hx hxc
-      have hm := paramList_mem ctx _ 1 rfl x hx
-      rw [oct_inj hxc, hp] at hm
-      cases hm.2.2.2
+      obtain ⟨_, _, _, hmp⟩ := paramList_mem ctx _ 1 rfl x hx
+      rw [oct_inj hxc, hp] at hmp
+      cases hmp
     | some v =>
       simp only [Option.map_some]
       apply optsOf_unique _ code v _ hnd

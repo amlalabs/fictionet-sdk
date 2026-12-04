@@ -23,7 +23,7 @@ theorem encode_message_ok (fx : dhcp.Fixed) (sn fl : Slice U8) (opts : Slice dhc
     (hcost : (opts.val.map (fun e => DhcpEncode.minTlvCost e.len.val)).sum ≤ 307) :
     ∃ n w2, dhcp.encode_message fx sn fl opts vals w = ok (.Ok n, w2) := by
   unfold dhcp.encode_message dhcp.encode_message_padded
-  obtain ⟨r0, out1, hwf, hl1, hwf_post⟩ := DhcpEncode.write_fixed_spec fx sn fl w
+  obtain ⟨r0, out1, hwf, ⟨hl1, hwf_post⟩⟩ := DhcpEncode.write_fixed_spec fx sn fl w
   cases r0 with
   | Err e => exact absurd hfix hwf_post
   | Ok u =>
@@ -53,7 +53,7 @@ theorem encode_message_ok (fx : dhcp.Fixed) (sn fl : Slice U8) (opts : Slice dhc
     simp only [hlim_not_gt, ↓reduceIte, bind_ok, hnot_noroom, Bool.false_eq_true, hi1, hoc]
     have hdir : tc <= opt_cap := by change tc.val ≤ opt_cap.val; omega
     simp only [hdir, ↓reduceIte]
-    obtain ⟨dlen, out2, hdirect, hdlenv, hl2, _, _, _, _⟩ :=
+    obtain ⟨dlen, out2, hdirect, ⟨hdlenv, hl2, _, ⟨_, _, _⟩⟩⟩ :=
       DhcpEncode.emit_direct_spec fx.overload opts vals out1 hval.bounds (by omega)
     rw [hdirect, bind_ok₂]
     have hnot_pad : ¬ (0#usize > dlen) := by change ¬ (dlen.val < 0); omega
@@ -145,14 +145,16 @@ theorem optionsValid_of_items (fx : dhcp.Fixed) (hov : fx.overload = .None)
       | nil => simp [usedOf]
       | cons e l ih =>
         have heL := hl e List.mem_cons_self
-        have h255 := (hok.codes (f e) (hfmem e heL)).2.2.2
+        obtain ⟨_, _, _, h255⟩ := hok.codes (f e) (hfmem e heL)
         rw [hlen e heL] at h255
         simp only [List.map_cons, List.sum_cons, usedOf_cons, List.length_cons,
           ih (fun x hx => hl x (List.mem_cons_of_mem _ hx)), minTlvCost_small _ h255, hlen e heL]
         omega
     rw [key L (fun e he => he), ← hitems]
     exact hc
-  refine ⟨⟨?_, hnd', ?_, ?_, ?_, ?_, ?_, by omega⟩, hsum⟩
+  refine ⟨{
+    codes_ne := ?_, nodup := hnd', bounds := ?_, kind_ok := ?_,
+    has_53 := ?_, ov_52 := ?_, bcast_ok := ?_, cost_le := by omega }, hsum⟩
   · intro i hi
     have he := hmemL _ (List.getElem_mem hi)
     have := hok.codes _ (hfmem _ he)
@@ -165,13 +167,13 @@ theorem optionsValid_of_items (fx : dhcp.Fixed) (hov : fx.overload = .None)
     have he := hmemL _ (List.getElem_mem hi)
     rw [hbytes _ he]
     exact hok.kinds _ (hfmem _ he) k hk
-  · obtain ⟨t, mt, hmem, hof, hfc⟩ := hok.type
+  · obtain ⟨t, mt, hmem, ⟨hof, hfc⟩⟩ := hok.type
     rw [hitems] at hmem
     obtain ⟨e, heL, hef⟩ := List.mem_map.mp hmem
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem (hp.symm.subset heL)
     have hc : e'.val[i].code = 53#u8 := by
       have := congrArg Prod.fst hef; exact this
-    refine ⟨i, hi, mt, hc, ?_, ?_⟩
+    refine ⟨i, hi, mt, ⟨hc, ?_, ?_⟩⟩
     · rw [hbytes _ heL, hef]
       simp only [Dhcp.Kind.decode, Dhcp.Kind.lengthOk, octs, List.map_cons, List.map_nil,
         List.length_singleton, beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
@@ -236,7 +238,7 @@ theorem encode_ok (c : server.config.Config) (r : server.request.Request) (j : S
     have : (itemsOf d).map Prod.fst = (d.entries.val.take d.count.val).map (·.code) := by
       simp [itemsOf, List.map_map]; rfl
     rw [← this]; exact hnd
-  obtain ⟨s2, hs2, hperm, -, -⟩ := DhcpOrder.order_reply_options_spec ps s1 hnd1
+  obtain ⟨s2, hs2, hperm, ⟨-, -⟩⟩ := DhcpOrder.order_reply_options_spec ps s1 hnd1
   rw [hs2, bind_ok]
   have hs2l : s2.val.length = d.count.val := by
     rw [hperm.length_eq, hs1t]; simp; omega

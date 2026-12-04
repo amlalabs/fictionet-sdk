@@ -98,27 +98,37 @@ def isAck : server.reply.Answer → Bool
   | .Ack => true
   | _ => false
 
+/-- Fixed-header fields produced by `reply::fixed` (RFC 2131 Table 3). -/
+structure FixedFields (c : server.config.Config) (r : server.request.Request)
+    (answer : server.reply.Answer) (y : U32) (fx : dhcp.Fixed) : Prop where
+  overload : fx.overload = .None
+  chaddr : fx.chaddr = r.chaddr
+  op : fx.header.op = 2#u8
+  htype : fx.header.htype = r.header.htype
+  hlen : fx.header.hlen = r.header.hlen
+  hops : fx.header.hops = 0#u8
+  xid : fx.header.xid = r.header.xid
+  secs : fx.header.secs = 0#u16
+  flags : fx.header.flags.val =
+    (if (isNak answer = true ∧ r.header.giaddr ≠ 0#u32) ∨ 32768 ≤ r.header.flags.val
+      then 32768 else 0)
+  ciaddr : fx.header.ciaddr = (if isAck answer = true then r.header.ciaddr else 0#u32)
+  yiaddr : fx.header.yiaddr = y
+  siaddr : fx.header.siaddr = (if isNak answer = true then 0#u32 else c.boot_server)
+  giaddr : fx.header.giaddr = r.header.giaddr
+
 /-- `reply::fixed`: the fixed fields of a reply (RFC 2131 Table 3). -/
 theorem fixed_spec (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y : U32) :
-    ∃ fx, server.reply.fixed c r answer y = ok fx ∧
-      fx.overload = .None ∧ fx.chaddr = r.chaddr ∧
-      fx.header.op = 2#u8 ∧ fx.header.htype = r.header.htype ∧ fx.header.hlen = r.header.hlen ∧
-      fx.header.hops = 0#u8 ∧ fx.header.xid = r.header.xid ∧ fx.header.secs = 0#u16 ∧
-      fx.header.flags.val =
-        (if (isNak answer = true ∧ r.header.giaddr ≠ 0#u32) ∨ 32768 ≤ r.header.flags.val
-          then 32768 else 0) ∧
-      fx.header.ciaddr = (if isAck answer = true then r.header.ciaddr else 0#u32) ∧
-      fx.header.yiaddr = y ∧
-      fx.header.siaddr = (if isNak answer = true then 0#u32 else c.boot_server) ∧
-      fx.header.giaddr = r.header.giaddr := by
+    ∃ fx, server.reply.fixed c r answer y = ok fx ∧ FixedFields c r answer y fx := by
   unfold server.reply.fixed server.reply.flags server.reply.ciaddr server.reply.siaddr
     server.request.Request.broadcast
   have hb : (r.header.flags >= 32768#u16) ↔ 32768 ≤ r.header.flags.val := Iff.rfl
   cases answer <;>
   · by_cases hf : 32768 ≤ r.header.flags.val <;>
     by_cases hg : r.header.giaddr = 0#u32 <;>
-    simp [hf, hg, hb, isNak, isAck]
+    · simp [hf, hg, hb]
+      constructor <;> simp [hf, hg, isNak, isAck]
 
 /-- A request with the parameter request list `p` and no other option. -/
 def withPrl (p : Dhcp.Bytes) : Dhcp.Message :=
@@ -150,7 +160,7 @@ theorem encode_facts (r : server.request.Request) (j : List U8) (fx : dhcp.Fixed
     rw [h57]; simp [Dhcp.ipUdpHeaders, hw]
   have hprl' : s'.req.prl = some (DhcpDecode.wire ps) := by
     simp [s', withPrl, Dhcp.ServerSend.req, Dhcp.Message.prl]
-  obtain ⟨hconf, hinreq, hbytes, -, -⟩ :=
+  obtain ⟨hconf, hinreq, hbytes, ⟨-, -⟩⟩ :=
     DhcpOrder.reply_encode_sound s' fx sn fl ps s1 e' v' w w2 n hov hord henc hprl' hsize
   obtain ⟨hl, -, hlim, -⟩ := DhcpEncode.encode_message_sound fx sn fl e' v' w w2 n henc
   have hb : b = (w2.val.take n.val).map DhcpRead.ofW := by
@@ -179,6 +189,22 @@ theorem encode_facts (r : server.request.Request) (j : List U8) (fx : dhcp.Fixed
         exact absurd (by rw [hb]; exact hinreq) hnot
       · cases hl
 
+/-- Postconditions of `reply::encode`: length bounds, wire conformance, and
+RFC byte/order requirements. -/
+structure EncodeSpec (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
+    (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft)
+    (out : Slice U8) (n : Usize) (out' : Slice U8) : Prop where
+  len_le_548 : n.val ≤ 548
+  len_le_out : n.val ≤ out'.val.length
+  conforms : Dhcp.Conforms (octs (out'.val.take n.val))
+    (replyMsg fx (snameOf c answer) (fileOf c answer) (itemsOf d))
+  bytes_order : ∀ s : Dhcp.ServerSend, s.req.prl = prlOf r j.val →
+    (∀ k, s.req.u16Opt 57 = some k → 576 ≤ k.toNat) →
+    Dhcp.ServerBytesMust s (octs (out'.val.take n.val)) ∧
+    Dhcp.ServerOrderMust s (replyMsg fx (snameOf c answer) (fileOf c answer) (itemsOf d))
+      (octs (out'.val.take n.val))
+  out_len : out'.val.length = out.val.length
+
 /-- `reply::encode`: a reply it encodes is a `Conforms` encoding of the
 draft's message, within 548 octets, and meets the byte and order MUSTs. -/
 theorem encode_spec (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
@@ -188,13 +214,7 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request) (j :
     (hout : 548 ≤ out.val.length) (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None)
     (h : server.reply.encode c r j answer fx d out = ok (some n, d', out')) :
-    let b := octs (out'.val.take n.val)
-    let m := replyMsg fx (snameOf c answer) (fileOf c answer) (itemsOf d)
-    n.val ≤ 548 ∧ n.val ≤ out'.val.length ∧ Dhcp.Conforms b m ∧
-    (∀ s : Dhcp.ServerSend, s.req.prl = prlOf r j.val →
-      (∀ k, s.req.u16Opt 57 = some k → 576 ≤ k.toNat) →
-      Dhcp.ServerBytesMust s b ∧ Dhcp.ServerOrderMust s m b) ∧
-    out'.val.length = out.val.length := by
+    EncodeSpec c r j answer fx d out n out' := by
   have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
   have hcnt := hd.count
   have hroom := hd.room
@@ -214,7 +234,7 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request) (j :
     have : (itemsOf d).map Prod.fst = (d.entries.val.take d.count.val).map (·.code) := by
       simp [itemsOf, List.map_map]; rfl
     rw [← this]; exact hnd
-  obtain ⟨s2, hs2, hperm, -, -⟩ := DhcpOrder.order_reply_options_spec ps s1 hnd1
+  obtain ⟨s2, hs2, hperm, ⟨-, -⟩⟩ := DhcpOrder.order_reply_options_spec ps s1 hnd1
   rw [hs2, bind_ok] at h
   have hs2l : s2.val.length = d.count.val := by
     rw [hperm.length_eq, hs1t]; simp; omega
@@ -251,31 +271,31 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request) (j :
   have hord : dhcp.order_reply_options ps s1 = ok e' := by rw [he'eq]; exact hs2
   have key : ∀ sn fl w2, dhcp.encode_message fx sn fl e' v' w = ok (.Ok n, w2) →
       out' = back1 w2 →
-      n.val ≤ 548 ∧ n.val ≤ out'.val.length ∧
-        Dhcp.Conforms (octs (out'.val.take n.val)) (replyMsg fx sn fl (itemsOf d)) ∧
-        (∀ s : Dhcp.ServerSend, s.req.prl = prlOf r j.val →
-          (∀ k, s.req.u16Opt 57 = some k → 576 ≤ k.toNat) →
-          Dhcp.ServerBytesMust s (octs (out'.val.take n.val)) ∧
-          Dhcp.ServerOrderMust s (replyMsg fx sn fl (itemsOf d)) (octs (out'.val.take n.val))) ∧
-        out'.val.length = out.val.length := by
-    intro sn fl w2 henc hout'
-    obtain ⟨hl2, -⟩ := DhcpEncode.encode_message_sound fx sn fl e' v' w w2 n henc
+      sn = snameOf c answer → fl = fileOf c answer →
+      EncodeSpec c r j answer fx d out n out' := by
+    intro sn fl w2 henc hout' hsn hfl
+    subst hsn hfl
+    obtain ⟨hl2, -⟩ := DhcpEncode.encode_message_sound fx _ _ e' v' w w2 n henc
     have h548 : w2.val.length = 548 := by rw [hl2, hwl]
     have hset : out'.val = out.val.setSlice! 0 w2.val := by rw [hout']; exact hback1 w2
     have happ : out'.val = w2.val ++ out.val.drop 548 := by
       rw [hset, DhcpEncode.setSlice_eq_append _ _ _ (by rw [h548]; omega)]
       simp [h548]
-    have hf := encode_facts r j.val fx sn fl d hd ps hpsv s1 e' hs1t hord v' hv't w w2 out' hwl n
+    obtain ⟨hf1, hf2, hf3, hf4⟩ := encode_facts r j.val fx _ _ d hd ps hpsv s1 e' hs1t hord v' hv't w w2 out' hwl n
       hov henc
       (by rw [happ, List.take_append_of_le_length (by
-            obtain ⟨-, -, hlim, -⟩ := DhcpEncode.encode_message_sound fx sn fl e' v' w w2 n henc
+            obtain ⟨-, -, hlim, -⟩ := DhcpEncode.encode_message_sound fx _ _ e' v' w w2 n henc
             rw [h548]; rw [hwl] at hlim; omega)])
       (by rw [happ]; simp)
-    refine ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2, ?_⟩
-    rw [happ, List.length_append, h548, List.length_drop]
-    omega
+    exact {
+      len_le_548 := hf1
+      len_le_out := hf2
+      conforms := hf3
+      bytes_order := hf4
+      out_len := by rw [happ, List.length_append, h548, List.length_drop]; omega
+    }
   cases answer <;>
-  · simp only [snameOf, fileOf, lift, bind_ok, ↓reduceIte, Bool.false_eq_true] at h ⊢
+  · simp only [lift, bind_ok, ↓reduceIte, Bool.false_eq_true] at h ⊢
     obtain ⟨⟨w1, e1⟩, hin, h⟩ := DhcpEncode.bind_eq_ok h
     obtain ⟨⟨e2, w2⟩, henc, hin⟩ := DhcpEncode.bind_eq_ok hin
     change ok (w2, e2) = ok (w1, e1) at hin
@@ -286,7 +306,7 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request) (j :
       change ok (some n', _, back1 w2) = ok (some n, d', out') at h
       simp only [Result.ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
       obtain ⟨rfl, -, hout'⟩ := h
-      exact key _ _ w2 henc hout'.symm
+      exact key _ _ w2 henc hout'.symm rfl rfl
     | Err _ =>
       change ok (none, _, back1 w2) = ok (some n, d', out') at h
       simp at h

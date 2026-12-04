@@ -45,16 +45,27 @@ theorem retry_requesting_ok
     | none => have := hinv.shape.requesting_chosen hp; rw [h] at this; cases this
     | some o => exact ⟨o, rfl⟩
   have hwait := waiting_of asRef inst c g hst.cand (Or.inr (Or.inl hp))
-  obtain ⟨start, count, sent, hctx, htc, -⟩ :=
+  obtain ⟨start, count, sent, ⟨hctx, htc, -⟩⟩ :=
     retry_due asRef inst EInst c.config vals entropy c g T hinv hwait hst.next
   have hroom : (itemsOf c.outputs).length < OUT.val := by have := hst.room; omega
   have he2 : ei2.val < 2 ^ 63 := by
     have := hfresh.2.1; rw [hst.draws]; unfold retryDraws; split <;> omega
-  obtain ⟨send, q', t, ei', xb, hc₁, hm, hq', hei', hb, ht⟩ :=
+  obtain ⟨rb⟩ :=
     retry_backoff_inv asRef cl inst EInst entropy c c₁ x i ei2
       (.Select o.message.reading.header.xid o.server o.message.reading.header.yiaddr) nofun
       hinv.queue hroom hinv.now_le he2 hst.tries hst.send (by rw [hp]; nofun)
       (resend_requesting asRef cl inst (retryClient c x i ei2) o hp ho)
+  have hc₁ := rb.client_eq
+  have hm := rb.message
+  have hq' := rb.queue_holds
+  have hei' := rb.ei'_val
+  have hb := rb.bounded_ok
+  have ht := rb.next_at_val
+  set send := rb.send
+  set q' := rb.outputs
+  set t := rb.next_at
+  set ei' := rb.ei'
+  set xb := rb.draw
   have hq₁ : QueueProofs.Holds c₁.outputs (itemsOf c.outputs ++ [.Send send]) := by
     rw [hc₁]; exact hq'
   have hvals := valsOf_eq inst c vals hinv.values
@@ -208,7 +219,7 @@ theorem retry_requesting_ok
   case step =>
     intro hi
     refine stepOk_last EInst c.config vals entropy T _ _ ?_ ?_ ?_ ?_ ?_ ?_ hi
-    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩, ?_⟩
+    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ⟨⟨?_, ?_⟩, ?_⟩⟩
       · show Dhcp.ClientStep (stateOf asRef inst c g) (.retransmit c.now.val)
           (stateOf asRef inst c₁ { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true })
           [(labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send,
@@ -227,14 +238,15 @@ theorem retry_requesting_ok
       · intro y hy
         simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
         subst hy
-        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
-          ?_, ?_, ?_⟩
+        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, ⟨(sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
+          ?_, ?_, ?_⟩⟩
         · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send) _
           rw [hlbl, ← hkts]
           exact DhcpEngineSend.message_client_send_must asRef cl inst _ _ (msgOf asRef o.message)
             send vals.val (fun a b d h => by
               cases h
-              exact ⟨hoffer.2.2.2, hoffer.2.2.1, hoffer.2.1⟩) hm
+              obtain ⟨_, hyi, hsid, hxid⟩ := hoffer
+              exact ⟨hxid, hsid, hyi⟩) hm
         · show Dhcp.ClientDestOk (labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send) _ _
           rw [hlbl, ← hkts]
           refine DhcpEngineSend.message_client_dest_ok asRef cl inst _ _ (msgOf asRef o.message)

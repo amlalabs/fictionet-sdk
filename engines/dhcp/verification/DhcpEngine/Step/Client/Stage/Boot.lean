@@ -22,6 +22,19 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S) (EInst : Entropy E)
 
+/-- Result of a boot stage: produces one `begin` step, grows the client within
+bounds, and settles within three pump rounds. -/
+structure BootStageResult (config : ClientConfig) (vals : Slice U8) (entropy : E)
+    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) where
+  remembered : Option Dhcp.Lease
+  init_reboot : c₁.phase = .InitReboot → remembered = c₁.remembered.map leaseOf
+  not_init_reboot : c₁.phase ≠ .InitReboot → remembered = none
+  stage_concl : StageConcl asRef inst EInst config vals entropy g T
+    ⟨c, some (.begin remembered c.now.val), c₁⟩
+  grow : Grow c c₁
+  settles : Settles asRef cl inst EInst entropy 3 c₁
+
 /-- A boot from `c`, after the lease is dropped and `new` (no send) queued:
 one `begin` step. -/
 theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
@@ -37,18 +50,14 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     (hnews : ∀ o ∈ new, ∀ s, o ≠ .Send s)
     (h : Client.boot asRef cl inst EInst { c with lease := none, outputs := q' } entropy saved =
       ok c₁) :
-    ∃ r : Option Dhcp.Lease,
-      (c₁.phase = .InitReboot → r = c₁.remembered.map leaseOf) ∧
-      (c₁.phase ≠ .InitReboot → r = none) ∧
-      StageConcl asRef inst EInst config vals entropy g T ⟨c, some (.begin r c.now.val), c₁⟩ ∧
-      Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
+    Nonempty (BootStageResult asRef cl inst EInst config vals entropy c c₁ g T) := by
   obtain ⟨hn, he, -⟩ := within_fresh asRef cl inst c hw
   have hq := hinv.queue
   have hlen := room_of_ok asRef cl inst c _ hq hroom
   have hcfg := hinv.config_eq
   subst hcfg
   have hstart := hinv.shape.started_le
-  obtain ⟨rb, t, ei', a, hc₁, hei', ht1, hrb⟩ :=
+  obtain ⟨rb, t, ei', ⟨a, hc₁, hei', ⟨ht1, hrb⟩⟩⟩ :=
     boot_of_ok asRef cl inst EInst entropy _ c₁ saved (by exact hn) (by exact he) h
   subst hc₁
   let rs : Option Dhcp.Lease := if rb then saved.map leaseOf else none
@@ -100,7 +109,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     cases hrb' : rb with
     | false => simp [rs, hrb'] at hl'
     | true =>
-      obtain ⟨l, hsv, htok, -, hrej⟩ := hrb hrb'
+      obtain ⟨l, hsv, htok, ⟨-, hrej⟩⟩ := hrb hrb'
       simp only [rs, hrb', hsv, ↓reduceIte, Option.map_some, Option.some.injEq] at hl'
       subst hl'
       refine ⟨htok, ?_⟩
@@ -113,7 +122,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     exact Dhcp.ClientStep.begin _ rs c.now.val hpre
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
       (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
-    refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
+    refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' x hu hl' hx hle
       change (stateOf asRef inst c g).lease = some l' at hl'
       obtain ⟨L, hL, rfl⟩ : ∃ L, c.lease = some L ∧ leaseOf L = l' := by
@@ -150,7 +159,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     cases rs.isSome <;> simp [Dhcp.ClientState.retryWaiting]
   have hlast : ((T ++ [(r, st)]).map (·.1)).getLast? = some r := by simp
   have hrej : rb = true → c.reboot_rejected = false := fun h' => by
-    obtain ⟨l, -, -, -, h0⟩ := hrb h'
+    obtain ⟨l, -, -, ⟨-, h0⟩⟩ := hrb h'
     exact h0
   have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
       (T ++ [(r, st)]) := {
@@ -173,7 +182,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
         cases hrb' : rb with
         | false => simp [R, hrb'] at h'
         | true =>
-          obtain ⟨l, hsv, htok, -, -⟩ := hrb hrb'
+          obtain ⟨l, hsv, htok, ⟨-, -⟩⟩ := hrb hrb'
           simp only [R, hrb', hsv, ↓reduceIte, Option.some.injEq] at h'
           subst h'
           exact htok
@@ -199,7 +208,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
         · cases hrb' : rb with
           | false => simp [R, hrb'] at h'
           | true =>
-            obtain ⟨l, hsv, -, hhost, -⟩ := hrb hrb'
+            obtain ⟨l, hsv, -, ⟨hhost, -⟩⟩ := hrb hrb'
             simp only [R, hrb', hsv, ↓reduceIte, Option.some.injEq] at h'
             subst h'
             exact hhost
@@ -242,18 +251,23 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       rw [hg'] at h'
       change (stateOf asRef inst R g).retryWaiting = true at h'
       cases rb <;> simp [stateOf, R, Dhcp.ClientState.retryWaiting, phaseOf] at h' }
-  refine ⟨rs, fun hp => ?_, fun hp => ?_,
-    stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok, ?_, ?_⟩
-  · cases hrb' : rb with
-    | false => simp [hrb'] at hp
-    | true => simp [rs, hrb']
-  · cases hrb' : rb with
-    | false => simp [rs, hrb']
-    | true => simp [hrb'] at hp
-  · have hei'' : ei'.val = c.entropy_index.val + 1 := hei'
-    exact ⟨rfl, by show ei'.val ≤ c.entropy_index.val + 4; omega,
-      by show (0#u64).val ≤ c.tries.val + 4; simp⟩
-  · exact DhcpClientTimers.settles3 asRef cl inst EInst entropy R ⟨hstart, hn⟩
+  exact ⟨{
+    remembered := rs
+    init_reboot := fun hp => by
+      cases hrb' : rb with
+      | false => simp [hrb'] at hp
+      | true => simp [rs, hrb']
+    not_init_reboot := fun hp => by
+      cases hrb' : rb with
+      | false => simp [rs, hrb']
+      | true => simp [hrb'] at hp
+    stage_concl := stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok
+    grow := by
+      have hei'' : ei'.val = c.entropy_index.val + 1 := hei'
+      exact ⟨rfl, by show ei'.val ≤ c.entropy_index.val + 4; omega,
+        by show (0#u64).val ≤ c.tries.val + 4; simp⟩
+    settles := DhcpClientTimers.settles3 asRef cl inst EInst entropy R ⟨hstart, hn⟩
+  }⟩
 
 end Boot
 

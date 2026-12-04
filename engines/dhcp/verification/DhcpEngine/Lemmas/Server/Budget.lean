@@ -244,7 +244,7 @@ theorem default_longest_spec (c : server.config.Config) (hc : CfgOk c) (code : U
   · simp only [h28, ↓reduceIte]
     exact ⟨_, rfl, rfl⟩
   · simp only [h28, ↓reduceIte]
-    obtain ⟨len, a, hl, hl4, hlv⟩ := host_req_bytes_spec c.host hc.keepalive code
+    obtain ⟨len, a, hl, ⟨hl4, hlv⟩⟩ := host_req_bytes_spec c.host hc.keepalive code
     rw [hl, bind_ok₂]
     unfold hrLongest
     by_cases h0 : len = 0#usize

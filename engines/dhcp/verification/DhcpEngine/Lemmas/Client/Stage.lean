@@ -113,6 +113,15 @@ def triedOf (c : Client B M V D W S OFFERS OUT) : Bool :=
     | .Requesting => decide (c.discover_destination = BROADCAST)
     | _ => c.config.known_server.isNone
 
+/-- A stopped client holds no lease, remembered lease, candidate, offers, or
+chosen offer. -/
+structure StoppedClean (c : Client B M V D W S OFFERS OUT) : Prop where
+  lease : c.lease = none
+  remembered : c.remembered = none
+  candidate : c.candidate = none
+  offer_count : c.offer_count = 0#usize
+  chosen : c.chosen = none
+
 /-- The fields each phase sets. -/
 structure Shape (c : Client B M V D W S OFFERS OUT) : Prop where
   /-- Only BOUND, RENEWING and REBINDING hold a lease. -/
@@ -138,9 +147,7 @@ structure Shape (c : Client B M V D W S OFFERS OUT) : Prop where
   /-- The phases that use the lease hold no offer. -/
   lease_clean : usesLease c.phase = true → c.offer_count = 0#usize ∧ c.chosen = none
   /-- A stopped client holds nothing. -/
-  stopped_clean : c.phase = .Stopped →
-    c.lease = none ∧ c.remembered = none ∧ c.candidate = none ∧ c.offer_count = 0#usize ∧
-      c.chosen = none
+  stopped_clean : c.phase = .Stopped → StoppedClean c
   /-- What each waiting phase retransmits is set. -/
   requesting_chosen : c.phase = .Requesting → c.chosen.isSome = true
   rebooting_remembered : c.phase = .Rebooting → c.remembered.isSome = true

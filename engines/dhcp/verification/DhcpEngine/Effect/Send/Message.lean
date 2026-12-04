@@ -93,7 +93,7 @@ theorem message_spec
       send = expectedSend self secs kind := by
   obtain ⟨secs, hsecs, hsecs_val, -⟩ :=
     elapsed_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self
-  refine ⟨secs, expectedSend self secs kind, hsecs, ?_, hsecs_val, rfl⟩
+  refine ⟨secs, expectedSend self secs kind, hsecs, ⟨?_, hsecs_val, rfl⟩⟩
   unfold Client.message
   dsimp only
   have hel : ∀ (s' : Client B M V D W S OFFERS OUT), s'.now = self.now → s'.started_at = self.started_at →
@@ -214,7 +214,7 @@ theorem message_client_send_must
     Dhcp.ClientSendMust (⟨self.config.htype.bv⟩) (specBytes (hwOf self.config))
       (kindToClientSend self offer kind)
       (sendToMessage self.config vals send) := by
-  obtain ⟨secs, send', -, hmsg', -, hsend_eq⟩ :=
+  obtain ⟨secs, send', -, ⟨hmsg', -, hsend_eq⟩⟩ :=
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
   subst hmsg
@@ -225,7 +225,7 @@ theorem message_client_send_must
   have hrip := sendToMessage_requestedIp self.config vals (expectedSend self secs kind)
   cases kind with
   | Discover =>
-    refine ⟨rfl, rfl, hhlen, hhwAddr, rfl, rfl, rfl, rfl, rfl, rfl, hmt, ?_, trivial⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, trivial⟩⟩⟩⟩
     intro c
     simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
       Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
@@ -233,13 +233,13 @@ theorem message_client_send_must
     split <;> trivial
   | Select xid server address =>
     obtain ⟨hsid_o, hyi_o, hxid_o⟩ := hoffer xid server address rfl
-    refine ⟨rfl, rfl, hhlen, hhwAddr, rfl, rfl, rfl, rfl, rfl, rfl, hmt, ?_, ?_⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, ?_⟩⟩⟩⟩
     · intro c
       simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
         Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
       generalize c.toNat = n
       split <;> trivial
-    · refine ⟨?_, ?_, ?_, ?_, rfl⟩
+    · refine ⟨?_, ?_, ?_, ⟨?_, rfl⟩⟩
       · rw [hsid, hsid_o]; rfl
       · rw [hsid]; rfl
       · rw [hrip, hyi_o]; rfl
@@ -248,7 +248,7 @@ theorem message_client_send_must
           simpa [bne_eq_false_iff_eq] using hretry
         simp [sendToMessage, expectedSend, ht1, hxid_o]
   | Reboot address =>
-    refine ⟨rfl, rfl, hhlen, hhwAddr, rfl, rfl, rfl, rfl, rfl, rfl, hmt, ?_, ?_⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, ?_⟩⟩⟩⟩
     · intro c
       simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
         Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
@@ -256,28 +256,28 @@ theorem message_client_send_must
       split <;> trivial
     · rw [hrip]; rfl
   | Renew address server =>
-    refine ⟨rfl, rfl, hhlen, hhwAddr, rfl, rfl, rfl, rfl, rfl, rfl, hmt, ?_, trivial⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, trivial⟩⟩⟩⟩
     intro c
     simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
       Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
     generalize c.toNat = n
     split <;> trivial
   | Rebind address =>
-    refine ⟨rfl, rfl, hhlen, hhwAddr, rfl, rfl, rfl, rfl, rfl, rfl, hmt, ?_, trivial⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, trivial⟩⟩⟩⟩
     intro c
     simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
       Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
     generalize c.toNat = n
     split <;> trivial
   | Inform address =>
-    refine ⟨rfl, rfl, hhlen, hhwAddr, rfl, rfl, rfl, rfl, rfl, rfl, hmt, ?_, trivial⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, trivial⟩⟩⟩⟩
     intro c
     simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
       Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
     generalize c.toNat = n
     split <;> trivial
   | Decline address server =>
-    refine ⟨rfl, rfl, hhlen, hhwAddr, rfl, rfl, rfl, rfl, rfl, rfl, hmt, ?_, ?_⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, ?_⟩⟩⟩⟩
     · intro c
       simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
         Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
@@ -285,7 +285,7 @@ theorem message_client_send_must
       split <;> first | trivial | (split <;> trivial)
     · exact ⟨by rw [hrip]; rfl, by rw [hsid]; rfl, rfl, rfl⟩
   | Release address server =>
-    refine ⟨rfl, rfl, hhlen, hhwAddr, rfl, rfl, rfl, rfl, rfl, rfl, hmt, ?_, ?_⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, ?_⟩⟩⟩⟩
     · intro c
       simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
         Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
@@ -323,7 +323,7 @@ private theorem knownDest_ok (known_tried : Bool) (known_server : Option U32)
       right
       have hh := hknown s rfl
       have hne := hostAddress_ne_broadcast s hh
-      exact ⟨u32Of s, rfl, hh, rfl, decide_eq_false hne⟩
+      exact ⟨u32Of s, rfl, hh, ⟨rfl, decide_eq_false hne⟩⟩
 
 /-- `selectDest` falls back to `BROADCAST` on retransmissions after `known_tried`. -/
 theorem selectDest_fallback (tries : U64) (discover_destination : U32)
@@ -355,7 +355,7 @@ theorem message_client_dest_ok
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
     Dhcp.ClientDestOk (kindToClientSend self offer kind)
       (self.config.known_server.map u32Of) (sendToDest send) := by
-  obtain ⟨secs, send', -, hmsg', -, hsend_eq⟩ :=
+  obtain ⟨secs, send', -, ⟨hmsg', -, hsend_eq⟩⟩ :=
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
   subst hmsg
@@ -364,7 +364,7 @@ theorem message_client_dest_ok
   | Discover =>
     refine ⟨rfl, rfl, knownDest_ok self.known_tried self.config.known_server hknown, rfl⟩
   | Select xid server address =>
-    refine ⟨rfl, rfl, ?_, ?_, rfl⟩
+    refine ⟨rfl, rfl, ?_, ⟨?_, rfl⟩⟩
     · intro hbcast
       simp only [sendToDest, expectedSend, decide_eq_true_eq]
       exact (u32Of_eq_limitedBroadcast _).mp hbcast
@@ -399,7 +399,7 @@ theorem message_client_send_should
     Dhcp.ClientSendShould (needsBroadcastFor self.config kind)
       (kindToClientSend self offer kind)
       (sendToMessage self.config vals send) := by
-  obtain ⟨secs, send', -, hmsg', -, hsend_eq⟩ :=
+  obtain ⟨secs, send', -, ⟨hmsg', -, hsend_eq⟩⟩ :=
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
   subst hmsg
@@ -504,7 +504,7 @@ theorem message_vendor_class_should
     Dhcp.VendorClassShould (self.config.vendor_class.map (fun sp => specBytes (spanOctets vals sp)))
       (kindToClientSend self offer kind)
       (sendToMessage self.config vals send) := by
-  obtain ⟨secs, send', -, hmsg', -, hsend_eq⟩ :=
+  obtain ⟨secs, send', -, ⟨hmsg', -, hsend_eq⟩⟩ :=
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
   subst hmsg

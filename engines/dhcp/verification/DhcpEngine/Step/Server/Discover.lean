@@ -14,7 +14,12 @@ contract of `grant`. -/
 theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) :
     DiscoverContract inst := by
   intro config s r m iface out o s' out' hpre hk h
-  obtain ⟨laws, inv, hreq, hroom, hkf, hrf⟩ := hpre
+  have laws := hpre.laws
+  have inv := hpre.inv
+  have hreq := hpre.req
+  have hroom := hpre.out_len
+  have hkf := hpre.key_facts
+  have hrf := hpre.reqs_facts
   have hcfg := inv.cfg
   subst hcfg
   have hty : m.msgType = some .discover := by rw [hreq.type, hk]; rfl
@@ -67,7 +72,7 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
       omega
     have hidle : r.client_id.length.val ≤ 255 :=
       le_trans hid (DhcpServerSound.sound_settings _ inv.sound).clientIdMax
-    obtain ⟨jsl, jback, hjsl, -, -⟩ := laws.joined s.arenas.joined
+    obtain ⟨jsl, jback, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
     have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
     obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
     have hreqs := hrf jsl hjv
@@ -110,8 +115,13 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
         obtain ⟨lease, hlease, hleaseok, hleasev⟩ :=
           offer_duration_spec inst s.config s laws inv r row hrowl
             (DhcpServerRequestA.req_lease_lt r m hreq)
-        obtain ⟨prm, hprm, hprmv, hprmc, hprme, hprmk⟩ :=
-          params_of_spec inst s.config s laws inv row hrowl
+        obtain ⟨rprm⟩ := params_of_spec inst s.config s laws inv row hrowl
+        let prm := rprm.params
+        have hprm := rprm.result
+        have hprmv := rprm.lookup
+        have hprmc := rprm.count_le
+        have hprme := rprm.entries_ok
+        have hprmk := rprm.codes_ok
         rw [hlease, bind_ok, hprm, bind_ok] at h
         obtain ⟨res, hgr, h⟩ := bind_eq_ok h
         obtain ⟨o3, out1⟩ := res
@@ -122,22 +132,37 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
           exact silent out1 rfl rfl rfl
         | some res3 =>
           obtain ⟨len, dest, params⟩ := res3
-          obtain ⟨hfacts, hyi, hdur, hpar, -, hcount, hent, hcodes, h56, htimes, -⟩ :=
+          have hgf :=
             hg s.config p key r jsl prm m (ip iface)
             (dbOf inst s) .Offer a lease out len dest params out1
-            ⟨inv.sound, hp, by rw [hpoolAt, List.getElem?_eq_getElem hp], hjv ▸ hreq, hid, hidle,
-              hkeyOf, hklen, hreqs, hroom⟩
+            { sound := inv.sound, pool := hp, poolOf := by rw [hpoolAt, List.getElem?_eq_getElem hp],
+              req := hjv ▸ hreq, idLen := hid, idLe := hidle, key := hkeyOf, keyLen := hklen,
+              requests := hreqs, room := hroom }
             (fun code => by rw [hK, hbind]; exact hprmv code)
             hprmc hprme hprmk hleaseok.ne_zero hleaseok.ne_max (Or.inl ⟨rfl, hty⟩) hgr
+          have hfacts := hgf.facts
+          have hyi := hgf.yiaddr
+          have hdur := hgf.lease_dur
+          have hpar := hgf.params_of_msg
+          have hcount := hgf.count_le
+          have hent := hgf.entries_ok
+          have hcodes := hgf.codes_ok
+          have h56 := hgf.has_56
+          have htimes := hgf.timers
           obtain ⟨i1, -, h⟩ := bind_eq_ok h
           obtain ⟨⟨b1, s1⟩, hh, h⟩ := bind_eq_ok h
           set offer : server.Offer :=
             { pool := p, key := key, address := a, xid := r.header.xid, lease := lease,
               params := params, held_until_ms := i1 } with hoffer
           have hok : OfferOk s.config offer :=
-            ⟨hp, hklen, hcount, hent, hcodes, hleaseok.ne_zero, hleaseok.ne_max⟩
-          obtain ⟨inv1, hnow1, hsame, hheld, hnot⟩ :=
-            hold_spec inst s.config s laws inv offer hok b1 s1 hh
+            { pool := hp, key := hklen, count := hcount, entries := hent, codes := hcodes,
+              leaseZero := hleaseok.ne_zero, leaseMax := hleaseok.ne_max }
+          have hh_spec := hold_spec inst s.config s laws inv offer hok b1 s1 hh
+          have inv1 := hh_spec.inv
+          have hnow1 := hh_spec.now_ms
+          have hsame := hh_spec.same_leases
+          have hheld := hh_spec.when_held
+          have hnot := hh_spec.when_not_held
           cases b1 with
           | false =>
             simp at h
@@ -159,13 +184,13 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
           obtain ⟨hmust, hxid⟩ := DhcpServerShouldR.must_of_facts hfacts
           refine ⟨⟨inv1, hnow1, (fun h => by cases h), fun _ => ⟨?_, ?_⟩⟩, ?_, ?_, ?_⟩
           · simp only [replyOf, hsend, Option.map_some, Dhcp.ServerStep, hop, hty]
-            refine ⟨hsame, Or.inr ⟨_, rfl, ?_, ?_, ?_, ?_⟩⟩
+            refine ⟨hsame, Or.inr ⟨_, rfl, ?_, ⟨?_, ?_, ?_⟩⟩⟩
             · show subnetOf s.config.pools.val (Dhcp.netOf m (ip iface)) =
                 subnetOf s.config.pools.val (msgOf (octs (out1.val.take len.val))).yiaddr
               rw [hsub, hyi, subnetOf_of_on inv.sound p.val hp a hon]
             · rw [hyi]
               rcases hrange with hr | ⟨b, hb, hact, hba⟩
-              · refine Or.inl ⟨s.config.pools.val[p.val], List.getElem_mem hp, ?_, ?_, ?_⟩
+              · refine Or.inl ⟨s.config.pools.val[p.val], List.getElem_mem hp, ?_, ⟨?_, ?_⟩⟩
                 · show _ = subnetOf s.config.pools.val (Dhcp.netOf m (ip iface))
                   rw [hsub]
                 · rw [ip_toNat]; exact hr.1
@@ -204,7 +229,7 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
           · intro x hx _
             simp only [replyOf, hsend, Option.some.injEq] at hx
             subst hx
-            refine ⟨offer, hmem, hK.symm, ?_, fun c v hc hv => hpar c v hc hv, ?_⟩
+            refine ⟨offer, hmem, hK.symm, ⟨?_, fun c v hc hv => hpar c v hc hv, ?_⟩⟩
             · show UInt32.ofNat r.header.xid.val = (msgOf (octs (out1.val.take len.val))).xid
               rw [hxid]
               exact hreq.xid.symm

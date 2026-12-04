@@ -118,7 +118,7 @@ theorem reply_enc (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (rx : Dh
   obtain ⟨s, m, b, d⟩ := x
   simp only at hv
   obtain ⟨⟨want, hsel, henc⟩, -⟩ := h
-  obtain ⟨-, hsend, -, hpm, -⟩ := henc
+  obtain ⟨-, hsend, -, ⟨hpm, -⟩⟩ := henc
   have h43 : Dhcp.isConfigParam 43 = true := by decide
   have hbind : ∀ q, BindingEnc (match s with
       | .ackInform _ => none
@@ -135,7 +135,7 @@ theorem reply_enc (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (rx : Dh
     · rw [hv] at h; cases h
   cases s with
   | nak q =>
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hmust, -⟩ := hsend
+    obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, hmust, -⟩⟩⟩⟩⟩ := hsend
     have := hmust 43
     simp [Dhcp.serverOptionRule, Dhcp.Req.mustHold, Dhcp.Message.has, hv] at this
   | offer q =>
@@ -397,7 +397,9 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
     rw [hsev, oct_43 hc] at this
     rw [hsv]
     exact value_enc s this
-  refine ⟨fun w hw => ?_, fun k w hw => ?_, fun cl w hw => ?_, fun sn w hw => ?_, fun net => ?_⟩
+  refine {
+    explicit := fun w hw => ?_, client := fun k w hw => ?_, cls := fun cl w hw => ?_,
+    subnet := fun sn w hw => ?_, hostReq := fun net => ?_ }
   · simp only [specCfg, Option.map_eq_some_iff] at hw
     obtain ⟨r, hr, rfl⟩ := hw
     have hmem := List.mem_of_find?_eq_some hr

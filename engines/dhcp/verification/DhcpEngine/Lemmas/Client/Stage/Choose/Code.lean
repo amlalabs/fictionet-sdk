@@ -150,6 +150,27 @@ def chooseFrom (c : Client B M V D W S OFFERS OUT) (o' : Offer B) :
     choose_at := none, phase := .Requesting, xid := o'.message.reading.header.xid,
     tries := 1#u64, request_at := c.now, chosen := some o' }
 
+/-- Result of `Client.choose` on a held offer: clones the offer, queues the
+selecting `DHCPREQUEST`, and schedules the first retry. -/
+structure ChooseResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+    (o : Offer B) (xs : List (Output B)) where
+  offer' : Offer B
+  send : Send
+  outputs : fictionet_core.queue.Queue (Output B) OUT
+  draw : U64
+  next_at : U64
+  entropy_index : U64
+  clone_ok : Offer.Insts.CoreCloneClone.clone cl o = ok offer'
+  message : Client.message asRef cl inst (chooseFrom c offer')
+    (.Select offer'.message.reading.header.xid offer'.server
+      offer'.message.reading.header.yiaddr) = ok send
+  queue_holds : QueueProofs.Holds outputs (xs ++ [.Send send])
+  bounded_ok : EInst.bounded entropy c.entropy_index 2000#u64 = ok draw
+  next_at_val : next_at.val = c.now.val + 3000 + min draw.val 2000
+  entropy_index_val : entropy_index.val = c.entropy_index.val + 1
+  client_eq : c₁ = { chooseFrom c offer' with
+    outputs := outputs, next_at := some next_at, entropy_index := entropy_index }
+
 /-- `Client.choose` on the held offer `o` in row `row`: a clone `o'` of it is
 chosen, the DHCPREQUEST selecting it is queued after `xs`, and the first
 retransmission is timed by the draw at the client's index. -/
@@ -158,15 +179,7 @@ theorem choose_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (row : 
     (hrow : c.offers.val[row.val]? = some (some o))
     (xs : List (Output B)) (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62 + 12) :
-    ∃ o' send q x t ei,
-      Offer.Insts.CoreCloneClone.clone cl o = ok o' ∧
-      Client.message asRef cl inst (chooseFrom c o')
-        (.Select o'.message.reading.header.xid o'.server o'.message.reading.header.yiaddr) =
-        ok send ∧
-      QueueProofs.Holds q (xs ++ [.Send send]) ∧
-      EInst.bounded entropy c.entropy_index 2000#u64 = ok x ∧
-      t.val = c.now.val + 3000 + min x.val 2000 ∧ ei.val = c.entropy_index.val + 1 ∧
-      c₁ = { chooseFrom c o' with outputs := q, next_at := some t, entropy_index := ei } := by
+    Nonempty (ChooseResult asRef cl inst EInst entropy c c₁ o xs) := by
   unfold Client.choose at h
   obtain ⟨o0, ho0, h⟩ := bind_eq_ok _ _ _ h
   rw [index_ok c.offers row o0 ho0, Option.some.injEq] at hrow
@@ -180,11 +193,25 @@ theorem choose_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (row : 
   obtain ⟨rfl, rfl, rfl, rfl⟩ := h4
   simp only [uncurry_apply_pair] at h
   obtain ⟨c3, hem, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨send, q, hmsg, hq', rfl⟩ := emit_ok_spec asRef cl inst _ c3 _ hem xs hq hroom
-  obtain ⟨x, t, ei, hx, ht, hei, rfl⟩ := schedule_retry_first_spec asRef cl inst EInst entropy
+  obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ c3 _ hem xs hq hroom
+  obtain ⟨x, t, ei, ⟨hx, ht, hei, rfl⟩⟩ := schedule_retry_first_spec asRef cl inst EInst entropy
     _ c₁ h (show c.now.val ≤ 2 ^ 62 from hn)
     (show c.entropy_index.val < 2 ^ 63 by omega) rfl
-  exact ⟨o', send, q, x, t, ei, hcl, hmsg, hq', hx, ht, hei, rfl⟩
+  exact ⟨{
+    offer' := o'
+    send := send
+    outputs := q
+    draw := x
+    next_at := t
+    entropy_index := ei
+    clone_ok := hcl
+    message := hmsg
+    queue_holds := hq'
+    bounded_ok := hx
+    next_at_val := ht
+    entropy_index_val := hei
+    client_eq := rfl
+  }⟩
 
 end Code
 

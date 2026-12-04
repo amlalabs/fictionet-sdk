@@ -123,8 +123,8 @@ theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : 
         | true =>
           rw [hctx' hw] at h
           obtain ⟨-, htr, hcand, hnext⟩ := hkeep hw
-          obtain ⟨h1, -, t, ht, htv⟩ := hinv.retry start count sent h
-          refine ⟨by rw [htr]; exact h1, hcand, t, by rw [hnext]; exact ht, ?_⟩
+          obtain ⟨h1, -, t, ⟨ht, htv⟩⟩ := hinv.retry start count sent h
+          refine ⟨by rw [htr]; exact h1, hcand, t, ⟨by rw [hnext]; exact ht, ?_⟩⟩
           rw [hjit start count sent h]
           exact htv
       due := by
@@ -163,7 +163,7 @@ theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : 
       head := ?_
       link := ?_ }
     · rw [hx]
-      refine ⟨hstep, ⟨?_, ?_⟩, hexp, htim, fun x hx => by cases hx⟩
+      refine ⟨hstep, ⟨?_, ?_⟩, hexp, ⟨htim, fun x hx => by cases hx⟩⟩
       · show ofU8 c.config.htype = _; rw [hinv.config_eq]
       · show ofBytes (DhcpEngineSend.hwOf c.config) = _; rw [hinv.config_eq]
     · rw [hx]; intro x hx; cases hx

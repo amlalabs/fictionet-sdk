@@ -129,7 +129,7 @@ theorem receive_answers {inst : server.Memory M B O D J}
     have hroom : 548 ≤ out.val.length := by
       simp only [server.budget.REPLY_BYTES_MAX, Slice.len] at hlen
       scalar_tac
-    obtain ⟨sl, back, hsl, hmut, hback⟩ := laws.joined s.arenas.joined
+    obtain ⟨sl, back, hsl, ⟨hmut, hback⟩⟩ := laws.joined s.arenas.joined
     have hsll : 196521 ≤ sl.val.length := by
       have := hinv.joined
       simp only [viewOf, hsl, Result.match.ok] at this
@@ -155,7 +155,8 @@ theorem receive_answers {inst : server.Memory M B O D J}
         have hj1 : joinedOf inst (withJoined s (back a')) = a'.val := hview
         have prem : Premises inst config (withJoined s (back a')) r (msgOf (octs payload.val))
             out :=
-          ⟨laws, hinv1, hj1 ▸ hreq, hroom, hj1 ▸ hkey, hj1 ▸ hreqs⟩
+          { laws := laws, inv := hinv1, req := hj1 ▸ hreq, out_len := hroom,
+            key_facts := hj1 ▸ hkey, reqs_facts := hj1 ▸ hreqs }
         simp only at h
         cases hk : r.kind with
         | Discover =>
@@ -246,10 +247,10 @@ theorem call_contract {inst : server.Memory M B O D J}
       | false =>
         have hs : s' = s := htf s ms s' hcall
         subst hs
-        exact ⟨hinv, le_refl _, (fun _ _ _ _ h _ => by cases h), rfl, rfl⟩
+        exact ⟨hinv, le_refl _, (fun _ _ _ _ h _ => by cases h), ⟨rfl, rfl⟩⟩
       | true =>
         obtain ⟨hinv', hnow, htick, -⟩ := ht config s ms s' laws hinv hcall
-        exact ⟨hinv', hnow, (fun _ _ _ _ h _ => by cases h), htick, rfl, rfl, rfl⟩
+        exact ⟨hinv', hnow, (fun _ _ _ _ h _ => by cases h), ⟨htick, rfl, rfl, rfl⟩⟩
   | recv payload iface out =>
     cases a with
     | ticked done => exact hcall.elim

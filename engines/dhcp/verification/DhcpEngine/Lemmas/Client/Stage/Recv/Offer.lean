@@ -31,7 +31,7 @@ theorem parameter_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S O
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) {code : U8} {b : Bool}
     (hp : Client.parameter asRef cl inst c m code = ok (b, c')) :
     ∃ scr, c' = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
-  obtain ⟨b', scr, hp', hix, -⟩ := parameter_spec asRef cl inst hlaw h code
+  obtain ⟨b', scr, hp', ⟨hix, -⟩⟩ := parameter_spec asRef cl inst hlaw h code
   have hu := ok_unique hp hp'
   rw [Prod.mk.injEq] at hu
   exact ⟨scr, hu.2, hix⟩
@@ -104,15 +104,26 @@ theorem acceptable_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S 
       obtain ⟨s1, -, hp⟩ := bind_eq_ok _ _ _ hp
       exact acceptable_loop_frame asRef cl inst hlaw _ _ _ c c' true b 0#usize rfl h hp
 
+/-- Result of `Client.collect`: writes the offer to row `offer_count`, increments
+`offer_count`, and starts or keeps the collection window. -/
+structure CollectFrame (c c' : Client B M V D W S OFFERS OUT) (m : Received B)
+    (server : U32) (acc : Bool) where
+  offers : Array (Option (Offer B)) OFFERS
+  offer_count : Usize
+  choose_at : Option U64
+  client_eq : c' = { c with choose_at := choose_at, offer_count := offer_count, offers := offers }
+  count_val : offer_count.val = c.offer_count.val + 1
+  offers_val : offers.val = c.offers.val.set c.offer_count.val
+    (some { message := m, server, acceptable := acc })
+  choose_some : choose_at.isSome = true
+  choose_kept : c.choose_at.isSome = true → choose_at = c.choose_at
+
 /-- `Client.collect` with a free row: the offer written to row `offer_count`,
 the count one more, and a collection window running. -/
 theorem collect_frame {c c' : Client B M V D W S OFFERS OUT} {m : Received B} {server : U32}
     {acc : Bool} (hroom : c.offer_count.val < OFFERS.val)
     (hc : Client.collect asRef cl inst c m server acc = ok c') :
-    ∃ a k ch, c' = { c with choose_at := ch, offer_count := k, offers := a } ∧
-      k.val = c.offer_count.val + 1 ∧
-      a.val = c.offers.val.set c.offer_count.val (some { message := m, server, acceptable := acc }) ∧
-      ch.isSome = true ∧ (c.choose_at.isSome = true → ch = c.choose_at) := by
+    Nonempty (CollectFrame c c' m server acc) := by
   unfold Client.collect at hc
   obtain ⟨u, -, hc⟩ := bind_eq_ok _ _ _ hc
   have hlt : c.offer_count < OFFERS := (UScalar.lt_equiv _ _).2 hroom
@@ -138,12 +149,19 @@ theorem collect_frame {c c' : Client B M V D W S OFFERS OUT} {m : Received B} {s
     simp only at hc
     obtain ⟨t, ht, hc⟩ := bind_eq_ok _ _ _ hc
     rw [Result.ok.injEq] at hc
-    exact ⟨a2, k, some t, hc.symm, by omega, ha2v, rfl, fun h => by simp at h⟩
+    exact ⟨{
+      offers := a2, offer_count := k, choose_at := some t,
+      client_eq := hc.symm, count_val := by omega, offers_val := ha2v,
+      choose_some := rfl, choose_kept := fun h => by simp [hch] at h
+    }⟩
   | some x =>
     rw [hch] at hc
     simp only [Result.ok.injEq] at hc
-    refine ⟨a2, k, some x, ?_, by omega, ha2v, rfl, fun _ => rfl⟩
-    rw [← hc, ← hch]
+    exact ⟨{
+      offers := a2, offer_count := k, choose_at := some x,
+      client_eq := by rw [← hc, ← hch], count_val := by omega, offers_val := ha2v,
+      choose_some := rfl, choose_kept := fun _ => hch.symm
+    }⟩
 
 end Offer
 

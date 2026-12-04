@@ -251,7 +251,9 @@ theorem settings_sound_ok (c : server.config.Config)
   · simp at h
   · simp at h
   · simp at h
-  · refine ⟨hb, hb1, hb2, ?_, ?_, ?_, ?_⟩
+  · refine {
+      defaultLease := hb, maximumLease := hb1, leaseOrder := hb2,
+      offerHold := ?_, clientIdMax := ?_, keepalive := ?_, probation := ?_ }
     · have := val_le_of_not_lt h1; omega
     · have := val_le_of_not_lt h2; simpa using this
     · have := val_le_of_not_lt h3; simpa using this

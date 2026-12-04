@@ -93,13 +93,13 @@ theorem timer_facts (c : Client B M V D W S OFFERS OUT) (t : Timer) (h : timerOf
     cases hcc : c.candidate with
     | none =>
       simp only [hlc, hcc] at h
-      exact ⟨by simp, by simp, Or.inr (Or.inr ⟨false, false, by simpa using h, by simp, by simp⟩)⟩
+      exact ⟨by simp, by simp, Or.inr (Or.inr ⟨false, false, by simpa using h, ⟨by simp, by simp⟩⟩)⟩
     | some l' =>
       simp only [hlc, hcc] at h
       split_ifs at h with hx
       · simp only [Option.some.injEq] at h; subst h
         exact ⟨by simp, by simp, Or.inr (Or.inl rfl)⟩
-      · refine ⟨by simp, ?_, Or.inr (Or.inr ⟨false, false, by simpa using h, by simp, by simp⟩)⟩
+      · refine ⟨by simp, ?_, Or.inr (Or.inr ⟨false, false, by simpa using h, ⟨by simp, by simp⟩⟩)⟩
         intro _ _ l2 hl2; cases hl2; simpa using hx
   | some l =>
     simp only [hlc] at h
@@ -112,14 +112,14 @@ theorem timer_facts (c : Client B M V D W S OFFERS OUT) (t : Timer) (h : timerOf
       | none =>
         simp only [hcc] at h
         exact ⟨fun _ => hxl, by simp,
-          Or.inr (Or.inr ⟨_, _, by simpa using h, fun l2 hl2 => by cases hl2; exact ⟨rfl, rfl⟩, by simp⟩)⟩
+          Or.inr (Or.inr ⟨_, _, by simpa using h, ⟨fun l2 hl2 => by cases hl2; exact ⟨rfl, rfl⟩, by simp⟩⟩)⟩
       | some l' =>
         simp only [hcc] at h
         split_ifs at h with hy
         · simp only [Option.some.injEq] at h; subst h
           exact ⟨fun _ => hxl, fun _ h => absurd rfl h, Or.inr (Or.inl rfl)⟩
         · refine ⟨fun _ => hxl, ?_,
-            Or.inr (Or.inr ⟨_, _, by simpa using h, fun l2 hl2 => by cases hl2; exact ⟨rfl, rfl⟩, by simp⟩)⟩
+            Or.inr (Or.inr ⟨_, _, by simpa using h, ⟨fun l2 hl2 => by cases hl2; exact ⟨rfl, rfl⟩, by simp⟩⟩)⟩
           intro _ _ l2 hl2; cases hl2; simpa using hy
 
 /-- `retryOf` names only the start, a retransmission or a give-up, and no
@@ -162,17 +162,18 @@ theorem rebind_quiet (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l :
     (hc : ∀ l', c.candidate = some l' → rch c.now l'.expires = false)
     (h : Client.begin_renewal asRef cl inst EInst c entropy true = ok c₁) :
     Calm c₁ ∧ Quiet asRef cl inst EInst entropy c₁ := by
-  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := begin_renewal_post asRef cl inst EInst c c₁ entropy true l hlc h
+  have hp := begin_renewal_post asRef cl inst EInst c c₁ entropy true l hlc h
+  have e1 := hp.phase
   simp only [↓reduceIte] at e1
   have hcalm₁ : Calm c₁ := by
-    unfold Calm at hcalm ⊢; rw [e4]; rcases e5 with e5 | e5 <;> rw [e5] <;> omega
+    unfold Calm at hcalm ⊢; rw [hp.now]; rcases hp.started_at with e5 | e5 <;> rw [e5] <;> omega
   refine ⟨hcalm₁, quiet_of_none asRef cl inst EInst entropy c₁ hcalm₁ (timerOf_none c₁ ?_ ?_ ?_ ?_)⟩
   · intro l' hl'
-    rw [e2, hlc] at hl'; cases hl'
-    rw [e4, e1]; exact ⟨hx, ⟨fun h => (by cases h), fun h => (by cases h)⟩⟩
-  · intro l' hl'; rw [e3] at hl'; rw [e4]; exact hc l' hl'
-  · intro _; rw [e4]; exact e6
-  · intro _ hp; rw [e1] at hp; cases hp
+    rw [hp.lease, hlc] at hl'; cases hl'
+    rw [hp.now, e1]; exact ⟨hx, ⟨fun h => (by cases h), fun h => (by cases h)⟩⟩
+  · intro l' hl'; rw [hp.candidate] at hl'; rw [hp.now]; exact hc l' hl'
+  · intro _; rw [hp.now]; exact hp.next_at_unreached
+  · intro _ hph; rw [e1] at hph; cases hph
 
 /-- After T1 in BOUND, T2 may be due, and then nothing. -/
 theorem renew_settles (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
@@ -180,27 +181,28 @@ theorem renew_settles (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
     (hc : ∀ l', c.candidate = some l' → rch c.now l'.expires = false)
     (h : Client.begin_renewal asRef cl inst EInst c entropy false = ok c₁) :
     Calm c₁ ∧ Settles asRef cl inst EInst entropy 1 c₁ := by
-  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := begin_renewal_post asRef cl inst EInst c c₁ entropy false l hlc h
+  have hp := begin_renewal_post asRef cl inst EInst c c₁ entropy false l hlc h
+  have e1 := hp.phase
   simp only [Bool.false_eq_true, ↓reduceIte] at e1
   have hcalm₁ : Calm c₁ := by
-    unfold Calm at hcalm ⊢; rw [e4]; rcases e5 with e5 | e5 <;> rw [e5] <;> omega
-  have hl₁ : c₁.lease = some l := by rw [e2, hlc]
+    unfold Calm at hcalm ⊢; rw [hp.now]; rcases hp.started_at with e5 | e5 <;> rw [e5] <;> omega
+  have hl₁ : c₁.lease = some l := by rw [hp.lease, hlc]
   have hc₁ : ∀ l', c₁.candidate = some l' → rch c₁.now l'.expires = false := by
-    intro l' hl'; rw [e3] at hl'; rw [e4]; exact hc l' hl'
+    intro l' hl'; rw [hp.candidate] at hl'; rw [hp.now]; exact hc l' hl'
   refine ⟨hcalm₁, ?_⟩
   cases ht2 : rch c₁.now l.t2 with
   | false =>
     refine Or.inl (quiet_of_none asRef cl inst EInst entropy c₁ hcalm₁ (timerOf_none c₁ ?_ hc₁ ?_ ?_))
     · intro l' hl'; rw [hl₁] at hl'; cases hl'
-      have ht2' : rch c.now l.t2 = false := by rw [← e4]; exact ht2
-      rw [e4, e1]; exact ⟨hx, ⟨fun h => (by cases h), fun _ => ht2'⟩⟩
-    · intro _; rw [e4]; exact e6
-    · intro _ hp; rw [e1] at hp; cases hp
+      have ht2' : rch c.now l.t2 = false := by rw [← hp.now]; exact ht2
+      rw [hp.now, e1]; exact ⟨hx, ⟨fun h => (by cases h), fun _ => ht2'⟩⟩
+    · intro _; rw [hp.now]; exact hp.next_at_unreached
+    · intro _ hph; rw [e1] at hph; cases hph
   | true =>
     refine Or.inr fun t c₂ ht hf => ?_
     have htm := timer_of_timer asRef cl inst c₁ t hcalm₁ ht
     have hrb : t = .Rebind := by
-      have hx₁ : rch c₁.now l.expires = false := by rw [e4]; exact hx
+      have hx₁ : rch c₁.now l.expires = false := by rw [hp.now]; exact hx
       unfold timerOf candOf at htm
       rw [hl₁] at htm
       simp only [hx₁, Bool.false_eq_true, ↓reduceIte, ht2] at htm
@@ -217,7 +219,7 @@ theorem renew_settles (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
     obtain ⟨c₃, hc₃, hf⟩ := bind_ok_inv _ _ _ hf
     simp only [Result.ok.injEq, Prod.mk.injEq, true_and] at hf
     subst hf
-    exact (rebind_quiet asRef cl inst EInst entropy c₁ c₃ l hcalm₁ hl₁ (by rw [e4]; exact hx)
+    exact (rebind_quiet asRef cl inst EInst entropy c₁ c₃ l hcalm₁ hl₁ (by rw [hp.now]; exact hx)
       hc₁ hc₃).2
 
 /-- BOUND with a lease not expired and nothing to retransmit settles within
@@ -262,7 +264,7 @@ theorem ordinary_facts (c : Client B M V D W S OFFERS OUT) (t : Timer) (h : time
         c.offer_count.val = 0 ∨ rch c.now c.choose_at = false))) := by
   obtain ⟨fl, -, fk⟩ := timer_facts c t h
   have hne : t ≠ .Expire := by rcases hk with rfl | rfl | rfl | rfl <;> simp
-  rcases fk with h1 | h1 | ⟨t2, t1, ha, hlt, -⟩
+  rcases fk with h1 | h1 | ⟨t2, t1, ha, ⟨hlt, -⟩⟩
   · exact absurd h1 hne
   · rcases hk with rfl | rfl | rfl | rfl <;> cases h1
   rcases after_facts c _ t2 t1 t ha with ⟨h2, -⟩ | ⟨h2, -⟩ | ⟨hcand, hb, hr, hrest⟩
@@ -302,14 +304,15 @@ theorem retry_settles (entropy : E) (k : Nat) (c c₁ : Client B M V D W S OFFER
     (hsel : c.phase = .Selecting → c.offer_count.val = 0 ∨ rch c.now c.choose_at = false)
     (h : Client.retry asRef cl inst EInst c entropy = ok c₁) :
     Calm c₁ ∧ Settles asRef cl inst EInst entropy k c₁ := by
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := retry_post asRef cl inst EInst c c₁ entropy h
-  refine post_quiet asRef cl inst EInst entropy k c c₁ hcalm e4 (Or.inl e5) ?_ ?_ e6 ?_
-  · intro l hl; rw [e2] at hl; rw [e1]; exact hlf l hl
-  · intro l hl; rw [e3, hcn] at hl; cases hl
-  · intro hp
-    rw [e1] at hp
-    rcases e7 with ⟨ec, eh⟩ | ez
-    · rw [ec, eh]; exact hsel hp
+  have hp := retry_post asRef cl inst EInst c c₁ entropy h
+  refine post_quiet asRef cl inst EInst entropy k c c₁ hcalm hp.now (Or.inl hp.started_at)
+    ?_ ?_ hp.next_at_unreached ?_
+  · intro l hl; rw [hp.lease] at hl; rw [hp.phase]; exact hlf l hl
+  · intro l hl; rw [hp.candidate, hcn] at hl; cases hl
+  · intro hph
+    rw [hp.phase] at hph
+    rcases hp.offers_kept with ⟨ec, eh⟩ | ez
+    · rw [ec, eh]; exact hsel hph
     · left; rw [ez]; rfl
 
 /-- The end of the collection with no acceptable offer: at most a
@@ -367,21 +370,23 @@ theorem settles3 (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm
       obtain ⟨c₂, hc₂, hf⟩ := bind_ok_inv _ _ _ hf
       simp only [Result.ok.injEq, Prod.mk.injEq, true_and] at hf
       subst hf
-      obtain ⟨e1, e2, e3, e4, e5, e6⟩ := expire_post asRef cl inst EInst c c₂ entropy _ hc₂
-      exact (post_quiet asRef cl inst EInst entropy 2 c c₂ hcalm e4 (Or.inl e5)
-        (fun l hl => by rw [e2] at hl; cases hl) (fun l hl => by rw [e3] at hl; cases hl) e6
-        (fun hp => by rw [e1] at hp; cases hp)).2
+      have hp := expire_post asRef cl inst EInst c c₂ entropy _ hc₂
+      exact (post_quiet asRef cl inst EInst entropy 2 c c₂ hcalm hp.now (Or.inl hp.started_at)
+        (fun l hl => by rw [hp.lease] at hl; cases hl)
+        (fun l hl => by rw [hp.candidate] at hl; cases hl) hp.next_at_unreached
+        (fun hph => by rw [hp.phase] at hph; cases hph)).2
     · -- the lease under check expires
       unfold fireBody at hf
       obtain ⟨c₂, hc₂, hf⟩ := bind_ok_inv _ _ _ hf
       simp only [Result.ok.injEq, Prod.mk.injEq, true_and] at hf
       subst hf
-      obtain ⟨e1, e2, e3, e4, e5, e6⟩ := restart_post asRef cl inst EInst c c₂ entropy _ hc₂
-      exact (post_quiet asRef cl inst EInst entropy 2 c c₂ hcalm e4 (Or.inl e5)
-        (fun l hl => by rw [e2] at hl; cases hl) (fun l hl => by rw [e3] at hl; cases hl) e6
-        (fun hp => by rw [e1] at hp; cases hp)).2
+      have hp := restart_post asRef cl inst EInst c c₂ entropy _ hc₂
+      exact (post_quiet asRef cl inst EInst entropy 2 c c₂ hcalm hp.now (Or.inl hp.started_at)
+        (fun l hl => by rw [hp.lease] at hl; cases hl)
+        (fun l hl => by rw [hp.candidate] at hl; cases hl) hp.next_at_unreached
+        (fun hph => by rw [hp.phase] at hph; cases hph)).2
     · -- T2
-      rcases fk with h1 | h1 | ⟨t2, t1, ha, hlt, hnone⟩
+      rcases fk with h1 | h1 | ⟨t2, t1, ha, ⟨hlt, hnone⟩⟩
       · cases h1
       · cases h1
       have ht2 : t2 = true := by
@@ -402,7 +407,7 @@ theorem settles3 (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm
           (rebind_quiet asRef cl inst EInst entropy c c₂ l hcalm hlc (fl (by simp) l hlc)
             (fc (by simp) (by simp)) hc₂).2
     · -- T1
-      rcases fk with h1 | h1 | ⟨t2, t1, ha, hlt, hnone⟩
+      rcases fk with h1 | h1 | ⟨t2, t1, ha, ⟨hlt, hnone⟩⟩
       · cases h1
       · cases h1
       have ht1 : t1 = true := by
@@ -429,29 +434,29 @@ theorem settles3 (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm
       rcases hk' with rfl | rfl | rfl | rfl <;> exact hf
     rcases fire_ordinary_post asRef cl inst EInst c c₁ entropy t hf' with
       ⟨rfl, ⟨row, hch⟩ | rfl⟩ | ⟨rfl, hs⟩ | ⟨rfl, hrt⟩ | ⟨⟨hn1, hn2, hn3⟩, hg⟩
-    · obtain ⟨e1, e2, e3, e4, e5, e6⟩ := choose_post asRef cl inst EInst c c₁ entropy row hch
-      exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm e4 (Or.inl e5)
+    · have hp := choose_post asRef cl inst EInst c c₁ entropy row hch
+      exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm hp.now (Or.inl hp.started_at)
         (fun l hl => by
-          rw [e2] at hl
-          exact ⟨(hlf l hl).1, fun hp => (by rw [e1] at hp; cases hp),
-            fun hp => (by rw [e1] at hp; cases hp)⟩)
-        (fun l hl => by rw [e3, hcn] at hl; cases hl) e6
-        (fun hp => by rw [e1] at hp; cases hp)).2
+          rw [hp.lease] at hl
+          exact ⟨(hlf l hl).1, fun hph => (by rw [hp.phase] at hph; cases hph),
+            fun hph => (by rw [hp.phase] at hph; cases hph)⟩)
+        (fun l hl => by rw [hp.candidate, hcn] at hl; cases hl) hp.next_at_unreached
+        (fun hph => by rw [hp.phase] at hph; cases hph)).2
     · have hp : c.phase = .Selecting := by
         rcases hkind with ⟨-, hp⟩ | ⟨h2, -⟩
         · exact hp
         · rcases (retryOf_kind c _ h2).1 with h3 | h3 | h3 <;> cases h3
       exact settles_mono asRef cl inst EInst entropy 1 _
         (choose_none_settles asRef cl inst EInst entropy c hcalm hp hcn (fun l hl => (hlf l hl).1))
-    · obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := start_post asRef cl inst EInst c c₁ entropy hs
-      exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm e5 (Or.inr e6)
+    · have hp := start_post asRef cl inst EInst c c₁ entropy hs
+      exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm hp.now (Or.inr hp.started_at)
         (fun l hl => by
-          rw [e3] at hl
+          rw [hp.lease] at hl
           exact ⟨(hlf l hl).1,
-            fun hp => (by rcases e1 with e1 | e1 <;> rw [e1] at hp <;> cases hp),
-            fun hp => (by rcases e1 with e1 | e1 <;> rw [e1] at hp <;> cases hp)⟩)
-        (fun l hl => by rw [e4, hcn] at hl; cases hl) e7
-        (fun _ => Or.inl (by rw [e2]; rfl))).2
+            fun hph => (by rcases hp.phase with e1 | e1 <;> rw [e1] at hph <;> cases hph),
+            fun hph => (by rcases hp.phase with e1 | e1 <;> rw [e1] at hph <;> cases hph)⟩)
+        (fun l hl => by rw [hp.candidate, hcn] at hl; cases hl) hp.next_at_unreached
+        (fun _ => Or.inl (by rw [hp.offer_count]; rfl))).2
     · have hsel : c.phase = .Selecting → c.offer_count.val = 0 ∨ rch c.now c.choose_at = false := by
         rcases hkind with ⟨h2, -⟩ | ⟨-, h2⟩
         · cases h2
@@ -464,23 +469,24 @@ theorem settles3 (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm
         · exact absurd h2 hn3
         · exact h2
       subst htg
-      rcases give_up_post asRef cl inst EInst c c₁ entropy hg with
-        ⟨e1, e2, e3, e4, e5, e6⟩ | ⟨e1, ⟨l, l', hr, hx, e2, ex, -, -⟩, e3, e4, e5, e6⟩ |
-          ⟨e1, e2, e3, e4, e5, e6⟩
-      · exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm e4 (Or.inl e5)
+      rcases give_up_post asRef cl inst EInst c c₁ entropy hg with hp | hp | hp
+      · exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm hp.now (Or.inl hp.started_at)
           (fun l hl => by
-            rw [e2] at hl
-            exact ⟨(hlf l hl).1, fun hp => (by rw [e1] at hp; cases hp),
-              fun hp => (by rw [e1] at hp; cases hp)⟩)
-          (fun l hl => by rw [e3, hcn] at hl; cases hl) (by rw [e6]; rfl)
-          (fun hp => by rw [e1] at hp; cases hp)).2
-      · have hcalm₁ : Calm c₁ := by
-          unfold Calm at hcalm ⊢; rw [e4, e5]; exact hcalm
-        exact bound_settles asRef cl inst EInst entropy c₁ l' hcalm₁ e1 e2
-          (by rw [e4, ex]; exact hx) (by rw [e3, hcn]) e6
-      · exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm e4 (Or.inl e5)
-          (fun l hl => by rw [e2] at hl; cases hl) (fun l hl => by rw [e3] at hl; cases hl) e6
-          (fun hp => by rw [e1] at hp; cases hp)).2
+            rw [hp.lease] at hl
+            exact ⟨(hlf l hl).1, fun hph => (by rw [hp.phase] at hph; cases hph),
+              fun hph => (by rw [hp.phase] at hph; cases hph)⟩)
+          (fun l hl => by rw [hp.candidate, hcn] at hl; cases hl) (by rw [hp.next_at]; rfl)
+          (fun hph => by rw [hp.phase] at hph; cases hph)).2
+      · obtain ⟨l, -, hx, hfb⟩ := hp.lease_saved
+        obtain ⟨l', e2, ex, ⟨-, -⟩⟩ := hfb.lease_copy
+        have hcalm₁ : Calm c₁ := by
+          unfold Calm at hcalm ⊢; rw [hfb.now, hfb.started_at]; exact hcalm
+        exact bound_settles asRef cl inst EInst entropy c₁ l' hcalm₁ hfb.phase e2
+          (by rw [hfb.now, ex]; exact hx) (by rw [hfb.candidate, hcn]) hfb.next_at
+      · exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm hp.now (Or.inl hp.started_at)
+          (fun l hl => by rw [hp.lease] at hl; cases hl)
+          (fun l hl => by rw [hp.candidate] at hl; cases hl) hp.next_at_unreached
+          (fun hph => by rw [hp.phase] at hph; cases hph)).2
 
 end Settle
 

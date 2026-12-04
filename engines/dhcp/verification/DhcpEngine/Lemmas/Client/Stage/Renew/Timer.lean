@@ -76,7 +76,7 @@ theorem timer_split (c : Client B M V D W S OFFERS OUT) (r : Option Timer)
       rw [hl] at hlt
       simp only [reached_eq, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hlt
       exact ⟨hlt.1.symm, hlt.2.1.symm, hlt.2.2.symm⟩
-  refine ⟨expired, t2, t1, hread, ?_, ?_⟩
+  refine ⟨expired, t2, t1, ⟨hread, ?_, ?_⟩⟩
   · intro he
     subst he
     simp only [↓reduceIte, Result.ok.injEq] at h
@@ -218,20 +218,20 @@ theorem tae_cases (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) (t : T
       exact Or.inl ⟨rfl, h1, (Option.some.inj (ok_inj h)).symm⟩
     · rename_i h1
       obtain ⟨h2, h3, h4⟩ := plain_branch asRef cl inst c cand _ hne h
-      exact Or.inr (Or.inr ⟨(fun _ => by simpa using h1), nofun, h2, h3, h4⟩)
+      exact Or.inr (Or.inr ⟨(fun _ => by simpa using h1), nofun, h2, ⟨h3, h4⟩⟩)
   case Renewing =>
     split at h
     · rename_i h1
       exact Or.inr (Or.inl ⟨rfl, h1, (Option.some.inj (ok_inj h)).symm⟩)
     · rename_i h1
       obtain ⟨h2, h3, h4⟩ := plain_branch asRef cl inst c cand _ hne h
-      exact Or.inr (Or.inr ⟨nofun, (fun _ => by simpa using h1), h2, h3, h4⟩)
+      exact Or.inr (Or.inr ⟨nofun, (fun _ => by simpa using h1), h2, ⟨h3, h4⟩⟩)
   case Selecting =>
     obtain ⟨h2, h3, h4⟩ := selecting_branch asRef cl inst c cand _ hne hch' h
-    exact Or.inr (Or.inr ⟨nofun, nofun, h2, h3, h4⟩)
+    exact Or.inr (Or.inr ⟨nofun, nofun, h2, ⟨h3, h4⟩⟩)
   all_goals
     obtain ⟨h2, h3, h4⟩ := plain_branch asRef cl inst c cand _ hne h
-    exact Or.inr (Or.inr ⟨nofun, nofun, h2, h3, h4⟩)
+    exact Or.inr (Or.inr ⟨nofun, nofun, h2, ⟨h3, h4⟩⟩)
 
 /-- `Client.timer` answering `t` (not an expiry or a choice): no lease or
 an unexpired one, no lease under check (a lease under check answers no
@@ -245,7 +245,7 @@ theorem timer_after_cases (c : Client B M V D W S OFFERS OUT) (t : Timer)
       (∀ l, c.lease = some l → t2 = reachedB c.now l.t2 ∧ t1 = reachedB c.now l.t1) ∧
       (cand = false → c.candidate = none) ∧
       Client.timer_after_expiry asRef cl inst c cand t2 t1 = ok (some t) := by
-  obtain ⟨expired, t2, t1, hread, hexp, hrest⟩ := timer_split asRef cl inst c _ h
+  obtain ⟨expired, t2, t1, ⟨hread, hexp, hrest⟩⟩ := timer_split asRef cl inst c _ h
   cases expired with
   | true => exact absurd (Option.some.inj (hexp rfl)) hx
   | false =>
@@ -253,26 +253,26 @@ theorem timer_after_cases (c : Client B M V D W S OFFERS OUT) (t : Timer)
     refine ⟨fun l hl => (hread.some_case l hl).1.symm, ?_⟩
     cases hc : c.candidate with
     | none =>
-      exact ⟨false, t2, t1, fun hl => ⟨(hread.none_case hl).2.1, (hread.none_case hl).2.2⟩,
+      exact ⟨false, t2, t1, ⟨fun hl => ⟨(hread.none_case hl).2.1, (hread.none_case hl).2.2⟩,
         fun l hl => ⟨(hread.some_case l hl).2.1, (hread.some_case l hl).2.2⟩,
-        fun _ => rfl, hcn hc⟩
+        fun _ => rfl, hcn hc⟩⟩
     | some l =>
       cases hr : reachedB c.now l.expires with
       | true => exact absurd (Option.some.inj (hce l hc hr)) hcx
       | false =>
-        exact ⟨true, t2, t1, fun hl => ⟨(hread.none_case hl).2.1, (hread.none_case hl).2.2⟩,
+        exact ⟨true, t2, t1, ⟨fun hl => ⟨(hread.none_case hl).2.1, (hread.none_case hl).2.2⟩,
           fun l hl => ⟨(hread.some_case l hl).2.1, (hread.some_case l hl).2.2⟩,
-          nofun, hcs l hc hr⟩
+          nofun, hcs l hc hr⟩⟩
 
 /-- A due T1: BOUND, a lease at T1, unexpired. -/
 theorem timer_renew_inv (c : Client B M V D W S OFFERS OUT)
     (h : Client.timer asRef cl inst c = ok (some .Renew)) :
     c.phase = .Bound ∧ ∃ l, c.lease = some l ∧ reachedB c.now l.expires = false ∧
       reachedB c.now l.t1 = true := by
-  obtain ⟨hexp, cand, t2, t1, hnone, hsome, -, htae⟩ :=
+  obtain ⟨hexp, cand, t2, ⟨t1, hnone, hsome, ⟨-, htae⟩⟩⟩ :=
     timer_after_cases asRef cl inst c .Renew nofun nofun h
   rcases tae_cases asRef cl inst c cand t2 t1 .Renew nofun htae with
-    ⟨hp, ht1, -⟩ | ⟨-, -, hr⟩ | ⟨-, -, -, -, hr⟩
+    ⟨hp, ht1, -⟩ | ⟨-, -, hr⟩ | ⟨-, -, -, ⟨-, hr⟩⟩
   · refine ⟨hp, ?_⟩
     cases hl : c.lease with
     | none => rw [(hnone hl).2] at ht1; cases ht1
@@ -285,10 +285,10 @@ theorem timer_rebind_inv (c : Client B M V D W S OFFERS OUT)
     (h : Client.timer asRef cl inst c = ok (some .Rebind)) :
     c.phase = .Renewing ∧ ∃ l, c.lease = some l ∧ reachedB c.now l.expires = false ∧
       reachedB c.now l.t2 = true := by
-  obtain ⟨hexp, cand, t2, t1, hnone, hsome, -, htae⟩ :=
+  obtain ⟨hexp, cand, t2, ⟨t1, hnone, hsome, ⟨-, htae⟩⟩⟩ :=
     timer_after_cases asRef cl inst c .Rebind nofun nofun h
   rcases tae_cases asRef cl inst c cand t2 t1 .Rebind nofun htae with
-    ⟨-, -, hr⟩ | ⟨hp, ht2, -⟩ | ⟨-, -, -, -, hr⟩
+    ⟨-, -, hr⟩ | ⟨hp, ht2, -⟩ | ⟨-, -, -, ⟨-, hr⟩⟩
   · cases hr
   · refine ⟨hp, ?_⟩
     cases hl : c.lease with
@@ -306,10 +306,10 @@ theorem timer_retry_inv (c : Client B M V D W S OFFERS OUT)
       (c.phase = .Renewing → reachedB c.now l.t2 = false)) ∧
     (c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
       c.phase = .Renewing ∨ c.phase = .Rebinding ∨ c.phase = .Informing) := by
-  obtain ⟨hexp, cand, t2, t1, -, hsome, hcand, htae⟩ :=
+  obtain ⟨hexp, cand, t2, ⟨t1, -, hsome, ⟨hcand, htae⟩⟩⟩ :=
     timer_after_cases asRef cl inst c .Retry nofun nofun h
   rcases tae_cases asRef cl inst c cand t2 t1 .Retry nofun htae with
-    ⟨-, -, hr⟩ | ⟨-, -, hr⟩ | ⟨-, hrn, hc, hnext, hr⟩
+    ⟨-, -, hr⟩ | ⟨-, -, hr⟩ | ⟨-, hrn, hc, ⟨hnext, hr⟩⟩
   · cases hr
   · cases hr
   · refine ⟨hcand hc, hnext, fun l hl => ⟨hexp l hl, fun hp => (hsome l hl).1 ▸ hrn hp⟩,

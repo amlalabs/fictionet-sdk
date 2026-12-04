@@ -51,7 +51,7 @@ theorem gitems_none (answer : server.reply.Answer) (w : List U8) (lease : Durati
     optsOf (gItems answer w lease t1 t2 r j) t = none := by
   apply optsOf_none
   intro x hx hxt
-  obtain ⟨h51, h53, h54, h56, h58, h59, h61⟩ := h
+  obtain ⟨h51, h53, h54, ⟨h56, h58, h59, h61⟩⟩ := h
   rcases gitems_codes answer w lease t1 t2 r j x hx with e | e | e | e | e | ⟨e, -⟩ | e <;>
     rw [e] at hxt <;> exact absurd hxt.symm (by assumption)
 
@@ -61,44 +61,44 @@ theorem grant_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm 
     (gr : server.receive.Grant) (hl : gr.lease ≠ .Seconds 0#u32)
     (hp1 : WireOpt (c.pools.val[p.val]'h.pool).renewal_time)
     (hp2 : WireOpt (c.pools.val[p.val]'h.pool).rebinding_time) :
-    ∃ b d', server.receive.grant_options d ⟨c, p, k, r, j, prm⟩ answer gr = ok (b, d') ∧
+    ∃ b d', server.receive.grant_options d { config := c, pool := p, key := k, request := r, joined := j, binding := prm } answer gr = ok (b, d') ∧
       DraftOk d' ∧
       (b = true → ∃ w tm a1 b1 o,
         octs w = DhcpHostDefaults.wordBytes (ip (c.pools.val[p.val]'h.pool).server_address) ∧
         LeaseOk c binding net m gr.lease tm a1 b1 ∧
         itemsOf d' = itemsOf d ++ gItems answer w gr.lease tm.t1 tm.t2 r j.val ++
-          paramList ⟨c, p, k, r, j, prm⟩ 1 ∧
+          paramList { config := c, pool := p, key := k, request := r, joined := j, binding := prm } 1 ∧
         server.receive.draft_mask d' = ok o ∧ usable gr.address o = ok true) := by
   unfold server.receive.grant_options
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
-  obtain ⟨b1, d1, hc1, hd1, hi1, -⟩ := controls_spec d answer (c.pools.val[p.val]'h.pool).server_address hd
+  obtain ⟨b1, d1, hc1, ⟨hd1, hi1, -⟩⟩ := controls_spec d answer (c.pools.val[p.val]'h.pool).server_address hd
   rw [bind_pair _ b1 d1 _ hc1]
   cases b1
-  · exact ⟨false, d1, rfl, hd1, fun h => by cases h⟩
+  · exact ⟨false, d1, rfl, ⟨hd1, fun h => by cases h⟩⟩
   obtain ⟨w, hw, hi1⟩ := hi1 rfl
   simp only [↓reduceIte]
-  obtain ⟨b2, d2, hc2, hd2, hi2⟩ := lease_options_spec h d1 hd1 gr.lease _ hl hp1 hp2
+  obtain ⟨b2, d2, hc2, ⟨hd2, hi2⟩⟩ := lease_options_spec h d1 hd1 gr.lease _ hl hp1 hp2
   rw [bind_pair _ b2 d2 _ hc2]
   cases b2
-  · exact ⟨false, d2, rfl, hd2, fun h => by cases h⟩
-  obtain ⟨tm, a1, bb1, hok, hi2⟩ := hi2 rfl
+  · exact ⟨false, d2, rfl, ⟨hd2, fun h => by cases h⟩⟩
+  obtain ⟨tm, a1, bb1, ⟨hok, hi2⟩⟩ := hi2 rfl
   simp only [↓reduceIte]
-  obtain ⟨b3, d3, hc3, hd3, hi3, -⟩ := closing_spec d2 r j answer hd2 h.req.clientIdIn
+  obtain ⟨b3, d3, hc3, ⟨hd3, hi3, -⟩⟩ := closing_spec d2 r j answer hd2 h.req.clientIdIn
   rw [bind_pair _ b3 d3 _ hc3]
   cases b3
-  · exact ⟨false, d3, rfl, hd3, fun h => by cases h⟩
+  · exact ⟨false, d3, rfl, ⟨hd3, fun h => by cases h⟩⟩
   simp only [↓reduceIte]
   have hi3 := hi3 rfl
-  obtain ⟨b4, d4, hc4, hd4, hi4, -⟩ := parameters_spec h d3 hd3
+  obtain ⟨b4, d4, hc4, ⟨hd4, hi4, -⟩⟩ := parameters_spec h d3 hd3
   rw [bind_pair _ b4 d4 _ hc4]
   cases b4
-  · exact ⟨false, d4, rfl, hd4, fun h => by cases h⟩
+  · exact ⟨false, d4, rfl, ⟨hd4, fun h => by cases h⟩⟩
   simp only [↓reduceIte]
   have hi4 := hi4 rfl
   obtain ⟨o, ho, -, -⟩ := draft_mask_spec d4 hd4
   rw [ho, bind_ok]
   rw [DhcpEngineValues.usable_spec, bind_ok]
-  refine ⟨_, d4, rfl, hd4, fun hu => ⟨w, tm, a1, bb1, o, hw, hok, ?_, ho, ?_⟩⟩
+  refine ⟨_, d4, rfl, ⟨hd4, fun hu => ⟨w, tm, a1, ⟨bb1, o, hw, ⟨hok, ?_, ho, ?_⟩⟩⟩⟩⟩
   · rw [hi4, hi3, hi2, hi1]
     simp [gItems]
   · rw [DhcpEngineValues.usable_spec, hu]

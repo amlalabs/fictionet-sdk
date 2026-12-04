@@ -124,7 +124,7 @@ theorem wire_ok (c : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send) 
     (hmsg : Client.message asRef cl inst c kind = ok send) :
     Dhcp.Conforms (bytesOf c.config vals send) (DhcpEngineSend.sendToMessage c.config vals.val send) ∧
       Dhcp.DatagramSizeOk (bytesOf c.config vals send) (DhcpEngineSend.sendToDest send) := by
-  obtain ⟨n, out', henc, hconf, hsize⟩ := DhcpClientEncode.message_conforms asRef cl inst c kind
+  obtain ⟨n, out', henc, ⟨hconf, hsize⟩⟩ := DhcpClientEncode.message_conforms asRef cl inst c kind
     send vals sendBuffer hacc
     DhcpClientEncode.sendBuffer_length hmsg none
   unfold bytesOf

@@ -175,7 +175,7 @@ theorem stepOk_one (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have htake : ((T ++ [(r, st)]).map (·.1)).take T.length = T.map (·.1) := by
     rw [take_map_append T [(r, st)] T.length le_rfl,
       List.take_of_length_le (by rw [List.length_map])]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine { step := ?_, session := ?_, xid := ?_, retry := ?_, head := ?_, link := ?_ }
   · rw [hget]; exact hstep
   · rw [hget]; exact hsess
   · rw [hget, htake, srcOf_xid_last EInst entropy T r st, hbefore]; exact hxid
@@ -255,16 +255,17 @@ theorem stageConcl_one (config : ClientConfig) (vals : Slice U8) (entropy : E) (
 /-- The queue holds the items `itemsOf` reads. -/
 theorem itemsOf_of_holds {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N)
     (xs : List T) (h : QueueProofs.Holds q xs) : itemsOf q = xs := by
+  obtain ⟨hlen, -, -, hslot⟩ := h
   unfold itemsOf
-  rw [h.1]
+  rw [hlen]
   have hk : ∀ k ∈ List.range xs.length,
       (q.slots.val[QueueProofs.pos N.val q.head.val k]?).join = xs[k]? := by
     intro k hk
     have hk' := List.mem_range.1 hk
-    rw [h.2.2.2 k hk', List.getElem?_eq_getElem hk']
+    rw [hslot k hk', List.getElem?_eq_getElem hk']
     rfl
   rw [List.filterMap_congr hk]
-  clear hk h
+  clear hk hlen hslot
   induction xs with
   | nil => rfl
   | cons a xs ih =>

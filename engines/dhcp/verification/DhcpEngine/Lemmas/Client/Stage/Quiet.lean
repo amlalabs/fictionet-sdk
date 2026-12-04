@@ -97,7 +97,7 @@ theorem retry_at_moment {config : ClientConfig} {vals : Slice U8} (entropy : E)
     have hj := srcOf_jitter_ctx EInst entropy T [(r, st)] T.length le_rfl start count sent
       (by rw [List.take_of_length_le (by simp)]; exact hctx)
     rw [hj]
-    obtain ⟨-, -, tn, htn, htnv⟩ := hI.retry start count sent hctx
+    obtain ⟨-, -, tn, ⟨htn, htnv⟩⟩ := hI.retry start count sent hctx
     obtain ⟨x, hx, hxle⟩ := hnext
     rw [hx, Option.some.injEq] at htn
     subst htn

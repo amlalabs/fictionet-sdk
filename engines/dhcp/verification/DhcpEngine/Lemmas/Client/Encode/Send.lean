@@ -50,7 +50,7 @@ theorem message_shaped {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
     (inst : Memory M V D W S) (self : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send)
     (hmsg : Client.message asRef cl inst self kind = ok send) : Shaped self.config send := by
-  obtain ⟨secs, send', -, hm, -, hs⟩ := DhcpEngineSend.message_spec asRef cl inst self kind
+  obtain ⟨secs, send', -, ⟨hm, -, hs⟩⟩ := DhcpEngineSend.message_spec asRef cl inst self kind
   rw [hm, Result.ok.injEq] at hmsg
   rw [← hmsg, hs]
   exact expectedSend_shaped self secs kind
@@ -264,7 +264,7 @@ theorem new_accepted {OFFERS OUT : Usize}
   obtain ⟨i3, -, h⟩ := bind_eq_ok h
   simp only [Result.ok.injEq, Option.some.injEq] at h
   subst h
-  exact ⟨s, hs, accepted_of_checks config OUT s defaults s1 hb hb2 hb3, rfl, rfl⟩
+  exact ⟨s, hs, accepted_of_checks config OUT s defaults s1 hb hb2 hb3, ⟨rfl, rfl⟩⟩
 /-- Option 61 of a send's spec message is the configured client identifier
 (RFC 2132 section 9.14), as the spec state reads it. -/
 theorem sendToMessage_clientId (cfg : ClientConfig) (vals : List U8) (s : Send) :
@@ -288,9 +288,9 @@ theorem send_conforms (cfg : ClientConfig) (values out : Slice U8)
         (DhcpEngineSend.sendToMessage cfg values.val s) ∧
       Dhcp.DatagramSizeOk ((out'.val.take n.val).map ofW) (DhcpEngineSend.sendToDest s) := by
   have hroom := send_room hacc s hsh
-  obtain ⟨n, out', henc, hn, hconf⟩ :=
+  obtain ⟨n, out', henc, ⟨hn, hconf⟩⟩ :=
     encoded_conforms s cfg values out hacc (by omega) (by omega)
-  refine ⟨n, out', henc, hconf, ?_⟩
+  refine ⟨n, out', henc, ⟨hconf, ?_⟩⟩
   refine ⟨le_refl 20, show 20 ≤ 60 by decide, show 20 % 4 = 0 by decide, ?_⟩
   show ((out'.val.take n.val).map ofW).length + 20 + 8 ≤ 65535
   simp only [List.length_map, List.length_take]
@@ -336,7 +336,7 @@ theorem send_conforms_view (cfg : ClientConfig) (values : Slice U8)
         (DhcpEngineSend.sendToMessage cfg values.val s) ∧
       Dhcp.DatagramSizeOk (DhcpClientView.bytesOf cfg values s)
         (DhcpEngineSend.sendToDest s) := by
-  obtain ⟨n, out', henc, hconf, hsize⟩ :=
+  obtain ⟨n, out', henc, ⟨hconf, hsize⟩⟩ :=
     send_conforms cfg values DhcpClientView.sendBuffer hacc sendBuffer_length s hsh
   have hb : DhcpClientView.bytesOf cfg values s = (out'.val.take n.val).map ofW := by
     simp only [DhcpClientView.bytesOf, henc, Result.match.ok]

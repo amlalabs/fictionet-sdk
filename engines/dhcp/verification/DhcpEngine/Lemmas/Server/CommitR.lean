@@ -208,9 +208,13 @@ theorem commit_inv (s s2 : server.Server M B O D J) (hI : Inv inst s.config s) (
   have hdo : declinedOf inst s2 = declinedOf inst s := by
     unfold declinedOf
     rw [hdecl, hdl]
-  refine ⟨hc, hI.sound, by rw [hnow]; exact hI.now, hblen, holen,
-    by rw [hdecl, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_, ?_, by rw [hj]; exact hI.joined,
-    by rw [hm, hdecl]; exact hI.outsideMax, by rw [hdo, hm]; exact hI.outsideRows⟩
+  refine {
+    cfg := hc, sound := hI.sound, now := by rw [hnow]; exact hI.now,
+    blen := hblen, olen := holen, dlen := by rw [hdecl, hdl]; exact hI.dlen,
+    rows := ?_, offers := ?_, keys := ?_, offerAddrs := ?_, declAddrs := ?_, declTimes := ?_,
+    joined := by rw [hj]; exact hI.joined,
+    outsideMax := by rw [hm, hdecl]; exact hI.outsideMax,
+    outsideRows := by rw [hdo, hm]; exact hI.outsideRows }
   · intro b hb
     rw [hnowOf]
     rcases written_mem hW b hb with h | h
@@ -247,8 +251,17 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D J)
     (hI : Inv inst s.config s) (key : server.Key)
     (h : server.acknowledge.Server.forget_offer inst s key = ok s1) :
     Inv inst s.config s1 ∧ s1.now_ms = s.now_ms ∧ (dbOf inst s).sameLeases (dbOf inst s1) := by
-  obtain ⟨hnow, hc, hl, hdl, hb, hd, hj, hm, holen, hoffers⟩ :=
-    forget_offer_spec inst laws s hI.olen key s1 h
+  have hf := forget_offer_spec inst laws s hI.olen key s1 h
+  have hnow := hf.now_ms
+  have hc := hf.config
+  have hl := hf.bindings_len
+  have hdl := hf.declined_len
+  have hb := hf.bindings
+  have hd := hf.declined
+  have hj := hf.joined
+  have hm := hf.outside_max
+  have holen := hf.offers_len_le
+  have hoffers := hf.offers_eq
   have hdo : declinedOf inst s1 = declinedOf inst s := by
     unfold declinedOf
     rw [hd, hdl]
@@ -256,9 +269,14 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D J)
     unfold rowsOf
     rw [hb, hl]
   have hnowOf : nowOf s1 = nowOf s := by unfold nowOf; rw [hnow]
-  refine ⟨⟨hc, hI.sound, by rw [hnow]; exact hI.now, by rw [hb, hl]; exact hI.blen, holen,
-    by rw [hd, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_, ?_, by rw [hj]; exact hI.joined,
-    by rw [hm, hd]; exact hI.outsideMax, by rw [hdo, hm]; exact hI.outsideRows⟩, hnow,
+  refine ⟨{
+    cfg := hc, sound := hI.sound, now := by rw [hnow]; exact hI.now,
+    blen := by rw [hb, hl]; exact hI.blen, olen := holen,
+    dlen := by rw [hd, hdl]; exact hI.dlen,
+    rows := ?_, offers := ?_, keys := ?_, offerAddrs := ?_, declAddrs := ?_, declTimes := ?_,
+    joined := by rw [hj]; exact hI.joined,
+    outsideMax := by rw [hm, hd]; exact hI.outsideMax,
+    outsideRows := by rw [hdo, hm]; exact hI.outsideRows }, hnow,
     same_leases inst s s1 hb hl hc hd hdl⟩
   · rw [hrows, hnowOf]
     exact hI.rows

@@ -50,7 +50,7 @@ theorem want_from (c : server.config.Config) (net : Dhcp.IPv4) (m : Dhcp.Message
     simp only [specCfg, Option.map_eq_some_iff] at hx
     obtain ⟨r, hr, rfl⟩ := hx
     have hc : oct r.code = t := by simpa using List.find?_some hr
-    exact Or.inl ⟨r.code, r.value, hc, mem_allSpans_explicit c r (List.mem_of_find?_eq_some hr), rfl⟩
+    exact Or.inl ⟨r.code, r.value, hc, ⟨mem_allSpans_explicit c r (List.mem_of_find?_eq_some hr), rfl⟩⟩
   have hcli : ∀ k x, (specCfg c).perClient k t = some x → FromCfg c net t x := by
     intro k x hx
     match k with
@@ -59,7 +59,7 @@ theorem want_from (c : server.config.Config) (net : Dhcp.IPv4) (m : Dhcp.Message
       obtain ⟨r, hr, rfl⟩ := hx
       have hp := List.find?_some hr
       simp only [Bool.and_eq_true, beq_iff_eq] at hp
-      exact Or.inl ⟨r.code, r.value, hp.2, mem_allSpans_clients c r (List.mem_of_find?_eq_some hr), rfl⟩
+      exact Or.inl ⟨r.code, r.value, hp.2, ⟨mem_allSpans_clients c r (List.mem_of_find?_eq_some hr), rfl⟩⟩
     | Dhcp.ClientKey.clientId _ => simp [specCfg] at hx
     | Dhcp.ClientKey.hw _ _ => simp [specCfg] at hx
   have hcls : ∀ cls x, (specCfg c).perClass cls t = some x → FromCfg c net t x := by
@@ -68,14 +68,14 @@ theorem want_from (c : server.config.Config) (net : Dhcp.IPv4) (m : Dhcp.Message
     obtain ⟨r, hr, rfl⟩ := hx
     have hp := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    exact Or.inl ⟨r.code, r.value, hp.2, mem_allSpans_classes c r (List.mem_of_find?_eq_some hr), rfl⟩
+    exact Or.inl ⟨r.code, r.value, hp.2, ⟨mem_allSpans_classes c r (List.mem_of_find?_eq_some hr), rfl⟩⟩
   have hsub : ∀ s x, (specCfg c).perSubnet s t = some x → FromCfg c net t x := by
     intro s x hx
     simp only [specCfg, Option.map_eq_some_iff] at hx
     obtain ⟨r, hr, rfl⟩ := hx
     have hp := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    exact Or.inl ⟨r.code, r.value, hp.2, mem_allSpans_subnets c r (List.mem_of_find?_eq_some hr), rfl⟩
+    exact Or.inl ⟨r.code, r.value, hp.2, ⟨mem_allSpans_subnets c r (List.mem_of_find?_eq_some hr), rfl⟩⟩
   unfold wantOf Dhcp.ServerConfig.configured Dhcp.ServerConfig.later at h
   simp only [Option.bind_none] at h
   split at h
@@ -135,7 +135,7 @@ theorem want_kind (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (t
     (x : Dhcp.Bytes) (h : FromCfg c net t x) :
     ∀ k, Dhcp.kindOf t = some k → (k.decode x).isSome = true := by
   intro k hk
-  rcases h with ⟨code, sp, hct, hsp, rfl⟩ | h
+  rcases h with ⟨code, sp, hct, ⟨hsp, rfl⟩⟩ | h
   · have hpo := allSpans_ok c hc code sp hsp
     obtain ⟨s, hs, hsv⟩ := octets_spec c.values sp hpo.inside
     have hv := hpo.valid s hs
@@ -182,7 +182,7 @@ theorem want_bcast (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     Dhcp.legalBroadcast ((wantOf c none net m 1).map (fun y => Dhcp.word32 y 0))
       (Dhcp.word32 x 0) = true := by
   have hlegal : LegalB c (Dhcp.word32 x 0) := by
-    rcases want_from c net m 28 x hx with ⟨code, sp, hct, hsp, rfl⟩ | h
+    rcases want_from c net m 28 x hx with ⟨code, sp, hct, ⟨hsp, rfl⟩⟩ | h
     · have : code = 28#u8 := oct_inj (by rw [hct]; rfl)
       subst this
       exact (fits_bcast c hc).1 sp hsp
@@ -203,7 +203,7 @@ theorem want_bcast (c : server.config.Config) (hc : CfgOk c) (p : Usize)
   | none => exact hlegal.1
   | some y =>
     simp only [Option.map_some]
-    rcases want_from c net m 1 y hm with ⟨code, sp, hct, hsp, rfl⟩ | h
+    rcases want_from c net m 1 y hm with ⟨code, sp, hct, ⟨hsp, rfl⟩⟩ | h
     · have : code = 1#u8 := oct_inj (by rw [hct]; rfl)
       subst this
       exact hlegal.2 sp hsp

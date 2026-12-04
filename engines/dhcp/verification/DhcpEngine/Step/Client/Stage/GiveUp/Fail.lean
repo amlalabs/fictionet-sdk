@@ -34,7 +34,7 @@ theorem give_up_fail_step (vals : Slice U8) (entropy : E)
       Grow c c₁ := by
   obtain ⟨q, hq, hr⟩ := fail_ok asRef cl inst EInst entropy c c₁ h (itemsOf c.outputs) hI.queue
     (room_lt _ _ hroom)
-  obtain ⟨x, t, ei, a, -, -, hei, hc₁⟩ := restart_ok asRef cl inst EInst entropy _ c₁ 0#u64 hr
+  obtain ⟨x, t, ei, ⟨a, -, -, ⟨hei, hc₁⟩⟩⟩ := restart_ok asRef cl inst EInst entropy _ c₁ 0#u64 hr
     (show c.now.val ≤ 2 ^ 62 from hF.1) (show c.entropy_index.val < 2 ^ 63 by have := hF.2.1; omega)
     (by decide)
   have hl : c.lease = none := by
@@ -171,7 +171,7 @@ theorem give_up_fail_step (vals : Slice U8) (entropy : E)
       exact Nat.lt_succ_iff.1 hi
     obtain rfl : i = T.length := Nat.le_antisymm hile hge
     refine stepOk_snoc EInst c.config vals entropy T r st hi ?_ ?_ ?_ ?_ ?_ ?_
-    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
+    · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
       · show Dhcp.ClientStep (stateOf asRef inst c g) (.giveUp c.now.val)
           (stateOf asRef inst c₁ g) []
         rw [hstate]

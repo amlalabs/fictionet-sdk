@@ -99,14 +99,14 @@ theorem Indexed.room {c : Client B M V D W S OFFERS OUT} {m : Received B} {sl : 
     (h : Indexed asRef inst c m sl) (sc : Slice U8)
     (hsc : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.arenas.scratch = ok sc) :
     sl.val.length ≤ sc.val.length := by
-  obtain ⟨-, -, -, -, hmax⟩ := DhcpRfc.accepted sl m.reading h.decode
+  obtain ⟨-, -, -, ⟨-, hmax⟩⟩ := DhcpRfc.accepted sl m.reading h.decode
   have := h.scratch sc hsc
   omega
 
 theorem Indexed.msgOf_eq {c : Client B M V D W S OFFERS OUT} {m : Received B} {sl : Slice U8}
     (h : Indexed asRef inst c m sl) :
     ∃ rd, Dhcp.decode (ofBytes sl.val) = .ok rd ∧ msgOf asRef m = rd.msg := by
-  obtain ⟨rd, hrd, -, -, -⟩ := DhcpRfc.accepted sl m.reading h.decode
+  obtain ⟨rd, hrd, -, ⟨-, -⟩⟩ := DhcpRfc.accepted sl m.reading h.decode
   refine ⟨rd, hrd, ?_⟩
   have hrd' : Dhcp.decode (ofBytes sl.val) = .ok rd := hrd
   unfold msgOf
@@ -150,17 +150,19 @@ theorem locate_spec' (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS 
           (msgOf asRef m).opts (ofU8 code) = some (ofBytes (sc.val.take n.val))
       | .NoRoom => False := by
   obtain ⟨idx0, hidx⟩ := h.build
-  obtain ⟨rd, l, scr, sc, hrd, hloc, hsc, ⟨-, hkeep⟩, hmatch⟩ :=
+  obtain ⟨rl⟩ :=
     DhcpEngineClient.locate_spec asRef cl inst c m sl code h.as_ref h.decode idx0 hidx hlaw
       (h.room asRef inst)
-  obtain ⟨sc0, -, hr0, -, -⟩ := hlaw c.arenas.scratch
-  have hlen : 65507 ≤ sc.val.length := by rw [hkeep sc0 hr0]; exact h.scratch sc0 hr0
+  obtain ⟨sc0, -, hr0, ⟨-, -⟩⟩ := hlaw c.arenas.scratch
+  have hlen : 65507 ≤ rl.scratch_slice.val.length := by
+    rw [rl.scratch_len sc0 hr0]; exact h.scratch sc0 hr0
   obtain ⟨rd', hrd', hmsg⟩ := h.msgOf_eq asRef inst
-  rw [hrd, Except.ok.injEq] at hrd'
+  rw [rl.decode_ok, Except.ok.injEq] at hrd'
   subst hrd'
-  refine ⟨l, scr, sc, hloc, hsc, h.with_scratch asRef inst scr sc hsc hlen, ?_⟩
+  refine ⟨rl.located, rl.scratch', rl.scratch_slice, ⟨rl.result, rl.scratch_ref,
+    h.with_scratch asRef inst rl.scratch' rl.scratch_slice rl.scratch_ref hlen, ?_⟩⟩
   rw [hmsg]
-  exact hmatch
+  exact rl.matches_opt
 
 /-- `Client.word`: the option's four octets as a word (`wordOf`), the
 scratch arena alone replaced. -/
@@ -169,18 +171,18 @@ theorem word_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT
     ∃ r scr, Client.word asRef cl inst c m code = ok (r, withScratch c scr) ∧
       Indexed asRef inst (withScratch c scr) m sl ∧
       r.map ofU32 = wordOf ((msgOf asRef m).opts (ofU8 code)) := by
-  obtain ⟨l, scr, sc, hloc, hsc, hix, hmatch⟩ := locate_spec' asRef cl inst hlaw h code
+  obtain ⟨l, scr, sc, ⟨hloc, hsc, hix, hmatch⟩⟩ := locate_spec' asRef cl inst hlaw h code
   unfold Client.word
   rw [hloc, bind_ok, uncurry_apply_pair]
   cases l with
   | Absent =>
-    exact ⟨none, scr, rfl, hix, by rw [hmatch]; rfl⟩
+    exact ⟨none, scr, rfl, ⟨hix, by rw [hmatch]; rfl⟩⟩
   | At pos n =>
     obtain ⟨hle, hopt⟩ := hmatch
     by_cases hn : n.val = 4
     · have hp : pos.val + 3 < sl.val.length := by omega
       obtain ⟨w, hw, hwv⟩ := DhcpEngineValues.values_be32_spec sl pos hp
-      refine ⟨some w, scr, ?_, hix, ?_⟩
+      refine ⟨some w, scr, ?_, ⟨hix, ?_⟩⟩
       · dsimp only
         split
         · rw [h.as_ref, bind_ok, hw, bind_ok]
@@ -192,7 +194,7 @@ theorem word_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT
           rw [hlen]; scalar_tac
         simp only [wordOf, Option.bind_some, List.length_map, hlen, ↓reduceIte, Option.map_some]
         rw [word32_ofBytes _ hmax (by omega), w32_slice, ← hwv]
-    · refine ⟨none, scr, ?_, hix, ?_⟩
+    · refine ⟨none, scr, ?_, ⟨hix, ?_⟩⟩
       · dsimp only
         split
         · rename_i heq; exact absurd heq hn
@@ -206,7 +208,7 @@ theorem word_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT
     by_cases hn : n.val = 4
     · have hp : (0#usize).val + 3 < sc.val.length := by simp; omega
       obtain ⟨w, hw, hwv⟩ := DhcpEngineValues.values_be32_spec sc 0#usize hp
-      refine ⟨some w, scr, ?_, hix, ?_⟩
+      refine ⟨some w, scr, ?_, ⟨hix, ?_⟩⟩
       · dsimp only
         split
         · rw [hsc, bind_ok, hw, bind_ok]
@@ -219,7 +221,7 @@ theorem word_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT
         show some (UInt32.ofNat w.val) = _
         rw [hwv]
         rfl
-    · refine ⟨none, scr, ?_, hix, ?_⟩
+    · refine ⟨none, scr, ?_, ⟨hix, ?_⟩⟩
       · dsimp only
         split
         · rename_i heq; exact absurd heq hn
@@ -236,16 +238,16 @@ theorem duration_option_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S
       Indexed asRef inst (withScratch c scr) m sl ∧
       r.map DhcpEngineValues.specDuration =
         (wordOf ((msgOf asRef m).opts (ofU8 code))).map Dhcp.Duration.ofWord := by
-  obtain ⟨r, scr, hw, hix, hr⟩ := word_spec asRef cl inst hlaw h code
+  obtain ⟨r, scr, hw, ⟨hix, hr⟩⟩ := word_spec asRef cl inst hlaw h code
   unfold Client.duration_option
   rw [hw, bind_ok, uncurry_apply_pair]
   cases r with
   | none =>
-    refine ⟨none, scr, rfl, hix, ?_⟩
+    refine ⟨none, scr, rfl, ⟨hix, ?_⟩⟩
     rw [← hr]; rfl
   | some w =>
     obtain ⟨d, hd, hdv⟩ := DhcpEngineValues.duration_of_spec w
-    refine ⟨some d, scr, by dsimp only; rw [hd, bind_ok], hix, ?_⟩
+    refine ⟨some d, scr, by dsimp only; rw [hd, bind_ok], ⟨hix, ?_⟩⟩
     rw [← hr]
     simp only [Option.map_some, hdv]
 
@@ -291,10 +293,10 @@ theorem parameter_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFER
       Indexed asRef inst (withScratch c scr) m sl ∧
       b = ((msgOf asRef m).opts (ofU8 code)).any (validOf code) := by
   obtain ⟨idx0, hidx⟩ := h.build
-  obtain ⟨sc, back, hr, hm, hback⟩ := hlaw c.arenas.scratch
+  obtain ⟨sc, back, hr, ⟨hm, hback⟩⟩ := hlaw c.arenas.scratch
   have hroom : sl.val.length ≤ sc.val.length := h.room asRef inst sc hr
   have hfloor : 65507 ≤ sc.val.length := h.scratch sc hr
-  obtain ⟨rd, idx', r, out', hrd, hb, hhas, hlo, hmatch⟩ :=
+  obtain ⟨rd, idx', r, ⟨out', hrd, hb, ⟨hhas, hlo, hmatch⟩⟩⟩ :=
     DhcpRfc.locate_rfc sl sc m.reading idx0 code h.decode hroom
   rw [hidx, Result.ok.injEq] at hb
   subst hb
@@ -302,11 +304,11 @@ theorem parameter_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFER
   have hrd2 : Dhcp.decode (ofBytes sl.val) = .ok rd := hrd
   rw [hrd2, Except.ok.injEq] at hrd'
   subst hrd'
-  obtain ⟨rd2, -, -, h240, hmax⟩ := DhcpRfc.accepted sl m.reading h.decode
+  obtain ⟨rd2, -, -, ⟨h240, hmax⟩⟩ := DhcpRfc.accepted sl m.reading h.decode
   obtain ⟨idx2, hb2, hix2⟩ := DhcpIndex.build_spec idx0 sl m.reading.overload h240 hmax
   rw [hidx, Result.ok.injEq] at hb2
   subst hb2
-  obtain ⟨r2, out2, hlo2, hlen2, hv2⟩ :=
+  obtain ⟨r2, out2, hlo2, ⟨hlen2, hv2⟩⟩ :=
     DhcpIndex.locate_spec sl m.reading.overload c.index code sc h240 hroom hix2
   rw [hlo, Result.ok.injEq, Prod.mk.injEq] at hlo2
   obtain ⟨rfl, rfl⟩ := hlo2
@@ -322,7 +324,7 @@ theorem parameter_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFER
   rw [hmsg]
   cases hcfg : (Dhcp.isConfigParam (ofU8 code) && (ofU8 code != 58) && (ofU8 code != 59)) with
   | false =>
-    refine ⟨false, back sc, ?_, h.with_scratch asRef inst (back sc) sc (hback sc rfl) hfloor, ?_⟩
+    refine ⟨false, back sc, ?_, ⟨h.with_scratch asRef inst (back sc) sc (hback sc rfl) hfloor, ?_⟩⟩
     · simp
     · cases rd.msg.opts (ofU8 code) <;> simp [validOf, hcfg]
   | true =>
@@ -330,7 +332,7 @@ theorem parameter_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFER
     cases hopt : rd.msg.opts ⟨code.bv⟩ with
     | none =>
       have hopt' : rd.msg.opts (ofU8 code) = none := hopt
-      refine ⟨false, back sc, ?_, h.with_scratch asRef inst (back sc) sc (hback sc rfl) hfloor, ?_⟩
+      refine ⟨false, back sc, ?_, ⟨h.with_scratch asRef inst (back sc) sc (hback sc rfl) hfloor, ?_⟩⟩
       · simp
       · rfl
     | some v =>
@@ -355,7 +357,7 @@ theorem parameter_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFER
           omega
         rw [he, bind_ok, hs, bind_ok, DhcpEngineValues.values_valid_spec_dhcp code _ hslen]
         simp only [bind_ok, uncurry_apply_pair]
-        refine ⟨_, back out', rfl, hix, ?_⟩
+        refine ⟨_, back out', rfl, ⟨hix, ?_⟩⟩
         have hee : e.val = pos.val + n.val := hev
         rw [hee] at hsv
         rw [hv, hsv]
@@ -377,7 +379,7 @@ theorem parameter_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFER
         have hsn : s.val.length = n.val := hsl
         rw [hs, bind_ok, DhcpEngineValues.values_valid_spec code _ (by rw [hsn]; scalar_tac)]
         simp only [bind_ok, uncurry_apply_pair]
-        refine ⟨_, back out', rfl, hix, ?_⟩
+        refine ⟨_, back out', rfl, ⟨hix, ?_⟩⟩
         have htake : out'.val.slice 0 n.val = out'.val.take n.val := by simp [List.slice]
         rw [hv, hsv, htake]
         rfl
@@ -405,7 +407,7 @@ theorem received_mask_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S O
     ∃ r scr, Client.received_mask asRef cl inst c m = ok (r, withScratch c scr) ∧
       Indexed asRef inst (withScratch c scr) m sl ∧
       r.map (fun x => UInt32.ofNat x.val) = (msgOf asRef m).addrOpt 1 := by
-  obtain ⟨b, scr, hp, hix, hb⟩ := parameter_spec asRef cl inst hlaw h 1#u8
+  obtain ⟨b, scr, hp, ⟨hix, hb⟩⟩ := parameter_spec asRef cl inst hlaw h 1#u8
   have h1 : ofU8 1#u8 = 1 := rfl
   rw [h1] at hb
   unfold Client.received_mask
@@ -416,18 +418,18 @@ theorem received_mask_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S O
     rw [hopt] at hb
     simp only [Option.any_none] at hb
     subst hb
-    exact ⟨none, scr, rfl, hix, rfl⟩
+    exact ⟨none, scr, rfl, ⟨hix, rfl⟩⟩
   | some v =>
     rw [hopt] at hb
     simp only [Option.any_some] at hb
     cases hv : validOf 1#u8 v with
     | false =>
       rw [hv] at hb; subst hb
-      exact ⟨none, scr, rfl, hix, by simp [hv]⟩
+      exact ⟨none, scr, rfl, ⟨hix, by simp [hv]⟩⟩
     | true =>
       rw [hv] at hb; subst hb
-      obtain ⟨r, scr2, hw, hix2, hr⟩ := word_spec asRef cl inst hlaw hix 1#u8
-      refine ⟨r, scr2, ?_, hix2, ?_⟩
+      obtain ⟨r, scr2, hw, ⟨hix2, hr⟩⟩ := word_spec asRef cl inst hlaw hix 1#u8
+      refine ⟨r, scr2, ?_, ⟨hix2, ?_⟩⟩
       · exact hw
       · rw [h1, hopt] at hr
         simp only [Option.bind_some, hv, ↓reduceIte]
@@ -440,23 +442,25 @@ theorem facts_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OU
     ∃ f scr, Client.facts asRef cl inst c m = ok (f, withScratch c scr) ∧
       Indexed asRef inst (withScratch c scr) m sl ∧
       DhcpEngineValues.FactsMatch f (msgOf asRef m) := by
-  obtain ⟨o, s1, h1, hx1, ho⟩ := word_spec asRef cl inst hlaw h 54#u8
-  obtain ⟨o1, s2, h2, hx2, ho1⟩ := duration_option_spec asRef cl inst hlaw hx1 51#u8
-  obtain ⟨o2, s3, h3, hx3, ho2⟩ := duration_option_spec asRef cl inst hlaw hx2 58#u8
-  obtain ⟨o3, s4, h4, hx4, ho3⟩ := duration_option_spec asRef cl inst hlaw hx3 59#u8
-  obtain ⟨o4, s5, h5, hx5, ho4⟩ := received_mask_spec asRef cl inst hlaw hx4
+  obtain ⟨o, s1, h1, ⟨hx1, ho⟩⟩ := word_spec asRef cl inst hlaw h 54#u8
+  obtain ⟨o1, s2, h2, ⟨hx2, ho1⟩⟩ := duration_option_spec asRef cl inst hlaw hx1 51#u8
+  obtain ⟨o2, s3, h3, ⟨hx3, ho2⟩⟩ := duration_option_spec asRef cl inst hlaw hx2 58#u8
+  obtain ⟨o3, s4, h4, ⟨hx4, ho3⟩⟩ := duration_option_spec asRef cl inst hlaw hx3 59#u8
+  obtain ⟨o4, s5, h5, ⟨hx5, ho4⟩⟩ := received_mask_spec asRef cl inst hlaw hx4
   rw [withScratch_twice] at h2 hx2 h3 hx3 h4 hx4 h5 hx5
   rw [withScratch_twice] at h3 hx3 h4 hx4 h5 hx5
   rw [withScratch_twice] at h4 hx4 h5 hx5
   rw [withScratch_twice] at h5 hx5
-  refine ⟨⟨o, o1, o2, o3, o4⟩, s5, ?_, hx5, ?_, ?_, ?_, ?_, ho4⟩
-  · unfold Client.facts
-    rw [h1, bind_ok, uncurry_apply_pair, h2, bind_ok, uncurry_apply_pair, h3, bind_ok,
-      uncurry_apply_pair, h4, bind_ok, uncurry_apply_pair, h5, bind_ok, uncurry_apply_pair]
-  · rw [serverId_wordOf]; exact ho
-  · rw [durationOpt_wordOf _ _ rfl]; exact ho1
-  · rw [durationOpt_wordOf _ _ rfl]; exact ho2
-  · rw [durationOpt_wordOf _ _ rfl]; exact ho3
+  refine ⟨{ server_id := o, lease_time := o1, renewal := o2, rebinding := o3, mask := o4 }, s5, ?_,
+    ⟨hx5, {
+      server_id := by rw [serverId_wordOf]; exact ho
+      lease_time := by rw [durationOpt_wordOf _ _ rfl]; exact ho1
+      renewal := by rw [durationOpt_wordOf _ _ rfl]; exact ho2
+      rebinding := by rw [durationOpt_wordOf _ _ rfl]; exact ho3
+      mask := ho4 }⟩⟩
+  unfold Client.facts
+  rw [h1, bind_ok, uncurry_apply_pair, h2, bind_ok, uncurry_apply_pair, h3, bind_ok,
+    uncurry_apply_pair, h4, bind_ok, uncurry_apply_pair, h5, bind_ok, uncurry_apply_pair]
 
 end Read
 

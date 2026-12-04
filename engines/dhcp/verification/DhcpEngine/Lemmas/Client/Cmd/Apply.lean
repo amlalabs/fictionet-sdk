@@ -74,7 +74,7 @@ theorem schedule_retry_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS O
       have := sub_ok hatt
       have h1 : (1#u64).val = 1 := rfl
       omega
-  obtain ⟨cv, hcv, hcvv, -, -⟩ := DhcpEngineSend.retry_center_spec att
+  obtain ⟨cv, hcv, hcvv, ⟨-, -⟩⟩ := DhcpEngineSend.retry_center_spec att
   rw [hcv, Result.ok.injEq] at hi
   have e1 := add_ok hi1
   have e2 := sub_ok hi2
@@ -82,7 +82,7 @@ theorem schedule_retry_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS O
   have e4 := add_ok hi4
   have h1000 : (1000#u64).val = 1000 := rfl
   have h1 : (1#u64).val = 1 := rfl
-  refine ⟨i3, i4, x, h.symm, by rw [e4, h1], hx, ?_⟩
+  refine ⟨i3, i4, x, ⟨h.symm, by rw [e4, h1], hx, ?_⟩⟩
   have hc : i.val = retryCenter (c.tries.val - 1) := by
     rw [← hi, hcvv, hattv]; rfl
   rw [e3, hjv, ← hc]
@@ -117,7 +117,7 @@ theorem boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
         Dhcp.hostAddress (ofU32 l.server) = true ∧ c.reboot_rejected = false) := by
   unfold Client.boot at h
   obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨t, ei', a, rfl, hei, ht1, -⟩ :=
+  obtain ⟨t, ei', a, ⟨rfl, hei, ht1, -⟩⟩ :=
     restart_of_ok asRef cl inst EInst entropy { c with last_xid := none } c₂ 0#u64
       (by exact hn) (show c.entropy_index.val ≤ 2 ^ 62 + 16 by omega) (show (0#u64).val ≤ 10000 by decide) hc₂
   have h0 : (0#u64).val = 0 := rfl
@@ -125,7 +125,7 @@ theorem boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   | none =>
     simp only [Result.ok.injEq] at h
     subst h
-    exact ⟨false, t, ei', a, rfl, hei, by simpa [h0] using ht1, fun h => by cases h⟩
+    exact ⟨false, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun h => by cases h⟩⟩⟩
   | some l =>
     obtain ⟨b, hb, h⟩ := bind_ok_inv _ _ _ h
     obtain ⟨b1, hb1, h⟩ := bind_ok_inv _ _ _ h
@@ -136,12 +136,12 @@ theorem boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       obtain ⟨⟨hbt, hb1t⟩, hrej⟩ := hc
       subst hbt
-      refine ⟨true, t, ei', a, rfl, hei, by simpa [h0] using ht1, fun _ =>
-        ⟨l, rfl, timesOk_of_ordered l hb, hb1.trans hb1t, ?_⟩⟩
+      refine ⟨true, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun _ =>
+        ⟨l, rfl, timesOk_of_ordered l hb, ⟨hb1.trans hb1t, ?_⟩⟩⟩⟩⟩
       simpa using hrej
     · simp only [hc, ↓reduceIte, Bool.false_eq_true, Result.ok.injEq] at h
       subst h
-      exact ⟨false, t, ei', a, rfl, hei, by simpa [h0] using ht1, fun h => by cases h⟩
+      exact ⟨false, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun h => by cases h⟩⟩⟩
 
 /-- `Client.apply` with `Boot` answered `Consumed`: a stopped client booted. -/
 theorem apply_boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
@@ -183,7 +183,7 @@ theorem apply_network_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
     simp only [uncurry_apply_pair] at h
     obtain ⟨c₄, hc₄, h⟩ := bind_ok_inv _ _ _ h
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    exact Or.inr ⟨l, c₃, rfl, hc₃, h.2 ▸ hc₄⟩
+    exact Or.inr ⟨l, c₃, rfl, ⟨hc₃, h.2 ▸ hc₄⟩⟩
 
 /-- `Client.apply` with `Inform` answered `Consumed`: a stopped client
 starts an INFORM exchange for a host address. -/

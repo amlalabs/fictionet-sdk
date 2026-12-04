@@ -60,7 +60,7 @@ theorem timers_count (g f : UInt8 → Bool) :
 /-- A conforming message's timers are four octets. -/
 theorem conf_timer (b : Dhcp.Bytes) (mm : Dhcp.Message) (h : Dhcp.Conforms b mm) (c : UInt8)
     (hc : c = 58 ∨ c = 59) (v : Dhcp.Bytes) (hv : mm.opts c = some v) : v.length = 4 := by
-  obtain ⟨_, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hk, -⟩ :=
+  obtain ⟨_, _, _, ⟨_, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hk, -⟩⟩⟩⟩⟩⟩⟩⟩ :=
     DhcpEncode.conforms_extract b mm h
   have hmem : c ∈ Dhcp.allCodes := by rcases hc with rfl | rfl <;> decide
   have hkind : Dhcp.kindOf c = some .duration := by rcases hc with rfl | rfl <;> rfl

@@ -177,11 +177,15 @@ def Holds (inst : server.Memory M B O D J) (config : server.config.Config)
     ∀ h ∈ offersOf inst s', h ∈ offersOf inst s)
 
 /-- The premises every method contract has. -/
-def Premises (inst : server.Memory M B O D J) (config : server.config.Config)
+structure Premises (inst : server.Memory M B O D J) (config : server.config.Config)
     (s : server.Server M B O D J) (r : server.request.Request) (m : Dhcp.Message)
-    (out : Slice U8) : Prop :=
-  Laws inst ∧ Inv inst config s ∧ ReqOf r m (joinedOf inst s) ∧
-  548 ≤ out.val.length ∧ KeyFacts r m (joinedOf inst s) ∧ ReqsFacts r m (joinedOf inst s)
+    (out : Slice U8) : Prop where
+  laws : Laws inst
+  inv : Inv inst config s
+  req : ReqOf r m (joinedOf inst s)
+  out_len : 548 ≤ out.val.length
+  key_facts : KeyFacts r m (joinedOf inst s)
+  reqs_facts : ReqsFacts r m (joinedOf inst s)
 
 /-- DHCPDISCOVER (RFC 2131 section 4.3.1). -/
 def DiscoverContract (inst : server.Memory M B O D J) : Prop :=
@@ -257,6 +261,30 @@ structure ReplyPremises (c : server.config.Config) (p : Usize) (k : server.Key)
   requests : ∀ code, server.request.Request.requests r j code = ok (m.requests (oct code))
   room : 548 ≤ out.val.length
 
+/-- Facts about a DHCPOFFER or DHCPACK built by `grant`: `ReplyFacts`,
+assigned address, lease duration, carried parameters, option 56, timers, and
+preserved buffer length. -/
+structure GrantFacts (c : server.config.Config) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (db : Dhcp.ServerDb) (answer : server.reply.Answer) (address : U32) (lease : Duration)
+    (out : Slice U8) (len : Usize) (dest : server.Dest) (params : server.Params)
+    (out' : Slice U8) : Prop where
+  facts : ReplyFacts c rx db m (match answer with | .Offer => .offer m | _ => .ackRequest m)
+    len dest out'
+  yiaddr : (msgOf (octs (out'.val.take len.val))).yiaddr = ip address
+  lease_dur : (msgOf (octs (out'.val.take len.val))).durationOpt 51 = some (durOf lease)
+  params_of_msg : ∀ code v, Dhcp.isConfigParam code = true →
+    (msgOf (octs (out'.val.take len.val))).opts code = some v → paramsOf params code = some v
+  msg_of_params : ∀ code v, Dhcp.isConfigParam code = true →
+    paramsOf params code = some v → (msgOf (octs (out'.val.take len.val))).opts code = some v
+  count_le : params.count.val ≤ 154
+  entries_ok : ∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308
+  codes_ok : ∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true
+  has_56 : (msgOf (octs (out'.val.take len.val))).has 56 = true
+  timers : ∀ want, (specCfg c).SelectOk (db.binding ((specCfg c).key m rx)) (Dhcp.netOf m rx) m want →
+    Dhcp.TimersReturned (selfOf c) want (match answer with | .Offer => .offer m | _ => .ackRequest m)
+      (msgOf (octs (out'.val.take len.val)))
+  out_len : out'.val.length = out.val.length
+
 /-- `grant`: a DHCPOFFER to a DHCPDISCOVER, or a DHCPACK of the address the
 DHCPREQUEST names, built over the client's binding parameters `prm` (the
 spec's `db.binding` of the client, whose stored codes are configuration
@@ -279,24 +307,9 @@ def GrantContract : Prop :=
     lease ≠ .Seconds 4294967295#u32 →
     ((answer = .Offer ∧ m.msgType = some .discover) ∨
       (answer = .Ack ∧ m.msgType = some .request ∧ m.requestAddr = some (ip address))) →
-    server.receive.grant ⟨c, p, k, r, j, prm⟩ answer address lease out =
+    server.receive.grant { config := c, pool := p, key := k, request := r, joined := j, binding := prm } answer address lease out =
       ok (some (len, dest, params), out') →
-    let b := octs (out'.val.take len.val)
-    ReplyFacts c rx db m (match answer with | .Offer => .offer m | _ => .ackRequest m)
-      len dest out' ∧
-    (msgOf b).yiaddr = ip address ∧ (msgOf b).durationOpt 51 = some (durOf lease) ∧
-    (∀ code v, Dhcp.isConfigParam code = true → (msgOf b).opts code = some v →
-      paramsOf params code = some v) ∧
-    (∀ code v, Dhcp.isConfigParam code = true → paramsOf params code = some v →
-      (msgOf b).opts code = some v) ∧
-    params.count.val ≤ 154 ∧
-    (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) ∧
-    (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) ∧
-    (msgOf b).has 56 = true ∧
-    (∀ want, (specCfg c).SelectOk (db.binding ((specCfg c).key m rx)) (Dhcp.netOf m rx) m want →
-      Dhcp.TimersReturned (selfOf c) want (match answer with | .Offer => .offer m | _ => .ackRequest m)
-        (msgOf b)) ∧
-    out'.val.length = out.val.length
+    GrantFacts c m rx db answer address lease out len dest params out'
 
 /-- `nak`: a DHCPNAK to a DHCPREQUEST meets `ServerReplyOk`, from any
 state (a DHCPNAK carries no parameters). -/
@@ -310,6 +323,16 @@ def NakContract (inst : server.Memory M B O D J) : Prop :=
     o = .Silent ∨ ∃ len dest, o = .Reply len dest ∧ ReplyFacts s.config rx db m (.nak m) len dest out' ∧
       (msgOf (octs (out'.val.take len.val))).has 56 = true
 
+/-- Facts about a `DHCPACK` reply to `DHCPINFORM`: `ReplyFacts`, option 56
+present, timers 58 and 59 absent, and `yiaddr = 0`. -/
+structure InformReplyFacts (c : server.config.Config) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb)
+    (m : Dhcp.Message) (len : Usize) (dest : server.Dest) (out' : Slice U8) : Prop where
+  facts : ReplyFacts c rx db m (.ackInform m) len dest out'
+  has_56 : (msgOf (octs (out'.val.take len.val))).has 56 = true
+  no_58 : (msgOf (octs (out'.val.take len.val))).has 58 = false
+  no_59 : (msgOf (octs (out'.val.take len.val))).has 59 = false
+  yiaddr_zero : (msgOf (octs (out'.val.take len.val))).yiaddr = 0
+
 /-- `parameters_only`: a DHCPACK to a DHCPINFORM with a nonzero 'ciaddr',
 whose pool is row `p`, meets `ServerReplyOk` from any state (RFC 2131
 section 3.4: the server "MUST NOT check for an existing lease"); and the
@@ -322,11 +345,7 @@ def InformReplyContract : Prop :=
     ReplyPremises c p k r j m rx out → m.msgType = some .inform → m.ciaddr ≠ 0 →
     server.receive.parameters_only c r j p k server.Params.EMPTY out = ok (res, out') →
     match res with
-    | some (len, dest) => ReplyFacts c rx db m (.ackInform m) len dest out' ∧
-      (msgOf (octs (out'.val.take len.val))).has 56 = true ∧
-      (msgOf (octs (out'.val.take len.val))).has 58 = false ∧
-      (msgOf (octs (out'.val.take len.val))).has 59 = false ∧
-      (msgOf (octs (out'.val.take len.val))).yiaddr = 0
+    | some (len, dest) => InformReplyFacts c rx db m len dest out'
     | none => ∃ id, m.opts 61 = some id ∧ (Dhcp.Kind.decode .clientId id).isNone
 
 end DhcpServerStep

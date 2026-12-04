@@ -92,7 +92,7 @@ theorem offered_to_spec {inst : server.Memory M B O D J}
       (b = true ↔ (dbOf inst s).offered (ip a) = some ((specCfg config).key m (ip iface))) := by
   obtain ⟨x, hx, hxn⟩ := net_of_spec req iface
   obtain ⟨o, ho, hpo⟩ := pool_of_spec config.pools x
-  obtain ⟨so, back, hso, -, hvo, -⟩ := lawful_view laws.offers s.arenas.offers
+  obtain ⟨so, back, hso, ⟨-, hvo, -⟩⟩ := lawful_view laws.offers s.arenas.offers
   have hoffs : offersOf inst s = so.val.take s.offers_len.val := by simp only [offersOf, hvo]
   have hlen : s.offers_len.val ≤ so.val.length := by
     have := hinv.olen; rwa [hvo] at this
@@ -151,7 +151,7 @@ theorem offered_to_spec {inst : server.Memory M B O D J}
       rw [hkey] at hscope
       exact scopedOf_ne_long _ _ _ (hinv.offers o' (hmemo o' hfo)).key _ _ hy hscope
     · simp only [hlong, ↓reduceIte]
-      obtain ⟨jsl, back2, hjsl, -, -⟩ := laws.joined s.arenas.joined
+      obtain ⟨jsl, back2, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
       have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
       obtain ⟨k, hk, hkm, hkl⟩ :=
         hkf jsl hjv (by have : ¬ 255 < r.client_id.length.val := hlong; omega)
@@ -161,7 +161,7 @@ theorem offered_to_spec {inst : server.Memory M B O D J}
         refine ⟨false, rfl, ?_⟩
         simp
       | some i =>
-        obtain ⟨-, hin, hil, -, -⟩ := hf
+        obtain ⟨-, hin, hil, ⟨-, -⟩⟩ := hf
         have hmem : so.val[i.val] ∈ offersOf inst s := hmemo _ (by simp [List.getElem?_eq_getElem hil])
         have hok := (hinv.offers _ hmem).key
         have hbp := (hinv.offers _ hmem).pool
@@ -204,19 +204,21 @@ theorem owns_spec {inst : server.Memory M B O D J}
       · exact h
   | some j =>
     obtain ⟨hj, hsc, hfirst, hdb⟩ := hrs
-    obtain ⟨sb, back, hsb, hmut, hview, hback, hrows, hlen⟩ := bindings_view laws hinv
-    have hjs : j.val < sb.val.length := by rw [hrows] at hj; simp at hj; omega
-    have hget : (rowsOf inst s)[j.val] = sb.val[j.val] := by simp [hrows]
+    obtain ⟨bv⟩ := bindings_view laws hinv
+    have hsb := bv.as_ref
+    have hrows := bv.rows
+    have hjs : j.val < bv.slice.val.length := by rw [hrows] at hj; simp at hj; omega
+    have hget : (rowsOf inst s)[j.val] = bv.slice.val[j.val] := by simp [hrows]
     rw [hget] at hdb
     obtain ⟨ns, hns, hnsv⟩ := now_s_spec inst s
     have hlb : server.acknowledge.Server.live_binding inst s (some j) a =
-        ok (if DhcpServerTableD.activeB sb.val[j.val] (nowOf s) = true ∧
-            sb.val[j.val].address = a then some sb.val[j.val] else none) := by
+        ok (if DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
+            bv.slice.val[j.val].address = a then some bv.slice.val[j.val] else none) := by
       unfold server.acknowledge.Server.live_binding
       dsimp only
       rw [row_eq s hsb j hjs, bind_ok, hns, bind_ok, DhcpServerTableD.active_spec, bind_ok, hnsv]
-      by_cases hact : DhcpServerTableD.activeB sb.val[j.val] (nowOf s) = true ∧
-          sb.val[j.val].address = a
+      by_cases hact : DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
+          bv.slice.val[j.val].address = a
       · simp [hact]
       · simp only [hact, ↓reduceIte]
         rw [Classical.not_and_iff_not_or_not] at hact
@@ -224,8 +226,8 @@ theorem owns_spec {inst : server.Memory M B O D J}
         · simp [h]
         · simp [h]
     have hdbact : (dbOf inst s).active (nowOf s) ((specCfg config).key m (ip iface)) =
-        if DhcpServerTableD.activeB sb.val[j.val] (nowOf s) = true then
-          some (bindingOf sb.val[j.val]) else none := by
+        if DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true then
+          some (bindingOf bv.slice.val[j.val]) else none := by
       unfold Dhcp.ServerDb.active
       rw [hdb]
       dsimp only
@@ -233,15 +235,15 @@ theorem owns_spec {inst : server.Memory M B O D J}
       rw [DhcpServerTableD.activeB_iff]
       simp
     have key : (∃ b, (dbOf inst s).active (nowOf s) ((specCfg config).key m (ip iface)) = some b ∧
-        b.addr = ip a) ↔ (DhcpServerTableD.activeB sb.val[j.val] (nowOf s) = true ∧
-          sb.val[j.val].address = a) := by
+        b.addr = ip a) ↔ (DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
+          bv.slice.val[j.val].address = a) := by
       rw [hdbact]
-      by_cases hA : DhcpServerTableD.activeB sb.val[j.val] (nowOf s) = true
+      by_cases hA : DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true
       · simp [hA, bindingOf, ip_inj]
       · simp [hA]
     rw [hlb, bind_ok]
-    by_cases hact : DhcpServerTableD.activeB sb.val[j.val] (nowOf s) = true ∧
-        sb.val[j.val].address = a
+    by_cases hact : DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
+        bv.slice.val[j.val].address = a
     · refine ⟨true, ?_, ?_⟩
       · simp [hact]
       · simp only [true_iff]

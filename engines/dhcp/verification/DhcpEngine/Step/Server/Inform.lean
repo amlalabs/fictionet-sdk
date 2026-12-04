@@ -124,7 +124,7 @@ theorem pool_of_loop_spec (pools : Slice server.config.Pool) (a : U32) :
         · subst he; exact hh
         · exact hbefore j' hj' (by omega)
     · simp only [↓reduceIte]
-      exact ⟨some i, rfl, le_refl _, hlt, hh, fun j' hj' hij' => absurd hj' (by omega)⟩
+      exact ⟨some i, rfl, le_refl _, ⟨hlt, hh, fun j' hj' hij' => absurd hj' (by omega)⟩⟩
 
 /-- `config::pool_of`: the row `poolAt` finds. -/
 theorem pool_of_spec (pools : Slice server.config.Pool) (a : U32) :
@@ -147,7 +147,7 @@ theorem pool_of_spec (pools : Slice server.config.Pool) (a : U32) :
     refine ⟨hj, ?_⟩
     unfold poolAt
     rw [List.getElem?_eq_getElem hj, List.find?_eq_some_iff_getElem]
-    refine ⟨by simpa [holds] using hjt, j.val, hj, rfl, fun j' hj' => ?_⟩
+    refine ⟨by simpa [holds] using hjt, j.val, hj, ⟨rfl, fun j' hj' => ?_⟩⟩
     have := hbefore j' hj' (Nat.zero_le _)
     simpa [holds] using this
 
@@ -278,7 +278,7 @@ theorem inform_cases (inst : server.Memory M B O D J)
     obtain ⟨k, hk, h⟩ := DhcpEncode.bind_eq_ok h
     obtain ⟨v, hq, h⟩ := DhcpEncode.bind_eq_ok h
     obtain ⟨res, out1⟩ := v
-    refine ⟨hz, hle, p, j, k, res, hp, hpa, hj, hk, ?_⟩
+    refine ⟨hz, hle, p, ⟨j, k, res, ⟨hp, hpa, hj, ⟨hk, ?_⟩⟩⟩⟩
     cases res with
     | none =>
       change ok (server.Outcome.Silent, out1) = ok (o, out') at h
@@ -321,7 +321,7 @@ theorem no_ack_inform_no_pool (config : server.config.Config)
       x.1 = .ackInform req ∧ Dhcp.ServerReplyOk (selfOf config) (specCfg config) rx db req x := by
   rintro ⟨x, -, hok⟩
   unfold Dhcp.ServerReplyOk at hok
-  obtain ⟨-, -, -, -, -, a, -, hreach⟩ := hok
+  obtain ⟨-, -, -, ⟨-, -, a, ⟨-, hreach⟩⟩⟩ := hok
   have hnet : Dhcp.netOf req rx = req.ciaddr := by simp [Dhcp.netOf, hty, hci]
   rw [hnet] at hreach
   simp only [specCfg, subnetOf, hpool] at hreach
@@ -345,10 +345,10 @@ theorem no_ack_inform_bad_client_id (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.Serv
   dsimp only at hx
   subst hx
   unfold Dhcp.ServerReplyOk at hok
-  obtain ⟨⟨want, -, hconf, hsend, -⟩, -⟩ := hok
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hcopy, -⟩ := hsend
+  obtain ⟨⟨want, -, hconf, ⟨hsend, -⟩⟩, -⟩ := hok
+  obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨hcopy, -⟩⟩⟩⟩⟩⟩ := hsend
   have hm61 : m.opts 61 = some id := hcopy id h61
-  obtain ⟨_, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hall, -⟩ :=
+  obtain ⟨_, _, _, ⟨_, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hall, -⟩⟩⟩⟩⟩⟩⟩⟩ :=
     DhcpEncode.conforms_extract b m hconf
   have hdec := hall 61 (by decide) id .clientId hm61 rfl
   rw [Option.isNone_iff_eq_none] at hbad
@@ -387,7 +387,11 @@ the outcome is never a refusal, and the step is one `ServerStepOk` allows. -/
 theorem inform_contract (inst : server.Memory M B O D J)
     (hi : InformReplyContract) : InformContract inst := by
   intro config s r m iface out o out' hpre hkind h
-  obtain ⟨-, hinv, hreq, hroom, hkf, hrf⟩ := hpre
+  have hinv := hpre.inv
+  have hreq := hpre.req
+  have hroom := hpre.out_len
+  have hkf := hpre.key_facts
+  have hrf := hpre.reqs_facts
   have hty : m.msgType = some .inform := by rw [hreq.type, hkind]; rfl
   have hop : m.op = .bootRequest := by
     have hd := hreq.direction
@@ -399,7 +403,7 @@ theorem inform_contract (inst : server.Memory M B O D J)
     fun o1 out1 hr => DhcpServerShouldR.holds_none inst config s m iface o1 s out1 hr
       (fun _ h => h)
   rcases inform_cases inst s r out o out' h with ⟨hz, rfl⟩ | ⟨hz, hpool, rfl⟩ |
-    ⟨hz, hlong, rfl⟩ | ⟨hz, hle, p, j, k, res, hp, hpa, hj, hk, hq, rfl⟩
+    ⟨hz, hlong, rfl⟩ | ⟨hz, hle, p, ⟨j, k, res, ⟨hp, hpa, hj, ⟨hk, hq, rfl⟩⟩⟩⟩
   · refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, hnone _ _ rfl⟩
     exact silent_step_ok _ _ _ _ _ _ hop hty
       (no_ack_inform_ciaddr_zero _ _ _ _ _ (by rw [hci, hz]; rfl))
@@ -454,7 +458,11 @@ theorem inform_contract (inst : server.Memory M B O D J)
         (no_ack_inform_bad_client_id _ _ _ _ _ id h61 hbad)
     | some ld =>
       obtain ⟨len, dest⟩ := ld
-      obtain ⟨hfacts, h56, h58, h59, hyi⟩ := hr
+      have hfacts := hr.facts
+      have h56 := hr.has_56
+      have h58 := hr.no_58
+      have h59 := hr.no_59
+      have hyi := hr.yiaddr_zero
       obtain ⟨hmust, -⟩ := DhcpServerShouldR.must_of_facts hfacts
       obtain ⟨-, -, hok⟩ := hfacts
       have hsend : sendOf m (msgOf (octs (out'.val.take len.val))) = .ackInform m := by

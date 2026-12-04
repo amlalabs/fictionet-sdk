@@ -172,7 +172,7 @@ theorem quiet_deadline {config : ClientConfig} {vals : Slice U8} {entropy : E}
       c.now.val < sent + pol count ((srcOf EInst entropy T).jitter start count) := by
   intro hw start count sent hctx
   obtain ⟨hcn, hb, hi, hs⟩ := state_waiting asRef inst c g hw
-  obtain ⟨-, -, t, ht, htv⟩ := hinv.retry start count sent hctx
+  obtain ⟨-, -, t, ⟨ht, htv⟩⟩ := hinv.retry start count sent hctx
   have hr : retryOf c ≠ none := by
     unfold retryOf
     cases hp : c.phase <;> simp_all <;> split_ifs <;> simp
