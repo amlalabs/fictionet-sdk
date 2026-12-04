@@ -98,7 +98,18 @@ fn next_source(text: &str, from: usize) -> Option<(usize, usize, Source)> {
 fn source_at(text: &str, at: usize) -> Option<(usize, usize, Source)> {
     let rest = &text[at..];
     if let Some(after) = rest.strip_prefix("RFC") {
-        let digits_from = usize::from(after.starts_with([' ', '-']));
+        // `RFC 9293`, `RFC-9293`, and `RFC` at a line's end with the number
+        // on the next line of the prose.
+        let digits_from = if after.starts_with('-') {
+            1
+        } else {
+            let space = after.len() - after.trim_start_matches([' ', '\t']).len();
+            let rest = &after[space..];
+            match rest.strip_prefix('\n') {
+                Some(next) => space + 1 + next.len() - next.trim_start_matches([' ', '\t']).len(),
+                None => usize::from(space == 1),
+            }
+        };
         let digits = after[digits_from..]
             .bytes()
             .take_while(u8::is_ascii_digit)
@@ -283,10 +294,23 @@ fn citation_text(text: &str) -> String {
 
 /// The citation nearest after byte `after` of a paragraph, within the
 /// same sentence.
+///
+/// The quote ends at `after`, just past its closing mark. A citation past a
+/// closing parenthesis or a semicolon is of the clause after it, and one
+/// after a quote that ends its sentence (a full stop, question mark or
+/// exclamation mark inside it, then whitespace and a capital: `"... limit."
+/// RFC 9113 ...`) is of the next sentence.
 pub fn inline_after(paragraph: &str, after: usize) -> Option<(usize, Citation)> {
     let (start, end, source) = next_source(paragraph, after)?;
     let between = &paragraph[after..start];
-    if ends_sentence(between) || between.contains('"') || between.contains('\u{201c}') {
+    if ends_sentence(between)
+        || between.contains(['"', '\u{201c}', ')', ';'])
+        || (quote_ends_sentence(&paragraph[..after])
+            && between.starts_with(char::is_whitespace)
+            && paragraph[after..]
+                .trim_start()
+                .starts_with(char::is_uppercase))
+    {
         return None;
     }
     let tail = &paragraph[end..];
@@ -299,6 +323,14 @@ pub fn inline_after(paragraph: &str, after: usize) -> Option<(usize, Citation)> 
             text: citation_text(&paragraph[start..end + stop]),
         },
     ))
+}
+
+/// Whether the quote that `text` ends with (its closing mark the last
+/// character) ends with a full stop, a question mark or an exclamation mark.
+fn quote_ends_sentence(text: &str) -> bool {
+    let mut chars = text.chars().rev();
+    chars.next();
+    chars.next().is_some_and(|c| matches!(c, '.' | '?' | '!'))
 }
 
 /// Whether a citation may name a section by its heading.

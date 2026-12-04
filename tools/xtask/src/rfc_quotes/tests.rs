@@ -216,3 +216,34 @@ fn every_form_is_read_and_nothing_is_dropped() {
         assert_eq!(check(&rfc, &quote.citation, &quote.text), Status::Exact);
     }
 }
+
+/// Inline quotes whose citations sit where only a reader sees whose they
+/// are.
+const INLINE: &str = r#"/-- Data stays. RFC
+9293 3.10.7.4: "it MUST process them all before sending any ACK segments";
+RFC 5681 3.1: "The slow start and congestion avoidance algorithms MUST be used" (and
+RFC 9293 3.10.7.4 says more). RFC 5681 3.1: "algorithms MUST be used by a
+TCP sender." The rest is in RFC 9293 3.10.7.4. -/
+"#;
+
+#[test]
+fn an_inline_quote_takes_the_citation_of_its_clause() {
+    let mut found = Found::default();
+    for comment in lean::comments(INLINE) {
+        lean::read_comment(&comment, &mut found);
+    }
+    let summary: Vec<String> = found
+        .quotes
+        .iter()
+        .map(|q| q.citation.source.to_string())
+        .collect();
+    // A citation broken over two lines; one after a semicolon is of the
+    // next clause, one after a closing parenthesis too, and one after a
+    // quote that ends its sentence is of the next sentence.
+    assert_eq!(summary, ["RFC 9293", "RFC 5681", "RFC 5681"]);
+    let rfc = text("rfc9293.txt");
+    assert_eq!(
+        check(&rfc, &found.quotes[0].citation, &found.quotes[0].text),
+        Status::Normalised
+    );
+}
