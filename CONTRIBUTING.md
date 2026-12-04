@@ -19,6 +19,13 @@ Lean source checks and the lint's tests. `cargo xtask verify --help` lists
 them; `$CARGO_TARGET_DIR/verify/summary.json` records the run. A check that is
 not in verify is not a check: add it there, or delete it.
 
+`cargo xtask land` is the one way a commit lands: it rebases the worktree's
+commits onto `rel/main-candidate`, runs verify on the result, and only when
+every check passes moves `rel/main-candidate` and `main` to it, together and
+compare-and-swap (if either moved meanwhile, it rebases and verifies
+again). It never pushes. When `XTASK_REMOTE` names a program, verify runs
+as `$XTASK_REMOTE <worktree> cargo xtask verify`, on a build machine.
+
 While working, `lake build <library>`, `lake build +<Module>` and `cargo test
 -p <package>` check one part.
 

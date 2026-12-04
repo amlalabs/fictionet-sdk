@@ -29,6 +29,10 @@ one Lean package, with one library per tree of Lean files.
 # The one check: every check of the workspace, all at once (see CONTRIBUTING.md)
 CARGO_TARGET_DIR=<dir> cargo xtask verify
 
+# The one way to land: rebase onto rel/main-candidate, verify, move
+# rel/main-candidate and main
+cargo xtask land
+
 # While working: one Lean library or module, one crate's tests
 lake build <library>
 lake build +<Module>
