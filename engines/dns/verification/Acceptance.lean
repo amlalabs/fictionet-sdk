@@ -15,7 +15,7 @@ import DnsResponderOverflow
 /-! # DNS engine: the RFC acceptance test
 
 Every top theorem of `engines/dns/verification` checked by `#rfc_acceptance`
-against `rfc/dns` (`DnsProtoSpec` and `DnsResolver`), each with a concrete
+against `rfc/dns` (`Dns.Spec.ProtoSpec` and `Dns.Spec.Resolver`), each with a concrete
 satisfiability witness and a real behavioral mutant of the translated engine
 function that fails the RFC rule. -/
 
@@ -1743,9 +1743,9 @@ private theorem tcDnsMsg_rows :
     cases hans.1)
   (pin := 3516245383672301239)
 
-/-! ## Coverage (`DnsProtoSpec` and `DnsResolver`) -/
+/-! ## Coverage (`Dns.Spec.ProtoSpec` and `Dns.Spec.Resolver`) -/
 
-#rfc_coverage (spec := DnsProtoSpec, DnsResolver)
+#rfc_coverage (spec := Dns.Spec.ProtoSpec, Dns.Spec.Resolver)
   -- Covered by `engines/dns/verification`:
   Dns.Endpoint.Valid => DnsEngineConfig.endpoint_valid_rfc
   Dns.Endpoint.SameFamily => DnsEngineConfig.endpoint_same_addr_rfc
@@ -1771,7 +1771,7 @@ private theorem tcDnsMsg_rows :
   Dns.Resolver.PruneRecommended => DnsEngineTakeReply.take_reply_rfc
   Dns.Resolver.RetryExhaustionOk => DnsEngineRetry.expire_exhausted_rfc
   Dns.Resolver.TemporaryFailureNotAbsence => DnsEngineRetry.expire_exhausted_rfc
-  -- Remaining `DnsResolver` rules:
+  -- Remaining `Dns.Spec.Resolver` rules:
   Dns.Resolver.AncestorRestartRecommended => not covered
   Dns.Resolver.ResolverCnameLoopSignalledRecommended => not covered
   Dns.Resolver.QuerySourceSelected => not covered
@@ -1783,7 +1783,7 @@ private theorem tcDnsMsg_rows :
   Dns.Resolver.QuestionMatchesRR => not covered
   Dns.Resolver.SpawnedCounterRecommended => not covered
   Dns.Resolver.UpperBoundOk => not covered
-  -- Remaining `DnsProtoSpec` rules (wire codec covered in `protocols/dns/verification/Acceptance.lean`):
+  -- Remaining `Dns.Spec.ProtoSpec` rules (wire codec covered in `protocols/dns/verification/Acceptance.lean`):
   Dns.A6PadsOnLoad => not covered
   Dns.AaCovers => not covered
   Dns.AaOnlyForServedZones => not covered

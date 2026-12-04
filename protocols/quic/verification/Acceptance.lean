@@ -21,14 +21,14 @@ import Quic.Facts.Core
 /-! # RFC acceptance: the QUIC codec
 
 The top theorems of `protocols/quic` (`QuicCodecRfc`), each checked by
-`#rfc_acceptance` against the QUIC RFC spec (`rfc/quic`: `QuicProtoSpec`,
+`#rfc_acceptance` against the QUIC RFC spec (`rfc/quic`: `Quic.Spec.Core`,
 and the shared integer of `WireVarint` it uses): a witness that meets its
 hypotheses, and a refutation with one translated function broken, on one
 concrete input the RFC spec decides. The coverage list at the end names
 the rules of the spec, each with the theorem that covers it or
 "not covered". The crate's RFC 9002 RTT estimator and probe timers
 (`src/rtt.rs`, `QuicRttRfc`) are checked the same way against the recovery
-rules of the spec (`QuicRecovery`). See `core/verification/README.md`, "The
+rules of the spec (`Quic.Spec.Recovery`). See `core/verification/README.md`, "The
 RFC acceptance test". -/
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result fictionet_proto_quic
@@ -435,7 +435,7 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize := ⟨Array.from [n
 
 end QuicAcceptance
 
-#rfc_coverage (spec := QuicProtoSpec, WireVarint, QuicWire, QuicPacketWire, QuicRecovery)
+#rfc_coverage (spec := Quic.Spec.Core, WireVarint, Quic.Spec.Wire, Quic.Spec.PacketWire, Quic.Spec.Recovery)
   -- RFC 9000 section 16: the integer.
   QuicSpec.VarintEnc => QuicCodecRfc.varint_read_rfc
   Wire.Varint.Encodes => QuicCodecRfc.varint_read_rfc

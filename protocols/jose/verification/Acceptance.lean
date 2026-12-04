@@ -14,7 +14,7 @@ import JosePublicExample
 /-! # JOSE compact JWS: the RFC acceptance test
 
 The top theorems of this package, each checked by `#rfc_acceptance`
-against `rfc/jose` (`JoseProtoSpec`), and the coverage of the spec's codec
+against `rfc/jose` (`Jose.Spec.ProtoSpec`), and the coverage of the spec's codec
 rules. See `core/verification/README.md`, "The RFC acceptance test".
 
 The public functions `verify_jws`, `verify_jwt`, `decode_jwk` and
@@ -1253,7 +1253,7 @@ theorem hdrTyp_accepted : jwt.check_header hdrJson () none0 typJwt = ok (.Ok ())
     decide)
   (pin := 10527563364478637389)
 
-#rfc_coverage (spec := JoseProtoSpec, JoseRfc)
+#rfc_coverage (spec := Jose.Spec.ProtoSpec, Jose.Spec.Rfc)
   JoseProtoSpec.decode64 => JosePublicRfc.verify_jws_rfc
   JoseProtoSpec.JoseObject => JosePublicRfc.decode_jwk_rfc
   JoseProtoSpec.ed25519FullyValidate => JosePublicRfc.verify_jws_rfc

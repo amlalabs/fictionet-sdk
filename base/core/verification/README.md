@@ -168,7 +168,7 @@ and every Lean package that requires it.
   `Link.handsUp_refines`: a worked engine spec, the link's receive path,
   refines `Eth.HandsUp`; `Link.nothing_not_receive`: the engine spec that
   does nothing does not.
-- `rfc-acceptance/`: the RFC acceptance test (`RfcAcceptance.lean`:
+- `tools/lean/acceptance/`: the RFC acceptance test (`RfcAcceptance.lean`:
   `#rfc_acceptance`, `#rfc_coverage` and `#stack_shape`), a package that
   reads only Lean, and `acceptance.sh`, which runs a package's
   `Acceptance.lean`. `Acceptance.lean` here holds its examples on the
@@ -197,21 +197,18 @@ A package's top theorems pass the RFC acceptance test only if they state
 that the translated Rust meets the RFC spec. Each package that claims this
 keeps an `Acceptance.lean` in its folder (`protocols/<p>/verification`,
 later `engines/<p>/verification`), next to its `lakefile.lean`. It is no
-Lake target: once `lake build --wfail` passes, the modules it imports are
-built and it is checked with `lean -DwarningAsError=true`. The lane and
-candidate scripts (`lane-lake.sh`, `aws-lake.sh`, through
-`rfc-acceptance/acceptance.sh`) and `cargo xtask verify` do this for every
-package that has one. Any message it prints that is an error or a warning
-fails the package.
+Lake target: `tools/lean/acceptance/acceptance.sh` builds the modules it
+imports with `lake build --wfail` in the root workspace and checks it with
+`lake env lean -DwarningAsError=true` from the SDK's top folder. Any message
+it prints that is an error or a warning fails the package.
 
 ### Writing one
 
-1. Leave the package's `lakefile.lean` as it is. The test is no Lake
-   dependency: the scripts build `tools/lean/acceptance` on its
-   own and add its output to the search path, so no manifest changes.
-   To run the file by hand, from the package's folder after
-   `lake build --wfail`:
-   `bash <sdk>/tools/lean/acceptance/acceptance.sh`.
+1. Leave the package's `lakefile.lean` as it is: the root workspace
+   requires `tools/lean/acceptance`, so `RfcAcceptance` is on the search
+   path. To run the file by hand:
+   `bash <sdk>/tools/lean/acceptance/acceptance.sh <package folder>`
+   (the current folder by default; `--all` checks every package).
 2. Write `Acceptance.lean`: `import RfcAcceptance`, the modules holding the
    top theorems, then one `#rfc_acceptance` per top theorem and one
    `#rfc_coverage`:
@@ -310,7 +307,7 @@ refused for each of checks 1 to 5, one refused by a stale pin, and both outcomes
 ## The shape of a top theorem
 
 `#rfc_acceptance` checks what a top theorem is made of. `#stack_shape`, in
-the same file (`rfc-acceptance/RfcAcceptance.lean`), checks its form:
+the same file (`tools/lean/acceptance/RfcAcceptance.lean`), checks its form:
 checks B and C of the stack acceptance proposal
 (`crm/ideas/stack-acceptance-proposal-fable-20261123.md`, section 5). A top
 theorem passes both. Write it in the package's `Acceptance.lean`, after the

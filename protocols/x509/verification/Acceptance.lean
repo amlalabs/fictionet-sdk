@@ -304,7 +304,7 @@ open X509CodecFields in
   (refutes := fun claim => X509CodecPemParse.label_mutant_refuted claim)
   (pin := 8280168056779841465)
 
-#rfc_coverage (spec := X509ProtoSpec, X509Pem, X509CrlSpec)
+#rfc_coverage (spec := X509.Spec.ProtoSpec, X509.Spec.PemPart, X509.Spec.Crl)
   X509Spec.isIA5 => X509CodecNames.ia5_rfc
   X509Spec.Scheme => X509CodecNames.uri_scheme_rfc
   X509Spec.isAlpha => X509CodecNames.is_letter_rfc
@@ -349,7 +349,7 @@ open X509CodecFields in
   X509Spec.EncoderSpec => not covered
   X509Spec.Certificate.Syntax => not covered
   X509Spec.ExtDecodes => not covered
-  -- Every other rule of X509ProtoSpec, X509Pem and X509CrlSpec.
+  -- Every other rule of `X509.Spec.ProtoSpec`, `X509.Spec.PemPart` and `X509.Spec.Crl`.
   X509Spec.AddressLiteral => not covered
   X509Spec.Atom => not covered
   X509Spec.AttributeDescription => not covered

@@ -7,7 +7,7 @@ import ProtoHttp2Top
 /-! # RFC acceptance: HTTP/2 framing
 
 The top theorems of `protocols/http2`, each checked against the HTTP/2 spec
-(`rfc/http2`: `Http2ProtoSpec`, and the frame properties of `Http2Wire`),
+(`rfc/http2`: `Http2.Spec.Core`, and the frame properties of `Http2.Spec.Wire`),
 and the coverage of the spec's codec rules. Each mutant gives a wrong answer
 that the spec rules out on one concrete input. See
 `core/verification/README.md`, "The RFC acceptance test". -/
@@ -167,7 +167,7 @@ refusal has no rule behind it. -/
 
 end ProtoHttp2Acceptance
 
-#rfc_coverage (spec := Http2ProtoSpec, Http2Wire)
+#rfc_coverage (spec := Http2.Spec.Core, Http2.Spec.Wire)
   Http2.clientMagic => ProtoHttp2.preface_rfc
   Http2.decodeSettings => ProtoHttp2.setting_parse_rfc
   Http2.settingValueViolations => ProtoHttp2.setting_parse_rfc

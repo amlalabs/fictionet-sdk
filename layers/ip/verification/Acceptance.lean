@@ -7,7 +7,7 @@ import IpLayerTop
 /-! # RFC acceptance: the IP layer
 
 The top theorems of `layers/ip`, each checked against the IP spec (`rfc/ip`,
-`IpProtoSpec`, `IpHostRules`, `IpHostPaths`, and `IpRoutingSpec`). See
+`Ip.Spec.ProtoSpec`, `Ip.Spec.HostRules`, `Ip.Spec.HostPaths`, and `Ip.Spec.Routing`). See
 `core/verification/README.md`, "The RFC acceptance test". -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip
@@ -1715,7 +1715,7 @@ private theorem reasmV6_witness :
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
   (pin := 6095275519616026694)
 
-#rfc_coverage (spec := IpProtoSpec, IpRoutingSpec)
+#rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc
   FictionetSpec.Ip.Ipv4Fragmentation => IpLayerSend.ipv4_send_current_path_rfc
   FictionetSpec.Ip.Ipv4Reassembly => IpLayerTop.reasm4_delivers_rfc
@@ -1754,7 +1754,7 @@ private theorem reasmV6_witness :
   FictionetSpec.Ip.Rfc6724Prefer6 => not covered
   FictionetSpec.Ip.ip4PrefixMatches => not covered
   -- Moved here from the codec's list (`protocols/ip/verification/Acceptance.lean`) on 2026-11-24, when
-  -- the IP spec was split: host, router and layer rules of `IpProtoSpec`, which relate octets to a
+  -- the IP spec was split: host, router and layer rules of `Ip.Spec.ProtoSpec`, which relate octets to a
   -- node's state, configuration, clock or choices. A trailing note, where there is one, names the step
   -- of `FictionetSpec.Ip.Host.Whole.whole` through which `IpLayerTop.ip_meets_rfc` reaches the rule;
   -- the rows without one have not been traced to a step of the layer's top theorem yet.

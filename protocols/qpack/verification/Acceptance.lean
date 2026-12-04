@@ -9,7 +9,7 @@ import QpackProtoRefines.Prefix
 
 /-! # RFC acceptance of the QPACK codec
 
-Against `QpackProtoSpec` and `QpackDecodeSpec` (RFC 9204):
+Against `Qpack.Spec.ProtoSpec` and `Qpack.Spec.Decode` (RFC 9204):
 
 * `decoder_rfc` (`QpackRefines/Top.lean`): the decoder follows the spec's
   `processEncoderStream`, `decodeSection`, `DecoderState.afterSection` and
@@ -264,7 +264,7 @@ error, on Appendix B.1, which decodes: no error is allowed for it. -/
     simp at this)
   (pin := 5822673926949096897)
 
-#rfc_coverage (spec := QpackProtoSpec, QpackDecodeSpec)
+#rfc_coverage (spec := Qpack.Spec.ProtoSpec, Qpack.Spec.Decode)
   Qpack.BlockedSectionHeld => not covered
   Qpack.DecoderInstrOctets => QpackEmitters.decoder_instruction_emit_rfc
   Qpack.EncoderCreditSufficient => not covered
