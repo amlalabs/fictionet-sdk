@@ -381,6 +381,7 @@ theorem alive_heard_spec {B E : Type}
         incarnation.probes_unanswered := c'.incarnation.probes_unanswered
         incarnation.last_heard := c'.incarnation.last_heard
         incarnation.keep_alive_from := c'.incarnation.keep_alive_from
+        incarnation.last_keep_alive := c'.incarnation.last_keep_alive
         incarnation.timers := c'.incarnation.timers
         incarnation.keep_alive_at := c'.incarnation.keep_alive_at
         incarnation.user_timeout_at := c'.incarnation.user_timeout_at } ∧
@@ -396,7 +397,7 @@ theorem alive_heard_spec {B E : Type}
   · simp only [↓reduceIte]
     obtain ⟨t, ka, ut, harm, hret, hack, htw, hper, -, -, -, -⟩ :=
       alive_arm_idle_spec bR bM eR eM
-        { c with incarnation.keep_alive_owed := .No, incarnation.probes_unanswered := 0#u8, incarnation.last_heard := now, incarnation.keep_alive_from := now }
+        { c with incarnation.keep_alive_owed := .No, incarnation.probes_unanswered := 0#u8, incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
     exact ⟨_, harm, rfl, hret, hack, htw, hper⟩
 
 theorem alive_heard_wake_spec {B E : Type}
@@ -409,6 +410,7 @@ theorem alive_heard_wake_spec {B E : Type}
         incarnation.probes_unanswered := c'.incarnation.probes_unanswered
         incarnation.last_heard := c'.incarnation.last_heard
         incarnation.keep_alive_from := c'.incarnation.keep_alive_from
+        incarnation.last_keep_alive := c'.incarnation.last_keep_alive
         incarnation.timers := c'.incarnation.timers
         incarnation.keep_alive_at := c'.incarnation.keep_alive_at
         incarnation.user_timeout_at := c'.incarnation.user_timeout_at } ∧
@@ -428,7 +430,7 @@ theorem alive_heard_wake_spec {B E : Type}
   · simp only [↓reduceIte]
     obtain ⟨t, ka, ut, harm, hret, hack, htw, hper, -, hwake, -, -⟩ :=
       alive_arm_idle_spec bR bM eR eM
-        { c with incarnation.keep_alive_owed := .No, incarnation.probes_unanswered := 0#u8, incarnation.last_heard := now, incarnation.keep_alive_from := now }
+        { c with incarnation.keep_alive_owed := .No, incarnation.probes_unanswered := 0#u8, incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
     exact ⟨_, harm, rfl, hret, hack, htw, hper,
       Or.inl (by show t.wake.val = _; rw [hret, hack, htw, hper]; exact hwake)⟩
 

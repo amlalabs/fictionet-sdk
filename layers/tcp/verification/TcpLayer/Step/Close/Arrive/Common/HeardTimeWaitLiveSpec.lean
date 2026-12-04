@@ -202,7 +202,7 @@ theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
         incarnation.keep_alive_owed := conn.KeepAlive.No,
         incarnation.probes_unanswered := 0#u8,
         incarnation.last_heard := now1,
-        incarnation.keep_alive_from := now1 }
+        incarnation.keep_alive_from := now1, incarnation.last_keep_alive := seq.FAR }
     obtain ⟨idl, w, harm, -, -⟩ := arm_idle_general_spec iR iM eR eM c_h
     exact ⟨_, harm, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

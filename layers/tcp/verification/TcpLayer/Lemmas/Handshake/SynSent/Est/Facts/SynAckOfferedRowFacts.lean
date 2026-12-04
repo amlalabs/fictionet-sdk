@@ -217,7 +217,7 @@ def HeardShape {B E : Type}
   | .On => alive.Conn.arm_idle bR bM eR eM
       { x with incarnation := { x.incarnation with
           keep_alive_owed := conn.KeepAlive.No, probes_unanswered := 0#u8,
-          last_heard := now, keep_alive_from := now } } = ok r
+          last_heard := now, keep_alive_from := now, last_keep_alive := seq.FAR } } = ok r
 
 theorem heard_shape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -245,7 +245,7 @@ theorem heard_offer {B E : Type}
   · obtain ⟨ka, ut, idle1, w, harm, -⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM
       { x with incarnation := { x.incarnation with
           keep_alive_owed := conn.KeepAlive.No, probes_unanswered := 0#u8,
-          last_heard := now, keep_alive_from := now } }
+          last_heard := now, keep_alive_from := now, last_keep_alive := seq.FAR } }
     rw [harm] at hs
     obtain rfl := ok_inj hs
     rfl

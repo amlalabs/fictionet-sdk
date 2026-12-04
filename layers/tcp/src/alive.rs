@@ -80,7 +80,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.arm_idle();
     }
 
-    /// A segment arrived for the row at `now`.
+    /// A segment arrived for the row at `now`: it answers every keep-alive
+    /// sent, so the next waits only the interval from now (MUST-26).
     #[inline]
     pub const fn heard(&mut self, now: u64) {
         if !self.idle_on() {
@@ -90,6 +91,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.probes_unanswered = 0;
         self.incarnation.keep_alive_owed = KeepAlive::No;
         self.incarnation.keep_alive_from = now;
+        self.incarnation.last_keep_alive = FAR;
         self.arm_idle();
     }
 
@@ -122,8 +124,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             } else {
                 by_idle
             };
-            // Never sooner than an RTO after the last keep-alive, whatever
-            // answered it or turned keep-alives off and on since.
+            // Never sooner than an RTO after the last unanswered
+            // keep-alive, even when keep-alives were turned off and on
+            // since.
             if self.incarnation.last_keep_alive == FAR {
                 by_probe
             } else {

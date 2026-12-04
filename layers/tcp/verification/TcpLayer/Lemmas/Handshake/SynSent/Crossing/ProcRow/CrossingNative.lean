@@ -383,7 +383,7 @@ theorem crossing_native {B E : Type}
         incarnation.keep_alive_owed := conn.KeepAlive.No,
         incarnation.probes_unanswered := 0#u8,
         incarnation.last_heard := clock,
-        incarnation.keep_alive_from := clock }
+        incarnation.keep_alive_from := clock, incarnation.last_keep_alive := seq.FAR }
     have hka : TcpLayerTopCloseArriveSpec.keepAliveVal C1 = seq.FAR := kav_far C1 rfl hst
     have hidv' : tm.idle.val = min (TcpLayerTopCloseArriveSpec.keepAliveVal C1).val
         (TcpLayerTopCloseArriveSpec.userTimeoutVal C1).val := hidv

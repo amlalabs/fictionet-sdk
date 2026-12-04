@@ -281,6 +281,7 @@ theorem heard_tw_go {B E : Type}
           incarnation.probes_unanswered := 0#u8
           incarnation.last_heard := now1
           incarnation.keep_alive_from := now1
+          incarnation.last_keep_alive := seq.FAR
           incarnation.keep_alive_at := seq.FAR
           incarnation.user_timeout_at := seq.FAR })) := by
   obtain ⟨c', h, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec iR iM eR eM c now1
@@ -288,13 +289,13 @@ theorem heard_tw_go {B E : Type}
   · obtain ⟨tm, hc', h1, h2, h3, h4, h5, h6⟩ := hon hid
     have hka_v : keepAliveVal ({ c with
         incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
-        incarnation.last_heard := now1, incarnation.keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
+        incarnation.last_heard := now1, incarnation.keep_alive_from := now1, incarnation.last_keep_alive := seq.FAR } : conn.Conn B E) = seq.FAR := by
       unfold keepAliveVal
       have hs : c.incarnation.state = .TimeWait := htw
       simp [hs, conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms]
     have hut_v : userTimeoutVal ({ c with
         incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
-        incarnation.last_heard := now1, incarnation.keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
+        incarnation.last_heard := now1, incarnation.keep_alive_from := now1, incarnation.last_keep_alive := seq.FAR } : conn.Conn B E) = seq.FAR := by
       unfold userTimeoutVal
       have hs : c.incarnation.state = .TimeWait := htw
       simp [hs, conn.Conn.state, conn.Conn.user_timeout_ms]

@@ -402,7 +402,7 @@ theorem heard_spec {B E : Type}
           incarnation.keep_alive_owed := conn.KeepAlive.No,
           incarnation.probes_unanswered := 0#u8,
           incarnation.last_heard := now,
-          incarnation.keep_alive_from := now }
+          incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
     refine ⟨_, harm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, (fun h => by cases h), (fun hst => ?_)⟩
     exact (hcl hst).2.2

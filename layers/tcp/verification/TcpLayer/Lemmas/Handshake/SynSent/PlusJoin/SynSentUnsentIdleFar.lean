@@ -722,7 +722,7 @@ theorem heard_isn {B E : Type}
             incarnation.keep_alive_owed := conn.KeepAlive.No,
             incarnation.probes_unanswered := 0#u8,
             incarnation.last_heard := now,
-            incarnation.keep_alive_from := now }
+            incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
       exact ⟨_, harm, rfl⟩
   obtain ⟨d, hd, hisn⟩ := hex
   rw [h] at hd

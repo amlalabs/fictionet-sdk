@@ -165,15 +165,14 @@ fn keep_alive_toggle_sends_the_next_within_the_rto() {
 }
 
 /// A keep-alive owed (`keep_alive_owed = Owed`) when a deferred first
-/// segment's retry backs off the RTO (`backoff_waiting_first`): the owed
-/// keep-alive is re-timed against the backed-off RTO, so it still goes no
-/// sooner than one current RTO after the last keep-alive (the spec's
-/// `lastKeepAliveTime + rto <= now`). The scenario: a keep-alive goes and is
-/// not answered; the user sends data, the layer below defers it (retry one
-/// RTO later); the peer closes its window (persist not yet due); the next
-/// keep-alive falls due and is owed while the host does not pull; the
-/// deferred retry then doubles the RTO, and the planner, with the window
-/// closed, picks the keep-alive.
+/// segment's retry backs off the RTO (`backoff_waiting_first`). The
+/// scenario: a keep-alive goes; the user sends data, the layer below defers
+/// it (retry one RTO later); the peer closes its window (persist not yet
+/// due), and that segment answers the keep-alive (MUST-26: a segment was
+/// received); the next keep-alive falls due and is owed while the host
+/// does not pull; the deferred retry then doubles the RTO, and the
+/// planner, with the window closed, picks the keep-alive. It goes no
+/// sooner than the interval after the segment heard.
 #[test]
 fn owed_keep_alive_waits_for_the_backed_off_rto() {
     let (mut a, mut out) = opened();
@@ -189,8 +188,8 @@ fn owed_keep_alive_waits_for_the_backed_off_rto() {
     let row = &a.rows[0].incarnation;
     assert_eq!(row.send.max, row.send.una, "the first segment waits");
     assert!(row.timers.retransmit < FAR, "its retry is armed");
-    // The peer closes its window; the probe count restarts, the last
-    // keep-alive stays.
+    // The peer closes its window; the probe count restarts, and the last
+    // keep-alive is answered.
     let iss = a.rows[0].incarnation.send.iss as u32;
     let zero = from_peer(1001, iss.wrapping_add(1), 0x10, 0);
     let _ = a.take(&DOWN, &zero, Syns::Taken, 11);
@@ -218,11 +217,13 @@ fn owed_keep_alive_waits_for_the_backed_off_rto() {
         }
     }
     assert!(!after.is_empty(), "a keep-alive follows");
+    assert!(after[0] > t0, "last keep-alive {t0}, next {}", after[0]);
     assert!(
-        after[0] - t0 >= rto,
-        "last keep-alive {t0}, next {}, RTO {rto}",
+        after[0] >= 11 + 5,
+        "heard at 11, interval 5, next {}",
         after[0]
     );
+    assert_eq!(a.rows[0].incarnation.last_keep_alive, after[0]);
 }
 
 /// The same backoff with no keep-alive sent before (no RTO to wait for): the

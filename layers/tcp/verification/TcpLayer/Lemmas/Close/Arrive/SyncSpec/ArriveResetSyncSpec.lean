@@ -341,7 +341,7 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
           incarnation.keep_alive_owed := conn.KeepAlive.No,
           incarnation.probes_unanswered := 0#u8,
           incarnation.last_heard := now,
-          incarnation.keep_alive_from := now }
+          incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
         ∃ tm : conn.Timers,
           c' = { c1 with
             incarnation.keep_alive_at := keepAliveVal c1,
@@ -363,7 +363,7 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
       incarnation.keep_alive_owed := conn.KeepAlive.No,
       incarnation.probes_unanswered := 0#u8,
       incarnation.last_heard := now,
-      incarnation.keep_alive_from := now }
+      incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
     obtain ⟨idl, w, harm, hidlv, hwv⟩ := arm_idle_general_spec iR iM eR eM c1
     refine ⟨_, ?_, (fun h => by cases h), fun _ =>
       ⟨{ c1.incarnation.timers with idle := idl, wake := w }, rfl, rfl, rfl, rfl, rfl, hidlv, hwv⟩⟩
@@ -373,7 +373,7 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
           incarnation.keep_alive_owed := conn.KeepAlive.No,
           incarnation.probes_unanswered := 0#u8,
           incarnation.last_heard := now,
-          incarnation.keep_alive_from := now } : conn.Conn B E) = c1 := by
+          incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR } : conn.Conn B E) = c1 := by
       dsimp only [c1]; rw [hi]
     simp only [hi, bind_ok, ↓reduceIte]
     rw [hc1_idle, harm]

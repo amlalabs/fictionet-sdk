@@ -641,7 +641,7 @@ theorem est_tail_alive_fields {B E : Type}
           keep_alive_owed := .No
           probes_unanswered := 0#u8
           last_heard := c2.now
-          keep_alive_from := c2.now } }
+          keep_alive_from := c2.now, last_keep_alive := seq.FAR } }
     have hheard : alive.Conn.heard iR iM eR eM c2 c2.now =
         alive.Conn.arm_idle iR iM eR eM heardRow := by
       unfold alive.Conn.heard

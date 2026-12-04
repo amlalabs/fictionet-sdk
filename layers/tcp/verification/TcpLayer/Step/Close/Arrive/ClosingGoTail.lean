@@ -206,6 +206,7 @@ theorem pre_text_shape {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAcc
         probes_unanswered := c5.incarnation.probes_unanswered
         last_heard := c5.incarnation.last_heard
         keep_alive_from := c5.incarnation.keep_alive_from
+        last_keep_alive := c5.incarnation.last_keep_alive
         timers := c5.incarnation.timers
         keep_alive_at := c5.incarnation.keep_alive_at
         user_timeout_at := c5.incarnation.user_timeout_at
@@ -250,16 +251,17 @@ theorem pre_text_shape {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAcc
     rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
     simp only [hoff, Bool.false_eq_true, ↓reduceIte] at h
     exact (TcpLayerArrive.ok_inj h).symm
-  obtain ⟨ka3, pu3, lh3, kf3, tm3, kat3, uat3, hc3e⟩ : ∃ ka3 pu3 lh3 kf3 tm3 kat3 uat3,
+  obtain ⟨ka3, pu3, lh3, kf3, lk3, tm3, kat3, uat3, hc3e⟩ : ∃ ka3 pu3 lh3 kf3 lk3 tm3 kat3 uat3,
       c3 = { c2 with
         incarnation.keep_alive_owed := ka3
         incarnation.probes_unanswered := pu3
         incarnation.last_heard := lh3
         incarnation.keep_alive_from := kf3
+        incarnation.last_keep_alive := lk3
         incarnation.timers := tm3
         incarnation.keep_alive_at := kat3
         incarnation.user_timeout_at := uat3 } :=
-    ⟨_, _, _, _, _, _, _, hc3eq⟩
+    ⟨_, _, _, _, _, _, _, _, hc3eq⟩
   -- `note_timestamp`: the row, or the row with the timestamp it records.
   have h4 : c4 = c3 ∨ ∃ (v : U32) (t : U64),
       c4 = { c3 with
@@ -429,6 +431,7 @@ theorem close_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         probes_unanswered := c'.incarnation.probes_unanswered
         last_heard := c'.incarnation.last_heard
         keep_alive_from := c'.incarnation.keep_alive_from
+        last_keep_alive := c'.incarnation.last_keep_alive
         timers := c'.incarnation.timers
         keep_alive_at := c'.incarnation.keep_alive_at
         user_timeout_at := c'.incarnation.user_timeout_at
@@ -577,6 +580,7 @@ theorem close_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         probes_unanswered := c'.incarnation.probes_unanswered
         last_heard := c'.incarnation.last_heard
         keep_alive_from := c'.incarnation.keep_alive_from
+        last_keep_alive := c'.incarnation.last_keep_alive
         timers := c'.incarnation.timers
         keep_alive_at := c'.incarnation.keep_alive_at
         user_timeout_at := c'.incarnation.user_timeout_at

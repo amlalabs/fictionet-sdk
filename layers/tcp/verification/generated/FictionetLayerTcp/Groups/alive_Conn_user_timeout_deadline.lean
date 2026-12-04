@@ -235,7 +235,8 @@ def alive.Conn.heard
                 keep_alive_owed := conn.KeepAlive.No,
                 probes_unanswered := 0#u8,
                 last_heard := now,
-                keep_alive_from := now
+                keep_alive_from := now,
+                last_keep_alive := seq.FAR
             }
       }
   else ok self
