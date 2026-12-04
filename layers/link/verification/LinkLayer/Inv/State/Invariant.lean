@@ -1,0 +1,785 @@
+import LinkLayer.Inv.State.Memory
+import LinkLayer.Inv.State.Ring
+import LinkLayer.Lemmas.StationSend
+
+/-! # Link layer verification: state invariant, readings, and low-level helpers
+
+This file: `readReach`, `readEntry`, `readSolicit`, `activeAt`, `ArpOwedRel`, `NdNaRel`, and more. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unusedVariables false
+
+namespace LinkLayerState
+
+/-! ## Helper views on `nd` types -/
+
+/-- `nd.Reach` to `Link.Nd.Host.Reach`. -/
+def readReach : nd.Reach → _root_.Link.Nd.Host.Reach
+  | .Incomplete => .incomplete
+  | .Reachable => .reachable
+  | .Stale => .stale
+  | .Delay => .delay
+  | .Probe => .probe
+
+/-- `nd.Entry` to `Link.Nd.Host.Entry`. -/
+def readEntry (en : nd.Entry) : _root_.Link.Nd.Host.Entry where
+  reach := readReach en.reach
+  linkAddr := match en.reach with | .Incomplete => none | _ => some (macOf en.link)
+  isRouter := match en.router with | .No => false | .Yes => true
+
+/-- `nd.Solicit` (non-Nothing) to `Link.Nd.Host.Action`. -/
+def readSolicit : nd.Solicit → Option _root_.Link.Nd.Host.Action
+  | .Nothing => none
+  | .Multicast => some .multicastNs
+  | .Unicast => some .unicastNs
+
+/-- Active deadline saturating below `U64.max`. -/
+def activeAt (n : Nat) : Nat := min n (U64.max - 1)
+
+/-- Whether an `Owed` entry is an ARP reply matching `o : Station.Owed`. -/
+def ArpOwedRel (mac : _root_.Link.Bytes) (a : ArpOut) (o : _root_.Link.Station.Owed) : Prop :=
+  a.operation = 2#u16 ∧
+  o.st.hrd = 1 ∧
+  o.st.hw = mac ∧
+  o.reply.toHw = a.target_link.val.map _root_.Link.ofWire ∧
+  o.reply.packet =
+    ⟨1, 0x0800, 2, mac, bytes4 a.sender, a.target_link.val.map _root_.Link.ofWire, bytes4 a.target⟩ ∧
+  _root_.Link.Arp.WellFormed o.request ∧
+  _root_.Link.Arp.receive o.st o.chk o.before o.request = (o.after, some o.reply)
+
+/-- Whether an `Owed` entry is an ND NA matching `sol : Link.Calls.Solicited`. -/
+def NdNaRel (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (mac : Std.Array U8 6#usize)
+    (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited) : Prop :=
+  let anyc := q.nd.own.any fun o => o.address == sol.target && o.anycast
+  let rep := _root_.Link.Nd.Host.naReply false (macOf mac) sol.ip.src sol.ip.dst sol.target anyc false true
+  sol.received ≤ q.arp.clock ∧
+  (∃ target : U128, ip6Of target = sol.target ∧
+    out.header = .NeighborAdvertisement rep.router rep.solicited rep.override target ∧
+    out.source = target) ∧
+  ip6Of out.destination = rep.destination ∧
+  (out.option = if rep.tlla.isSome then .Target else .Nothing) ∧
+  (match out.target_link with
+   | .Known =>
+       if _root_.Link.Nd.isMulticast rep.destination then
+         macOf out.to = _root_.Link.Nd.multicastMac rep.destination
+       else
+         ∀ en, q.nd.cache rep.destination = some en → en.reach ≠ .incomplete →
+           en.linkAddr = some (macOf out.to)
+   | .Resolve =>
+       _root_.Link.Nd.isMulticast rep.destination = false ∧
+       (q.nd.cache rep.destination).all (·.reach == .incomplete) = true) ∧
+  (if anyc then ∃ t : U64, out.anycast_at = .At t ∧ t.val = sol.received
+   else out.anycast_at = .Never) ∧
+  q.nd.assigned sol.target = true ∧
+  _root_.Link.Nd.isMulticast sol.target = false ∧
+  _root_.Link.Nd.isUnspecified sol.target = false ∧
+  _root_.Link.Nd.isLoopback sol.ip.src = false ∧
+  _root_.Link.Nd.isMulticast sol.ip.src = false ∧
+  _root_.Link.byteAt sol.icmp 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
+  _root_.Link.Nd.commonBroken .neighborSolicitation sol.ip sol.icmp = [] ∧
+  _root_.Link.Nd.ip6At sol.icmp 8 = sol.target
+
+/-- Number of active (`Incomplete`, `Delay`, or `Probe`) Neighbor Cache entries. -/
+def activeCount (cache : List nd.Neighbour6) : Nat :=
+  cache.countP fun n => n.address != 0#u128 && !n.failed && match n.entry.reach with
+    | .Incomplete | .Delay | .Probe => true
+    | _ => false
+
+/-- What the `send6` step is taken from (`q1`), seen from the state `q` before `sending6`'s
+pre-events, for the next hop `hop` at time `t`: the host variables and `ipv6Disabled`
+are those of `q`; a cached next hop stays cached with its link address, and is
+`INCOMPLETE` only if it was; and no `REACHABLE` next hop is older than ReachableTime (RFC 4861
+section 7.3.3: its timer has run first). -/
+def Sending6Pre (q q1 : _root_.Link.Calls.State) (hop : _root_.Link.Nd.Ip6) (t : Nat) : Prop :=
+  q1.nd.vars = q.nd.vars ∧ q1.nd.ipv6Disabled = q.nd.ipv6Disabled ∧
+  (∀ e, q.nd.cache hop = some e → ∃ e', q1.nd.cache hop = some e' ∧ e'.linkAddr = e.linkAddr ∧
+    (e'.reach = .incomplete ↔ e.reach = .incomplete)) ∧
+  (∀ e', q1.nd.cache hop = some e' → e'.reach = .reachable →
+    t < q1.nd.since hop + q1.nd.vars.reachableTime)
+
+/-- Extract ARP items from `owed` ring. -/
+def owedArps (l : List Owed) : List ArpOut :=
+  l.filterMap fun | .Arp a => some a | .Nd _ => none
+
+/-- Extract ND items from `owed` ring. -/
+def owedNds (l : List Owed) : List ndwire.NdOut :=
+  l.filterMap fun | .Arp _ => none | .Nd m => some m
+
+/-- Number of queued ND items awaiting Neighbor Cache resolution (`TargetLink.Resolve`). -/
+def unresolvedCount (l : List Owed) : Nat :=
+  l.countP fun
+    | .Arp _ => false
+    | .Nd out => match out.target_link with | .Resolve => true | .Known => false
+
+/-- Expected deadline for a Neighbor Cache entry. -/
+def cacheDeadline (ndState : ArrayNd) (n : nd.Neighbour6) : Nat :=
+  match n.entry.reach with
+  | .Reachable => activeAt (n.since.val + ndState.reachable_ms.val)
+  | .Delay => activeAt (n.since.val + 5000)
+  | .Incomplete | .Probe =>
+      match n.want_ns with
+      | .Nothing => activeAt (n.since.val + ndState.retrans_ms.val)
+      | _ => U64.max
+  | .Stale => U64.max
+
+/-- `RetransTimer` `retrans` after the last refused solicitation of `o` (zero
+when none). -/
+def ownRetryAt (o : nd.Own) (retrans : U64) : Nat :=
+  match o.refused with
+  | .Never => 0
+  | .At t => t.val + retrans.val
+
+/-- The deadline `discovery.dad_deadline` gives a tentative address. -/
+def dadDeadlineVal (o : nd.Own) (retrans_ms : U64) : Nat :=
+  match o.refused with
+  | .At t => activeAt (t.val + retrans_ms.val)
+  | .Never => if o.dad.sent.val = 0 then o.deadline.val else activeAt (o.last.val + retrans_ms.val)
+
+/-- The hold-back start of the RFC model (`Station.State.heldBack`) a
+`When` stands for. -/
+def heldOf : When → Option Nat
+  | .Never => none
+  | .At u => some u.val
+
+/-- `unheld_since` is at or before `now` and is the model's hold-back start
+`heldBack`. -/
+def UnheldRel (w : When) (now : Nat) (heldBack : Option Nat) : Prop :=
+  (∀ u : U64, w = .At u → u.val ≤ now) ∧ heldBack = heldOf w
+
+/-- The later of two `When`s. -/
+def whenMax : When → When → When
+  | .Never, y => y
+  | x, .Never => x
+  | .At x, .At y => if x.val ≥ y.val then .At x else .At y
+
+/-- A neighbor no cache place holds stays so after one place is set to an
+entry that is not for it. -/
+theorem uncached_set {c : List nd.Neighbour6} {a : _root_.Link.Nd.Ip6} {i : Nat}
+    {n' : nd.Neighbour6} (h : ∀ n ∈ c, n.address ≠ 0#u128 → ip6Of n.address ≠ a)
+    (hn' : n'.address ≠ 0#u128 → ip6Of n'.address ≠ a) :
+    ∀ n ∈ c.set i n', n.address ≠ 0#u128 → ip6Of n.address ≠ a := by
+  intro n hn hnz
+  rcases List.mem_or_eq_of_mem_set hn with hm | rfl
+  · exact h n hm hnz
+  · exact hn' hnz
+
+/-- An element of a list with place `i` set to `x` is `x` or an element of the
+list with place `i` set to anything else. -/
+theorem mem_set_swap {α : Type _} {c : List α} {i : Nat} {x y n : α} (h : n ∈ c.set i x) :
+    n = x ∨ n ∈ c.set i y := by
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem h
+  by_cases hij : i = j
+  · subst hij; left; exact List.getElem_set_self ..
+  · right
+    have hj' : j < (c.set i y).length := by simpa using hj
+    have e1 : (c.set i x)[j]'hj = c[j]'(by simpa using hj) := List.getElem_set_ne hij _
+    have e2 : (c.set i y)[j]'hj' = c[j]'(by simpa using hj) := List.getElem_set_ne hij _
+    rw [e1, ← e2]; exact List.getElem_mem hj'
+
+/-- In a cache whose places hold distinct neighbors, the neighbor of place `p`
+is held by no place once `p` is set to an entry that is not for it. -/
+theorem uncached_of_replaced {c : List nd.Neighbour6} {p : Nat} {nb0 n' : nd.Neighbour6}
+    (hlen : c.length = 8) (hget : c[p]? = some nb0) (hnz0 : nb0.address ≠ 0#u128)
+    (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2, c[i]? = some n1 → c[j]? = some n2 →
+      n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address)
+    (hn' : n'.address ≠ 0#u128 → ip6Of n'.address ≠ ip6Of nb0.address) :
+    ∀ n ∈ c.set p n', n.address ≠ 0#u128 → ip6Of n.address ≠ ip6Of nb0.address := by
+  intro n hn hnz
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
+  have hj8 : j < 8 := by rw [List.length_set, hlen] at hj; exact hj
+  obtain ⟨hp, -⟩ := List.getElem?_eq_some_iff.mp hget
+  by_cases hjp : j = p
+  · subst hjp; rw [List.getElem_set_self] at hnz ⊢; exact hn' hnz
+  · rw [List.getElem_set_ne (Ne.symm hjp)] at hnz ⊢
+    intro e
+    exact hnodup j p hj8 (hlen ▸ hp) hjp _ _ (List.getElem?_eq_getElem (by rw [hlen]; exact hj8)) hget hnz hnz0
+      (ip6Of_inj e)
+
+/-- Expected earliest ND due time for `s`. -/
+def dueBound (s : ArrayLink) : Prop :=
+  s.due.val ≤ s.nd.solicit_at.val ∧
+  (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
+    s.due.val ≤ o.deadline.val) ∧
+  (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
+    s.due.val ≤ n.deadline.val ∧
+    (n.want_ns ≠ .Nothing →
+      s.due.val ≤ activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))) ∧
+  (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.due.val ≤ r.until.val)
+
+/-! ## The full state invariant `StateInv` -/
+
+/-- The recorded current-round attempts cover the native counter and end at
+the time stored in the row. An observed previous cooldown predates that attempt. -/
+def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
+  let target := bytes4 row.address
+  let since : Nat := ((q.failed4.find? fun entry => entry.1 == target).map Prod.snd).getD 0
+  let attempts := (q.arp.asked.filter fun (entry : _root_.Link.Bytes × Nat) => decide (entry.1 = target ∧ since ≤ entry.2)).map Prod.snd
+  ∃ last : U64, row.asked = .At last ∧ attempts.getLast? = some last.val ∧
+    row.sent.val ≤ attempts.length ∧
+    (∀ expiry, (target, expiry) ∈ q.failed4 → expiry ≤ last.val)
+
+/-- The model records each cache row's failure deadline while it is live.
+Elapsed deadlines need no physical row once the native timer removes it. -/
+def NdCooldownInv (cache : List nd.Neighbour6) (clock : Nat) (model : _root_.Link.Calls.NdState) : Prop :=
+  ∀ (address : U128), address ≠ 0#u128 → ∀ deadline : Nat, clock < deadline →
+    (model.failedUntil (ip6Of address) = some deadline ↔
+      ∃ row ∈ cache, row.address = address ∧ row.failed = true ∧ row.deadline.val = deadline)
+
+theorem NdCooldownInv.later {cache : List nd.Neighbour6} {before after : Nat}
+    {model : _root_.Link.Calls.NdState} (h : NdCooldownInv cache before model)
+    (hle : before ≤ after) : NdCooldownInv cache after model :=
+  fun address valid deadline fresh => h address valid deadline (Nat.lt_of_le_of_lt hle fresh)
+
+/-- Updating one native row changes the logical deadline only for the selected
+address. A cache victim with a different address has no live failure to lose. -/
+theorem NdCooldownInv.update {cache : List nd.Neighbour6} {clock : Nat}
+    {model before : _root_.Link.Calls.NdState} {slot : Nat} {old next : nd.Neighbour6}
+    {key : U128} {expiry : Option Nat} (inv : NdCooldownInv cache clock before)
+    (hslot : cache[slot]? = some old)
+    (hselect : ∀ i row, cache[i]? = some row → row.address = key → i = slot)
+    (hkeepOld : old.address ≠ 0#u128 → old.address ≠ key → old.failed = true → old.deadline.val ≤ clock)
+    (hkeepNew : next.address ≠ 0#u128 → next.address ≠ key → next.failed = true → next.deadline.val ≤ clock)
+    (hmodel : ∀ a : U128, model.failedUntil (ip6Of a) =
+      if a = key then expiry else before.failedUntil (ip6Of a))
+    (hkey : ∀ d, clock < d →
+      (expiry = some d ↔ next.address = key ∧ next.failed = true ∧ next.deadline.val = d)) :
+    NdCooldownInv (cache.set slot next) clock model := by
+  obtain ⟨hbound, hold⟩ := List.getElem?_eq_some_iff.mp hslot
+  intro address valid deadline hclock
+  rw [hmodel]
+  by_cases haddress : address = key
+  · subst address
+    rw [ite_eq_left rfl, hkey deadline hclock]
+    constructor
+    · exact fun h => ⟨next, List.mem_set hbound next, h⟩
+    · rintro ⟨row, hrow, hrAddress, hrFailed, hrDeadline⟩
+      obtain ⟨i, hi, hread⟩ := List.getElem_of_mem hrow
+      by_cases hsame : i = slot
+      · subst i
+        rw [List.getElem_set_self] at hread
+        subst row
+        exact ⟨hrAddress, hrFailed, hrDeadline⟩
+      · have hiOld : i < cache.length := by simpa using hi
+        rw [List.getElem_set_ne (Ne.symm hsame)] at hread
+        exact (hsame (hselect i row (List.getElem?_eq_some_iff.mpr ⟨hiOld, hread⟩) hrAddress)).elim
+  · rw [ite_eq_right haddress, inv address valid deadline hclock]
+    constructor
+    · rintro ⟨row, hrow, hrAddress, hrFailed, hrDeadline⟩
+      obtain ⟨i, hi, hread⟩ := List.getElem_of_mem hrow
+      have hne : i ≠ slot := by
+        intro hiSlot
+        subst i
+        rw [hold] at hread
+        subst row
+        have hle := hkeepOld (hrAddress ▸ valid) (fun heq => haddress (hrAddress.symm.trans heq)) hrFailed
+        omega
+      have hiNew : i < (cache.set slot next).length := by simpa using hi
+      have hmem := List.getElem_mem (l := cache.set slot next) (n := i) hiNew
+      rw [List.getElem_set_ne (Ne.symm hne), hread] at hmem
+      exact ⟨row, hmem, hrAddress, hrFailed, hrDeadline⟩
+    · rintro ⟨row, hrow, hrAddress, hrFailed, hrDeadline⟩
+      obtain ⟨i, hi, hread⟩ := List.getElem_of_mem hrow
+      by_cases hsame : i = slot
+      · subst i
+        rw [List.getElem_set_self] at hread
+        subst row
+        have hle := hkeepNew (hrAddress ▸ valid) (fun heq => haddress (hrAddress.symm.trans heq)) hrFailed
+        omega
+      · have hiOld : i < cache.length := by simpa using hi
+        have hmem := List.getElem_mem (l := cache) (n := i) hiOld
+        rw [List.getElem_set_ne (Ne.symm hsame)] at hread
+        rw [hread] at hmem
+        exact ⟨row, hmem, hrAddress, hrFailed, hrDeadline⟩
+
+/-- A physical write preserves the deadline view when neither the old nor
+new row has a live failure. This includes removal at the expiry time. -/
+theorem NdCooldownInv.writeWithoutFailure {cache : List nd.Neighbour6} {clock : Nat}
+    {model before : _root_.Link.Calls.NdState} {slot : Nat} {old next : nd.Neighbour6}
+    (inv : NdCooldownInv cache clock before) (hslot : cache[slot]? = some old)
+    (hOld : old.address ≠ 0#u128 → old.failed = true → old.deadline.val ≤ clock)
+    (hNew : next.address ≠ 0#u128 → next.failed = true → next.deadline.val ≤ clock)
+    (hmodel : model.failedUntil = before.failedUntil) :
+    NdCooldownInv (cache.set slot next) clock model := by
+  obtain ⟨_, hold⟩ := List.getElem?_eq_some_iff.mp hslot
+  intro address valid deadline hclock
+  rw [hmodel, inv address valid deadline hclock]
+  constructor
+  · rintro ⟨row, hrow, ha, hf, hd⟩
+    obtain ⟨i, hi, hread⟩ := List.getElem_of_mem hrow
+    have hne : i ≠ slot := by
+      intro eq
+      subst i
+      rw [hold] at hread
+      subst row
+      have := hOld (ha ▸ valid) hf
+      omega
+    have hiNew : i < (cache.set slot next).length := by simpa using hi
+    have member := List.getElem_mem (l := cache.set slot next) (n := i) hiNew
+    rw [List.getElem_set_ne (Ne.symm hne), hread] at member
+    exact ⟨row, member, ha, hf, hd⟩
+  · rintro ⟨row, member, ha, hf, hd⟩
+    rcases List.mem_or_eq_of_mem_set member with hOldMember | heq
+    · exact ⟨row, hOldMember, ha, hf, hd⟩
+    · subst row
+      have := hNew (ha ▸ valid) hf
+      omega
+
+/-- A receive can clear a previously recorded deadline even if the native
+cache had already removed that row. -/
+theorem NdCooldownInv.clearWithoutFailure {cache : List nd.Neighbour6} {clock : Nat}
+    {model before : _root_.Link.Calls.NdState} {key : U128}
+    (inv : NdCooldownInv cache clock before)
+    (hAbsent : ∀ row ∈ cache, row.address ≠ 0#u128 → row.address = key → row.failed = true → row.deadline.val ≤ clock)
+    (hmodel : ∀ a : U128, model.failedUntil (ip6Of a) =
+      if a = key then none else before.failedUntil (ip6Of a)) :
+    NdCooldownInv cache clock model := by
+  intro address valid deadline hclock
+  rw [hmodel]
+  by_cases hs : address = key
+  · subst address
+    rw [ite_eq_left rfl]
+    constructor
+    · intro impossible; cases impossible
+    · rintro ⟨row, member, address, failed, time⟩
+      have := hAbsent row member (address ▸ valid) address failed
+      omega
+  · rw [ite_eq_right hs]
+    exact inv address valid deadline hclock
+
+/-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
+structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
+  -- 1. Static configuration
+  medium : s.medium = .Ethernet
+  station_hrd : c.station.st.hrd = 1
+  station_hw : c.station.st.hw = s.address.val.map _root_.Link.ofWire
+  station_mac : c.station.recog.station = macOf s.address
+  station_active : c.station.recog.active = _root_.Link.Eth.isGroup
+  station_promisc : c.station.recog.promiscuous = false
+  station_timeout : c.station.timeout = s.keep_ms.val
+  station_broadcasts : ArpBroadcastsAgree s c.station
+  keep_ms_eq : s.keep_ms = KEEP_MS
+  transmits_eq : c.transmits = s.nd.dad_transmits.val
+  dad_one : s.nd.dad_transmits = 1#u8
+  loopback_c : c.loopback = false
+  loopback_s : s.nd.loopback = .No
+  timerSlack_eq : c.timerSlack = 1000
+  bareIp_false : c.bareIp = false
+  maxAddrs4_eq : c.maxAddrs4 = some 4
+  maxAddrs6_eq : c.maxAddrs6 = some 4
+  maxOwedUp_eq : c.maxOwedUp = some 16
+  maxResolutionOwedUp_eq : c.resolutionOwedUp = some 32
+  supportsLifetimes_eq : c.supportsLifetimes = false
+  -- 2. Clock
+  clock_eq : q.arp.clock = s.now.val
+  -- 3. IPv4 addresses
+  addrs4_len : s.addresses_len.val ≤ 4
+  addrs4_nodup : (s.addresses.val.take s.addresses_len.val).Nodup
+  addrs4_eq : q.addrs4 =
+    (s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a))
+  -- 4. ARP cache & spacing
+  nb_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
+    ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
+      n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
+  nb_resolved_in_table : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
+    ∃ t, (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t) ∈ q.arp.table ∧
+      n.until.val = min U64.max (t + s.keep_ms.val)
+  table_in_nb : ∀ ea ∈ q.arp.table, s.now.val < ea.2 + s.keep_ms.val →
+    (∃ n ∈ s.neighbours.val, n.kept = .Resolved ∧
+      ea.1 = ⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩ ∧
+      ea.2 + s.keep_ms.val ≤ U64.max ∧
+      n.until.val = ea.2 + s.keep_ms.val) ∨
+    (∃ u : U64, s.unheld_since = .At u)
+  table_pro : ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
+    ea.2 ≤ s.now.val
+  table_nodup : (q.arp.table.map (fun ea => ea.1.spa)).Nodup
+  asked_bound : ∀ p ∈ q.arp.asked,
+    (∃ n ∈ s.neighbours.val, n.kept ≠ .Empty ∧ bytes4 n.address = p.1 ∧
+      ∃ a : U64, n.asked = .At a ∧ p.2 ≤ a.val) ∨
+    p.2 + 1000 ≤ s.now.val
+  asked_spacing : ∀ target, _root_.Link.Arp.RequestSpacing ((q.arp.asked.filter (·.1 = target)).map (·.2))
+  nb_asked_le : ∀ n ∈ s.neighbours.val, ∀ a : U64, n.asked = .At a → a.val ≤ s.now.val
+  unheld_le : UnheldRel s.unheld_since s.now.val q.arp.heldBack
+  arp_due_bound : s.addresses_len.val > 0 →
+    ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+      s.arp_due.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))
+  nb_want_unicast : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+    n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
+  nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved → row.want = .Yes
+  nb_arp_attempts : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+    row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
+  nb_arp_waiting : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+    (∀ expiry, (bytes4 row.address, expiry) ∈ q.failed4 → expiry ≤ s.now.val) ∧
+    (0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
+      entry.2 + s.keep_ms.val ≤ s.now.val)
+  nb_arp_cooldown : ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
+    ((bytes4 address, expiry) ∈ q.failed4 ↔
+      ∃ row ∈ s.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)
+  -- 5. Owed frames ring
+  owed_start_lt : s.owed_start.val < 8
+  owed_len_le : s.owed_len.val ≤ 8
+  owed_arp_rel : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
+    (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
+  owed_nd_rel : ∃ dropped live,
+    q.nd.owedNa.Perm (dropped ++ live) ∧
+    (∀ x ∈ dropped, q.nd.missedDeadline = true ∨
+      ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+        (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
+          (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
+        x.received + 1000 < s.now.val)) ∧
+    List.Forall₂ (NdNaRel c q s.address)
+      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
+  -- 6. Owed-up ring
+  owed_up_start_lt : s.owed_up_start.val < 32
+  owed_up_len_le : s.owed_up_len.val ≤ 32
+  owed_up_eq : q.nd.owedUp =
+    (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
+  -- 7. ND own addresses & DAD
+  ipv6_enabled : q.nd.ipv6Disabled = false
+  own_len_le : s.nd.own_len.val ≤ 4
+  own_nonzero : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
+    o.address ≠ 0#u128 ∧ o.address ≠ 1#u128 ∧ o.address.val / 2 ^ 120 ≠ 0xff
+  own_nodup : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).Nodup
+  own_eq : q.nd.own =
+    (s.nd.own.val.take s.nd.own_len.val).filterMap fun o =>
+      match o.state with
+      | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+      | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
+      | .Duplicate => none
+  dups_mem : ∀ a : _root_.Link.Nd.Ip6, (∃ d, (a, d) ∈ q.dups) ↔
+    ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Duplicate ∧ ip6Of o.address = a
+  dups_false : ∀ p ∈ q.dups, p.2 = false
+  own_dad_inv : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
+    o.dad.sent.val ≤ 1 ∧
+    o.dad.received = 0#u32 ∧
+    q.nd.started (ip6Of o.address) ≤ s.now.val ∧
+    (o.dad.sent.val = 0 → q.nd.dadTimes (ip6Of o.address) = [] ∧
+      o.deadline.val = activeAt (max (q.nd.started (ip6Of o.address))
+        (ownRetryAt o s.nd.retrans_ms))) ∧
+    (o.dad.sent.val = 1 →
+      q.nd.dadTimes (ip6Of o.address) = [o.last.val] ∧
+      o.last.val ≤ s.now.val ∧
+      o.deadline.val = activeAt (o.last.val + s.nd.retrans_ms.val))
+  own_refused_inv : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
+    o.state = .Tentative →
+    q.nd.dadRefused (ip6Of o.address) =
+      (match o.refused with | .Never => none | .At t => some t.val) ∧
+    (∀ t : U64, o.refused = .At t →
+      o.dad.sent.val = 0 ∧ q.nd.started (ip6Of o.address) ≤ t.val ∧ t.val ≤ s.now.val)
+  -- 8. ND Neighbor Cache & NsSpacing
+  active_count_lt : activeCount s.nd.cache.val < 8
+  cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
+    ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
+      n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address
+  cache_nonmcast : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.address.val / 2 ^ 120 ≠ 0xff
+  cache_eq : ∀ a : _root_.Link.Nd.Ip6,
+    q.nd.cache a =
+      (s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
+        (fun n => if n.failed then none else some (readEntry n.entry))
+  cache_fields : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
+    (n.failed = false → n.since.val = q.nd.since (ip6Of n.address)) ∧
+    n.since.val ≤ s.now.val ∧
+    (n.failed = false → n.sent.val = q.nd.sent (ip6Of n.address)) ∧
+    n.sent.val ≤ 3 ∧
+    (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
+    (n.want_ns = .Multicast → n.entry.reach = .Incomplete) ∧
+    (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
+    ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
+    (n.failed = false → n.deadline.val = cacheDeadline s.nd n) ∧
+    (∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ s.now.val)
+  /-- A row whose address resolution failed (hidden from the cache view while
+  its cooldown runs) was INCOMPLETE with no solicitation owed. -/
+  cache_failed : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = true →
+    n.entry.reach = .Incomplete ∧ n.want_ns = .Nothing ∧ n.deadline.val < U64.max
+  nd_cooldown : NdCooldownInv s.nd.cache.val s.now.val q.nd
+  owedNs_perm : q.nd.owedNs.Perm
+    (s.nd.cache.val.filterMap fun n =>
+      if n.address == 0#u128 then none
+      else (readSolicit n.want_ns).map (ip6Of n.address, ·))
+  /-- Every solicitation to `a` went no later than the time `a`'s next one is
+  spaced from: its entry's `ns_spaced_from` while it has one, else `ns_unheld`
+  (where a new entry for `a` starts). -/
+  nsTimes_bound : ∀ a t, t ∈ q.nd.nsTimes a →
+    (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ ip6Of n.address = a ∧
+      ∃ l : U64, n.ns_spaced_from = .At l ∧ t ≤ l.val) ∨
+    ((∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → ip6Of n.address ≠ a) ∧
+      ∃ u : U64, s.nd.ns_unheld = .At u ∧ t ≤ u.val)
+  ns_unheld_le : ∀ u : U64, s.nd.ns_unheld = .At u → u.val ≤ s.now.val
+  /-- An entry's solicitations are spaced from a time no later than its
+  timer's start, so each one is due within RetransTimer of `since`. -/
+  cache_spaced_le_since : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
+    ∀ l : U64, n.ns_spaced_from = .At l → l.val ≤ n.since.val
+  retransChangedAt_le : q.nd.retransChangedAt ≤ s.now.val
+  -- 9. ND Default Router List
+  routers_nodup : ∀ i j, i < 2 → j < 2 → i ≠ j →
+    ∀ r1 r2, s.nd.routers.val[i]? = some r1 → s.nd.routers.val[j]? = some r2 →
+      r1.address ≠ 0#u128 → r2.address ≠ 0#u128 → r1.address ≠ r2.address
+  routers_eq : ∀ a : _root_.Link.Nd.Ip6,
+    q.nd.routers a =
+      (s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a))).map
+        (fun r => r.since.val + r.lifetime_ms.val)
+  routers_fields : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 →
+    r.since.val ≤ s.now.val ∧ r.until.val = activeAt (r.since.val + r.lifetime_ms.val)
+  -- 10. ND Destination Cache
+  dests_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
+    ∀ d1 d2, s.nd.dests.val[i]? = some d1 → s.nd.dests.val[j]? = some d2 →
+      d1.destination ≠ 0#u128 → d2.destination ≠ 0#u128 → d1.destination ≠ d2.destination
+  dests_nonmcast : ∀ d ∈ s.nd.dests.val, d.destination ≠ 0#u128 →
+    d.destination.val / 2 ^ 120 ≠ 0xff ∧ d.hop ≠ 0#u128 ∧ d.hop.val / 2 ^ 120 ≠ 0xff
+  dest_next_lt : s.nd.dest_next.val < 8
+  dests_eq : ∀ a : _root_.Link.Nd.Ip6,
+    q.nd.dest a =
+      (s.nd.dests.val.find? (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = a))).map
+        (fun d => ip6Of d.hop)
+  -- 11. ND Variables
+  vars_eq : q.nd.vars =
+    ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val, s.nd.base_reachable_ms.val,
+     s.nd.reachable_ms.val, s.nd.retrans_ms.val⟩
+  mtu_bounds : 1280 ≤ s.nd.link_mtu.val ∧ s.nd.link_mtu.val ≤ 1500
+  retrans_bounds : 0 < s.nd.retrans_ms.val ∧ s.nd.retrans_ms.val ≤ U32.max
+  reachable_bounds : 0 < s.nd.reachable_ms.val ∧ s.nd.base_reachable_ms.val ≤ U32.max ∧
+    _root_.Link.Nd.Host.ReachableTimeOk s.nd.base_reachable_ms.val s.nd.reachable_ms.val
+  -- 12. ND Enabled & RS
+  enabled_eq : q.nd.enabled = match s.nd.enabled with | .No => none | .Yes => some s.nd.enabled_at.val
+  enabled_inv : (s.nd.enabled = .No → s.nd.solicitations = 0#u8) ∧
+    (s.nd.enabled = .Yes → s.nd.enabled_at.val ≤ s.now.val ∧ 1 ≤ s.nd.rs_delay.val ∧ s.nd.rs_delay.val ≤ 1000)
+  rs_len : q.nd.rs.length = s.nd.solicitations.val ∧ s.nd.solicitations.val ≤ 3 ∧
+    (∀ a ∈ q.nd.ras, a ≤ s.now.val)
+  rs_last : (s.nd.solicitations = 0#u8 → s.nd.last_rs = .Never) ∧
+    (s.nd.solicitations ≠ 0#u8 → ∃ l : U64, s.nd.last_rs = .At l ∧ l.val ≤ s.now.val ∧
+      ∀ t ∈ q.nd.rs, t ≤ l.val)
+  rs_solicit_at : s.nd.solicit_at ≠ core.num.U64.MAX →
+    s.nd.enabled = .Yes ∧
+    _root_.Link.Nd.Host.RsTimes s.nd.enabled_at.val q.nd.rs q.nd.ras ∧
+    (∀ a ∈ q.nd.ras, a < s.nd.enabled_at.val + s.nd.rs_delay.val) ∧
+    (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
+  -- 13. Due lower bound
+  due_bound : dueBound s
+
+/-- The raw cache and RFC state agree about a live IPv6 failure cooldown. -/
+theorem StateInv.nd_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128) (nonzero : address ≠ 0#u128) :
+    q.nd.CoolingDown (ip6Of address) s.now.val ↔
+      ∃ row ∈ s.nd.cache.val, row.address = address ∧ row.failed = true ∧ s.now.val < row.deadline.val := by
+  constructor
+  · rintro ⟨expiry, recorded, live⟩
+    obtain ⟨row, member, same, failed, time⟩ := (inv.nd_cooldown address nonzero expiry live).mp recorded
+    exact ⟨row, member, same, failed, by rwa [time]⟩
+  · rintro ⟨row, member, same, failed, live⟩
+    exact ⟨row.deadline.val, (inv.nd_cooldown address nonzero _ live).mpr ⟨row, member, same, failed, rfl⟩, live⟩
+
+/-- The native neighbor table and RFC record agree about the live cooldown on an IPv4 next hop. -/
+theorem StateInv.arp_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U32) :
+    q.ArpCoolingDown (bytes4 address) ↔ ∃ row ∈ s.neighbours.val,
+      row.kept = .Empty ∧ row.address = address ∧ s.now.val < row.until.val := by
+  constructor
+  · rintro ⟨expiry, prior, active⟩
+    rw [inv.clock_eq] at active
+    obtain ⟨row, member, empty, same, time⟩ := (inv.nb_arp_cooldown address expiry active).mp prior
+    exact ⟨row, member, empty, same, by rwa [time]⟩
+  · rintro ⟨row, member, empty, same, active⟩
+    exact ⟨row.until.val, (inv.nb_arp_cooldown address _ active).mpr ⟨row, member, empty, same, rfl⟩,
+      by simpa only [inv.clock_eq] using active⟩
+
+/-- Replacing a row that carries no live cooldown preserves the failure lookup
+when the replacement itself carries no live cooldown. -/
+theorem StateInv.arp_cooldown_set {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (index : Nat) (replacement : Neighbour)
+    (oldNoCooldown : ∀ row, s.neighbours.val[index]? = some row → row.kept = .Empty →
+      row.until.val ≤ s.now.val)
+    (newNoCooldown : replacement.kept = .Empty → replacement.until.val ≤ s.now.val)
+    (address : U32) (expiry : Nat) (active : s.now.val < expiry) :
+    (bytes4 address, expiry) ∈ q.failed4 ↔
+      ∃ row ∈ s.neighbours.val.set index replacement,
+        row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry := by
+  constructor
+  · intro recorded
+    obtain ⟨row, member, empty, same, date⟩ := (inv.nb_arp_cooldown address expiry active).mp recorded
+    obtain ⟨j, inside, found⟩ := List.getElem_of_mem member
+    have read : s.neighbours.val[j]? = some row := List.getElem?_eq_some_iff.mpr ⟨inside, found⟩
+    have other : j ≠ index := by
+      intro sameIndex
+      subst j
+      have stale := oldNoCooldown row read empty
+      omega
+    have stillThere : (s.neighbours.val.set index replacement)[j]? = some row := by
+      rwa [List.getElem?_set_ne (Ne.symm other)]
+    exact ⟨row, List.mem_of_getElem? stillThere, empty, same, date⟩
+  · rintro ⟨row, member, empty, same, date⟩
+    rcases List.mem_or_eq_of_mem_set member with old | rfl
+    · exact (inv.nb_arp_cooldown address expiry active).mpr ⟨row, old, empty, same, date⟩
+    · have stale := newNoCooldown empty
+      omega
+
+/-- Two different places of the interface's addresses hold different
+addresses. -/
+theorem StateInv.own_addr_ne {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i j : Nat}
+    (hi : i < s.nd.own_len.val) (hj : j < s.nd.own_len.val) (hij : i ≠ j) {x y : nd.Own}
+    (hx : s.nd.own.val[i]? = some x) (hy : s.nd.own.val[j]? = some y) : x.address ≠ y.address := by
+  intro e
+  have h4 : s.nd.own.val.length = 4 := s.nd.own.property
+  have hle := inv.own_len_le
+  have hx' : s.nd.own.val[i]'(by omega) = x := by
+    rw [List.getElem?_eq_getElem (by omega)] at hx; exact Option.some.inj hx
+  have hy' : s.nd.own.val[j]'(by omega) = y := by
+    rw [List.getElem?_eq_getElem (by omega)] at hy; exact Option.some.inj hy
+  have hlen : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).length =
+      s.nd.own_len.val := by simp; omega
+  apply hij
+  exact (List.Nodup.getElem_inj_iff inv.own_nodup (i := i) (j := j) (hi := by omega)
+    (hj := by omega)).mp (by simp only [List.getElem_map, List.getElem_take, hx', hy', e])
+
+/-- A tentative address's deadline is the one `discovery.dad_deadline` gives
+it with the current `RetransTimer`. -/
+theorem StateInv.own_deadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i : Nat} (hi : i < s.nd.own_len.val)
+    {o : nd.Own} (ho : s.nd.own.val[i]? = some o) (ht : o.state = .Tentative) :
+    o.deadline.val = dadDeadlineVal o s.nd.retrans_ms := by
+  have hd := inv.own_dad_inv i hi o ho ht
+  have hr := inv.own_refused_inv i hi o ho ht
+  have hle1 : o.dad.sent.val ≤ 1 := hd.1
+  unfold dadDeadlineVal
+  cases href : o.refused with
+  | At t =>
+    obtain ⟨h0, hst, -⟩ := hr.2 t href
+    rw [(hd.2.2.2.1 h0).2]
+    simp only [ownRetryAt, href]
+    congr 1
+    exact Nat.max_eq_right (by omega)
+  | Never =>
+    by_cases h0 : o.dad.sent.val = 0
+    · simp only [h0, ↓reduceIte]
+    · have h1 : o.dad.sent.val = 1 := by omega
+      simp only [h0, ↓reduceIte]
+      exact (hd.2.2.2.2 h1).2.2
+
+/-- What the reading's retry time of a tentative address is in the Rust
+state. -/
+theorem StateInv.dadRetryAt_eq {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i : Nat} (hi : i < s.nd.own_len.val)
+    {o : nd.Own} (ho : s.nd.own.val[i]? = some o) (ht : o.state = .Tentative) :
+    q.nd.dadRetryAt (ip6Of o.address) = ownRetryAt o s.nd.retrans_ms := by
+  have hr := (inv.own_refused_inv i hi o ho ht).1
+  have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
+  unfold _root_.Link.Calls.NdState.dadRetryAt ownRetryAt
+  rw [hr]
+  cases o.refused <;> simp [hrt]
+
+/-- The layer relation `Rel` for `MeetsRfc`. -/
+def LinkRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
+    (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
+      (fictionet_interface_packets.ToIp (Slice U8))
+      (fictionet_interface_packets.Frame U32)
+      fictionet_interface_packets.Taken
+      fictionet_interface_frames.Device
+      fictionet_interface_frames.Device
+      fictionet_interface_packets.LinkCall
+      fictionet_interface_packets.LinkAnswer
+      fictionet_interface_datagrams.SendRefusal)) : Prop :=
+  ∃ q : _root_.Link.Calls.State,
+    Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
+      (_root_.Link.Calls.Step c) l q ∧
+    Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading l h ∧
+    StateInv c s q
+
+/-! ## `draw_from`, `sample_from`, and `Link.new` -/
+
+theorem draw_from_spec (seed most : U64) :
+    ∃ r seed', nd.draw_from seed most = ok (r, seed') ∧ r.val ≤ most.val := by
+  have sp : nd.draw_from seed most ⦃ p => p.1.val ≤ most.val ⦄ := by
+    unfold nd.draw_from
+    step as ⟨i, _⟩
+    step as ⟨x, _⟩
+    step as ⟨i1, _⟩
+    step as ⟨x1, _⟩
+    step as ⟨i2, _⟩
+    step as ⟨x2, _⟩
+    split
+    · rename_i hmax
+      rw [hmax, u64_max_val]
+      have := x2.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
+    · rename_i hne
+      have hnv : most.val ≠ U64.max := fun e => hne (UScalar.eq_of_val_eq (by rw [e, u64_max_val]))
+      have hlt : most.val < U64.max := by
+        have := most.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *
+        omega
+      step as ⟨i3, hi3⟩
+      step as ⟨x3, hx3⟩
+      have hmod : x2.val % i3.val < i3.val := Nat.mod_lt _ (by omega)
+      omega
+  obtain ⟨⟨r, seed'⟩, h, hv⟩ := LinkStationSend.ok_of_spec sp
+  exact ⟨r, seed', h, hv⟩
+
+theorem sample_from_spec (seed base : U64) (hb : base.val ≤ U32.max) :
+    ∃ sample seed', nd.sample_from seed base = ok (sample, seed') ∧
+      _root_.Link.Nd.Host.ReachableTimeOk base.val sample.val := by
+  have sp : nd.sample_from seed base ⦃ p => _root_.Link.Nd.Host.ReachableTimeOk base.val p.1.val ⦄ := by
+    unfold nd.sample_from
+    obtain ⟨least, hleast, hlb1, hlb2⟩ := LinkStationSend.ok_of_spec
+      (core.num.U64.div_ceil.spec_bounds base 2#u64 (by decide))
+    simp only [hleast, bind_tc_ok, Std.bind_ok]
+    step as ⟨i, hi⟩
+    simp only [lift, bind_tc_ok, Std.bind_ok]
+    have h2 : (2#u64).val = 2 := rfl
+    rw [h2] at hlb1 hlb2
+    have hu64 := u64_max_nat
+    have hu32 : U32.max = 4294967295 := by
+      simp [U32.max, U32.rMax, U32.numBits, UScalar.max, UScalar.size, UScalarTy.numBits]
+    have hmost : (core.num.U64.saturating_add i base).val = i.val + base.val := by
+      have h := u64_saturating_add_val i base
+      omega
+    step as ⟨i1, hi1⟩
+    obtain ⟨i2, seed1, hdraw, hdle⟩ := draw_from_spec seed i1
+    simp only [hdraw, bind_tc_ok, Std.bind_ok]
+    step as ⟨i3, hi3⟩
+    unfold _root_.Link.Nd.Host.ReachableTimeOk
+    omega
+  obtain ⟨⟨sample, seed'⟩, h, hv⟩ := LinkStationSend.ok_of_spec sp
+  exact ⟨sample, seed', h, hv⟩
+
+theorem own_clone_eq (v : nd.Own) : nd.Own.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
+  simp [nd.Own.Insts.CoreCloneClone, nd.Own.Insts.CoreCloneClone.clone,
+    nd.OwnState.Insts.CoreCloneClone.clone, nd.Dad.Insts.CoreCloneClone.clone]
+
+theorem nb6_clone_eq (v : nd.Neighbour6) :
+    nd.Neighbour6.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
+  simp [nd.Neighbour6.Insts.CoreCloneClone, nd.Neighbour6.Insts.CoreCloneClone.clone,
+    nd.Entry.Insts.CoreCloneClone.clone, nd.Reach.Insts.CoreCloneClone.clone,
+    nd.IsRouter.Insts.CoreCloneClone.clone, nd.Solicit.Insts.CoreCloneClone.clone,
+    When.Insts.CoreCloneClone.clone]
+
+theorem router6_clone_eq (v : nd.Router6) :
+    nd.Router6.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
+  simp [nd.Router6.Insts.CoreCloneClone, nd.Router6.Insts.CoreCloneClone.clone]
+
+theorem nb_clone_eq (v : Neighbour) :
+    Neighbour.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
+  simp [Neighbour.Insts.CoreCloneClone, Neighbour.Insts.CoreCloneClone.clone,
+    Kept.Insts.CoreCloneClone.clone, Want.Insts.CoreCloneClone.clone,
+    When.Insts.CoreCloneClone.clone]
+
+/-- Helper: when the Ethernet MAC check in `Link.new` passes (`(address[0] &&& 1#u8) = 0#u8`),
+`macOf address` is an individual MAC (`isGroup = false`). -/
+theorem individual_of_and_one_zero (address : Std.Array U8 6#usize)
+    (h0 : (address.val.getD 0 0#u8 &&& 1#u8) = 0#u8) :
+    _root_.Link.Eth.isGroup (macOf address) = false := by
+  unfold _root_.Link.Eth.isGroup macOf
+  have hv : (address.val.getD 0 0#u8 &&& 1#u8).val = 0 := by rw [h0]; rfl
+  have hand : (address.val.getD 0 0#u8 &&& 1#u8).val = (address.val.getD 0 0#u8).val &&& 1 := rfl
+  have hmod : (address.val.getD 0 0#u8).val % 2 = 0 := by
+    rw [← Nat.and_one_is_mod, ← hand]; exact hv
+  have hget : (Vector.ofFn fun i : Fin 6 => _root_.Link.ofWire (address.val.getD i.val 0#u8))[0] =
+      _root_.Link.ofWire (address.val.getD 0 0#u8) := by simp
+  rw [hget]
+  have hto : (_root_.Link.ofWire (address.val.getD 0 0#u8)).toNat = (address.val.getD 0 0#u8).val := by
+    simp [_root_.Link.ofWire]
+  rw [hto, hmod]; decide
+
+end LinkLayerState

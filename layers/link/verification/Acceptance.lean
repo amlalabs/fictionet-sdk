@@ -437,7 +437,7 @@ unfold, so none is covered here: `EncodesInEthernet`, `EthFrameOk` and
 `Ipv6PacketMatches` by every NA, NS and RS the layer sends
 (`LinkLayerProgress.build_*_encodes`, `LinkLayerNdWire.sender_wellFormed`),
 `Ipv6Encodes` by IP's IPv6 sends, `ReceivesInEthernet` through
-`LinkLayer/Lemmas/Receive.lean`. `Recommended` (the sender's SHOULDs) has no theorem
+`LinkLayer/Lemmas/Receive/`. `Recommended` (the sender's SHOULDs) has no theorem
 yet. `ProtectedRedirectMaximal` and `SameEnvelope` are about a Redirect under
 ESP, which the layer never sends. -/
 #rfc_coverage (spec := Link.Spec.Core)

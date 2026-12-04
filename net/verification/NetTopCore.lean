@@ -2,7 +2,10 @@ import FictionetStack
 import NetFacade
 import NetInstallRoutes
 import StackForm
-import LinkLayer.Inv.State
+import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.Memory
+import LinkLayer.Inv.State.NewTick
+import LinkLayer.Inv.State.Ring
 import IpLayerPads
 import IpLayerTop
 import UdpLayerTop

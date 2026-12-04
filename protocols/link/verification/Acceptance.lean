@@ -464,11 +464,11 @@ for them:
   RS; `LinkLayerProgress.build_na_encodes`, `build_dadNs_encodes`,
   `build_ns_multicast_encodes`, `build_ns_unicast_encodes`).
 * `Link.Nd.Ipv6Encodes`: IP's IPv6 sends (`RfcFormLinkCalls` `send6`;
-  `LinkLayer/Top/Deps.lean` and `LinkLayer/Step/Nd/Wire.lean`).
+  `LinkLayer/Top/Deps/` and `LinkLayer/Lemmas/Nd/Wire/Header.lean`).
 * `Link.Nd.ReceivesInEthernet`: the form does not name it. It reads the
   same composition as `CarriesNd` (`Eth.Receives`, IPv6 type,
   `Ipv6PacketMatches`) with `Nd.Receives` over the host's view
-  (`LinkLayer/Lemmas/Receive.lean`), which `link_meets_rfc` covers.
+  (`LinkLayer/Lemmas/Receive/`), which `link_meets_rfc` covers.
 * `Link.Nd.Recommended`: the SHOULDs on which options and flags a message
   carries. They are the sender's choices (the codec takes the options it
   is given) and are not part of `Encodes`.
