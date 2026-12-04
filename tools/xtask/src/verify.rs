@@ -42,12 +42,15 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 /// The text `--help` prints.
-pub const USAGE: &str = "cargo xtask verify\n\
+pub const USAGE: &str = "cargo xtask verify [--difftest-elsewhere]\n\
         The one check of the workspace, for every lane and every landing. Every check that\n\
         exists runs here, all at once, in parallel, over everything, every time:\n\
         cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings;\n\
         cargo test --workspace; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
-        cargo xtask rfc-quotes; cargo xtask difftest (needs qemu-system-x86_64 and /dev/kvm);\n\
+        cargo xtask rfc-quotes; cargo xtask difftest (needs qemu-system-x86_64 and /dev/kvm;\n\
+        with --difftest-elsewhere, which the build server's wrapper passes while it runs the\n\
+        difftest on the workstation at the same time, the record says \"difftest: run on the KVM\n\
+        host\" instead; no other check can be moved or skipped);\n\
         one ripgrep of the hand-written Lean files (all but <crate>/verification/generated, the\n\
         generated Fictionet*Pz.lean files, the lint's test files and the acceptance checker's own\n\
         test of an axiom) for a set_option of maxHeartbeats, maxRecDepth or synthInstance.*, an\n\
@@ -71,6 +74,9 @@ pub enum Status {
     Failed,
     /// It needs a check that failed.
     NotRun,
+    /// It runs on another host at the same time: the difftest, on the host
+    /// with KVM, when verify is given `--difftest-elsewhere`.
+    Elsewhere,
 }
 
 /// One check's result.
@@ -91,6 +97,11 @@ pub struct Outcome {
 impl Outcome {
     pub fn passed(&self) -> bool {
         self.status == Status::Passed
+    }
+
+    /// Whether it fails the run: it failed, or did not run.
+    pub const fn fails(&self) -> bool {
+        matches!(self.status, Status::Failed | Status::NotRun)
     }
 
     /// A check that did not run, because `reason`.
@@ -314,6 +325,7 @@ impl Printer {
                 outcome.log.display()
             ),
             Status::NotRun => writeln!(out, "verify: {} NOT RUN", outcome.name),
+            Status::Elsewhere => writeln!(out, "verify: {}: run on the KVM host", outcome.name),
         };
         for line in &outcome.failures {
             let _ = writeln!(out, "    {line}");
@@ -417,7 +429,12 @@ fn difftest_missing() -> Option<String> {
 }
 
 /// Every check at once, each line printed as it finishes.
-fn run_all(root: &Path, target: &Path, folder: &Path) -> io::Result<Vec<Outcome>> {
+fn run_all(
+    root: &Path,
+    target: &Path,
+    folder: &Path,
+    difftest_elsewhere: bool,
+) -> io::Result<Vec<Outcome>> {
     let printer = Printer(Mutex::new(()));
     let report = |outcome: &Outcome| printer.done(outcome);
     let commands = commands(root, target)?;
@@ -427,17 +444,23 @@ fn run_all(root: &Path, target: &Path, folder: &Path) -> io::Result<Vec<Outcome>
             let report = &report;
             runs.push(scope.spawn(move || {
                 let log = folder.join(format!("{name}.log"));
-                let missing = if name == "difftest" {
-                    difftest_missing()
-                } else {
-                    None
-                };
-                let outcome = match missing {
-                    None => run(name, &mut command, &log),
-                    Some(why) => Outcome {
+                let outcome = if name == "difftest" && difftest_elsewhere {
+                    Outcome {
+                        status: Status::Elsewhere,
+                        ..Outcome::not_run(
+                            name,
+                            shown(&command),
+                            &log,
+                            "difftest: run on the KVM host".to_owned(),
+                        )
+                    }
+                } else if let Some(why) = (name == "difftest").then(difftest_missing).flatten() {
+                    Outcome {
                         status: Status::Failed,
                         ..Outcome::not_run(name, shown(&command), &log, why)
-                    },
+                    }
+                } else {
+                    run(name, &mut command, &log)
                 };
                 report(&outcome);
                 outcome
@@ -469,12 +492,11 @@ fn run_all(root: &Path, target: &Path, folder: &Path) -> io::Result<Vec<Outcome>
 /// Prints the table of every check, and where the record is.
 fn print_summary(outcomes: &[Outcome], seconds: f64, record: &Path) -> io::Result<()> {
     let mut out = io::stdout().lock();
-    let failed = outcomes.iter().filter(|outcome| !outcome.passed()).count();
+    let failed = outcomes.iter().filter(|outcome| outcome.fails()).count();
     writeln!(
         out,
-        "verify: {} checks, {} passed, {failed} failed or not run, in {seconds:.0} s; record: {}",
+        "verify: {} checks, {failed} failed or not run, in {seconds:.0} s; record: {}",
         outcomes.len(),
-        outcomes.len() - failed,
         record.display()
     )?;
     for outcome in outcomes {
@@ -482,6 +504,7 @@ fn print_summary(outcomes: &[Outcome], seconds: f64, record: &Path) -> io::Resul
             Status::Passed => "passed",
             Status::Failed => "FAILED",
             Status::NotRun => "NOT RUN",
+            Status::Elsewhere => "ELSEWHERE",
         };
         writeln!(
             out,
@@ -495,16 +518,19 @@ fn print_summary(outcomes: &[Outcome], seconds: f64, record: &Path) -> io::Resul
 }
 
 /// `cargo xtask verify`, with the arguments after the subcommand.
-pub fn command(root: &Path, mut arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
-    if let Some(argument) = arguments.next() {
-        return if argument == "--help" || argument == "-h" {
-            writeln!(io::stdout().lock(), "{USAGE}")
-        } else {
-            Err(Error::other(format!(
-                "cargo xtask verify takes no arguments, not {}",
-                argument.to_string_lossy()
-            )))
-        };
+pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
+    let mut difftest_elsewhere = false;
+    for argument in arguments {
+        match argument.to_str() {
+            Some("--help" | "-h") => return writeln!(io::stdout().lock(), "{USAGE}"),
+            Some("--difftest-elsewhere") if !difftest_elsewhere => difftest_elsewhere = true,
+            _ => {
+                return Err(Error::other(format!(
+                    "cargo xtask verify takes only --difftest-elsewhere, not {}",
+                    argument.to_string_lossy()
+                )));
+            }
+        }
     }
     let target = crate::target()?;
     let folder = target.join("verify");
@@ -520,9 +546,9 @@ pub fn command(root: &Path, mut arguments: impl Iterator<Item = OsString>) -> io
         "verify: every check at once; logs in {}",
         folder.display()
     )?;
-    let mut outcomes = run_all(root, &target, &folder)?;
+    let mut outcomes = run_all(root, &target, &folder, difftest_elsewhere)?;
     outcomes.sort_by_key(|outcome| outcome.status != Status::Failed);
-    let passed = outcomes.iter().all(Outcome::passed);
+    let passed = !outcomes.iter().any(Outcome::fails);
     let summary = Summary {
         commit: git(root, &["rev-parse", "HEAD"]),
         changes: git(root, &["status", "--porcelain"])
