@@ -1,8 +1,6 @@
 import RfcAcceptance
-import IpLayer.Lemmas.Reassemble
-import IpLayer.Top.Routes
-import IpLayer.Step.Send
-import IpLayer.Top.Rfc
+import IpLayer.Top.Rfc.Reasm6Delivers
+import IpLayer.Top.Routes.SelectSource4Loop
 
 /-! # RFC acceptance: the IP layer
 

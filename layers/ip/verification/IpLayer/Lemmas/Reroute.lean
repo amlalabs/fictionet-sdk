@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.Queue
+import IpLayer.Lemmas.Queue.SlotPush
 
 /-! # `Icmp::reroute4`: the owed IPv4 messages on one path move to a new gateway
 
@@ -12,13 +12,11 @@ hop (`rerouteFrame`). -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue
 open FictionetSpec.Ip FictionetSpec.Ip.Host
-
 set_option autoImplicit false
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerReroute
-
 open scoped Classical
 
 /-- An owed frame is an IPv4 datagram on the path `k`. -/
@@ -415,3 +413,5 @@ theorem reroute4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     simp only [bind_ok]
     rfl
   · simpa using hO'
+
+end IpLayerReroute

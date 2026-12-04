@@ -1,7 +1,7 @@
-import IpLayer.Lemmas.V4.Base
-import IpLayer.Step.V6.Icmp
 import Ip.Witnesses.Icmp6Report
 import Ip.Witnesses.WireSpec
+import IpLayer.Lemmas.V4.Base.Quoted
+import IpLayer.Lemmas.V6.Icmp.V6BuildEchoReplyWitness
 
 /-! # The IP layer hands an ICMP error with an RFC 4884 extension to UDP
 
@@ -26,7 +26,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open FictionetSpec.Ip.IcmpExtRecv
-
 set_option autoImplicit false
 
 namespace IpLayerIcmpExt

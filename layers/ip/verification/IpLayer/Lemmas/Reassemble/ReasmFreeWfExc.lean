@@ -1,0 +1,911 @@
+import IpLayer.Lemmas.Reassemble.ReasmOpenWf
+
+/-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
+
+This file: `reasm_free_wf_exc_spec`, `reasm_free_wf_spec`, `reasm_free_other_exc_spec`, `reasm_free_other_spec`, `reasm_free_spec`, `reasm_abandon_wf_spec`, and more. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_ip
+set_option autoImplicit false
+
+namespace IpLayerReassemble
+
+section Engine
+open IpLayerWire
+open FictionetSpec.Ip FictionetSpec.Ip.Host
+
+/-! ### `free` -/
+
+/-- Structural specification of `reasm.Reassembly.free`. Allows `r.holding ≠ idx`
+(including when `release` has already reset `holding := count` on a `Held` slot). -/
+theorem reasm_free_wf_exc_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (hlaws : ReasmSliceLaws mem)
+    (hdm : r.data_max.val ≤ 65472) (halign : r.data_max.val % 8 = 0)
+    (hhold_bound : r.holding.val ≤ r.count.val)
+    (hidx : idx.val < r.count.val) (hhold_ne : r.holding.val ≠ idx.val)
+    (hslices : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
+      mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
+      ∃ (hcnt : r.count.val ≤ ss.length),
+        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        (∀ (i : Nat) (hi : i < r.count.val),
+          SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
+        (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
+          ((ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase = .Held ↔ i = r.holding.val)) ∧
+        (∀ (i j : Nat) (hi : i < r.count.val) (hj : j < r.count.val),
+          i ≠ j →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).key ≠
+            (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).key)) :
+    ∃ r', reasm.Reassembly.free mem r idx = ok r' ∧
+      ReasmWf mem r' ∧
+      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧
+      ∀ ss bs ss' bs',
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
+        r'.earliest.val = minWake (ss'.val.take r'.count.val) ∧
+        ss'.length = ss.length ∧
+        bs'.length = bs.length ∧
+        (∀ (h : idx.val < ss.val.length),
+          ss'.val = ss.val.set idx.val { ss.val[idx.val]'h with phase := .Free }) ∧
+        (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
+          p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?) := by
+  obtain ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs, hheld, huniq⟩ := hslices
+  have hidx_sl : idx.val < ss.length := by omega
+  have hidx_vl : idx.val < ss.val.length := by simpa [Slice.length] using hidx_sl
+  obtain ⟨sl, hsl, hslv⟩ := slice_index_ok ss idx hidx_sl
+  have hsl_wf : SlotWfNT r.data_max.val bs idx.val sl := by rw [hslv]; exact (hswfs idx.val hidx).1
+  have hceil_dm : ceilDiv8 r.data_max.val = r.data_max.val / 8 := by unfold ceilDiv8; omega
+  have hsb_bound : (idx.val + 1) * slotBytesNat r.data_max.val ≤ bs.length :=
+    Nat.le_trans (Nat.mul_le_mul_right _ hidx) hblen
+  have hbs_max : bs.length ≤ Usize.max := bs.property
+  have hmul_eq : (idx.val + 1) * slotBytesNat r.data_max.val =
+      slotBase r.data_max.val idx.val + 128 + r.data_max.val + r.data_max.val / 8 := by
+    unfold slotBase slotBytesNat
+    rw [Nat.add_mul, Nat.one_mul, hceil_dm]; omega
+  have hmem_step : ∃ (mem' : Re) (bs' : Slice U8),
+      (if sl.reach > 0#usize then do
+          let i ← reasm.Reassembly.base mem r idx
+          let i1 ← i + reasm.HEAD
+          let blocks ← i1 + r.data_max
+          let i2 ← core.num.Usize.div_ceil sl.reach 8#usize
+          let «end» ← blocks + i2
+          let (s2, as_mut_back) ← mem.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut r.memory
+          let (s3, index_mut_back) ←
+            core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) s2
+              { start := blocks, «end» }
+          let s4 ← core.slice.Slice.fill core.clone.CloneU8 s3 0#u8
+          ok (as_mut_back (index_mut_back s4))
+        else ok r.memory) = ok mem' ∧
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref mem' = ok bs' ∧
+      bs'.length = bs.length ∧
+      (∀ b < r.data_max.val / 8, bs'.val[slotBlocksOff r.data_max.val idx.val + b]? = some 0#u8) ∧
+      (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
+        p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?) := by
+    by_cases hrpos : sl.reach > 0#usize
+    · have hreach_le : sl.reach.val ≤ r.data_max.val := hsl_wf.reachBound
+      have hceil_r_le : ceilDiv8 sl.reach.val ≤ r.data_max.val / 8 := by unfold ceilDiv8; omega
+      obtain ⟨bi, hbi, hbiv⟩ := base_spec mem r idx hdm (by unfold slotBase at hmul_eq; omega)
+      obtain ⟨i1, hi1, hi1v⟩ := usize_add_ok bi reasm.HEAD (by rw [hbiv, head_val]; omega)
+      obtain ⟨blocks, hblocks, hblocksv⟩ := usize_add_ok i1 r.data_max (by rw [hi1v, hbiv, head_val]; omega)
+      obtain ⟨i2, hi2, hi2v⟩ := ceilDiv8_spec sl.reach
+      obtain ⟨en, hen, henv⟩ := usize_add_ok blocks i2 (by rw [hblocksv, hi1v, hbiv, head_val, hi2v]; omega)
+      obtain ⟨backB, hmutB, hrefB⟩ := sliceLawful_as_mut hlaws.2 r.memory bs hbs
+      obtain ⟨s3, idxBack, hidxm, _, hs3l, hidxBack⟩ := slice_range_index_mut_ok bs blocks en
+        (by rw [henv]; omega)
+        (by rw [henv, hblocksv, hi1v, hbiv, head_val, hi2v]; omega)
+      obtain ⟨s4, hfill, hs4l, hs4v⟩ := slice_fill_u8_ok s3 0#u8
+      let bs' := idxBack s4
+      have hbs'_eq : bs' = bs.setSlice! blocks.val s4.val := hidxBack s4
+      have hbs'_len : bs'.length = bs.length := by
+        simp only [Slice.length, hbs'_eq, Slice.setSlice!_val, List.length_setSlice!]
+      have hbs'_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref (backB bs') = ok bs' :=
+        hrefB bs' hbs'_len
+      have hblocksv' : blocks.val = slotBlocksOff r.data_max.val idx.val := by
+        unfold slotBlocksOff; rw [hblocksv, hi1v, hbiv, head_val]
+      have hs4_vlen : s4.val.length = ceilDiv8 sl.reach.val := by
+        show s4.length = ceilDiv8 sl.reach.val
+        rw [hs4l, hs3l, henv, hi2v]; omega
+      refine ⟨backB bs', bs', ?_, hbs'_ref, hbs'_len, ?_, ?_⟩
+      · simp only [hrpos, ↓reduceIte, hbi, hi1, hblocks, hi2, hen, hmutB, bind_ok]
+        show (Std.bind (core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) bs
+          { start := blocks, «end» := en }) _) = _
+        rw [hidxm, bind_ok]
+        show (Std.bind (core.slice.Slice.fill core.clone.CloneU8 s3 0#u8) _) = _
+        rw [hfill, bind_ok]
+      · intro b hb
+        rw [hbs'_eq, Slice.setSlice!_val]
+        by_cases hblt : b < ceilDiv8 sl.reach.val
+        · have hmid : blocks.val ≤ slotBlocksOff r.data_max.val idx.val + b ∧
+              slotBlocksOff r.data_max.val idx.val + b - blocks.val < s4.val.length ∧
+              slotBlocksOff r.data_max.val idx.val + b < bs.val.length := by
+            simp only [Slice.length] at hsb_bound
+            rw [hblocksv', hs4_vlen]; unfold slotBlocksOff; omega
+          rw [List.setSlice!_getElem?_middle bs.val s4.val blocks.val _ hmid, hs4v,
+              List.getElem?_replicate]
+          have : slotBlocksOff r.data_max.val idx.val + b - blocks.val < s3.length := by
+            rw [hs3l, henv, hi2v, hblocksv']; omega
+          simp only [this, ↓reduceIte]
+        · rw [List.setSlice!_getElem?_suffix bs.val s4.val blocks.val _ (by rw [hblocksv', hs4_vlen]; omega)]
+          by_cases hfr : sl.phase = .Free
+          · exact hsl_wf.freeClean hfr b hb
+          · exact hsl_wf.tailClean hfr b (by omega) hb
+      · intro j hjne p hp1 hp2
+        rw [hbs'_eq]
+        exact setSlice_preserves_other_slot hjne
+          (by rw [hblocksv']; unfold slotBlocksOff; omega)
+          (by rw [hblocksv', hs4_vlen]; unfold slotBlocksOff slotBase slotBytesNat; rw [Nat.add_mul, Nat.one_mul, hceil_dm]; omega)
+          p hp1 hp2
+    · have hr0 : sl.reach.val = 0 := by scalar_tac
+      have hceil0 : ceilDiv8 sl.reach.val = 0 := by rw [hr0]; rfl
+      refine ⟨r.memory, bs, by simp only [hrpos, ↓reduceIte], hbs, rfl, ?_, fun _ _ _ _ _ => rfl⟩
+      intro b hb
+      by_cases hfr : sl.phase = .Free
+      · exact hsl_wf.freeClean hfr b hb
+      · exact hsl_wf.tailClean hfr b (by rw [hceil0]; exact Nat.zero_le _) hb
+  obtain ⟨mem', bs', hmem_ok, hbs'_ref, hbs'_len, hclean_idx, hother_mem⟩ := hmem_step
+  obtain ⟨backS, hmutS, hrefS⟩ := sliceLawful_as_mut hlaws.1 r.slots ss hss
+  obtain ⟨sl2, idxBackS, hidxMutS, hsl2v, hidxBackS⟩ := slice_index_mut_ok ss idx hidx_sl
+  let freeSl : reasm.Slot := { sl2 with phase := .Free }
+  let ss' := ss.set idx freeSl
+  have hss'_val : ss'.val = ss.val.set idx.val freeSl := Slice.set_val_eq ss idx freeSl
+  have hss'_len : ss'.length = ss.length := by simp only [Slice.length, hss'_val, List.length_set]
+  have hss'_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (backS ss') = ok ss' :=
+    hrefS ss' hss'_len
+  let rMid : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with memory := mem', slots := backS ss' }
+  obtain ⟨e, hrec, hev⟩ := reasm_recount_spec mem rMid ss' hss'_ref (by rw [hss'_len]; exact hcnt)
+  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { rMid with earliest := e }
+  have hfree_ok : reasm.Reassembly.free mem r idx = ok r' := by
+    unfold reasm.Reassembly.free
+    simp only [hss, hsl, bind_ok]
+    rw [hmem_ok, bind_ok, hmutS, bind_ok]
+    show (Std.bind (Slice.index_mut_usize ss idx) _) = _
+    rw [hidxMutS, bind_ok]
+    show reasm.Reassembly.recount mem { r with memory := mem', slots := backS (idxBackS { sl2 with phase := .Free }) } = _
+    rw [hidxBackS]
+    exact hrec
+  have hwf' : ReasmWf mem r' := by
+    refine
+      { laws := hlaws
+        dataMaxBound := hdm
+        dataMaxAligned := halign
+        holdingBound := hhold_bound
+        memSlices := ⟨ss', bs', hss'_ref, hbs'_ref, by rw [hss'_len]; exact hcnt,
+          by rw [hbs'_len]; exact hblen, ?_, ?_, ?_⟩ }
+    · intro i hi
+      dsimp only [r', rMid] at hi
+      have hil' : i < ss'.val.length := by show i < ss'.length; omega
+      rw [show ss'.val[i]'hil' = (ss.val.set idx.val freeSl)[i]'(by rw [← hss'_val]; exact hil') by
+        simp only [hss'_val]]
+      by_cases heq : i = idx.val
+      · subst heq
+        rw [List.getElem_set_self]
+        exact
+          { blocks01 := fun b hb => Or.inl (hclean_idx b hb)
+            freeClean := fun _ b hb => hclean_idx b hb
+            reachBound := by show sl2.reach.val ≤ r.data_max.val; rw [hsl2v, ← hslv]; exact hsl_wf.reachBound
+            headBound := fun hne => absurd rfl hne
+            zeroBound := fun hne => absurd rfl hne
+            totalBound := fun hne => absurd rfl hne
+            tailClean := fun hne => absurd rfl hne
+            keyCanon := fun hne => absurd rfl hne }
+      · rw [List.getElem_set_ne (Ne.symm heq)]
+        exact slotWf_of_mem_eq halign (hother_mem i heq) ((hswfs i hi).toWf heq)
+    · intro i hi
+      dsimp only [r', rMid] at hi
+      have hil' : i < ss'.val.length := by show i < ss'.length; omega
+      rw [show ss'.val[i]'hil' = (ss.val.set idx.val freeSl)[i]'(by rw [← hss'_val]; exact hil') by
+        simp only [hss'_val]]
+      by_cases heq : i = idx.val
+      · subst heq
+        rw [List.getElem_set_self]
+        exact ⟨(fun h => nomatch h), fun h => absurd h.symm hhold_ne⟩
+      · rw [List.getElem_set_ne (Ne.symm heq)]
+        exact hheld i hi heq
+    · intro i j hi hj hne hacti hactj
+      dsimp only [r', rMid] at hi hj
+      have hili : i < ss'.val.length := by show i < ss'.length; omega
+      have hilj : j < ss'.val.length := by show j < ss'.length; omega
+      have hget : ∀ k (hk : k < ss'.val.length),
+          ss'.val[k]'hk = (ss.val.set idx.val freeSl)[k]'(by rw [← hss'_val]; exact hk) := by
+        intro k hk; simp only [hss'_val]
+      rw [hget i hili] at hacti ⊢
+      rw [hget j hilj] at hactj ⊢
+      by_cases hiidx : i = idx.val
+      · subst hiidx; rw [List.getElem_set_self] at hacti; cases hacti
+      · by_cases hjidx : j = idx.val
+        · subst hjidx; rw [List.getElem_set_self] at hactj; cases hactj
+        · rw [List.getElem_set_ne (Ne.symm hiidx)] at hacti ⊢
+          rw [List.getElem_set_ne (Ne.symm hjidx)] at hactj ⊢
+          exact huniq i j hi hj hne hacti hactj
+  refine ⟨r', hfree_ok, hwf', rfl, rfl, rfl, ?_⟩
+  intro ss1 bs1 ss1' bs1' h1 hb1 h1' hb1'
+  rw [hss, Result.ok.injEq] at h1; subst h1
+  rw [hbs, Result.ok.injEq] at hb1; subst hb1
+  rw [hss'_ref, Result.ok.injEq] at h1'; subst h1'
+  rw [hbs'_ref, Result.ok.injEq] at hb1'; subst hb1'
+  refine ⟨hev, hss'_len, hbs'_len, ?_, hother_mem⟩
+  intro h; rw [hss'_val]; simp only [freeSl, hsl2v]
+
+theorem reasm_free_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (hlaws : ReasmSliceLaws mem)
+    (hdm : r.data_max.val ≤ 65472) (halign : r.data_max.val % 8 = 0)
+    (hhold_bound : r.holding.val ≤ r.count.val)
+    (hidx : idx.val < r.count.val) (hhold_ne : r.holding.val ≠ idx.val)
+    (hslices : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
+      mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
+      ∃ (hcnt : r.count.val ≤ ss.length),
+        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        (∀ (i : Nat) (hi : i < r.count.val),
+          SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
+        (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
+          ((ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase = .Held ↔ i = r.holding.val)) ∧
+        (∀ (i j : Nat) (hi : i < r.count.val) (hj : j < r.count.val),
+          i ≠ j →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).key ≠
+            (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).key)) :
+    ∃ r', reasm.Reassembly.free mem r idx = ok r' ∧
+      ReasmWf mem r' ∧
+      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧
+      ∀ ss bs ss' bs',
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
+        r'.earliest.val = minWake (ss'.val.take r'.count.val) ∧
+        ss'.length = ss.length ∧
+        bs'.length = bs.length ∧
+        (∀ (h : idx.val < ss.val.length),
+          ss'.val = ss.val.set idx.val { ss.val[idx.val]'h with phase := .Free }) ∧
+        (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
+          p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?) := by
+  obtain ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs, hheld, huniq⟩ := hslices
+  exact reasm_free_wf_exc_spec mem r idx hlaws hdm halign hhold_bound hidx hhold_ne
+    ⟨ss, bs, hss, hbs, hcnt, hblen, fun i hi => (hswfs i hi).toExc idx.val, hheld, huniq⟩
+
+/-- Freeing slot `idx ≠ r.holding` when every active slot `i ≠ idx`
+already matches `qrRest` (e.g., right after `unit_mut` in `v4::reassembled`/`v6::reassembled`,
+or inside `release`). -/
+theorem reasm_free_other_exc_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+    (idx : Usize)
+    (hlaws : ReasmSliceLaws mem)
+    (hdm : r.data_max.val ≤ 65472) (halign : r.data_max.val % 8 = 0)
+    (hhold_bound : r.holding.val ≤ r.count.val)
+    (hidx : idx.val < r.count.val) (hhold_ne : r.holding.val ≠ idx.val)
+    (hpw : qrRest.Pairwise (fun a b => a.1 ≠ b.1))
+    (hslices : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
+      mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
+      ∃ (hcnt : r.count.val ≤ ss.length),
+        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        (∀ (i : Nat) (hi : i < r.count.val),
+          SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
+        (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
+          ((ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase = .Held ↔ i = r.holding.val)) ∧
+        (∀ (i j : Nat) (hi : i < r.count.val) (hj : j < r.count.val),
+          i ≠ j →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).key ≠
+            (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).key) ∧
+        (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
+          (ss.val[i]'hilen).phase.isActive = true →
+            ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
+              SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+        (∀ k q, (k, q) ∈ qrRest →
+          ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
+            (ss.val[i]'hilen).phase.isActive = true ∧
+            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
+    ∃ r', reasm.Reassembly.free mem r idx = ok r' ∧
+      ReasmInv mem cfg r' qrRest ∧
+      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding := by
+  obtain ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs, hheld, huniq, hact_qr, hqr_act⟩ := hslices
+  have hwf_slices : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
+      mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
+      ∃ (hcnt : r.count.val ≤ ss.length),
+        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        (∀ (i : Nat) (hi : i < r.count.val),
+          SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
+        (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
+          ((ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase = .Held ↔ i = r.holding.val)) ∧
+        (∀ (i j : Nat) (hi : i < r.count.val) (hj : j < r.count.val),
+          i ≠ j →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).key ≠
+            (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).key) :=
+    ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs, hheld, huniq⟩
+  obtain ⟨r', hfree, hwf', hcnt', hdm', hhold', hrel⟩ :=
+    reasm_free_wf_exc_spec mem r idx hlaws hdm halign hhold_bound hidx hhold_ne hwf_slices
+  obtain ⟨ss', bs', hss', hbs', _⟩ := hwf'.memSlices
+  obtain ⟨hearl', hss'_len, hbs'_len, hss'_set, hother_mem⟩ := hrel ss bs ss' bs' hss hbs hss' hbs'
+  have hidx_vl : idx.val < ss.val.length := by simp only [Slice.length] at hcnt; omega
+  have hss'_val := hss'_set hidx_vl
+  refine ⟨r', hfree, ?_, hcnt', hdm', hhold'⟩
+  refine
+    { wf := hwf'
+      pairwise := hpw
+      matchSlices := fun ss1 bs1 hss1 hbs1 => ?_ }
+  rw [hss', Result.ok.injEq] at hss1; subst hss1
+  rw [hbs', Result.ok.injEq] at hbs1; subst hbs1
+  refine ⟨hearl', ?_, ?_⟩
+  · intro i hi hilen hact
+    have hget : ss'.val[i]'hilen = (ss.val.set idx.val { ss.val[idx.val]'hidx_vl with phase := .Free })[i]'(by
+        rw [← hss'_val]; exact hilen) := by simp only [hss'_val]
+    rw [hget] at hact ⊢
+    by_cases heq : i = idx.val
+    · subst heq; rw [List.getElem_set_self] at hact; cases hact
+    · rw [List.getElem_set_ne (Ne.symm heq)] at hact ⊢
+      have hi0 : i < r.count.val := by rw [← hcnt']; exact hi
+      have hilen0 : i < ss.val.length := by simp only [Slice.length] at hss'_len; omega
+      obtain ⟨q, hmem, hm⟩ := hact_qr i hi0 hilen0 heq hact
+      have hblen_i : slotBase r.data_max.val (i + 1) ≤ bs.val.length := by
+        simp only [Slice.length] at hblen
+        exact Nat.le_trans (Nat.mul_le_mul_right _ hi0) hblen
+      refine ⟨q, hmem, ?_⟩
+      rw [hdm']
+      exact slotMatches_of_mem_eq halign hblen_i hbs'_len (hother_mem i heq) hm
+  · intro k q hmem
+    obtain ⟨i, hicnt, hilen0, hine, hact, hm⟩ := hqr_act k q hmem
+    have hilen' : i < ss'.val.length := by simp only [Slice.length] at hss'_len; omega
+    have hblen_i : slotBase r.data_max.val (i + 1) ≤ bs.val.length := by
+      simp only [Slice.length] at hblen
+      exact Nat.le_trans (Nat.mul_le_mul_right _ hicnt) hblen
+    refine ⟨i, by rw [hcnt']; exact hicnt, hilen', ?_, ?_⟩
+    · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine)]; exact hact
+    · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine), hdm']
+      exact slotMatches_of_mem_eq halign hblen_i hbs'_len (hother_mem i hine) hm
+
+theorem reasm_free_other_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+    (idx : Usize)
+    (hlaws : ReasmSliceLaws mem)
+    (hdm : r.data_max.val ≤ 65472) (halign : r.data_max.val % 8 = 0)
+    (hhold_bound : r.holding.val ≤ r.count.val)
+    (hidx : idx.val < r.count.val) (hhold_ne : r.holding.val ≠ idx.val)
+    (hpw : qrRest.Pairwise (fun a b => a.1 ≠ b.1))
+    (hslices : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
+      mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
+      ∃ (hcnt : r.count.val ≤ ss.length),
+        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        (∀ (i : Nat) (hi : i < r.count.val),
+          SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
+        (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
+          ((ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase = .Held ↔ i = r.holding.val)) ∧
+        (∀ (i j : Nat) (hi : i < r.count.val) (hj : j < r.count.val),
+          i ≠ j →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).phase.isActive = true →
+          (ss.val[i]'(by simp only [Slice.length] at hcnt; omega)).key ≠
+            (ss.val[j]'(by simp only [Slice.length] at hcnt; omega)).key) ∧
+        (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
+          (ss.val[i]'hilen).phase.isActive = true →
+            ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
+              SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+        (∀ k q, (k, q) ∈ qrRest →
+          ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
+            (ss.val[i]'hilen).phase.isActive = true ∧
+            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
+    ∃ r', reasm.Reassembly.free mem r idx = ok r' ∧
+      ReasmInv mem cfg r' qrRest ∧
+      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding := by
+  obtain ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs, hheld, huniq, hact_qr, hqr_act⟩ := hslices
+  exact reasm_free_other_exc_spec mem cfg r qrRest idx hlaws hdm halign hhold_bound hidx hhold_ne hpw
+    ⟨ss, bs, hss, hbs, hcnt, hblen, fun i hi => (hswfs i hi).toExc idx.val, hheld, huniq, hact_qr, hqr_act⟩
+
+/-- `reasm.Reassembly.free` under `ReasmInv`: frees slot `idx ≠ r.holding`, removing its key
+from `qr` (if active) or leaving `qr` unchanged (if already `Free`). -/
+theorem reasm_free_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+    (idx : Usize)
+    (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val)
+    (hhold_ne : r.holding.val ≠ idx.val) :
+    ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      ∃ (h : idx.val < ss.val.length) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+        let sl := ss.val[idx.val]'h
+        let qr' := if sl.phase.isActive then qr.filter (fun e => decide (e.1 ≠ keyOf sl.key)) else qr
+        reasm.Reassembly.free mem r idx = ok r' ∧
+        ReasmInv mem cfg r' qr' ∧
+        r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding := by
+  intro ss hss
+  obtain ⟨ss0, bs, hss0, hbs, hcnt, hblen, hswfs, hheld, huniq⟩ := hinv.wf.memSlices
+  rw [hss, Result.ok.injEq] at hss0; subst hss0
+  have hidx_vl : idx.val < ss.val.length := by simp only [Slice.length] at hcnt; omega
+  obtain ⟨_, hact_qr, hqr_act⟩ := hinv.matchSlices ss bs hss hbs
+  let sl := ss.val[idx.val]'hidx_vl
+  let qr' := if sl.phase.isActive then qr.filter (fun e => decide (e.1 ≠ keyOf sl.key)) else qr
+  have hpw' : qr'.Pairwise (fun a b => a.1 ≠ b.1) := by
+    dsimp only [qr']; split_ifs
+    · exact pairwise_filter hinv.pairwise _
+    · exact hinv.pairwise
+  have hfree := reasm_free_other_spec mem cfg r qr' idx hinv.wf.laws hinv.wf.dataMaxBound
+    hinv.wf.dataMaxAligned hinv.wf.holdingBound hidx hhold_ne hpw'
+    ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs,
+      fun i hi _ => hheld i hi,
+      huniq,
+      fun i hi hilen hne hact => by
+        obtain ⟨q, hmem, hm⟩ := hact_qr i hi hilen hact
+        refine ⟨q, ?_, hm⟩
+        dsimp only [qr']
+        split_ifs with hsl_act
+        · rw [List.mem_filter]
+          refine ⟨hmem, decide_eq_true ?_⟩
+          intro hkeq
+          have hcanon_sl : KeyCanonical sl.key := (hswfs idx.val hidx).keyCanon (by
+            intro hf; rw [hf] at hsl_act; cases hsl_act)
+          exact huniq i idx.val hi hidx hne hact hsl_act (keyOf_inj hm.keyCanon hcanon_sl hkeq)
+        · exact hmem,
+      fun k q hmem => by
+        dsimp only [qr'] at hmem
+        split_ifs at hmem with hsl_act
+        · rw [List.mem_filter] at hmem
+          obtain ⟨hmem_qr, hkne⟩ := hmem
+          simp only [decide_eq_true_eq] at hkne
+          obtain ⟨i, hicnt, hilen, hact, hm⟩ := hqr_act k q hmem_qr
+          have hine : i ≠ idx.val := by
+            intro heq; subst heq
+            exact hkne hm.keyEq
+          exact ⟨i, hicnt, hilen, hine, hact, hm⟩
+        · obtain ⟨i, hicnt, hilen, hact, hm⟩ := hqr_act k q hmem
+          have hine : i ≠ idx.val := by
+            intro heq; subst heq
+            exact hsl_act hact
+          exact ⟨i, hicnt, hilen, hine, hact, hm⟩⟩
+  obtain ⟨r', hok, hinv', hcnt', hdm'⟩ := hfree
+  exact ⟨hidx_vl, r', hok, hinv', hcnt', hdm'⟩
+
+/-! ### `abandon` -/
+
+theorem reasm_abandon_wf_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
+    (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
+    (hact : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase.isActive = true) :
+    ∃ r', reasm.Reassembly.abandon mem r idx = ok r' ∧
+      ReasmWf mem r' ∧
+      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧
+      r'.earliest = r.earliest ∧ r'.memory = r.memory ∧
+      ∀ ss ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        ss'.length = ss.length ∧
+        ∀ (h : idx.val < ss.val.length),
+          ss'.val = ss.val.set idx.val { ss.val[idx.val]'h with phase := .Abandoned } := by
+  obtain ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs, hheld, huniq⟩ := hwf.memSlices
+  have hidx_sl : idx.val < ss.length := by omega
+  have hidx_vl : idx.val < ss.val.length := by simpa [Slice.length] using hidx_sl
+  have hidx_act : (ss.val[idx.val]'hidx_vl).phase.isActive = true := hact ss hss hidx_vl
+  have hidx_ne_free : (ss.val[idx.val]'hidx_vl).phase ≠ .Free := by
+    intro hf; rw [hf] at hidx_act; cases hidx_act
+  have hidx_ne_held : (ss.val[idx.val]'hidx_vl).phase ≠ .Held := by
+    intro hh; rw [hh] at hidx_act; cases hidx_act
+  obtain ⟨backS, hmutS, hrefS⟩ := sliceLawful_as_mut hwf.laws.1 r.slots ss hss
+  obtain ⟨sl, idxBackS, hidxMutS, hslv, hidxBackS⟩ := slice_index_mut_ok ss idx hidx_sl
+  let abSl : reasm.Slot := { sl with phase := .Abandoned }
+  let ss' := ss.set idx abSl
+  have hss'_val : ss'.val = ss.val.set idx.val abSl := Slice.set_val_eq ss idx abSl
+  have hss'_len : ss'.length = ss.length := by simp only [Slice.length, hss'_val, List.length_set]
+  have hss'_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (backS ss') = ok ss' :=
+    hrefS ss' hss'_len
+  let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with slots := backS ss' }
+  have hab_ok : reasm.Reassembly.abandon mem r idx = ok r' := by
+    unfold reasm.Reassembly.abandon
+    rw [hmutS, bind_ok]
+    show (Std.bind (Slice.index_mut_usize ss idx) _) = _
+    rw [hidxMutS, bind_ok]
+    show ok { r with slots := backS (idxBackS { sl with phase := .Abandoned }) } = ok r'
+    rw [hidxBackS]
+  have hwf' : ReasmWf mem r' := by
+    refine
+      { laws := hwf.laws
+        dataMaxBound := hwf.dataMaxBound
+        dataMaxAligned := hwf.dataMaxAligned
+        holdingBound := hwf.holdingBound
+        memSlices := ⟨ss', bs, hss'_ref, hbs, by rw [hss'_len]; exact hcnt, hblen, ?_, ?_, ?_⟩ }
+    · intro i hi
+      dsimp only [r'] at hi
+      have hil' : i < ss'.val.length := by show i < ss'.length; omega
+      rw [show ss'.val[i]'hil' = (ss.val.set idx.val abSl)[i]'(by rw [← hss'_val]; exact hil') by
+        simp only [hss'_val]]
+      by_cases heq : i = idx.val
+      · subst heq
+        rw [List.getElem_set_self]
+        have hwas := hswfs idx.val hidx
+        exact
+          { blocks01 := hwas.blocks01
+            freeClean := fun h => nomatch h
+            reachBound := by show sl.reach.val ≤ r.data_max.val; rw [hslv]; exact hwas.reachBound
+            headBound := fun _ => by show sl.head.val ≤ 128; rw [hslv]; exact hwas.headBound hidx_ne_free
+            zeroBound := fun _ => by show sl.zero.val ≤ sl.reach.val; rw [hslv]; exact hwas.zeroBound hidx_ne_free
+            totalBound := fun _ => by
+              show sl.total = reasm.UNKNOWN ∨ sl.reach.val ≤ sl.total.val ∧ sl.total.val ≤ r.data_max.val
+              rw [hslv]; exact hwas.totalBound hidx_ne_free
+            tailClean := fun _ => by show ∀ b, ceilDiv8 sl.reach.val ≤ b → _; rw [hslv]; exact hwas.tailClean hidx_ne_free
+            keyCanon := fun _ => by show KeyCanonical sl.key; rw [hslv]; exact hwas.keyCanon hidx_ne_free }
+      · rw [List.getElem_set_ne (Ne.symm heq)]
+        exact hswfs i hi
+    · intro i hi
+      dsimp only [r'] at hi
+      have hil' : i < ss'.val.length := by show i < ss'.length; omega
+      rw [show ss'.val[i]'hil' = (ss.val.set idx.val abSl)[i]'(by rw [← hss'_val]; exact hil') by
+        simp only [hss'_val]]
+      by_cases heq : i = idx.val
+      · subst heq
+        rw [List.getElem_set_self]
+        exact ⟨(fun h => nomatch h), fun h => absurd ((hheld idx.val hidx).mpr h) hidx_ne_held⟩
+      · rw [List.getElem_set_ne (Ne.symm heq)]
+        exact hheld i hi
+    · intro i j hi hj hne hacti hactj
+      dsimp only [r'] at hi hj
+      have hili : i < ss'.val.length := by show i < ss'.length; omega
+      have hilj : j < ss'.val.length := by show j < ss'.length; omega
+      have hget : ∀ k (hk : k < ss'.val.length),
+          ss'.val[k]'hk = (ss.val.set idx.val abSl)[k]'(by rw [← hss'_val]; exact hk) := by
+        intro k hk; simp only [hss'_val]
+      rw [hget i hili] at hacti ⊢
+      rw [hget j hilj] at hactj ⊢
+      by_cases hiidx : i = idx.val
+      · subst hiidx
+        have hjne : j ≠ idx.val := Ne.symm hne
+        rw [List.getElem_set_self] at ⊢
+        rw [List.getElem_set_ne (Ne.symm hjne)] at hactj ⊢
+        show sl.key ≠ _; rw [hslv]; exact huniq idx.val j hidx hj hne hidx_act hactj
+      · by_cases hjidx : j = idx.val
+        · subst hjidx
+          rw [List.getElem_set_ne (Ne.symm hiidx)] at hacti ⊢
+          rw [List.getElem_set_self] at ⊢
+          show _ ≠ sl.key; rw [hslv]; exact huniq i idx.val hi hidx hne hacti hidx_act
+        · rw [List.getElem_set_ne (Ne.symm hiidx)] at hacti ⊢
+          rw [List.getElem_set_ne (Ne.symm hjidx)] at hactj ⊢
+          exact huniq i j hi hj hne hacti hactj
+  refine ⟨r', hab_ok, hwf', rfl, rfl, rfl, rfl, rfl, ?_⟩
+  intro ss1 ss1' h1 h1'
+  rw [hss, Result.ok.injEq] at h1; subst h1
+  rw [hss'_ref, Result.ok.injEq] at h1'; subst h1'
+  refine ⟨hss'_len, fun h => ?_⟩
+  rw [hss'_val]; simp only [abSl, hslv]
+
+/-- `reasm.Reassembly.abandon` under `ReasmInv`: marks active slot `idx` as
+`Abandoned` and updates its `qr` entry to `{ q with abandoned := true }`. -/
+theorem reasm_abandon_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+    (idx : Usize)
+    (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val)
+    (hact : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase.isActive = true) :
+    ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly)
+        (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+        let k := keyOf (ss.val[idx.val]'h).key
+        (k, q) ∈ qr ∧
+        reasm.Reassembly.abandon mem r idx = ok r' ∧
+        ReasmInv mem cfg r' (qr.filter (fun e => decide (e.1 ≠ k)) ++ [(k, { q with abandoned := true })]) ∧
+        r'.count = r.count ∧ r'.data_max = r.data_max := by
+  intro ss hss
+  obtain ⟨ss0, bs, hss0, hbs, hcnt, _, hswfs, _, huniq⟩ := hinv.wf.memSlices
+  rw [hss, Result.ok.injEq] at hss0; subst hss0
+  have hidx_vl : idx.val < ss.val.length := by simp only [Slice.length] at hcnt; omega
+  have hidx_act : (ss.val[idx.val]'hidx_vl).phase.isActive = true := hact ss hss hidx_vl
+  obtain ⟨hearl, hact_qr, hqr_act⟩ := hinv.matchSlices ss bs hss hbs
+  obtain ⟨q, hmem_q, hm_q⟩ := hact_qr idx.val hidx hidx_vl hidx_act
+  obtain ⟨r', hab, hwf', hcnt', hdm', hhold', hearl', hmem', hss_rel⟩ :=
+    reasm_abandon_wf_spec mem r idx hinv.wf hidx hact
+  obtain ⟨ss', bs', hss', hbs', _⟩ := hwf'.memSlices
+  have hbs_eq : bs' = bs := by rw [hmem', hbs, Result.ok.injEq] at hbs'; exact hbs'.symm
+  subst bs'
+  obtain ⟨hss'_len, hss'_set⟩ := hss_rel ss ss' hss hss'
+  have hss'_val := hss'_set hidx_vl
+  let k := keyOf (ss.val[idx.val]'hidx_vl).key
+  let abSl : reasm.Slot := { ss.val[idx.val]'hidx_vl with phase := .Abandoned }
+  let qr' := qr.filter (fun e => decide (e.1 ≠ k)) ++ [(k, { q with abandoned := true })]
+  have hearl_eq' : r'.earliest.val = minWake (ss'.val.take r'.count.val) := by
+    rw [hearl', hcnt', hearl, hss'_val, list_take_set]
+    have hlt_take : idx.val < (ss.val.take r.count.val).length := by
+      rw [List.length_take]; simp only [Slice.length] at hcnt; omega
+    have hsame : slotWakeOpt abSl = slotWakeOpt ((ss.val.take r.count.val)[idx.val]'hlt_take) := by
+      rw [List.getElem_take]
+      unfold slotWakeOpt
+      dsimp only [abSl]
+      rw [hidx_act]; rfl
+    symm
+    exact minWake_set_same_wake _ idx.val abSl hlt_take hsame
+  have hab_match : SlotMatches cfg r.data_max.val bs idx.val abSl k { q with abandoned := true } :=
+    { keyEq := hm_q.keyEq
+      keyCanon := hm_q.keyCanon
+      phaseMatch := Or.inr ⟨rfl, rfl⟩
+      deadlineEq := hm_q.deadlineEq
+      firstEq := hm_q.firstEq
+      timeoutEq := hm_q.timeoutEq
+      lastWitness := fun h => by cases h
+      gathering := fun h => by cases h }
+  have hpw' : qr'.Pairwise (fun a b => a.1 ≠ b.1) :=
+    pairwise_append_fresh (pairwise_filter hinv.pairwise k) k { q with abandoned := true }
+      (fun v' hm => by rw [List.mem_filter] at hm; simp at hm)
+  refine ⟨hidx_vl, q, r', hmem_q, hab, ?_, hcnt', hdm'⟩
+  refine
+    { wf := hwf'
+      pairwise := hpw'
+      matchSlices := fun ss1 bs1 hss1 hbs1 => ?_ }
+  rw [hss', Result.ok.injEq] at hss1; subst hss1
+  rw [hbs', Result.ok.injEq] at hbs1; subst hbs1
+  refine ⟨hearl_eq', ?_, ?_⟩
+  · intro i hi hilen hacti
+    have hget : ss'.val[i]'hilen = (ss.val.set idx.val abSl)[i]'(by rw [← hss'_val]; exact hilen) := by
+      generalize hL : ss'.val = L at hilen hss'_val ⊢; subst hss'_val; rfl
+    rw [hget] at hacti ⊢
+    by_cases heq : i = idx.val
+    · subst heq
+      rw [List.getElem_set_self]
+      refine ⟨{ q with abandoned := true }, List.mem_append_right _ List.mem_cons_self, ?_⟩
+      rw [hdm']; exact hab_match
+    · rw [List.getElem_set_ne (Ne.symm heq)] at hacti ⊢
+      have hi0 : i < r.count.val := by rw [← hcnt']; exact hi
+      have hilen0 : i < ss.val.length := by show i < ss.length; have : i < ss'.length := hilen; omega
+      obtain ⟨qi, hmemi, hmi⟩ := hact_qr i hi0 hilen0 hacti
+      have hkne : keyOf (ss.val[i]'hilen0).key ≠ k := by
+        intro hkeq
+        exact huniq i idx.val hi0 hidx heq hacti hidx_act (keyOf_inj hmi.keyCanon hm_q.keyCanon hkeq)
+      refine ⟨qi, List.mem_append_left _ (List.mem_filter.mpr ⟨hmemi, decide_eq_true hkne⟩), ?_⟩
+      rw [hdm']; exact hmi
+  · intro k' q' hmem'
+    rcases List.mem_append.mp hmem' with hfilt | hnew
+    · rw [List.mem_filter] at hfilt
+      obtain ⟨hmem_qr, hkne⟩ := hfilt
+      simp only [decide_eq_true_eq] at hkne
+      obtain ⟨i, hicnt, hilen0, hacti, hmi⟩ := hqr_act k' q' hmem_qr
+      have hine : i ≠ idx.val := by
+        intro heq; subst heq; exact hkne hmi.keyEq
+      have hilen' : i < ss'.val.length := by simp only [Slice.length] at hss'_len; omega
+      refine ⟨i, by rw [hcnt']; exact hicnt, hilen', ?_, ?_⟩
+      · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine)]; exact hacti
+      · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine), hdm']; exact hmi
+    · simp only [List.mem_singleton, Prod.mk.injEq] at hnew
+      obtain ⟨rfl, rfl⟩ := hnew
+      have hilen' : idx.val < ss'.val.length := by simp only [Slice.length] at hss'_len; omega
+      refine ⟨idx.val, by rw [hcnt']; exact hidx, hilen', ?_, ?_⟩
+      · simp only [hss'_val, List.getElem_set_self]; rfl
+      · simp only [hss'_val, List.getElem_set_self, hdm']; exact hab_match
+
+/-! ### `ends` -/
+
+theorem reasm_ends_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (idx endPos : Usize) (more : Bool)
+    (hwf : ReasmWf mem r) (hidx : idx.val < r.count.val)
+    (hend : endPos.val ≤ r.data_max.val)
+    (hgath : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase = .Gathering) :
+    ∃ (okFlag : Bool) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
+      reasm.Reassembly.ends mem r idx endPos more = ok (okFlag, r') ∧
+      ReasmWf mem r' ∧
+      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧
+      r'.earliest = r.earliest ∧ r'.memory = r.memory ∧
+      ∀ ss ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        ss'.length = ss.length ∧
+        ∀ (h : idx.val < ss.val.length),
+          let sl := ss.val[idx.val]'h
+          (more = true →
+            (okFlag = true ↔ sl.total = reasm.UNKNOWN ∨ endPos.val ≤ sl.total.val) ∧
+            ss'.val = ss.val) ∧
+          (more = false →
+            (okFlag = true ↔ (sl.total = reasm.UNKNOWN ∨ sl.total = endPos) ∧ sl.reach.val ≤ endPos.val) ∧
+            (okFlag = false → ss'.val = ss.val) ∧
+            (okFlag = true → ss'.val = ss.val.set idx.val { sl with total := endPos } ∧
+              endPos ≠ reasm.UNKNOWN)) := by
+  obtain ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs, hheld, huniq⟩ := hwf.memSlices
+  have hidx_sl : idx.val < ss.length := by omega
+  have hidx_vl : idx.val < ss.val.length := by simpa [Slice.length] using hidx_sl
+  have hph_g : (ss.val[idx.val]'hidx_vl).phase = .Gathering := hgath ss hss hidx_vl
+  have hne_free : (ss.val[idx.val]'hidx_vl).phase ≠ .Free := by rw [hph_g]; intro h; cases h
+  obtain ⟨backS, hmutS, hrefS⟩ := sliceLawful_as_mut hwf.laws.1 r.slots ss hss
+  obtain ⟨sl, idxBackS, hidxMutS, hslv, hidxBackS⟩ := slice_index_mut_ok ss idx hidx_sl
+  have hum := usize_max_ge
+  have hend_ne_unk : endPos ≠ reasm.UNKNOWN := by
+    intro h
+    have : endPos.val = Usize.max := by rw [h, unknown_val]
+    have := hwf.dataMaxBound
+    omega
+  have hsame_set : (ss.set idx sl).val = ss.val := by
+    rw [Slice.set_val_eq, hslv, List.set_getElem_self]
+  have hsame_len : (ss.set idx sl).length = ss.length := by
+    simp only [Slice.length, hsame_set]
+  have hsame_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (backS (ss.set idx sl)) =
+      ok (ss.set idx sl) := hrefS _ hsame_len
+  have hwf_same : ReasmWf mem { r with slots := backS (ss.set idx sl) } := by
+    refine
+      { laws := hwf.laws
+        dataMaxBound := hwf.dataMaxBound
+        dataMaxAligned := hwf.dataMaxAligned
+        holdingBound := hwf.holdingBound
+        memSlices := ⟨ss.set idx sl, bs, hsame_ref, hbs, by rw [hsame_len]; exact hcnt, hblen, ?_, ?_, ?_⟩ }
+    · intro i hi; simp only [hsame_set]; exact hswfs i hi
+    · intro i hi; simp only [hsame_set]; exact hheld i hi
+    · intro i j hi hj hne; simp only [hsame_set]; exact huniq i j hi hj hne
+  cases more with
+  | true =>
+    let flg : Bool := (sl.total = reasm.UNKNOWN) || (endPos <= sl.total)
+    let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with slots := backS (ss.set idx sl) }
+    refine ⟨flg, r', ?_, hwf_same, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    · unfold reasm.Reassembly.ends
+      rw [hmutS, bind_ok]
+      show (Std.bind (Slice.index_mut_usize ss idx) _) = _
+      rw [hidxMutS, bind_ok]
+      show ok (flg, { r with slots := backS (idxBackS sl) }) = ok (flg, r')
+      rw [hidxBackS]
+    · intro ss1 ss1' h1 h1'
+      rw [hss, Result.ok.injEq] at h1; subst h1
+      rw [hsame_ref, Result.ok.injEq] at h1'; subst h1'
+      refine ⟨hsame_len, fun h => ⟨fun _ => ⟨?_, hsame_set⟩, fun hf => nomatch hf⟩⟩
+      simp only [flg, Bool.or_eq_true, decide_eq_true_eq, hslv]
+      constructor
+      · rintro (h1 | h2)
+        · exact Or.inl h1
+        · exact Or.inr (by scalar_tac)
+      · rintro (h1 | h2)
+        · exact Or.inl h1
+        · exact Or.inr (by scalar_tac)
+  | false =>
+    by_cases hbad1 : ((sl.total != reasm.UNKNOWN) && (sl.total != endPos)) = true
+    · let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with slots := backS (ss.set idx sl) }
+      refine ⟨false, r', ?_, hwf_same, rfl, rfl, rfl, rfl, rfl, ?_⟩
+      · unfold reasm.Reassembly.ends
+        rw [hmutS, bind_ok]
+        show (Std.bind (Slice.index_mut_usize ss idx) _) = _
+        rw [hidxMutS, bind_ok]
+        show (if ((sl.total != reasm.UNKNOWN) && (sl.total != endPos)) = true then
+          ok (false, { r with slots := backS (idxBackS sl) }) else _) = ok (false, r')
+        simp only [hbad1, ↓reduceIte, hidxBackS, r']
+      · intro ss1 ss1' h1 h1'
+        rw [hss, Result.ok.injEq] at h1; subst h1
+        rw [hsame_ref, Result.ok.injEq] at h1'; subst h1'
+        obtain ⟨hne1, hne2⟩ := Bool.and_eq_true _ _ |>.mp hbad1
+        have h1' : sl.total ≠ reasm.UNKNOWN := bne_iff_ne.mp hne1
+        have h2' : sl.total ≠ endPos := bne_iff_ne.mp hne2
+        refine ⟨hsame_len, fun h => ⟨(fun ht => nomatch ht), fun _ => ⟨?_, fun _ => hsame_set, fun ht => nomatch ht⟩⟩⟩
+        simp only [Bool.false_eq_true, false_iff, not_and]
+        intro hor; rw [← hslv] at hor
+        rcases hor with h1 | h2
+        · exact absurd h1 h1'
+        · exact absurd h2 h2'
+    · have hbad1_f : ((sl.total != reasm.UNKNOWN) && (sl.total != endPos)) = false :=
+        Bool.eq_false_iff.mpr hbad1
+      have htot_ok : sl.total = reasm.UNKNOWN ∨ sl.total = endPos := by
+        by_cases hu : sl.total = reasm.UNKNOWN
+        · exact Or.inl hu
+        · right
+          by_contra hne
+          apply hbad1
+          rw [Bool.and_eq_true]
+          exact ⟨bne_iff_ne.mpr hu, bne_iff_ne.mpr hne⟩
+      by_cases hbad2 : sl.reach > endPos
+      · have hgt : endPos.val < sl.reach.val := by scalar_tac
+        let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with slots := backS (ss.set idx sl) }
+        refine ⟨false, r', ?_, hwf_same, rfl, rfl, rfl, rfl, rfl, ?_⟩
+        · unfold reasm.Reassembly.ends
+          rw [hmutS, bind_ok]
+          show (Std.bind (Slice.index_mut_usize ss idx) _) = _
+          rw [hidxMutS, bind_ok]
+          show (if ((sl.total != reasm.UNKNOWN) && (sl.total != endPos)) = true then
+            ok (false, { r with slots := backS (idxBackS sl) })
+            else if sl.reach > endPos then ok (false, { r with slots := backS (idxBackS sl) })
+            else _) = ok (false, r')
+          simp only [hbad1_f, Bool.false_eq_true, ↓reduceIte, hbad2, hidxBackS, r']
+        · intro ss1 ss1' h1 h1'
+          rw [hss, Result.ok.injEq] at h1; subst h1
+          rw [hsame_ref, Result.ok.injEq] at h1'; subst h1'
+          refine ⟨hsame_len, fun h => ⟨(fun ht => nomatch ht), fun _ => ⟨?_, fun _ => hsame_set, fun ht => nomatch ht⟩⟩⟩
+          simp only [Bool.false_eq_true, false_iff, not_and]
+          intro _ hle; rw [← hslv] at hle; omega
+      · have hreach_le : sl.reach.val ≤ endPos.val := by scalar_tac
+        let newSl : reasm.Slot := { sl with total := endPos }
+        let ss' := ss.set idx newSl
+        have hss'_val : ss'.val = ss.val.set idx.val newSl := Slice.set_val_eq ss idx newSl
+        have hss'_len : ss'.length = ss.length := by simp only [Slice.length, hss'_val, List.length_set]
+        have hss'_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref (backS ss') = ok ss' :=
+          hrefS ss' hss'_len
+        let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb := { r with slots := backS ss' }
+        have hwf' : ReasmWf mem r' := by
+          refine
+            { laws := hwf.laws
+              dataMaxBound := hwf.dataMaxBound
+              dataMaxAligned := hwf.dataMaxAligned
+              holdingBound := hwf.holdingBound
+              memSlices := ⟨ss', bs, hss'_ref, hbs, by rw [hss'_len]; exact hcnt, hblen, ?_, ?_, ?_⟩ }
+          · intro i hi
+            dsimp only [r'] at hi
+            have hil' : i < ss'.val.length := by show i < ss'.length; omega
+            rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hil') by
+              simp only [hss'_val]]
+            by_cases heq : i = idx.val
+            · subst heq
+              rw [List.getElem_set_self]
+              have hwas := hswfs idx.val hidx
+              exact
+                { blocks01 := hwas.blocks01
+                  freeClean := fun hf => by change sl.phase = .Free at hf; rw [hslv, hph_g] at hf; cases hf
+                  reachBound := by show sl.reach.val ≤ r.data_max.val; rw [hslv]; exact hwas.reachBound
+                  headBound := fun _ => by show sl.head.val ≤ 128; rw [hslv]; exact hwas.headBound hne_free
+                  zeroBound := fun _ => by show sl.zero.val ≤ sl.reach.val; rw [hslv]; exact hwas.zeroBound hne_free
+                  totalBound := fun _ => Or.inr ⟨hreach_le, hend⟩
+                  tailClean := fun _ => by show ∀ b, ceilDiv8 sl.reach.val ≤ b → _; rw [hslv]; exact hwas.tailClean hne_free
+                  keyCanon := fun _ => by show KeyCanonical sl.key; rw [hslv]; exact hwas.keyCanon hne_free }
+            · rw [List.getElem_set_ne (Ne.symm heq)]
+              exact hswfs i hi
+          · intro i hi
+            dsimp only [r'] at hi
+            have hil' : i < ss'.val.length := by show i < ss'.length; omega
+            rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hil') by
+              simp only [hss'_val]]
+            by_cases heq : i = idx.val
+            · subst heq; rw [List.getElem_set_self]; show sl.phase = .Held ↔ _; rw [hslv]; exact hheld idx.val hidx
+            · rw [List.getElem_set_ne (Ne.symm heq)]; exact hheld i hi
+          · intro i j hi hj hne hacti hactj
+            dsimp only [r'] at hi hj
+            have hili : i < ss'.val.length := by show i < ss'.length; omega
+            have hilj : j < ss'.val.length := by show j < ss'.length; omega
+            have hget : ∀ k (hk : k < ss'.val.length),
+                ss'.val[k]'hk = (ss.val.set idx.val newSl)[k]'(by rw [← hss'_val]; exact hk) := by
+              intro k hk; simp only [hss'_val]
+            rw [hget i hili] at hacti ⊢
+            rw [hget j hilj] at hactj ⊢
+            by_cases hiidx : i = idx.val
+            · subst hiidx
+              have hjne : j ≠ idx.val := Ne.symm hne
+              rw [List.getElem_set_self] at hacti ⊢
+              rw [List.getElem_set_ne (Ne.symm hjne)] at hactj ⊢
+              show sl.key ≠ _; rw [hslv]; exact huniq idx.val j hidx hj hne (by rw [← hslv]; exact hacti) hactj
+            · by_cases hjidx : j = idx.val
+              · subst hjidx
+                rw [List.getElem_set_ne (Ne.symm hiidx)] at hacti ⊢
+                rw [List.getElem_set_self] at hactj ⊢
+                show _ ≠ sl.key; rw [hslv]; exact huniq i idx.val hi hidx hne hacti (by rw [← hslv]; exact hactj)
+              · rw [List.getElem_set_ne (Ne.symm hiidx)] at hacti ⊢
+                rw [List.getElem_set_ne (Ne.symm hjidx)] at hactj ⊢
+                exact huniq i j hi hj hne hacti hactj
+        refine ⟨true, r', ?_, hwf', rfl, rfl, rfl, rfl, rfl, ?_⟩
+        · unfold reasm.Reassembly.ends
+          rw [hmutS, bind_ok]
+          show (Std.bind (Slice.index_mut_usize ss idx) _) = _
+          rw [hidxMutS, bind_ok]
+          show (if ((sl.total != reasm.UNKNOWN) && (sl.total != endPos)) = true then
+            ok (false, { r with slots := backS (idxBackS sl) })
+            else if sl.reach > endPos then ok (false, { r with slots := backS (idxBackS sl) })
+            else ok (true, { r with slots := backS (idxBackS { sl with total := endPos }) })) = ok (true, r')
+          simp only [hbad1_f, Bool.false_eq_true, ↓reduceIte, hbad2, hidxBackS, ss', r', newSl]
+        · intro ss1 ss1' h1 h1'
+          rw [hss, Result.ok.injEq] at h1; subst h1
+          rw [hss'_ref, Result.ok.injEq] at h1'; subst h1'
+          refine ⟨hss'_len, fun h => ⟨(fun ht => nomatch ht), fun _ => ⟨?_, (fun hf => nomatch hf), fun _ => ?_⟩⟩⟩
+          · simp only [true_iff, ← hslv]; exact ⟨htot_ok, hreach_le⟩
+          · exact ⟨by rw [hss'_val]; simp only [newSl, hslv], hend_ne_unk⟩
+
+end Engine
+
+end IpLayerReassemble

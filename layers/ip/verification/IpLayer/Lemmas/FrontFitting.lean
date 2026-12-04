@@ -1,5 +1,4 @@
-import IpLayer.Step.Send
-import Ipv6Write
+import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 
 /-! # Settling the owed ICMP messages against their paths (`Host.settle_owed`)
 
@@ -23,7 +22,6 @@ that is left untaken because of the queue settles it first.
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
-
 set_option autoImplicit false
 
 namespace IpLayerV6

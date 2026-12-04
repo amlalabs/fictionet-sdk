@@ -1,6 +1,6 @@
-import IpLayer.Lemmas.Reroute
-import IpLayer.Step.Send
 import Ipv4Decode
+import IpLayer.Lemmas.Reroute
+import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 
 /-! # What a Redirect does to the owed messages
 
@@ -18,13 +18,11 @@ moved to the first hop of its path under the new cache satisfies it. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReroute
 open FictionetSpec.Ip FictionetSpec.Ip.Host
-
 set_option autoImplicit false
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
 namespace IpLayerRedirect
-
 open scoped Classical
 
 theorem rerouted_refl (cfg : HostConfig) (st : HostPaths) (owed : List StackBoundary.Frame) :
@@ -582,3 +580,5 @@ theorem redirect_apply {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · intro f hf
     exact owedOk_after_redirect c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths qsrc qdst qtos gw hndir back
       hnone hsome f (hinv.owedOk f hf)
+
+end IpLayerRedirect

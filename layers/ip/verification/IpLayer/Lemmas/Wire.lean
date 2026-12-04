@@ -1,9 +1,7 @@
 import FictionetLayerIp
 import RfcFormIpHost
 import StorageLaws
-import Ipv4Write
 import Ipv6Write
-import IcmpWrite
 
 /-! # Wire octets, boundary records and arena laws for `layers/ip`
 
@@ -17,7 +15,6 @@ directly with no conversion layer. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
 open FictionetSpec.Ip FictionetSpec.Ip.Host
-
 set_option autoImplicit false
 
 namespace IpLayerWire
@@ -62,8 +59,11 @@ theorem byteAt_wire_ge (l : List U8) (i : Nat) (h : l.length ≤ i) :
   simp [byteAt, wire, List.getElem?_eq_none (by simpa using h)]
 
 theorem u8_lt (x : U8) : x.val < 256 := by scalar_tac
+
 theorem u16_lt (x : U16) : x.val < 65536 := by scalar_tac
+
 theorem u32_lt (x : U32) : x.val < 2 ^ 32 := by scalar_tac
+
 theorem u128_lt (x : U128) : x.val < 2 ^ 128 := by scalar_tac
 
 /-! ## Big-endian octet lists (`natBytes`, `beNat`, `to_be_bytes`, `from_be_bytes`) -/

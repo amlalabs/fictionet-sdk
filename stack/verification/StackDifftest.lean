@@ -2,8 +2,11 @@ import FictionetStack
 import Link.Facts.Core
 import Link.Facts.NdHost
 import Ip.Facts.ProtoSpec
+import IpLayer.Lemmas.Host.HostJoinGroup6
+import IpLayer.Lemmas.V4.Refused
 import IpLayer.Step.DropTo
 import IpLayer.Step.Prepare
+import IpLayer.Step.Send
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick

@@ -1,5 +1,5 @@
-import IpLayer.Lemmas.Wire
 import RfcFormIpReading
+import IpLayer.Lemmas.Wire
 
 /-! # The IPv6 Path MTU entries (RFC 8201) in `rfc/ip`'s terms
 
@@ -19,7 +19,6 @@ of the path (RFC 8201 5.2), the key `slotKey i`. This file:
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
-
 set_option autoImplicit false
 
 namespace IpLayerPmtu
@@ -112,6 +111,7 @@ theorem find_pmtuPathsFrom :
         rw [this]; rfl
       · have hout : (j ≤ m ∧ m < j + (t.length + 1)) = False := eq_false (by omega)
         rw [ite_eq_right_of_eq_false _ _ (eq_false hin), ite_eq_right_of_eq_false _ _ hout]
+
 theorem find_unslotted (t : List Pmtu6) (k : PathKey) (hk : ∀ i, i < t.length → k ≠ slotKey i) :
     (pmtuPaths t).find? (fun e => decide (e.key = k)) = none := by
   rw [List.find?_eq_none]

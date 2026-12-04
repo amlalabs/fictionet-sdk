@@ -8,11 +8,9 @@ then `any_ip_ours4` and `any_ip_ours6` take no address: the send rule's
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
-
 set_option autoImplicit false
 
 namespace IpLayerAnyIpOff
-
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
 
 theorem any_ip_ours4_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (a : U32)

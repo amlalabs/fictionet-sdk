@@ -13,14 +13,10 @@ after it is not IP's. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
-
 set_option autoImplicit false
 
 namespace IpLayerPads
-
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-
-/-- The IP layer's `Takes` instance, over caller memory `M`. -/
 local notation "ipTakes" =>
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 

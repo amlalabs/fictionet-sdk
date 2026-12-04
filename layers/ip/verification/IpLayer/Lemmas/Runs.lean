@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.Wire
+import RfcFormIpHost
 
 /-! # Facts about runs of `Whole.Step` that need no Rust
 
@@ -9,7 +9,6 @@ import IpLayer.Lemmas.Wire
 * `Overdue` reads only the reassembly table. -/
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host
-
 set_option autoImplicit false
 
 namespace IpLayerReassemble
@@ -51,7 +50,6 @@ theorem pairwise_append_fresh {α β : Type} {l : List (α × β)}
 end IpLayerReassemble
 
 namespace IpLayerRuns
-
 open IpLayerReassemble
 
 /-- A run of the whole-host spec. -/
