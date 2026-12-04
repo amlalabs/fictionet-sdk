@@ -50,7 +50,7 @@ const ROOTS: [(&str, &str, &str, &str); 5] = [
     (
         "TCP",
         "tcp",
-        "TcpLayerTopAssembly",
+        "TcpLayer.Top.Assembly",
         "TcpLayerTopAssembly.tcp_meets_rfc_of_phases",
     ),
     (

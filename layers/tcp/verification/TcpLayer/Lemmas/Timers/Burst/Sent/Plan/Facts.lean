@@ -1,0 +1,164 @@
+import TcpLayer.Lemmas.Timers.Burst.Rows
+import TcpLayer.Lemmas.Timers.Emit.Sent
+/-! # TcpLayerTopTimersBurstSent: PlanFacts, PlanKind and PlanCursor -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersBurst TcpLayerTopTimersBurstRows
+open TcpLayerStepClock
+open TcpLayerTopTimersWake (far_val)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersBurstSent
+
+/-! ## 1. `PlanFacts` classification of `output.Conn.plan` -/
+
+/-- Exact progress property of a planned segment `pl` on row `c`:
+at least one strictly decreasing component in `output.Conn.sent` (`send.next`,
+`resend`, `keep_alive_owed`, or `ack_owed`). -/
+structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop where
+  seq_ge_una_or_ka :
+    c.incarnation.send.iss.val ≤ pl.seq.val ∨
+    (pl.seq.val + 1 = c.incarnation.send.next.val ∧ pl.text = 0#u64 ∧
+      (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 ∧
+      c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.send.max = c.incarnation.send.una)
+  seq_le_max : pl.seq.val ≤ c.incarnation.send.max.val
+  progress :
+    let syn := if ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0
+    let fin := if ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0
+    let endPos := pl.seq.val + pl.text.val + syn + fin
+    (c.incarnation.send.next.val < endPos ∧ pl.seq.val < endPos) ∨
+    (c.incarnation.resend = conn.Resend.First) ∨
+    (c.incarnation.resend = conn.Resend.Lost ∧ c.incarnation.send_cold.rxt.val < pl.seq.val + pl.text.val ∧
+      pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val) ∨
+    (c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ pl.seq.val < c.incarnation.send.next.val ∧
+      pl.text = 0#u64 ∧ (pl.flags &&& arrive.FIN) = 0#u8 ∧
+      (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 ∧ c.incarnation.send.max = c.incarnation.send.una ∧
+      c.incarnation.state ≠ .TimeWait) ∨
+    (c.incarnation.ack_owed = true ∧ (pl.flags &&& arrive.ACK) ≠ 0#u8 ∧ pl.text = 0#u64)
+  /-- A segment below SND.NXT with no text and no FIN is a keep-alive (`plan_new`,
+  RFC 9293 section 3.8.4: SEG.SEQ = SND.NXT - 1): every other plan carries text or the
+  FIN, or starts at SND.NXT or SND.MAX. An owed acknowledgment goes ahead of it, so it goes
+  only with none owed (`plan_new_text`). -/
+  ka_exact : pl.seq.val < c.incarnation.send.next.val → pl.text = 0#u64 →
+    (pl.flags &&& arrive.FIN) = 0#u8 →
+    c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.state ≠ .TimeWait ∧
+      c.incarnation.ack_owed = false
+
+theorem PlanFacts.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Plan}
+    (facts : PlanFacts row plan) (clock : U64) : PlanFacts (rowAtClock clock row) plan :=
+  ⟨facts.seq_ge_una_or_ka, facts.seq_le_max, facts.progress, facts.ka_exact⟩
+
+/-- The source kind of an occupying segment that `output.Conn.plan` gives
+(`layers/tcp/src/output.rs`): a SYN; new or rewound text taken by `sendable_unsent`,
+which lies within the send window and cwnd from SND.UNA; a FIN alone (`fin_goes` has no
+window check); a persist probe (`reached(persist, now)`, `plan_new` and
+`plan_new_cold`, which may go at SND.WND = 0); or Limited Transmit. -/
+def PlanKind {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true ∨
+  (0 < pl.text.val ∧
+    c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val) ∨
+  (pl.text = 0#u64 ∧ (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true ∧
+    (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false) ∨
+  (seq.reached c.incarnation.timers.persist c.now = ok true ∧
+    c.incarnation.send.max = c.incarnation.send.una) ∨
+  (TcpLayerSegmentOut.LimitedTransmitPlan c pl ∧
+    (c.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
+
+/-- The planner side of a send: with no resend owed, a planned segment that uses
+sequence space starts at SND.NXT and has one of the `PlanKind` sources. -/
+def PlanCursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  c.incarnation.resend = .No → (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    pl.seq = c.incarnation.send.next ∧ PlanKind c pl
+
+/-- A planned segment that uses sequence space starts at SND.NXT and has one of the `PlanKind`
+sources, whatever resend is owed (the plans of `plan_new`, `plan_syn`, `plan_ack`). -/
+def PlanNew {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    pl.seq = c.incarnation.send.next ∧ PlanKind c pl
+
+/-- `PlanNew` for a plan with no resend owed, or with text at SND.MAX: a resend owed plans a
+segment again below SND.MAX (`plan_first`, `plan_lost`) or falls back to `plan_new`. -/
+def PlanAtMax {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    (c.incarnation.resend = .No ∨ (0 < pl.text.val ∧ pl.seq = c.incarnation.send.max)) →
+    pl.seq = c.incarnation.send.next ∧ PlanKind c pl
+
+theorem planAtMax_of_new {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
+    (h : PlanFacts c pl ∧ PlanNew c pl) : PlanFacts c pl ∧ PlanAtMax c pl :=
+  ⟨h.1, fun occ _ => h.2 occ⟩
+
+theorem quiet_new {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
+    (ht : pl.text = 0#u64) (hf : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    PlanNew c pl := by
+  intro hocc
+  rw [ht, hf] at hocc
+  have z : (0#u64 : U64).val = 0 := rfl
+  rcases hocc with h | h
+  · rw [z] at h; exact absurd h (Nat.lt_irrefl 0)
+  · exact absurd rfl h
+
+theorem PlanCursor.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Plan}
+    (cursor : PlanCursor row plan) (clock : U64) : PlanCursor (rowAtClock clock row) plan := by
+  intro noResend occupied
+  obtain ⟨start, kind⟩ := cursor noResend occupied
+  refine ⟨start, ?_⟩
+  rcases kind with syn | text | fin | reached | limited
+  · exact Or.inl syn
+  · exact Or.inr (Or.inl text)
+  · exact Or.inr (Or.inr (Or.inl fin))
+  · obtain ⟨reached, atUna⟩ := reached
+    refine Or.inr (Or.inr (Or.inr (Or.inl ⟨?_, atUna⟩)))
+    simp only [seq.reached, Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq,
+      UScalar.le_equiv, UScalar.lt_equiv] at reached ⊢
+    exact ⟨reached.1.trans (rowAtClock_mono clock row), reached.2⟩
+  · exact Or.inr (Or.inr (Or.inr (Or.inr limited)))
+
+/-- The start of an occupying plan with no resend owed, without the congestion window: it starts
+at SND.NXT and is a SYN, text within the send window from SND.UNA, a FIN alone, a persist probe
+(SND.MAX = SND.UNA) or Limited Transmit (SND.NXT = SND.MAX). -/
+def PlanStart {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  c.incarnation.resend = .No → (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    pl.seq = c.incarnation.send.next ∧
+    ((((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true ∨
+      (0 < pl.text.val ∧
+        c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val) ∨
+      (pl.text = 0#u64 ∧ (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true) ∨
+      c.incarnation.send.max = c.incarnation.send.una ∨
+      c.incarnation.send.next = c.incarnation.send.max)
+
+theorem planStart_of_cursor {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
+    (cursor : PlanCursor c pl) : PlanStart c pl := by
+  intro noResend occupied
+  obtain ⟨start, kind⟩ := cursor noResend occupied
+  refine ⟨start, ?_⟩
+  rcases kind with syn | ⟨pos, bound⟩ | fin | ⟨_, atUna⟩ | limited
+  · exact Or.inl syn
+  · exact Or.inr (Or.inl ⟨pos, Nat.le_trans bound (Nat.add_le_add_left (Nat.min_le_left _ _) _)⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨fin.1, fin.2.1⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl atUna)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr limited.1.1)))
+
+theorem planStart_of_quiet {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
+    (ht : pl.text = 0#u64) (hf : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    PlanStart c pl := by
+  intro _ hocc
+  rw [ht, hf] at hocc
+  have z : (0#u64 : U64).val = 0 := rfl
+  rcases hocc with h | h
+  · rw [z] at h; exact absurd h (Nat.lt_irrefl 0)
+  · exact absurd rfl h
+
+theorem quiet_cursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
+    (ht : pl.text = 0#u64) (hf : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    PlanCursor c pl := by
+  intro _ hocc
+  rw [ht, hf] at hocc
+  have z : (0#u64 : U64).val = 0 := rfl
+  rcases hocc with h | h
+  · rw [z] at h; exact absurd h (Nat.lt_irrefl 0)
+  · exact absurd rfl h
+
+end TcpLayerTopTimersBurstSent

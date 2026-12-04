@@ -4,10 +4,9 @@ import RfcFormLinkReading
 import IpLayerTop
 import IpLayerPads
 import UdpLayerTop
-import TcpLayerTop
-import TcpLayerTopPhases
-import TcpLayerTopAssemblyDischarges
-
+import TcpLayer.Top.CallForm
+import TcpLayer.Top.Phases
+import TcpLayer.Top.Assembly.Discharges
 /-! # Core whole-stack join bridges over IP, TCP, UDP, and Link
 
 Contains every cross-layer compatibility proof and the generic four-layer

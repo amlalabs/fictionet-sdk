@@ -1,0 +1,446 @@
+import TcpLayer.Lemmas.Timers.Row.Emit.Inputs
+import TcpLayer.Lemmas.Data.General.Go.Reads.Reopens
+import TcpLayer.Lemmas.Data.Send
+import TcpLayer.Lemmas.Handshake.Host.ReadsSwap
+import TcpLayer.Lemmas.Timers.Emit.Row
+import TcpLayer.Lemmas.Handshake.Conn.Specs
+import TcpLayer.Lemmas.Handshake.Conn.Ops
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
+import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Agreed
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Trace
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import TcpLayer.Lemmas.Timers.Tick.Shared
+import TcpLayer.Lemmas.Timers.Row.Emit.Active
+import TcpLayer.Lemmas.Row.PeerFinSynAcked
+import TcpProtoSpec.Progress
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec
+import TcpLayer.Lemmas.Stream.OpenRefused
+import TcpLayer.Lemmas.Stream.Closed
+import TcpLayer.Lemmas.Stream.Closed.Tim
+import TcpLayer.Lemmas.LossRec7OfRound
+/-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed and SentEndpointObl -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv
+open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_frame
+  Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
+open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+  active_before active_after recordId_eq)
+open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
+open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue NoNewAck)
+open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+  recordsInv_after)
+open TcpLayerTopRowRecovery (RowRecovery)
+open TcpLayerTopRowReads (RowReads)
+open TcpLayerTopRowPath (RowPathCong)
+open TcpLayerTopRowSack (RowSackCong)
+open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
+open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
+  sent_retransmit_armed sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
+open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
+open TcpLayerTopTimersSendEndpoint (SentEndpointObl endpointTraceUntimed_and_noPending_snoc_sent)
+open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSendMore
+  emitCallsEvs AuxTraceChainOk RowEmitInputs timer_row_emit prepare_row_origin_spec
+  emit_row_exec_spec emit_row_wire_spec)
+open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
+  emitSendLocal_receiveState_snoc emitSendLocal_window_syn emitSendLocal_window_nonSyn
+  write_ports_rst_and_data emit_ports_from_pair emit_open_local_addr emit_ipFields_of_routeFree
+  emit_ipFields_of_kept emit_open_source_sel_of_no_wildcard emit_locAddr_of_consistent
+  emit_finAfter_obl emit_isn_non_first_syn emit_isn_seated_at_clock emit_sendUrg_of_inactive
+  emit_sentObl_nonStream reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs
+  emit_obs_kept_base sentCore_four_not_tw reopenKept_of_emit rowPathCong_after_emit
+  rowSackCong_after_emit RowEmitStepResidual RowEmitResidual rowEmitInputs_of_residual
+  timer_row_emit_of_residual recordsInv_after_emit)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersRowEmitResidual
+
+/-! ## Section 6: `ValidTraceUntimed`, `SentEndpointObl`, Minimal Residual, & Assembly (`ValidSentAndMinimalResidual`) -/
+
+section ValidSentAndMinimalResidual
+
+/-- **100% unconditional `IsnClockOk`** for `tcpLocalConfigOf`'s 250 counts/ms ISN clock. -/
+theorem isnClockOk_tcp (rb : Usize) (key : Std.Array U8 32#usize) :
+    IsnClockOk (tcpLocalConfigOf rb key).isnClock 0 := by
+  refine ⟨by decide, fun t₁ t₂ h => ?_, fun t₁ t₂ h => ?_⟩
+  · change 250 * t₁ < 250 * t₂; omega
+  · change let counts := 250 * t₂ - 250 * t₁
+      let ideal := isnCountsPerMs * (t₂ - t₁)
+      counts * 1000000 ≤ ideal * 1000000 + 1000000 + 0 * ideal ∧
+      ideal * 1000000 ≤ counts * 1000000 + 1000000 + 0 * ideal
+    have hrate : isnCountsPerMs = 250 := rfl
+    have heq : 250 * t₂ - 250 * t₁ = 250 * (t₂ - t₁) := by omega
+    rw [hrate]; dsimp only; rw [heq]; omega
+
+/-- **`RowEmitStepResidual.valid_sent` producer** via `TcpLayerTopTimersSendRfc.validTraceUntimed_snoc_sent`:
+auto-discharges `ConnectionPortsOk`, `maxSndWndCap = none`, `TimesOk`, `IsnClockOk`,
+`ended = false`, `pendingAbort = false`, and `¬ (lastAck ∧ ourFinAcked)`, isolating ONLY
+`TsClockOk`, `IsnKeyedOk`, `ackAllowance` credit, `AgreedOk`, `TIME-WAIT` non-expiry, and `SendOk`. -/
+theorem valid_sent_of_minimal {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {tx : Tx} {more : SendMore}
+    (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hvu0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+      (rowNet row.ends.network) 0 inc.agreed inc.proto)
+    (hports0 : ∀ y ∈ inc.proto.filterMap (fun e => match e with
+        | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
+        | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
+        | _ => none),
+      y = (tx.seg.header.srcPort, tx.seg.header.dstPort))
+    (ht : ∀ ev ∈ inc.proto, ev.time ≤ tx.t)
+    (hts : inc.agreed.tsOk = true → (txs (inc.proto ++ [.sent tx])).any
+        (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
+        (bytesSent (inc.proto ++ [.sent tx])) mslMs)
+    (hack_allow : bareAck inc.agreed inc.proto tx.seg = true →
+      windowUpdate inc.agreed inc.proto tx.seg = false →
+      0 < (ackAllowance inc.agreed inc.proto).1)
+    (hag' : AgreedOk (rowNet row.ends.network).version
+      (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.sent tx]) inc.agreed)
+    (hntw : timeWait inc.agreed inc.proto = true → tx.t < twAnchor inc.agreed inc.proto + 2 * mslMs)
+    (hsend : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+      inc.agreed inc.proto tx) :
+    ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (rowNet row.ends.network) 0
+      inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) := by
+  rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]
+  have hnla : ¬ (lastAck inc.agreed inc.proto = true ∧ ourFinAcked inc.agreed inc.proto = true) := by
+    rintro ⟨hla, hofa⟩
+    obtain ⟨_, _, h1, h2⟩ := hrm0.state_sync hft
+    rw [hla] at h1; rw [hofa] at h2
+    cases hs : row.state <;> simp [hs] at h1 h2
+  exact TcpLayerTopTimersSendRfc.validTraceUntimed_snoc_sent
+    (tcpLocalConfigOf config.receive_bytes) key (rowNet row.ends.network) 0
+    inc.agreed inc.proto tx hvu0 hports0
+    (fun _ h => by cases h) ht hts
+    (fun _ => ⟨isnClockOk_tcp config.receive_bytes key,
+      TcpLayerTopTimersRowEmitActive.isnKeyedOk_tcp config.receive_bytes⟩)
+    hack_allow hag' hrm0.not_ended hrm0.not_pending_abort hnla
+    (fun ⟨htw, hge⟩ => absurd hge (Nat.not_le.mpr (hntw htw)))
+    hsend
+
+/-- **Per-arm `SentEndpointObl` producer**:
+* on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls
+  `emit_sentObl_nonStream` directly (discharging 19/22 fields automatically);
+* on stream sends (`streamSend = true`), auto-discharges `open_local_addr`, `open_source_sel`,
+  `ipFields_new`, `locAddr_new`, `finAfter_new` (via `emit_finAfter_obl`), non-first-SYN
+  `isn_new` (via `emit_isn_non_first_syn`), and inactive `sendUrg_new` (via
+  `emit_sendUrg_of_inactive`)! -/
+theorem sent_obl_of_minimal {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {pl : output.Plan} {tx : Tx}
+    (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hfinOk : TcpLayerSegmentFin.FinOk row pl)
+    (hseq_le_max : pl.seq.val ≤ row.incarnation.send.max.val)
+    (hbuf_lt : pl.flags.val.testBit 0 = true → row.send_buffer.len.val < 2147483648)
+    (hnet : network inc.pair = some (rowNet row.ends.network))
+    (hloc : tx.loc = emitSendLocal inc.agreed inc.proto row pl.seq tx.seg)
+    (hno_rst : tx.seg.header.flags.rst = false)
+    (hseq : tx.seg.header.seq = UInt32.ofNat pl.seq.val)
+    (hdlen : tx.seg.data.length = pl.text.val)
+    (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
+    (hfin_bit : tx.seg.header.flags.fin = pl.flags.val.testBit 0)
+    (hR1 : R1Ok tcpEndpointConfig inc.agreed (entries inc.log))
+    (hLR : LossRecoveryOk inc.agreed (entries inc.log) tcpEndpointConfig.rto)
+    (hno_wild : ∀ t b r, Entry.user t (.openActive none b r) ∉ entries inc.log)
+    (hroute_free : userRoute (entries inc.log) = none ∧ returnRoutes (entries inc.log) = [])
+    (hloc_cons :
+      (∀ i y n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent y n) →
+        n.localAddress = (rowNet row.ends.network).localAddress) ∧
+      (∀ i y n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.received y n) →
+        n.localAddress = (rowNet row.ends.network).localAddress))
+    (hfin_cursor : tx.seg.header.flags.fin = true →
+      row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
+      (pl.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
+        textStart row ≤ row.incarnation.send.max.val))
+    (hka : keepAliveForm (sndState inc.agreed inc.proto) tx.seg = true →
+      (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true ∧
+      (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process)).getLast? = some r →
+        r.t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ≤ tx.t) ∧
+      ∀ tk, lastKeepAliveTime inc.agreed inc.proto = some tk →
+        (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤ (tx.t : Rat))
+    (hwu : bareAck inc.agreed inc.proto tx.seg = true →
+      windowUpdate inc.agreed inc.proto tx.seg = true →
+      (ackAllowance inc.agreed inc.proto).1 = 0 →
+      ∀ j t n, j < (entries inc.log).length → (entries inc.log)[j]? = some (.sent t n) →
+        t.seg.header.flags.ack = true → t.seg.header.flags.syn = false →
+        t.seg.header.flags.rst = false →
+        (∀ k, j < k → k < (entries inc.log).length → ∀ y o, (entries inc.log)[k]? = some (.sent y o) →
+          !(y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst)) →
+        (receivedStream ((entries inc.log).take j)).length < (receivedStream (entries inc.log)).length)
+    (hurg_active : row.incarnation.send_cold.urgent_active = true →
+      tx.seg.header.flags.rst = false → tx.seg.header.flags.syn = false →
+      keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
+      ∀ iss, (sndState inc.agreed inc.proto).iss = some iss →
+        match urgentEndOffset (entries inc.log) with
+        | none => tx.loc.sndUp = none
+        | some off =>
+          let segOff := segStreamOffset inc.agreed inc.proto tx.seg.header.seq
+          if ackedStreamOffset inc.agreed inc.proto < off ∧ segOff < off then
+            if off - segOff < 2 ^ 31 then tx.loc.sndUp = some (iss + 1 + UInt32.ofNat off)
+            else
+              ∃ up, tx.loc.sndUp = some up ∧
+                lt32 tx.seg.header.seq up = true ∧ 65536 ≤ (up - tx.seg.header.seq).toNat
+          else tx.loc.sndUp = none)
+    (hisn : inc.start.isReopened = false →
+      IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+        inc.agreed (proj (entries inc.log)) tx)
+    (htim_resend :
+    ∀ i t, i < (entries inc.log).length → (entries inc.log)[i]? = some (.timerExpired t) →
+      earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) ≠ none →
+      let nxt₀ := (sndState inc.agreed (proj ((entries inc.log).take i))).nxt
+      (rxs (proj ((entries inc.log).take i))).any (fun r => !r.seg.sackValues.isEmpty) = true →
+      (∀ k, i < k → k < (entries inc.log).length → ∀ r m', (entries inc.log)[k]? = some (.received r m') →
+        r.d.action = .process → r.seg.sackValues = []) →
+      lt32 (sndState inc.agreed (proj (entries inc.log))).una nxt₀ = true →
+      tx.seg.data ≠ [] →
+      retransmits inc.agreed (proj (entries inc.log)) tx.seg tx.seg.firstDataSeq = true →
+      ∀ z, inRange32 (sndState inc.agreed (proj (entries inc.log))).una
+          (tx.seg.firstDataSeq - (sndState inc.agreed (proj (entries inc.log))).una).toNat z = true →
+        ∃ k y n, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.sent y n) ∧
+          streamSend inc.agreed (proj ((entries inc.log).take k)) y.seg = true ∧ occupies y.seg z = true)
+    (hece_tim : let tr := entries inc.log
+      ∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
+        r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+        reducedThisWindow inc.agreed (tr.take i) = false →
+        ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
+        0 < newOctets inc.agreed (proj tr) tx.seg →
+        ∃ k t, i < k ∧ k < tr.length ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
+          (r.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤ (t : Rat))
+    (hopened : tx.seg.isInitialSyn = true → openedActively (entries inc.log) = true)
+    (hpush : tcpEndpointConfig.pushFlags = false →
+      0 < newOctets inc.agreed (proj (entries inc.log)) tx.seg →
+      queued inc.agreed (entries inc.log ++ [Entry.sent tx (rowSendMore row inc.pair)]) = 0 →
+      tx.seg.header.flags.psh = true)
+    (hsend_data : let p := proj (entries inc.log)
+      ∀ i < tx.seg.data.length, sentBefore inc.agreed p (tx.seg.firstDataSeq + UInt32.ofNat i) = false →
+        (sendStream (entries inc.log))[sentNew inc.agreed (entries inc.log) +
+          newIndex inc.agreed p tx.seg i]? = some (tx.seg.data.getD i 0))
+    (hr2 : let a := inc.agreed
+      let tr := entries inc.log
+      ∀ y, occupies tx.seg y = true →
+        outstanding (sndState a (proj tr)) y = true →
+        ¬ (tx.seg.isSynAck = true ∧ (sndState a (proj tr)).iss = some y ∧
+          (ourSyns (proj tr)).any (·.isSynAck) = false) →
+        ∀ r2, (thresholds tcpEndpointConfig a tr y).2 = some r2 →
+          (match r2 with
+           | .count n => (effectiveTransmissions a tr y).1 < n
+           | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
+              reached a tr y tx.t r2 = false) ∨
+          probesAnswered a (proj tr) = true)
+    (hretx_tim : TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
+      tcpEndpointConfig.rto inc.agreed (entries inc.log) tx)
+    (hr1_ok : streamSend inc.agreed inc.proto tx.seg = true →
+      R1Ok tcpEndpointConfig inc.agreed (entries inc.log ++ [Entry.sent tx (rowSendMore row inc.pair)]))
+    (htimes : EntryTimesOk (entries inc.log ++ [.sent tx (rowSendMore row inc.pair)]))
+    (hno_rtt_clear : ∀ e ∈ entries inc.log ++ [.sent tx (rowSendMore row inc.pair)],
+      ∀ t, e ≠ .rttCleared t)
+    (round : RecoveryRoundOk inc.agreed
+      (entries inc.log ++ [.sent tx (rowSendMore row inc.pair)]) tcpEndpointConfig.rto)
+    (hcwnd :
+      let p := proj (entries inc.log)
+      streamSend inc.agreed p tx.seg = true → tx.seg.data ≠ [] → established inc.agreed p = true →
+      ∃ c, congestionNow (entries inc.log) = some c ∧ tx.seg.data.length ≤ c.smss ∧
+        (firstDataAcked inc.agreed p = false → recoveryEntered inc.agreed (entries inc.log) = false → 0 < newOctets inc.agreed p tx.seg →
+          limitedTransmitSend inc.agreed (entries inc.log) tx.seg = false →
+          let iwSegs := if synLost p then 1 else initialWindowSegments c.smss
+          (((prefixes (entries inc.log)).filter fun q => match q.2 with
+            | .sent t _ => established inc.agreed (proj q.1) && streamSend inc.agreed (proj q.1) t.seg &&
+                0 < newOctets inc.agreed (proj q.1) t.seg && !limitedTransmitSend inc.agreed q.1 t.seg
+            | _ => false).length) < iwSegs) ∧
+        ∀ i < tx.seg.data.length, CwndOctetOk inc.agreed (entries inc.log) tx.seg c i)
+    (htw_data : row.state = .TimeWait → tx.seg.data = []) :
+    SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened := by
+  -- the seven closures the log holds (`RowMatchesInc.stream_closed`), read at the send; the two
+  -- ECN-Echo ones outside TIME-WAIT, where the send carries no text
+  have hsc : StreamClosed (some (rowNet row.ends.network)) inc.agreed (entries inc.log) := by
+    rw [← hnet]; exact hrm0.stream_closed
+  have htw_of : ¬ row.state = .TimeWait → twLive inc.agreed (proj (entries inc.log)) = false := by
+    intro hne
+    have h := (hrm0.state_sync hft).1
+    show (timeWait inc.agreed inc.proto && _) = false
+    rw [h]
+    cases hs : row.state <;> first | exact absurd hs hne | rfl
+  have newData_of_data_nil : ∀ {s : Segment}, s.data = [] → newData inc.agreed (proj (entries inc.log)) s = false := by
+    intro s hs; unfold newData; rw [hs]; simp
+  have hopen_loc := emit_open_local_addr row inc.pair (rowNet row.ends.network) hnet
+  have hipf := emit_ipFields_of_routeFree hrm0 ⟨hroute_free.2, hroute_free.1⟩
+  have hlocAddr := emit_locAddr_of_consistent row inc.pair (rowNet row.ends.network)
+    (entries inc.log) hnet hloc_cons.1 hloc_cons.2
+  have hurg : tx.seg.header.flags.rst = false → tx.seg.header.flags.syn = false →
+      keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
+      ∀ iss, (sndState inc.agreed inc.proto).iss = some iss →
+        match urgentEndOffset (entries inc.log) with
+        | none => tx.loc.sndUp = none
+        | some off =>
+          let segOff := segStreamOffset inc.agreed inc.proto tx.seg.header.seq
+          if ackedStreamOffset inc.agreed inc.proto < off ∧ segOff < off then
+            if off - segOff < 2 ^ 31 then tx.loc.sndUp = some (iss + 1 + UInt32.ofNat off)
+            else
+              ∃ up, tx.loc.sndUp = some up ∧
+                lt32 tx.seg.header.seq up = true ∧ 65536 ≤ (up - tx.seg.header.seq).toNat
+          else tx.loc.sndUp = none := by
+    cases hua : row.incarnation.send_cold.urgent_active
+    · exact emit_sendUrg_of_inactive hft hrm0 hua hloc
+    · exact hurg_active hua
+  by_cases hs : streamSend inc.agreed inc.proto tx.seg = true
+  · exact
+      { retxTim_new := hretx_tim
+        timResend_new := htim_resend
+        r1_ok := hr1_ok hs
+        r2_new := fun _ => hr2
+        keepAlive_new := hka
+        congRec_new_tim := fun i t hi ht he hc ho hp _ _ =>
+          TcpLayerTopStreamClosedTim.StreamClosed.congRec_new_tim hsc i t hi ht he hc ho hp
+        congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ _ =>
+          TcpLayerTopStreamClosed.StreamClosed.congRec_new_ack hsc i r m' hi hr ha hir hln pc hpc
+        congRec_new_pmtu := fun i t lim hi hp pc hpc hlt _ _ =>
+          TcpLayerTopStreamClosed.StreamClosed.congRec_new_pmtu hsc config.receive_bytes key
+            i t lim hi hp pc hpc hlt
+        cwndBnd_new := fun stream data live => by
+          obtain ⟨c, seen, len, count, bound⟩ := hcwnd stream data live
+          refine ⟨c, seen, len, ?_, bound⟩
+          intro first entered fresh ordinary
+          have old := count first entered fresh ordinary
+          convert old using 2
+          apply iff_of_eq
+          dsimp only
+          congr 3
+          funext pair
+          rcases pair with ⟨history, event⟩
+          cases event <;> rfl
+        eceTim_new := hece_tim
+        ecnResp_new := fun i r m' pc hi hr hp hece he hm hpc hnr _ hd =>
+          TcpLayerTopStreamClosed.StreamClosed.ecnResp_new hsc (htw_of (fun h => hd (htw_data h)))
+            i r m' pc hi hr hp hece he hm hpc hnr
+        cwndRed_new_cong := fun i t c pc hi he hpc hlt hdef hect _ _ _ =>
+          TcpLayerTopStreamClosed.StreamClosed.cwndRed_new_cong hsc i t c pc hi he hpc hlt hdef hect
+        cwndRed_new_tim := fun i t hi ht he hect ho hp _ _ _ =>
+          TcpLayerTopStreamClosedTim.StreamClosed.cwndRed_new_tim hsc i t hi ht he hect ho hp
+        cwndRed_new_ece := fun i r m' pc hi hr hp hece he hm hect hpc hcw hred _ hnew _ =>
+          TcpLayerTopStreamClosed.StreamClosed.cwndRed_new_ece hsc
+            (htw_of (fun h => by rw [newData_of_data_nil (htw_data h)] at hnew; cases hnew))
+            i r m' pc hi hr hp hece he hm hect hpc hcw hred
+        sendUrg_new := hurg
+        winUpd_new := hwu
+        open_local_addr := hopen_loc
+        open_source_sel := emit_open_source_sel_of_no_wildcard (rowNet row.ends.network)
+          (entries inc.log) tx (rowSendMore row inc.pair) hno_wild
+        open_refused := TcpLayerTopStreamOpenRefused.open_refused_of_opened
+          (rowNet row.ends.network) (entries inc.log) tx hopened
+        push_new := hpush
+        ipFields_new := hipf
+        recovery_round_ok := round
+        lossRec7_ok := TcpLayerTopLossRec7OfRound.lossRec7_of_round_noClear
+          (by norm_num [tcpEndpointConfig]) (by norm_num [tcpEndpointConfig])
+          round htimes hno_rtt_clear
+        locAddr_new := hlocAddr
+        sendData_new := fun _ => hsend_data
+        isn_new := hisn
+        finAfter_new := fun hfin hrst =>
+          emit_finAfter_obl hft hrm0 hfinOk hseq_le_max (hbuf_lt (hfin_bit.symm.trans hfin))
+            hseq hdlen hsyn_bit hfin_bit (hfin_cursor hfin) hfin hrst }
+  · have hns : streamSend inc.agreed inc.proto tx.seg = false := Bool.eq_false_iff.mpr hs
+    exact emit_sentObl_nonStream (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)
+      hns hno_rst hR1 hLR hopen_loc hno_wild hipf hlocAddr hka hwu hurg
+
+/-- `hfin_cursor` of an emitted segment with the FIN bit: either our SYN is
+acknowledged, or (SND.UNA = ISS) no text is queued or planned and the text start
+ISS + 1 is at or below SND.MAX. At SND.UNA = ISS the row is SYN-SENT, SYN-RECEIVED,
+FIN-WAIT-1 or CLOSING (`RowsInv.syn_una_iss_sync`); SYN-SENT plans no FIN
+(`PlanFlagFacts.synSent_only`); the send buffer is empty in SYN-RECEIVED (`hsr`), in
+FIN-WAIT-1 (`RowMatchesInc.syn_unacked_no_text`) and in CLOSING
+(`RowReads.closing_no_text`), so `FinOk` leaves no text. A queued FIN goes at
+SND.NXT, past ISS (`PlanFlagFacts.fin_queued_at_next`); a sent FIN goes again at its
+own position (`hres`), which is the text start (`slot_wf`); either way at or below
+SND.MAX (`seq_le_max`). -/
+theorem emitStep_hfin_cursor {B E : Type} {row : conn.Conn B E} {pl : output.Plan}
+    (hff : PlanFlagFacts row pl)
+    (hfinOk : TcpLayerSegmentFin.FinOk row pl)
+    (hseq_max : pl.seq.val ≤ row.incarnation.send.max.val)
+    (hiss_una : row.send.iss.val ≤ row.send.una.val)
+    (huna_nxt : row.send.una.val ≤ row.send.next.val)
+    (hfin_at : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+      row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val)
+    (hsync : row.send.una = row.send.iss →
+      row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨
+        row.state = .Closing)
+    (hsr : row.state = .SynReceived → row.send.una = row.send.iss →
+      pl.flags.val.testBit 0 = true → row.send_buffer.len = 0#usize)
+    (hfw : row.state = .FinWait1 → row.send.una = row.send.iss →
+      row.send_buffer.len = 0#usize)
+    (hcl : TcpLayerTopRowReads.ClosingNoText row)
+    (hres : ∀ at0, row.incarnation.send.fin = conn.Fin.Sent at0 →
+      pl.flags.val.testBit 0 = true → pl.seq.val + pl.text.val = at0.val) :
+    pl.flags.val.testBit 0 = true →
+    row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
+    (pl.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
+      textStart row ≤ pl.seq.val ∧ pl.seq.val ≤ row.incarnation.send.max.val) := by
+  intro hbit
+  by_cases hu : row.send.una = row.send.iss
+  · right
+    have huv : row.send.una.val = row.send.iss.val := congrArg UScalar.val hu
+    have hlen : row.send_buffer.len = 0#usize := by
+      rcases hsync hu with h | h | h | h
+      · have h0 := (hff.synSent_only h).2.1
+        rw [h0] at hbit; cases hbit
+      · exact hsr h hu hbit
+      · exact hfw h hu
+      · exact hcl h hu
+    have hlenv : row.send_buffer.len.val = 0 := by rw [hlen]; rfl
+    obtain ⟨hnone, -, huna_seq, -, hpos⟩ := hfinOk hbit
+    have huna_seq' : row.send.una.val ≤ pl.seq.val := huna_seq
+    have htext : pl.text.val = 0 := by
+      by_contra hne
+      have h1 : pl.seq.val + pl.text.val ≤ row.send.una.val + row.send_buffer.len.val :=
+        hpos (Nat.pos_of_ne_zero hne)
+      omega
+    have hiss_seq : row.send.iss.val + 1 ≤ pl.seq.val := by
+      cases hf : row.incarnation.send.fin with
+      | None => exact absurd hf hnone
+      | Queued =>
+        obtain ⟨hseq, hne⟩ := hff.fin_queued_at_next hbit hf
+        have hseqv : pl.seq.val = row.send.next.val := by rw [hseq]
+        have hne' : row.send.next.val ≠ row.send.iss.val := fun h =>
+          hne (UScalar.eq_of_val_eq h)
+        omega
+      | Sent at0 =>
+        have h1 := hres at0 hf hbit
+        have h2 := hfin_at at0 hf (by omega)
+        unfold textStart at h2
+        omega
+    refine ⟨htext, hlenv, ?_, hseq_max⟩
+    unfold textStart
+    show max row.send.una.val (row.send.iss.val + 1) ≤ pl.seq.val
+    omega
+  · left
+    have hne : row.send.una.val ≠ row.send.iss.val := fun h => hu (UScalar.eq_of_val_eq h)
+    show row.send.iss.val < row.send.una.val
+    omega
+
+end ValidSentAndMinimalResidual
+
+#print axioms isnClockOk_tcp
+
+#print axioms valid_sent_of_minimal
+
+#print axioms sent_obl_of_minimal
+
+end TcpLayerTopTimersRowEmitResidual

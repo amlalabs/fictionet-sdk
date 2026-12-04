@@ -5,10 +5,9 @@ import LinkLayerState
 import IpLayerPads
 import IpLayerTop
 import UdpLayerTop
-import TcpLayerTop
-import TcpLayerTopPhases
-import TcpLayerTopAssemblyDischarges
-
+import TcpLayer.Top.CallForm
+import TcpLayer.Top.Phases
+import TcpLayer.Top.Assembly.Discharges
 /-! # Core bridges & parameterized stack proofs for `fictionet-net` (`NetTopCore`)
 
 Proves every constructor decomposition, storage law, seam lemma, `sizedDown`

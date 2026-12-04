@@ -1,26 +1,25 @@
 import RfcAcceptance
-import TcpLayerStepClock
+import TcpLayer.Effect.Tcp.StepClock
 import Endpoints
-import TcpLayerAcceptable
-import TcpLayerUser
-import TcpLayerArrive
-import TcpLayerSegmentOut
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.User
+import TcpLayer.Lemmas.Arrive
+import TcpLayer.Lemmas.Segment.Out
 import TcpSegmentCheck
-import TcpLayerHost
-import TcpLayerIcmp
-import TcpLayerDispatch
-import TcpLayerSynSent
-import TcpLayerCongestion
-import TcpLayerCalls
-import TcpLayerCubic
-import TcpLayerNewReno
-import TcpLayerSackEcn
-import TcpLayerScoreboard
-import TcpLayerSackRecovery
-import TcpLayerTier1
-import TcpLayerTop
-import TcpLayerTopAssembly
-
+import TcpLayer.Lemmas.Host
+import TcpLayer.Step.Icmp
+import TcpLayer.Lemmas.Dispatch
+import TcpLayer.Lemmas.SynSent
+import TcpLayer.Lemmas.Congestion
+import TcpLayer.Lemmas.Calls
+import TcpLayer.Lemmas.Cubic
+import TcpLayer.Lemmas.NewReno
+import TcpLayer.Lemmas.SackEcn
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Sack.Recovery
+import TcpLayer.Lemmas.Tier1
+import TcpLayer.Top.CallForm
+import TcpLayer.Top.Assembly
 /-! # RFC acceptance: the TCP layer
 
 The top theorems of `layers/tcp`, each checked against the TCP spec
