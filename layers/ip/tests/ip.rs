@@ -938,6 +938,65 @@ fn any_ip_accepts_routed_unicast_v4_and_v6() {
     assert!(matches!(arrive6(&mut l, &pkt6), Arrival::Up(_)));
 }
 
+/// Under `any_ip`, a host that takes a datagram for an address it does not
+/// hold, because the address's route points at one of its own, answers
+/// from that address: the reply's next hop is the peer on the host's own
+/// prefix, not the host itself. Without `any_ip` the same source is
+/// refused, as a source not assigned to the host (RFC 1122 3.2.1.3).
+#[test]
+fn any_ip_answers_from_the_address_it_took() {
+    let mut l = ip();
+    let site = 0xc633_6405;
+    let site6 = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
+    let reply = send(site, YOU);
+    let mut reply6 = send(site, YOU);
+    reply6.source = Address::v6(site6);
+    reply6.destination = Address::v6(YOU6);
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc633_6400,
+        prefix_len: 24,
+        gateway: ME,
+        expires_at: u64::MAX,
+    }));
+    assert!(l.host.add_route6(Route6 {
+        prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
+        prefix_len: 48,
+        gateway: ME6,
+        expires_at: u64::MAX,
+    }));
+    assert!(matches!(
+        l.header(&reply),
+        Sending::Never(SendRefusal::Arguments)
+    ));
+    assert!(matches!(l.header(&reply6), Sending::Later));
+
+    l.host.config.any_ip = true;
+    l.configured();
+    assert!(matches!(
+        arrive4(&mut l, &v4(6, YOU, site, &[0; 20])),
+        Arrival::Up(_)
+    ));
+    let h = now(l.header(&reply));
+    assert_eq!(h.requested.next_hop, Address::v4(YOU));
+    let mut out = vec![0u8; h.requested.bytes as usize];
+    l.wrap(0, &reply, &mut out);
+    let w = header4(&out).unwrap();
+    assert_eq!((w.source, w.destination), (site, YOU));
+
+    assert!(matches!(
+        arrive6(&mut l, &v6(6, YOU6, site6, &[0; 20])),
+        Arrival::Up(_)
+    ));
+    let h = now(l.header(&reply6));
+    assert_eq!(h.requested.next_hop, Address::v6(YOU6));
+
+    // A source no route gives to the host stays refused.
+    assert!(matches!(
+        l.header(&send(0xcb00_7109, YOU)),
+        Sending::Never(SendRefusal::Arguments)
+    ));
+}
+
 #[test]
 fn rfc6724_source_selection_and_multihomed_v4() {
     let ll = Cidr6 {

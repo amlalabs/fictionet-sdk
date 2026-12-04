@@ -90,7 +90,7 @@ impl<M: Memory> Host<M> {
     /// unexpired static route points to one of this node's own IPv6 addresses.
     #[cold]
     #[inline(never)]
-    fn any_ip_ours6(&self, destination: u128) -> bool {
+    pub(crate) fn any_ip_ours6(&self, destination: u128) -> bool {
         if !self.config.any_ip {
             return false;
         }

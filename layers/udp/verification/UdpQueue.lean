@@ -453,10 +453,12 @@ theorem holds_total (s4 : U32) (s6 : U128) (ad : memory.Addresses)
   rcases a with o | o
   · obtain ⟨g, hg, -⟩ := group4_spec s4
     obtain ⟨h, hh, -⟩ := held4_spec ad.v4 (core.num.U32.from_be_bytes o)
-    exact ⟨_, by simp only [lift, bind_ok, hg, hh]; rfl⟩
+    obtain ⟨g', hg', -⟩ := group4_spec (core.num.U32.from_be_bytes o)
+    exact ⟨_, by simp only [lift, bind_ok, hg, hh, hg']; rfl⟩
   · obtain ⟨g, hg, -⟩ := group6_spec s6
     obtain ⟨h, hh, -⟩ := held6_spec ad.v6 (core.num.U128.from_be_bytes o)
-    exact ⟨_, by simp only [lift, bind_ok, hg, hh]; rfl⟩
+    obtain ⟨g', hg', -⟩ := group6_spec (core.num.U128.from_be_bytes o)
+    exact ⟨_, by simp only [lift, bind_ok, hg, hh, hg']; rfl⟩
 
 theorem check_total (s4 : U32) (s6 : U128) (ad : memory.Addresses)
     (a : fictionet_core.addresses.Address) : ∃ sc, check s4 s6 ad a = ok sc := by

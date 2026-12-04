@@ -44,12 +44,16 @@ def holds
     let n ← lift (core.num.U32.from_be_bytes o)
     let b ← group4 source4
     let b1 ← held4 addresses.v4 n
-    ok ((((source4 != 0#u32) && (¬ b)) && (n = source4)) || b1)
+    let b2 ← group4 n
+    ok (((((source4 != 0#u32) && (¬ b)) && (n = source4)) || b1) ||
+      ((addresses.any_ip && (n != 0#u32)) && (¬ b2)))
   | fictionet_core.addresses.Address.V6 o =>
     let n ← lift (core.num.U128.from_be_bytes o)
     let b ← group6 source6
     let b1 ← held6 addresses.v6 n
-    ok ((((source6 != 0#u128) && (¬ b)) && (n = source6)) || b1)
+    let b2 ← group6 n
+    ok (((((source6 != 0#u128) && (¬ b)) && (n = source6)) || b1) ||
+      ((addresses.any_ip && (n != 0#u128)) && (¬ b2)))
 
 /-- [fictionet_layer_udp::check]:
     Source: 'layers/udp/src/lib.rs' -/

@@ -53,6 +53,63 @@ pub const MESSAGE_BYTES: usize = QUEUE * MESSAGE_MAX;
 /// The most addresses an interface holds, matching smoltcp's default.
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_layer_link::IPV4_BROADCASTS;
 
+/// The most routes of each family an interface holds besides the
+/// prefixes of its own addresses: as many as IP's static route table.
+pub const IFACE_MAX_ROUTE_COUNT: usize = IP_ROUTES;
+
+/// What [`Stack::configure`] routes by.
+///
+/// The IPv4 and IPv6 default gateways (`0` for none), and the static
+/// routes IP searches before them, longest prefix first and only until
+/// each expires. Under `any_ip`
+/// a static route whose gateway is one of the host's own addresses makes
+/// IP take datagrams for its prefix ([`Stack::set_any_ip`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Routing {
+    /// The IPv4 default gateway, or `0`.
+    pub gateway4: u32,
+    /// The IPv6 default router, or `0` for the one Router Discovery finds.
+    pub gateway6: u128,
+    /// The static IPv4 routes, the first `routes4_len` of them.
+    pub routes4: [Route4; IFACE_MAX_ROUTE_COUNT],
+    /// How many of `routes4` are routes.
+    pub routes4_len: usize,
+    /// The static IPv6 routes, the first `routes6_len` of them.
+    pub routes6: [Route6; IFACE_MAX_ROUTE_COUNT],
+    /// How many of `routes6` are routes.
+    pub routes6_len: usize,
+}
+
+impl Routing {
+    /// No gateway and no static route.
+    pub const NONE: Self = Self {
+        gateway4: 0,
+        gateway6: 0,
+        routes4: [NO_ROUTE4; IFACE_MAX_ROUTE_COUNT],
+        routes4_len: 0,
+        routes6: [NO_ROUTE6; IFACE_MAX_ROUTE_COUNT],
+        routes6_len: 0,
+    };
+}
+
+/// Replaces IP's static routes with `routing`'s.
+#[cold]
+#[inline(never)]
+fn install_routes(host: &mut fictionet_layer_ip::Host<IpArena>, routing: &Routing) {
+    host.clear_routes4();
+    let mut at = 0;
+    while (at < routing.routes4_len) & (at < IFACE_MAX_ROUTE_COUNT) {
+        let _ = host.add_route4(routing.routes4[at]);
+        at += 1;
+    }
+    host.clear_routes6();
+    let mut at = 0;
+    while (at < routing.routes6_len) & (at < IFACE_MAX_ROUTE_COUNT) {
+        let _ = host.add_route6(routing.routes6[at]);
+        at += 1;
+    }
+}
+
 /// The IP layer's memory in a [`Stack`]: fixed-size arrays for every table
 /// and byte arena, requiring no heap allocation.
 pub struct IpArena;
@@ -176,7 +233,7 @@ const fn addresses_hash(addresses: &UdpAddresses) -> u64 {
             ^ rotl64((v6[at] >> 64) as u64, 47);
         at += 1;
     }
-    h
+    h ^ (addresses.any_ip as u64)
 }
 
 /// Builds the stack's link layer on arrays of the default sizes.
@@ -315,8 +372,7 @@ impl Stack {
             0,
             &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
             0,
-            0,
-            0,
+            &Routing::NONE,
         );
         Some(stack)
     }
@@ -456,6 +512,26 @@ impl Stack {
         self.ip.host.config.reassembly_timeout_ms
     }
 
+    /// Whether IP takes datagrams for addresses it does not hold whose
+    /// static route points at one of its own ([`Stack::set_any_ip`]).
+    #[must_use]
+    pub const fn any_ip(&self) -> bool {
+        self.ip.host.config.any_ip
+    }
+
+    /// Turns `any_ip` on or off. With it on, IP takes a unicast datagram
+    /// for an address it does not hold when that address's longest-prefix
+    /// static route points at one of the host's own addresses, and answers
+    /// from that address; UDP then leaves such a source to IP. It is
+    /// outside the RFC host model (RFC 1122 3.2.1.3), so `Ip::build`, which
+    /// the proofs start from, never turns it on.
+    #[cold]
+    #[inline(never)]
+    pub fn set_any_ip(&mut self, any_ip: bool) {
+        self.ip.host.config.any_ip = any_ip;
+        self.configure6();
+    }
+
     /// Sets the packet reassembly timeout in milliseconds.
     pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) {
         self.ip.host.config.reassembly_timeout_ms = timeout_ms;
@@ -473,8 +549,9 @@ impl Stack {
         }
     }
 
-    /// Applies IPv4/IPv6 interface addresses and default gateways to the link
-    /// and IP layers at the stack's current monotonic clock (`last_now`).
+    /// Applies IPv4/IPv6 interface addresses, default gateways and static
+    /// routes to the link and IP layers at the stack's current monotonic
+    /// clock (`last_now`).
     #[cold]
     #[inline(never)]
     pub fn configure(
@@ -483,8 +560,7 @@ impl Stack {
         addrs4_len: usize,
         addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT],
         addrs6_len: usize,
-        gateway4: u32,
-        gateway6: u128,
+        routing: &Routing,
     ) {
         let now = self.last_now;
         let len4 = if addrs4_len < IFACE_MAX_ADDR_COUNT {
@@ -499,7 +575,7 @@ impl Stack {
         };
         self.addrs6 = *addrs6;
         self.addrs6_len = len6;
-        self.gateway6 = gateway6;
+        self.gateway6 = routing.gateway6;
 
         let host = &mut self.ip.host;
         host.v4_len = 0;
@@ -547,7 +623,8 @@ impl Stack {
                 link.request(now, AddressRequest::Withdraw(held));
             }
         }
-        host.config.gateway4 = gateway4;
+        host.config.gateway4 = routing.gateway4;
+        install_routes(host, routing);
         self.ip.configured();
         self.configure6();
         if self.link.owed_up_len > 0 {
@@ -752,7 +829,11 @@ impl Stack {
             }
             at += 1;
         }
-        UdpAddresses { v4, v6 }
+        UdpAddresses {
+            v4,
+            v6,
+            any_ip: host.config.any_ip,
+        }
     }
 
     /// The IP size response for a UDP query. Both counts include the UDP header.
@@ -1184,8 +1265,7 @@ mod tests {
             0,
             &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
             0,
-            0,
-            0,
+            &Routing::NONE,
         );
         assert!(!stack.ip.host.redirect4_set);
     }
@@ -1205,7 +1285,7 @@ mod tests {
             address: source,
             prefix: 64,
         };
-        stack.configure(&addresses4, 1, &addresses6, 1, 0, 0);
+        stack.configure(&addresses4, 1, &addresses6, 1, &Routing::NONE);
         assert!(stack.ip.host.holds6(source));
 
         assert!(

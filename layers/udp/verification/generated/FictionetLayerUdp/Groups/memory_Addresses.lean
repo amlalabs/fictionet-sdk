@@ -24,5 +24,6 @@ namespace fictionet_layer_udp
 structure memory.Addresses where
   v4 : Array Std.U32 4#usize
   v6 : Array Std.U128 4#usize
+  any_ip : Bool
 
 end fictionet_layer_udp

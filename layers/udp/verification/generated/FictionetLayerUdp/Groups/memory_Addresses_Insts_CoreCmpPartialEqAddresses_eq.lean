@@ -24,13 +24,16 @@ namespace fictionet_layer_udp
     Visibility: public -/
 def memory.Addresses.Insts.CoreCmpPartialEqAddresses.eq
   (self : memory.Addresses) (other : memory.Addresses) : Result Bool := do
-  let b ←
-    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU32 self.v4
-      other.v4
-  if b
+  if self.any_ip = other.any_ip
   then
-    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU128 self.v6
-      other.v6
+    let b ←
+      core.array.equality.PartialEqArray.eq core.cmp.PartialEqU32 self.v4
+        other.v4
+    if b
+    then
+      core.array.equality.PartialEqArray.eq core.cmp.PartialEqU128 self.v6
+        other.v6
+    else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::Addresses> for fictionet_layer_udp::memory::Addresses}]

@@ -1222,7 +1222,7 @@ impl<M: Memory> Host<M> {
     /// extension-header or `IPsec` next-header value, the unspecified source
     /// outside address initialization, or a source the interface does not
     /// hold (RFC 4862 5.4: a tentative address is not assigned to an
-    /// interface).
+    /// interface) and does not take datagrams for under `any_ip`.
     fn route6_for(
         &self,
         send: &Send,
@@ -1252,11 +1252,30 @@ impl<M: Memory> Host<M> {
             {
                 return Ok(Some(Address::v6(hop)));
             }
-            if !self.holds6(source) {
+            if !self.holds6(source) && !self.any_ip_ours6(source) {
                 return Err(Sending::Later);
             }
         }
         Ok(self.next_hop6(destination))
+    }
+
+    /// The IPv4 header for a send from `source`, an address the host does
+    /// not hold and takes datagrams for under `any_ip`, to `destination`:
+    /// the source has no prefix of its own, so the next hop is the one for
+    /// `destination` alone, on-link when it is inside one of the host's
+    /// prefixes ([`Host::next_hop4_v4_at`]). The destination rules are
+    /// `header_for`'s.
+    #[cold]
+    #[inline(never)]
+    fn header_any_ip4(&self, send: &Send, destination: u32) -> Sending<Frame<u32>, SendRefusal> {
+        if (destination >> 24 == 0) | (destination >> 24 == 127) {
+            return Sending::Never(SendRefusal::Arguments);
+        }
+        let hop = match self.next_hop4_v4_at(destination, self.now) {
+            Some(nh) => Some(Address::v4(nh)),
+            None => None,
+        };
+        header_to(send, v4::HEADER, self.payload_max4(destination), hop)
     }
 
     /// The header for a transport's unit sent with `send`: its length and
@@ -1269,6 +1288,9 @@ impl<M: Memory> Host<M> {
     /// IPv4 destination, RFC 1122 3.2.1.3 and 3.2.1.7), a destination with
     /// no route, or a datagram longer than its length field or MTU
     /// permits. IPv4 uses the current path MTU and sends atomic datagrams.
+    /// Under `any_ip` a source the host takes datagrams for (its route
+    /// points at one of the host's own addresses) counts as assigned to
+    /// it, so the host answers from the address it was asked at.
     #[must_use]
     #[allow(
         clippy::inline_always,
@@ -1296,6 +1318,9 @@ impl<M: Memory> Host<M> {
                         return Sending::Never(SendRefusal::Arguments);
                     }
                 } else if !self.holds4(source) {
+                    if self.any_ip_ours4(source) {
+                        return self.header_any_ip4(send, destination);
+                    }
                     return Sending::Never(SendRefusal::Arguments);
                 }
                 if (destination >> 24 == 0) | (destination >> 24 == 127) {

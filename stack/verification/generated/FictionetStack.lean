@@ -18,6 +18,8 @@ public import FictionetStack.Groups.facade_SlotBounds
 public import FictionetStack.Groups.REASSEMBLY_DATA
 public import FictionetStack.Groups.MESSAGE_BYTES
 public import FictionetStack.Groups.IFACE_MAX_ADDR_COUNT
+public import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
+public import FictionetStack.Groups.Routing
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.key_of_seed_loop
 public import FictionetStack.Groups.next_random
@@ -49,6 +51,8 @@ public import FictionetStack.Groups.Stack_link_mtu
 public import FictionetStack.Groups.Stack_path_mtu
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.Stack_reassembly_timeout_ms
+public import FictionetStack.Groups.Stack_any_ip
+public import FictionetStack.Groups.Stack_set_any_ip
 public import FictionetStack.Groups.Stack_set_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_set_ethernet_addr
 public import FictionetStack.Groups.Stack_sync6

@@ -1,10 +1,11 @@
 //! Pure smoltcp-compatible interface container types (`Config`, `IpAddrs`,
-//! `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
+//! `Route`, `RouteList`, `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
 //! `SocketStorage`, `SocketHandle`).
 
 #[cfg(feature = "socket-dns")]
 use fictionet_core::Stream;
-use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
+use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, Route4, Route6};
+use fictionet_stack::Routing;
 use fictionet_stack::facade::micros_to_ms;
 
 use crate::socket::Socket;
@@ -160,12 +161,149 @@ impl core::ops::DerefMut for IpAddrs {
     }
 }
 
-/// The routes: default gateways.
-#[derive(Debug, Clone, Copy, Default)]
+/// The most routes an interface holds: as many as IP's table of static
+/// routes of one family.
+pub const IFACE_MAX_ROUTE_COUNT: usize = fictionet_stack::IFACE_MAX_ROUTE_COUNT;
+
+/// A prefix of addresses reached through a router, as smoltcp's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Route {
+    /// The prefix.
+    pub cidr: IpCidr,
+    /// The router it is reached through.
+    pub via_router: IpAddress,
+    /// Until when the route is preferred; `None` means forever. Kept for
+    /// smoltcp's shape: IP prefers no route over another.
+    pub preferred_until: Option<Instant>,
+    /// When the route expires; `None` means forever.
+    pub expires_at: Option<Instant>,
+}
+
+/// `0.0.0.0/0`.
+const IPV4_DEFAULT: IpCidr = IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0);
+/// `::/0`.
+const IPV6_DEFAULT: IpCidr = IpCidr::new(IpAddress::Ipv6(Ipv6Address::UNSPECIFIED), 0);
+
+impl Route {
+    /// A route to `0.0.0.0/0` through `gateway` that never expires.
+    #[must_use]
+    pub const fn new_ipv4_gateway(gateway: Ipv4Address) -> Self {
+        Self {
+            cidr: IPV4_DEFAULT,
+            via_router: IpAddress::Ipv4(gateway),
+            preferred_until: None,
+            expires_at: None,
+        }
+    }
+
+    /// A route to `::/0` through `gateway` that never expires.
+    #[must_use]
+    pub const fn new_ipv6_gateway(gateway: Ipv6Address) -> Self {
+        Self {
+            cidr: IPV6_DEFAULT,
+            via_router: IpAddress::Ipv6(gateway),
+            preferred_until: None,
+            expires_at: None,
+        }
+    }
+
+    /// Whether the route is the IPv4 default route.
+    #[must_use]
+    pub fn is_ipv4_gateway(&self) -> bool {
+        self.cidr == IPV4_DEFAULT
+    }
+
+    /// Whether the route is the IPv6 default route.
+    #[must_use]
+    pub fn is_ipv6_gateway(&self) -> bool {
+        self.cidr == IPV6_DEFAULT
+    }
+}
+
+/// The interface's routes: a fixed list, as smoltcp's `heapless::Vec`.
+#[derive(Debug, Clone, Copy)]
+pub struct RouteList {
+    len: usize,
+    view: [Route; IFACE_MAX_ROUTE_COUNT],
+}
+
+impl RouteList {
+    const fn new() -> Self {
+        Self {
+            len: 0,
+            view: [Route::new_ipv4_gateway(Ipv4Address::UNSPECIFIED); IFACE_MAX_ROUTE_COUNT],
+        }
+    }
+
+    /// Adds `route` at the end.
+    ///
+    /// # Errors
+    ///
+    /// `route` back when the list is full.
+    pub const fn push(&mut self, route: Route) -> Result<(), Route> {
+        if self.len == IFACE_MAX_ROUTE_COUNT {
+            return Err(route);
+        }
+        self.view[self.len] = route;
+        self.len += 1;
+        Ok(())
+    }
+
+    /// Removes and gives the route at `at`, moving the ones after it down.
+    ///
+    /// # Panics
+    ///
+    /// When `at` is past the end.
+    pub fn remove(&mut self, at: usize) -> Route {
+        assert!(at < self.len, "no route at {at}");
+        let route = self.view[at];
+        self.view.copy_within(at + 1..self.len, at);
+        self.len -= 1;
+        route
+    }
+
+    /// Removes every route.
+    pub const fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    /// Removes and gives the last route.
+    pub const fn pop(&mut self) -> Option<Route> {
+        if self.len == 0 {
+            return None;
+        }
+        self.len -= 1;
+        Some(self.view[self.len])
+    }
+}
+
+impl core::ops::Deref for RouteList {
+    type Target = [Route];
+    #[inline]
+    fn deref(&self) -> &[Route] {
+        &self.view[..self.len]
+    }
+}
+
+impl core::ops::DerefMut for RouteList {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [Route] {
+        &mut self.view[..self.len]
+    }
+}
+
+/// The routing table, as smoltcp's: the default routes and the routes to
+/// other prefixes, searched by longest prefix and only until each expires.
+#[derive(Debug, Clone, Copy)]
 pub struct Routes {
-    pub(crate) ipv4: Option<Ipv4Address>,
-    pub(crate) ipv6: Option<Ipv6Address>,
+    pub(crate) storage: RouteList,
     pub(crate) changed: bool,
+}
+
+impl Default for Routes {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// The route table is full.
@@ -181,54 +319,133 @@ impl core::fmt::Display for RouteTableFull {
 impl core::error::Error for RouteTableFull {}
 
 impl Routes {
-    /// Sets the IPv4 default gateway; gives the one it replaces.
+    /// An empty table.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            storage: RouteList::new(),
+            changed: false,
+        }
+    }
+
+    /// Changes the routes with `f`.
+    pub fn update<F: FnOnce(&mut RouteList)>(&mut self, f: F) {
+        f(&mut self.storage);
+        self.changed = true;
+    }
+
+    /// Sets the IPv4 default route through `gateway`; gives the one it
+    /// replaces.
     ///
     /// # Errors
     ///
-    /// Never: there is one place.
-    pub const fn add_default_ipv4_route(
+    /// When the table is full.
+    pub fn add_default_ipv4_route(
         &mut self,
         gateway: Ipv4Address,
-    ) -> Result<Option<Ipv4Address>, RouteTableFull> {
+    ) -> Result<Option<Route>, RouteTableFull> {
+        let old = self.remove_default_ipv4_route();
         self.changed = true;
-        Ok(self.ipv4.replace(gateway))
+        match self.storage.push(Route::new_ipv4_gateway(gateway)) {
+            Ok(()) => Ok(old),
+            Err(_) => Err(RouteTableFull),
+        }
     }
 
-    /// Sets the IPv6 default gateway; gives the one it replaces.
+    /// Sets the IPv6 default route through `gateway`; gives the one it
+    /// replaces.
     ///
     /// # Errors
     ///
-    /// Never: there is one place.
-    pub const fn add_default_ipv6_route(
+    /// When the table is full.
+    pub fn add_default_ipv6_route(
         &mut self,
         gateway: Ipv6Address,
-    ) -> Result<Option<Ipv6Address>, RouteTableFull> {
+    ) -> Result<Option<Route>, RouteTableFull> {
+        let old = self.remove_default_ipv6_route();
         self.changed = true;
-        Ok(self.ipv6.replace(gateway))
+        match self.storage.push(Route::new_ipv6_gateway(gateway)) {
+            Ok(()) => Ok(old),
+            Err(_) => Err(RouteTableFull),
+        }
     }
 
-    /// The configured IPv4 default gateway, if any.
+    /// The IPv4 default route, if any.
     #[must_use]
-    pub const fn get_default_ipv4_route(&self) -> Option<Ipv4Address> {
-        self.ipv4
+    pub fn get_default_ipv4_route(&self) -> Option<Route> {
+        self.storage.iter().find(|r| r.is_ipv4_gateway()).copied()
     }
 
-    /// The configured IPv6 default gateway, if any.
+    /// The IPv6 default route, if any.
     #[must_use]
-    pub const fn get_default_ipv6_route(&self) -> Option<Ipv6Address> {
-        self.ipv6
+    pub fn get_default_ipv6_route(&self) -> Option<Route> {
+        self.storage.iter().find(|r| r.is_ipv6_gateway()).copied()
     }
 
-    /// Removes the IPv4 default gateway.
-    pub const fn remove_default_ipv4_route(&mut self) -> Option<Ipv4Address> {
+    /// Removes the IPv4 default route; gives it.
+    pub fn remove_default_ipv4_route(&mut self) -> Option<Route> {
+        let at = self.storage.iter().position(Route::is_ipv4_gateway)?;
         self.changed = true;
-        self.ipv4.take()
+        Some(self.storage.remove(at))
     }
 
-    /// Removes the IPv6 default gateway.
-    pub const fn remove_default_ipv6_route(&mut self) -> Option<Ipv6Address> {
+    /// Removes the IPv6 default route; gives it.
+    pub fn remove_default_ipv6_route(&mut self) -> Option<Route> {
+        let at = self.storage.iter().position(Route::is_ipv6_gateway)?;
         self.changed = true;
-        self.ipv6.take()
+        Some(self.storage.remove(at))
+    }
+
+    /// The routes as [`Stack::configure`] takes them. A default route that
+    /// never expires and goes through a router other than one of `own`'s
+    /// addresses is IP's default gateway (the first of each family); every
+    /// other route goes in IP's table of static routes, which IP searches
+    /// by longest prefix, and which `any_ip` reads for routes that point at
+    /// the host's own addresses. Expiry is IP's, in whole milliseconds: a
+    /// route that smoltcp keeps through the microsecond `expires_at` is kept
+    /// through its millisecond.
+    ///
+    /// [`Stack::configure`]: fictionet_stack::Stack::configure
+    pub(crate) fn routing(&self, own: &[IpCidr]) -> Routing {
+        let mut routing = Routing::NONE;
+        for route in self.storage.iter() {
+            let held = own.iter().any(|c| c.address() == route.via_router);
+            let expires_at = match route.expires_at {
+                Some(t) => micros_to_ms(t.total_micros()).saturating_add(1),
+                None => u64::MAX,
+            };
+            let gateway = !held & route.expires_at.is_none();
+            match (route.cidr.address(), route.via_router) {
+                (IpAddress::Ipv4(prefix), IpAddress::Ipv4(via)) => {
+                    if gateway & (route.cidr.prefix_len() == 0) & (routing.gateway4 == 0) {
+                        routing.gateway4 = via.to_bits();
+                    } else if routing.routes4_len < IFACE_MAX_ROUTE_COUNT {
+                        routing.routes4[routing.routes4_len] = Route4 {
+                            prefix: prefix.to_bits(),
+                            prefix_len: route.cidr.prefix_len(),
+                            gateway: via.to_bits(),
+                            expires_at,
+                        };
+                        routing.routes4_len += 1;
+                    }
+                }
+                (IpAddress::Ipv6(prefix), IpAddress::Ipv6(via)) => {
+                    if gateway & (route.cidr.prefix_len() == 0) & (routing.gateway6 == 0) {
+                        routing.gateway6 = via.to_bits();
+                    } else if routing.routes6_len < IFACE_MAX_ROUTE_COUNT {
+                        routing.routes6[routing.routes6_len] = Route6 {
+                            prefix: prefix.to_bits(),
+                            prefix_len: route.cidr.prefix_len(),
+                            gateway: via.to_bits(),
+                            expires_at,
+                        };
+                        routing.routes6_len += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        routing
     }
 }
 

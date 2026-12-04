@@ -1,5 +1,6 @@
 import FictionetStack
 import NetFacade
+import NetInstallRoutes
 import StackForm
 import LinkLayer.Inv.State
 import IpLayerPads
@@ -578,7 +579,10 @@ private theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
     ip.host.v4_len = 0#usize ∧
     ip.host.v6_len = 0#usize ∧
     ip.host.config = stackIpConfig mtu ∧
-    ip.host.icmp.len = 0#usize := by
+    ip.host.icmp.len = 0#usize ∧
+    ip.host.routes4_len = 0#usize ∧ ip.host.routes6_len = 0#usize ∧
+    ip.host.last4 = (0#u32, none) ∧ ip.host.last4_until = core.num.U64.MAX ∧
+    ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX := by
   unfold fictionet_layer_ip.Ip.new at hnew
   obtain ⟨need, _, hnew⟩ := bind_eq_ok_elim hnew
   obtain ⟨bfit, _, hnew⟩ := bind_eq_ok_elim hnew
@@ -609,7 +613,7 @@ private theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
     simp only [Result.ok.injEq] at hh
     subst hh
     subst howed
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (ip ip_cfg : ArrayIp)
     (hmtu_lo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
@@ -924,7 +928,8 @@ theorem stack_new_parts
       rw [hlim_eq, Std.bind_ok, hcfg_eq, Std.bind_ok] at hipl
       change fictionet_layer_ip.Ip.new IpMem (stackIpConfig mtu) stackIpLimits stackIpArenas =
         ok (some ip) at hipl
-      obtain ⟨hip_v4, hip_v6, hip_cfg, hip_icmp⟩ := ip_new_initial_fields mtu ip hipl
+      obtain ⟨hip_v4, hip_v6, hip_cfg, hip_icmp, hip_r4, hip_r6, hip_l4, hip_l4u, hip_l6, hip_l6u⟩ :=
+        ip_new_initial_fields mtu ip hipl
       have hadv : fictionet_layer_link.Link.advance LinkMem link 0#u64 = ok link := by
         unfold fictionet_layer_link.Link.advance
         rw [Machines.call_time_eq, Machines.callNow_of_lt (by simp [U64.max_eq])]
@@ -1005,8 +1010,18 @@ theorem stack_new_parts
           dsimp only at hip_cfg ⊢
           subst hip_cfg
           rfl
+      have hhost_gw4_id :
+          ({ ip.host with config := { ip.host.config with gateway4 := Routing.NONE.gateway4 } } :
+            ArrayIpHost) = ip.host := by
+        have none4 : Routing.NONE.gateway4 = 0#u32 := by unfold Routing.NONE; rfl
+        rw [none4]
+        exact congrArg (·.host) hip_gw4_id
+      obtain ⟨host1, hinstall, hconf⟩ := bind_eq_ok_elim hconf
+      rw [hhost_gw4_id, NetInstallRoutes.install_routes_none_id ip.host hip_r4 hip_r6 hip_l4 hip_l4u
+        hip_l6 hip_l6u, Result.ok.injEq] at hinstall
+      subst hinstall
       obtain ⟨ip_cfg, hip_configured, hconf⟩ := bind_eq_ok_elim hconf
-      rw [hip_gw4_id] at hip_configured
+      change fictionet_layer_ip.Ip.configured IpMem ip = ok ip_cfg at hip_configured
       rw [hc3, Result.ok.injEq] at hc3_call
       rcases hc3_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -1029,7 +1044,7 @@ theorem stack_new_parts
       obtain ⟨self1, hc6, hconf⟩ := bind_eq_ok_elim hconf
       have hcfg_gw6 : ip_cfg.host.config.gateway6 = 0#u128 := by rw [hcfg_c]; rfl
       obtain ⟨hself1_link, hself1_ip, hself1_now⟩ :=
-        stack_configure6_preserves _ hcfg_v6 hcfg_icmp hcfg_gw6 hcfg_l6 hcfg_l6u rfl rfl hl_rt hc6
+        stack_configure6_preserves _ hcfg_v6 hcfg_icmp hcfg_gw6 hcfg_l6 hcfg_l6u rfl (by unfold Routing.NONE; rfl) hl_rt hc6
       obtain ⟨self2, hself2, hconf⟩ := bind_eq_ok_elim hconf
       have hnot_up : ¬ (self1.link.owed_up_len > 0#usize) := by
         rw [hself1_link, hl_up]; decide +revert

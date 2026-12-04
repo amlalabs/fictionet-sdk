@@ -89,7 +89,7 @@ impl<M: Memory> Host<M> {
     /// unexpired static route points to one of this host's own IPv4 addresses.
     #[cold]
     #[inline(never)]
-    fn any_ip_ours4(&self, destination: u32) -> bool {
+    pub(crate) fn any_ip_ours4(&self, destination: u32) -> bool {
         if !self.config.any_ip {
             return false;
         }

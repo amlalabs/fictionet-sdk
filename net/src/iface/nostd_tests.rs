@@ -356,9 +356,62 @@ fn facade_helpers_and_wire_exports() {
     // Routes default IPv4 & IPv6 add/get/remove.
     let gw6 = Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 0xff);
     iface.routes_mut().add_default_ipv6_route(gw6).unwrap();
-    assert_eq!(iface.routes().get_default_ipv6_route(), Some(gw6));
-    assert_eq!(iface.routes_mut().remove_default_ipv6_route(), Some(gw6));
+    let route = Some(super::Route::new_ipv6_gateway(gw6));
+    assert_eq!(iface.routes().get_default_ipv6_route(), route);
+    assert_eq!(iface.routes_mut().remove_default_ipv6_route(), route);
     assert_eq!(iface.routes().get_default_ipv6_route(), None);
+}
+
+/// The routes beyond the default ones go to IP's static routes, with
+/// smoltcp's expiry kept through its millisecond; a default route goes to
+/// IP's default gateway unless it expires or goes through one of the
+/// interface's own addresses, as the route `any_ip` reads does.
+#[test]
+fn routes_beyond_the_defaults_reach_ip_static_routes() {
+    let own = [IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)];
+    let mut routes = super::Routes::new();
+    routes
+        .add_default_ipv4_route(Ipv4Address::new(10, 0, 0, 254))
+        .unwrap();
+    routes.update(|r| {
+        r.push(super::Route {
+            cidr: IpCidr::new(IpAddress::v4(192, 0, 2, 0), 24),
+            via_router: IpAddress::v4(10, 0, 0, 9),
+            preferred_until: None,
+            expires_at: Some(Instant::from_micros(5_500)),
+        })
+        .unwrap();
+        r.push(super::Route::new_ipv6_gateway(Ipv6Address::new(
+            0xfe80, 0, 0, 0, 0, 0, 0, 1,
+        )))
+        .unwrap();
+    });
+    let routing = routes.routing(&own);
+    assert_eq!(routing.gateway4, 0x0a00_00fe);
+    assert_eq!(routing.gateway6, 0xfe80_0000_0000_0000_0000_0000_0000_0001);
+    assert_eq!(routing.routes4_len, 1);
+    assert_eq!(
+        routing.routes4[0],
+        fictionet_layer_ip::Route4 {
+            prefix: 0xc000_0200,
+            prefix_len: 24,
+            gateway: 0x0a00_0009,
+            expires_at: 6,
+        }
+    );
+
+    routes.update(|r| {
+        r.clear();
+        r.push(super::Route::new_ipv4_gateway(Ipv4Address::new(
+            10, 0, 0, 1,
+        )))
+        .unwrap();
+    });
+    let routing = routes.routing(&own);
+    assert_eq!(routing.gateway4, 0);
+    assert_eq!(routing.routes4_len, 1);
+    assert_eq!(routing.routes4[0].gateway, 0x0a00_0001);
+    assert_eq!(routing.routes4[0].expires_at, u64::MAX);
 }
 
 #[test]

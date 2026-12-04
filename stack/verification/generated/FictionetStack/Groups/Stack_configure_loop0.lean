@@ -32,6 +32,7 @@ public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetLayerUdp.Groups.memory_Addresses_NONE
 public import FictionetStack.Groups.IFACE_MAX_ADDR_COUNT
+public import FictionetStack.Groups.Routing
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.link_layer
 public import FictionetStack.Groups.ip_layer
@@ -254,7 +255,7 @@ partial_fixpoint
 def Stack.configure
   (self : Stack) (addrs4 : Array fictionet_layer_ip.Cidr4 5#usize)
   (addrs4_len : Std.Usize) (addrs6 : Array fictionet_layer_ip.Cidr6 5#usize)
-  (addrs6_len : Std.Usize) (gateway4 : Std.U32) (gateway6 : Std.U128) :
+  (addrs6_len : Std.Usize) (routing : Routing) :
   Result Stack
   := do
   let len4 ←
@@ -299,14 +300,14 @@ def Stack.configure
     i16, i17, l, i18, i19, i20, i21, a13, e, i22, i23, w1, w2, i24, a14, i25,
     i26, a15, i27, i28, i29, i30, w3, i31) ←
     Stack.configure_loop3 addrs6 self.last_now len6 link2 0#usize
+  let host1 ←
+    install_routes
+      { host with config := { host.config with gateway4 := routing.gateway4 } }
+      routing
   let i32 ←
     fictionet_layer_ip.Ip.configured
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
-      {
-        self.ip
-          with
-          host := { host with config := { host.config with gateway4 } }
-      }
+      { self.ip with host := host1 }
   let self1 ←
     Stack.configure6
       {
@@ -314,7 +315,7 @@ def Stack.configure
           with
           addrs6,
           addrs6_len := len6,
-          gateway6,
+          gateway6 := routing.gateway6,
           link :=
             {
               medium := m1,
@@ -408,7 +409,7 @@ def Stack.new
             ip,
             negative_advice_count := 0#u64,
             link_failed := false
-          } a1 0#usize a2 0#usize 0#u32 0#u128
+          } a1 0#usize a2 0#usize Routing.NONE
       ok (some stack)
 
 end fictionet_stack

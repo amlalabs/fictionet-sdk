@@ -225,13 +225,16 @@ structure Cfg where
 the RFC minimum receive buffer size (`Udp.Host.minReceiveBuffer false`,
 RFC 1122 3.3.2 / RFC 8200 5), and any configured interface address is not a
 group address (RFC 1122 3.2.1.3), nor any of the host's other addresses,
-and the host holds no other IPv4 address while the interface has none. -/
+the host holds no other IPv4 address while the interface has none, and the
+addresses do not carry `any_ip` (`Udp::new` refuses it): every address a
+datagram goes from is one the host holds. -/
 def CfgOk (c : Cfg) : Prop :=
   Udp.Host.minReceiveBuffer false ≤ c.cap ∧
   (c.s4 ≠ 0#u32 → group4 c.s4 = ok false) ∧
   (c.s6 ≠ 0#u128 → group6 c.s6 = ok false) ∧
   (∀ x ∈ c.addrs.v4.val, group4 x = ok false ∧ (c.s4 = 0#u32 → x = 0#u32)) ∧
-  (∀ x ∈ c.addrs.v6.val, group6 x = ok false)
+  (∀ x ∈ c.addrs.v6.val, group6 x = ok false) ∧
+  c.addrs.any_ip = false
 
 /-- The host view configured for `c`: `GET_SRCADDR` returns `c.s4` or `c.s6`
 when nonzero; `GET_MAXSIZES` returns `(65515, c.z4)` for IPv4 and
@@ -712,8 +715,9 @@ theorem own_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
   | V4 o =>
     obtain ⟨g, hg, -⟩ := group4_spec c.s4
     obtain ⟨hb, hh, hhv⟩ := held4_spec c.addrs.v4 (core.num.U32.from_be_bytes o)
+    obtain ⟨g', hg', -⟩ := group4_spec (core.num.U32.from_be_bytes o)
     refine ⟨(((c.s4 != 0#u32) && !g) && (core.num.U32.from_be_bytes o = c.s4)) || hb,
-      by unfold Udp.own holds; simp [hs4, hs6, hg, lift, hA, hh], ?_⟩
+      by unfold Udp.own holds; simp [hs4, hs6, hg, hg', lift, hA, hh, hcfg.2.2.2.2.2], ?_⟩
     have hv4 : toAddress (.V4 o) ∈ (c.addrs.v4.val.filter (· != 0#u32)).map
           (fun x => toAddress (.V4 (core.num.U32.to_be_bytes x))) ↔
         core.num.U32.from_be_bytes o ≠ 0#u32 ∧ core.num.U32.from_be_bytes o ∈ c.addrs.v4.val := by
@@ -756,8 +760,9 @@ theorem own_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
   | V6 o =>
     obtain ⟨g, hg, -⟩ := group6_spec c.s6
     obtain ⟨hb, hh, hhv⟩ := held6_spec c.addrs.v6 (core.num.U128.from_be_bytes o)
+    obtain ⟨g', hg', -⟩ := group6_spec (core.num.U128.from_be_bytes o)
     refine ⟨(((c.s6 != 0#u128) && !g) && (core.num.U128.from_be_bytes o = c.s6)) || hb,
-      by unfold Udp.own holds; simp [hs4, hs6, hg, lift, hA, hh], ?_⟩
+      by unfold Udp.own holds; simp [hs4, hs6, hg, hg', lift, hA, hh, hcfg.2.2.2.2.2], ?_⟩
     have hv6 : toAddress (.V6 o) ∈ (c.addrs.v6.val.filter (· != 0#u128)).map
           (fun x => toAddress (.V6 (core.num.U128.to_be_bytes x))) ↔
         core.num.U128.from_be_bytes o ≠ 0#u128 ∧ core.num.U128.from_be_bytes o ∈ c.addrs.v6.val := by
@@ -1595,17 +1600,19 @@ theorem check_held_of_other (s4 : U32) (s6 : U128) (ad : memory.Addresses)
     have hb' : b = true := hbv.2 ⟨h0, hm⟩
     subst hb'
     obtain ⟨g, hg, -⟩ := group4_spec s4
+    obtain ⟨g', hg', -⟩ := group4_spec (core.num.U32.from_be_bytes u)
     refine ⟨?_, rfl⟩
     unfold check holds
-    simp [lift, h0, hg, hb]
+    simp [lift, h0, hg, hg', hb]
   · obtain ⟨h0, hm⟩ := h
     obtain ⟨b, hb, hbv⟩ := held6_spec ad.v6 (core.num.U128.from_be_bytes u)
     have hb' : b = true := hbv.2 ⟨h0, hm⟩
     subst hb'
     obtain ⟨g, hg, -⟩ := group6_spec s6
+    obtain ⟨g', hg', -⟩ := group6_spec (core.num.U128.from_be_bytes u)
     refine ⟨?_, rfl⟩
     unfold check holds
-    simp [lift, h0, hg, hb]
+    simp [lift, h0, hg, hg', hb]
 
 /-- `check` never answers the bootstrap mark. -/
 theorem check_not_unspecified (s4 : U32) (s6 : U128) (ad : memory.Addresses)
@@ -3556,7 +3563,7 @@ private theorem src_facts {c : Cfg} (hcfg : CfgOk c)
       rw [hml] at hnum; obtain ⟨hu, hs60⟩ := hnum
       exact (mem_hostAddressesOf_v6 c u).2 (Or.inl ⟨hs60, hu⟩)
   · obtain ⟨-, ⟨A, hA⟩, hmem, hgrp, hzero⟩ :=
-      other_facts loc dst c.s4 c.s6 c.addrs hoth hcfg.2.2.2.1 hcfg.2.2.2.2 loc hres
+      other_facts loc dst c.s4 c.s6 c.addrs hoth hcfg.2.2.2.1 hcfg.2.2.2.2.1 loc hres
     refine ⟨A, hA, ?_, hgrp, hzero⟩
     cases loc with
     | V4 u => exact (mem_hostAddressesOf_v4 c u).2 (Or.inr hmem)
@@ -6723,7 +6730,7 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
       exact ⟨hostAddr4_not_group (hcfg.2.2.2.1 x hx).1, hostAddr4_not_zero hx0⟩
     · simp only [List.mem_map, List.mem_filter, bne_iff_ne] at ha
       obtain ⟨x, ⟨hx, hx0⟩, rfl⟩ := ha
-      exact ⟨hostAddr6_not_group (hcfg.2.2.2.2 x hx), hostAddr6_not_zero hx0⟩
+      exact ⟨hostAddr6_not_group (hcfg.2.2.2.2.1 x hx), hostAddr6_not_zero hx0⟩
   refine ⟨by rw [hview, hhosts]; rfl,
     (by rw [hset]; intro cap hc; simp only [Option.some.injEq] at hc; subst hc; exact hcfg.1),
     (by rw [hsbuf]; intro cap hc; simp only [Option.some.injEq] at hc; subst hc; exact hcfg.1),
@@ -9349,7 +9356,10 @@ theorem new_sim {X M P R AD : Type}
   cases bg with
   | true => simp at hnew
   | false =>
-  simp only [Bool.false_eq_true, ↓reduceIte] at hnew
+  cases hany : ad.any_ip with
+  | true => simp [hany] at hnew
+  | false =>
+  simp only [Bool.false_eq_true, Bool.false_or, hany, ↓reduceIte] at hnew
   have hi4ok : i4 ≠ 0#u32 → group4 i4 = ok false := by
     intro hne
     by_cases hh : host.source4 = 0#u32
@@ -9363,7 +9373,8 @@ theorem new_sim {X M P R AD : Type}
     · exact h
     · rw [(hbgv rfl).1 x hx, Result.ok.injEq] at h; cases h
   have hcfgok : CfgOk c :=
-    ⟨hmin_cap, hi4ok, hs6_ok, fun x hx => ⟨(hbgv rfl).1 x hx, fun h0 => hv4 h0 x hx⟩, (hbgv rfl).2⟩
+    ⟨hmin_cap, hi4ok, hs6_ok, fun x hx => ⟨(hbgv rfl).1 x hx, fun h0 => hv4 h0 x hx⟩, (hbgv rfl).2,
+      hany⟩
   obtain ⟨need, hlay, hnew⟩ := bind_eq_ok hnew
   have hneed_fields : need.entries = config.entries ∧ need.payload_bytes = config.payload_bytes := by
     unfold memory.layout at hlay

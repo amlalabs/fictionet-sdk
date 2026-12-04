@@ -20,6 +20,7 @@ public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_has_group6
+public import FictionetLayerIp.Groups.routes_is_unicast6
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_Problem
 public import FictionetLayerIp.Groups.v6_problem_of
@@ -27,7 +28,6 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_abandon
 public import FictionetLayerIp.Groups.v6_icmp
 public import FictionetLayerIp.Groups.v6_ends
 public import FictionetLayerIp.Groups.v6_source_ok
-public import FictionetLayerIp.Groups.routes_is_unicast6
 public import FictionetLayerIp.Groups.v6_ALL_NODES_2
 public import FictionetLayerIp.Groups.v6_ALL_NODES_1
 @[expose] public section

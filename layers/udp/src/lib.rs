@@ -868,8 +868,9 @@ pub struct Udp<M: Memory> {
 
 impl<M: Memory> Udp<M> {
     /// The layer for `config` and `host` on the arenas `arenas`; `None` when
-    /// `config.entries == 0`, a configured host address is a group address, or
-    /// an arena does not fit `layout(config)`. Clears every socket row and its
+    /// `config.entries == 0`, a configured host address is a group address,
+    /// the addresses carry `any_ip`, or an arena does not fit
+    /// `layout(config)`. Clears every socket row and its
     /// queues so the returned layer starts empty with no bound receive ports.
     #[must_use]
     pub fn new(config: &Config, host: &HostConfig, arenas: Arenas<M>) -> Option<Self> {
@@ -882,7 +883,7 @@ impl<M: Memory> Udp<M> {
         if (host.source6 != 0) & group6(host.source6) {
             return None;
         }
-        if any_group(arenas.addresses.as_ref()) {
+        if any_group(arenas.addresses.as_ref()) | arenas.addresses.as_ref().any_ip {
             return None;
         }
         let need = layout(config);
@@ -1028,16 +1029,21 @@ const fn held6(addresses: &[u128; ADDRESSES], a: u128) -> bool {
 /// Whether `a` is one of the host's valid local addresses (nonzero and not
 /// a broadcast or multicast address; RFC 1122 3.2.1.3, 3.3.4.2, 4.1.3.6):
 /// the interface's source address `source4` or `source6`, or another of
-/// `addresses`.
+/// `addresses`. Under `any_ip` (`Addresses::any_ip`) every nonzero
+/// unicast address is: IP decides which of them it sends from.
 const fn holds(source4: u32, source6: u128, addresses: &Addresses, a: &Address) -> bool {
     match *a {
         Address::V4(o) => {
             let n = u32::from_be_bytes(o);
-            ((source4 != 0) & !group4(source4) & (n == source4)) | held4(&addresses.v4, n)
+            ((source4 != 0) & !group4(source4) & (n == source4))
+                | held4(&addresses.v4, n)
+                | (addresses.any_ip & (n != 0) & !group4(n))
         }
         Address::V6(o) => {
             let n = u128::from_be_bytes(o);
-            ((source6 != 0) & !group6(source6) & (n == source6)) | held6(&addresses.v6, n)
+            ((source6 != 0) & !group6(source6) & (n == source6))
+                | held6(&addresses.v6, n)
+                | (addresses.any_ip & (n != 0) & !group6(n))
         }
     }
 }

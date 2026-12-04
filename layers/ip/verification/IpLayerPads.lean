@@ -24,6 +24,29 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 S
 local notation "ipTakes" =>
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 
+/-- The `any_ip` leaf of `Host.route6_for` never answers `Err (Sending.Now _)`. -/
+private theorem not_now_any_ip (self : Host M A4 A6 R4 R6 Sl Re Ms Mb) (d : U128)
+    (s : Std.Array U8 16#usize)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (h : ((do
+      let b2 ← v6.Host.any_ip_ours6 mem self (core.num.U128.from_be_bytes s)
+      if b2 = true then do
+        let o1 ← Host.next_hop6 mem self d
+        ok (core.result.Result.Ok o1)
+      else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)) :
+        Result (core.result.Result (Option fictionet_core.addresses.Address)
+          (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
+            fictionet_interface_datagrams.SendRefusal))) =
+      ok (core.result.Result.Err (fictionet_core.layer.Sending.Now hd))) : False := by
+  cases ha : v6.Host.any_ip_ours6 mem self (core.num.U128.from_be_bytes s) with
+  | ret b =>
+    rw [ha] at h
+    cases b with
+    | false => simp at h
+    | true => cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+  | vis _ _ => rw [ha] at h; simp at h
+  | div => rw [ha] at h; simp at h
+
 /-- `Host.route6_for` never answers `Err (Sending.Now _)`. -/
 private theorem route6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
@@ -67,7 +90,7 @@ private theorem route6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
                   | ret b =>
                     rw [hb] at h
                     cases b with
-                    | false => simp at h
+                    | false => exact not_now_any_ip mem self d s hd (by simpa using h)
                     | true =>
                       cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
                   | vis _ _ => rw [hb] at h; simp at h
@@ -81,14 +104,19 @@ private theorem route6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
                     if b1 = true then do
                       let o1 ← Host.next_hop6 mem self d
                       ok (core.result.Result.Ok o1)
-                    else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)) = _ at h
+                    else do
+                      let b2 ← v6.Host.any_ip_ours6 mem self (core.num.U128.from_be_bytes s)
+                      if b2 = true then do
+                        let o1 ← Host.next_hop6 mem self d
+                        ok (core.result.Result.Ok o1)
+                      else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)) = _ at h
                   split at h
                   · cases ha : fictionet_core.addresses.Address.v6 nh <;> rw [ha] at h <;> simp at h
                   · cases hb : Host.holds6 mem self (core.num.U128.from_be_bytes s) with
                     | ret b =>
                       rw [hb] at h
                       cases b with
-                      | false => simp at h
+                      | false => exact not_now_any_ip mem self d s hd (by simpa using h)
                       | true =>
                         cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
                     | vis _ _ => rw [hb] at h; simp at h
@@ -176,6 +204,24 @@ private theorem least_after {α : Type} (step : Result α)
   | vis _ _ => rw [run] at h; simp at h
   | div => rw [run] at h; simp at h
 
+/-- A header `Host.header_any_ip4` answers has least length zero. -/
+private theorem header_any_ip4_least (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (dst : U32)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (h : Host.header_any_ip4 mem self rq dst = ok (.Now hd)) : hd.least.val = 0 := by
+  unfold Host.header_any_ip4 at h
+  refine least_after _ _ hd h ?_
+  intro first rest
+  split at rest
+  · simp at rest
+  · refine least_after _ _ hd rest ?_
+    intro found routed
+    refine least_after _ _ hd routed ?_
+    intro hop addressed
+    refine least_after _ _ hd addressed ?_
+    intro most header
+    exact header_to_least _ _ most hop hd header
+
 /-- Every header IP answers has least length zero. -/
 theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
@@ -204,7 +250,17 @@ theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
             refine least_after _ _ hd source ?_
             intro available selected
             cases available with
-            | false => simp at selected
+            | false =>
+              first
+              | (simp at selected; done)
+              | (simp only [Bool.false_eq_true, ↓reduceIte] at selected
+                 refine least_after _ _ hd selected ?_
+                 intro anyIp chosen
+                 cases anyIp with
+                 | false => simp at chosen
+                 | true =>
+                   simp only [↓reduceIte] at chosen
+                   exact header_any_ip4_least mem _ _ _ hd chosen)
             | true =>
               simp only [↓reduceIte] at selected
               refine least_after _ _ hd selected ?_

@@ -31,7 +31,7 @@ def refAd : core.convert.AsRef memory.Addresses memory.Addresses := ⟨fun x => 
 /-- A host with no other address. -/
 def noAddrs : memory.Addresses :=
   ⟨Std.Array.make 4#usize [0#u32, 0#u32, 0#u32, 0#u32],
-    Std.Array.make 4#usize [0#u128, 0#u128, 0#u128, 0#u128]⟩
+    Std.Array.make 4#usize [0#u128, 0#u128, 0#u128, 0#u128], false⟩
 
 theorem g4_zero : group4 0#u32 = ok false := by
   obtain ⟨g, hg, hgv⟩ := group4_spec (0#u32)
@@ -629,7 +629,7 @@ theorem udp_new_net_default :
   simp only [hcfg, Bool.false_eq_true, ↓reduceIte, defaultHost, defaultArenas, init_g4, init_g6, hlay, bind_ok]
   rw [show memOne.coreconvertAsRefSelf_AddressesAddressesInst.as_ref noAddrs = ok noAddrs from rfl, bind_ok,
     any_group_none, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte]
+  simp only [show noAddrs.any_ip = false from rfl, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
   have hc0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.count (some sock0) = ok 1#usize := rfl
   have hcnt_ok : ¬ ((1#usize : Usize) < 1#usize) := by decide
   simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, hc0, bind_ok, hcnt_ok]

@@ -30,6 +30,7 @@ package net where
 @[default_target] lean_lib netModules where
   roots := #[
     `NetFacade,
+    `NetInstallRoutes,
     `NetTopCore,
     `NetTop]
 

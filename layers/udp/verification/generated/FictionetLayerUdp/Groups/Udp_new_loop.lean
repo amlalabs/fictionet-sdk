@@ -97,7 +97,7 @@ def Udp.new
           memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
             arenas.addresses
         let b2 ← any_group a
-        if b2
+        if b2 || a.any_ip
         then ok none
         else
           let need ← memory.layout config

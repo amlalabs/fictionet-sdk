@@ -26,6 +26,6 @@ namespace fictionet_layer_udp
 def memory.Addresses.NONE : memory.Addresses :=
   let a := Array.repeat 4#usize 0#u32
   let a1 := Array.repeat 4#usize 0#u128
-  { v4 := a, v6 := a1 }
+  { v4 := a, v6 := a1, any_ip := false }
 
 end fictionet_layer_udp

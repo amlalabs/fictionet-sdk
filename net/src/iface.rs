@@ -51,8 +51,8 @@ use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 pub use types::{
-    Config, Context, IFACE_MAX_ADDR_COUNT, IpAddrs, PollIngressSingleResult, PollResult,
-    RouteTableFull, Routes, SocketHandle, SocketStorage,
+    Config, Context, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, PollIngressSingleResult,
+    PollResult, Route, RouteList, RouteTableFull, Routes, SocketHandle, SocketStorage,
 };
 
 /// The most data octets of a datagram the interface reassembles.
@@ -238,6 +238,23 @@ impl Interface {
         &mut self.inner.routes
     }
 
+    /// Turns `any_ip` on or off, as smoltcp's. With it on, the interface takes
+    /// a unicast packet for an address it does not hold when the
+    /// longest-prefix route to that address goes through one of its own
+    /// addresses, and answers from the address the packet was sent to:
+    /// one interface can serve many addresses. It is outside the RFC host
+    /// model (RFC 1122 section 3.2.1.3), which holds every address a host
+    /// sends from.
+    pub fn set_any_ip(&mut self, any_ip: bool) {
+        self.stack.set_any_ip(any_ip);
+    }
+
+    /// Whether `any_ip` is on ([`Interface::set_any_ip`]).
+    #[must_use]
+    pub const fn any_ip(&self) -> bool {
+        self.stack.any_ip()
+    }
+
     /// Single facade time entry point: clamps `timestamp` against both
     /// `self.inner.now` and `self.stack.last_now()` via
     /// [`fictionet_stack::facade::clamp_micros`].
@@ -280,9 +297,8 @@ impl Interface {
     #[inline(never)]
     fn configure(&mut self) {
         let (v4, n4, v6, n6) = self.inner.addrs.split_cidrs();
-        let gw4 = self.inner.routes.ipv4.map_or(0, Ipv4Address::to_bits);
-        let gw6 = self.inner.routes.ipv6.map_or(0, Ipv6Address::to_bits);
-        self.stack.configure(&v4, n4, &v6, n6, gw4, gw6);
+        let routing = self.inner.routes.routing(&self.inner.addrs);
+        self.stack.configure(&v4, n4, &v6, n6, &routing);
         self.inner.routes.changed = false;
     }
 

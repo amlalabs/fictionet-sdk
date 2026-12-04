@@ -46,6 +46,13 @@ pub struct Addresses {
     pub v4: [u32; ADDRESSES],
     /// The IPv6 addresses.
     pub v6: [u128; ADDRESSES],
+    /// Whether IP runs with `any_ip`: it then takes datagrams for, and
+    /// sends from, unicast addresses it does not hold whose route points at
+    /// one of its own, so UDP leaves a unicast source it does not find here
+    /// to IP, which refuses one it does not take. `Udp::new` refuses it:
+    /// the host the RFC describes holds every address it sends from (RFC
+    /// 1122 section 3.2.1.3).
+    pub any_ip: bool,
 }
 
 impl Addresses {
@@ -53,6 +60,7 @@ impl Addresses {
     pub const NONE: Self = Self {
         v4: [0; ADDRESSES],
         v6: [0; ADDRESSES],
+        any_ip: false,
     };
 }
 

@@ -1,4 +1,5 @@
 import IpLayerQueue
+import IpLayerAnyIpOff
 import IpLayerReassemble
 import IpLayerRuns
 import LayerRfc
@@ -1943,7 +1944,10 @@ theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                      let i2 ← fictionet_interface_datagrams.length v4.HEADER
                      let i3 ← i2 + rq.payload
                      ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)
-             else ok (.Never .Arguments)) :
+             else do
+               let b1 ← v4.Host.any_ip_ours4 mem s.host src32
+               if b1 = true then Host.header_any_ip4 mem s.host rq dst32
+               else ok (.Never .Arguments)) :
           Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
             fictionet_interface_datagrams.SendRefusal)) := by
   dsimp only
@@ -1997,6 +2001,13 @@ theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     simp only [bind_tc_eq, Std.bind_assoc, bind_ok, cacheKept, cap]
     rfl
   have ttlEq : rq.hop_limit.getD s.host.config.hop_limit = ttl := by simp [ttl, hcfg]
+  have sendKept (limit : Option U8) (kept : rq.hop_limit = limit) :
+      ({ rq with source := .V4 sa, destination := .V4 da, hop_limit := limit, options := () } :
+        fictionet_interface_datagrams.IpSend U32 Unit) = rq := by
+    cases rq
+    simp only at hsrc_eq hdst_eq kept
+    subst hsrc_eq hdst_eq kept
+    rfl
   unfold Host.header_for
   rw [hdst_eq, hsrc_eq]
   cases hhl : rq.hop_limit <;> simp only [bind_ok]
@@ -2025,7 +2036,9 @@ theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         congr 1
         funext ownsSource
         cases ownsSource
-        · rfl
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          rw [sendKept _ ?kept]
+          case kept => first | exact hhl | rw [hhl, ttlEq]
         · simp only [↓reduceIte]
           congr 1
           funext first
@@ -2047,6 +2060,34 @@ theorem bind_eq_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {b
   · rename_i a; exact ⟨a, rfl, by simpa only [bind_tc_ok] using h⟩
   · simp_all
   · simp_all
+
+/-- A header `Host.header_any_ip4` gives for a probe of `probe` octets
+refuses a payload over the destination's path limit. -/
+theorem header_any_ip4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (dst probe : U32)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (route : Host.header_any_ip4 mem h { rq with payload := probe } dst = ok (.Now hd))
+    (most4 : U32) (cap : Host.payload_max4 mem h dst = ok most4)
+    (oversize : rq.payload > most4) :
+    Host.header_any_ip4 mem h rq dst = ok (.Never .TooLarge) := by
+  unfold Host.header_any_ip4 at route ⊢
+  obtain ⟨first, shifted, route⟩ := bind_eq_ok_elim route
+  rw [shifted, bind_ok]
+  split at route
+  · simp at route
+  rename_i valid
+  simp only [valid, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨found, routed, route⟩ := bind_eq_ok_elim route
+  rw [routed, bind_ok]
+  obtain ⟨hop, addressed, route⟩ := bind_eq_ok_elim route
+  rw [addressed, bind_ok]
+  rw [cap, bind_ok] at route ⊢
+  unfold header_to at route ⊢
+  cases hop with
+  | none => simp at route
+  | some nh => simp only [oversize, ↓reduceIte]
 
 /-- Once the native IPv4 header accepts the source and route, a payload
 over the learned path limit is refused before packet construction. -/
@@ -2117,8 +2158,14 @@ theorem header_ipv4_path_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     obtain ⟨assigned, checked, _⟩ := bind_eq_ok_elim route
     rw [checked, bind_ok] at route ⊢
     cases assigned
-    · simp only [Bool.false_eq_true, ↓reduceIte] at route
-      exact (neverNotNow _ route).elim
+    · simp only [Bool.false_eq_true, ↓reduceIte] at route ⊢
+      obtain ⟨anyIp, ours, _⟩ := bind_eq_ok_elim route
+      rw [ours, bind_ok] at route ⊢
+      cases anyIp
+      · simp only [Bool.false_eq_true, ↓reduceIte] at route
+        exact (neverNotNow _ route).elim
+      · simp only [↓reduceIte] at route ⊢
+        exact header_any_ip4_oversize mem s.host rq _ probe hd route most4 cap oversize
     · simp only [↓reduceIte] at route ⊢
       obtain ⟨first, shifted, _⟩ := bind_eq_ok_elim route
       rw [shifted, bind_ok] at route ⊢
@@ -2714,7 +2761,9 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         · have hheld_f : e4.any (fun e => e.address == src32) = false :=
             Bool.eq_false_iff.mpr hheld
           have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
-            rw [hhf_v4]; simp only [httl0, ↓reduceIte, hs24, bind_ok, hne0, hholds4, hheld_f, Bool.false_eq_true]
+            rw [hhf_v4]
+            simp only [httl0, ↓reduceIte, hs24, bind_ok, hne0, hholds4, hheld_f, Bool.false_eq_true,
+              IpLayerAnyIpOff.any_ip_ours4_off mem s.host src32 (by rw [hcfg]; exact hinv.defaults.1)]
           refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
           intro f hf; injection hf with hf; subst hf
           exact mkNever4Arg (fun ⟨dg, hb⟩ => by
@@ -3047,7 +3096,12 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               if b1 = true then do
                 let o1 ← Host.next_hop6 mem s.host dst128
                 ok (.Ok o1)
-              else ok (.Err .Later)
+              else do
+                let b2 ← v6.Host.any_ip_ours6 mem s.host src128
+                if b2 = true then do
+                  let o1 ← Host.next_hop6 mem s.host dst128
+                  ok (.Ok o1)
+                else ok (.Err .Later)
             | some nh0 =>
               if (i4 = src128) && (i5 = dst128) then do
                 let a ← fictionet_core.addresses.Address.v6 nh0
@@ -3057,7 +3111,12 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 if b1 = true then do
                   let o1 ← Host.next_hop6 mem s.host dst128
                   ok (.Ok o1)
-                else ok (.Err .Later)) :
+                else do
+                  let b2 ← v6.Host.any_ip_ours6 mem s.host src128
+                  if b2 = true then do
+                    let o1 ← Host.next_hop6 mem s.host dst128
+                    ok (.Ok o1)
+                  else ok (.Err .Later)) :
             Result (core.result.Result (Option fictionet_core.addresses.Address)
               (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
                 fictionet_interface_datagrams.SendRefusal))) := by
@@ -3193,7 +3252,12 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     if b1 = true then do
                       let o1 ← Host.next_hop6 mem s.host dst128
                       ok (core.result.Result.Ok o1)
-                    else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
+                    else do
+                      let b2 ← v6.Host.any_ip_ours6 mem s.host src128
+                      if b2 = true then do
+                        let o1 ← Host.next_hop6 mem s.host dst128
+                        ok (core.result.Result.Ok o1)
+                      else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
                   | some nh0 =>
                     if ((s.host.last6.1 = src128) && (s.host.last6.2.1 = dst128)) = true then do
                       let a ← fictionet_core.addresses.Address.v6 nh0
@@ -3203,12 +3267,18 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                       if b1 = true then do
                         let o1 ← Host.next_hop6 mem s.host dst128
                         ok (core.result.Result.Ok o1)
-                      else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)) =
+                      else do
+                        let b2 ← v6.Host.any_ip_ours6 mem s.host src128
+                        if b2 = true then do
+                          let o1 ← Host.next_hop6 mem s.host dst128
+                          ok (core.result.Result.Ok o1)
+                        else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)) =
                   ok (core.result.Result.Err .Later)
                 rw [h6_3, h6_1, h6_2]
                 cases lhop with
                 | none =>
-                  rw [hb, hb_false]; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+                  rw [hb, hb_false]
+                  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, IpLayerAnyIpOff.any_ip_ours6_off mem s.host src128 (by rw [hcfg]; exact hinv.defaults.1)]
                 | some nh0 =>
                   dsimp only
                   have hno_hit : ¬ (((lsrc = src128) && (ldst = dst128)) = true) := by
@@ -3220,7 +3290,7 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                       simpa [beq_iff_eq] using hh
                     rw [hnotheld] at hhh; cases hhh
                   rw [ite_eq_right_iff.mpr (fun h => absurd h hno_hit), hb, hb_false]
-                  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+                  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, IpLayerAnyIpOff.any_ip_ours6_off mem s.host src128 (by rw [hcfg]; exact hinv.defaults.1)]
               have hhf : Host.header_for mem s.host rq = ok .Later := by
                 unfold Host.header_for
                 rw [hdst_eq]; dsimp only; simp only [lift, bind_ok]
@@ -3322,7 +3392,12 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                       if b1 = true then do
                         let o1 ← Host.next_hop6 mem s.host dst128
                         ok (core.result.Result.Ok o1)
-                      else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
+                      else do
+                        let b2 ← v6.Host.any_ip_ours6 mem s.host src128
+                        if b2 = true then do
+                          let o1 ← Host.next_hop6 mem s.host dst128
+                          ok (core.result.Result.Ok o1)
+                        else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)
                     | some nh0 =>
                       if ((s.host.last6.1 = src128) && (s.host.last6.2.1 = dst128)) = true then do
                         let a ← fictionet_core.addresses.Address.v6 nh0
@@ -3332,7 +3407,12 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                         if b1 = true then do
                           let o1 ← Host.next_hop6 mem s.host dst128
                           ok (core.result.Result.Ok o1)
-                        else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)) =
+                        else do
+                          let b2 ← v6.Host.any_ip_ours6 mem s.host src128
+                          if b2 = true then do
+                            let o1 ← Host.next_hop6 mem s.host dst128
+                            ok (core.result.Result.Ok o1)
+                          else ok (core.result.Result.Err fictionet_core.layer.Sending.Later)) =
                     ok (core.result.Result.Ok hop)
                   rw [h6_3, h6_1, h6_2]
                   cases lhop with

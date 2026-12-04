@@ -41,7 +41,13 @@ def Stack.all_addresses_loop
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
   (v4 : Array Std.U32 4#usize) (v6 : Array Std.U128 4#usize)
   («at» : Std.Usize) :
-  Result ((Array Std.U32 4#usize) × (Array Std.U128 4#usize))
+  Result ((fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
+    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+    fictionet_layer_ip.routes.Route4 8#usize) (Array
+    fictionet_layer_ip.routes.Route6 8#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) ×
+    (Array Std.U32 4#usize) × (Array Std.U128 4#usize))
   := do
   if «at» < fictionet_layer_udp.memory.ADDRESSES
   then
@@ -61,7 +67,7 @@ def Stack.all_addresses_loop
       else ok v6
     let at1 ← «at» + 1#usize
     Stack.all_addresses_loop host v41 v61 at1
-  else ok (v4, v6)
+  else ok (host, v4, v6)
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack}::all_addresses]:
@@ -70,7 +76,7 @@ def Stack.all_addresses
   (self : Stack) : Result fictionet_layer_udp.memory.Addresses := do
   let v4 := Array.repeat 4#usize 0#u32
   let v6 := Array.repeat 4#usize 0#u128
-  let (v41, v61) ← Stack.all_addresses_loop self.ip.host v4 v6 0#usize
-  ok { v4 := v41, v6 := v61 }
+  let (host, v41, v61) ← Stack.all_addresses_loop self.ip.host v4 v6 0#usize
+  ok { v4 := v41, v6 := v61, any_ip := host.config.any_ip }
 
 end fictionet_stack

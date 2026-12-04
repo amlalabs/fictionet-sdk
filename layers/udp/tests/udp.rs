@@ -498,6 +498,7 @@ fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
     u.addresses = Addresses {
         v4: [ME, OTHER, 0, 0],
         v6: [0; 4],
+        any_ip: false,
     };
     u.size4_max = 1480;
     assert!(
@@ -579,6 +580,7 @@ fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
     let bad = Addresses {
         v4: [ME, 0xe000_0001, 0, 0],
         v6: [0; 4],
+        any_ip: false,
     };
     let arenas = Arenas {
         rows: vec![row(0), row(0)],
@@ -600,6 +602,7 @@ fn a_held_address_without_a_primary_sends_normally() {
     let held = Addresses {
         v4: [0, OTHER, 0, 0],
         v6: [0; 4],
+        any_ip: false,
     };
     let host = HostConfig {
         size4_max: 1480,
@@ -648,6 +651,78 @@ fn a_held_address_without_a_primary_sends_normally() {
     }
 }
 
+/// Under `any_ip` UDP leaves a unicast source it does not hold to IP: a
+/// bind to such an address and a datagram from it go, and IP answers for
+/// the source. A group address is still never a source, and `Udp::new`
+/// refuses addresses that carry `any_ip`: the host the RFC describes holds
+/// every address it sends from (RFC 1122 section 3.2.1.3).
+#[test]
+fn under_any_ip_a_source_the_host_does_not_hold_is_left_to_ip() {
+    const SITE: u32 = 0xc633_6405;
+    let (you, site) = (Address::v4(YOU), Address::v4(SITE));
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 1480;
+    u.addresses = Addresses {
+        v4: [ME, 0, 0, 0],
+        v6: [0; 4],
+        any_ip: true,
+    };
+    u.check_sources();
+    let mut scratch = [0u8; 64];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: Some(site),
+                port: 80,
+                remote: None,
+            }),
+            &mut scratch
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Bound(_),
+            ..
+        })
+    ));
+    let send = |source| SendRequest::<&[u8]> {
+        src_port: 80,
+        source: Some(source),
+        destination: you,
+        dst_port: 4000,
+        data: b"site",
+        options: &[],
+        ttl: None,
+        tos: None,
+        dont_fragment: false,
+        checksum_off: false,
+    };
+    assert!(matches!(
+        u.call(0, ToUdp::Send(send(site)), &mut scratch),
+        Some(FromUdp::Sent(SendOutcome::Sent { .. }))
+    ));
+    assert!(matches!(
+        u.call(0, ToUdp::Send(send(Address::v4(0xe000_0005))), &mut scratch),
+        Some(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
+    ));
+    let h = u.prepare(0).expect("IP answers for the source");
+    assert_eq!(h.requested.source, site);
+    let mut buf = vec![0u8; h.len];
+    u.emit(0, &mut buf);
+    assert_eq!(buf, udp(site, you, 80, 4000, b"site", Checksum::Computed));
+
+    let arenas = Arenas {
+        rows: vec![row(0), row(0)],
+        addresses: Addresses {
+            any_ip: true,
+            ..Addresses::NONE
+        },
+    };
+    assert!(Udp::<Heap>::new(&CONFIG, &HostConfig::ZERO, arenas).is_none());
+}
+
 /// A bind checks the bound address once, and a datagram queued from it
 /// goes without looking it up again; when the host's addresses change and
 /// the bound one is gone, the socket's source is no longer checked, and
@@ -663,6 +738,7 @@ fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
     u.addresses = Addresses {
         v4: [ME, OTHER, 0, 0],
         v6: [0; 4],
+        any_ip: false,
     };
     let mut scratch = [0u8; 64];
     let Some(FromUdp::Bound {
@@ -702,6 +778,7 @@ fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
     u.addresses = Addresses {
         v4: [ME, 0, 0, 0],
         v6: [0; 4],
+        any_ip: false,
     };
     u.check_sources();
     assert_eq!(u.rows[h].checked4, SourceCheck::Unchecked);
